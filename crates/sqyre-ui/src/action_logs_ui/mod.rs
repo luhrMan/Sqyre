@@ -532,17 +532,11 @@ fn paint_log_leading(
                         rect.center(),
                         image_view::fit_in_box(tw as f32, th as f32, rect.width(), rect.height()),
                     );
-                    image_view::paint_checkerboard(
+                    image_view::paint_checkered_image(
                         ui.painter(),
                         disp,
-                        0.0,
-                        image_view::CheckerboardEdge::Outset,
-                    );
-                    ui.painter().image(
                         tex.id(),
-                        disp,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
+                        image_view::CheckerboardEdge::Outset,
                     );
                     stroke_marks(
                         ui.painter(),

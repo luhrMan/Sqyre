@@ -115,7 +115,7 @@ pub(crate) fn paint_heatmap_overlay(
     painter.image(
         cache.heatmap.id(),
         content,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        crate::widgets::image_view::FULL_UV,
         Color32::WHITE,
     );
     paint_tolerance_match_boxes(&painter, content, image_size, &cache.data, scoring);

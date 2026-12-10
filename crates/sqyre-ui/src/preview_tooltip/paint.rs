@@ -236,17 +236,11 @@ pub(super) fn paint_preview_panel_image(
     {
         let painter = ui.painter_at(viewport);
         painter.rect_filled(viewport, 0.0, crate::theme::tokens().canvas);
-        image_view::paint_checkerboard(
+        image_view::paint_checkered_image(
             &painter,
             content,
-            0.0,
-            image_view::CheckerboardEdge::Outset,
-        );
-        painter.image(
             tex.id(),
-            content,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
+            image_view::CheckerboardEdge::Outset,
         );
         paint_blinking_marker(&painter, content, marker);
         crate::data_editor::preview::paint_preview_frame(&painter, viewport);

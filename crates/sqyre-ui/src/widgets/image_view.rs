@@ -248,6 +248,21 @@ pub(crate) fn paint_checkerboard(
     );
 }
 
+/// UV rect covering a whole texture.
+pub(crate) const FULL_UV: egui::Rect = egui::Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0));
+
+/// `tex` stretched over `rect` on a square-cornered checkerboard
+/// ([`paint_checkerboard`]).
+pub(crate) fn paint_checkered_image(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    tex: egui::TextureId,
+    edge: CheckerboardEdge,
+) {
+    paint_checkerboard(painter, rect, 0.0, edge);
+    painter.image(tex, rect, FULL_UV, egui::Color32::WHITE);
+}
+
 /// Widget form of [`paint_checkerboard`]: allocate `size`, draw the board under
 /// it, then `ui.put` an `egui::Image` on top. Used by previews outside the
 /// zoomable viewports, which paint `Painter::image` directly.
@@ -433,6 +448,31 @@ pub(crate) fn paint_process_icon(ui: &mut egui::Ui, tex: &egui::TextureHandle, s
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn checkered_image_paints_board_then_the_whole_texture() {
+        let ctx = egui::Context::default();
+        let tex = ctx.load_texture(
+            "t",
+            egui::ColorImage::filled([2, 2], egui::Color32::RED),
+            egui::TextureOptions::NEAREST,
+        );
+        let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(40.0, 30.0));
+        let shapes = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
+            paint_checkered_image(ui.painter(), rect, tex.id(), CheckerboardEdge::Flush);
+        });
+        let [board, image] = shapes.as_slice() else {
+            panic!("board and image: {shapes:?}");
+        };
+        assert!(matches!(&board.shape, egui::Shape::Rect(r) if r.rect == rect));
+        let egui::Shape::Mesh(mesh) = &image.shape else {
+            panic!("image mesh: {image:?}");
+        };
+        assert_eq!(mesh.texture_id, tex.id());
+        let uv = egui::Rect::from_points(&mesh.vertices.iter().map(|v| v.uv).collect::<Vec<_>>());
+        assert_eq!(uv, FULL_UV);
+    }
+
     use super::*;
 
     #[test]

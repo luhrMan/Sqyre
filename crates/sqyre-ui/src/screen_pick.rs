@@ -205,7 +205,12 @@ pub fn paint_pick(
 
             let painter = ui.painter();
             painter.rect_filled(rect, 0.0, theme::tokens().capture_underlay);
-            painter.image(texture.id(), image, unit_uv(), Color32::WHITE);
+            painter.image(
+                texture.id(),
+                image,
+                crate::widgets::image_view::FULL_UV,
+                Color32::WHITE,
+            );
             match selection {
                 Selection::Point(point) => paint_crosshair(painter, image, to_screen * *point),
                 Selection::Area(Some((a, b))) => {
@@ -403,10 +408,6 @@ fn cancel_row(ui: &mut egui::Ui) -> PickChoice {
 fn fit(size: egui::Vec2, area: Rect) -> Rect {
     let scale = (area.width() / size.x.max(1.0)).min(area.height() / size.y.max(1.0));
     Rect::from_center_size(area.center(), size * scale)
-}
-
-fn unit_uv() -> Rect {
-    Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0))
 }
 
 fn outline_strokes() -> [egui::Stroke; 2] {

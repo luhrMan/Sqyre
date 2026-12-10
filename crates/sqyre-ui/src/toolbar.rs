@@ -68,14 +68,17 @@ pub fn paint_brand_button(
             },
         )
     });
-    let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     if busy {
         // The S inside the shield becomes the trace spinner — drawn into a
         // hollow cut by `sqyre_shell` at the S's viewBox region
         // (`40.5 20.25 46.75 84` of the 128×128 shield).
         let shell = icons.sqyre_shell(ui.ctx());
-        ui.painter()
-            .image(shell.id(), hit_rect, full, egui::Color32::WHITE);
+        ui.painter().image(
+            shell.id(),
+            hit_rect,
+            crate::widgets::image_view::FULL_UV,
+            egui::Color32::WHITE,
+        );
         let s_rect = egui::Rect::from_min_max(
             hit_rect.min
                 + egui::vec2(
@@ -94,8 +97,12 @@ pub fn paint_brand_button(
         ui.ctx().request_repaint_after(crate::widgets::SPINNER_TICK);
     } else {
         let tex = icons.sqyre_fallback(ui.ctx());
-        ui.painter()
-            .image(tex.id(), hit_rect, full, egui::Color32::WHITE);
+        ui.painter().image(
+            tex.id(),
+            hit_rect,
+            crate::widgets::image_view::FULL_UV,
+            egui::Color32::WHITE,
+        );
     }
     (hit_rect, icon_resp.clicked())
 }

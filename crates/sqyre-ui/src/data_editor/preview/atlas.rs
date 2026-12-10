@@ -336,12 +336,7 @@ pub(crate) fn paint_zoomable_atlas_preview(
                     0.0,
                     image_view::CheckerboardEdge::Outset,
                 );
-                painter.image(
-                    tex.id(),
-                    rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    tint,
-                );
+                painter.image(tex.id(), rect, crate::widgets::image_view::FULL_UV, tint);
             } else {
                 painter.rect_filled(
                     rect,

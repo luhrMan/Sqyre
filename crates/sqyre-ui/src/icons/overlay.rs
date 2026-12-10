@@ -174,12 +174,8 @@ fn paint_brand_mark(ui: &mut egui::Ui, rect: egui::Rect, color: Color32) {
     let logo = egui::Rect::from_center_size(rect.center(), egui::vec2(side, side));
     // Preserve logo colors; multiply by alpha only (matches native `draw_brand_mark`).
     let tint = Color32::from_white_alpha(color.a());
-    ui.painter().image(
-        tex.id(),
-        logo,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        tint,
-    );
+    ui.painter()
+        .image(tex.id(), logo, crate::widgets::image_view::FULL_UV, tint);
 }
 
 fn brand_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {

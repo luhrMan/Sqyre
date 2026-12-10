@@ -5,7 +5,7 @@ use crate::icons::cache::IconCache;
 use crate::theme::tokens;
 use crate::widgets::cell_grid::CellGrid;
 use crate::widgets::image_view::{self};
-use egui::{self, Color32, Sense, Vec2};
+use egui::{self, Sense, Vec2};
 use sqyre_persist::CatalogView;
 
 fn fit_panel(w: f32, h: f32) -> Vec2 {
@@ -87,17 +87,11 @@ pub(crate) fn paint_collection_cell_picker(
     {
         let painter = ui.painter_at(viewport);
         if let Some(tex) = &tex {
-            image_view::paint_checkerboard(
+            image_view::paint_checkered_image(
                 &painter,
                 content,
-                0.0,
-                image_view::CheckerboardEdge::Outset,
-            );
-            painter.image(
                 tex.id(),
-                content,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                Color32::WHITE,
+                image_view::CheckerboardEdge::Outset,
             );
         } else {
             painter.rect_filled(viewport, 0.0, crate::theme::tokens().canvas_raised);

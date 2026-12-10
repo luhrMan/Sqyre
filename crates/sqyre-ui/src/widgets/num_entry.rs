@@ -548,7 +548,7 @@ pub(crate) fn paint_steppers(
                 // Both SVGs share the whole-S viewBox: painted into one rect
                 // they compose the icon's S, so the buttons look like it.
                 let glyph = glyph_rect(rect, &up_tex);
-                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                let uv = crate::widgets::image_view::FULL_UV;
                 let (tex, color) = if up_flag {
                     (&up_tex, glyph_color)
                 } else {

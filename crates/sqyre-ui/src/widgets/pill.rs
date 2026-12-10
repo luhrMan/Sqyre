@@ -42,7 +42,7 @@ pub(crate) fn paint_pill_icon(
     ui.painter().image(
         tex.id(),
         rect,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        crate::widgets::image_view::FULL_UV,
         Color32::WHITE,
     );
     rect

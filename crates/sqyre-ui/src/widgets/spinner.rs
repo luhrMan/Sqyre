@@ -30,12 +30,8 @@ pub(crate) fn paint_trace_spinner(ui: &mut egui::Ui, rect: egui::Rect, color: eg
             crate::theme::brand_s::GLYPH_H * scale,
         ),
     );
-    ui.painter().image(
-        tex.id(),
-        glyph,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        color,
-    );
+    ui.painter()
+        .image(tex.id(), glyph, crate::widgets::image_view::FULL_UV, color);
 }
 
 /// This frame's S with the sweep window applied per-pixel — the same

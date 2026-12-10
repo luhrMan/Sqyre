@@ -114,17 +114,11 @@ pub(super) fn show_zoom_view(
 
     let painter = ui.painter_at(viewport);
     if let Some(tex) = state.texture(ui.ctx(), action_id, key, &image) {
-        image_view::paint_checkerboard(
+        image_view::paint_checkered_image(
             &painter,
             content,
-            0.0,
-            image_view::CheckerboardEdge::Outset,
-        );
-        painter.image(
             tex.id(),
-            content,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
+            image_view::CheckerboardEdge::Outset,
         );
         let rest: Vec<_> = marks.iter().map(|m| m.rect).collect();
         let hot = find_marks_for_image(entries, state, &image);
