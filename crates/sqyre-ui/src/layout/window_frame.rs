@@ -252,56 +252,29 @@ mod tests {
     use super::*;
     use egui::{pos2, Rect, Vec2};
 
-    fn rect() -> Rect {
-        Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(200.0, 100.0))
-    }
-
+    /// Corners win over edges; mid-edges resolve to their side; the interior
+    /// is no grip.
     #[test]
-    fn corners_win_over_edges() {
-        let r = rect();
-        assert_eq!(
-            resize_direction_at(r, pos2(2.0, 2.0), RESIZE_EDGE),
-            Some(ResizeDirection::NorthWest)
-        );
-        assert_eq!(
-            resize_direction_at(r, pos2(198.0, 2.0), RESIZE_EDGE),
-            Some(ResizeDirection::NorthEast)
-        );
-        assert_eq!(
-            resize_direction_at(r, pos2(2.0, 98.0), RESIZE_EDGE),
-            Some(ResizeDirection::SouthWest)
-        );
-        assert_eq!(
-            resize_direction_at(r, pos2(198.0, 98.0), RESIZE_EDGE),
-            Some(ResizeDirection::SouthEast)
-        );
-    }
-
-    #[test]
-    fn mid_edges_resolve() {
-        let r = rect();
-        assert_eq!(
-            resize_direction_at(r, pos2(2.0, 50.0), RESIZE_EDGE),
-            Some(ResizeDirection::West)
-        );
-        assert_eq!(
-            resize_direction_at(r, pos2(198.0, 50.0), RESIZE_EDGE),
-            Some(ResizeDirection::East)
-        );
-        assert_eq!(
-            resize_direction_at(r, pos2(100.0, 2.0), RESIZE_EDGE),
-            Some(ResizeDirection::North)
-        );
-        assert_eq!(
-            resize_direction_at(r, pos2(100.0, 98.0), RESIZE_EDGE),
-            Some(ResizeDirection::South)
-        );
-    }
-
-    #[test]
-    fn interior_is_not_a_grip() {
-        let r = rect();
-        assert_eq!(resize_direction_at(r, pos2(100.0, 50.0), RESIZE_EDGE), None);
+    fn resize_direction_at_picks_corner_then_edge() {
+        use ResizeDirection::*;
+        let r = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
+        for ((x, y), want) in [
+            ((2.0, 2.0), Some(NorthWest)),
+            ((198.0, 2.0), Some(NorthEast)),
+            ((2.0, 98.0), Some(SouthWest)),
+            ((198.0, 98.0), Some(SouthEast)),
+            ((2.0, 50.0), Some(West)),
+            ((198.0, 50.0), Some(East)),
+            ((100.0, 2.0), Some(North)),
+            ((100.0, 98.0), Some(South)),
+            ((100.0, 50.0), None),
+        ] {
+            assert_eq!(
+                resize_direction_at(r, pos2(x, y), RESIZE_EDGE),
+                want,
+                "({x}, {y})"
+            );
+        }
     }
 
     #[test]
