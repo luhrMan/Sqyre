@@ -1,10 +1,12 @@
 # Plan: remove structural duplication across the workspace
 
-Status: accepted (2026-12-09); in progress. E, D, A, B, J, H, I, M and K are
-done (2026-12-09). Open: L, F and G (with `overlay-host-consolidation.md`;
-they go ahead with headless tests, and the live checks on three platforms are
-owed afterwards, decided 2026-12-09). C is done (through `one-field-table.md`
-and `entity-crud.md`, both done 2026-12-10).
+Status: done (2026-12-10). E, D, A, B, J, H, I, M and K were done on
+2026-12-09; C (through `one-field-table.md` and `entity-crud.md`), L, F and G
+on 2026-12-10. Owed: the live checks of L, F and G on X11, Wayland and
+Windows (headless tests only so far, as decided 2026-12-09), and the Windows
+CI job for L and F (the devcontainer checks `sqyre-capture`, `sqyre-input`,
+`sqyre-overlay` and `sqyre-probe` for `x86_64-pc-windows-gnu`; `sqyre-app`
+needs a C cross compiler for `ring`).
 Scope: every crate. Findings L and M were added on 2026-12-09 after a review
 of keys, input and the probe.
 
@@ -302,6 +304,16 @@ without new code. The X11 pointer query is also written twice, in
 `capture/linux/x11/outline.rs:361` and `overlay/linux/x11/mod.rs:454`, so it
 moves next to `XDisplay`.
 
+**Done (2026-12-10).** `sqyre_capture::marks` holds `MarkSurface`,
+`SelectionOutline<S>` and `PointMarkerOverlay<S>`, tested with a recording
+surface. `OsMarkSurface` is X11 windows (`linux/x11/marks.rs`), layer
+surfaces (`linux/wayland/marks.rs`, chosen on Wayland when layer-shell
+works) or Win32 popups (`win/marks.rs`). Point markers use the session's
+surface, so they show on Wayland (`recording-input.md`). `XDisplay::pointer_state`
+is the one X11 pointer query (marks, overlay host, capturer). The X11 stroke
+pixel and the grab's event folding, copied into the snapshot cover, now
+have one home each.
+
 ### G. Wayland client state
 
 `compositor_kick.rs` (`KickState`) and `layer_surface.rs`
@@ -316,6 +328,12 @@ handlers.
 `layer_surface.rs` and forwards to it with `delegate_dispatch!`. Empty impls
 use `wayland_client::delegate_noop!`. The xdg-toplevel fallback stays
 kick-only.
+
+**Done (2026-12-10).** `layer_surface::WaylandGlobals` binds the compositor,
+shm, layer shell and outputs and tracks output geometry; `LayerShellState`
+and `KickState` embed it, and `delegate_wayland_globals!` delegates
+`wl_output` and ignores the event-less globals. `foreign_toplevel.rs` keeps
+its own registry handler: it binds only the toplevel manager and a seat.
 
 ### H. One template-match call
 
@@ -565,6 +583,10 @@ Each step is independent unless noted. The order is by payoff over risk.
   window, Wayland globals, the template-match call, permission status,
   native input, and the input backend selection.
 - Re-running the clone scan (8-line windows, normalized) shows no
-  cross-file cluster outside tests above 10 windows.
+  cross-file cluster outside tests above 10 windows. Re-run 2026-12-10: the
+  one pair above 10 is `native_keys.rs` / `linux_portal_shortcuts.rs`, two
+  exhaustive matches over `Key` (Windows extended flag, xkb keysym) that both
+  list the letters A–Z; they map different tables, so no concept is defined
+  twice.
 - `make fmt && make check && make test` pass, and so do the Windows and
   Android checks.

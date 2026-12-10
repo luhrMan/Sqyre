@@ -1,6 +1,6 @@
 # Plan: consolidate the overlay button hosts
 
-Status: planned. Scope: `crates/sqyre-overlay` (X11, Wayland layer-shell, and
+Status: planned; Phase I done (2026-12-10). Scope: `crates/sqyre-overlay` (X11, Wayland layer-shell, and
 Windows button hosts, the Linux façade, and `MacroOverlay`), plus the
 capture-side marks windows in `crates/sqyre-capture` (Phase I, added
 2026-12-09 from finding F of
@@ -167,6 +167,9 @@ handling, its tooltip, and its menu. Several copies have drifted apart:
     `context_button_id` stay for the follow-up.
 
 ## Phase I — One marks surface per platform (`sqyre-capture`)
+
+**Done (2026-12-10)**, steps 21–25, headless; the hand checks on X11,
+Wayland and Windows below are still owed.
 
 Needs `DesktopRect` as the only rectangle type (finding E of
 `structural-duplication.md`) to land first.
