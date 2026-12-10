@@ -99,7 +99,7 @@ fn normalize_chord(keys: &[Key]) -> Vec<Key> {
     // Ctrl, so recorded chords often contain both `cmd` and `ctrl` for Ctrl-only
     // shortcuts. Drop the spurious `cmd` so focused and unfocused (evdev) agree.
     #[cfg(target_os = "linux")]
-    if out.contains(&Key::Ctrl) && out.contains(&Key::Cmd) {
+    if out.iter().any(|k| matches!(k, Key::Ctrl | Key::RCtrl)) && out.contains(&Key::Cmd) {
         out.retain(|k| *k != Key::Cmd);
     }
     out
@@ -402,6 +402,35 @@ mod tests {
         pressed.insert(sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 2);
+    }
+
+    /// Either Ctrl key satisfies a chord saved with `ctrl`; a chord saved with
+    /// `rctrl` is satisfied by the same two keys (`held_in` is symmetric).
+    #[test]
+    fn ctrl_chord_fires_from_either_ctrl_key() {
+        for (saved, held) in [
+            (sqyre_domain::Key::Ctrl, sqyre_domain::Key::RCtrl),
+            (sqyre_domain::Key::Ctrl, sqyre_domain::Key::Ctrl),
+            (sqyre_domain::Key::RCtrl, sqyre_domain::Key::RCtrl),
+            (sqyre_domain::Key::RCtrl, sqyre_domain::Key::Ctrl),
+        ] {
+            let bridge = MacroHotkeyBridge::new();
+            bridge.set_bindings(vec![MacroHotkeyBinding::new(
+                "M",
+                vec![saved, sqyre_domain::Key::A],
+                HotkeyTrigger::Press,
+            )]);
+            let fires = AtomicUsize::new(0);
+            let pressed = HashSet::from([held, sqyre_domain::Key::A]);
+            bridge.on_pressed_keys(&pressed, &|_| {
+                fires.fetch_add(1, Ordering::SeqCst);
+            });
+            assert_eq!(
+                fires.load(Ordering::SeqCst),
+                1,
+                "{saved} saved, {held} held"
+            );
+        }
     }
 
     #[test]

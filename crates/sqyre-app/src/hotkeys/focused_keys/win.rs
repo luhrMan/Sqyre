@@ -44,7 +44,7 @@ pub(super) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
 /// here so focused recording can capture the full chord vocabulary.
 const RECORD_VKS: &[u32] = &[
     0x1B, // esc
-    0xA2, 0xA3, // ctrl
+    0xA2, 0xA3, // ctrl / rctrl
     0xA0, 0xA1, // shift / rshift
     0xA4, 0xA5, // alt / ralt
     0x5B, 0x5C, // win

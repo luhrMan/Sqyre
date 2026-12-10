@@ -83,11 +83,11 @@ pub fn egui_key(key: Key) -> Option<K> {
         Key::Period => K::Period,
         Key::Slash | Key::Questionmark => K::Slash,
         Key::IntlBackslash => K::IntlBackslash,
-        // Physical modifiers (egui 0.36+). Left/right Ctrl share one chord name;
-        // Shift/Alt keep the side so chords can require the right-hand key.
+        // Physical modifiers (egui 0.36+) keep their side.
         Key::ShiftLeft => K::Shift,
         Key::ShiftRight => K::RShift,
-        Key::ControlLeft | Key::ControlRight => K::Ctrl,
+        Key::ControlLeft => K::Ctrl,
+        Key::ControlRight => K::RCtrl,
         Key::AltLeft => K::Alt,
         Key::AltRight => K::RAlt,
         Key::SuperLeft => K::Cmd,
@@ -118,6 +118,7 @@ mod tests {
         assert_eq!(egui_key_name(Key::ShiftLeft), Some("shift"));
         assert_eq!(egui_key_name(Key::ShiftRight), Some("rshift"));
         assert_eq!(egui_key_name(Key::ControlLeft), Some("ctrl"));
+        assert_eq!(egui_key_name(Key::ControlRight), Some("rctrl"));
         assert_eq!(egui_key_name(Key::AltRight), Some("ralt"));
         assert_eq!(egui_key_name(Key::SuperLeft), Some("cmd"));
         assert_eq!(egui_key_name(Key::SuperRight), Some("rcmd"));
@@ -145,7 +146,7 @@ mod tests {
                 by_name.entry(name).or_default().push(*key);
             }
         }
-        // Intentional folds: shift-glyph variants share a physical key name; L/R Ctrl share "ctrl".
+        // Intentional folds: shift-glyph variants share a physical key name.
         let allowed_multi = [
             "equal",
             "leftbracket",
@@ -153,7 +154,6 @@ mod tests {
             "semicolon",
             "backslash",
             "slash",
-            "ctrl",
         ];
         for (name, keys) in &by_name {
             if allowed_multi.contains(name) {

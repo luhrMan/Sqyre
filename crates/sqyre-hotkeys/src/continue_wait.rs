@@ -109,7 +109,7 @@ impl ContinueWaitBridge {
             if chord.is_empty() {
                 continue;
             }
-            let all = chord.iter().all(|k| pressed.contains(k));
+            let all = chord.iter().all(|k| k.held_in(pressed));
             if all {
                 let len = chord.len();
                 match best {
@@ -210,7 +210,7 @@ impl ContinueWaitBridge {
                 .iter()
                 .enumerate()
                 .filter(|(_, chord)| {
-                    !chord.is_empty() && chord.iter().all(|k| g.last_pressed.contains(k))
+                    !chord.is_empty() && chord.iter().all(|k| k.held_in(&g.last_pressed))
                 })
                 .map(|(i, _)| i)
                 .collect();
@@ -269,7 +269,8 @@ pub fn rdev_key(key: rdev::Key) -> Option<Key> {
     use rdev::Key;
     let name = match key {
         Key::Escape => K::Esc,
-        Key::ControlLeft | Key::ControlRight => K::Ctrl,
+        Key::ControlLeft => K::Ctrl,
+        Key::ControlRight => K::RCtrl,
         Key::ShiftLeft => K::Shift,
         Key::ShiftRight => K::RShift,
         Key::Alt => K::Alt,
@@ -386,7 +387,8 @@ pub fn vk_key(vk: u32, extended: bool) -> Option<Key> {
     // https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
     let name = match vk {
         0x1B => K::Esc,                  // VK_ESCAPE
-        0xA2 | 0xA3 => K::Ctrl,          // VK_LCONTROL | VK_RCONTROL
+        0xA2 => K::Ctrl,                 // VK_LCONTROL
+        0xA3 => K::RCtrl,                // VK_RCONTROL
         0xA0 => K::Shift,                // VK_LSHIFT
         0xA1 => K::RShift,               // VK_RSHIFT
         0xA4 => K::Alt,                  // VK_LMENU
@@ -500,6 +502,12 @@ mod rdev_key_name_tests {
 
     fn rdev_key_name(key: Key) -> Option<&'static str> {
         super::rdev_key(key).map(sqyre_domain::Key::as_str)
+    }
+
+    #[test]
+    fn right_ctrl_is_its_own_key() {
+        assert_eq!(rdev_key_name(Key::ControlLeft), Some("ctrl"));
+        assert_eq!(rdev_key_name(Key::ControlRight), Some("rctrl"));
     }
 
     #[test]
@@ -638,21 +646,13 @@ mod rdev_key_name_tests {
     }
 
     #[test]
-    fn mapped_names_unique_except_ctrl_sides() {
+    fn mapped_names_unique() {
         let mut by_name: HashMap<&str, Vec<Key>> = HashMap::new();
         for key in recordable_keys() {
             let name = rdev_key_name(*key).expect("mapped");
             by_name.entry(name).or_default().push(*key);
         }
         for (name, keys) in &by_name {
-            if *name == "ctrl" {
-                assert_eq!(
-                    keys.len(),
-                    2,
-                    "ctrl should fold only left+right Control: {keys:?}"
-                );
-                continue;
-            }
             assert_eq!(
                 keys.len(),
                 1,
@@ -697,6 +697,12 @@ mod vk_key_name_tests {
     }
 
     #[test]
+    fn right_ctrl_is_its_own_key() {
+        assert_eq!(vk_key_name(0xA2, false), Some("ctrl"));
+        assert_eq!(vk_key_name(0xA3, false), Some("rctrl"));
+    }
+
+    #[test]
     fn top_row_digits_distinct_from_numpad() {
         for i in 0u32..10 {
             let row = vk_key_name(0x30 + i, false).unwrap_or_else(|| panic!("digit {i}"));
@@ -732,14 +738,6 @@ mod vk_key_name_tests {
             by_name.entry(name).or_default().push(vk);
         }
         for (name, codes) in &by_name {
-            if *name == "ctrl" {
-                assert_eq!(
-                    codes.len(),
-                    2,
-                    "ctrl should fold L/R control only: {codes:?}"
-                );
-                continue;
-            }
             assert_eq!(
                 codes.len(),
                 1,
@@ -873,6 +871,27 @@ mod tests {
             )
             .unwrap();
         assert_eq!(idx, 1);
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn wait_chord_saved_as_ctrl_fires_from_right_ctrl() {
+        let b = ContinueWaitBridge::new(ContinueSource::Keys);
+        let stop = AtomicBool::new(false);
+        let bridge = b.clone();
+        let handle = thread::spawn(move || {
+            while !bridge.inner.state.lock().waiting {
+                thread::yield_now();
+            }
+            let pressed = HashSet::from([sqyre_domain::Key::RCtrl, sqyre_domain::Key::A]);
+            bridge.on_pressed_keys(&pressed);
+        });
+        b.wait_for_continue(
+            &[sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
+            false,
+            &stop,
+        )
+        .unwrap();
         handle.join().unwrap();
     }
 

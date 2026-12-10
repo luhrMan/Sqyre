@@ -35,18 +35,20 @@ pub(crate) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
 /// macOS) to Sqyre `cmd`; platforms add the logo key themselves.
 fn egui_pressed(i: &egui::InputState) -> (HashSet<SqKey>, bool) {
     let mut pressed: HashSet<SqKey> = HashSet::new();
-    if i.modifiers.ctrl {
-        pressed.insert(SqKey::Ctrl);
-    }
-    if i.modifiers.shift {
-        pressed.insert(SqKey::Shift);
-    }
-    if i.modifiers.alt {
-        pressed.insert(SqKey::Alt);
-    }
     for key in &i.keys_down {
         if let Some(k) = egui_key(*key) {
             pressed.insert(k);
+        }
+    }
+    // A modifier flag adds the left key only when egui named no side for it,
+    // so a held right Ctrl is `rctrl`, not `ctrl + rctrl`.
+    for (on, left) in [
+        (i.modifiers.ctrl, SqKey::Ctrl),
+        (i.modifiers.shift, SqKey::Shift),
+        (i.modifiers.alt, SqKey::Alt),
+    ] {
+        if on && !left.held_in(&pressed) {
+            pressed.insert(left);
         }
     }
     (pressed, i.key_pressed(Key::Escape))

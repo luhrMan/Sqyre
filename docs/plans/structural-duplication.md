@@ -109,8 +109,9 @@ crate through `sqyre-ports`).
   that adds Scroll. The stored YAML does not change.
 - **Right Ctrl is its own key**, `rctrl`, like `rshift`, `ralt` and `rcmd`.
   The hooks report it as `rctrl`, and the failsafe folds it like the other
-  right-hand modifiers. A chord saved with `ctrl` no longer fires from right
-  Ctrl. This is a behavior change: it gets a map rule and a test.
+  right-hand modifiers. Chords match either side of a modifier, so a chord
+  saved with `ctrl` still fires from right Ctrl. What changes is what the
+  recorders save: `rctrl`, not `ctrl`. It gets a map rule and a test.
 - **Mouse buttons are parsed, never defaulted.** An unknown button name is an
   error where it is parsed; it never becomes a left click.
 

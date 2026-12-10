@@ -27,8 +27,8 @@ crate::string_enum! {
     #[derive(Hash, PartialOrd, Ord)]
     pub enum Key {
         Esc = "esc" | "escape",
-        Ctrl = "ctrl" | "control" | "rcontrol" | "controlleft" | "controlright" | "ctrlleft" | "lctrl",
-        RCtrl = "rctrl" | "ctrlright",
+        Ctrl = "ctrl" | "control" | "controlleft" | "ctrlleft" | "lctrl",
+        RCtrl = "rctrl" | "rcontrol" | "controlright" | "ctrlright",
         Shift = "shift" | "shiftleft" | "shift_left" | "lshift",
         RShift = "rshift" | "shiftright" | "shift_right",
         Alt = "alt" | "altleft" | "alt_left" | "lalt",
@@ -175,6 +175,7 @@ pub const FAILSAFE_LABEL: &str = "Esc+Ctrl+Alt+Shift";
 /// Collapse left/right modifier variants for failsafe matching.
 fn failsafe_side_folded(key: Key) -> Key {
     match key {
+        Key::RCtrl => Key::Ctrl,
         Key::RShift => Key::Shift,
         Key::RAlt => Key::Alt,
         other => other,
@@ -183,7 +184,7 @@ fn failsafe_side_folded(key: Key) -> Key {
 
 /// Whether `keys` match the failsafe chord.
 ///
-/// Left/right Shift and Alt are treated as equivalent.
+/// Left/right Ctrl, Shift and Alt are treated as equivalent.
 pub fn is_failsafe_chord(keys: &[Key]) -> bool {
     let mut sorted: Vec<Key> = keys.iter().copied().map(failsafe_side_folded).collect();
     sorted.sort_unstable();
@@ -226,6 +227,7 @@ mod tests {
     const PERSISTED_KEY_NAMES: &[&str] = &[
         "esc",
         "ctrl",
+        "rctrl",
         "shift",
         "rshift",
         "alt",
@@ -333,6 +335,12 @@ mod tests {
     const KEY_ALIASES: &[(&str, &str)] = &[
         ("escape", "esc"),
         ("control", "ctrl"),
+        ("controlleft", "ctrl"),
+        ("ctrlleft", "ctrl"),
+        ("lctrl", "ctrl"),
+        ("rcontrol", "rctrl"),
+        ("controlright", "rctrl"),
+        ("ctrlright", "rctrl"),
         ("return", "enter"),
         ("super", "cmd"),
         ("meta", "cmd"),
@@ -403,7 +411,6 @@ mod tests {
         }
         let all: Vec<&str> = Key::ALL.iter().map(|k| k.as_str()).collect();
         let mut persisted = PERSISTED_KEY_NAMES.to_vec();
-        persisted.push("rctrl");
         persisted.sort_unstable();
         let mut sorted = all.clone();
         sorted.sort_unstable();
@@ -429,10 +436,22 @@ mod tests {
 
     #[test]
     fn failsafe_modifiers_accept_left_right() {
-        let mut pressed = HashSet::from([Key::Ctrl, Key::RAlt, Key::RShift]);
+        let mut pressed = HashSet::from([Key::RCtrl, Key::RAlt, Key::RShift]);
         assert!(failsafe_modifiers_held(&pressed));
         pressed.remove(&Key::RAlt);
         assert!(!failsafe_modifiers_held(&pressed));
+    }
+
+    #[test]
+    fn failsafe_folds_right_ctrl() {
+        assert!(is_failsafe_chord(&[
+            Key::RCtrl,
+            Key::Alt,
+            Key::Esc,
+            Key::Shift
+        ]));
+        let pressed = HashSet::from([Key::RCtrl, Key::Alt, Key::Shift]);
+        assert!(failsafe_modifiers_held(&pressed));
     }
 
     #[test]
