@@ -178,6 +178,37 @@ mod tests {
     use sqyre_domain::CatalogItemSort;
     use tempfile::tempdir;
 
+    /// A field missing from settings.yaml gets the struct's `Default` value,
+    /// for every settings struct (empty and partly written documents).
+    #[test]
+    fn missing_fields_take_the_struct_default() {
+        fn empty_is_default<T>(name: &str)
+        where
+            T: serde::de::DeserializeOwned + Default + PartialEq + std::fmt::Debug,
+        {
+            let parsed: T = serde_yaml::from_str("{}").unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(parsed, T::default(), "{name}: empty document");
+        }
+        empty_is_default::<UserSettings>("UserSettings");
+        empty_is_default::<RuntimePrefs>("RuntimePrefs");
+        empty_is_default::<UiLayout>("UiLayout");
+        empty_is_default::<OverlaySettings>("OverlaySettings");
+        // Not OverlayButtonConfig: its Default is a new button (id, centered
+        // position), not the value of a field missing from YAML.
+        empty_is_default::<OverlayVisibilityGate>("OverlayVisibilityGate");
+        empty_is_default::<SoundSettings>("SoundSettings");
+        empty_is_default::<DataLifecycle>("DataLifecycle");
+        empty_is_default::<ActionColorPrefs>("ActionColorPrefs");
+
+        let sparse: UserSettings =
+            serde_yaml::from_str("runtime:\n  click_flash_ms: 999\nsound:\n  sound_volume: 0.5\n")
+                .unwrap();
+        let mut want = UserSettings::default();
+        want.runtime.click_flash_ms = 999;
+        want.sound.sound_volume = 0.5;
+        assert_eq!(sparse, want, "partly written document");
+    }
+
     #[test]
     fn roundtrip_settings() {
         let dir = tempdir().unwrap();
