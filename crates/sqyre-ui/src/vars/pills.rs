@@ -493,7 +493,7 @@ pub(crate) fn paint_validated_var_ref(
             help,
         },
         |ui, value| {
-            let plain_fg = ui.visuals().text_color();
+            let plain_fg = crate::theme::tokens().text_muted;
             outer_frame(ui, Color32::TRANSPARENT, |ui| {
                 paint_var_ref_content(ui, value, known, is_dark, plain_fg);
             })
@@ -543,7 +543,7 @@ pub(crate) fn validated_var_ref_multiline_edit(
                 help,
             },
             |ui, value| {
-                let plain_fg = ui.visuals().text_color();
+                let plain_fg = crate::theme::tokens().text_muted;
                 outer_frame(ui, Color32::TRANSPARENT, |ui| {
                     ui.set_max_width(width);
                     for line in value.split('\n') {

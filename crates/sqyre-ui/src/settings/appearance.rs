@@ -221,10 +221,7 @@ fn color_swatch(ui: &mut egui::Ui, color: egui::Color32) {
     ui.painter().rect_stroke(
         rect,
         crate::theme::RADIUS_SM,
-        egui::Stroke::new(
-            crate::theme::STROKE_HAIRLINE,
-            ui.visuals().widgets.noninteractive.bg_stroke.color,
-        ),
+        crate::theme::tokens().split_stroke(),
         egui::StrokeKind::Outside,
     );
 }

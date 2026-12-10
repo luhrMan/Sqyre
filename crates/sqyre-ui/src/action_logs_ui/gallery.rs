@@ -114,7 +114,7 @@ pub(super) fn show_item_card(
     let frame = crate::layout::card_frame(ui).stroke(if selected || focused {
         tokens().focus_stroke()
     } else {
-        ui.visuals().widgets.noninteractive.bg_stroke
+        tokens().split_stroke()
     });
     let thumb_edge = (card_w - CARD_THUMB_INSET).max(64.0);
     ui.vertical(|ui| {

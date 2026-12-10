@@ -545,7 +545,7 @@ fn paint_root_tail_drop_marker(ui: &egui::Ui, content: egui::Rect, viewport: egu
     ui.painter().rect_filled(
         line,
         ui.visuals().widgets.active.corner_radius,
-        ui.visuals().selection.bg_fill.linear_multiply(0.6),
+        crate::theme::tokens().accent_selected.linear_multiply(0.6),
     );
 }
 

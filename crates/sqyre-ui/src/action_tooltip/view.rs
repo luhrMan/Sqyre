@@ -342,7 +342,7 @@ pub(crate) fn show_action_view_tip(
                                         if p.minimal() == CoordinateRef::UNSET_LABEL {
                                             crate::theme::tokens().warning
                                         } else {
-                                            ui.visuals().text_color()
+                                            crate::theme::tokens().text_muted
                                         },
                                     );
                                 });

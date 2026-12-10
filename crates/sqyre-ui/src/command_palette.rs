@@ -244,7 +244,7 @@ impl CommandPaletteUi {
 /// Leading glyph / vector icon for a palette row.
 fn paint_command_icon(ui: &mut egui::Ui, icon: &CommandIcon) {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let color = ui.visuals().text_color();
+    let color = crate::theme::tokens().text_muted;
     match icon {
         CommandIcon::Glyph(glyph) => {
             ui.add(

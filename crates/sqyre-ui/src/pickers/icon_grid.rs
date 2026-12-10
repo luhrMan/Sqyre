@@ -104,7 +104,7 @@ fn paint_item_icon_tooltip(
     if tags.is_empty() {
         return;
     }
-    let color = ui.visuals().hyperlink_color;
+    let color = tokens().accent;
     let program_icons = icons.program_name_icons(ui.ctx(), catalog);
     for tag in tags {
         let icon = crate::widgets::tags::program_icon_for_tag(Some(&program_icons), tag);
@@ -286,7 +286,7 @@ fn icon_grid_cell(
     let fill = if selected {
         tokens().accent_selected
     } else if resp.contains_pointer() {
-        ui.visuals().widgets.hovered.bg_fill
+        tokens().accent_hover
     } else {
         ui.visuals().widgets.inactive.weak_bg_fill
     };

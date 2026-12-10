@@ -19,6 +19,7 @@ pub(crate) fn dark_visuals() -> Visuals {
     v.selection.stroke = Stroke::new(STROKE_HAIRLINE, t.brand_cream);
 
     v.widgets.noninteractive.bg_stroke = t.split_stroke();
+    v.widgets.noninteractive.fg_stroke.color = t.text_muted;
 
     v.widgets.hovered.bg_stroke = Stroke::new(STROKE_HAIRLINE, t.accent);
     v.widgets.hovered.weak_bg_fill = t.accent_tint;
@@ -82,6 +83,7 @@ mod tests {
         assert_eq!(v.widgets.open.bg_stroke.color, t.accent_line);
         assert_eq!(v.window_stroke.color, t.accent);
         assert_eq!(v.widgets.noninteractive.bg_stroke, t.split_stroke());
+        assert_eq!(v.text_color(), t.text_muted);
     }
 
     #[test]

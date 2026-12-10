@@ -271,7 +271,7 @@ fn atlas_member_label(member: &AtlasMember) -> String {
 
 fn atlas_member_color(ui: &egui::Ui, enabled: bool) -> egui::Color32 {
     if enabled {
-        ui.visuals().text_color()
+        crate::theme::tokens().text_muted
     } else {
         ui.visuals()
             .weak_text_color()

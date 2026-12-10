@@ -162,7 +162,7 @@ impl Level {
                 .label_ui(move |ui| {
                     if separator {
                         let r = ui.max_rect();
-                        let mut stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+                        let mut stroke = crate::theme::tokens().split_stroke();
                         stroke.color = stroke
                             .color
                             .gamma_multiply(crate::layout::separators::LIST_SEPARATOR_ALPHA);

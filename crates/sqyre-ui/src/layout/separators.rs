@@ -67,7 +67,7 @@ pub(crate) fn section_separator(ui: &mut egui::Ui) -> egui::Response {
         egui::Painter::new(ui.ctx().clone(), ui.layer_id(), clip).hline(
             span,
             rect.center().y,
-            ui.visuals().widgets.noninteractive.bg_stroke,
+            crate::theme::tokens().split_stroke(),
         );
     }
     response

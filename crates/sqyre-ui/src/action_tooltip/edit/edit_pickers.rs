@@ -151,7 +151,7 @@ pub(super) fn coord_picker_row(
     } else if !validation.warning.is_empty() {
         theme::tokens().warning
     } else {
-        ui.visuals().text_color()
+        crate::theme::tokens().text_muted
     };
     let pick_tip = format!("Pick {}…", field.label);
     pickers::coord_ref_field(
