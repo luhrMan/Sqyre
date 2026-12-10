@@ -185,7 +185,7 @@ impl VariablesPanelUi {
         max_h: f32,
     ) -> f32 {
         let start = ui.cursor().min.y;
-        snap.sort_by(|(a, _), (b, _)| crate::macro_page::meta::cmp_display_name(a, b));
+        snap.sort_by(|(a, _), (b, _)| sqyre_domain::cmp_display_name(a, b));
         crate::layout::Section::new(if running {
             "Live runtime"
         } else {

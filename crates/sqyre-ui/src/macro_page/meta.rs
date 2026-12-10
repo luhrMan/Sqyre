@@ -412,13 +412,6 @@ fn validate_rename(
     Ok(())
 }
 
-/// Case-insensitive display-name ordering; original-string tie-break for stability.
-pub fn cmp_display_name(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_ascii_lowercase()
-        .cmp(&b.to_ascii_lowercase())
-        .then_with(|| a.cmp(b))
-}
-
 /// Sorted unique tags across macros (for completion).
 pub(crate) fn collect_all_macro_tags(macros: &[Macro]) -> Vec<String> {
     unique_sorted(macros.iter().flat_map(|m| m.tags.iter().cloned()).collect())
@@ -445,7 +438,7 @@ pub(crate) fn collect_macro_tag_completions(
 }
 
 pub(crate) fn unique_sorted(mut items: Vec<String>) -> Vec<String> {
-    items.sort_by(|a, b| cmp_display_name(a, b));
+    items.sort_by(|a, b| sqyre_domain::cmp_display_name(a, b));
     items.dedup();
     items
 }

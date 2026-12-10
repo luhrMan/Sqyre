@@ -28,9 +28,7 @@ pub(super) fn build_level<K>(
         .filter(|&i| rows[i].matches(q) || group_hit(rows[i].group.as_deref()))
         .collect();
     if order == ListOrder::ByLabel {
-        idx.sort_by(|&a, &b| {
-            crate::macro_page::meta::cmp_display_name(&rows[a].label, &rows[b].label)
-        });
+        idx.sort_by(|&a, &b| sqyre_domain::cmp_display_name(&rows[a].label, &rows[b].label));
     }
     let mut root = Level::default();
     for path in declared {
@@ -87,7 +85,7 @@ impl Level {
 
     pub(super) fn sort_groups(&mut self) {
         self.groups
-            .sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.label, &b.label));
+            .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.label, &b.label));
         for g in &mut self.groups {
             g.level.sort_groups();
         }

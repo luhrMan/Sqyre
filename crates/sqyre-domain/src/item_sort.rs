@@ -380,6 +380,14 @@ pub fn apply_display_reorder(
     changed
 }
 
+/// Case-insensitive display-name order, the original string breaking ties
+/// so the order is stable.
+pub fn cmp_display_name(a: &str, b: &str) -> std::cmp::Ordering {
+    a.to_ascii_lowercase()
+        .cmp(&b.to_ascii_lowercase())
+        .then_with(|| a.cmp(b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

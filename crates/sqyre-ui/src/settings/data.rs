@@ -446,8 +446,7 @@ impl SettingsUi {
             Ok(mut loaded) => {
                 let mut cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
                 crate::host::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
-                let mut list: Vec<_> = loaded.macros.values().cloned().collect();
-                list.sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.name, &b.name));
+                let list = loaded.macros.values().cloned().collect();
                 *library = Library::new(list, loaded.broken.clone(), cat);
                 *db = loaded;
                 self.reload_requested = true;

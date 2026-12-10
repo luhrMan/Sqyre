@@ -15,7 +15,6 @@ use sqyre_domain::{
     Action, ActionId, EntityChange, EntityKind, EntityTarget, InsertSlot, Macro, RefHolder,
 };
 use sqyre_persist::PersistError;
-use sqyre_ui::macro_page::meta::cmp_display_name;
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
 
@@ -103,7 +102,7 @@ impl MacroEditor<'_> {
             self.workspace
                 .library
                 .macros_mut()
-                .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+                .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
             self.select_macro_by_name(&restored);
         }
         self.set_selected_actions(selected);
@@ -322,7 +321,7 @@ impl MacroEditor<'_> {
             ws.library.macros_mut().push(m);
             ws.library
                 .macros_mut()
-                .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+                .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
         })?;
         self.select_macro_by_name(&name);
         Ok(name)
@@ -354,7 +353,7 @@ impl MacroEditor<'_> {
             ws.library.macros_mut().push(m);
             ws.library
                 .macros_mut()
-                .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+                .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
         })?;
         self.select_macro_by_name(&name);
         Ok(name)
@@ -548,7 +547,7 @@ fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
     );
     ws.library
         .macros_mut()
-        .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+        .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
     if let Some(i) = ws.library.macros().iter().position(|m| m.name == new) {
         ws.selected_macro = i;
     }

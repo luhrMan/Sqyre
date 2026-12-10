@@ -57,7 +57,7 @@ pub use grid::{
     cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
 };
 pub use item_sort::{
-    apply_display_reorder, expand_image_search_targets, format_tag_filter,
+    apply_display_reorder, cmp_display_name, expand_image_search_targets, format_tag_filter,
     item_matches_tag_filters, ordered_catalog_items, ordered_item_targets, parse_tag_filter,
     tag_filter_name, CatalogItemRef, CatalogItemSort, ItemSortInfo,
 };

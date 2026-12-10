@@ -156,9 +156,7 @@ impl SqyreApp {
         let (db, macros, catalog, load_error) = match Database::load_default() {
             Ok(mut db) => {
                 let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
-                let mut macros: Vec<_> = db.macros.values().cloned().collect();
-                macros
-                    .sort_by(|a, b| sqyre_ui::macro_page::meta::cmp_display_name(&a.name, &b.name));
+                let macros: Vec<_> = db.macros.values().cloned().collect();
                 prepare_catalog(&mut catalog, &mut db);
                 (db, macros, catalog, None)
             }

@@ -15,11 +15,14 @@ pub struct Library {
 }
 
 impl Library {
+    /// The macros are kept in display-name order
+    /// ([`sqyre_domain::cmp_display_name`]).
     pub fn new(
-        macros: Vec<Macro>,
+        mut macros: Vec<Macro>,
         broken: BTreeMap<String, BrokenMacro>,
         catalog: ProgramCatalog,
     ) -> Self {
+        macros.sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
         Self {
             macros,
             broken,
