@@ -44,7 +44,6 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - Every kind may be renamed onto a name its kind already uses in the same owner. The entity holding that name is replaced, and the user chooses how:
   - **Overwrite**: the replaced entity and what belongs to it go. References to the replaced entity name the one taking over. A reference to something that belonged to it is kept when the one taking over has something of that name, and cleared when it does not.
-  - **Merge**: what belonged to the replaced entity moves to the one taking over, except where it already has something of that name, which it keeps. Every reference keeps working; none is cleared. Merge is offered for the kinds other entities belong to: programs, items, and macros (their overlay buttons).
   - **Clear**: the replaced entity and what belongs to it go, and every reference to them is cleared, as on delete.
 - The one taking over keeps its own fields under every choice.
 
@@ -52,7 +51,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - A delete, and a rename onto a taken name, ask first ([prompts.md](prompts.md)); any other rename does not.
 - The prompt lists every reference that will change, one line per reference as "holder — field", before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
-- A rename onto a taken name offers **Overwrite**, **Merge** where the kind has it, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
+- A rename onto a taken name offers **Overwrite**, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
 
 ### Files
 
@@ -117,7 +116,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ## Questions
 
-- **Keep both.** Should a rename onto a taken name also offer **Keep both**: the rename takes the next free name ("Door 2") and nothing is replaced?
+None open. (Keep both on a rename onto a taken name: no, decided 2026-12-09; the prompt offers Overwrite, Clear and Cancel.)
 
 ## Out of scope
 

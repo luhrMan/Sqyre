@@ -72,10 +72,8 @@ create, rename, overwrite or delete *does* is decided by each caller:
   reported. A variant's file *is* the variant, so a failed write stops the
   change.
 
-## Open questions
-
-- **Keep both** (steps 26–28): should the rename prompt also offer Keep both
-  (take the next free name, replace nothing)? Listed in the map's Questions.
+- No **Keep both** choice (decided 2026-12-09): the rename prompt offers
+  Overwrite, Clear and Cancel only.
 
 ## End state
 

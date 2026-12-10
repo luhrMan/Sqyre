@@ -1,9 +1,10 @@
 # Plan: remove structural duplication across the workspace
 
 Status: accepted (2026-12-09); in progress. E, D, A, B, J, H, I, M and K are
-done (2026-12-09). Open: L (waits on the Wayland text-typing question below),
-F and G (with `overlay-host-consolidation.md`; need live checks on three
-platforms), C (through `one-field-table.md` and `entity-crud.md`).
+done (2026-12-09). Open: L, F and G (with `overlay-host-consolidation.md`;
+they go ahead with headless tests, and the live checks on three platforms are
+owed afterwards, decided 2026-12-09), C (through `one-field-table.md` and
+`entity-crud.md`).
 Scope: every crate. Findings L and M were added on 2026-12-09 after a review
 of keys, input and the probe.
 
@@ -211,12 +212,14 @@ Details that came up:
   presses them with, so the two cannot drift.
 - Windows did no extra work per key event, so the LL-hook budget is
   unchanged: the same clones it already made under the lock.
-- **Open question:** the evdev hook still feeds its relative motion counts
-  to screen-click as if they were a position (`HookEvent::RelativeMove`,
-  Linux only). The overlay re-samples the portal / X11 pointer into
-  screen-click every frame, so those counts look useless at best. Dropping
-  them is a behavior change outside this plan's list, so it waits for a
-  decision.
+- **Decided 2026-12-09: drop relative motion.** The evdev hook fed its
+  relative motion counts to screen-click as if they were a position
+  (`HookEvent::RelativeMove`, Linux only), taking the screen-click lock on
+  every motion event while a pick was armed. Clicks re-sample the portal
+  cursor and the overlay polls the real pointer every frame, so the counts
+  were overwritten, or recorded as a wrong point when the sample failed. The
+  evdev hook now sends no motion; this is an accepted behavior change with a
+  map rule and test.
 - **Still owed: live checks.** X11 and Windows: Esc stops a run, the
   failsafe fires, a Pause on Esc resumes, macro chords fire. Wayland
   (evdev): the same.
@@ -355,10 +358,10 @@ before L, so that L changes one OS file at a time.
 
 ### L. Replace rustautogui
 
-**Open question (2026-12-09):** on Wayland, rustautogui through XWayland
-is the fallback for typing characters outside the `Key` vocabulary
-(`A`, `!`, `é`). Dropping rustautogui removes it. Decide whether Wayland
-keeps an XTest path for text, or typing such characters there fails.
+**Decided 2026-12-09:** on Wayland, rustautogui through XWayland was the
+fallback for typing characters outside the `Key` vocabulary (`A`, `!`, `é`).
+Wayland keeps that path: capture's `X11Input` types text over XWayland with
+XTest, as rustautogui does today, so no character stops working.
 
 After A, rustautogui only clicks and scrolls (X11 and Windows), moves the
 mouse on X11, and types text. Everywhere else Sqyre already works around it:
@@ -506,8 +509,9 @@ Each step is independent unless noted. The order is by payoff over risk.
 - One concern per commit; `make fmt && make check && make test` pass on each.
 - Moves and renames never share a commit with behavior changes.
 - Behavior changes are limited to the drift fixes named here: one key
-  vocabulary and native key output (A), one Esc rule (B), Wayland point
-  markers (F), and native mouse and text input (L). Each one
+  vocabulary and native key output (A), one Esc rule and no relative motion
+  in screen-click (B), Wayland point markers (F), and native mouse and text
+  input (L). Each one
   gets a rule in the relevant Example Map and a headless test in the same
   commit.
 - Windows-only code (A, B, F, J, L) is checked by the Windows CI job or
