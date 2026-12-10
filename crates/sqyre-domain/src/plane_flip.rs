@@ -44,22 +44,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn serde_uses_snake_case_wire_names() {
-        let yaml = serde_yaml::to_string(&PlaneFlip::Horizontal).unwrap();
-        assert_eq!(yaml.trim(), "horizontal");
-        let back: PlaneFlip = serde_yaml::from_str("both").unwrap();
-        assert_eq!(back, PlaneFlip::Both);
-    }
-
-    #[test]
-    fn every_mode_has_ui_text() {
-        for &m in PlaneFlip::ALL {
-            assert!(!m.label().is_empty());
-            assert!(!m.ui_hint().is_empty());
-        }
-    }
-
-    #[test]
     fn both_flips_both_axes() {
         assert!(PlaneFlip::Both.flip_horizontal());
         assert!(PlaneFlip::Both.flip_vertical());

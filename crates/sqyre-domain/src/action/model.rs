@@ -1601,6 +1601,63 @@ mod tests {
         assert_eq!(NavPressMode::try_parse("CLICK"), Some(NavPressMode::Click));
     }
 
+    /// Serializes every variant of `all` and checks it writes its wire key
+    /// and decodes back to itself.
+    fn assert_wire_round_trip<T>(all: &[T], keys: &[&str])
+    where
+        T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    {
+        assert_eq!(all.len(), keys.len());
+        for (v, &key) in all.iter().zip(keys) {
+            let yaml = serde_yaml::to_string(v).unwrap();
+            assert_eq!(serde_yaml::from_str::<String>(&yaml).unwrap(), key);
+            assert_eq!(&serde_yaml::from_str::<T>(&yaml).unwrap(), v, "{key}");
+        }
+    }
+
+    #[test]
+    fn string_enums_round_trip_their_wire_keys() {
+        macro_rules! round_trip {
+            ($($T:ty),+ $(,)?) => {$( assert_wire_round_trip(<$T>::ALL, <$T>::KEYS); )+};
+        }
+        round_trip!(
+            crate::PlaneFlip,
+            crate::Key,
+            crate::VariableType,
+            MatchMethod,
+            crate::OcrMatchMode,
+            MatchMode,
+            WaitMode,
+            RepeatMode,
+            MouseButton,
+            ClickButton,
+            LoopJumpMode,
+            PressState,
+            MaskShape,
+            MatchGrouping,
+            ItemSortBy,
+            ItemSortThen,
+            NavPressMode,
+            NavSelectDevice,
+            ConditionOperator,
+            PromptQuestionKind,
+        );
+    }
+
+    #[test]
+    fn template_and_ocr_mode_pickers_have_ui_text() {
+        use crate::{OcrMatchMode, PlaneFlip};
+        let mut texts: Vec<_> = MatchMethod::ALL
+            .iter()
+            .map(|m| (m.label(), m.ui_hint()))
+            .collect();
+        texts.extend(PlaneFlip::ALL.iter().map(|m| (m.label(), m.ui_hint())));
+        texts.extend(OcrMatchMode::ALL.iter().map(|m| (m.label(), m.ui_hint())));
+        for (label, hint) in texts {
+            assert!(!label.is_empty() && !hint.is_empty(), "{label:?}");
+        }
+    }
+
     #[test]
     fn string_enums_deserialize_reject_unknown_wire() {
         let err = serde_yaml::from_str::<MouseButton>("bogus").unwrap_err();

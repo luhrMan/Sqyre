@@ -33,24 +33,3 @@ impl OcrMatchMode {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn serde_uses_snake_case_wire_names() {
-        let yaml = serde_yaml::to_string(&OcrMatchMode::Fragment).unwrap();
-        assert_eq!(yaml.trim(), "fragment");
-        let back: OcrMatchMode = serde_yaml::from_str("contains").unwrap();
-        assert_eq!(back, OcrMatchMode::Contains);
-    }
-
-    #[test]
-    fn every_mode_has_ui_text() {
-        for &m in OcrMatchMode::ALL {
-            assert!(!m.label().is_empty());
-            assert!(!m.ui_hint().is_empty());
-        }
-    }
-}

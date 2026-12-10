@@ -64,14 +64,6 @@ mod tests {
     }
 
     #[test]
-    fn serde_uses_snake_case_wire_names() {
-        let yaml = serde_yaml::to_string(&MatchMethod::CcoeffNormed).unwrap();
-        assert_eq!(yaml.trim(), "ccoeff_normed");
-        let back: MatchMethod = serde_yaml::from_str("sqdiff_normed").unwrap();
-        assert_eq!(back, MatchMethod::SqdiffNormed);
-    }
-
-    #[test]
     fn raw_method_wire_names_are_rejected() {
         for name in ["sqdiff", "ccorr", "ccoeff"] {
             assert!(serde_yaml::from_str::<MatchMethod>(name).is_err(), "{name}");
@@ -93,8 +85,5 @@ mod tests {
             MatchMethod::SqdiffNormed.label(),
             "Difference (lower is better)"
         );
-        for &m in MatchMethod::ALL {
-            assert!(!m.ui_hint().is_empty());
-        }
     }
 }
