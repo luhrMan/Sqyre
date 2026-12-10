@@ -682,17 +682,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for KickState {
         _: &Connection,
         qh: &QueueHandle<Self>,
     ) {
-        let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        else {
+        let Some((name, interface, version)) = state.globals.bind(registry, event, qh) else {
             return;
         };
-        if state.globals.bind(registry, name, &interface, version, qh) {
-            return;
-        }
         match &interface[..] {
             i if i == xdg_wm_base::XdgWmBase::interface().name && state.xdg_wm_base.is_none() => {
                 state.xdg_wm_base = Some(registry.bind(name, version.min(6), qh, ()));

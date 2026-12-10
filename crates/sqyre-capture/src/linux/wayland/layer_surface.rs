@@ -244,16 +244,14 @@ pub struct WaylandGlobals {
 }
 
 impl WaylandGlobals {
-    /// Bind `interface` when it is one of the shared globals; false when the
-    /// caller should look at it.
+    /// Bind a registry global when it is one of the shared globals; else hand
+    /// back its `(name, interface, version)` for the caller.
     pub fn bind<D>(
         &mut self,
         registry: &wl_registry::WlRegistry,
-        name: u32,
-        interface: &str,
-        version: u32,
+        event: wl_registry::Event,
         qh: &QueueHandle<D>,
-    ) -> bool
+    ) -> Option<(u32, String, u32)>
     where
         D: Dispatch<wl_compositor::WlCompositor, ()>
             + Dispatch<wl_shm::WlShm, ()>
@@ -261,7 +259,15 @@ impl WaylandGlobals {
             + Dispatch<zwlr_layer_shell_v1::ZwlrLayerShellV1, ()>
             + 'static,
     {
-        match interface {
+        let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        else {
+            return None;
+        };
+        match &interface[..] {
             "wl_compositor" if self.compositor.is_none() => {
                 self.compositor = Some(registry.bind(name, version.min(4), qh, ()));
             }
@@ -277,9 +283,9 @@ impl WaylandGlobals {
             {
                 self.layer_shell = Some(registry.bind(name, version.min(4), qh, ()));
             }
-            _ => return false,
+            _ => return Some((name, interface, version)),
         }
-        true
+        None
     }
 }
 
@@ -575,17 +581,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for LayerShellState {
         _: &Connection,
         qh: &QueueHandle<Self>,
     ) {
-        let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        else {
+        let Some((name, interface, version)) = state.globals.bind(registry, event, qh) else {
             return;
         };
-        if state.globals.bind(registry, name, &interface, version, qh) {
-            return;
-        }
         if interface == "wl_seat" && state.seat.is_none() {
             state.seat = Some(registry.bind(name, version.min(8), qh, ()));
         }
