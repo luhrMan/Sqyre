@@ -301,22 +301,3 @@ fn overlapping_streams_layout_ltr() {
     assert_eq!(streams[0].rect.x, 0);
     assert_eq!(streams[1].rect.x, 1920);
 }
-
-#[test]
-fn union_monitor_rects() {
-    let a = DesktopRect {
-        x: 0,
-        y: 0,
-        w: 1920,
-        h: 1080,
-    };
-    let b = DesktopRect {
-        x: 1920,
-        y: 0,
-        w: 1920,
-        h: 1080,
-    };
-    let u = union_rect(a, b);
-    assert_eq!(u.w, 3840);
-    assert_eq!(u.h, 1080);
-}

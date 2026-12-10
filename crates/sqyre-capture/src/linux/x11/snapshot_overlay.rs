@@ -323,17 +323,6 @@ impl Drop for FrozenSelectionOverlay {
     }
 }
 
-fn union_desktop_rects(rects: &[DesktopRect]) -> Option<DesktopRect> {
-    let mut iter = rects.iter().copied().filter(|r| r.w > 0 && r.h > 0);
-    let first = iter.next()?;
-    Some(iter.fold(first, |acc, r| DesktopRect {
-        x: acc.x.min(r.x),
-        y: acc.y.min(r.y),
-        w: (acc.x + acc.w).max(r.x + r.w) - acc.x.min(r.x),
-        h: (acc.y + acc.h).max(r.y + r.h) - acc.y.min(r.y),
-    }))
-}
-
 /// Full virtual-desktop bounds for the selection cover.
 ///
 /// Prefer [`crate::preferred_monitor_rects`] (X11-enriched) over portal
@@ -341,7 +330,7 @@ fn union_desktop_rects(rects: &[DesktopRect]) -> Option<DesktopRect> {
 /// output — that blocks search-area / point picks on unshared monitors.
 fn input_cover_bounds() -> Result<DesktopRect, CaptureError> {
     let preferred = crate::preferred_monitor_rects();
-    let preferred_u = union_desktop_rects(&preferred);
+    let preferred_u = DesktopRect::union_all(preferred.iter().copied());
     let portal_b = crate::shared_capturer_nonblocking()
         .ok()
         .and_then(|c| c.virtual_bounds_ref().ok())

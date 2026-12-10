@@ -66,7 +66,7 @@ pub use linux::wayland::PortalEisInput;
 #[cfg(target_os = "linux")]
 pub use linux::wayland::layer_surface::{
     attach_argb_pixels, layer_shell_logical, layer_shell_surface_works, output_desktop_rect,
-    rects_overlap, AttachedShm, GrabAccum, LayerShellConn, OutputGeom,
+    AttachedShm, GrabAccum, LayerShellConn, OutputGeom,
 };
 #[cfg(target_os = "linux")]
 pub use linux::wayland::{

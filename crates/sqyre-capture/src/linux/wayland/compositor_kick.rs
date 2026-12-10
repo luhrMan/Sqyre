@@ -10,7 +10,7 @@
 //!    window after `release_stage` before injecting EIS clicks.
 
 use super::layer_surface::{
-    attach_transparent, layer_shell_logical, output_desktop_rect, rects_overlap, AttachedShm,
+    attach_transparent, layer_shell_logical, output_desktop_rect, AttachedShm,
 };
 use sqyre_ports::{cap_log, mark_site, DesktopRect};
 use std::collections::HashMap;
@@ -632,7 +632,7 @@ fn overlapping_output(state: &KickState, rect: DesktopRect) -> Option<OutputInfo
             return None;
         }
         let dest = output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic);
-        if rects_overlap(dest, rect) {
+        if dest.overlaps(rect) {
             Some(OutputInfo {
                 output: o.output.clone(),
                 x: o.x,

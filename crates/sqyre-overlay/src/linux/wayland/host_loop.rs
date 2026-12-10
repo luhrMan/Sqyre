@@ -395,7 +395,7 @@ fn pick_output(
     let pt = sqyre_ports::DesktopRect { x, y, w: 1, h: 1 };
     for o in &state.outputs {
         let dest = output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic);
-        if sqyre_capture::rects_overlap(dest, pt) {
+        if dest.overlaps(pt) {
             return Ok(o.clone());
         }
     }

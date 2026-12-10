@@ -65,10 +65,6 @@ pub fn layer_shell_logical(
     }
 }
 
-pub fn rects_overlap(a: DesktopRect, b: DesktopRect) -> bool {
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-}
-
 /// Anonymous memfd sized for an ARGB8888 shm pool.
 pub fn shm_memfd(bytes: usize, name: &std::ffi::CStr) -> Option<File> {
     if bytes == 0 {
@@ -332,7 +328,7 @@ impl LayerShellConn {
         let cosmic = sqyre_ports::cosmic_desktop_session();
         self.outputs().into_iter().find(|o| {
             let dest = output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic);
-            rects_overlap(dest, rect)
+            dest.overlaps(rect)
         })
     }
 

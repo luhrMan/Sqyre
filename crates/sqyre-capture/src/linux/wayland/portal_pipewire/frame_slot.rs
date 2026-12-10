@@ -2,7 +2,6 @@
 
 use super::{KICK_RECT_MAX, LOGGED_FRAME_DROUGHT, STALE_REGION_AGE};
 use crate::error::CaptureError;
-use crate::linux::wayland::portal_session::{rects_overlap, union_rect};
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
 use sqyre_ports::{cap_log, DesktopRect, RgbCapture};
@@ -122,7 +121,7 @@ pub(super) fn region_copy_is_stale(slot: &FrameSlot, rect: DesktopRect) -> bool 
     let age = slot
         .region_copy_at
         .iter()
-        .filter(|(r, _)| rects_overlap(*r, rect))
+        .filter(|(r, _)| r.overlaps(rect))
         .map(|(_, t)| t.elapsed())
         .min();
     match age {
@@ -134,7 +133,7 @@ pub(super) fn region_copy_is_stale(slot: &FrameSlot, rect: DesktopRect) -> bool 
 pub(super) fn region_generation(slot: &FrameSlot, rect: DesktopRect) -> u64 {
     slot.region_gen
         .iter()
-        .filter(|(r, _)| rects_overlap(*r, rect))
+        .filter(|(r, _)| r.overlaps(rect))
         .map(|(_, g)| *g)
         .max()
         .unwrap_or(0)
@@ -145,7 +144,7 @@ pub(super) fn overlapping_stream_dest(slot: &FrameSlot, rect: DesktopRect) -> De
         .monitor_rects
         .iter()
         .copied()
-        .find(|d| rects_overlap(*d, rect))
+        .find(|d| d.overlaps(rect))
         .unwrap_or(rect)
 }
 
@@ -325,7 +324,7 @@ pub(super) fn ensure_cache_contains(cache: &mut FrameCache, rect: DesktopRect) {
     let vb = if cache.virtual_bounds.w <= 0 || cache.virtual_bounds.h <= 0 {
         rect
     } else {
-        union_rect(cache.virtual_bounds, rect)
+        cache.virtual_bounds.union(rect)
     };
     if vb == cache.virtual_bounds && !cache.pixels.is_empty() {
         return;
