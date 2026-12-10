@@ -10,7 +10,6 @@ mod session;
 mod test_harness;
 mod view;
 
-use crate::paint_ctx::CatalogPaint;
 use crate::pickers::ActivePicker;
 use crate::tree::chrome::RowInteraction;
 use egui::{self, Key, Modifiers, Order};
@@ -23,7 +22,7 @@ pub(crate) use edit::apply_draft_preserving_children;
 use edit_shell::edit_tip_area_id;
 use edit_shell::show_edit_window;
 use geom::TIP_FALLBACK_ORIGIN;
-pub use session::ActionEditSession;
+pub use session::{ActionEditSession, Recording};
 pub use view::claim_view_tip_scroll;
 pub(crate) use view::show_action_view_tip;
 use view::{show_view_tip, view_tip_area_id, view_tip_press_dismisses};
@@ -70,24 +69,25 @@ pub enum TooltipState {
 }
 
 impl TooltipState {
-    /// True while the edit tip has a picker open (it owns the page's right panel).
-    pub fn picker_open(&self) -> bool {
-        matches!(self, Self::Edit(edit) if edit.session.picker.is_open())
+    /// The open edit tip's session.
+    pub fn session(&self) -> Option<&ActionEditSession> {
+        match self {
+            Self::Edit(edit) => Some(&edit.session),
+            _ => None,
+        }
     }
 
-    /// Paint the edit tip's open picker into the right panel and apply a Save
-    /// onto the draft.
-    pub fn paint_picker(
-        &mut self,
-        ui: &mut egui::Ui,
-        paint: &mut CatalogPaint<'_>,
-        macros: &[(String, Vec<String>)],
-        compact_program_headers: bool,
-    ) {
-        if let Self::Edit(edit) = self {
-            edit.session
-                .paint_picker(ui, paint, macros, compact_program_headers);
+    /// The open edit tip's session.
+    pub fn session_mut(&mut self) -> Option<&mut ActionEditSession> {
+        match self {
+            Self::Edit(edit) => Some(&mut edit.session),
+            _ => None,
         }
+    }
+
+    /// True while the edit tip has a picker open (it owns the page's right panel).
+    pub(crate) fn picker_open(&self) -> bool {
+        self.session().is_some_and(|s| s.picker.is_open())
     }
 
     pub fn is_editing(&self) -> bool {
@@ -240,34 +240,6 @@ impl TooltipState {
             pin_drag: egui::Vec2::ZERO,
         };
         true
-    }
-
-    /// Apply a chord from [`ChordRecordUi`] onto the open draft.
-    /// Returns true when the draft consumed it.
-    pub fn apply_recorded_chord(
-        &mut self,
-        recorded: Vec<sqyre_domain::Key>,
-        target: crate::record::target::ChordRecordTarget,
-    ) -> bool {
-        let Self::Edit(edit) = self else {
-            return false;
-        };
-        edit.session.apply_recorded_chord(recorded, target)
-    }
-
-    /// Apply a hex color from the Find Pixel screen dropper onto the draft.
-    pub fn apply_recorded_color(&mut self, recorded: String) {
-        let Self::Edit(edit) = self else {
-            return;
-        };
-        edit.session.apply_recorded_color(recorded);
-    }
-
-    /// Surface a dropper/sample failure on the open edit dialog (no-op otherwise).
-    pub fn note_recorded_color_error(&mut self, msg: String) {
-        if let Self::Edit(edit) = self {
-            edit.session.error = Some(msg);
-        }
     }
 
     /// Escape handling. Returns `(consumed, discard_ids)` — discard_ids is set when a
@@ -595,7 +567,7 @@ mod tests {
         });
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
-        assert!(state.apply_recorded_chord(
+        assert!(state.session_mut().unwrap().take_recorded_chord(
             vec![sqyre_domain::Key::F5],
             crate::record::target::ChordRecordTarget::Key,
         ));
@@ -615,7 +587,7 @@ mod tests {
         let child = Action::new(ActionKind::NavigateSelect(Box::default()));
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
-        assert!(state.apply_recorded_chord(
+        assert!(state.session_mut().unwrap().take_recorded_chord(
             vec![sqyre_domain::Key::Up],
             ChordRecordTarget::NavSelect(NavChordSlot::Up),
         ));
@@ -642,9 +614,10 @@ mod tests {
         });
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
-        assert!(
-            state.apply_recorded_chord(vec![sqyre_domain::Key::F2], ChordRecordTarget::Inferred)
-        );
+        assert!(state
+            .session_mut()
+            .unwrap()
+            .take_recorded_chord(vec![sqyre_domain::Key::F2], ChordRecordTarget::Inferred));
         match &state {
             TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::NavigateKey { chord, .. } => {
@@ -666,7 +639,10 @@ mod tests {
         )));
         let mut state = TooltipState::Hidden;
         state.open_edit(&child, egui::pos2(0.0, 0.0));
-        state.apply_recorded_color("ab12cd".into());
+        state
+            .session_mut()
+            .unwrap()
+            .take_recorded_color(Ok("ab12cd".into()));
         match &state {
             TooltipState::Edit(edit) => match &edit.session.draft.value.kind {
                 ActionKind::FindPixel(d) => {

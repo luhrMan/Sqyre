@@ -122,9 +122,9 @@ impl MacroRecordUi {
         }
     }
 
-    /// True while the review's edit tip has a picker open.
-    pub fn picker_open(&self) -> bool {
-        matches!(self, Self::Review(review) if review.tooltip.picker_open())
+    /// The review's action edit session, while one is open.
+    pub fn session_mut(&mut self) -> Option<&mut crate::action_tooltip::ActionEditSession> {
+        self.tooltip_mut().and_then(TooltipState::session_mut)
     }
 
     pub fn open(

@@ -137,6 +137,7 @@ pub fn show_macro_list(app: &mut crate::app::SqyreApp) {
     app.shell.right_open = true;
 }
 
+pub mod action_sessions;
 pub mod data_editor;
 mod floating;
 mod frame_state;

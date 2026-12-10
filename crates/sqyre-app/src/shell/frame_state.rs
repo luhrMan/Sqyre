@@ -7,6 +7,9 @@ use crate::native::pixel_color;
 use eframe::egui;
 use std::sync::atomic::Ordering;
 
+use super::action_sessions::deliver_chord;
+#[cfg(feature = "native-runtime")]
+use super::action_sessions::deliver_color;
 use super::overlay_sync::sync_macro_overlay;
 
 /// Outside runs, previews / color picks re-enable the portal frame mirror; drop it
@@ -38,8 +41,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             match rx.try_recv() {
                 Ok(Ok(hex)) => {
                     app.lifecycle.tasks.pixel_sample = None;
-                    app.tree.tooltip.apply_recorded_color(hex.clone());
-                    app.add_action_picker.apply_recorded_color(hex);
+                    deliver_color(app, Ok(hex));
                 }
                 Ok(Err(e)) => {
                     app.lifecycle.tasks.pixel_sample = None;
@@ -56,8 +58,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
             if let Some((x, y)) = app.hotkey.screen_click.take_color_point() {
                 #[cfg(target_os = "linux")]
                 if let Some(hex) = app.overlay.recording_overlay.sample_frozen_pixel_hex(x, y) {
-                    app.tree.tooltip.apply_recorded_color(hex.clone());
-                    app.add_action_picker.apply_recorded_color(hex);
+                    deliver_color(app, Ok(hex));
                 } else {
                     match crate::native::capture::open_shared_run() {
                         Ok(capturer) => {
@@ -95,10 +96,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     }
 
     if let Some((chord, target)) = app.chord_record.show(ctx, &app.run_session.macro_hotkeys) {
-        let applied = app.tree.tooltip.apply_recorded_chord(chord.clone(), target)
-            || app
-                .add_action_picker
-                .apply_recorded_chord(chord.clone(), target);
+        let applied = deliver_chord(app, chord.clone(), target);
         if !applied && target == sqyre_ui::record::target::ChordRecordTarget::Inferred {
             app.apply_hotkey_to_selected(chord, None);
         }
@@ -179,9 +177,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
 fn note_pixel_sample_failure(app: &mut SqyreApp, detail: &str) {
     sqyre_ui::host::log::warn(format!("sample pixel color: {detail}"));
     let err = OpError::new("Pixel sample", detail);
-    app.tree.tooltip.note_recorded_color_error(err.to_string());
-    app.add_action_picker
-        .note_recorded_color_error(err.to_string());
+    deliver_color(app, Err(err.to_string()));
     app.run_session.state.status.set_err(&err);
 }
 

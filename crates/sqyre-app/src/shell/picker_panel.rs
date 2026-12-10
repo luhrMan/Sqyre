@@ -5,6 +5,7 @@
 
 use eframe::egui;
 
+use super::action_sessions::{active_action_session, hosts, EditHost};
 use super::Page;
 use crate::app::SqyreApp;
 
@@ -13,25 +14,25 @@ use crate::app::SqyreApp;
 pub enum PickerHost {
     /// Data Editor form (window, point, search area, overlay icon).
     DataEditorForm,
-    /// Macro tree action edit tip.
-    TreeTip,
-    /// Add-action defaults edit tip.
-    ActionDefaults,
+    /// An action edit session's field picker.
+    Session(EditHost),
     /// The Add Action picker itself (blank actions to insert).
     AddAction,
-    /// Record review edit tip (a dialog over any page).
-    RecordTip,
 }
 
 /// The host whose picker takes over `page`'s right panel, if any.
-pub fn open_host(app: &SqyreApp, page: Page) -> Option<PickerHost> {
-    match page {
-        Page::DataEditor if app.data_editor.picker_open() => Some(PickerHost::DataEditorForm),
-        Page::MacroPage if app.tree.tooltip.picker_open() => Some(PickerHost::TreeTip),
-        Page::MacroPage if app.add_action_picker.picker_open() => Some(PickerHost::ActionDefaults),
-        Page::MacroPage if app.add_action_picker.is_open() => Some(PickerHost::AddAction),
-        _ if app.macro_record.picker_open() => Some(PickerHost::RecordTip),
-        _ => None,
+pub fn open_host(app: &mut SqyreApp, page: Page) -> Option<PickerHost> {
+    if page == Page::DataEditor && app.data_editor.picker_open() {
+        return Some(PickerHost::DataEditorForm);
+    }
+    match active_action_session(app, page) {
+        Some(host @ (EditHost::TreeTip | EditHost::ActionDefaults)) => {
+            Some(PickerHost::Session(host))
+        }
+        _ if page == Page::MacroPage && app.add_action_picker.is_open() => {
+            Some(PickerHost::AddAction)
+        }
+        host => host.map(PickerHost::Session),
     }
 }
 
@@ -43,19 +44,22 @@ pub fn right_panel(host: PickerHost) -> sqyre_ui::layout::PanelSlots<'static, Sq
 }
 
 fn paint(app: &mut SqyreApp, ui: &mut egui::Ui, host: PickerHost) {
-    if host == PickerHost::AddAction {
-        super::macro_page::paint_add_action(app, ui);
-        return;
-    }
-    if host == PickerHost::DataEditorForm {
-        let de_ctx = ui.ctx().clone();
-        app.data_editor.paint_form_picker(
-            ui,
-            crate::data_editor_ctx!(app, &de_ctx),
-            &mut app.assets.preview_tooltips,
-        );
-        return;
-    }
+    let host = match host {
+        PickerHost::AddAction => {
+            super::macro_page::paint_add_action(app, ui);
+            return;
+        }
+        PickerHost::DataEditorForm => {
+            let de_ctx = ui.ctx().clone();
+            app.data_editor.paint_form_picker(
+                ui,
+                crate::data_editor_ctx!(app, &de_ctx),
+                &mut app.assets.preview_tooltips,
+            );
+            return;
+        }
+        PickerHost::Session(host) => host,
+    };
     let macros: Vec<(String, Vec<String>)> = app
         .workspace
         .macros
@@ -68,21 +72,8 @@ fn paint(app: &mut SqyreApp, ui: &mut egui::Ui, host: PickerHost) {
         icons: &mut app.assets.icon_cache,
         previews: &mut app.assets.preview_tooltips,
     };
-    match host {
-        PickerHost::DataEditorForm | PickerHost::AddAction => {}
-        PickerHost::TreeTip => app
-            .tree
-            .tooltip
-            .paint_picker(ui, &mut paint, &macros, compact),
-        PickerHost::ActionDefaults => {
-            app.add_action_picker
-                .paint_picker(ui, &mut paint, &macros, compact);
-        }
-        PickerHost::RecordTip => {
-            if let Some(tip) = app.macro_record.tooltip_mut() {
-                tip.paint_picker(ui, &mut paint, &macros, compact);
-            }
-        }
+    if let Some(session) = hosts!(app).session(host) {
+        session.paint_picker(ui, &mut paint, &macros, compact);
     }
 }
 
@@ -130,7 +121,7 @@ mod tests {
         );
         assert_eq!(app.shell.page, Page::MacroPage);
         assert_eq!(
-            open_host(&app, Page::MacroPage),
+            open_host(&mut app, Page::MacroPage),
             Some(PickerHost::AddAction)
         );
         let label = sqyre_domain::action_type_table()[0].label;
@@ -143,7 +134,7 @@ mod tests {
         assert!(shown, "the Add Action picker paints in the right panel");
 
         app.add_action_picker.close();
-        assert_eq!(open_host(&app, Page::MacroPage), None);
+        assert_eq!(open_host(&mut app, Page::MacroPage), None);
         let texts = frame_texts(&mut app, &ctx, 4);
         assert!(!texts.iter().any(|t| t == label));
     }
@@ -165,7 +156,10 @@ mod tests {
                 scroll_to_selection: false,
             };
         }
-        assert_eq!(open_host(&app, Page::MacroPage), Some(PickerHost::TreeTip));
+        assert_eq!(
+            open_host(&mut app, Page::MacroPage),
+            Some(PickerHost::Session(EditHost::TreeTip))
+        );
         let mut shown = false;
         for frame in 0..3 {
             shown |= frame_texts(&mut app, &ctx, frame)
@@ -181,7 +175,7 @@ mod tests {
         if let TooltipState::Edit(edit) = &mut app.tree.tooltip {
             edit.session.picker = ActivePicker::None;
         }
-        assert_eq!(open_host(&app, Page::MacroPage), None);
+        assert_eq!(open_host(&mut app, Page::MacroPage), None);
         let texts = frame_texts(&mut app, &ctx, 4);
         assert!(!texts.iter().any(|t| t == "Pick macro"));
         assert!(app.tree.tooltip.is_editing(), "the parent tip stays open");

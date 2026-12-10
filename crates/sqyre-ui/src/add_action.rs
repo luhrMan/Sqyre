@@ -6,7 +6,7 @@
 use crate::action_tooltip::{show_action_view_tip, ActionEditSession};
 use crate::layout::{ListOrder, ListRow, ListView};
 use crate::model::types_by_category;
-use crate::paint_ctx::{CatalogPaint, EditFieldsCtx, TipUiCtx};
+use crate::paint_ctx::{EditFieldsCtx, TipUiCtx};
 use crate::pickers::ActivePicker;
 use crate::widgets::ConfirmCancel;
 use egui::{self, Key, Modifiers, Vec2};
@@ -78,23 +78,11 @@ impl DefaultsTip {
 }
 
 impl AddActionPicker {
-    /// True while the defaults edit tip has a picker open.
-    pub fn picker_open(&self) -> bool {
-        matches!(&self.tip, Some(DefaultsTip::Edit(edit)) if edit.session.picker.is_open())
-    }
-
-    /// Paint the defaults tip's open picker into the right panel and apply a
-    /// Save onto its draft.
-    pub fn paint_picker(
-        &mut self,
-        ui: &mut egui::Ui,
-        paint: &mut CatalogPaint<'_>,
-        macros: &[(String, Vec<String>)],
-        compact_program_headers: bool,
-    ) {
-        if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-            edit.session
-                .paint_picker(ui, paint, macros, compact_program_headers);
+    /// The defaults edit tip's session, while one is open.
+    pub fn session_mut(&mut self) -> Option<&mut ActionEditSession> {
+        match self.tip.as_mut() {
+            Some(DefaultsTip::Edit(edit)) => Some(&mut edit.session),
+            _ => None,
         }
     }
 
@@ -188,40 +176,14 @@ impl AddActionPicker {
         self.hover_pending = None;
     }
 
-    fn open_edit(&mut self, action_type: ActionType, anchor: egui::Pos2) {
+    /// Edit the defaults for `action_type` in a tip pinned at `anchor`.
+    pub fn open_edit(&mut self, action_type: ActionType, anchor: egui::Pos2) {
         let draft = self.prototype_for(action_type);
         self.tip = Some(DefaultsTip::Edit(Box::new(DefaultsEdit {
             action_type,
             session: ActionEditSession::new(draft, anchor),
         })));
         self.hover_pending = None;
-    }
-
-    /// Apply a chord onto an open defaults draft. Returns true when applied.
-    pub fn apply_recorded_chord(
-        &mut self,
-        recorded: Vec<sqyre_domain::Key>,
-        target: crate::record::target::ChordRecordTarget,
-    ) -> bool {
-        let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
-            return false;
-        };
-        edit.session.apply_recorded_chord(recorded, target)
-    }
-
-    /// Apply a hex color from the Find Pixel screen dropper onto a defaults draft.
-    pub fn apply_recorded_color(&mut self, recorded: String) {
-        let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() else {
-            return;
-        };
-        edit.session.apply_recorded_color(recorded);
-    }
-
-    /// Surface a dropper/sample failure on the open defaults dialog (no-op otherwise).
-    pub fn note_recorded_color_error(&mut self, msg: String) {
-        if let Some(DefaultsTip::Edit(edit)) = self.tip.as_mut() {
-            edit.session.error = Some(msg);
-        }
     }
 
     /// Paint the picker into the shell right panel. Returns a freshly constructed

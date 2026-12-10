@@ -10,6 +10,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - Key and hotkey record are one prompt (`ChordRecordUi`; `ChordRecordTarget::Key` records one key). It shows the chord last pressed — the keys down when a key last went down; for `Key`, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released (`WaitingRelease`).
 - Right Ctrl is its own key, `rctrl`, like `rshift`, `ralt` and `rcmd`: every hook and the focused-window path report it as `rctrl`, so a recorder saves `rctrl` for it. A chord matches either side of a modifier, so a chord saved with `ctrl` still fires from right Ctrl (and a chord saved with `rctrl` from left Ctrl). The failsafe folds the sides too.
 - Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
+- A chord or color recorded from an action editor goes back to the editor that started it: the tree's edit tip, Add Action's defaults tip, or the record review tip. If two started one, the later one gets it and the other stops waiting. A recording no editor started (the toolbar's macro hotkey record) goes to the selected macro's hotkey, never into an open draft. A failed color sample shows its error on the editor that asked.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
 
 ## Examples
@@ -47,6 +48,18 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/shell/shortcuts.rs::armed_recording_clears_overlay_buttons`
+
+- the one where an editor's Record and color dropper buttons start their recorders → that editor waits for the result; a chord prompt closed without saving ends the wait  
+  `Test: crates/sqyre-ui/src/action_tooltip/session.rs::a_session_awaits_the_chord_it_started_until_the_recorder_closes`  
+  `Test: crates/sqyre-ui/src/action_tooltip/session.rs::a_session_awaits_the_color_it_started`
+- the one where the tree tip and the defaults tip both edit a Find Pixel and only the defaults tip arms the dropper → only its color changes  
+  `Test: crates/sqyre-app/src/shell/action_sessions.rs::a_sampled_color_reaches_only_the_session_that_asked`
+- the one where both tips arm the dropper and the sample fails → the later one shows the error; the other stops waiting  
+  `Test: crates/sqyre-app/src/shell/action_sessions.rs::the_session_that_asked_last_gets_the_color_and_the_other_stops_waiting`
+- the one where the record review tip records a Nav Key chord while the tree tip also edits a Nav Key → only the review's draft takes it  
+  `Test: crates/sqyre-app/src/shell/action_sessions.rs::the_record_review_tip_records_chords`
+- the one where the toolbar records a macro hotkey while the tree tip edits a Nav Key → the draft keeps its chord  
+  `Test: crates/sqyre-app/src/shell/action_sessions.rs::a_chord_no_session_started_is_not_applied_to_a_draft`
 
 ## Out of scope
 
