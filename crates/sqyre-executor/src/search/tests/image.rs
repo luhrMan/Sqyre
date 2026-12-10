@@ -116,9 +116,7 @@ fn image_search_no_find_runs_branch() {
         )
         .run(vec![image_search(sqyre_domain::ImageSearchData {
             detection: sqyre_domain::DetectionBranch {
-                else_actions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                    ScalarValue::Int(13),
-                ))],
+                else_actions: vec![wait_child(13)],
                 ..Default::default()
             },
             ..search_data(&["Prog~Item"], 0.99)
@@ -175,7 +173,7 @@ fn image_search_break_stops_match_loop() {
     macro_.mouse_delay = 0;
     let results = vec![named("a", 1, 1, 0, 0), named("b", 2, 2, 0, 0)];
     let subactions = vec![
-        Action::new(ActionKind::timed_wait(ScalarValue::Int(4))),
+        wait_child(4),
         Action::new(ActionKind::LoopJump {
             mode: LoopJumpMode::Break,
         }),
@@ -267,9 +265,7 @@ fn image_search_wait_until_found_retries_then_succeeds() {
             detection: sqyre_domain::DetectionBranch {
                 wait: wait_until_found(5, 1),
                 coords: coords_xy("foundX", "foundY"),
-                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                    ScalarValue::Int(3),
-                ))],
+                subactions: vec![wait_child(3)],
                 ..Default::default()
             },
             ..search_data(&["Prog~Item"], 0.7)
@@ -322,9 +318,7 @@ fn image_search_wait_until_found_stops_when_flag_set() {
             vec![image_search(sqyre_domain::ImageSearchData {
                 detection: sqyre_domain::DetectionBranch {
                     wait: wait_until_found(30, 50),
-                    subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                        ScalarValue::Int(3),
-                    ))],
+                    subactions: vec![wait_child(3)],
                     ..Default::default()
                 },
                 ..search_data(&["Prog~Item"], 0.7)
@@ -358,9 +352,7 @@ fn image_search_wait_until_found_runs_final_search_on_timeout() {
         detection: sqyre_domain::DetectionBranch {
             wait: wait_until_found(0.15, 30),
             coords: coords_xy("foundX", "foundY"),
-            subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                ScalarValue::Int(3),
-            ))],
+            subactions: vec![wait_child(3)],
             ..Default::default()
         },
         ..search_data(&["Prog~Item"], 0.7)
@@ -399,9 +391,7 @@ fn image_search_repeat_while_found_then_stops() {
             name: "loop".into(),
             detection: sqyre_domain::DetectionBranch {
                 wait: while_found(1, 5),
-                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                    ScalarValue::Int(9),
-                ))],
+                subactions: vec![wait_child(9)],
                 ..Default::default()
             },
             ..search_data(&["Prog~Item"], 0.7)
@@ -441,9 +431,7 @@ fn image_search_multi_variant_matches_either_template() {
             name: "multi".into(),
             detection: sqyre_domain::DetectionBranch {
                 coords: coords_xy("foundX", "foundY"),
-                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                    ScalarValue::Int(2),
-                ))],
+                subactions: vec![wait_child(2)],
                 ..Default::default()
             },
             ..search_data(&["Prog~Item"], 0.7)
@@ -483,9 +471,7 @@ fn image_search_uses_mask_path_when_present() {
             name: "masked".into(),
             detection: sqyre_domain::DetectionBranch {
                 coords: coords_xy("foundX", "foundY"),
-                subactions: vec![sqyre_domain::Action::new(ActionKind::timed_wait(
-                    ScalarValue::Int(5),
-                ))],
+                subactions: vec![wait_child(5)],
                 ..Default::default()
             },
             ..search_data(&["Prog~Item"], 0.7)
@@ -499,75 +485,46 @@ fn image_search_uses_mask_path_when_present() {
     assert!(run.var("foundX").is_some());
 }
 
+/// Default matches first; with exit-early on, the Alt variant is never
+/// tried, with it off every variant still is.
 #[test]
-fn image_search_variant_early_exit_skips_later_variants_after_hit() {
+fn image_search_variant_exit_early_decides_whether_later_variants_run() {
     let default_tmpl = patterned_rgba(10, 10, 11);
     let alt_tmpl = patterned_rgba(10, 10, 90);
     let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
     stamp_rgba(&mut search, &default_tmpl, 15, 18);
 
-    let run = SearchFixture::new(search)
-        .item(
-            "Prog~Item",
-            &[&default_tmpl],
-            Some(item_meta("Item", 1, 1, 1, &[])),
-        )
-        .variant("Prog~Item", "Alt", &alt_tmpl)
-        .close_matches(8)
-        .run(vec![multi_variant_search()]);
-    assert!(
-        run.backend.has("sleep:2"),
-        "Default variant should match: {:?}",
-        run.backend.log
-    );
-    let lines = run.lines();
-    assert!(
-        lines
+    for exit_early in [true, false] {
+        let run = SearchFixture::new(search.clone())
+            .item(
+                "Prog~Item",
+                &[&default_tmpl],
+                Some(item_meta("Item", 1, 1, 1, &[])),
+            )
+            .variant("Prog~Item", "Alt", &alt_tmpl)
+            .close_matches(8)
+            .variant_exit_early(exit_early)
+            .run(vec![multi_variant_search()]);
+        assert!(
+            run.backend.has("sleep:2"),
+            "Default variant should match: {:?}",
+            run.backend.log
+        );
+        let lines = run.lines();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("Prog~Item") && l.contains("match")),
+            "{lines:?}"
+        );
+        let alt_tried = lines
             .iter()
-            .any(|l| l.contains("Prog~Item") && l.contains("match")),
-        "{lines:?}"
-    );
-    assert!(
-        lines.iter().all(|l| !l.contains("Prog~Item~Alt")),
-        "Alt must not run after Default hits: {lines:?}"
-    );
-}
-
-#[test]
-fn image_search_variant_exit_early_disabled_tries_all_variants() {
-    let default_tmpl = patterned_rgba(10, 10, 11);
-    let alt_tmpl = patterned_rgba(10, 10, 90);
-    let mut search = RgbaImage::from_pixel(50, 50, Rgba([40, 40, 40, 255]));
-    stamp_rgba(&mut search, &default_tmpl, 15, 18);
-
-    let run = SearchFixture::new(search)
-        .item(
-            "Prog~Item",
-            &[&default_tmpl],
-            Some(item_meta("Item", 1, 1, 1, &[])),
-        )
-        .variant("Prog~Item", "Alt", &alt_tmpl)
-        .close_matches(8)
-        .variant_exit_early(false)
-        .run(vec![multi_variant_search()]);
-    assert!(
-        run.backend.has("sleep:2"),
-        "Default variant should match: {:?}",
-        run.backend.log
-    );
-    let lines = run.lines();
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("Prog~Item") && l.contains("match")),
-        "{lines:?}"
-    );
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("Prog~Item~Alt") && l.contains("matching")),
-        "Alt must still be tried when exit-early is off: {lines:?}"
-    );
+            .any(|l| l.contains("Prog~Item~Alt") && l.contains("matching"));
+        assert_eq!(
+            alt_tried, !exit_early,
+            "exit_early={exit_early}: Alt tried={alt_tried}: {lines:?}"
+        );
+    }
 }
 
 /// "multi" search on `Prog~Item` that writes foundX/foundY and waits 2 ms on a hit.
