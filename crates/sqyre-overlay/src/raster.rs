@@ -479,7 +479,7 @@ fn fill_rounded_panel(canvas: &mut Canvas<'_>, corner: f32, border_w: f32) {
             if d <= 0.0 && border_w > 0.0 && d >= -border_w {
                 let edge = ((border_w + d) / border_w).clamp(0.0, 1.0);
                 let a = (TIP_BORDER[3] as f32 / 255.0) * edge;
-                blend(&mut canvas.rgba[i..i + 4], TIP_BORDER, a);
+                stamp_over(&mut canvas.rgba[i..i + 4], TIP_BORDER, a);
             }
         }
     }
@@ -507,7 +507,7 @@ fn blit_coverage(canvas: &mut Canvas<'_>, cov: Coverage<'_>, color: [u8; 4]) {
             let Some(i) = canvas.index(cov.ox + gx as i32, cov.oy + gy as i32) else {
                 continue;
             };
-            blend(&mut canvas.rgba[i..i + 4], color, cover * a_scale);
+            stamp_over(&mut canvas.rgba[i..i + 4], color, cover * a_scale);
         }
     }
 }
@@ -684,16 +684,8 @@ fn sd_rounded_rect(px: f32, py: f32, w: f32, h: f32, r: f32) -> f32 {
     len + q[0].min(0.0).max(q[1].min(0.0)) - r
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-fn blend(dst: &mut [u8], src: [u8; 4], a: f32) {
-    let a = a.clamp(0.0, 1.0);
-    for i in 0..3 {
-        dst[i] = ((src[i] as f32) * a + (dst[i] as f32) * (1.0 - a)).round() as u8;
-    }
-    dst[3] = 255;
-}
-
-/// Source-over ink onto a premultiplied ARGB face (`a` already includes src alpha).
+/// Source-over ink onto a premultiplied face (`a` already includes src alpha);
+/// on an opaque canvas this is a plain blend that keeps alpha 255.
 fn stamp_over(dst: &mut [u8], src: [u8; 4], a: f32) {
     let sa = a.clamp(0.0, 1.0);
     if sa < 0.01 {
