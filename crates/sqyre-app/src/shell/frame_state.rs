@@ -56,27 +56,9 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         }
         if app.lifecycle.tasks.pixel_sample.is_none() {
             if let Some((x, y)) = app.hotkey.screen_click.take_color_point() {
-                #[cfg(target_os = "linux")]
-                if let Some(hex) = app.overlay.recording_overlay.sample_frozen_pixel_hex(x, y) {
-                    deliver_color(app, Ok(hex));
-                } else {
-                    match crate::native::capture::open_shared_run() {
-                        Ok(capturer) => {
-                            app.lifecycle.tasks.pixel_sample =
-                                Some(pixel_color::spawn_sample_pixel_hex_with(capturer, x, y));
-                            ctx.request_repaint();
-                        }
-                        Err(e) => note_pixel_sample_failure(app, &e.to_string()),
-                    }
-                }
-                #[cfg(not(target_os = "linux"))]
-                match crate::native::capture::open_shared_run() {
-                    Ok(capturer) => {
-                        app.lifecycle.tasks.pixel_sample =
-                            Some(pixel_color::spawn_sample_pixel_hex_with(capturer, x, y));
-                        ctx.request_repaint();
-                    }
-                    Err(e) => note_pixel_sample_failure(app, &e.to_string()),
+                match app.overlay.recording_overlay.sample_frozen_pixel_hex(x, y) {
+                    Some(hex) => deliver_color(app, Ok(hex)),
+                    None => spawn_pixel_sample(app, ctx, x, y),
                 }
             }
         }
@@ -168,6 +150,19 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                 ctx.request_repaint_after(std::time::Duration::from_secs(60));
             }
         }
+    }
+}
+
+/// Sample the live screen at `(x, y)` on the capture worker.
+#[cfg(feature = "native-runtime")]
+fn spawn_pixel_sample(app: &mut SqyreApp, ctx: &egui::Context, x: i32, y: i32) {
+    match crate::native::capture::open_shared_run() {
+        Ok(capturer) => {
+            app.lifecycle.tasks.pixel_sample =
+                Some(pixel_color::spawn_sample_pixel_hex_with(capturer, x, y));
+            ctx.request_repaint();
+        }
+        Err(e) => note_pixel_sample_failure(app, &e.to_string()),
     }
 }
 

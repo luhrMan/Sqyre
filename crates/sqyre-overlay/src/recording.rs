@@ -383,6 +383,13 @@ impl RecordingOverlay {
         self.freeze.as_ref().and_then(|f| f.sample_hex(x, y))
     }
 
+    /// Sample Color from a freeze frame when present: only Linux freezes the
+    /// screen while a point is picked, so elsewhere it is always live capture.
+    #[cfg(not(target_os = "linux"))]
+    pub fn sample_frozen_pixel_hex(&self, _x: i32, _y: i32) -> Option<String> {
+        None
+    }
+
     /// Merge compositor-absolute pointer sources.
     ///
     /// Portal ScreenCast cursor metadata is compositor-absolute for both native
