@@ -1,6 +1,7 @@
 //! Shared continue-chord wait used by Pause and NavigateSelect.
 
 use parking_lot::{Condvar, Mutex};
+#[cfg(all(feature = "hooks", not(target_os = "windows")))]
 use sqyre_domain::Key as K;
 use sqyre_domain::{validate_not_failsafe, Key};
 
@@ -379,122 +380,6 @@ pub fn rdev_key(key: rdev::Key) -> Option<Key> {
     Some(name)
 }
 
-/// The [`Key`] a Win32 virtual-key code names.
-///
-/// `extended` is the LLKHF_EXTENDED bit from `KBDLLHOOKSTRUCT::flags` (numpad Enter, etc.).
-/// Pure lookup — available on every target so Linux CI can assert the map.
-pub fn vk_key(vk: u32, extended: bool) -> Option<Key> {
-    // https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
-    let name = match vk {
-        0x1B => K::Esc,                  // VK_ESCAPE
-        0xA2 => K::Ctrl,                 // VK_LCONTROL
-        0xA3 => K::RCtrl,                // VK_RCONTROL
-        0xA0 => K::Shift,                // VK_LSHIFT
-        0xA1 => K::RShift,               // VK_RSHIFT
-        0xA4 => K::Alt,                  // VK_LMENU
-        0xA5 => K::RAlt,                 // VK_RMENU
-        0x5B => K::Cmd,                  // VK_LWIN
-        0x5C => K::RCmd,                 // VK_RWIN
-        0x20 => K::Space,                // VK_SPACE
-        0x0D if extended => K::NumEnter, // VK_RETURN + extended
-        0x0D => K::Enter,                // VK_RETURN
-        0x09 => K::Tab,                  // VK_TAB
-        0x08 => K::Backspace,            // VK_BACK
-        0x2E => K::Delete,               // VK_DELETE
-        0x26 => K::Up,                   // VK_UP
-        0x28 => K::Down,                 // VK_DOWN
-        0x25 => K::Left,                 // VK_LEFT
-        0x27 => K::Right,                // VK_RIGHT
-        0x24 => K::Home,                 // VK_HOME
-        0x23 => K::End,                  // VK_END
-        0x21 => K::PageUp,               // VK_PRIOR
-        0x22 => K::PageDown,             // VK_NEXT
-        0x2D => K::Insert,               // VK_INSERT
-        0x14 => K::CapsLock,             // VK_CAPITAL
-        0x90 => K::NumLock,              // VK_NUMLOCK
-        0x91 => K::ScrollLock,           // VK_SCROLL
-        0x2C => K::PrintScreen,          // VK_SNAPSHOT
-        0x13 => K::Pause,                // VK_PAUSE
-        0x70 => K::F1,
-        0x71 => K::F2,
-        0x72 => K::F3,
-        0x73 => K::F4,
-        0x74 => K::F5,
-        0x75 => K::F6,
-        0x76 => K::F7,
-        0x77 => K::F8,
-        0x78 => K::F9,
-        0x79 => K::F10,
-        0x7A => K::F11,
-        0x7B => K::F12,
-        0x41 => K::A,
-        0x42 => K::B,
-        0x43 => K::C,
-        0x44 => K::D,
-        0x45 => K::E,
-        0x46 => K::F,
-        0x47 => K::G,
-        0x48 => K::H,
-        0x49 => K::I,
-        0x4A => K::J,
-        0x4B => K::K,
-        0x4C => K::L,
-        0x4D => K::M,
-        0x4E => K::N,
-        0x4F => K::O,
-        0x50 => K::P,
-        0x51 => K::Q,
-        0x52 => K::R,
-        0x53 => K::S,
-        0x54 => K::T,
-        0x55 => K::U,
-        0x56 => K::V,
-        0x57 => K::W,
-        0x58 => K::X,
-        0x59 => K::Y,
-        0x5A => K::Z,
-        0x30 => K::D0,
-        0x31 => K::D1,
-        0x32 => K::D2,
-        0x33 => K::D3,
-        0x34 => K::D4,
-        0x35 => K::D5,
-        0x36 => K::D6,
-        0x37 => K::D7,
-        0x38 => K::D8,
-        0x39 => K::D9,
-        0xBD => K::Minus,         // VK_OEM_MINUS
-        0xBB => K::Equal,         // VK_OEM_PLUS (= / +)
-        0xDB => K::LeftBracket,   // VK_OEM_4 ([ / {)
-        0xDD => K::RightBracket,  // VK_OEM_6 (] / })
-        0xBA => K::Semicolon,     // VK_OEM_1 (; / :)
-        0xDE => K::Quote,         // VK_OEM_7 (' / ")
-        0xC0 => K::Grave,         // VK_OEM_3 (` / ~)
-        0xDC => K::Backslash,     // VK_OEM_5 (\ / |)
-        0xE2 => K::IntlBackslash, // VK_OEM_102
-        0xBC => K::Comma,         // VK_OEM_COMMA
-        0xBE => K::Period,        // VK_OEM_PERIOD
-        0xBF => K::Slash,         // VK_OEM_2 (/ / ?)
-        0x60 => K::Num0,
-        0x61 => K::Num1,
-        0x62 => K::Num2,
-        0x63 => K::Num3,
-        0x64 => K::Num4,
-        0x65 => K::Num5,
-        0x66 => K::Num6,
-        0x67 => K::Num7,
-        0x68 => K::Num8,
-        0x69 => K::Num9,
-        0x6B => K::NumPlus,     // VK_ADD
-        0x6D => K::NumMinus,    // VK_SUBTRACT
-        0x6A => K::NumAsterisk, // VK_MULTIPLY
-        0x6F => K::NumSlash,    // VK_DIVIDE
-        0x6E => K::NumPeriod,   // VK_DECIMAL
-        _ => return None,
-    };
-    Some(name)
-}
-
 #[cfg(all(test, feature = "hooks", not(target_os = "windows")))]
 mod rdev_key_name_tests {
     use rdev::Key;
@@ -685,65 +570,6 @@ mod rdev_key_name_tests {
         assert_ne!(rdev_key_name(Key::Backspace), rdev_key_name(Key::Delete));
         assert_ne!(rdev_key_name(Key::Minus), rdev_key_name(Key::KpMinus));
         assert_ne!(rdev_key_name(Key::Dot), rdev_key_name(Key::KpDelete));
-    }
-}
-
-#[cfg(test)]
-mod vk_key_name_tests {
-    use std::collections::HashMap;
-
-    fn vk_key_name(vk: u32, extended: bool) -> Option<&'static str> {
-        super::vk_key(vk, extended).map(sqyre_domain::Key::as_str)
-    }
-
-    #[test]
-    fn right_ctrl_is_its_own_key() {
-        assert_eq!(vk_key_name(0xA2, false), Some("ctrl"));
-        assert_eq!(vk_key_name(0xA3, false), Some("rctrl"));
-    }
-
-    #[test]
-    fn top_row_digits_distinct_from_numpad() {
-        for i in 0u32..10 {
-            let row = vk_key_name(0x30 + i, false).unwrap_or_else(|| panic!("digit {i}"));
-            let pad = vk_key_name(0x60 + i, false).unwrap_or_else(|| panic!("num{i}"));
-            let want_row = format!("{i}");
-            let want_pad = format!("num{i}");
-            assert_eq!(row, want_row.as_str());
-            assert_eq!(pad, want_pad.as_str());
-            assert_ne!(row, pad);
-        }
-        assert_eq!(vk_key_name(0x0D, false), Some("enter"));
-        assert_eq!(vk_key_name(0x0D, true), Some("num_enter"));
-        assert_eq!(vk_key_name(0x08, false), Some("backspace"));
-        assert_eq!(vk_key_name(0x2E, false), Some("delete"));
-        assert_ne!(vk_key_name(0x08, false), vk_key_name(0x2E, false));
-    }
-
-    #[test]
-    fn non_extended_vk_names_are_unique() {
-        let vks: &[u32] = &[
-            0x1B, 0xA2, 0xA3, 0xA0, 0xA1, 0xA4, 0xA5, 0x5B, 0x5C, 0x20, 0x0D, 0x09, 0x08, 0x2E,
-            0x26, 0x28, 0x25, 0x27, 0x24, 0x23, 0x21, 0x22, 0x2D, 0x14, 0x90, 0x91, 0x2C, 0x13,
-            0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x41, 0x42,
-            0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50,
-            0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x30, 0x31, 0x32, 0x33,
-            0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0xBD, 0xBB, 0xDB, 0xDD, 0xBA, 0xDE, 0xC0, 0xDC,
-            0xE2, 0xBC, 0xBE, 0xBF, 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
-            0x6B, 0x6D, 0x6A, 0x6F, 0x6E,
-        ];
-        let mut by_name: HashMap<&str, Vec<u32>> = HashMap::new();
-        for &vk in vks {
-            let name = vk_key_name(vk, false).unwrap_or_else(|| panic!("unmapped VK 0x{vk:02X}"));
-            by_name.entry(name).or_default().push(vk);
-        }
-        for (name, codes) in &by_name {
-            assert_eq!(
-                codes.len(),
-                1,
-                "name {name:?} shared by multiple VKs: {codes:?}"
-            );
-        }
     }
 }
 

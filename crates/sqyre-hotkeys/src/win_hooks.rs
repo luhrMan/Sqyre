@@ -11,7 +11,7 @@
 //! higher integrity than Sqyre (e.g. a game run as Administrator) — match
 //! elevation; extra poll/hotkey/raw-input sinks cannot bypass that.
 
-use crate::continue_wait::{vk_key, ContinueWaitBridge};
+use crate::continue_wait::ContinueWaitBridge;
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::{MacroRecordBridge, RecordMouseButton};
@@ -245,7 +245,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
     let extended = kb.flags.contains(LLKHF_EXTENDED);
-    let Some(key) = vk_key(kb.vkCode, extended) else {
+    let Some(key) = sqyre_domain::key_for_windows_vk(kb.vkCode, extended) else {
         return;
     };
     let is_press = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -398,24 +398,5 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         } else {
             ctx.screen_click.on_left_release();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    fn vk_key_name(vk: u32, extended: bool) -> Option<&'static str> {
-        crate::continue_wait::vk_key(vk, extended).map(sqyre_domain::Key::as_str)
-    }
-
-    #[test]
-    fn vk_map_matches_sqyre_names() {
-        assert_eq!(vk_key_name(0x1B, false), Some("esc"));
-        assert_eq!(vk_key_name(0xA2, false), Some("ctrl"));
-        assert_eq!(vk_key_name(0xA0, false), Some("shift"));
-        assert_eq!(vk_key_name(0x41, false), Some("a"));
-        assert_eq!(vk_key_name(0x0D, false), Some("enter"));
-        assert_eq!(vk_key_name(0x0D, true), Some("num_enter"));
-        assert_eq!(vk_key_name(0x08, false), Some("backspace"));
-        assert_eq!(vk_key_name(0x2E, false), Some("delete"));
     }
 }

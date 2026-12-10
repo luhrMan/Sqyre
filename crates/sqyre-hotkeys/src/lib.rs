@@ -10,7 +10,6 @@ mod popup_escape;
 mod screen_click;
 mod system_shortcuts;
 
-pub use continue_wait::vk_key;
 pub use continue_wait::{ContinueSource, ContinueWaitBridge};
 pub use macro_hotkeys::{
     chord_all_pressed, chord_fully_released, format_hotkey, HotkeyTrigger, MacroHotkeyBinding,
