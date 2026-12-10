@@ -15,7 +15,7 @@ pub use macro_hotkeys::{
     chord_all_pressed, chord_fully_released, format_hotkey, HotkeyTrigger, MacroHotkeyBinding,
     MacroHotkeyBridge,
 };
-pub use macro_record::{MacroRecordBridge, MacroRecordEvent, RecordMouseButton};
+pub use macro_record::{MacroRecordBridge, MacroRecordEvent};
 pub use pending::{chord_of, partition_pending, ChordGroup, ChordKey};
 pub use pointer_buttons::{left_button_down, right_button_down};
 pub use popup_escape::{claim_popup_escape, take_popup_escape};

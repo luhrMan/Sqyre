@@ -245,11 +245,11 @@ fn valued_control_info(enabled: bool, name: &str, value: &str) -> WidgetInfo {
 ///
 /// Left / right buttons, center wheel (middle), lower body (scroll).
 /// Arrow keys cycle when focused; AccessKit announces name + current button.
-pub(crate) fn mouse_button_picker(
+pub(crate) fn click_button_picker(
     ui: &mut egui::Ui,
-    button: &mut sqyre_domain::MouseButton,
+    button: &mut sqyre_domain::ClickButton,
 ) -> egui::Response {
-    use sqyre_domain::MouseButton;
+    use sqyre_domain::ClickButton;
 
     const W: f32 = 36.0;
     const H: f32 = 54.0;
@@ -272,15 +272,15 @@ pub(crate) fn mouse_button_picker(
     );
     let scroll_body = egui::Rect::from_min_max(Pos2::new(body.left(), buttons.bottom()), body.max);
 
-    let hit = |pos: Pos2| -> MouseButton {
+    let hit = |pos: Pos2| -> ClickButton {
         if wheel.contains(pos) {
-            MouseButton::Middle
+            ClickButton::Middle
         } else if left_btn.contains(pos) {
-            MouseButton::Left
+            ClickButton::Left
         } else if right_btn.contains(pos) {
-            MouseButton::Right
+            ClickButton::Right
         } else {
-            MouseButton::Scroll
+            ClickButton::Scroll
         }
     };
 
@@ -290,7 +290,7 @@ pub(crate) fn mouse_button_picker(
             response.mark_changed();
         }
     }
-    if cycle_focused_option(ui, response.has_focus(), button, MouseButton::ALL) {
+    if cycle_focused_option(ui, response.has_focus(), button, ClickButton::ALL) {
         response.mark_changed();
     }
 
@@ -304,7 +304,7 @@ pub(crate) fn mouse_button_picker(
     painter.rect_filled(body, rounding, visuals.bg_fill);
     painter.rect_stroke(body, rounding, stroke, egui::StrokeKind::Inside);
 
-    let highlight = |b: MouseButton| -> Option<Color32> {
+    let highlight = |b: ClickButton| -> Option<Color32> {
         if *button == b {
             Some(tokens().accent)
         } else if hover_btn == Some(b) {
@@ -315,7 +315,7 @@ pub(crate) fn mouse_button_picker(
     };
 
     // Clip button fills to the upper body shape via a slightly inset paint.
-    if let Some(c) = highlight(MouseButton::Left) {
+    if let Some(c) = highlight(ClickButton::Left) {
         painter.rect_filled(
             left_btn.intersect(body).shrink(1.0),
             CornerRadius {
@@ -327,7 +327,7 @@ pub(crate) fn mouse_button_picker(
             c,
         );
     }
-    if let Some(c) = highlight(MouseButton::Right) {
+    if let Some(c) = highlight(ClickButton::Right) {
         painter.rect_filled(
             right_btn.intersect(body).shrink(1.0),
             CornerRadius {
@@ -339,7 +339,7 @@ pub(crate) fn mouse_button_picker(
             c,
         );
     }
-    if let Some(c) = highlight(MouseButton::Scroll) {
+    if let Some(c) = highlight(ClickButton::Scroll) {
         painter.rect_filled(
             scroll_body.intersect(body).shrink(1.0),
             CornerRadius {
@@ -368,7 +368,7 @@ pub(crate) fn mouse_button_picker(
         stroke,
     );
 
-    let wheel_fill = highlight(MouseButton::Middle).unwrap_or(visuals.weak_bg_fill);
+    let wheel_fill = highlight(ClickButton::Middle).unwrap_or(visuals.weak_bg_fill);
     let wheel_r = CornerRadius::same((wheel.width() / 2.0) as u8);
     painter.rect_filled(wheel, wheel_r, wheel_fill);
     painter.rect_stroke(wheel, wheel_r, stroke, egui::StrokeKind::Inside);
@@ -378,7 +378,7 @@ pub(crate) fn mouse_button_picker(
         let cx = scroll_body.center().x;
         let cy = scroll_body.center().y;
         let active =
-            matches!(*button, MouseButton::Scroll) || hover_btn == Some(MouseButton::Scroll);
+            matches!(*button, ClickButton::Scroll) || hover_btn == Some(ClickButton::Scroll);
         let chevron = if active {
             visuals.fg_stroke.color
         } else {
@@ -510,7 +510,7 @@ mod tests {
     use crate::widgets::test_util::{key_down, primary_button};
     use crate::widgets::IconToggle;
     use egui::{Event, RawInput};
-    use sqyre_domain::{MouseButton, PressState};
+    use sqyre_domain::{ClickButton, PressState};
 
     #[test]
     fn cycle_index_wraps() {
@@ -708,31 +708,31 @@ mod tests {
     }
 
     #[test]
-    fn mouse_button_picker_cycles_with_arrows_when_focused() {
+    fn click_button_picker_cycles_with_arrows_when_focused() {
         let ctx = egui::Context::default();
-        let mut button = MouseButton::Left;
+        let mut button = ClickButton::Left;
 
         run_ui(&ctx, RawInput::default(), |ui| {
-            let r = mouse_button_picker(ui, &mut button);
+            let r = click_button_picker(ui, &mut button);
             r.request_focus();
         });
 
         let mut input = RawInput::default();
         input.events.push(key_down(Key::ArrowRight));
         run_ui(&ctx, input, |ui| {
-            let r = mouse_button_picker(ui, &mut button);
+            let r = click_button_picker(ui, &mut button);
             assert!(r.has_focus(), "picker must keep focus for arrow cycling");
             assert!(r.changed());
         });
-        assert_eq!(button, MouseButton::Right);
+        assert_eq!(button, ClickButton::Right);
 
         let mut input = RawInput::default();
         input.events.push(key_down(Key::ArrowLeft));
         run_ui(&ctx, input, |ui| {
-            let r = mouse_button_picker(ui, &mut button);
+            let r = click_button_picker(ui, &mut button);
             assert!(r.changed());
         });
-        assert_eq!(button, MouseButton::Left);
+        assert_eq!(button, ClickButton::Left);
     }
 
     #[test]

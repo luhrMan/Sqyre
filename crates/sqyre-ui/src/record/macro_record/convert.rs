@@ -6,7 +6,7 @@ use sqyre_domain::{
     Action, ActionKind, CoordinateRef, Key, Macro, MouseButton, PressState, ScalarValue,
     GENERAL_PROGRAM, PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
-use sqyre_hotkeys::{MacroRecordEvent, RecordMouseButton};
+use sqyre_hotkeys::MacroRecordEvent;
 use sqyre_persist::{ProgramCatalog, ProgramPoint};
 use std::collections::HashSet;
 use std::time::Instant;
@@ -133,7 +133,7 @@ pub(super) fn events_to_actions(
     let mut last_t = started;
     let mut last_move: Option<(i32, i32)> = None;
     let mut pending_key: Option<(Key, Instant)> = None;
-    let mut pending_btn: Option<(RecordMouseButton, Instant)> = None;
+    let mut pending_btn: Option<(MouseButton, Instant)> = None;
 
     let flush_wait = |actions: &mut Vec<Action>, last_t: &mut Instant, at: Instant| {
         let ms = at.duration_since(*last_t).as_millis() as i64;
@@ -417,13 +417,9 @@ pub(super) fn next_temp_point_name(used: &HashSet<String>) -> String {
     format!("Rec{}", used.len() + 1)
 }
 
-pub(super) fn click_action(button: RecordMouseButton, state: PressState) -> Action {
+pub(super) fn click_action(button: MouseButton, state: PressState) -> Action {
     Action::new(ActionKind::Click {
-        button: match button {
-            RecordMouseButton::Left => MouseButton::Left,
-            RecordMouseButton::Right => MouseButton::Right,
-            RecordMouseButton::Middle => MouseButton::Middle,
-        },
+        button: button.into(),
         state,
     })
 }

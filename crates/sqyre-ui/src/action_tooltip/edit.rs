@@ -157,7 +157,7 @@ pub(crate) fn paint_edit_fields(
                 // ScrollArea's unbounded height and ratchets the tip to the screen.
                 ui.horizontal(|ui| {
                     help::tip(
-                        crate::widgets::mouse_button_picker(ui, button),
+                        crate::widgets::click_button_picker(ui, button),
                         h::CLICK_BUTTON,
                     );
                     crate::widgets::press_state_column(ui, state, h::CLICK_STATE);
@@ -734,7 +734,7 @@ mod tests {
             disabled: false,
             else_enabled: None,
             kind: ActionKind::Click {
-                button: sqyre_domain::MouseButton::Left,
+                button: sqyre_domain::ClickButton::Left,
                 state: PressState::Down,
             },
         };

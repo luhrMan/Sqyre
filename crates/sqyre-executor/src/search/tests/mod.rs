@@ -10,8 +10,8 @@ use crate::test_support::{
 use crate::{lines_for, SharedActionLog};
 use ::image::{Rgba, RgbaImage};
 use sqyre_domain::{
-    root_loop, Action, ActionId, ActionKind, CoordinateOutputs, CoordinateRef, LoopJumpMode, Macro,
-    MatchGrouping, MatchOrder, MouseButton, PressState, RepeatMode, ScalarValue,
+    root_loop, Action, ActionId, ActionKind, ClickButton, CoordinateOutputs, CoordinateRef,
+    LoopJumpMode, Macro, MatchGrouping, MatchOrder, PressState, RepeatMode, ScalarValue,
     WaitTilFoundConfig,
 };
 use sqyre_match::{search_blur_kernel, ImageBuf, DEFAULT_CLOSE_MATCHES_DISTANCE};

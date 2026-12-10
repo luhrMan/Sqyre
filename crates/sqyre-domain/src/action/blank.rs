@@ -50,7 +50,7 @@ impl ActionKind {
                 smooth_delay_ms: DEFAULT_SMOOTH_DELAY_MS,
             },
             ActionType::Click => ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Tap,
             },
             ActionType::Key => ActionKind::Key {

@@ -87,7 +87,7 @@ pub(crate) fn demo_macro() -> Macro {
 
     let mut click = sqyre_domain::Action::blank(sqyre_domain::ActionType::Click);
     if let ActionKind::Click { button, state } = &mut click.kind {
-        *button = sqyre_domain::MouseButton::Left;
+        *button = sqyre_domain::ClickButton::Left;
         *state = PressState::Down;
     }
 

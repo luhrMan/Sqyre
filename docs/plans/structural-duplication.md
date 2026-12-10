@@ -107,7 +107,8 @@ crate through `sqyre-ports`).
   saved back as written, acts as no key, and is reported in Settings.
 - **Click buttons split.** `MouseButton` is Left / Right / Middle and replaces
   the recorder's `RecordMouseButton`; the Click action stores a `ClickButton`
-  that adds Scroll. The stored YAML does not change.
+  that adds Scroll. The stored YAML does not change, except that a Navigate
+  `selectbutton: scroll` (which sent "scroll" as a click) no longer decodes.
 - **Right Ctrl is its own key**, `rctrl`, like `rshift`, `ralt` and `rcmd`.
   The hooks report it as `rctrl`, and the failsafe folds it like the other
   right-hand modifiers. Chords match either side of a modifier, so a chord

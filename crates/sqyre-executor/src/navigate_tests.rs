@@ -94,7 +94,7 @@ fn navigate_key_branch_runs_children() {
                 chord: vec![sqyre_domain::Key::I],
                 exit: true,
                 subactions: vec![Action::new(ActionKind::Click {
-                    button: sqyre_domain::MouseButton::Right,
+                    button: sqyre_domain::ClickButton::Right,
                     state: PressState::Down,
                 })],
             })],

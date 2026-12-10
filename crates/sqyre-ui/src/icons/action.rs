@@ -4,7 +4,7 @@
 use egui::{
     pos2, vec2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
 };
-use sqyre_domain::{Action, ActionKind, ActionType, Key, LoopJumpMode, MouseButton, PressState};
+use sqyre_domain::{Action, ActionKind, ActionType, ClickButton, Key, LoopJumpMode, PressState};
 
 pub(crate) fn action_icon_glyph(action: &Action) -> &'static str {
     match &action.kind {
@@ -82,7 +82,7 @@ pub enum VectorIcon {
     ImageSearch,
     Grid,
     /// Mouse with the pressed button highlighted.
-    Mouse(MouseButton),
+    Mouse(ClickButton),
     /// Keycap showing `label`; filled when the key goes down.
     Key {
         label: String,
@@ -250,7 +250,7 @@ fn arc(center: Pos2, radius: f32, from: f32, to: f32) -> impl Iterator<Item = Po
 
 /// Upright mouse with `button` filled: a top quarter for Left / Right, the wheel for
 /// Middle, the lower body for Scroll (matching the mouse button picker).
-fn paint_mouse_button(painter: &Painter, rect: Rect, color: Color32, button: MouseButton) {
+fn paint_mouse_button(painter: &Painter, rect: Rect, color: Color32, button: ClickButton) {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
     let s = rect.width().min(rect.height());
@@ -263,23 +263,23 @@ fn paint_mouse_button(painter: &Painter, rect: Rect, color: Color32, button: Mou
     let split = body.top() + body.height() * 0.42;
 
     let fill: Option<Vec<Pos2>> = match button {
-        MouseButton::Left => Some(
+        ClickButton::Left => Some(
             arc(top_c, r, PI, PI + FRAC_PI_2)
                 .chain([pos2(c.x, split), pos2(body.left(), split)])
                 .collect(),
         ),
-        MouseButton::Right => Some(
+        ClickButton::Right => Some(
             arc(top_c, r, PI + FRAC_PI_2, TAU)
                 .chain([pos2(body.right(), split), pos2(c.x, split)])
                 .collect(),
         ),
-        MouseButton::Scroll => Some(
+        ClickButton::Scroll => Some(
             [pos2(body.left(), split), pos2(body.right(), split)]
                 .into_iter()
                 .chain(arc(bottom_c, r, 0.0, PI))
                 .collect(),
         ),
-        MouseButton::Middle => None,
+        ClickButton::Middle => None,
     };
     if let Some(points) = fill {
         painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
@@ -294,7 +294,7 @@ fn paint_mouse_button(painter: &Painter, rect: Rect, color: Color32, button: Mou
         stroke,
     );
     painter.line_segment([pos2(c.x, body.top()), pos2(c.x, split)], stroke);
-    if button == MouseButton::Middle {
+    if button == ClickButton::Middle {
         let wheel = Rect::from_center_size(
             pos2(c.x, (body.top() + split) * 0.5 + s * 0.02),
             vec2(s * 0.18, s * 0.24),
@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn click_icon_shows_its_button() {
-        for button in MouseButton::ALL {
+        for button in ClickButton::ALL {
             let action = Action::new(ActionKind::Click {
                 button: *button,
                 state: PressState::Tap,

@@ -70,7 +70,7 @@ pub fn encode_macro_to_yaml(macro_: &Macro) -> Result<String> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use sqyre_domain::{Action, ActionKind, MouseButton, PressState, ScalarValue};
+    use sqyre_domain::{Action, ActionKind, ClickButton, PressState, ScalarValue};
 
     #[test]
     fn roundtrip_wait_and_click() {
@@ -78,7 +78,7 @@ mod tests {
         m.root = sqyre_domain::root_loop(vec![
             Action::new(ActionKind::timed_wait(ScalarValue::Int(5))),
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Down,
             }),
         ]);

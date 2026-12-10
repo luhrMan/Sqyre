@@ -615,8 +615,9 @@ pub fn desktop_marker_points(
 mod tests {
     use super::convert::*;
     use super::*;
+    use sqyre_domain::MouseButton;
     use sqyre_domain::{ActionKind, PressState};
-    use sqyre_hotkeys::{MacroRecordEvent, RecordMouseButton};
+    use sqyre_hotkeys::MacroRecordEvent;
     use std::time::Instant;
 
     #[test]
@@ -630,14 +631,14 @@ mod tests {
                 at: t0 + Duration::from_millis(5),
             },
             MacroRecordEvent::Button {
-                button: RecordMouseButton::Left,
+                button: MouseButton::Left,
                 pressed: true,
                 x: 2,
                 y: 2,
                 at: t0 + Duration::from_millis(10),
             },
             MacroRecordEvent::Button {
-                button: RecordMouseButton::Left,
+                button: MouseButton::Left,
                 pressed: false,
                 x: 2,
                 y: 2,
@@ -680,14 +681,14 @@ mod tests {
                 at: t0 + Duration::from_millis(10),
             },
             MacroRecordEvent::Button {
-                button: RecordMouseButton::Left,
+                button: MouseButton::Left,
                 pressed: true,
                 x: 200,
                 y: 200,
                 at: t0 + Duration::from_millis(15),
             },
             MacroRecordEvent::Button {
-                button: RecordMouseButton::Left,
+                button: MouseButton::Left,
                 pressed: false,
                 x: 200,
                 y: 200,

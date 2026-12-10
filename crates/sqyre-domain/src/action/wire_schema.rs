@@ -5,9 +5,9 @@
 //! allowed keys/enums.
 
 use super::model::{
-    ConditionOperator, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod,
-    MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState, PromptQuestionKind,
-    RepeatMode, WaitMode,
+    ClickButton, ConditionOperator, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping,
+    MatchMethod, MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState,
+    PromptQuestionKind, RepeatMode, WaitMode,
 };
 use crate::variables::VariableType;
 use crate::{Bounded, OcrMatchMode};
@@ -150,7 +150,8 @@ const REPEAT_MODE_VALUES: &[&str] = &[
     "repeatuntilfound",
     "repeatwhilefound",
 ];
-const MOUSE_BUTTON_VALUES: &[&str] = &["left", "right", "middle", "scroll"];
+const CLICK_BUTTON_VALUES: &[&str] = &["left", "right", "middle", "scroll"];
+const MOUSE_BUTTON_VALUES: &[&str] = &["left", "right", "middle"];
 const PRESS_STATE_VALUES: &[&str] = &["up", "down", "tap"];
 const LOOP_JUMP_VALUES: &[&str] = &["break", "continue"];
 const MATCH_METHOD_VALUES: &[&str] = &["sqdiff_normed", "ccorr_normed", "ccoeff_normed"];
@@ -357,7 +358,7 @@ const MOVE_FIELDS: &[WireField] = &[
 ];
 
 const CLICK_FIELDS: &[WireField] = &[
-    f!(req "button", WireFieldKind::Enum(MOUSE_BUTTON_VALUES)),
+    f!(req "button", WireFieldKind::Enum(CLICK_BUTTON_VALUES)),
     f!("state", WireFieldKind::Enum(PRESS_STATE_VALUES)),
 ];
 
@@ -555,7 +556,8 @@ pub fn enum_values_for_field(field: &str) -> Option<&'static [&'static str]> {
         "repeatmode" => Some(REPEAT_MODE_VALUES),
         "waitmode" => Some(WAIT_MODE_VALUES),
         "kind" => Some(PROMPT_QUESTION_KIND_VALUES),
-        "button" | "selectbutton" => Some(MOUSE_BUTTON_VALUES),
+        "button" => Some(CLICK_BUTTON_VALUES),
+        "selectbutton" => Some(MOUSE_BUTTON_VALUES),
         "state" => Some(PRESS_STATE_VALUES),
         "mode" => Some(LOOP_JUMP_VALUES),
         "matchmethod" => Some(MATCH_METHOD_VALUES),
@@ -612,9 +614,22 @@ pub fn assert_enum_tables_match_domain() {
     for v in PromptQuestionKind::ALL {
         assert!(PROMPT_QUESTION_KIND_VALUES.contains(&v.as_str()));
     }
-    for v in MouseButton::ALL {
-        assert!(MOUSE_BUTTON_VALUES.contains(&v.as_str()));
-    }
+    assert_eq!(
+        CLICK_BUTTON_VALUES,
+        ClickButton::ALL
+            .iter()
+            .map(|b| b.as_str())
+            .collect::<Vec<_>>(),
+        "ClickButton drift"
+    );
+    assert_eq!(
+        MOUSE_BUTTON_VALUES,
+        MouseButton::ALL
+            .iter()
+            .map(|b| b.as_str())
+            .collect::<Vec<_>>(),
+        "MouseButton drift"
+    );
     assert_eq!(
         OCR_MATCH_MODE_VALUES,
         OcrMatchMode::ALL.map(OcrMatchMode::label).as_slice(),

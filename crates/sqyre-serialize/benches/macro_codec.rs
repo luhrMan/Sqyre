@@ -3,7 +3,7 @@
 //! Run: `cargo bench -p sqyre-serialize` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use sqyre_domain::{Action, ActionKind, Macro, MouseButton, PressState, ScalarValue};
+use sqyre_domain::{Action, ActionKind, ClickButton, Macro, PressState, ScalarValue};
 use sqyre_serialize::{decode_macro_from_yaml, encode_macro_to_yaml};
 use std::hint::black_box;
 use std::time::Duration;
@@ -16,7 +16,7 @@ fn sample_macro() -> Macro {
             name: "inner".into(),
             count: ScalarValue::Int(3),
             subactions: vec![Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Tap,
             })],
         }),

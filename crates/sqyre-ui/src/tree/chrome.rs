@@ -697,7 +697,7 @@ mod tests {
         };
         crate::theme::apply_appearance(&ctx, &settings.ui);
         let action = Action::new(ActionKind::Click {
-            button: sqyre_domain::MouseButton::Left,
+            button: sqyre_domain::ClickButton::Left,
             state: PressState::Tap,
         });
         let catalog = ProgramCatalog::default();
@@ -1139,7 +1139,7 @@ mod tests {
     fn paint_action_icon_smoke() {
         with_ui(|ui| {
             let action = Action::new(ActionKind::Click {
-                button: sqyre_domain::MouseButton::Left,
+                button: sqyre_domain::ClickButton::Left,
                 state: PressState::Down,
             });
             paint_action_icon(ui, &action, false, false);

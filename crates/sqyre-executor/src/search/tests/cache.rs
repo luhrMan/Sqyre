@@ -83,7 +83,7 @@ fn nested_image_search_after_click_captures_fresh_screen() {
                 detection: sqyre_domain::DetectionBranch {
                     subactions: vec![
                         Action::new(ActionKind::Click {
-                            button: MouseButton::Left,
+                            button: ClickButton::Left,
                             state: PressState::Tap,
                         }),
                         Action::new(ActionKind::ImageSearch(Box::new(

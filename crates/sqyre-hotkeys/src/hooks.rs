@@ -6,11 +6,12 @@
 use crate::continue_wait::{rdev_key, ContinueWaitBridge};
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
-use crate::macro_record::{MacroRecordBridge, RecordMouseButton};
+use crate::macro_record::MacroRecordBridge;
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
 use rdev::{listen, Button, Event, EventType, Key};
+use sqyre_domain::MouseButton;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,11 +82,11 @@ pub fn linux_evdev_watching() -> bool {
     false
 }
 
-fn record_button(button: Button) -> Option<RecordMouseButton> {
+fn record_button(button: Button) -> Option<MouseButton> {
     match button {
-        Button::Left => Some(RecordMouseButton::Left),
-        Button::Right => Some(RecordMouseButton::Right),
-        Button::Middle => Some(RecordMouseButton::Middle),
+        Button::Left => Some(MouseButton::Left),
+        Button::Right => Some(MouseButton::Right),
+        Button::Middle => Some(MouseButton::Middle),
         _ => None,
     }
 }

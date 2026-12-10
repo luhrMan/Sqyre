@@ -1,7 +1,7 @@
 //! Global input capture for macro recording (move / click / key / Esc stop).
 
 use parking_lot::Mutex;
-use sqyre_domain::Key;
+use sqyre_domain::{Key, MouseButton};
 use std::collections::HashSet;
 #[cfg(feature = "hooks")]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,24 +24,6 @@ fn sync_hook_wants_moves(armed: bool) {
     let _ = armed;
 }
 
-/// Mouse button for recorded click events.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecordMouseButton {
-    Left,
-    Right,
-    Middle,
-}
-
-impl RecordMouseButton {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Left => "left",
-            Self::Right => "right",
-            Self::Middle => "middle",
-        }
-    }
-}
-
 /// One raw input sample while macro recording is armed.
 #[derive(Debug, Clone)]
 pub enum MacroRecordEvent {
@@ -51,7 +33,7 @@ pub enum MacroRecordEvent {
         at: Instant,
     },
     Button {
-        button: RecordMouseButton,
+        button: MouseButton,
         pressed: bool,
         x: i32,
         y: i32,
@@ -183,7 +165,7 @@ impl MacroRecordBridge {
     }
 
     /// Hotkey thread: mouse button press/release while armed.
-    pub fn on_button(&self, button: RecordMouseButton, pressed: bool) {
+    pub fn on_button(&self, button: MouseButton, pressed: bool) {
         let mut g = self.inner.lock();
         if !g.armed {
             return;
@@ -422,7 +404,7 @@ mod tests {
         let b = MacroRecordBridge::new();
         b.arm();
         b.record_desktop_pos(3212, 528);
-        b.on_button(RecordMouseButton::Left, true);
+        b.on_button(MouseButton::Left, true);
         assert!(b.on_escape());
         let (_, events) = b.take_finished().expect("finished");
         assert!(events.iter().any(|e| matches!(

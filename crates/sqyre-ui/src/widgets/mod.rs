@@ -29,7 +29,7 @@ pub(crate) use context_menu::{
     response_context_menu,
 };
 pub(crate) use controls::{
-    entity_pick_button, image_icon_button, mouse_button_picker, pick_icon_button,
+    click_button_picker, entity_pick_button, image_icon_button, pick_icon_button,
     press_state_column, press_state_toggle, status_badge,
 };
 pub use controls::{status_icon, Severity};

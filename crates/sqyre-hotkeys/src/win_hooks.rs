@@ -14,11 +14,12 @@
 use crate::continue_wait::ContinueWaitBridge;
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
-use crate::macro_record::{MacroRecordBridge, RecordMouseButton};
+use crate::macro_record::MacroRecordBridge;
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
 use sqyre_domain::Key;
+use sqyre_domain::MouseButton;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc;
@@ -370,24 +371,24 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
     }
 
     let (button, pressed) = match msg {
-        WM_LBUTTONDOWN => (RecordMouseButton::Left, true),
-        WM_LBUTTONUP => (RecordMouseButton::Left, false),
-        WM_RBUTTONDOWN => (RecordMouseButton::Right, true),
-        WM_RBUTTONUP => (RecordMouseButton::Right, false),
-        WM_MBUTTONDOWN => (RecordMouseButton::Middle, true),
-        WM_MBUTTONUP => (RecordMouseButton::Middle, false),
+        WM_LBUTTONDOWN => (MouseButton::Left, true),
+        WM_LBUTTONUP => (MouseButton::Left, false),
+        WM_RBUTTONDOWN => (MouseButton::Right, true),
+        WM_RBUTTONUP => (MouseButton::Right, false),
+        WM_MBUTTONDOWN => (MouseButton::Middle, true),
+        WM_MBUTTONUP => (MouseButton::Middle, false),
         _ => return,
     };
-    if button == RecordMouseButton::Left {
+    if button == MouseButton::Left {
         crate::pointer_buttons::set_left_button_down(pressed);
     }
-    if button == RecordMouseButton::Right {
+    if button == MouseButton::Right {
         crate::pointer_buttons::set_right_button_down(pressed);
     }
     ctx.macro_record.set_last_pos(mouse.pt.x, mouse.pt.y);
     ctx.screen_click.on_mouse_move(mouse.pt.x, mouse.pt.y);
     ctx.macro_record.on_button(button, pressed);
-    if button == RecordMouseButton::Left
+    if button == MouseButton::Left
         && ctx.screen_click.is_armed()
         && !ctx.screen_click.block_hook_clicks()
     {

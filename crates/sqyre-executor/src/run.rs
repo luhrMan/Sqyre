@@ -8,8 +8,7 @@ use crate::error::{ExecError, FlowSignal, Result};
 use crate::navigate::{execute_navigate_key, execute_navigate_select};
 use crate::search::{execute_find_pixel, execute_image_search, execute_ocr};
 use sqyre_domain::{
-    Action, ActionId, ActionKind, LoopJumpMode, Macro, MouseButton, PressState, ScalarValue,
-    WaitMode,
+    Action, ActionId, ActionKind, LoopJumpMode, Macro, PressState, ScalarValue, WaitMode,
 };
 use sqyre_ports::{clear_highlights, highlight_cursor};
 use std::collections::BTreeSet;
@@ -185,19 +184,18 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
                 Ok(())
             }
         }
-        ActionKind::Click { button, state } => {
-            if *button == MouseButton::Scroll {
+        ActionKind::Click { button, state } => match button.mouse_button() {
+            None => {
                 let up = matches!(*state, PressState::Up);
                 exec.mark_capture_dirty();
                 exec.deps.automation.scroll(up).map_err(ExecError::from)
-            } else {
-                match *state {
-                    PressState::Down => exec.input_click_down(button.as_str()),
-                    PressState::Up => exec.input_click_up(button.as_str()),
-                    PressState::Tap => exec.input_click_tap(button.as_str(), macro_.mouse_delay),
-                }
             }
-        }
+            Some(button) => match *state {
+                PressState::Down => exec.input_click_down(button.as_str()),
+                PressState::Up => exec.input_click_up(button.as_str()),
+                PressState::Tap => exec.input_click_tap(button.as_str(), macro_.mouse_delay),
+            },
+        },
         ActionKind::Key { key, state } => match *state {
             PressState::Down => exec.input_key_down(*key),
             PressState::Up => exec.input_key_up(*key),
@@ -382,8 +380,8 @@ mod tests {
     use crate::test_support::{fast_macro_of, macro_of, FixedResolver};
     use crate::test_support::{RecordingBackend, RecordingCapturer};
     use sqyre_domain::{
-        root_loop, Action, ActionId, ActionKind, ConditionOperator, CoordinateRef, MatchMode,
-        ScalarValue, VariableAssignment,
+        root_loop, Action, ActionId, ActionKind, ClickButton, ConditionOperator, CoordinateRef,
+        MatchMode, ScalarValue, VariableAssignment,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -517,7 +515,7 @@ mod tests {
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Down,
             }),
         ]);
@@ -566,7 +564,7 @@ mod tests {
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Down,
             }),
         ]);
@@ -594,11 +592,11 @@ mod tests {
                 smooth_delay_ms: 1,
             }),
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Down,
             }),
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Up,
             }),
         ]);
@@ -647,7 +645,7 @@ mod tests {
                 smooth_delay_ms: 1,
             }),
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Tap,
             }),
         ]);
@@ -672,7 +670,7 @@ mod tests {
         let hits2 = std::sync::Arc::clone(&hits);
         fx.set_on_click(Some(move |x, y| hits2.lock().unwrap().push((x, y))));
         let mut macro_ = macro_of(vec![Action::new(ActionKind::Click {
-            button: MouseButton::Left,
+            button: ClickButton::Left,
             state: PressState::Down,
         })]);
         execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).click_fx(&fx)).unwrap();
@@ -684,7 +682,7 @@ mod tests {
         let mut backend = RecordingBackend::default();
         let mut macro_ = fast_macro_of(vec![
             Action::new(ActionKind::Click {
-                button: MouseButton::Left,
+                button: ClickButton::Left,
                 state: PressState::Tap,
             }),
             Action::new(ActionKind::Key {
@@ -727,7 +725,7 @@ mod tests {
                 disabled: false,
                 else_enabled: None,
                 kind: ActionKind::Click {
-                    button: MouseButton::Left,
+                    button: ClickButton::Left,
                     state: PressState::Down,
                 },
             },
@@ -1090,7 +1088,7 @@ mod tests {
         macro_.mouse_delay = 5;
         macro_.keyboard_delay = 0;
         macro_.root = root_loop(vec![Action::new(ActionKind::Click {
-            button: MouseButton::Left,
+            button: ClickButton::Left,
             state: PressState::Down,
         })]);
         execute_macro(&mut macro_, &mut backend).unwrap();
