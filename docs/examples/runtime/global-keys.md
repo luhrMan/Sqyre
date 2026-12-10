@@ -11,7 +11,7 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - When a Pause waits on a lone Esc, Esc resumes it and does not stop the run. That is decided before the wait sees the key.
 - A panic key other than Esc stops the run when pressed without Ctrl or Shift. With no panic key set, no single key stops a run (the failsafe still does).
 - A stop or failsafe fires before the key reaches the continue wait, macro chords and macro recording.
-- Wayland evdev motion is relative counts, not desktop pixels: macro recording never records it.
+- Wayland evdev motion is relative counts, not desktop pixels, so the evdev hook sends no motion at all: macro recording and screen-click recording read the real pointer instead.
 
 ## Examples
 
@@ -33,8 +33,8 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
   `Test: crates/sqyre-hotkeys/src/router.rs::esc_resumes_a_pause_on_esc_instead_of_stopping`
 - the one where Ctrl+K is a macro's chord → pressing it starts that macro  
   `Test: crates/sqyre-hotkeys/src/router.rs::a_chord_fires_its_macro`
-- the one where macro recording is armed on Wayland and the mouse moves → no move is recorded from evdev  
-  `Test: crates/sqyre-hotkeys/src/router.rs::relative_motion_is_never_recorded`
+- the one where the mouse moves on Wayland → the evdev hook sends nothing, so no recorder sees mouse counts as a position  
+  `Test: crates/sqyre-hotkeys/src/linux_evdev.rs::relative_motion_sends_nothing`
 
 ## Out of scope
 

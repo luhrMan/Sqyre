@@ -57,9 +57,6 @@ pub fn watch_events(
     }
 
     let mut buf = [epoll::Event::new(epoll::Events::empty(), 0); 8];
-    let mut x = 0_i32;
-    let mut y = 0_i32;
-
     WATCHING.store(true, Ordering::SeqCst);
     while !stop.load(Ordering::SeqCst) {
         let n = match epoll::wait(epoll_fd, EPOLL_TIMEOUT_MS, &mut buf) {
@@ -76,7 +73,7 @@ pub fn watch_events(
                     Ok((_, ev)) => ev,
                     Err(_) => break,
                 };
-                if let Some(event) = convert_event(&ev, &mut x, &mut y) {
+                if let Some(event) = convert_event(&ev) {
                     on_event(event);
                 }
             }
@@ -114,8 +111,10 @@ fn device_files() -> std::io::Result<Vec<File>> {
     Ok(out)
 }
 
-fn convert_event(event: &evdev_rs::InputEvent, x: &mut i32, y: &mut i32) -> Option<HookEvent> {
-    use evdev_rs::enums::{EventCode, EV_REL};
+/// Keys and buttons only. Pointer motion is relative counts, not desktop
+/// pixels, so it is dropped: screen-click samples the real pointer instead.
+fn convert_event(event: &evdev_rs::InputEvent) -> Option<HookEvent> {
+    use evdev_rs::enums::EventCode;
 
     match &event.event_code {
         EventCode::EV_KEY(key) => {
@@ -129,14 +128,6 @@ fn convert_event(event: &evdev_rs::InputEvent, x: &mut i32, y: &mut i32) -> Opti
             }
             let key = sqyre_domain::key_for_evdev_code(*key as u32)?;
             Some(HookEvent::Key { key, pressed })
-        }
-        EventCode::EV_REL(EV_REL::REL_X) => {
-            *x = x.saturating_add(event.value);
-            Some(HookEvent::RelativeMove { x: *x, y: *y })
-        }
-        EventCode::EV_REL(EV_REL::REL_Y) => {
-            *y = y.saturating_add(event.value);
-            Some(HookEvent::RelativeMove { x: *x, y: *y })
         }
         _ => None,
     }
@@ -162,7 +153,7 @@ mod tests {
     fn convert(code: EV_KEY, value: i32) -> Option<HookEvent> {
         let code = EventCode::EV_KEY(code);
         let ev = InputEvent::new(&TimeVal::new(0, 0), &code, value);
-        convert_event(&ev, &mut 0, &mut 0)
+        convert_event(&ev)
     }
 
     #[test]
@@ -204,12 +195,11 @@ mod tests {
     }
 
     #[test]
-    fn relative_motion_accumulates() {
+    fn relative_motion_sends_nothing() {
         use evdev_rs::enums::EV_REL;
-        let (mut x, mut y) = (0, 0);
-        let rel = |c, v| InputEvent::new(&TimeVal::new(0, 0), &EventCode::EV_REL(c), v);
-        convert_event(&rel(EV_REL::REL_X, 5), &mut x, &mut y);
-        let got = convert_event(&rel(EV_REL::REL_Y, -3), &mut x, &mut y);
-        assert_eq!(got, Some(HookEvent::RelativeMove { x: 5, y: -3 }));
+        for code in [EV_REL::REL_X, EV_REL::REL_Y] {
+            let ev = InputEvent::new(&TimeVal::new(0, 0), &EventCode::EV_REL(code), 5);
+            assert_eq!(convert_event(&ev), None, "{code:?}");
+        }
     }
 }

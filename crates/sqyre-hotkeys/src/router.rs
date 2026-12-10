@@ -32,13 +32,6 @@ pub(crate) enum HookEvent {
         x: i32,
         y: i32,
     },
-    /// Accumulated relative motion (Wayland evdev counts): not desktop pixels,
-    /// and it keeps growing after the compositor clamps at a screen edge.
-    #[cfg(target_os = "linux")]
-    RelativeMove {
-        x: i32,
-        y: i32,
-    },
 }
 
 /// The bridges a hook feeds.
@@ -125,8 +118,6 @@ impl HookRouter {
                 at,
             } => self.on_button(button, pressed, at),
             HookEvent::Move { x, y } => self.on_move(x, y),
-            #[cfg(target_os = "linux")]
-            HookEvent::RelativeMove { x, y } => self.on_relative_move(x, y),
         }
         None
     }
@@ -208,24 +199,10 @@ impl HookRouter {
         if !wants_mouse_moves() {
             return;
         }
-        self.screen_click_move(x, y);
-        self.bridges.macro_record.on_mouse_move(x, y);
-    }
-
-    /// Relative motion. Not pixels, so macro recording ignores it: it samples
-    /// portal cursor metadata on the UI thread instead.
-    #[cfg(target_os = "linux")]
-    fn on_relative_move(&self, x: i32, y: i32) {
-        if !wants_mouse_moves() {
-            return;
-        }
-        self.screen_click_move(x, y);
-    }
-
-    fn screen_click_move(&self, x: i32, y: i32) {
         if !self.bridges.screen_click.grab_owns_input() {
             self.bridges.screen_click.on_mouse_move(x, y);
         }
+        self.bridges.macro_record.on_mouse_move(x, y);
     }
 }
 
@@ -409,22 +386,5 @@ mod tests {
         assert!(r.route(button).is_none());
         assert_eq!(r.bridges.macro_record.last_pos(), (12, 34));
         assert_eq!(r.bridges.screen_click.last_pos(), (12, 34));
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn relative_motion_is_never_recorded() {
-        let (mut r, _) = router(None);
-        r.bridges.macro_record.arm();
-        send(&mut r, HookEvent::RelativeMove { x: 500, y: 500 });
-        use crate::macro_record::MacroRecordEvent;
-        let moves = r
-            .bridges
-            .macro_record
-            .peek_events()
-            .into_iter()
-            .filter(|e| matches!(e, MacroRecordEvent::MouseMove { .. }))
-            .count();
-        assert_eq!(moves, 0);
     }
 }
