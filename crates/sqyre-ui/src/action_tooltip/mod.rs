@@ -560,7 +560,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_recorded_key_updates_key_draft() {
+    fn recorded_key_updates_key_draft() {
         let child = Action::new(ActionKind::Key {
             key: sqyre_domain::Key::Ctrl,
             state: PressState::Down,
@@ -581,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_recorded_chord_updates_nav_select_slot() {
+    fn recorded_chord_updates_nav_select_slot() {
         use crate::record::target::{ChordRecordTarget, NavChordSlot};
 
         let child = Action::new(ActionKind::NavigateSelect(Box::default()));
@@ -603,7 +603,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_recorded_chord_updates_nav_key() {
+    fn recorded_chord_updates_nav_key() {
         use crate::record::target::ChordRecordTarget;
 
         let child = Action::new(ActionKind::NavigateKey {
@@ -630,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn apply_recorded_color_updates_find_pixel_draft() {
+    fn recorded_color_updates_find_pixel_draft() {
         let child = Action::new(ActionKind::FindPixel(Box::new(
             sqyre_domain::FindPixelData {
                 target_color: "ffffff".into(),
