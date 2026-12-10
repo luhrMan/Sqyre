@@ -763,17 +763,12 @@ fn yaml_text_edit(
 
     let gutter = highlight::gutter_width(ui, value);
     let mut layouter = highlight::yaml_layouter(ui);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "code editor: syntax layouter, Tab lock_focus and gutter margin need the raw egui builder"
-    )]
-    let output = egui::TextEdit::multiline(value)
+    let output = crate::widgets::TextEdit::multiline(value)
         .id(id)
-        // Keep Tab in the editor (indent) instead of moving focus.
-        .lock_focus(true)
-        .desired_width(f32::INFINITY)
-        .desired_rows(rows)
-        .hint_text("name: …\nroot:\n  type: loop\n  …")
+        .tab_indents()
+        .width(crate::widgets::TextWidth::Fixed(f32::INFINITY))
+        .rows(rows)
+        .hint("name: …\nroot:\n  type: loop\n  …")
         .font(egui::TextStyle::Monospace)
         .margin(egui::Margin {
             left: gutter.ceil() as i8,

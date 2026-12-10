@@ -41,7 +41,14 @@ pub(crate) struct TextEdit<'a> {
     return_key: Option<Option<egui::KeyboardShortcut>>,
     read_only: bool,
     steppers: Option<RangeInclusive<i32>>,
+    layouter: Option<&'a mut Layouter>,
+    tab_indents: bool,
+    margin: Option<egui::Margin>,
 }
+
+/// Lays text out (syntax colors, …) for [`TextEdit::layouter`].
+pub(crate) type Layouter =
+    dyn FnMut(&egui::Ui, &dyn egui::TextBuffer, f32) -> std::sync::Arc<egui::Galley>;
 
 impl<'a> TextEdit<'a> {
     fn new(text: &'a mut String, multiline: bool) -> Self {
@@ -58,6 +65,9 @@ impl<'a> TextEdit<'a> {
             return_key: None,
             read_only: false,
             steppers: None,
+            layouter: None,
+            tab_indents: false,
+            margin: None,
         }
     }
 
@@ -121,6 +131,24 @@ impl<'a> TextEdit<'a> {
         self
     }
 
+    /// Lay the text out with `layouter` (a code editor's syntax colors).
+    pub(crate) fn layouter(mut self, layouter: &'a mut Layouter) -> Self {
+        self.layouter = Some(layouter);
+        self
+    }
+
+    /// Tab indents instead of moving focus (a code editor).
+    pub(crate) fn tab_indents(mut self) -> Self {
+        self.tab_indents = true;
+        self
+    }
+
+    /// Inner margin around the text (a code editor's line-number gutter).
+    pub(crate) fn margin(mut self, margin: egui::Margin) -> Self {
+        self.margin = Some(margin);
+        self
+    }
+
     /// Reserve the S-stroke stepper column on the right edge — the same
     /// steppers `num_entry` fields get. They appear only while the text
     /// parses as a pure integer; steps clamp to `range`.
@@ -147,6 +175,9 @@ impl<'a> TextEdit<'a> {
             return_key,
             read_only,
             steppers,
+            layouter,
+            tab_indents,
+            margin,
         } = self;
         let width = width.map(|w| match w {
             TextWidth::Standard => W_TEXT,
@@ -185,6 +216,15 @@ impl<'a> TextEdit<'a> {
         }
         if steppers.is_some() {
             edit = edit.margin(super::num_entry::TEXT_STEPPER_MARGIN);
+        }
+        if let Some(margin) = margin {
+            edit = edit.margin(margin);
+        }
+        if let Some(layouter) = layouter {
+            edit = edit.layouter(layouter);
+        }
+        if tab_indents {
+            edit = edit.lock_focus(true);
         }
         let mut output = edit.show(ui);
         output.response.response = crate::help::tip(output.response.response, tip);
