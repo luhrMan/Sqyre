@@ -285,3 +285,37 @@ pub(super) fn paint_hover_image(
     );
     stroke_marks(ui.painter(), disp, img, rest, hot);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mark(find: usize, rect: (i32, i32, i32, i32)) -> ImageMark {
+        ImageMark {
+            target: Inspect::Find(0, find),
+            rect,
+        }
+    }
+
+    fn hit(marks: &[ImageMark], display: egui::Rect, pos: egui::Pos2) -> Option<usize> {
+        match mark_at(marks, display, egui::vec2(10.0, 10.0), pos)? {
+            Inspect::Find(_, fi) => Some(fi),
+            Inspect::Annotation(_) => None,
+        }
+    }
+
+    /// A 10×10 image drawn at 2× from (100, 100): the pointer maps back to
+    /// image pixels, and the smallest mark under it wins.
+    #[test]
+    fn mark_at_picks_the_smallest_mark_under_the_pointer() {
+        let display = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(20.0, 20.0));
+        let marks = [mark(0, (0, 0, 10, 10)), mark(1, (2, 2, 4, 4))];
+        assert_eq!(hit(&marks, display, egui::pos2(106.0, 106.0)), Some(1));
+        assert_eq!(hit(&marks, display, egui::pos2(116.0, 116.0)), Some(0));
+        assert_eq!(hit(&marks, display, egui::pos2(99.0, 106.0)), None);
+        assert_eq!(
+            hit(&marks, egui::Rect::NOTHING, egui::pos2(106.0, 106.0)),
+            None
+        );
+    }
+}
