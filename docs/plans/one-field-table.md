@@ -288,6 +288,18 @@ Steps 12–14 done 2026-12-10 (`95afadd9`, `3f18c204`, `e43e4697`,
 
 ## Phase 3 — One action edit session
 
+Steps 15–19 done 2026-12-10 (`4617b449`, `ecc07726`, `552324fb`,
+`7b53b0fb`, and the AGENTS commit). How they came out:
+
+- A session that opens the chord recorder or arms the dropper from its
+  fields awaits the result, stamped with the pass; `shell/action_sessions`
+  hands it to the latest starter. `active_action_session` returns the host
+  (not the session) so the picker panel can borrow the catalog beside it.
+  It also fixed the toolbar's macro hotkey record landing in an open Nav
+  Key / Wait draft.
+- `ConfirmState<T>` takes either one verb (✓/✕) or labeled choices.
+- `widgets::TextEdit` gained `layouter`, `tab_indents` and `margin`.
+
 15. `active_action_session` in the app returns the open session and its
     host (tree tip, record review tip, Add Action defaults). The chord and
     color recorders store the host that opened them and hand the result back

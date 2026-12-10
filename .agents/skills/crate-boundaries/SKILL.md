@@ -22,6 +22,10 @@ The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md)
 - Mutate `ProgramCatalog` only in `sqyre-persist` and tests. UI takes a narrow read view or snapshot; do not thread the whole catalog into paint, tooltips, or palettes unless mutation is required.
 - Partition runtime preferences and UI layout chrome by owner. Defaults live on the partition that owns them; see [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md).
 
+## Action fields
+
+- Finding an action's fields is a domain job: visit them or look a spec up with `field_spec!`; don't match on `ActionKind` in UI, validate, serialize or executor code to list them. See "Action fields" in [`crates/AGENTS.md`](../../../crates/AGENTS.md).
+
 ## Hub extraction inventory
 
 | Hub | Prefer |

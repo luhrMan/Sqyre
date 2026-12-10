@@ -24,6 +24,12 @@ sqyre-domain ← sqyre-persist, -serialize, -validate, -ui
 - Mutate `ProgramCatalog` only in `sqyre-persist` and tests; give paint-only UI narrow read views or slices. Partition settings by ownership instead of growing `UserSettings` indiscriminately.
 - Prefer extracting subsystem types over adding fields or `impl` blocks to `SqyreApp`, `DataEditor`, catalog/settings hubs, or multi-thousand-line platform files. Update all call sites in the same structural change.
 
+## Action fields
+
+- An action's fields are listed once, in its kind's `action_fields!` entry (or its struct's `field_list!`) in `sqyre-domain/src/action/fields.rs`: wire key, label, `FieldKind`, required/needed, where it shows, unit. Add, rename or drop a field there; the visits, the YAML check and completions, bindings, the reference walk, validate, the pills and tip follow from it.
+- Code outside `sqyre-domain` does not match on `ActionKind` to find fields: it visits them (`ActionKind::visit` / `visit_mut`) or looks a spec up with `field_spec!`. Per-kind code is for the editor's layout and for rules that span fields (composite summaries, cross-field checks), not for listing fields.
+- A field an action's mode leaves unused is named in `ActionKind::ignores`, not skipped in each consumer.
+
 ## Errors and API shape
 
 Follow the Rust API Guidelines. Library crates use `thiserror` enums.
