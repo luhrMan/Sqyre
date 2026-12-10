@@ -1,17 +1,14 @@
 //! Fold the live monitor layout into a catalog and seed `General` from it.
 
-use super::{ensure_general_program, MonitorRect, ProgramCatalog};
+use super::{ensure_general_program, ProgramCatalog};
 use crate::{Database, Result};
 use sqyre_domain::Macro;
+use sqyre_ports::DesktopRect;
 use sqyre_ports::MonitorLayout;
 use std::sync::Arc;
 
-fn layout_rects(layout: &dyn MonitorLayout) -> Vec<MonitorRect> {
-    layout
-        .preferred_rects()
-        .into_iter()
-        .map(|r| (r.x, r.y, r.w, r.h))
-        .collect()
+fn layout_rects(layout: &dyn MonitorLayout) -> Vec<DesktopRect> {
+    layout.preferred_rects()
 }
 
 fn parse_resolution_wh(key: &str) -> Option<(i32, i32)> {
@@ -45,7 +42,7 @@ impl ProgramCatalog {
 
     /// Live monitor rects for seeding, else the cached layout, else a single
     /// display from the resolution key (1920×1080 when unset).
-    pub fn seed_monitor_rects(&self, layout: &dyn MonitorLayout) -> Vec<MonitorRect> {
+    pub fn seed_monitor_rects(&self, layout: &dyn MonitorLayout) -> Vec<DesktopRect> {
         let live = layout_rects(layout);
         let cached = self.monitor_rects();
         if !live.is_empty() {
@@ -59,7 +56,7 @@ impl ProgramCatalog {
             return cached.to_vec();
         }
         let (w, h) = parse_resolution_wh(self.resolution_key()).unwrap_or((1920, 1080));
-        vec![(0, 0, w, h)]
+        vec![DesktopRect { x: 0, y: 0, w, h }]
     }
 
     /// Create/update the seeded `General` program for the seeding layout.
@@ -69,7 +66,7 @@ impl ProgramCatalog {
         self.set_monitor_rects(monitors.clone());
         let summary = monitors
             .iter()
-            .map(|&(x, y, w, h)| format!("{w}x{h}+{x}+{y}"))
+            .map(|r| format!("{}x{}+{}+{}", r.w, r.h, r.x, r.y))
             .collect::<Vec<_>>()
             .join(";");
         sqyre_ports::event_log(
@@ -186,7 +183,7 @@ mod tests {
         cat.set_resolution_key("2560x1440");
         assert_eq!(
             cat.seed_monitor_rects(&NoMonitors),
-            vec![(0, 0, 2560, 1440)]
+            vec![DesktopRect::new(0, 0, 2560, 1440)]
         );
     }
 

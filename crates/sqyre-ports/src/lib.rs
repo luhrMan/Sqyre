@@ -108,6 +108,10 @@ pub struct MonitorSlot {
 }
 
 impl DesktopRect {
+    pub const fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
+        Self { x, y, w, h }
+    }
+
     /// Normalize two corners so left≤right and top≤bottom.
     pub fn normalize_corners(ax: i32, ay: i32, bx: i32, by: i32) -> (i32, i32, i32, i32) {
         let (left, right) = if ax <= bx { (ax, bx) } else { (bx, ax) };

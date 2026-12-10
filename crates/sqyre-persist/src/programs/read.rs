@@ -3,8 +3,9 @@
 //! Does not expose mutate APIs (`upsert_*`, `delete_*`, `programs_mut`, …) or
 //! side-effecting helpers like `clear_process_icon`.
 
-use super::{MonitorRect, ProgramCatalog, ProgramData};
+use super::{ProgramCatalog, ProgramData};
 use sqyre_domain::{CoordinateRef, Macro};
+use sqyre_ports::DesktopRect;
 use sqyre_ports::{CollectionArea, ItemMeta, PortError};
 use std::path::PathBuf;
 
@@ -52,7 +53,7 @@ impl<'a> CatalogView<'a> {
         self.0.runtime_scale()
     }
 
-    pub fn monitor_rects(self) -> &'a [MonitorRect] {
+    pub fn monitor_rects(self) -> &'a [DesktopRect] {
         self.0.monitor_rects()
     }
 

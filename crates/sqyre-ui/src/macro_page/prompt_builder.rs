@@ -537,7 +537,8 @@ mod tests {
     fn demo_catalog() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        let _ = ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]);
+        let _ =
+            ensure_general_program(&mut cat, &[sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)]);
         cat.create_program("Demo").unwrap();
         cat.upsert_entity(
             "Demo",

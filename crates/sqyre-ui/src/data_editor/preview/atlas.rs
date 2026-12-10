@@ -1,21 +1,16 @@
 //! Zoomable atlas preview: monitor planes, members, and member menus.
 
 use super::*;
+use sqyre_ports::DesktopRect;
 
-/// Per-monitor `(x, y, w, h)` in virtual-desktop coordinates for the atlas plane.
+/// Per-monitor rects in virtual-desktop coordinates for the atlas plane.
 /// Catalog layout first so monitor boxes match [`sqyre_persist::ProgramCatalog::resolve_search_area`].
-pub(super) fn atlas_monitor_rects(
-    catalog: sqyre_persist::CatalogView<'_>,
-) -> Vec<(i32, i32, i32, i32)> {
+pub(super) fn atlas_monitor_rects(catalog: sqyre_persist::CatalogView<'_>) -> Vec<DesktopRect> {
     let cached = catalog.monitor_rects();
     if !cached.is_empty() {
         return cached.to_vec();
     }
-    let live: Vec<_> = crate::host::get()
-        .monitor_rects()
-        .into_iter()
-        .map(|r| (r.x, r.y, r.w, r.h))
-        .collect();
+    let live = crate::host::get().monitor_rects();
     if !live.is_empty() {
         return live;
     }
@@ -24,27 +19,27 @@ pub(super) fn atlas_monitor_rects(
     if let Some((w, h)) = key.split_once('x') {
         if let (Ok(w), Ok(h)) = (w.parse::<i32>(), h.parse::<i32>()) {
             if w > 0 && h > 0 {
-                return vec![(0, 0, w, h)];
+                return vec![DesktopRect::new(0, 0, w, h)];
             }
         }
     }
-    vec![(0, 0, 1920, 1080)]
+    vec![DesktopRect::new(0, 0, 1920, 1080)]
 }
 
 /// Desktop extent: union of monitors and collection member bounds.
 pub(super) fn atlas_plane_desktop_bounds(
-    monitors: &[(i32, i32, i32, i32)],
+    monitors: &[DesktopRect],
     member_bounds: &[(i32, i32, i32, i32)],
 ) -> (i32, i32, i32, i32) {
     let mut min_x = i32::MAX;
     let mut min_y = i32::MAX;
     let mut max_x = i32::MIN;
     let mut max_y = i32::MIN;
-    for &(x, y, w, h) in monitors {
-        min_x = min_x.min(x);
-        min_y = min_y.min(y);
-        max_x = max_x.max(x.saturating_add(w));
-        max_y = max_y.max(y.saturating_add(h));
+    for m in monitors {
+        min_x = min_x.min(m.x);
+        min_y = min_y.min(m.y);
+        max_x = max_x.max(m.right());
+        max_y = max_y.max(m.bottom());
     }
     for &(lx, ty, rx, by) in member_bounds {
         min_x = min_x.min(lx);
@@ -264,14 +259,12 @@ pub(crate) fn paint_zoomable_atlas_preview(
         let mon_fill = theme::tokens().canvas_raised;
         let mon_stroke = theme::tokens().monitor_stroke();
         let label_color = theme::tokens().canvas_label;
-        for (i, &(mx, my, mw, mh)) in monitors.iter().enumerate() {
-            let rect = egui::Rect::from_min_max(
-                to_screen(mx, my),
-                to_screen(mx.saturating_add(mw), my.saturating_add(mh)),
-            );
+        for (i, m) in monitors.iter().enumerate() {
+            let rect =
+                egui::Rect::from_min_max(to_screen(m.x, m.y), to_screen(m.right(), m.bottom()));
             painter.rect_filled(rect, 0.0, mon_fill);
             painter.rect_stroke(rect, 0.0, mon_stroke, egui::StrokeKind::Outside);
-            let label = format!("Monitor {} — {mw}×{mh}", i + 1);
+            let label = format!("Monitor {} — {}×{}", i + 1, m.w, m.h);
             let galley = single_line_galley(
                 ui,
                 &label,

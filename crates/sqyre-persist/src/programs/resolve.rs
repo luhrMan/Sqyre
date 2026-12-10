@@ -8,7 +8,7 @@ use super::{
 use sqyre_domain::{
     grid_cell_rect, resolve_scalar_int, CoordinateRef, Macro, ScalarValue, PROGRAM_DELIMITER,
 };
-use sqyre_ports::{CollectionArea, PortError};
+use sqyre_ports::{CollectionArea, DesktopRect, PortError};
 use std::path::PathBuf;
 
 /// Runtime screen coords (e.g. `{foundX}`) must not be remapped by catalog DPI/resolution.
@@ -148,13 +148,18 @@ impl ProgramCatalog {
     /// Map a 1-based slot to its live origin. Missing slot → error (no silent clamp).
     fn monitor_origin(&self, monitor: u32) -> std::result::Result<(i32, i32), PortError> {
         let slot = monitor.max(1) as usize;
-        let fallback = [(0, 0, 1920, 1080)];
+        let fallback = [DesktopRect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        }];
         let rects = if self.monitor_rects.is_empty() {
             fallback.as_slice()
         } else {
             self.monitor_rects.as_slice()
         };
-        let Some(&(ox, oy, _, _)) = rects.get(slot - 1) else {
+        let Some(&DesktopRect { x: ox, y: oy, .. }) = rects.get(slot - 1) else {
             return Err(PortError::invalid(format!(
                 "monitor slot {slot} not available ({} live monitor{})",
                 rects.len(),

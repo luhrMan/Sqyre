@@ -1,6 +1,7 @@
 //! Program catalog entity types.
 
 use sqyre_domain::{AtlasMemberId, MaskShape, ScalarValue};
+use sqyre_ports::DesktopRect;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -158,9 +159,6 @@ pub(super) fn bucket_or_first<'a, T>(buckets: &'a BTreeMap<String, T>, res: &str
     buckets.get(res).or_else(|| buckets.values().next())
 }
 
-/// One display in virtual-desktop coordinates (`x`, `y`, `w`, `h`), sorted slot order.
-pub type MonitorRect = (i32, i32, i32, i32);
-
 #[derive(Debug, Clone)]
 pub struct ProgramCatalog {
     pub(super) programs: BTreeMap<String, ProgramData>,
@@ -172,7 +170,7 @@ pub struct ProgramCatalog {
     pub(super) runtime_scale: f32,
     /// Live monitor layout for resolving slot-relative coords to absolute desktop pixels.
     /// Empty → treat as a single `(0,0,1920,1080)` slot for headless / unset layouts.
-    pub(super) monitor_rects: Vec<MonitorRect>,
+    pub(super) monitor_rects: Vec<DesktopRect>,
     /// Bumped on structural mutations; UI caches key off this.
     pub(super) generation: u64,
 }

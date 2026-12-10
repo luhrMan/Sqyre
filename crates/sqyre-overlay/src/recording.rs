@@ -124,17 +124,10 @@ impl RecordingOverlay {
                     if self.monitor_rects.is_empty() {
                         self.monitor_rects = sqyre_ports::preferred_monitor_rects();
                     }
-                    let rects: Vec<(i32, i32, i32, i32)> = self
-                        .monitor_rects
-                        .iter()
-                        .map(|r| (r.x, r.y, r.w, r.h))
-                        .collect();
+                    let rects = &self.monitor_rects;
                     let (slot, lx, ty, rx, by) =
-                        sqyre_persist::absolute_area_to_relative(&rects, px, py, ax, ay, bx, by);
-                    let (ox, oy, _, _) = rects
-                        .get(slot as usize - 1)
-                        .copied()
-                        .unwrap_or((0, 0, 1920, 1080));
+                        sqyre_persist::absolute_area_to_relative(rects, px, py, ax, ay, bx, by);
+                    let (ox, oy) = rects.get(slot as usize - 1).map_or((0, 0), |r| (r.x, r.y));
                     (ox + lx, oy + ty, ox + rx, oy + by)
                 });
         let rect = selection.or(preview_outline);

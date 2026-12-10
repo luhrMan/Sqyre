@@ -57,13 +57,8 @@ pub(crate) fn form_coord_literal(s: &str) -> Option<i32> {
 
 /// Live layout for record→relative conversion. Prefers capture/X11 over a stale
 /// catalog snapshot so slot assignment matches the rubber-band cover.
-pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist::MonitorRect> {
-    let live: Vec<sqyre_persist::MonitorRect> = crate::host::get()
-        .monitors()
-        .preferred_rects()
-        .into_iter()
-        .map(|r| (r.x, r.y, r.w, r.h))
-        .collect();
+pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_ports::DesktopRect> {
+    let live = crate::host::get().monitor_rects();
     if !live.is_empty() {
         let cached = catalog.monitor_rects();
         if cached.is_empty() || live.len() >= cached.len() {
@@ -76,7 +71,7 @@ pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_persist:
 /// Prefer live rects, then persist them on the catalog when they are at least as rich.
 pub(crate) fn sync_live_monitor_rects(
     catalog: &mut ProgramCatalog,
-) -> Vec<sqyre_persist::MonitorRect> {
+) -> Vec<sqyre_ports::DesktopRect> {
     let live = live_monitor_rects(CatalogView::new(catalog));
     if !live.is_empty() {
         let cached = catalog.monitor_rects();
@@ -98,10 +93,7 @@ pub(crate) fn monitor_origin(catalog: CatalogView<'_>, monitor: u32) -> (i32, i3
     } else {
         cached.to_vec()
     };
-    rects
-        .get(slot - 1)
-        .map(|&(ox, oy, _, _)| (ox, oy))
-        .unwrap_or((0, 0))
+    rects.get(slot - 1).map(|r| (r.x, r.y)).unwrap_or((0, 0))
 }
 
 /// Relative form literals → absolute desktop coords for capture preview.
@@ -268,7 +260,10 @@ mod tests {
     #[test]
     fn form_absolute_area_adds_monitor_origin() {
         let mut cat = ProgramCatalog::default();
-        cat.set_monitor_rects(vec![(0, 0, 1920, 1080), (1920, 100, 1920, 1080)]);
+        cat.set_monitor_rects(vec![
+            sqyre_ports::DesktopRect::new(0, 0, 1920, 1080),
+            sqyre_ports::DesktopRect::new(1920, 100, 1920, 1080),
+        ]);
         let (lx, ty, rx, by) = form_absolute_area(
             CatalogView::from(&cat),
             2,
@@ -288,7 +283,10 @@ mod tests {
     #[test]
     fn form_desktop_area_roundtrips_recorded_relative() {
         let mut cat = ProgramCatalog::default();
-        cat.set_monitor_rects(vec![(0, 0, 1920, 1080), (2560, 0, 1920, 1080)]);
+        cat.set_monitor_rects(vec![
+            sqyre_ports::DesktopRect::new(0, 0, 1920, 1080),
+            sqyre_ports::DesktopRect::new(2560, 0, 1920, 1080),
+        ]);
         let (monitor, lx, ty, rx, by) = sqyre_persist::absolute_area_to_relative(
             cat.monitor_rects(),
             2660,

@@ -18,8 +18,9 @@ pub use mutate::{merge_fs_warning, FsWarn};
 pub use read::CatalogView;
 
 pub use seed_general::ensure_general_program;
+use sqyre_ports::DesktopRect;
 pub use types::{
-    MonitorRect, ProgramAtlas, ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
+    ProgramAtlas, ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
     ProgramSearchArea,
 };
 pub use util::{absolute_area_to_relative, absolute_point_to_relative, monitor_slot_for_point};
@@ -95,12 +96,12 @@ impl ProgramCatalog {
     }
 
     /// Live layout used to turn slot-relative coords into absolute desktop pixels.
-    pub fn set_monitor_rects(&mut self, rects: Vec<MonitorRect>) {
+    pub fn set_monitor_rects(&mut self, rects: Vec<DesktopRect>) {
         self.monitor_rects = rects;
         self.bump_generation();
     }
 
-    pub fn monitor_rects(&self) -> &[MonitorRect] {
+    pub fn monitor_rects(&self) -> &[DesktopRect] {
         &self.monitor_rects
     }
 

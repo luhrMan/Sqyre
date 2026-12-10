@@ -832,7 +832,7 @@ mod tests {
     fn catalog_with_bag() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.set_monitor_rects(vec![(0, 0, 1920, 1080)]);
+        cat.set_monitor_rects(vec![sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)]);
         cat.create_program("Game").unwrap();
         cat.upsert_entity(
             "Game",

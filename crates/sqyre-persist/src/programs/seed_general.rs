@@ -1,11 +1,12 @@
 //! Seeded `General` program with common Points and Search Areas.
 
-use super::{MonitorRect, ProgramCatalog, ProgramPoint, ProgramSearchArea};
+use super::{ProgramCatalog, ProgramPoint, ProgramSearchArea};
 use crate::Result;
 use sqyre_domain::{
     ScalarValue, CELL_BOUNDS, CELL_COORDINATES, DEFAULT_SEARCH_AREA, GENERAL_PROGRAM,
     IMAGE_SEARCH_REFERENCE,
 };
+use sqyre_ports::DesktopRect;
 
 /// Create/update the `General` program with full-monitor (2×2 grid) + centered
 /// 25%-area square search areas (quadrants / halves via cell ranges),
@@ -24,7 +25,7 @@ use sqyre_domain::{
 /// the live capturer (used only for sizes / slot count). Returns `true` when modified.
 pub fn ensure_general_program(
     catalog: &mut ProgramCatalog,
-    monitors: &[MonitorRect],
+    monitors: &[DesktopRect],
 ) -> Result<bool> {
     let mut changed = false;
     if catalog.get(GENERAL_PROGRAM).is_none() {
@@ -126,17 +127,21 @@ fn program_has_search_area(catalog: &ProgramCatalog, name: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn usable_monitors(monitors: &[MonitorRect]) -> Vec<MonitorRect> {
+fn usable_monitors(monitors: &[DesktopRect]) -> Vec<DesktopRect> {
     // Preserve caller order (preferred_monitor_rects is primary-first on Linux/Windows).
     let mut usable = Vec::with_capacity(monitors.len());
     for &r in monitors {
-        let (_, _, w, h) = r;
-        if w > 1 && h > 1 && !usable.contains(&r) {
+        if r.w > 1 && r.h > 1 && !usable.contains(&r) {
             usable.push(r);
         }
     }
     if usable.is_empty() {
-        vec![(0, 0, 1920, 1080)]
+        vec![DesktopRect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        }]
     } else {
         usable
     }
@@ -235,9 +240,9 @@ fn prune_generated_beyond(catalog: &mut ProgramCatalog, monitor_count: usize) ->
     Ok(changed)
 }
 
-fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> Result<bool> {
+fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[DesktopRect]) -> Result<bool> {
     let mut changed = false;
-    for (i, &(_, _, w, h)) in monitors.iter().enumerate() {
+    for (i, &DesktopRect { w, h, .. }) in monitors.iter().enumerate() {
         let n = (i + 1) as u32;
         if upsert_area(catalog, &format!("Monitor {n}"), n, (0, 0, w, h), (2, 2))? {
             changed = true;
@@ -260,9 +265,9 @@ fn seed_search_areas(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> 
     Ok(changed)
 }
 
-fn seed_points(catalog: &mut ProgramCatalog, monitors: &[MonitorRect]) -> Result<bool> {
+fn seed_points(catalog: &mut ProgramCatalog, monitors: &[DesktopRect]) -> Result<bool> {
     let mut changed = false;
-    for (i, &(_, _, w, h)) in monitors.iter().enumerate() {
+    for (i, &DesktopRect { w, h, .. }) in monitors.iter().enumerate() {
         let n = (i + 1) as u32;
         let right = w - 1;
         let bottom = h - 1;
@@ -419,7 +424,7 @@ mod tests {
     fn seeds_single_monitor_geometry() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
 
         let p = cat.get(GENERAL_PROGRAM).expect("General");
         let res = "1920x1080";
@@ -485,7 +490,10 @@ mod tests {
     fn seeds_multi_monitor_relative_geometry() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("2560x1440");
-        let monitors = [(0, 0, 2560, 1440), (2560, 0, 1920, 1080)];
+        let monitors = [
+            DesktopRect::new(0, 0, 2560, 1440),
+            DesktopRect::new(2560, 0, 1920, 1080),
+        ];
         assert!(ensure_general_program(&mut cat, &monitors).unwrap());
 
         let p = cat.get(GENERAL_PROGRAM).expect("General");
@@ -520,20 +528,23 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.create_program(GENERAL_PROGRAM).unwrap();
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
         let p = cat.get(GENERAL_PROGRAM).unwrap();
         assert!(p.points["1920x1080"].contains_key("Monitor 1 Center"));
         let found = &p.points["1920x1080"][IMAGE_SEARCH_REFERENCE];
         assert_eq!(found.x, ScalarValue::String("{foundX}".into()));
-        assert!(!ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
+        assert!(!ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
     }
 
     #[test]
     fn adds_second_monitor_when_layout_grows() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
-        let monitors = [(0, 360, 1920, 1080), (1920, 0, 2560, 1440)];
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
+        let monitors = [
+            DesktopRect::new(0, 360, 1920, 1080),
+            DesktopRect::new(1920, 0, 2560, 1440),
+        ];
         assert!(ensure_general_program(&mut cat, &monitors).unwrap());
         let points = &cat.get(GENERAL_PROGRAM).unwrap().points["1920x1080"];
         // Relative to each slot — Monitor 1 top-left stays (0,0) even if absolute origin shifts.
@@ -554,7 +565,7 @@ mod tests {
     fn falls_back_when_monitors_unusable() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1, 1)]).unwrap());
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1, 1)]).unwrap());
         let areas = &cat.get(GENERAL_PROGRAM).unwrap().search_areas["1920x1080"];
         assert!(!areas.contains_key("Whole Screen"));
         assert_eq!(areas["Monitor 1"].right_x, ScalarValue::Int(1920));
@@ -564,11 +575,14 @@ mod tests {
     fn drops_generated_geometry_when_share_shrinks() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        let two = [(0, 0, 1920, 1080), (1920, 0, 2560, 1440)];
+        let two = [
+            DesktopRect::new(0, 0, 1920, 1080),
+            DesktopRect::new(1920, 0, 2560, 1440),
+        ];
         assert!(ensure_general_program(&mut cat, &two).unwrap());
         let points = &cat.get(GENERAL_PROGRAM).unwrap().points["1920x1080"];
         assert!(points.contains_key("Monitor 2 Center"));
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
         let p = cat.get(GENERAL_PROGRAM).unwrap();
         let points = &p.points["1920x1080"];
         let areas = &p.search_areas["1920x1080"];
@@ -610,7 +624,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
         let p = cat.get(GENERAL_PROGRAM).unwrap();
         let areas = &p.search_areas["1920x1080"];
         assert!(areas.contains_key("Monitor 1 Left Half"));
@@ -637,7 +651,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(ensure_general_program(&mut cat, &[(0, 0, 1920, 1080)]).unwrap());
+        assert!(ensure_general_program(&mut cat, &[DesktopRect::new(0, 0, 1920, 1080)]).unwrap());
         let areas = &cat.get(GENERAL_PROGRAM).unwrap().search_areas["1920x1080"];
         assert!(areas.contains_key("Whole Screen"));
         assert!(areas.contains_key("Monitor 1"));
@@ -647,8 +661,18 @@ mod tests {
     fn resolve_applies_monitor_origin() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.set_monitor_rects(vec![(0, 0, 1920, 1080), (2560, 100, 1920, 1080)]);
-        ensure_general_program(&mut cat, &[(0, 0, 1920, 1080), (2560, 100, 1920, 1080)]).unwrap();
+        cat.set_monitor_rects(vec![
+            DesktopRect::new(0, 0, 1920, 1080),
+            DesktopRect::new(2560, 100, 1920, 1080),
+        ]);
+        ensure_general_program(
+            &mut cat,
+            &[
+                DesktopRect::new(0, 0, 1920, 1080),
+                DesktopRect::new(2560, 100, 1920, 1080),
+            ],
+        )
+        .unwrap();
         let macro_ = sqyre_domain::Macro::new("t", 0, Vec::new());
         let (x, y) = cat
             .resolve_point(
@@ -670,10 +694,17 @@ mod tests {
     fn resolve_errors_when_monitor_slot_missing() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.set_monitor_rects(vec![(0, 0, 1920, 1080)]);
-        ensure_general_program(&mut cat, &[(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]).unwrap();
+        cat.set_monitor_rects(vec![DesktopRect::new(0, 0, 1920, 1080)]);
+        ensure_general_program(
+            &mut cat,
+            &[
+                DesktopRect::new(0, 0, 1920, 1080),
+                DesktopRect::new(1920, 0, 1920, 1080),
+            ],
+        )
+        .unwrap();
         // Keep Monitor 2 entity but shrink live layout to one slot.
-        cat.set_monitor_rects(vec![(0, 0, 1920, 1080)]);
+        cat.set_monitor_rects(vec![DesktopRect::new(0, 0, 1920, 1080)]);
         let macro_ = sqyre_domain::Macro::new("t", 0, Vec::new());
         let err = cat
             .resolve_point(
@@ -691,8 +722,8 @@ mod tests {
     fn monitor_collection_cells_cover_quadrants_and_halves() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.set_monitor_rects(vec![(100, 50, 1920, 1080)]);
-        ensure_general_program(&mut cat, &[(100, 50, 1920, 1080)]).unwrap();
+        cat.set_monitor_rects(vec![DesktopRect::new(100, 50, 1920, 1080)]);
+        ensure_general_program(&mut cat, &[DesktopRect::new(100, 50, 1920, 1080)]).unwrap();
         let macro_ = sqyre_domain::Macro::new("t", 0, Vec::new());
         let tl = cat
             .resolve_search_area(
@@ -719,7 +750,10 @@ mod tests {
 
     #[test]
     fn absolute_point_to_relative_uses_containing_monitor() {
-        let rects = [(0, 0, 1920, 1080), (1920, 0, 2560, 1440)];
+        let rects = [
+            DesktopRect::new(0, 0, 1920, 1080),
+            DesktopRect::new(1920, 0, 2560, 1440),
+        ];
         assert_eq!(absolute_point_to_relative(&rects, 100, 200), (1, 100, 200));
         assert_eq!(
             absolute_point_to_relative(&rects, 1920 + 10, 20),
@@ -729,7 +763,10 @@ mod tests {
 
     #[test]
     fn absolute_area_clamps_to_press_monitor() {
-        let rects = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)];
+        let rects = [
+            DesktopRect::new(0, 0, 1920, 1080),
+            DesktopRect::new(1920, 0, 1920, 1080),
+        ];
         // Drag from monitor 1 into monitor 2 — clamp stays on monitor 1.
         let (mon, lx, ty, rx, by) =
             absolute_area_to_relative(&rects, 100, 100, 100, 100, 2000, 500);
