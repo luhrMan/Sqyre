@@ -160,14 +160,15 @@ pub fn paint_pick(
             let (rect, resp) =
                 ui.allocate_exact_size(viewport.size(), egui::Sense::click_and_drag());
             let image = fit(size, rect);
-            let px_per_point = size.x / image.width().max(1.0);
+            let to_screen = crate::widgets::image_view::image_to_screen(size, image);
+            let to_image = to_screen.inverse();
+            let px_per_point = to_image.scale().x;
             let max = (size - egui::Vec2::splat(1.0)).to_pos2();
-            let to_px =
-                |pos: Pos2| (Pos2::ZERO + (pos - image.min) * px_per_point).clamp(Pos2::ZERO, max);
+            let to_px = |pos: Pos2| (to_image * pos).clamp(Pos2::ZERO, max);
             match selection {
                 Selection::Point(point) => {
                     if resp.dragged() {
-                        *point += resp.drag_delta() * px_per_point;
+                        *point += resp.drag_delta() * to_image.scale();
                     } else if resp.clicked() {
                         if let Some(pos) = resp.interact_pointer_pos() {
                             *point = to_px(pos);
@@ -205,11 +206,10 @@ pub fn paint_pick(
             let painter = ui.painter();
             painter.rect_filled(rect, 0.0, theme::tokens().capture_underlay);
             painter.image(texture.id(), image, unit_uv(), Color32::WHITE);
-            let to_screen = |p: Pos2| image.min + p.to_vec2() / px_per_point;
             match selection {
-                Selection::Point(point) => paint_crosshair(painter, image, to_screen(*point)),
+                Selection::Point(point) => paint_crosshair(painter, image, to_screen * *point),
                 Selection::Area(Some((a, b))) => {
-                    paint_area(painter, Rect::from_two_pos(to_screen(*a), to_screen(*b)));
+                    paint_area(painter, Rect::from_two_pos(to_screen * *a, to_screen * *b));
                 }
                 Selection::Area(None) => {}
             }
@@ -221,7 +221,7 @@ pub fn paint_pick(
                     size,
                     px_per_point,
                     focus,
-                    to_screen(focus),
+                    to_screen * focus,
                 );
             }
         });
