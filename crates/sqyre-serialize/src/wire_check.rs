@@ -1,12 +1,9 @@
-//! Checks a parsed macro document against the `sqyre_domain` wire-field
-//! descriptors: allowed and required keys, value shapes, enum values and
+//! Checks a parsed macro document against the `sqyre_domain` field tables: allowed and required keys, value shapes, enum values and
 //! number ranges. Each action is checked against its own `type`, so a
 //! problem is reported at its exact path (`/root/subactions/0/blur`).
 
 use serde_yaml::Value;
-use sqyre_domain::{
-    macro_wire_fields, WireField, WireFieldKind, ACTION_COMMON_FIELDS, ACTION_WIRE_DESCS,
-};
+use sqyre_domain::{ActionType, FieldKind, FieldSpec, ACTION_COMMON_FIELDS, MACRO_FIELDS};
 
 /// Stop collecting after this many problems; the first ones are what matter.
 const MAX_PROBLEMS: usize = 32;
@@ -21,7 +18,7 @@ pub(crate) struct WireProblem {
 /// Every problem in `doc` (capped at [`MAX_PROBLEMS`]), in document order.
 pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
     let mut c = Checker::default();
-    c.object(doc, &[macro_wire_fields()], "", false);
+    c.object(doc, &[MACRO_FIELDS], "", false);
     c.problems
 }
 
@@ -49,7 +46,7 @@ impl Checker {
     fn object(
         &mut self,
         value: &Value,
-        field_sets: &[&[WireField]],
+        field_sets: &[&[FieldSpec]],
         path: &str,
         action_type: bool,
     ) {
@@ -94,8 +91,8 @@ impl Checker {
             self.report(&format!("{path}/type"), "expected a string");
             return;
         };
-        match ACTION_WIRE_DESCS.iter().find(|d| d.type_key == ty) {
-            Some(desc) => self.object(value, &[ACTION_COMMON_FIELDS, desc.fields], path, true),
+        match ActionType::from_key(ty) {
+            Some(t) => self.object(value, &[ACTION_COMMON_FIELDS, t.fields()], path, true),
             None => self.report(
                 &format!("{path}/type"),
                 format!("unknown action type \"{ty}\""),
@@ -103,26 +100,28 @@ impl Checker {
         }
     }
 
-    fn field(&mut self, v: &Value, f: &WireField, path: &str) {
+    fn field(&mut self, v: &Value, f: &FieldSpec, path: &str) {
         let v = untagged(v);
         match f.kind {
-            WireFieldKind::String => self.expect(v.is_string(), path, "expected a string"),
-            WireFieldKind::Bool => self.expect(v.is_bool(), path, "expected true or false"),
-            WireFieldKind::Number => self.expect(v.is_number(), path, "expected a number"),
-            WireFieldKind::Bounded(b) => match v.as_f64() {
+            FieldKind::Text | FieldKind::Ref(_) | FieldKind::Output(_) | FieldKind::Key => {
+                self.expect(v.is_string(), path, "expected a string")
+            }
+            FieldKind::Bool => self.expect(v.is_bool(), path, "expected true or false"),
+            FieldKind::Number => self.expect(v.is_number(), path, "expected a number"),
+            FieldKind::Bounded(b) => match v.as_f64() {
                 Some(n) if b.contains(n) => {}
                 Some(_) => self.report(path, format!("must be between {} and {}", b.min, b.max)),
                 None => self.report(path, "expected a number"),
             },
-            WireFieldKind::Scalar => self.expect(
+            FieldKind::Scalar => self.expect(
                 v.is_null() || v.is_bool() || v.is_number() || v.is_string(),
                 path,
                 "expected a number, text, true/false or nothing",
             ),
-            WireFieldKind::CoordRef => {
+            FieldKind::Coord(_) => {
                 self.expect(v.is_string() || v.is_null(), path, "expected a reference")
             }
-            WireFieldKind::StringList => {
+            FieldKind::Strings | FieldKind::Refs(_) | FieldKind::Keys => {
                 for (i, item) in self.items(v, path) {
                     self.expect(
                         item.is_string(),
@@ -131,17 +130,17 @@ impl Checker {
                     );
                 }
             }
-            WireFieldKind::Enum(values) => match v.as_str() {
+            FieldKind::Enum(values) => match v.as_str() {
                 Some(s) if values.contains(&s) => {}
                 _ => self.report(path, format!("expected one of: {}", values.join(", "))),
             },
-            WireFieldKind::Action => self.action(v, path),
-            WireFieldKind::ObjectList => {
+            FieldKind::Action => self.action(v, path),
+            FieldKind::Rows(rows) => {
                 for (i, item) in self.items(v, path) {
-                    self.object(item, &[f.nested], &format!("{path}/{i}"), false);
+                    self.object(item, &[rows], &format!("{path}/{i}"), false);
                 }
             }
-            WireFieldKind::ActionList => {
+            FieldKind::Actions => {
                 for (i, item) in self.items(v, path) {
                     self.action(item, &format!("{path}/{i}"));
                 }

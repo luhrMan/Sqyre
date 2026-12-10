@@ -6,10 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use sqyre_domain::{
-    action_wire_desc, enum_values_for_field, macro_wire_fields, ActionWireDesc, EntityKind,
-    ProgramEntityKind, WireField, WireFieldKind, ACTION_WIRE_DESCS,
-};
+use sqyre_domain::{ActionType, EntityKind, FieldKind, FieldSpec, ProgramEntityKind, MACRO_FIELDS};
 
 /// One indent step. YAML forbids tab indentation.
 pub(super) const INDENT: &str = "  ";
@@ -105,16 +102,16 @@ impl<'a> Line<'a> {
 enum Scope {
     Macro,
     /// Action mapping; `None` until `type:` names a known action.
-    Action(Option<&'static ActionWireDesc>),
-    Nested(&'static [WireField]),
+    Action(Option<ActionType>),
+    Nested(&'static [FieldSpec]),
     Unknown,
 }
 
 impl Scope {
-    fn fields(self) -> Option<&'static [WireField]> {
+    fn fields(self) -> Option<&'static [FieldSpec]> {
         match self {
-            Self::Macro => Some(macro_wire_fields()),
-            Self::Action(desc) => desc.map(|d| d.fields),
+            Self::Macro => Some(MACRO_FIELDS),
+            Self::Action(t) => t.map(ActionType::fields),
             Self::Nested(fields) => Some(fields),
             Self::Unknown => None,
         }
@@ -128,18 +125,26 @@ struct Mapping<'a> {
     program: Option<&'a str>,
 }
 
-fn all_wire_fields() -> impl Iterator<Item = &'static WireField> {
-    let top = macro_wire_fields()
+fn all_wire_fields() -> impl Iterator<Item = &'static FieldSpec> {
+    let top = MACRO_FIELDS
         .iter()
-        .chain(ACTION_WIRE_DESCS.iter().flat_map(|d| d.fields));
-    top.flat_map(|f| std::iter::once(f).chain(f.nested))
+        .chain(ActionType::ALL.iter().flat_map(|t| t.fields()));
+    top.flat_map(|f| std::iter::once(f).chain(f.rows()))
 }
 
 /// Field list for entries under an object-list / object key (`clauses`, `variables`, …).
-fn nested_fields(key: &str) -> Option<&'static [WireField]> {
+fn nested_fields(key: &str) -> Option<&'static [FieldSpec]> {
     all_wire_fields()
-        .find(|f| f.key == key && !f.nested.is_empty())
-        .map(|f| f.nested)
+        .find(|f| f.key == key && !f.rows().is_empty())
+        .map(FieldSpec::rows)
+}
+
+/// Values of the first enum field named `key` in any table.
+fn enum_values_for_key(key: &str) -> Option<&'static [&'static str]> {
+    all_wire_fields().find_map(|f| match f.kind {
+        FieldKind::Enum(values) if f.key == key => Some(values),
+        _ => None,
+    })
 }
 
 fn is_action_list(key: &str) -> bool {
@@ -157,7 +162,11 @@ fn is_list_key(key: &str) -> bool {
         f.key == key
             && matches!(
                 f.kind,
-                WireFieldKind::StringList | WireFieldKind::ObjectList | WireFieldKind::ActionList
+                FieldKind::Strings
+                    | FieldKind::Refs(_)
+                    | FieldKind::Keys
+                    | FieldKind::Rows(_)
+                    | FieldKind::Actions
             )
     })
 }
@@ -222,7 +231,9 @@ fn mapping_at<'a>(lines: &[&'a str], idx: usize, col: usize) -> Mapping<'a> {
     };
     let scope = match container {
         None if col == 0 && parent.is_none() => Scope::Macro,
-        Some(k) if is_action_list(k) => Scope::Action(value_of("type").and_then(action_wire_desc)),
+        Some(k) if is_action_list(k) => Scope::Action(
+            value_of("type").and_then(|t| ActionType::from_key(&t.trim().to_ascii_lowercase())),
+        ),
         Some(k) => nested_fields(k).map_or(Scope::Unknown, Scope::Nested),
         None => Scope::Unknown,
     };
@@ -237,14 +248,14 @@ fn key_completion(m: &Mapping<'_>) -> Completion {
     let mut keys: Vec<&'static str> = match m.scope {
         Scope::Action(None) => std::iter::once("type")
             .chain(
-                ACTION_WIRE_DESCS
+                ActionType::ALL
                     .iter()
-                    .flat_map(|d| d.fields.iter().map(|f| f.key))
+                    .flat_map(|t| t.fields().iter().map(|f| f.key))
                     .collect::<BTreeSet<_>>(),
             )
             .collect(),
-        Scope::Action(Some(desc)) => std::iter::once("type")
-            .chain(desc.fields.iter().map(|f| f.key))
+        Scope::Action(Some(t)) => std::iter::once("type")
+            .chain(t.fields().iter().map(|f| f.key))
             .collect(),
         Scope::Macro | Scope::Nested(_) => m
             .scope
@@ -271,8 +282,8 @@ fn value_completion(key: &str, m: &Mapping<'_>) -> Option<Completion> {
         .scope
         .fields()
         .and_then(|fs| fs.iter().find(|f| f.key == key));
-    if let Some(WireField {
-        kind: WireFieldKind::Enum(values),
+    if let Some(FieldSpec {
+        kind: FieldKind::Enum(values),
         ..
     }) = field
     {
@@ -297,7 +308,7 @@ fn value_completion(key: &str, m: &Mapping<'_>) -> Option<Completion> {
         "macroname" => Completion::MacroName,
         _ if field.is_none() => Completion::Enum {
             field: key.into(),
-            values: enum_values_for_field(key)?,
+            values: enum_values_for_key(key)?,
         },
         _ => return None,
     })

@@ -1,6 +1,6 @@
 //! Action identity, enums, payloads, [`Action`], and [`ActionKind`].
 //!
-//! Leaf module so tree/wire_schema import types here instead of through `action/mod.rs`.
+//! Leaf module so tree/fields import types here instead of through `action/mod.rs`.
 
 #[path = "blank.rs"]
 mod blank;

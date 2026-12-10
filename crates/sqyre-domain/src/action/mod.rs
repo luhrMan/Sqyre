@@ -1,12 +1,9 @@
 //! Action kinds and tree helpers.
 
+mod fields;
 mod model;
 mod tree;
-mod wire_schema;
 
+pub use fields::{FieldKind, FieldSpec, Show, ACTION_COMMON_FIELDS, MACRO_FIELDS};
 pub use model::*;
 pub use tree::{InsertSlot, TreeError, TreeNodeRef};
-pub use wire_schema::{
-    action_wire_desc, enum_values_for_field, macro_wire_fields, ActionWireDesc, WireField,
-    WireFieldKind, ACTION_COMMON_FIELDS, ACTION_WIRE_DESCS,
-};
