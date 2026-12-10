@@ -863,8 +863,10 @@ mod tip_tests {
 
     #[test]
     fn tip_is_compact_and_has_ink() {
+        // Every UI font candidate and the bundled fallback is proportional;
+        // a monospace "Remove all Gems" would be far wider.
         let (w, h, rgba) = rasterize_tip("Remove all Gems", 1.0);
-        assert!((70..=200).contains(&w), "w={w}");
+        assert!((70..160).contains(&w), "w={w}");
         assert!((18..=36).contains(&h), "h={h}");
         assert_eq!(rgba.len(), (w * h * 4) as usize);
 
@@ -894,24 +896,6 @@ mod tip_tests {
             (top_pad as i32 - bot_pad as i32).abs() <= 3,
             "vertical padding imbalance top={top_pad} bot={bot_pad} h={h}"
         );
-    }
-
-    #[test]
-    fn tip_uses_proportional_system_font_when_available() {
-        let liberation = std::path::Path::new(
-            "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
-        )
-        .exists()
-            || std::path::Path::new(
-                "/usr/local/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
-            )
-            .exists();
-        if !liberation {
-            return;
-        }
-        // Monospace "Remove all Gems" is much wider; proportional should be compact.
-        let (w, _, _) = rasterize_tip("Remove all Gems", 1.0);
-        assert!(w < 160, "expected proportional tip width, got {w}");
     }
 
     #[test]
