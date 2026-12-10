@@ -20,20 +20,21 @@ pub const DEFAULT_WINDOW_DECORATIONS: bool = true;
 pub const DEFAULT_RUN_BUTTON_GLOW: bool = true;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct ActionColorPrefs {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub mouse_keyboard: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub detection: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub variables: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub control_flow: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub miscellaneous: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub wait: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub default: String,
 }
 
@@ -96,124 +97,87 @@ impl UiFontFamily {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct UiLayout {
     /// Gold box on the desktop at the location shown by a hovered/embedded
     /// image preview tooltip (points and search areas). Off by default.
-    #[serde(default)]
     pub preview_desktop_outline: bool,
 
     /// In catalog lists, programs with a process icon omit the name (icon + child count only).
-    #[serde(default = "default_compact_program_headers")]
     pub compact_program_headers: bool,
 
     /// Data Editor lists keep program headers that have no entries for the current tab.
-    #[serde(default)]
     pub show_empty_program_headers: bool,
 
     /// Gold border just inside the main window edge.
-    #[serde(default = "default_window_border")]
     pub window_border: bool,
 
     /// OS title bar and system resize borders on the main window.
     /// When false the app draws its own edge grips and top-bar drag.
-    #[serde(default = "default_window_decorations")]
     pub window_decorations: bool,
 
     /// Pulsing green halo behind the Run button while it is enabled.
-    #[serde(default = "default_run_button_glow")]
     pub run_button_glow: bool,
 
-    #[serde(default = "default_hide_recording")]
     pub hide_app_during_recording: bool,
 
-    #[serde(default = "default_font_size")]
     pub ui_font_size: i32,
 
-    #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
 
     // Spacing density preference removed; egui owns spacing.
-    #[serde(default)]
     pub action_colors: ActionColorPrefs,
 
     /// Data Editor Items / Match Check left-list sort.
-    #[serde(default, skip_serializing_if = "is_default_catalog_item_sort")]
+    #[serde(skip_serializing_if = "is_default_catalog_item_sort")]
     pub data_editor_items_sort: CatalogItemSort,
 
     /// Tag priority when [`UiLayout::data_editor_items_sort`] is [`CatalogItemSort::Tags`].
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub data_editor_items_tag_priority: Vec<String>,
 
     /// UI accent color `#rrggbb` (empty = Sqyre gold).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub accent_color: String,
 
     /// Monospace font size (0 = same as UI font).
-    #[serde(default)]
     pub mono_font_size: i32,
 
     /// UI text font family.
-    #[serde(default)]
     pub ui_font_family: UiFontFamily,
 
     /// App-shell left side-panel collapsed/open state.
-    #[serde(default = "default_true")]
     pub app_shell_left_open: bool,
 
     /// Data Editor entity-panel open state.
-    #[serde(default = "default_true")]
     pub app_shell_right_open: bool,
 
     /// Last main-window inner size in points (0 = startup default).
-    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    #[serde(skip_serializing_if = "is_zero_f32")]
     pub window_width: f32,
 
     /// Last main-window inner size in points (0 = startup default).
-    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    #[serde(skip_serializing_if = "is_zero_f32")]
     pub window_height: f32,
 
     /// Last main-window outer position in points (None = platform default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub window_pos_x: Option<f32>,
 
     /// Last main-window outer position in points (None = platform default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub window_pos_y: Option<f32>,
 
     /// Restore the window maximized on startup.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_maximized: bool,
 }
 
-fn default_hide_recording() -> bool {
-    DEFAULT_HIDE_APP_DURING_RECORDING
-}
-fn default_compact_program_headers() -> bool {
-    DEFAULT_COMPACT_PROGRAM_HEADERS
-}
-fn default_window_border() -> bool {
-    DEFAULT_WINDOW_BORDER
-}
-fn default_window_decorations() -> bool {
-    DEFAULT_WINDOW_DECORATIONS
-}
-fn default_run_button_glow() -> bool {
-    DEFAULT_RUN_BUTTON_GLOW
-}
-fn default_font_size() -> i32 {
-    DEFAULT_UI_FONT_SIZE
-}
-fn default_ui_scale() -> f32 {
-    DEFAULT_UI_SCALE
-}
 // `default_auto_compact_density` removed with `auto_compact_density`.
 fn is_default_catalog_item_sort(v: &CatalogItemSort) -> bool {
     *v == CatalogItemSort::default()
 }
 
-fn default_true() -> bool {
-    true
-}
 fn is_zero_f32(v: &f32) -> bool {
     *v == 0.0
 }

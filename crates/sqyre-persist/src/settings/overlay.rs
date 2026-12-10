@@ -282,28 +282,21 @@ pub fn repair_quick_access_hub(btn: &mut OverlayButtonConfig) -> bool {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct OverlayVisibilityGate {
-    #[serde(default)]
     pub mode: OverlayVisibilityMode,
     /// Catalog item refs (`program~item`), same as Image Search targets.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<String>,
     /// Catalog search area (`program~area`); resolved with live monitor slots.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub search_area: String,
-    #[serde(default = "default_overlay_gate_tolerance")]
     pub tolerance: f64,
-    #[serde(default = "default_overlay_gate_blur")]
     pub blur: i32,
-    #[serde(
-        default = "default_overlay_gate_match_scale_percent",
-        skip_serializing_if = "is_default_overlay_gate_match_scale_percent"
-    )]
+    #[serde(skip_serializing_if = "is_default_overlay_gate_match_scale_percent")]
     pub match_scale_percent: i32,
-    #[serde(default)]
     pub match_method: MatchMethod,
     /// Milliseconds between capture+match polls.
-    #[serde(default = "default_overlay_gate_interval_ms")]
     pub interval_ms: u64,
 }
 
@@ -350,6 +343,7 @@ impl OverlayVisibilityGate {
 /// keyed by [`Self::name`]; `id`, `program` and `name` come from where it is
 /// stored and are not serialized.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct OverlayButtonConfig {
     /// Overlay viewport id ([`overlay_button_id`]).
     #[serde(skip)]
@@ -364,53 +358,44 @@ pub struct OverlayButtonConfig {
     #[serde(skip)]
     pub name: String,
     /// When false the button is not drawn (except live Data Editor preview).
-    #[serde(default = "default_overlay_button_enabled")]
     pub enabled: bool,
     /// Icon catalog id (Phosphor kebab-case, e.g. `play`, `lightning`). Empty = default play.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub icon: String,
     /// Optional catalog point (`program~name`). When set, desktop position is resolved from
     /// that point each frame; [`Self::x`] / [`Self::y`] are fallbacks if resolve fails.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub point: String,
     /// Desktop position of the button viewport (top-left, points).
     /// Used when [`Self::point`] is empty, or as fallback when the point cannot be resolved.
-    #[serde(default)]
     pub x: f32,
-    #[serde(default)]
     pub y: f32,
     /// Button glyph/image size in points (viewport is slightly larger for padding).
-    #[serde(default = "default_overlay_button_size")]
     pub size: f32,
     /// Corner rounding in points (0 = square).
-    #[serde(default = "default_overlay_corner_radius")]
     pub corner_radius: f32,
     /// Border stroke width in points (0 = no border).
-    #[serde(default = "default_overlay_border_width")]
     pub border_width: f32,
     /// Border color as `#rrggbb` (empty = Sqyre gold).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub border_color: String,
     /// Border opacity 0–255.
-    #[serde(default = "default_overlay_full_alpha")]
     pub border_alpha: u8,
     /// Background fill color as `#rrggbb` (empty = black when alpha > 0).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub bg_color: String,
     /// Background opacity 0–255 (0 = no fill).
-    #[serde(default)]
     pub bg_alpha: u8,
     /// Icon/glyph color as `#rrggbb` (empty = cream).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub icon_color: String,
     /// Icon opacity 0–255.
-    #[serde(default = "default_overlay_full_alpha")]
     pub icon_alpha: u8,
     /// Hover icon color as `#rrggbb` (empty = Sqyre gold).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub icon_hover_color: String,
     /// Optional image-search visibility gate (show when template found).
-    #[serde(default, skip_serializing_if = "OverlayVisibilityGate::is_off_default")]
+    #[serde(skip_serializing_if = "OverlayVisibilityGate::is_off_default")]
     pub visibility_gate: OverlayVisibilityGate,
 }
 
@@ -440,28 +425,8 @@ pub const DEFAULT_OVERLAY_GATE_INTERVAL_MS: u64 = 250;
 pub const MIN_OVERLAY_GATE_INTERVAL_MS: u64 = 100;
 pub const MAX_OVERLAY_GATE_INTERVAL_MS: u64 = 60_000;
 
-fn default_overlay_button_size() -> f32 {
-    DEFAULT_OVERLAY_BUTTON_SIZE
-}
-
-fn default_overlay_gate_tolerance() -> f64 {
-    DEFAULT_OVERLAY_GATE_TOLERANCE
-}
-
-fn default_overlay_gate_blur() -> i32 {
-    DEFAULT_OVERLAY_GATE_BLUR
-}
-
-fn default_overlay_gate_match_scale_percent() -> i32 {
-    sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT
-}
-
 fn is_default_overlay_gate_match_scale_percent(v: &i32) -> bool {
     *v == sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT
-}
-
-fn default_overlay_gate_interval_ms() -> u64 {
-    DEFAULT_OVERLAY_GATE_INTERVAL_MS
 }
 
 /// Top-left for an overlay button centered on a desktop rect.
@@ -481,30 +446,37 @@ pub fn default_overlay_position(
     (x.max(screen_x), y.max(screen_y))
 }
 
-fn default_overlay_button_enabled() -> bool {
-    true
-}
-
-fn default_overlay_corner_radius() -> f32 {
-    DEFAULT_OVERLAY_CORNER_RADIUS
-}
-
-fn default_overlay_border_width() -> f32 {
-    DEFAULT_OVERLAY_BORDER_WIDTH
-}
-
-fn default_overlay_full_alpha() -> u8 {
-    255
-}
-
 impl Default for OverlayButtonConfig {
+    /// Field values when settings.yaml omits them. A new button comes from
+    /// [`OverlayButtonConfig::new`], which also places it.
     fn default() -> Self {
-        Self::new("", "")
+        Self {
+            id: String::new(),
+            program: String::new(),
+            name: String::new(),
+            enabled: true,
+            icon: String::new(),
+            point: String::new(),
+            x: 0.0,
+            y: 0.0,
+            size: DEFAULT_OVERLAY_BUTTON_SIZE,
+            corner_radius: DEFAULT_OVERLAY_CORNER_RADIUS,
+            border_width: DEFAULT_OVERLAY_BORDER_WIDTH,
+            border_color: String::new(),
+            border_alpha: 255,
+            bg_color: String::new(),
+            bg_alpha: 0,
+            icon_color: String::new(),
+            icon_alpha: 255,
+            icon_hover_color: String::new(),
+            visibility_gate: OverlayVisibilityGate::default(),
+        }
     }
 }
 
 impl OverlayButtonConfig {
-    /// A default button called `name` (its macro) in `program`.
+    /// A new button called `name` (its macro) in `program`, at the first
+    /// default position.
     pub fn new(name: impl Into<String>, program: impl Into<String>) -> Self {
         let (x, y) = default_overlay_position(
             0.0,
@@ -519,22 +491,9 @@ impl OverlayButtonConfig {
             id: overlay_button_id(&program, &name),
             program,
             name,
-            enabled: true,
-            icon: String::new(),
-            point: String::new(),
             x,
             y,
-            size: DEFAULT_OVERLAY_BUTTON_SIZE,
-            corner_radius: DEFAULT_OVERLAY_CORNER_RADIUS,
-            border_width: DEFAULT_OVERLAY_BORDER_WIDTH,
-            border_color: String::new(),
-            border_alpha: 255,
-            bg_color: String::new(),
-            bg_alpha: 0,
-            icon_color: String::new(),
-            icon_alpha: 255,
-            icon_hover_color: String::new(),
-            visibility_gate: OverlayVisibilityGate::default(),
+            ..Self::default()
         }
     }
 
@@ -625,66 +584,38 @@ impl OverlayButtonConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct OverlaySettings {
     /// Pressing an overlay button while a macro is running requests stop.
-    #[serde(default = "default_overlay_press_stops_run")]
     pub overlay_press_stops_run: bool,
 
     /// When true, Image Search, Find Pixel, and OCR captures include overlay buttons.
-    #[serde(default = "default_overlay_buttons_in_detection")]
     pub overlay_buttons_in_detection: bool,
 
     /// When true, overlay buttons stay on screen while the Sqyre window is in front.
     /// When false, they hide until another app is focused. Placing a button in the
     /// Overlay editor still shows that button.
-    #[serde(default = "default_overlay_buttons_over_sqyre")]
     pub overlay_buttons_over_sqyre: bool,
 
     /// Size (pt) seeded into newly created overlay buttons.
-    #[serde(default = "default_overlay_button_size_v")]
     pub overlay_default_size: f32,
 
     /// Corner radius (pt) seeded into newly created overlay buttons.
-    #[serde(default = "default_overlay_corner_radius_v")]
     pub overlay_default_corner_radius: f32,
 
     /// Border width (pt) seeded into newly created overlay buttons.
-    #[serde(default = "default_overlay_border_width_v")]
     pub overlay_default_border_width: f32,
 
     /// Border / hover color seeded into new overlay buttons (`#rrggbb`, empty = gold).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub overlay_default_accent_color: String,
 
     /// Icon color seeded into new overlay buttons (`#rrggbb`, empty = cream).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub overlay_default_icon_color: String,
 
     /// Poll interval (ms) seeded into new overlay visibility gates.
-    #[serde(default = "default_overlay_gate_interval_v")]
     pub overlay_gate_default_interval_ms: u64,
-}
-
-fn default_overlay_press_stops_run() -> bool {
-    DEFAULT_OVERLAY_PRESS_STOPS_RUN
-}
-fn default_overlay_buttons_in_detection() -> bool {
-    DEFAULT_OVERLAY_BUTTONS_IN_DETECTION
-}
-fn default_overlay_buttons_over_sqyre() -> bool {
-    DEFAULT_OVERLAY_BUTTONS_OVER_SQYRE
-}
-fn default_overlay_button_size_v() -> f32 {
-    DEFAULT_OVERLAY_BUTTON_SIZE
-}
-fn default_overlay_corner_radius_v() -> f32 {
-    DEFAULT_OVERLAY_CORNER_RADIUS
-}
-fn default_overlay_border_width_v() -> f32 {
-    DEFAULT_OVERLAY_BORDER_WIDTH
-}
-fn default_overlay_gate_interval_v() -> u64 {
-    DEFAULT_OVERLAY_GATE_INTERVAL_MS
 }
 
 impl Default for OverlaySettings {

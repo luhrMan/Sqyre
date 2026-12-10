@@ -66,16 +66,12 @@ use paths::{apply_data_dir_pointer, write_data_dir_pointer};
 use sqyre_domain::{apply_tag_change, EntityChange, RefEdit};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct UserSettings {
-    #[serde(default)]
     pub runtime: RuntimePrefs,
-    #[serde(default)]
     pub ui: UiLayout,
-    #[serde(default)]
     pub overlay: OverlaySettings,
-    #[serde(default)]
     pub sound: SoundSettings,
-    #[serde(default)]
     pub data: DataLifecycle,
 }
 
@@ -193,8 +189,7 @@ mod tests {
         empty_is_default::<RuntimePrefs>("RuntimePrefs");
         empty_is_default::<UiLayout>("UiLayout");
         empty_is_default::<OverlaySettings>("OverlaySettings");
-        // Not OverlayButtonConfig: its Default is a new button (id, centered
-        // position), not the value of a field missing from YAML.
+        empty_is_default::<OverlayButtonConfig>("OverlayButtonConfig");
         empty_is_default::<OverlayVisibilityGate>("OverlayVisibilityGate");
         empty_is_default::<SoundSettings>("SoundSettings");
         empty_is_default::<DataLifecycle>("DataLifecycle");

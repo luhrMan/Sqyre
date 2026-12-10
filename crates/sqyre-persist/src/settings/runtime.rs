@@ -99,194 +99,109 @@ impl HotkeyWhileRunning {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct RuntimePrefs {
-    #[serde(default)]
     pub save_meta_images: bool,
 
     /// Log entries kept per action in the Logs window (oldest dropped).
-    #[serde(default = "default_action_log_max_entries")]
     pub action_log_max_entries: i32,
 
-    #[serde(default)]
     pub highlight_active_action: bool,
 
     /// Flash a marker on the desktop where each automated mouse press lands.
-    #[serde(default)]
     pub click_effect: bool,
 
     /// Release keys/buttons still held from Down/hold actions when a macro ends.
-    #[serde(default = "default_release_held_inputs_on_end")]
     pub release_held_inputs_on_end: bool,
 
     /// Safety budget for While actions with `max_iterations` ≤ 0.
-    #[serde(default = "default_while_max_iterations")]
     pub while_max_iterations: i32,
 
     /// Max nested RunMacro depth (including the top-level macro).
-    #[serde(default = "default_run_macro_max_depth")]
     pub run_macro_max_depth: i32,
 
-    #[serde(default = "default_close_matches")]
     pub image_search_close_matches_distance: i32,
 
     /// When true, stop trying later icon variants after one hits on the same search.
-    #[serde(default = "default_variant_exit_early")]
     pub image_search_variant_exit_early: bool,
 
     /// Per-action-type blank templates for the Add Action picker (YAML action maps).
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub action_defaults: std::collections::BTreeMap<String, serde_yaml::Mapping>,
 
     /// Active macro-list hotkey tag filters (empty = no hotkeys; `""` entry = untagged).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hotkey_tag_filters: Vec<String>,
 
     /// When true, focusing a Program sets `hotkey_tag_filters` to that program's macro tags,
     /// which always include its name (cleared when no Program owns focus). When false, filters
     /// are manual only.
-    #[serde(default)]
     pub hotkey_tags_while_focused: bool,
 
     /// Name of the macro selected when Sqyre last ran; reselected on startup.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub last_selected_macro: String,
 
     /// Rayon worker threads for image search, find-pixel, and capture conversion.
     /// Applied at process start (`build_global`); changing it needs a restart.
-    #[serde(default = "default_worker_threads")]
     pub worker_threads: i32,
 
     /// First-start permissions popup was confirmed; later launches skip it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub permissions_intro_done: bool,
 
     /// Write diag.log diagnostics to the data directory.
-    #[serde(default)]
     pub diagnostic_logging: bool,
 
     /// Sleep Wayland screen sharing after the desktop sits still.
     /// The next capture shows a loading icon while the stream wakes.
-    #[serde(default = "default_suspend_screen_capture")]
     pub suspend_screen_capture_when_idle: bool,
 
     /// Write mem.log memory samples to the data directory.
-    #[serde(default)]
     pub memory_logging: bool,
 
     /// Milliseconds between mem.log samples when `memory_logging` is on.
-    #[serde(default = "default_memory_sample_interval")]
     pub memory_logging_interval_ms: i32,
 
     /// Reselect the macro that was selected on exit.
-    #[serde(default = "default_restore_last_macro")]
     pub restore_last_macro: bool,
 
     /// Move the cursor back to its pre-run position when a macro ends.
-    #[serde(default)]
     pub restore_cursor_on_end: bool,
 
     /// Click-marker flash length in milliseconds.
-    #[serde(default = "default_click_flash_ms")]
     pub click_flash_ms: i32,
 
     /// Long-edge cap (px) for images stored in the action log.
-    #[serde(default = "default_log_image_max_edge")]
     pub log_image_max_edge: i32,
 
     /// Keyboard delay seeded into newly created macros.
-    #[serde(default = "default_macro_keyboard_delay")]
     pub default_keyboard_delay_ms: i32,
 
     /// Mouse delay seeded into newly created macros.
-    #[serde(default = "default_macro_mouse_delay")]
     pub default_mouse_delay_ms: i32,
 
     /// Single key that stops a running macro (rdev name like `esc`, `f12`;
     /// empty disables panic stop).
-    #[serde(default = "default_panic_key_string")]
     pub panic_key: String,
 
     /// What a running macro's hotkey does on repeat presses.
-    #[serde(default)]
     pub hotkey_while_running: HotkeyWhileRunning,
 
     /// `press`/`release` trigger seeded into newly created macros.
-    #[serde(default = "default_hotkey_trigger")]
     pub default_hotkey_trigger: String,
 
     /// Idle gap (ms) that becomes a Wait action while recording.
-    #[serde(default = "default_record_wait_threshold")]
     pub record_wait_threshold_ms: i64,
 
     /// Minimum mouse travel (px) recorded as a point while recording.
-    #[serde(default = "default_record_move_min_distance")]
     pub record_move_min_distance: i32,
 
     /// Press duration (ms) at or below which a recording emits a Tap.
-    #[serde(default = "default_record_tap_max")]
     pub record_tap_max_ms: i64,
 
     /// Snap radius (px) to existing catalog points while recording.
-    #[serde(default = "default_record_snap_point")]
     pub record_snap_point_px: i32,
-}
-
-fn default_release_held_inputs_on_end() -> bool {
-    DEFAULT_RELEASE_HELD_INPUTS_ON_END
-}
-fn default_action_log_max_entries() -> i32 {
-    DEFAULT_ACTION_LOG_MAX_ENTRIES
-}
-fn default_while_max_iterations() -> i32 {
-    DEFAULT_WHILE_MAX_ITERATIONS
-}
-fn default_run_macro_max_depth() -> i32 {
-    DEFAULT_RUN_MACRO_MAX_DEPTH
-}
-fn default_close_matches() -> i32 {
-    DEFAULT_IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE
-}
-fn default_variant_exit_early() -> bool {
-    DEFAULT_IMAGE_SEARCH_VARIANT_EXIT_EARLY
-}
-fn default_restore_last_macro() -> bool {
-    true
-}
-fn default_memory_sample_interval() -> i32 {
-    DEFAULT_MEMORY_SAMPLE_INTERVAL_MS
-}
-fn default_log_image_max_edge() -> i32 {
-    DEFAULT_LOG_IMAGE_MAX_EDGE
-}
-fn default_click_flash_ms() -> i32 {
-    DEFAULT_CLICK_FLASH_MS
-}
-fn default_macro_keyboard_delay() -> i32 {
-    DEFAULT_MACRO_KEYBOARD_DELAY_MS
-}
-fn default_macro_mouse_delay() -> i32 {
-    DEFAULT_MACRO_MOUSE_DELAY_MS
-}
-fn default_panic_key_string() -> String {
-    DEFAULT_PANIC_KEY.to_string()
-}
-fn default_hotkey_trigger() -> String {
-    sqyre_domain::HOTKEY_TRIGGER_PRESS.to_string()
-}
-fn default_record_wait_threshold() -> i64 {
-    DEFAULT_RECORD_WAIT_THRESHOLD_MS
-}
-fn default_record_move_min_distance() -> i32 {
-    DEFAULT_RECORD_MOVE_MIN_DISTANCE
-}
-fn default_record_tap_max() -> i64 {
-    DEFAULT_RECORD_TAP_MAX_MS
-}
-fn default_record_snap_point() -> i32 {
-    DEFAULT_RECORD_SNAP_POINT_PX
-}
-fn default_suspend_screen_capture() -> bool {
-    true
 }
 
 impl Default for RuntimePrefs {

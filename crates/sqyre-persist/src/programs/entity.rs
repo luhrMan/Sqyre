@@ -113,6 +113,11 @@ macro_rules! resolution_entity {
 
 impl ProgramEntity for OverlayButtonConfig {
     const KIND: ProgramEntityKind = ProgramEntityKind::OverlayButton;
+    /// Placed like any new button ([`OverlayButtonConfig::new`]), not at the
+    /// origin `Default` leaves for fields missing from YAML.
+    fn named(name: String) -> Self {
+        Self::new(name, "")
+    }
     fn name(&self) -> &str {
         &self.name
     }
@@ -503,6 +508,14 @@ fn remove_image_file(path: &std::path::Path, label: &str) -> FsWarn {
 mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
+
+    #[test]
+    fn a_new_overlay_button_is_placed_like_new_not_at_the_origin() {
+        let named = OverlayButtonConfig::named("Farm".into());
+        let new = OverlayButtonConfig::new("Farm", "");
+        assert_eq!(named, new);
+        assert_ne!((named.x, named.y), (0.0, 0.0));
+    }
 
     #[test]
     fn create_entity_names_blank_new_and_counts_past_collisions() {

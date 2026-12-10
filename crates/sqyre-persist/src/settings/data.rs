@@ -15,68 +15,50 @@ pub const MIN_UPDATE_CHECK_INTERVAL_HOURS: i32 = 0;
 pub const MAX_UPDATE_CHECK_INTERVAL_HOURS: i32 = 720;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct DataLifecycle {
     /// Absolute path override for the `.sqyre` data directory (empty = `~/.sqyre`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub sqyre_dir: String,
 
     /// Automatically zip the data directory on a schedule.
-    #[serde(default)]
     pub backup_enabled: bool,
 
     /// Hours between automatic backups.
-    #[serde(default = "default_backup_interval")]
     pub backup_interval_hours: i32,
 
     /// How many managed `sqyre-backup-*.zip` files to keep.
-    #[serde(default = "default_backup_max_keep")]
     pub backup_max_keep: i32,
 
     /// Unix seconds of the last successful backup (0 = never).
-    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    #[serde(skip_serializing_if = "is_zero_i64")]
     pub last_backup_unix: i64,
 
     /// Check GitHub Releases for a newer Sqyre build on startup.
-    #[serde(default = "default_auto_update_check")]
     pub auto_update_check: bool,
 
     /// Unix seconds of the last successful update check (0 = never).
-    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    #[serde(skip_serializing_if = "is_zero_i64")]
     pub last_update_check_unix: i64,
 
     /// Hide to the system tray instead of quitting on window close.
-    #[serde(default)]
     pub close_to_tray: bool,
 
     /// Start Sqyre automatically on login (Linux XDG autostart).
-    #[serde(default)]
     pub launch_on_login: bool,
 
     /// Launch with the main window hidden in the system tray.
-    #[serde(default)]
     pub start_minimized: bool,
 
     /// Custom backups folder (empty = `{sqyre_dir}/backups`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub backup_dir: String,
 
     /// Hours between update checks (0 = every launch).
-    #[serde(default)]
     pub update_check_interval_hours: i32,
 
     /// Offer prerelease builds in update checks.
-    #[serde(default)]
     pub update_include_prerelease: bool,
-}
-
-fn default_backup_interval() -> i32 {
-    DEFAULT_BACKUP_INTERVAL_HOURS
-}
-fn default_backup_max_keep() -> i32 {
-    DEFAULT_BACKUP_MAX_KEEP
-}
-fn default_auto_update_check() -> bool {
-    DEFAULT_AUTO_UPDATE_CHECK
 }
 
 fn is_zero_i64(v: &i64) -> bool {
