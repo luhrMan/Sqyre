@@ -90,9 +90,9 @@ pub type ChooserRow = (String, i32, i32, u32, u32);
 /// Style + content needed to paint one button face.
 ///
 /// `bg[3] == 0` means no fill: only border / icon / spinner ink are written.
-/// [`rasterize`] (24-bit face) treats any `bg[3] > 0` as opaque and uses alpha
-/// as an XFixes ShapeBounding mask; [`rasterize_argb`] (32-bit face) honors
-/// real translucency.
+/// [`rasterize_argb`] (32-bit face) honors real translucency;
+/// `rasterize_opaque` (24-bit face) paints the same face with any `bg[3] > 0`
+/// made opaque and uses alpha as an XFixes ShapeBounding mask.
 #[derive(Debug, Clone)]
 pub struct ButtonPaint {
     pub w: u32,
@@ -550,66 +550,27 @@ fn downsample_box(src: &[u8], sw: u32, sh: u32, factor: u32) -> (u32, u32, Vec<u
 #[cfg(target_os = "linux")]
 pub const SHAPE_ALPHA_MIN: u8 = 96;
 
-/// How glyph / spinner ink lands on the painted face.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InkMode {
-    /// Opaque face: source-over RGB, alpha forced 255.
-    #[cfg(target_os = "linux")]
-    Fill,
-    /// Punch-out mask: keep RGB, accumulate alpha for the XFixes shape.
-    #[cfg(target_os = "linux")]
-    Mask,
-    /// Premultiplied ARGB face: source-over including alpha.
-    Over,
-}
-
-/// Paint an RGBA8 buffer (row-major, length `w*h*4`) for a 24-bit face.
-///
-/// With an opaque `bg`, every in-shape pixel is filled (alpha 255). With
-/// `bg[3] == 0`, only chrome ink is written and alpha marks the punch-out mask.
+/// Paint a straight-alpha RGBA8 buffer for a 24-bit face: the ARGB face with
+/// any `bg` alpha made opaque (a 24-bit window cannot blend), unpremultiplied.
+/// Alpha is the XFixes Bounding mask ([`shape_rects_from_alpha`]).
 #[cfg(target_os = "linux")]
-pub fn rasterize(paint: &ButtonPaint) -> Vec<u8> {
-    let w = paint.w.max(1) as i32;
-    let h = paint.h.max(1) as i32;
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let fill_bg = paint.bg[3] > 0;
-
-    let r = paint.corner_radius.clamp(0.0, (w.min(h) as f32) * 0.5);
-    let bw = paint.border_width.max(0.0);
-
-    for y in 0..h {
-        for x in 0..w {
-            let d = sd_rounded_rect(x as f32 + 0.5, y as f32 + 0.5, w as f32, h as f32, r);
-            let i = ((y * w + x) * 4) as usize;
-            if d > 0.0 {
-                continue;
-            }
-            if fill_bg {
-                rgba[i] = paint.bg[0];
-                rgba[i + 1] = paint.bg[1];
-                rgba[i + 2] = paint.bg[2];
-                rgba[i + 3] = 255;
-                if bw > 0.0 && paint.border[3] > 0 && d >= -bw {
-                    let a = (paint.border[3] as f32 / 255.0).clamp(0.0, 1.0);
-                    blend(&mut rgba[i..i + 4], paint.border, a);
-                }
-            } else if bw > 0.0 && paint.border[3] > 0 && d >= -bw {
-                // Border ring only — solid ink for opaque-window + Shape punch-out.
-                let a = paint.border[3];
-                rgba[i] = paint.border[0];
-                rgba[i + 1] = paint.border[1];
-                rgba[i + 2] = paint.border[2];
-                rgba[i + 3] = a;
+pub fn rasterize_opaque(paint: &ButtonPaint) -> Vec<u8> {
+    let mut bg = paint.bg;
+    if bg[3] > 0 {
+        bg[3] = 255;
+    }
+    let mut rgba = rasterize_argb(&ButtonPaint {
+        bg,
+        ..paint.clone()
+    });
+    for px in rgba.as_chunks_mut::<4>().0 {
+        let a = px[3] as u32;
+        if a > 0 && a < 255 {
+            for c in &mut px[..3] {
+                *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
             }
         }
     }
-
-    let mode = if fill_bg {
-        InkMode::Fill
-    } else {
-        InkMode::Mask
-    };
-    stamp_face_ink(&mut rgba, w as u32, h as u32, paint, mode);
     rgba
 }
 
@@ -658,12 +619,12 @@ pub fn rasterize_argb(paint: &ButtonPaint) -> Vec<u8> {
         }
     }
 
-    stamp_face_ink(&mut rgba, w as u32, h as u32, paint, InkMode::Over);
+    stamp_face_ink(&mut rgba, w as u32, h as u32, paint);
     rgba
 }
 
 /// Icon glyph, brand S, or busy spinner composited onto the painted face.
-fn stamp_face_ink(rgba: &mut [u8], w: u32, h: u32, paint: &ButtonPaint, mode: InkMode) {
+fn stamp_face_ink(rgba: &mut [u8], w: u32, h: u32, paint: &ButtonPaint) {
     // Icon: the busy spinner replaces it outright (no dimmed ghost behind).
     let icon_c = if paint.hovered {
         paint.icon_hover
@@ -672,16 +633,15 @@ fn stamp_face_ink(rgba: &mut [u8], w: u32, h: u32, paint: &ButtonPaint, mode: In
     };
     let mut canvas = Canvas { rgba, w, h };
     if paint.busy {
-        draw_spinner(&mut canvas, paint.busy_phase, paint.icon_hover, mode);
+        draw_spinner(&mut canvas, paint.busy_phase, paint.icon_hover);
     } else if paint.brand && icon_c[3] > 0 {
-        draw_brand_mark(&mut canvas, icon_c, mode);
+        draw_brand_mark(&mut canvas, icon_c);
     } else if paint.icon_glyph != '\0' && icon_c[3] > 0 {
         blit_glyph(
             &mut canvas,
             paint.icon_glyph,
             (w.min(h) as f32 * 0.55).max(8.0),
             icon_c,
-            mode,
         );
     }
 }
@@ -733,26 +693,6 @@ fn blend(dst: &mut [u8], src: [u8; 4], a: f32) {
     dst[3] = 255;
 }
 
-/// Write ink for punch-out windows: keep RGB, accumulate alpha for the shape mask.
-#[cfg(target_os = "linux")]
-fn stamp_ink(dst: &mut [u8], src: [u8; 4], a: f32) {
-    let a = a.clamp(0.0, 1.0);
-    if a < 0.01 {
-        return;
-    }
-    if dst[3] == 0 {
-        dst[0] = src[0];
-        dst[1] = src[1];
-        dst[2] = src[2];
-        dst[3] = (a * 255.0).round().clamp(0.0, 255.0) as u8;
-        return;
-    }
-    for i in 0..3 {
-        dst[i] = ((src[i] as f32) * a + (dst[i] as f32) * (1.0 - a)).round() as u8;
-    }
-    dst[3] = dst[3].max((a * 255.0).round().clamp(0.0, 255.0) as u8);
-}
-
 /// Source-over ink onto a premultiplied ARGB face (`a` already includes src alpha).
 fn stamp_over(dst: &mut [u8], src: [u8; 4], a: f32) {
     let sa = a.clamp(0.0, 1.0);
@@ -770,17 +710,7 @@ fn stamp_over(dst: &mut [u8], src: [u8; 4], a: f32) {
         .clamp(0.0, 255.0) as u8;
 }
 
-fn stamp_mode(dst: &mut [u8], src: [u8; 4], a: f32, mode: InkMode) {
-    match mode {
-        #[cfg(target_os = "linux")]
-        InkMode::Fill => blend(dst, src, a),
-        #[cfg(target_os = "linux")]
-        InkMode::Mask => stamp_ink(dst, src, a),
-        InkMode::Over => stamp_over(dst, src, a),
-    }
-}
-
-fn blit_glyph(canvas: &mut Canvas<'_>, ch: char, px: f32, color: [u8; 4], mode: InkMode) {
+fn blit_glyph(canvas: &mut Canvas<'_>, ch: char, px: f32, color: [u8; 4]) {
     let font = phosphor_font();
     let (metrics, bitmap) = font.rasterize(ch, px);
     if metrics.width == 0 || metrics.height == 0 || bitmap.is_empty() {
@@ -799,7 +729,7 @@ fn blit_glyph(canvas: &mut Canvas<'_>, ch: char, px: f32, color: [u8; 4], mode: 
                 continue;
             };
             let a = cover * a_scale;
-            stamp_mode(&mut canvas.rgba[i..i + 4], color, a, mode);
+            stamp_over(&mut canvas.rgba[i..i + 4], color, a);
         }
     }
 }
@@ -846,7 +776,7 @@ fn s_coverage(cov: &mut Vec<f32>, w: u32, h: u32, weight: impl Fn(f32, f32) -> f
 ///
 /// Logo colors are preserved; `color[3]` scales overall opacity (hover/idle
 /// alphas from the button style). Busy state still uses the S spinner.
-fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4], mode: InkMode) {
+fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4]) {
     let side = (canvas.w.min(canvas.h) as f32 * brand_s::FACE_FILL)
         .round()
         .max(1.0) as u32;
@@ -878,12 +808,7 @@ fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4], mode: InkMode) {
             let Some(i) = canvas.index(x, y) else {
                 continue;
             };
-            stamp_mode(
-                &mut canvas.rgba[i..i + 4],
-                [px[0], px[1], px[2], 255],
-                a,
-                mode,
-            );
+            stamp_over(&mut canvas.rgba[i..i + 4], [px[0], px[1], px[2], 255], a);
         }
     });
 }
@@ -891,18 +816,18 @@ fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4], mode: InkMode) {
 /// Brand spinner: the two S half-strokes drawn as themselves, gated by a
 /// sweep window — one gap travels down the S's own figure-8 (upper lobe
 /// then lower lobe) and wraps invisibly through the open tips.
-fn draw_spinner(canvas: &mut Canvas<'_>, phase: f32, color: [u8; 4], mode: InkMode) {
+fn draw_spinner(canvas: &mut Canvas<'_>, phase: f32, color: [u8; 4]) {
     let (scale, cx, cy) = s_fit(canvas.w, canvas.h);
     SPIN_COV.with(|cov| {
         let mut cov = cov.borrow_mut();
         s_coverage(&mut cov, canvas.w, canvas.h, |px, py| {
             brand_s::trace_weight((px - cx) / scale, (py - cy) / scale, phase)
         });
-        stamp_spinner(canvas, cov.as_slice(), color, mode);
+        stamp_spinner(canvas, cov.as_slice(), color);
     });
 }
 
-fn stamp_spinner(canvas: &mut Canvas<'_>, cov: &[f32], color: [u8; 4], mode: InkMode) {
+fn stamp_spinner(canvas: &mut Canvas<'_>, cov: &[f32], color: [u8; 4]) {
     let a_scale = color[3] as f32 / 255.0;
     for (px, &c) in cov.iter().enumerate() {
         let a = c.min(1.0) * a_scale;
@@ -910,7 +835,7 @@ fn stamp_spinner(canvas: &mut Canvas<'_>, cov: &[f32], color: [u8; 4], mode: Ink
             continue;
         }
         let i = px * 4;
-        stamp_mode(&mut canvas.rgba[i..i + 4], color, a, mode);
+        stamp_over(&mut canvas.rgba[i..i + 4], color, a);
     }
 }
 
@@ -925,7 +850,7 @@ pub fn busy_shape_alpha(paint: &ButtonPaint) -> Vec<u8> {
     // fraction is inked at some phase, so one full-coverage pass replaces
     // sampling animation frames. Chrome is phase-invariant — rasterize it
     // once without the icon the busy state suppresses.
-    let mut rgba = rasterize(&ButtonPaint {
+    let mut rgba = rasterize_opaque(&ButtonPaint {
         busy: false,
         icon_glyph: '\u{0}',
         ..paint.clone()
@@ -1063,8 +988,8 @@ mod tip_tests {
             busy: true,
             busy_phase: 0.0,
         };
-        let split = rasterize(&paint);
-        let crossed = rasterize(&ButtonPaint {
+        let split = rasterize_opaque(&paint);
+        let crossed = rasterize_opaque(&ButtonPaint {
             busy_phase: 0.5,
             ..paint.clone()
         });
@@ -1099,8 +1024,8 @@ mod tip_tests {
             busy: true,
             busy_phase: 0.0,
         };
-        let busy = rasterize(&paint);
-        let idle = rasterize(&ButtonPaint {
+        let busy = rasterize_opaque(&paint);
+        let idle = rasterize_opaque(&ButtonPaint {
             busy: false,
             ..paint.clone()
         });
@@ -1119,7 +1044,7 @@ mod tip_tests {
         // of every animation frame or strokes clip outside the first frame.
         let union = busy_shape_alpha(&paint);
         for k in 0..16 {
-            let frame = rasterize(&ButtonPaint {
+            let frame = rasterize_opaque(&ButtonPaint {
                 busy_phase: k as f32 / 16.0,
                 ..paint.clone()
             });
@@ -1242,7 +1167,7 @@ mod tip_tests {
             busy: false,
             busy_phase: 0.0,
         };
-        let rgba = rasterize(&paint);
+        let rgba = rasterize_opaque(&paint);
         let cx = ((16 * 32 + 16) * 4) as usize;
         assert_eq!(rgba[cx + 3], 0, "center must stay clear");
         let rects = shape_rects_from_alpha(&rgba, 32, 32);

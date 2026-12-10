@@ -7,7 +7,7 @@ pub(super) fn paint_button(state: &HostState, btn: &LiveButton, update_shape: bo
     let rgba = if btn.argb {
         raster::rasterize_argb(&paint)
     } else {
-        raster::rasterize(&paint)
+        raster::rasterize_opaque(&paint)
     };
     // ARGB faces carry no Bounding — the painted alpha is the shape, and an
     // empty ShapeInput already routes clicks to the hit cover.
