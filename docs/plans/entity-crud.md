@@ -52,9 +52,10 @@ create, rename, overwrite or delete *does* is decided by each caller:
 - A rename onto a taken name, for every kind, lets the user choose:
   **Overwrite** (references to the replaced entity name the one taking over;
   references into what belonged to it are kept where the one taking over has
-  that name, cleared where not), **Merge** (programs, items and macros: what
-  belonged to the replaced entity moves over unless the name is taken; nothing
-  is cleared) or **Clear** (as delete). The one taking over keeps its fields.
+  that name, cleared where not) or **Clear** (as delete). The one taking over
+  keeps its fields. **Merge** is deferred to a follow-up plan (decided
+  2026-12-09, see [`structural-duplication.md`](structural-duplication.md)):
+  it adds behavior rather than removing duplication.
 - Deleting a macro clears Run Macro actions that call it, and its confirm
   lists them with the overlay buttons that go with it.
 - The delete prompt and the rename-onto-a-taken-name prompt list every
@@ -100,7 +101,7 @@ pub struct Library { macros: Vec<Macro>, catalog: ProgramCatalog } // private
 pub enum EntityOp {
     Create { kind, owner, preferred, value: Option<EntityValue> },
     Update { target, value: EntityValue },
-    Rename { target, new_name, replace: Option<Replace> }, // Overwrite | Merge | Clear
+    Rename { target, new_name, replace: Option<Replace> }, // Overwrite | Clear
     Delete { target },
 }
 impl Library {
@@ -217,7 +218,7 @@ already read the kind from the table.
     that:
     - New names count past taken and reserved names.
     - A rename onto a taken name with no choice returns `EntityExists`;
-      Overwrite, Merge and Clear each leave the references the map describes.
+      Overwrite and Clear each leave the references the map describes.
     - Reserved and fixed names are refused.
     - `preview` reports exactly the edits `commit` makes.
     - After a delete, no reference names the entity or what belongs to it.
@@ -268,12 +269,9 @@ already read the kind from the table.
 
 26. `Rename { replace: Some(Overwrite | Clear) }` for every kind, in one
     commit with the follow-up references. Example per choice.
-27. `Replace::Merge` for programs, items and macros: belongings the one taking
-    over lacks move to it (per resolution bucket for points and search areas;
-    overlay buttons per program for macros). Example: merging a program keeps
-    the replaced program's points the new one lacks.
+27. *(Deferred.)* `Replace::Merge` moved to the follow-up below.
 28. The prompt: `would_overwrite` becomes a preview; the prompt offers
-    Overwrite / Merge (where the kind has it) / Clear / Cancel, Enter =
+    Overwrite / Clear / Cancel, Enter =
     Overwrite, and marks the references Overwrite would clear. Macros and
     overlay buttons stop refusing a taken name and open the same prompt.
 
@@ -305,3 +303,11 @@ already read the kind from the table.
   except through `Library::commit`.
 - The tests in steps 3, 10 and 16 cover every kind in `EntityKind::ALL`.
 - Each commit has a pass/issues review verdict.
+
+## Follow-up (out of scope)
+
+- **Merge** on rename onto a taken name (programs, items and macros):
+  belongings the one taking over lacks move to it (per resolution bucket for
+  points and search areas; overlay buttons per program for macros). Example:
+  merging a program keeps the replaced program's points the new one lacks.
+  Deferred 2026-12-09; it adds a third resolution path to every kind.
