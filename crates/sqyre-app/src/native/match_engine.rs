@@ -1,62 +1,43 @@
-//! [`MatchEngine`] over `sqyre-match` with `sqyre-vision`'s template / mask
-//! caches — the same pipeline Image Search runs.
+//! [`MatchEngine`] over [`sqyre_vision::match_template_file`], the same call
+//! Image Search makes per template.
 
 use sqyre_domain::{MatchMap, MatchMethod};
-use sqyre_match::{
-    blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
-    prepare_template, search_blur_kernel,
-};
+use sqyre_match::{blur_image_owned, find_peaks_for_method, search_blur_kernel};
 use sqyre_ports::PortError;
 use sqyre_ui::host::match_engine::{MatchEngine, MatchOutput, MatchRequest};
-use sqyre_vision::{
-    get_cached_blurred_template, get_cached_image_mask, rgba_to_rgb_buf, scale_for_match,
-};
+use sqyre_vision::{match_template_file, rgba_to_rgb_buf, TemplateMatchInput};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct OsMatchEngine;
-
-fn match_err(e: sqyre_match::MatchError) -> PortError {
-    PortError::Message(e.to_string())
-}
 
 impl MatchEngine for OsMatchEngine {
     fn match_template(&self, req: MatchRequest<'_>) -> Result<MatchOutput, PortError> {
         let search = rgba_to_rgb_buf(req.region);
         let kernel = search_blur_kernel(req.blur);
-        let search_blurred = if kernel > 0 {
-            blur_image_owned(search, kernel).map_err(match_err)?
+        let search = if kernel > 0 {
+            blur_image_owned(search, kernel).map_err(|e| PortError::Message(e.to_string()))?
         } else {
             search
         };
-        let template_full = get_cached_blurred_template(req.template_path, kernel, req.plane_flip)?;
-        let mask_full = req.mask_path.and_then(|p| {
-            get_cached_image_mask(p, template_full.height, template_full.width, req.plane_flip)
-        });
-        let mask_missing = req.mask_path.is_some() && mask_full.is_none();
-        let scaled = scale_for_match(
-            &search_blurred,
-            template_full.as_ref(),
-            mask_full.as_ref().map(|m| m.as_slice()),
-            req.match_scale_percent,
-        );
-        let prepared = prepare_template(&scaled.template, scaled.mask.as_deref(), req.method)
-            .map_err(match_err)?;
-        let search_prep = prepare_search(&scaled.search);
-        let map = match_template_with_prepared(
-            &scaled.search,
-            &scaled.template,
-            &prepared,
-            Some(&search_prep),
-        )
-        .map_err(match_err)?;
+        let matched = match_template_file(TemplateMatchInput {
+            search: &search,
+            search_prep: None,
+            template_path: req.template_path,
+            mask_path: req.mask_path,
+            blur_kernel: kernel,
+            plane_flip: req.plane_flip,
+            method: req.method,
+            match_scale_percent: req.match_scale_percent,
+        })?;
+        let map = matched.map.map_err(|e| PortError::Message(e.to_string()))?;
         Ok(MatchOutput {
             map,
-            template_w: template_full.width,
-            template_h: template_full.height,
-            template_match_w: scaled.template.width,
-            template_match_h: scaled.template.height,
-            match_scale: scaled.scale,
-            mask_missing,
+            template_w: matched.template.width,
+            template_h: matched.template.height,
+            template_match_w: matched.match_size.0,
+            template_match_h: matched.match_size.1,
+            match_scale: matched.scale,
+            mask_missing: matched.mask_missing,
         })
     }
 

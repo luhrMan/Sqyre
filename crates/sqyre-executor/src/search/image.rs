@@ -16,13 +16,14 @@ use sqyre_domain::{
     PROGRAM_DELIMITER,
 };
 use sqyre_match::{
-    blur_image_owned, cluster_points, find_peaks_for_method, match_template_with_prepared,
-    prepare_search, prepare_template, search_blur_kernel, ImageBuf, MatchError, Point, SearchPrep,
+    blur_image_owned, cluster_points, find_peaks_for_method, prepare_search, search_blur_kernel,
+    ImageBuf, MatchError, Point, SearchPrep,
 };
 use sqyre_ports::{highlight_clear, highlight_fill, FindContext, LogFind};
 use sqyre_vision::{
     get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
-    load_rgb_image, remap_point_to_source, scale_for_match,
+    load_rgb_image, match_template_file, remap_point_to_source, TemplateMatchError,
+    TemplateMatchInput,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -923,29 +924,6 @@ fn match_one_variant(
     oy: i32,
     ctx: &MatchCtx<'_>,
 ) -> VariantMatchOutcome {
-    let template_blurred =
-        match get_cached_blurred_template(&variant.path, ctx.kernel, ctx.plane_flip) {
-            Ok(t) => t,
-            Err(e) => {
-                return skipped_outcome(
-                    target,
-                    variant,
-                    Err(SearchError::Template(format!(
-                        "load {:?}: {e}",
-                        variant.path
-                    ))),
-                );
-            }
-        };
-    let tmpl_w = template_blurred.width;
-    let tmpl_h = template_blurred.height;
-
-    let mask_bytes = target
-        .mask_path
-        .as_ref()
-        .and_then(|p| get_cached_image_mask(p, tmpl_h, tmpl_w, ctx.plane_flip));
-    let mask_missing = target.mask_path.is_some() && mask_bytes.is_none();
-
     let template_raw = if ctx.want_pipeline {
         load_rgb_image(&variant.path)
             .ok()
@@ -955,77 +933,50 @@ fn match_one_variant(
     };
 
     let t0 = Instant::now();
-    let scale_percent = sqyre_domain::Bounded::MATCH_SCALE_PERCENT.clamp(ctx.match_scale_percent);
-    let (matches, best_score) = if scale_percent < sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT {
-        let scaled = scale_for_match(
-            search_img,
-            template_blurred.as_ref(),
-            mask_bytes.as_deref().map(|m| m.as_slice()),
-            scale_percent,
-        );
-        match prepare_template(&scaled.template, scaled.mask.as_deref(), ctx.method)
-            .map_err(|e| SearchError::Template(format!("prepare {:?}: {e}", variant.path)))
-            .and_then(|prepared| {
-                let search_prep = prepare_search(&scaled.search);
-                match_template_with_prepared(
-                    &scaled.search,
-                    &scaled.template,
-                    &prepared,
-                    Some(&search_prep),
-                )
-                .map_err(SearchError::from)
-            }) {
-            Err(SearchError::Match(MatchError::TemplateTooLarge { .. })) => (Ok(Vec::new()), None),
-            Err(e) => (Err(e), None),
-            Ok(map) => {
-                let mut pts =
-                    find_peaks_for_method(&map, ctx.threshold, ctx.close_dist, ctx.method);
-                let best = if pts.is_empty() {
-                    compute_best_score(&map, ctx.method)
-                } else {
-                    None
-                };
-                for p in &mut pts {
-                    *p = remap_point_to_source(*p, scaled.scale);
-                    p.x += ox;
-                    p.y += oy;
-                }
-                (Ok(pts), best)
-            }
+    let matched = match match_template_file(TemplateMatchInput {
+        search: search_img,
+        search_prep: prep,
+        template_path: &variant.path,
+        mask_path: target.mask_path.as_deref(),
+        blur_kernel: ctx.kernel,
+        plane_flip: ctx.plane_flip,
+        method: ctx.method,
+        match_scale_percent: ctx.match_scale_percent,
+    }) {
+        Ok(m) => m,
+        Err(e) => {
+            return skipped_outcome(
+                target,
+                variant,
+                Err(SearchError::Template(format!(
+                    "load {:?}: {e}",
+                    variant.path
+                ))),
+            );
         }
-    } else {
-        match get_cached_prepared_template(
-            &variant.path,
-            ctx.kernel,
-            ctx.plane_flip,
-            template_blurred.as_ref(),
-            target.mask_path.as_deref(),
-            mask_bytes.as_deref().map(|m| m.as_slice()),
-            ctx.method,
-        )
-        .map_err(|e| SearchError::Template(format!("prepare {:?}: {e}", variant.path)))
-        .and_then(|prepared| {
-            match_template_with_prepared(search_img, template_blurred.as_ref(), &prepared, prep)
-                .map_err(SearchError::from)
-        }) {
-            Err(SearchError::Match(MatchError::TemplateTooLarge { .. })) => (Ok(Vec::new()), None),
-            Err(e) => (Err(e), None),
-            Ok(map) => {
-                let mut pts =
-                    find_peaks_for_method(&map, ctx.threshold, ctx.close_dist, ctx.method);
-                // The best score is only logged on a miss; on a hit the extra
-                // full-map scan would be wasted.
-                let best = if pts.is_empty() {
-                    compute_best_score(&map, ctx.method)
-                } else {
-                    None
-                };
-                for p in &mut pts {
-                    p.x += ox;
-                    p.y += oy;
-                }
-                (Ok(pts), best)
+    };
+    let (matches, best_score) = match matched.map {
+        Err(TemplateMatchError::Match(MatchError::TemplateTooLarge { .. })) => {
+            (Ok(Vec::new()), None)
+        }
+        Err(TemplateMatchError::Match(e)) => (Err(SearchError::from(e)), None),
+        Err(TemplateMatchError::Prepare(e)) => (Err(prepare_error(variant, &e)), None),
+        Err(TemplateMatchError::PrepareCached(e)) => (Err(prepare_error(variant, &e)), None),
+        Ok(map) => {
+            let mut pts = find_peaks_for_method(&map, ctx.threshold, ctx.close_dist, ctx.method);
+            // The best score is only logged on a miss; on a hit the extra
+            // full-map scan would be wasted.
+            let best = if pts.is_empty() {
+                compute_best_score(&map, ctx.method)
+            } else {
+                None
+            };
+            for p in &mut pts {
+                *p = remap_point_to_source(*p, matched.scale);
+                p.x += ox;
+                p.y += oy;
             }
+            (Ok(pts), best)
         }
     };
     let match_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -1034,17 +985,21 @@ fn match_one_variant(
         target: target.target.clone(),
         variant_name: variant.variant_name.clone(),
         meta: target.meta.clone(),
-        tmpl_w,
-        tmpl_h,
+        tmpl_w: matched.template.width,
+        tmpl_h: matched.template.height,
         template_raw,
-        template_blurred,
-        mask_bytes,
-        mask_missing,
+        template_blurred: matched.template,
+        mask_bytes: matched.mask,
+        mask_missing: matched.mask_missing,
         matches,
         best_score,
         match_ms,
         placements: 1,
     }
+}
+
+fn prepare_error(variant: &VariantSpec, e: &dyn std::fmt::Display) -> SearchError {
+    SearchError::Template(format!("prepare {:?}: {e}", variant.path))
 }
 
 /// Top score in the correlation map per the method's polarity (max for

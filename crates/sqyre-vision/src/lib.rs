@@ -8,6 +8,7 @@ mod ocr_boxes;
 mod ocr_engine;
 mod ocr_preprocess;
 mod search_cache;
+mod template_match;
 
 pub use find_pixel::{find_pixels, find_pixels_clustered};
 pub use image_util::{
@@ -18,6 +19,9 @@ pub use match_scale::{remap_point_to_source, scale_for_match, ScaledMatchInputs}
 pub use ocr_boxes::{
     find_target_occurrences, ocr_text_matches, text_from_ocr_boxes, OcrMatch, OcrMatchError,
     OcrRecognition, OcrWordBox, TargetOccurrence,
+};
+pub use template_match::{
+    match_template_file, TemplateMatch, TemplateMatchError, TemplateMatchInput,
 };
 
 pub use ocr_engine::{shared_ocrs, OcrsEngine};
