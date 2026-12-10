@@ -327,7 +327,7 @@ impl egui::Widget for Button<'_> {
                 let pos = egui::pos2(rect.left() + pad_x, rect.center().y - galley.size().y / 2.0);
                 ui.painter().galley(pos, galley, fg);
             } else {
-                crate::theme::paint_galley_centered(ui, rect, galley, fg);
+                crate::text::paint_galley_centered(ui, rect, galley, fg);
             }
             paint_keyboard_focus_ring(ui, rect, &response);
         }

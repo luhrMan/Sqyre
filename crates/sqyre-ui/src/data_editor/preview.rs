@@ -387,7 +387,7 @@ pub(crate) fn paint_preview_frame(painter: &egui::Painter, rect: egui::Rect) {
 /// senses clicks so a finger press counts — a hover-only widget is not hovered
 /// while the finger is down, and the tip closes again on release.
 pub(crate) fn attach_preview_error_icon(ui: &mut egui::Ui, rect: egui::Rect, err: &str) {
-    crate::theme::paint_text_centered(
+    crate::text::paint_text_centered(
         ui,
         rect,
         egui_phosphor::regular::X_CIRCLE,

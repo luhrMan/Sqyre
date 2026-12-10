@@ -1,10 +1,12 @@
 //! Text measurement, elision, and fuzzy matching for labels and pickers.
 
+mod centered;
 pub(crate) mod elide;
 mod fuzzy;
 mod measure;
 mod query;
 
+pub(crate) use centered::{paint_galley_centered, paint_text_centered};
 pub(crate) use measure::text_width;
 pub(crate) use query::Query;
 

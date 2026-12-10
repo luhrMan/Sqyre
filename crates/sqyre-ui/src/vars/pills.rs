@@ -5,7 +5,8 @@ use egui::{self, Color32, Sense, Stroke, Vec2};
 use sqyre_domain::{is_known_variable, KnownVariableNames};
 use sqyre_validate::EntryValidation;
 
-use crate::theme::{contrast_fg, paint_galley_centered, rgba};
+use crate::text::paint_galley_centered;
+use crate::theme::{contrast_fg, rgba};
 use crate::vars::VarTheme;
 use crate::widgets::pill::{pill_width, Pill, NESTED_PAD, PILL_PAD, PILL_RADIUS};
 use sqyre_domain::ActionType;

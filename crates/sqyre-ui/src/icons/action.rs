@@ -36,7 +36,7 @@ impl ActionIcon {
     pub(crate) fn paint(&self, ui: &mut egui::Ui, rect: Rect, family: FontFamily, color: Color32) {
         match self {
             Self::Vector(icon) => icon.paint(ui.painter(), rect, color),
-            Self::Glyph(glyph) => crate::theme::paint_text_centered(
+            Self::Glyph(glyph) => crate::text::paint_text_centered(
                 ui,
                 rect,
                 *glyph,

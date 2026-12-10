@@ -4,7 +4,8 @@ use egui::{
     self, Color32, CornerRadius, Key, Modifiers, Pos2, Sense, Stroke, Vec2, WidgetInfo, WidgetType,
 };
 
-use crate::theme::{paint_text_centered, tokens};
+use crate::text::paint_text_centered;
+use crate::theme::tokens;
 use crate::widgets::{
     icon_btn_side, note_icon_button_took_pointer, paint_icon_button_chrome,
     paint_keyboard_focus_ring, Button,

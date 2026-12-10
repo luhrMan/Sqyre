@@ -7,7 +7,8 @@
 //! standard height.
 
 use crate::text::elide::{single_line_galley, text_hover_if};
-use crate::theme::{contrast_fg, paint_galley_centered};
+use crate::text::paint_galley_centered;
+use crate::theme::contrast_fg;
 use egui::{Color32, CornerRadius, Margin, Sense, TextureHandle, Vec2};
 
 /// Corner radius of every pill.

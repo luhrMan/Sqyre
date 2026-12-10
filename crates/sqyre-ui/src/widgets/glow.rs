@@ -118,7 +118,7 @@ pub(crate) fn dirty_action_button(ui: &mut egui::Ui, tip: &str, enabled: bool) -
         egui::Stroke::new(crate::theme::STROKE_HAIRLINE, crate::theme::tokens().accent)
     };
     painter.rect(rect, rounding, fill, stroke, egui::StrokeKind::Inside);
-    crate::theme::paint_galley_centered(ui, rect, galley, crate::theme::tokens().accent);
+    crate::text::paint_galley_centered(ui, rect, galley, crate::theme::tokens().accent);
     paint_keyboard_focus_ring(ui, rect, &response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
     response.on_hover_text(tip)

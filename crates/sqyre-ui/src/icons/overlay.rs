@@ -157,7 +157,7 @@ pub(crate) fn paint_glyph_contents(
         } else {
             style.icon
         };
-        crate::theme::paint_text_centered(
+        crate::text::paint_text_centered(
             ui,
             icon_rect,
             icon.glyph,
@@ -209,7 +209,7 @@ pub(crate) fn icon_glyph_button(
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
     paint_picker_chrome(ui, rect, selected, response.hovered());
-    crate::theme::paint_text_centered(
+    crate::text::paint_text_centered(
         ui,
         rect,
         icon.glyph,

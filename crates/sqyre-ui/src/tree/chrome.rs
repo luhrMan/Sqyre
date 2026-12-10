@@ -165,7 +165,7 @@ fn paint_drag_grip(ui: &mut egui::Ui) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let font = egui::TextStyle::Small.resolve(ui.style());
     let fg = ui.visuals().weak_text_color();
-    crate::theme::paint_text_centered(
+    crate::text::paint_text_centered(
         ui,
         rect,
         egui_phosphor::regular::DOTS_SIX_VERTICAL,

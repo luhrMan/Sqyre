@@ -47,7 +47,7 @@ pub(crate) fn list_choice(
                 egui::pos2(left, rect.center().y - galley.size().y * 0.5),
                 galley.size(),
             );
-            crate::theme::paint_galley_centered(ui, text_rect, galley, visuals.text_color());
+            crate::text::paint_galley_centered(ui, text_rect, galley, visuals.text_color());
         }
         let label = text.text().to_owned();
         response.widget_info(|| {
