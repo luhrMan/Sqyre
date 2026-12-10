@@ -1,6 +1,6 @@
 # Plan: remove structural duplication across the workspace
 
-Status: accepted (2026-12-09); in progress. E, D and A are done; B is next.
+Status: accepted (2026-12-09); in progress. E, D, A and B are done; J is next.
 Scope: every crate. Findings L and M were added on 2026-12-09 after a review
 of keys, input and the probe.
 
@@ -197,6 +197,26 @@ headless unit tests. Today the routing is tested only through the backends.
 The evdev hook feeds the router `Key` directly, through a reverse lookup on
 the domain evdev table (like `key_for_windows_vk`), and its own table is
 deleted. `rdev_key` moves to the rdev backend.
+
+**Outcome (done 2026-12-09, commits `4f6715d0`, `7d5b4565`).** Backends turn
+native events into `HookEvent` and call `HookRouter::route`, which returns the
+key's `KeyEffects` to run (at once on Linux, after the lock on Windows). The
+rule is in [`runtime/global-keys.md`](../examples/runtime/global-keys.md).
+Details that came up:
+
+- The Wayland evdev hook names keys with the same table the output side
+  presses them with, so the two cannot drift.
+- Windows did no extra work per key event, so the LL-hook budget is
+  unchanged: the same clones it already made under the lock.
+- **Open question:** the evdev hook still feeds its relative motion counts
+  to screen-click as if they were a position (`HookEvent::RelativeMove`,
+  Linux only). The overlay re-samples the portal / X11 pointer into
+  screen-click every frame, so those counts look useless at best. Dropping
+  them is a behavior change outside this plan's list, so it waits for a
+  decision.
+- **Still owed: live checks.** X11 and Windows: Esc stops a run, the
+  failsafe fires, a Pause on Esc resumes, macro chords fire. Wayland
+  (evdev): the same.
 
 ### C. Action fields
 
