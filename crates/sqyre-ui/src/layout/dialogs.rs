@@ -65,6 +65,24 @@ pub(crate) enum Answers {
     Choices(&'static [(&'static str, ConfirmKind)], Option<usize>),
 }
 
+/// The most references a prompt lists before saying how many more.
+const MAX_LISTED_REFS: usize = 12;
+
+/// The references a change will rewrite or clear, one line each ("holder —
+/// field"), past [`MAX_LISTED_REFS`] ending in how many more there are.
+pub(crate) fn paint_ref_lines(ui: &mut egui::Ui, refs: &[String]) {
+    if refs.is_empty() {
+        return;
+    }
+    ui.label("It also changes:");
+    for line in refs.iter().take(MAX_LISTED_REFS) {
+        ui.label(format!("• {line}"));
+    }
+    if refs.len() > MAX_LISTED_REFS {
+        ui.weak(format!("…and {} more", refs.len() - MAX_LISTED_REFS));
+    }
+}
+
 /// A question waiting for an answer about `T` (what to delete, which
 /// folder to move to, …): open it with the subject, [`Self::show`] it each
 /// frame, and act on the subject it hands back with the answer.

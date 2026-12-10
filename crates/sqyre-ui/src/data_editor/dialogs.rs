@@ -10,9 +10,6 @@ use egui;
 use sqyre_persist::CatalogView;
 use std::path::PathBuf;
 
-/// Reference lines a delete confirm lists before summarizing the rest.
-const MAX_LISTED_REFS: usize = 12;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PendingConfirm {
     Delete {
@@ -172,16 +169,7 @@ fn paint_confirm_body(
                 }
                 ui.label(format!("Delete {label}? This cannot be undone."));
             });
-            let refs = refs.as_deref().unwrap_or_default();
-            if !refs.is_empty() {
-                ui.label("It is also cleared from:");
-                for line in refs.iter().take(MAX_LISTED_REFS) {
-                    ui.label(format!("• {line}"));
-                }
-                if refs.len() > MAX_LISTED_REFS {
-                    ui.weak(format!("…and {} more", refs.len() - MAX_LISTED_REFS));
-                }
-            }
+            crate::layout::paint_ref_lines(ui, refs.as_deref().unwrap_or_default());
         }
         PendingConfirm::Overwrite { kind, name } => {
             ui.label(format!(
