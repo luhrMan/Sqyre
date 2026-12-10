@@ -35,12 +35,17 @@ pub(crate) fn on_escape() -> bool {
     }
 }
 
+/// Serializes tests that claim the popup Esc or expect it unclaimed (it is global).
+#[cfg(test)]
+pub(crate) static TEST_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn claim_routes_escape_and_release_clears_latch() {
+        let _serial = TEST_LOCK.lock();
         claim_popup_escape(false);
         assert!(!on_escape());
         assert!(!take_popup_escape());

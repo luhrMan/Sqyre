@@ -8,14 +8,12 @@ use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::MacroRecordBridge;
 use crate::rdev_key::rdev_key;
-use crate::router::HookEvent;
+use crate::router::{Bridges, HookEvent, HookRouter};
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
 use rdev::{listen, Button, Event, EventType};
-use sqyre_domain::{Key, MouseButton};
-use std::cell::RefCell;
-use std::collections::HashSet;
+use sqyre_domain::MouseButton;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -23,10 +21,7 @@ use std::thread::{self, JoinHandle};
 pub struct RdevHotkeys {
     stop: Arc<AtomicBool>,
     join: Mutex<Option<JoinHandle<()>>>,
-    continue_wait: ContinueWaitBridge,
-    screen_click: ScreenClickBridge,
-    macro_record: MacroRecordBridge,
-    macro_hotkeys: MacroHotkeyBridge,
+    bridges: Bridges,
 }
 
 impl RdevHotkeys {
@@ -39,10 +34,12 @@ impl RdevHotkeys {
         Self {
             stop: Arc::new(AtomicBool::new(false)),
             join: Mutex::new(None),
-            continue_wait,
-            screen_click,
-            macro_record,
-            macro_hotkeys,
+            bridges: Bridges {
+                continue_wait,
+                screen_click,
+                macro_record,
+                macro_hotkeys,
+            },
         }
     }
 }
@@ -123,112 +120,22 @@ fn hook_event(event: &Event) -> Option<HookEvent> {
     })
 }
 
-struct HookCtx {
-    stop: Arc<AtomicBool>,
-    continue_wait: ContinueWaitBridge,
-    screen_click: ScreenClickBridge,
-    macro_record: MacroRecordBridge,
-    macro_hotkeys: MacroHotkeyBridge,
-    callbacks: HotkeyCallbacks,
-    pressed: HashSet<Key>,
-}
-
-impl HookCtx {
-    fn dispatch(&mut self, event: HookEvent) {
-        if self.stop.load(Ordering::SeqCst) {
-            return;
-        }
-        match event {
-            HookEvent::Move { x, y } | HookEvent::RelativeMove { x, y } => {
-                // rdev::grab sits on the evdev path and must return immediately.
-                // Mutex work on every motion makes the pointer crawl (Windows already
-                // skips WH_MOUSE_LL moves unless a recording is armed).
-                if !crate::macro_record::hook_wants_mouse_moves()
-                    && !crate::screen_click::hook_wants_mouse_moves()
-                {
-                    return;
-                }
-                if !self.screen_click.grab_owns_input() {
-                    self.screen_click.on_mouse_move(x, y);
-                }
-                // Relative counts are not pixels: macro recording samples portal
-                // cursor metadata or the X11 root pointer on the UI thread.
-                if matches!(event, HookEvent::Move { .. }) {
-                    self.macro_record.on_mouse_move(x, y);
-                }
-            }
-            HookEvent::Button {
-                button, pressed, ..
-            } => {
-                if button == MouseButton::Left {
-                    crate::pointer_buttons::set_left_button_down(pressed);
-                }
-                if button == MouseButton::Right {
-                    crate::pointer_buttons::set_right_button_down(pressed);
-                }
-                self.macro_record.on_button(button, pressed);
-                if button == MouseButton::Left
-                    && self.screen_click.is_armed()
-                    && !self.screen_click.block_hook_clicks()
-                {
-                    if pressed {
-                        self.screen_click.on_left_click();
-                    } else {
-                        self.screen_click.on_left_release();
-                    }
-                }
-            }
-            HookEvent::Key { key, pressed: true } => {
-                self.pressed.insert(key);
-                self.continue_wait.on_pressed_keys(&self.pressed);
-                let on_fire = &*self.callbacks.on_macro_hotkey;
-                self.macro_hotkeys.on_pressed_keys(&self.pressed, on_fire);
-                // Record keys on the hook thread so presses are not lost while the
-                // recording HUD / focus settles (UI sync alone needed a click first).
-                if self.macro_record.is_armed() {
-                    self.macro_record.sync_pressed_keys(&self.pressed);
-                }
-
-                let ctrl = Key::Ctrl.held_in(&self.pressed);
-                let shift = Key::Shift.held_in(&self.pressed);
-                let is_panic = !ctrl && !shift && *self.callbacks.panic_key.read() == Some(key);
-                if key == Key::Esc {
-                    if self.macro_record.on_escape() {
-                        // Macro recording takes Esc.
-                    } else if self.screen_click.on_escape() {
-                        // Point/area recording takes Esc; don't also stop macros.
-                    } else if crate::popup_escape::on_escape() {
-                        // Open popup (hotkey chooser) takes Esc.
-                    } else if crate::failsafe_modifiers_held(&self.pressed) {
-                        (self.callbacks.on_failsafe)();
-                    } else if is_panic && !self.continue_wait.continue_is_escape() {
-                        (self.callbacks.on_escape_stop)();
-                    }
-                } else if is_panic {
-                    (self.callbacks.on_escape_stop)();
-                }
-            }
-            HookEvent::Key {
-                key,
-                pressed: false,
-            } => {
-                self.pressed.remove(&key);
-                self.continue_wait.on_pressed_keys(&self.pressed);
-                let on_fire = &*self.callbacks.on_macro_hotkey;
-                self.macro_hotkeys.on_pressed_keys(&self.pressed, on_fire);
-                if self.macro_record.is_armed() {
-                    self.macro_record.sync_pressed_keys(&self.pressed);
-                }
-            }
-        }
+/// Route `event` and run its callbacks at once: nothing here has a time budget.
+fn route_now(router: &mut HookRouter, event: HookEvent) {
+    if let Some(effects) = router.route(event) {
+        effects.run();
     }
 }
 
-fn run_hook_loop(mut ctx: HookCtx) {
+fn run_hook_loop(
+    mut router: HookRouter,
+    stop: Arc<AtomicBool>,
+    on_warn: Arc<dyn Fn(String) + Send + Sync>,
+) {
     #[cfg(target_os = "linux")]
     if linux_uses_evdev_grab() {
         if !linux_can_open_evdev() {
-            (ctx.callbacks.on_warn)(
+            (on_warn)(
                 "sqyre-hotkeys: evdev watch skipped (cannot open /dev/input). \
                  Global hotkeys need seat access to input devices (logind ACL), or: \
                  sudo usermod -aG input $USER, then re-login."
@@ -236,12 +143,7 @@ fn run_hook_loop(mut ctx: HookCtx) {
             );
             return;
         }
-        let stop = Arc::clone(&ctx.stop);
-        let on_warn = Arc::clone(&ctx.callbacks.on_warn);
-        let ctx = RefCell::new(ctx);
-        match crate::linux_evdev::watch_events(stop, move |event| {
-            ctx.borrow_mut().dispatch(event);
-        }) {
+        match crate::linux_evdev::watch_events(stop, |event| route_now(&mut router, event)) {
             Ok(()) => {}
             Err(e) => {
                 (on_warn)(format!(
@@ -253,11 +155,10 @@ fn run_hook_loop(mut ctx: HookCtx) {
         return;
     }
 
-    let on_warn = Arc::clone(&ctx.callbacks.on_warn);
     let listen_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         listen(move |event: Event| {
             if let Some(event) = hook_event(&event) {
-                ctx.dispatch(event);
+                route_now(&mut router, event);
             }
         })
     }));
@@ -276,23 +177,16 @@ impl HotkeyService for RdevHotkeys {
         #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
         if linux_uses_evdev_grab() {
             crate::linux_portal_shortcuts::spawn(
-                self.macro_hotkeys.clone(),
+                self.bridges.macro_hotkeys.clone(),
                 Arc::clone(&callbacks.on_macro_hotkey),
                 Arc::clone(&callbacks.on_warn),
             );
         }
-        let ctx = HookCtx {
-            stop,
-            continue_wait: self.continue_wait.clone(),
-            screen_click: self.screen_click.clone(),
-            macro_record: self.macro_record.clone(),
-            macro_hotkeys: self.macro_hotkeys.clone(),
-            callbacks,
-            pressed: HashSet::new(),
-        };
+        let on_warn = Arc::clone(&callbacks.on_warn);
+        let router = HookRouter::new(Arc::clone(&stop), callbacks, self.bridges.clone());
         let handle = thread::Builder::new()
             .name("sqyre-hotkeys".into())
-            .spawn(move || run_hook_loop(ctx))
+            .spawn(move || run_hook_loop(router, stop, on_warn))
             .map_err(|e| HotkeyError::ThreadSpawn(e.to_string()))?;
         *self.join.lock() = Some(handle);
         Ok(())
@@ -303,7 +197,7 @@ impl HotkeyService for RdevHotkeys {
         crate::pointer_buttons::set_left_button_down(false);
         crate::pointer_buttons::set_right_button_down(false);
         #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
-        crate::linux_portal_shortcuts::stop(&self.macro_hotkeys);
+        crate::linux_portal_shortcuts::stop(&self.bridges.macro_hotkeys);
         // Wayland evdev watch uses a short epoll timeout and can join. X11 `listen` blocks forever.
         #[cfg(target_os = "linux")]
         if linux_uses_evdev_grab() {

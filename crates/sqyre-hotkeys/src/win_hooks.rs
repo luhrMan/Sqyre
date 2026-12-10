@@ -15,12 +15,11 @@ use crate::continue_wait::ContinueWaitBridge;
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::MacroRecordBridge;
+use crate::router::{Bridges, HookEvent, HookRouter};
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
-use sqyre_domain::Key;
 use sqyre_domain::MouseButton;
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
@@ -35,17 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-struct HookCtx {
-    stop: Arc<AtomicBool>,
-    callbacks: HotkeyCallbacks,
-    continue_wait: ContinueWaitBridge,
-    screen_click: ScreenClickBridge,
-    macro_record: MacroRecordBridge,
-    macro_hotkeys: MacroHotkeyBridge,
-    pressed: HashSet<Key>,
-}
-
-static CTX: Mutex<Option<HookCtx>> = Mutex::new(None);
+static CTX: Mutex<Option<HookRouter>> = Mutex::new(None);
 static KEY_HOOK: AtomicIsize = AtomicIsize::new(0);
 static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
 static HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
@@ -65,10 +54,7 @@ fn take_hhook(slot: &AtomicIsize) -> HHOOK {
 pub struct OsHotkeys {
     stop: Arc<AtomicBool>,
     join: Mutex<Option<JoinHandle<()>>>,
-    continue_wait: ContinueWaitBridge,
-    screen_click: ScreenClickBridge,
-    macro_record: MacroRecordBridge,
-    macro_hotkeys: MacroHotkeyBridge,
+    bridges: Bridges,
 }
 
 impl OsHotkeys {
@@ -81,10 +67,12 @@ impl OsHotkeys {
         Self {
             stop: Arc::new(AtomicBool::new(false)),
             join: Mutex::new(None),
-            continue_wait,
-            screen_click,
-            macro_record,
-            macro_hotkeys,
+            bridges: Bridges {
+                continue_wait,
+                screen_click,
+                macro_record,
+                macro_hotkeys,
+            },
         }
     }
 }
@@ -96,23 +84,12 @@ impl HotkeyService for OsHotkeys {
         stop.store(false, Ordering::SeqCst);
 
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), HotkeyError>>();
-        let continue_wait = self.continue_wait.clone();
-        let screen_click = self.screen_click.clone();
-        let macro_record = self.macro_record.clone();
-        let macro_hotkeys = self.macro_hotkeys.clone();
+        let bridges = self.bridges.clone();
 
         let handle = thread::Builder::new()
             .name("sqyre-hotkeys".into())
             .spawn(move || {
-                *CTX.lock() = Some(HookCtx {
-                    stop,
-                    callbacks,
-                    continue_wait,
-                    screen_click,
-                    macro_record,
-                    macro_hotkeys,
-                    pressed: HashSet::new(),
-                });
+                *CTX.lock() = Some(HookRouter::new(stop, callbacks, bridges));
 
                 let install = (|| -> Result<(), HotkeyError> {
                     // SAFETY: LL hooks; callback is valid for the lifetime of this thread.
@@ -225,9 +202,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         // Game mouse-look floods WM_MOUSEMOVE. Skip the CTX lock unless recording
         // / screen-click needs coordinates — otherwise Windows drops the keyboard
         // hook and unfocused Esc dies.
-        let track_move = msg != WM_MOUSEMOVE
-            || crate::macro_record::hook_wants_mouse_moves()
-            || crate::screen_click::hook_wants_mouse_moves();
+        let track_move = msg != WM_MOUSEMOVE || crate::router::wants_mouse_moves();
         if track_move {
             let _ = std::panic::catch_unwind(|| handle_mouse(wparam, lparam));
         }
@@ -257,84 +232,13 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
 
     // Work under the lock must stay tiny — Windows silently removes LL hooks that
     // exceed ~300ms. Fire callbacks only after releasing CTX.
-    enum EscAction {
-        None,
-        Failsafe(Arc<dyn Fn() + Send + Sync>),
-        StopMacros(Arc<dyn Fn() + Send + Sync>),
-    }
-
-    struct KeyUpdate {
-        pressed: HashSet<Key>,
-        continue_wait: ContinueWaitBridge,
-        macro_hotkeys: MacroHotkeyBridge,
-        on_fire: Arc<dyn Fn(String) + Send + Sync>,
-        macro_record: Option<MacroRecordBridge>,
-        esc: EscAction,
-    }
-
-    let update = {
-        let mut guard = CTX.lock();
-        let Some(ctx) = guard.as_mut() else {
-            return;
-        };
-        if ctx.stop.load(Ordering::SeqCst) {
-            return;
-        }
-
-        if is_press {
-            ctx.pressed.insert(key);
-        } else {
-            ctx.pressed.remove(&key);
-        }
-
-        let mut esc = EscAction::None;
-        if is_press {
-            let ctrl = Key::Ctrl.held_in(&ctx.pressed);
-            let shift = Key::Shift.held_in(&ctx.pressed);
-            let is_panic = !ctrl && !shift && *ctx.callbacks.panic_key.read() == Some(key);
-            if key == Key::Esc {
-                if ctx.macro_record.on_escape() {
-                    // Macro recording takes Esc.
-                } else if ctx.screen_click.on_escape() {
-                    // Point/area recording takes Esc; don't also stop macros.
-                } else if crate::popup_escape::on_escape() {
-                    // Open popup (hotkey chooser) takes Esc.
-                } else if crate::failsafe_modifiers_held(&ctx.pressed) {
-                    esc = EscAction::Failsafe(Arc::clone(&ctx.callbacks.on_failsafe));
-                } else if is_panic && !ctx.continue_wait.continue_is_escape() {
-                    esc = EscAction::StopMacros(Arc::clone(&ctx.callbacks.on_escape_stop));
-                }
-            } else if is_panic {
-                esc = EscAction::StopMacros(Arc::clone(&ctx.callbacks.on_escape_stop));
-            }
-        }
-
-        KeyUpdate {
-            pressed: ctx.pressed.clone(),
-            continue_wait: ctx.continue_wait.clone(),
-            macro_hotkeys: ctx.macro_hotkeys.clone(),
-            on_fire: Arc::clone(&ctx.callbacks.on_macro_hotkey),
-            macro_record: ctx
-                .macro_record
-                .is_armed()
-                .then(|| ctx.macro_record.clone()),
-            esc,
-        }
+    let event = HookEvent::Key {
+        key,
+        pressed: is_press,
     };
-
-    // Esc stop first — must not wait on hotkey/record bridge work.
-    match update.esc {
-        EscAction::Failsafe(cb) => cb(),
-        EscAction::StopMacros(cb) => cb(),
-        EscAction::None => {}
-    }
-
-    update.continue_wait.on_pressed_keys(&update.pressed);
-    update
-        .macro_hotkeys
-        .on_pressed_keys(&update.pressed, &*update.on_fire);
-    if let Some(rec) = update.macro_record.as_ref() {
-        rec.sync_pressed_keys(&update.pressed);
+    let effects = CTX.lock().as_mut().and_then(|r| r.route(event));
+    if let Some(effects) = effects {
+        effects.run();
     }
 }
 
@@ -349,28 +253,12 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
 
-    let mut guard = CTX.lock();
-    let Some(ctx) = guard.as_mut() else {
-        return;
-    };
-    if ctx.stop.load(Ordering::SeqCst) {
-        return;
-    }
-
-    if msg == WM_MOUSEMOVE {
-        let record_armed = ctx.macro_record.is_armed();
-        let click_armed = ctx.screen_click.is_armed();
-        if !record_armed && !click_armed {
+    let (x, y) = (mouse.pt.x, mouse.pt.y);
+    let (button, pressed) = match msg {
+        WM_MOUSEMOVE => {
+            route_pointer(HookEvent::Move { x, y });
             return;
         }
-        if !ctx.screen_click.grab_owns_input() {
-            ctx.screen_click.on_mouse_move(mouse.pt.x, mouse.pt.y);
-        }
-        ctx.macro_record.on_mouse_move(mouse.pt.x, mouse.pt.y);
-        return;
-    }
-
-    let (button, pressed) = match msg {
         WM_LBUTTONDOWN => (MouseButton::Left, true),
         WM_LBUTTONUP => (MouseButton::Left, false),
         WM_RBUTTONDOWN => (MouseButton::Right, true),
@@ -379,23 +267,16 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         WM_MBUTTONUP => (MouseButton::Middle, false),
         _ => return,
     };
-    if button == MouseButton::Left {
-        crate::pointer_buttons::set_left_button_down(pressed);
-    }
-    if button == MouseButton::Right {
-        crate::pointer_buttons::set_right_button_down(pressed);
-    }
-    ctx.macro_record.set_last_pos(mouse.pt.x, mouse.pt.y);
-    ctx.screen_click.on_mouse_move(mouse.pt.x, mouse.pt.y);
-    ctx.macro_record.on_button(button, pressed);
-    if button == MouseButton::Left
-        && ctx.screen_click.is_armed()
-        && !ctx.screen_click.block_hook_clicks()
-    {
-        if pressed {
-            ctx.screen_click.on_left_click();
-        } else {
-            ctx.screen_click.on_left_release();
-        }
+    route_pointer(HookEvent::Button {
+        button,
+        pressed,
+        at: Some((x, y)),
+    });
+}
+
+/// Pointer events act inside `route` and leave no callbacks to run later.
+fn route_pointer(event: HookEvent) {
+    if let Some(router) = CTX.lock().as_mut() {
+        let _no_key_effects = router.route(event);
     }
 }
