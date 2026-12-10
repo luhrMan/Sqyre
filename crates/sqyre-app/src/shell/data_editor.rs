@@ -63,12 +63,10 @@ impl ShellPage<SqyreApp> for DataEditorShell {
 macro_rules! data_editor_ctx {
     ($app:expr, $ctx:expr) => {
         &mut {
-            let (macros, catalog) = $app.workspace.library.parts_mut();
             sqyre_ui::data_editor::DataEditorCtx {
                 ctx: $ctx,
                 db: &mut $app.workspace.db,
-                macros,
-                catalog,
+                library: &mut $app.workspace.library,
                 icons: &mut $app.assets.icon_cache,
                 screen_click: &$app.hotkey.screen_click,
                 settings: $app.settings_ui.settings_mut(),

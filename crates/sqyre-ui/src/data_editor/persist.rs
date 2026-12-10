@@ -6,8 +6,8 @@ use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::RefHolder;
 use sqyre_domain::{EntityChange, EntityTarget, Macro, ProgramEntityKind};
 use sqyre_persist::{
-    merge_fs_warning, CatalogView, Database, FsWarn, ProgramAtlas, ProgramCatalog, ProgramEntity,
-    ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
+    merge_fs_warning, CatalogView, Database, FsWarn, Library, ProgramAtlas, ProgramCatalog,
+    ProgramEntity, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_name;
@@ -180,12 +180,12 @@ impl DataEditor {
     pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
         let DataEditorCtx {
             db,
-            macros,
-            catalog,
+            library,
             screen_click,
             settings,
             ..
         } = env;
+        let (macros, catalog) = library.parts_mut();
         self.status_banner.clear();
         self.jobs.save_after_record = false;
         self.prefer_focused_program_for_new(CatalogView::new(catalog), settings);
@@ -341,7 +341,7 @@ impl DataEditor {
         previews: &mut PreviewTooltipCache,
     ) {
         // Check overwrite for renames onto existing keys
-        if let Some((kind, name)) = self.would_overwrite(env.catalog) {
+        if let Some((kind, name)) = self.would_overwrite(env.library.catalog()) {
             self.prompts
                 .confirm
                 .open(PendingConfirm::Overwrite { kind, name });
@@ -376,13 +376,13 @@ impl DataEditor {
         let overlay_ppp = env.ctx.pixels_per_point();
         let DataEditorCtx {
             db,
-            macros,
-            catalog,
+            library,
             settings,
             icons,
             hotkey_tag_filters,
             ..
         } = env;
+        let (macros, catalog) = library.parts_mut();
         self.status_banner.clear();
         if matches!(
             self.nav.tab,
@@ -665,7 +665,7 @@ impl DataEditor {
         env: &mut DataEditorCtx<'_>,
         previews: &mut PreviewTooltipCache,
     ) {
-        let catalog = CatalogView::new(env.catalog);
+        let catalog = CatalogView::new(env.library.catalog());
         match confirmed {
             PendingConfirm::Delete { .. } => self.on_delete(env, previews),
             PendingConfirm::Overwrite { .. } => self.apply_update(env, true, previews),
@@ -684,13 +684,13 @@ impl DataEditor {
     ) {
         let DataEditorCtx {
             db,
-            macros,
-            catalog,
+            library,
             icons,
             settings,
             hotkey_tag_filters,
             ..
         } = env;
+        let (macros, catalog) = library.parts_mut();
         self.status_banner.clear();
         let deleted_name = self.nav.selected_entity.clone();
         let result: Result<FsWarn, sqyre_persist::PersistError> = match self.nav.tab {
@@ -772,6 +772,16 @@ impl DataEditor {
             }
             Err(e) => self.status_banner.set_err(e.to_string()),
         }
+    }
+
+    /// [`Self::persist`] of the whole library.
+    pub(crate) fn persist_library(
+        &mut self,
+        db: &mut Database,
+        library: &mut Library,
+    ) -> Result<(), sqyre_persist::PersistError> {
+        let (macros, catalog) = library.parts_mut();
+        self.persist(db, macros, catalog)
     }
 
     pub fn persist(
@@ -983,16 +993,24 @@ mod tests {
             let ctx = egui::Context::default();
             let bridge = sqyre_hotkeys::ScreenClickBridge::default();
             let mut filters = Vec::new();
+            let mut library =
+                Library::new(macros.to_vec(), Default::default(), std::mem::take(cat));
             f(&mut DataEditorCtx {
                 ctx: &ctx,
                 db: &mut db,
-                macros,
-                catalog: cat,
+                library: &mut library,
                 icons: &mut icons,
                 screen_click: &bridge,
                 settings,
                 hotkey_tag_filters: &mut filters,
             });
+            // Hand the results back in the caller's macro order.
+            for m in macros.iter_mut() {
+                if let Some(saved) = library.macros().iter().find(|s| s.name == m.name) {
+                    *m = saved.clone();
+                }
+            }
+            *cat = library.catalog().clone();
         });
     }
 

@@ -37,7 +37,9 @@ use preview_state::PreviewState;
 use sqyre_domain::RefHolder;
 use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_hotkeys::ScreenClickBridge;
-use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
+use sqyre_persist::{
+    CatalogView, Database, Library, OverlayButtonConfig, ProgramCatalog, UserSettings,
+};
 pub use tabs::EditorTab;
 
 /// Mutable session host for Data Editor persist/jobs.
@@ -45,8 +47,8 @@ pub use tabs::EditorTab;
 pub struct DataEditorCtx<'a> {
     pub ctx: &'a egui::Context,
     pub db: &'a mut Database,
-    pub macros: &'a mut [Macro],
-    pub catalog: &'a mut ProgramCatalog,
+    /// The macros and program catalog.
+    pub library: &'a mut Library,
     pub icons: &'a mut IconCache,
     pub screen_click: &'a ScreenClickBridge,
     pub settings: &'a mut UserSettings,
@@ -238,8 +240,8 @@ impl DataEditor {
 
     /// Open on `tab`, ensure a program is selected, then create a new entity.
     pub fn open_new(&mut self, tab: EditorTab, env: &mut DataEditorCtx<'_>) {
-        self.open_tab(tab, env.catalog, env.settings);
-        self.prefer_focused_program_for_new(CatalogView::new(env.catalog), env.settings);
+        self.open_tab(tab, env.library.catalog(), env.settings);
+        self.prefer_focused_program_for_new(CatalogView::new(env.library.catalog()), env.settings);
         self.drafts.name.clear();
         self.on_new(env);
     }
@@ -299,17 +301,17 @@ impl DataEditor {
         env: &mut DataEditorCtx<'_>,
         previews: &mut PreviewTooltipCache,
     ) {
-        self.ui_list_chrome(ui, env.catalog, env.icons, env.settings);
+        self.ui_list_chrome(ui, env.library.catalog(), env.icons, env.settings);
         let enable = self.draw_entities(
             ui,
-            CatalogView::new(env.catalog),
+            CatalogView::new(env.library.catalog()),
             env.icons,
             previews,
             env.settings,
         );
         if let Some(lists::OverlayEnable { id, enabled }) = enable {
-            if self.set_overlay_button_enabled(env.catalog, &id, enabled) {
-                if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+            if self.set_overlay_button_enabled(env.library.catalog_mut(), &id, enabled) {
+                if let Err(e) = self.persist_library(env.db, env.library) {
                     self.status_banner.set_err(e.to_string());
                 }
             }
@@ -324,7 +326,7 @@ impl DataEditor {
         selected_macro: usize,
         previews: &mut PreviewTooltipCache,
     ) -> crate::layout::PageExit {
-        self.ensure_program_for_tab(CatalogView::new(env.catalog), env.settings);
+        self.ensure_program_for_tab(CatalogView::new(env.library.catalog()), env.settings);
         self.ui_form_pane(ui, env, selected_macro, previews);
         self.consume_delete_selection(ui);
         // Esc clears a shown query first (entities, then programs), then
@@ -366,7 +368,7 @@ impl DataEditor {
         let ctx = env.ctx;
         if let Some((name, source)) = self.prompts.draw_variant_name_prompt(ctx) {
             self.add_icon_variant(
-                CatalogView::new(env.catalog),
+                CatalogView::new(env.library.catalog()),
                 env.icons,
                 env.settings,
                 &name,
@@ -377,7 +379,8 @@ impl DataEditor {
             self.prompts.confirm.subject(),
             Some(PendingConfirm::Delete { refs: None, .. })
         ) {
-            let lines = self.delete_ref_lines(env.catalog, env.macros, env.settings);
+            let lines =
+                self.delete_ref_lines(env.library.catalog(), env.library.macros(), env.settings);
             if let Some(PendingConfirm::Delete { refs, .. }) = self.prompts.confirm.subject_mut() {
                 *refs = Some(lines);
             }
@@ -386,10 +389,12 @@ impl DataEditor {
             program: self.nav.selected_program.as_deref(),
             entity: self.nav.selected_entity.as_deref(),
         };
-        if let Some(confirmed) =
-            self.prompts
-                .draw_confirm(ctx, CatalogView::new(env.catalog), env.icons, subject)
-        {
+        if let Some(confirmed) = self.prompts.draw_confirm(
+            ctx,
+            CatalogView::new(env.library.catalog()),
+            env.icons,
+            subject,
+        ) {
             self.apply_confirm(confirmed, env, previews);
         }
         self.draw_overlay_icon_picker(ctx, env.settings);
@@ -398,8 +403,8 @@ impl DataEditor {
             self.jobs.screen_cap_new_item = false;
             self.create_item_from_screen_cap(env, previews);
         }
-        self.poll_collection_capture(ctx, env.catalog, env.icons);
-        self.poll_match_check(ctx, env.catalog, previews);
+        self.poll_collection_capture(ctx, env.library.catalog_mut(), env.icons);
+        self.poll_match_check(ctx, env.library.catalog(), previews);
         self.poll_running_programs(env);
     }
 
@@ -420,7 +425,8 @@ impl DataEditor {
             return;
         }
         let macro_opts: Vec<(String, Vec<String>)> = env
-            .macros
+            .library
+            .macros()
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
             .collect();
@@ -428,7 +434,7 @@ impl DataEditor {
             ui,
             &mut self.prompts.window_picker,
             &mut CatalogPaint {
-                catalog: sqyre_persist::CatalogView::new(env.catalog),
+                catalog: sqyre_persist::CatalogView::new(env.library.catalog()),
                 icons: env.icons,
                 previews,
             },
@@ -444,7 +450,8 @@ impl DataEditor {
             }
             PickerResult::Point(coord) => {
                 if let Ok((x, y)) = env
-                    .catalog
+                    .library
+                    .catalog()
                     .resolve_point(&coord, &Macro::new("", 0, vec![]))
                 {
                     self.drafts.overlay.x = x as f32;
@@ -456,11 +463,11 @@ impl DataEditor {
                     EditorTab::Entity(ProgramEntityKind::OverlayButton)
                 ) {
                     if let Some(id) = self.selected_overlay_button_id() {
-                        if let Some(btn) = env.catalog.overlay_button_mut(&id) {
+                        if let Some(btn) = env.library.catalog_mut().overlay_button_mut(&id) {
                             btn.point = self.drafts.overlay.point.clone();
                             btn.x = self.drafts.overlay.x;
                             btn.y = self.drafts.overlay.y;
-                            if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+                            if let Err(e) = self.persist_library(env.db, env.library) {
                                 self.status_banner.set_err(e.to_string());
                             }
                         }
@@ -482,11 +489,13 @@ impl DataEditor {
                     self.drafts.overlay.gate.search_area = coord.0;
                 } else if matches!(self.nav.tab, EditorTab::MatchCheck) {
                     // Keep the selected item; only retarget the preview bounds.
-                    if self.apply_search_area_bounds(CatalogView::new(env.catalog), &coord) {
+                    if self
+                        .apply_search_area_bounds(CatalogView::new(env.library.catalog()), &coord)
+                    {
                         self.match_check.invalidate();
                     }
                 } else {
-                    self.apply_screen_cap_reference(CatalogView::new(env.catalog), coord);
+                    self.apply_screen_cap_reference(CatalogView::new(env.library.catalog()), coord);
                 }
             }
             PickerResult::Items {
@@ -510,7 +519,7 @@ impl DataEditor {
     ) {
         let mut captured = false;
         if let Some((x, y)) = env.screen_click.take_point() {
-            let live = helpers::sync_live_monitor_rects(env.catalog);
+            let live = helpers::sync_live_monitor_rects(env.library.catalog_mut());
             let (monitor, rx, ry) = sqyre_persist::absolute_point_to_relative(&live, x, y);
             self.drafts.monitor = monitor;
             self.drafts.point.x = rx.to_string();
@@ -521,7 +530,7 @@ impl DataEditor {
             captured = true;
         }
         if let Some((px, py, ax, ay, bx, by)) = env.screen_click.take_search_area() {
-            let live = helpers::sync_live_monitor_rects(env.catalog);
+            let live = helpers::sync_live_monitor_rects(env.library.catalog_mut());
             let (monitor, lx, ty, rx, by) =
                 sqyre_persist::absolute_area_to_relative(&live, px, py, ax, ay, bx, by);
             self.drafts.monitor = monitor;
@@ -566,11 +575,11 @@ impl DataEditor {
         let (tag_submit, body_rect) = crate::layout::page_body(ui, "data_editor_form", |ui| {
             let form_w = (ui.available_width() - 1.0).max(1.0);
             ui.set_max_width(form_w);
-            let macros: &[Macro] = env.macros;
+            let macros: &[Macro] = env.library.macros();
             self.draw_form(
                 ui,
                 &mut CatalogPaint {
-                    catalog: sqyre_persist::CatalogView::new(env.catalog),
+                    catalog: sqyre_persist::CatalogView::new(env.library.catalog()),
                     icons: env.icons,
                     previews,
                 },
@@ -583,8 +592,8 @@ impl DataEditor {
 
         if !matches!(self.nav.tab, EditorTab::ScreenCap | EditorTab::MatchCheck) {
             crate::layout::float_bottom_right(ui, body_rect, |ui| {
-                let dirty = self.is_dirty(CatalogView::new(env.catalog), env.settings);
-                let valid = self.form_valid(env.macros.get(selected_macro));
+                let dirty = self.is_dirty(CatalogView::new(env.library.catalog()), env.settings);
+                let valid = self.form_valid(env.library.macros().get(selected_macro));
                 let save_enabled = dirty && valid;
                 let owns_enter = self.owns_page_key(ui);
                 let save = crate::widgets::save_button(ui, "Save", save_enabled, owns_enter).save;

@@ -282,7 +282,7 @@ impl DataEditor {
         ) else {
             return;
         };
-        let catalog = CatalogView::new(env.catalog);
+        let catalog = CatalogView::new(env.library.catalog());
         let names = crate::icons::variants::variant_names(catalog, &prog, &item);
         if names.len() <= 1 {
             self.status_banner
@@ -308,9 +308,12 @@ impl DataEditor {
             item,
             name: variant.to_string(),
         });
-        let edits = super::persist::follow_change(&change, env.catalog, env.macros);
+        let edits = {
+            let (macros, catalog) = env.library.parts_mut();
+            super::persist::follow_change(&change, catalog, macros)
+        };
         if !edits.is_empty() {
-            if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+            if let Err(e) = self.persist_library(env.db, env.library) {
                 self.status_banner.set_err(e.to_string());
                 return;
             }
@@ -596,12 +599,12 @@ impl DataEditor {
         if crate::host::get().has_capture() {
             let DataEditorCtx {
                 db,
-                macros,
-                catalog,
+                library,
                 icons,
                 settings,
                 ..
             } = env;
+            let (macros, catalog) = library.parts_mut();
             let Some(prog) = self.nav.selected_program.clone() else {
                 self.status_banner.set_err(format!(
                     "{}: select a program for the new item.",

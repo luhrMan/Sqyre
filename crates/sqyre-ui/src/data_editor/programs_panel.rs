@@ -48,7 +48,7 @@ impl DataEditor {
     pub(super) fn new_program(&mut self, env: &mut DataEditorCtx<'_>) {
         self.switch_tab(
             EditorTab::Programs,
-            CatalogView::new(env.catalog),
+            CatalogView::new(env.library.catalog()),
             env.settings,
         );
         self.drafts.name.clear();

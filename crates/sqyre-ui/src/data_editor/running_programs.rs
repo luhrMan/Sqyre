@@ -203,7 +203,7 @@ impl DataEditor {
             }
         };
         self.jobs.running_programs_pending = None;
-        let plan = plan_running_programs(&windows, env.catalog);
+        let plan = plan_running_programs(&windows, env.library.catalog());
         if plan.is_empty() {
             self.status_banner.set_ok("No new running programs to add.");
             return;
@@ -211,17 +211,21 @@ impl DataEditor {
         let mut added = 0usize;
         let mut failed = Vec::new();
         for p in plan {
-            let res = env.catalog.create_program(&p.name).and_then(|()| {
-                env.catalog.set_process_binding(
-                    &p.name,
-                    p.process_path.clone(),
-                    p.window_title.clone(),
-                )
-            });
+            let res = env
+                .library
+                .catalog_mut()
+                .create_program(&p.name)
+                .and_then(|()| {
+                    env.library.catalog_mut().set_process_binding(
+                        &p.name,
+                        p.process_path.clone(),
+                        p.window_title.clone(),
+                    )
+                });
             match res {
                 Ok(()) => {
                     persist_running_program_icon(
-                        env.catalog,
+                        env.library.catalog_mut(),
                         env.icons,
                         &p.name,
                         "",
@@ -239,7 +243,7 @@ impl DataEditor {
             }
         }
         if added > 0 {
-            if let Err(e) = self.persist(env.db, env.macros, env.catalog) {
+            if let Err(e) = self.persist_library(env.db, env.library) {
                 self.status_banner.set_err(e.to_string());
                 return;
             }
