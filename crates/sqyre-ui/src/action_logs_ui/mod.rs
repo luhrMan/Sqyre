@@ -506,7 +506,7 @@ fn show_list(
     flush_item_gallery(ui, action_id, state, &mut pending_items);
 }
 
-/// Leading cell: an image thumbnail with active find marks, or the row icon.
+/// Leading cell: an image thumbnail with its marks, or the row icon.
 fn paint_log_leading(
     ui: &mut egui::Ui,
     action_id: ActionId,
@@ -544,16 +544,13 @@ fn paint_log_leading(
                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                         egui::Color32::WHITE,
                     );
-                    for mark in find_marks_for_image(entries, state, img) {
-                        stroke_find_rect(
-                            ui.painter(),
-                            disp,
-                            img.width,
-                            img.height,
-                            mark,
-                            tokens().focus_stroke(),
-                        );
-                    }
+                    stroke_marks(
+                        ui.painter(),
+                        disp,
+                        img,
+                        &mark_rects(entries, img),
+                        &find_marks_for_image(entries, state, img),
+                    );
                 }
                 None => {
                     let _ = crate::widgets::status_icon(
@@ -610,6 +607,7 @@ fn log_row_hover(
                             ui,
                             &tex,
                             img,
+                            &mark_rects(entries, img),
                             &find_marks_for_image(entries, state, img),
                         );
                     }
@@ -661,6 +659,71 @@ mod tests {
             },
             LogsWindowState::default(),
         )
+    }
+
+    /// An image with one OCR annotation and one find whose context it is.
+    fn marked_image_entries() -> Vec<ActionLogEntry> {
+        let mut img = LogImage::from_rgba("Capture".into(), 8, 8, vec![255; 256]).expect("8×8");
+        img.annotations.push(ImageAnnotation {
+            rect: (0, 0, 4, 4),
+            label: "word".into(),
+            screen: (0, 0, 4, 4),
+        });
+        let context = FindContext::Image {
+            image: Arc::new(img.clone()),
+            rect: (4, 4, 8, 8),
+        };
+        vec![
+            ActionLogEntry::Image(img),
+            ActionLogEntry::Finds {
+                text: "1 found".into(),
+                finds: vec![LogFind {
+                    label: "Find #1".into(),
+                    detail: None,
+                    screen: (4, 4, 8, 8),
+                    context: Some(context),
+                }],
+            },
+        ]
+    }
+
+    /// Stroked rects in `shapes` drawn with `color`.
+    fn strokes_in(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
+        shapes
+            .iter()
+            .filter(|c| {
+                matches!(&c.shape, egui::Shape::Rect(r) if r.stroke.width > 0.0 && r.stroke.color == color)
+            })
+            .count()
+    }
+
+    #[test]
+    fn image_row_strokes_every_mark_and_highlights_the_hot_find() {
+        use crate::widgets::test_util::{input, paint, screen};
+        let entries = marked_image_entries();
+        let action_id = ActionId::new();
+        let ctx = egui::Context::default();
+        let mut state = LogsWindowState::default();
+        let frame = |state: &mut LogsWindowState| {
+            paint(&ctx, input(screen(200.0, 100.0)), |ui| {
+                paint_log_leading(ui, action_id, state, &entries, LogKey::Entry(0), 60.0);
+            })
+        };
+        let rest = tokens().image_mark_stroke().color;
+        let hot = tokens().focus_stroke().color;
+
+        let shapes = frame(&mut state);
+        assert_eq!(strokes_in(&shapes, rest), 2, "find and annotation at rest");
+        assert_eq!(strokes_in(&shapes, hot), 0);
+
+        state.pinned_find = Some((1, 0));
+        let shapes = frame(&mut state);
+        assert_eq!(strokes_in(&shapes, rest), 2);
+        assert_eq!(
+            strokes_in(&shapes, hot),
+            1,
+            "only the pinned find is highlighted"
+        );
     }
 
     #[test]

@@ -166,6 +166,32 @@ pub(super) fn stroke_find_rect(
     }
 }
 
+/// Rects of every mark on `img`: its finds, then its annotations.
+pub(super) fn mark_rects(entries: &[ActionLogEntry], img: &LogImage) -> Vec<(i32, i32, i32, i32)> {
+    finds_for_image(entries, img)
+        .into_iter()
+        .map(|m| m.rect)
+        .chain(img.annotations.iter().map(|a| a.rect))
+        .collect()
+}
+
+/// Stroke `rest` marks over `display` in the resting colour, then the `hot`
+/// (hovered / pinned) ones highlighted on top.
+pub(super) fn stroke_marks(
+    painter: &egui::Painter,
+    display: egui::Rect,
+    img: &LogImage,
+    rest: &[(i32, i32, i32, i32)],
+    hot: &[(i32, i32, i32, i32)],
+) {
+    let strokes = [tokens().image_mark_stroke(), tokens().focus_stroke()];
+    for (rects, stroke) in [rest, hot].into_iter().zip(strokes) {
+        for &rect in rects {
+            stroke_find_rect(painter, display, img.width, img.height, rect, stroke);
+        }
+    }
+}
+
 /// `(entry_idx, find_idx)` locates `find`; `visible` lists the entries painted
 /// in the scroll this frame.
 pub(super) fn show_find_chip(
@@ -221,7 +247,7 @@ pub(super) fn find_hover_ui(
                 find: find_idx,
             };
             if let Some(tex) = state.texture(ui.ctx(), action_id, key, img) {
-                paint_hover_image(ui, &tex, img, &[rect]);
+                paint_hover_image(ui, &tex, img, &[], &[rect]);
             }
         }
     }
@@ -240,12 +266,14 @@ pub(super) fn find_hover_ui(
     }
 }
 
-/// A log image fitted to a hover box (360×270 max) with `marks` stroked.
+/// A log image fitted to a hover box (360×270 max) with `rest` and `hot`
+/// marks stroked ([`stroke_marks`]).
 pub(super) fn paint_hover_image(
     ui: &mut egui::Ui,
     tex: &TextureHandle,
     img: &LogImage,
-    marks: &[(i32, i32, i32, i32)],
+    rest: &[(i32, i32, i32, i32)],
+    hot: &[(i32, i32, i32, i32)],
 ) {
     let [tw, th] = tex.size();
     let size = image_view::fit_in_box(
@@ -267,14 +295,5 @@ pub(super) fn paint_hover_image(
         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         egui::Color32::WHITE,
     );
-    for &mark in marks {
-        stroke_find_rect(
-            ui.painter(),
-            disp,
-            img.width,
-            img.height,
-            mark,
-            tokens().focus_stroke(),
-        );
-    }
+    stroke_marks(ui.painter(), disp, img, rest, hot);
 }

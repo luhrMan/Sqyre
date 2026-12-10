@@ -284,16 +284,13 @@ pub(super) fn show_labeled_image(
                 0.0,
                 image_view::CheckerboardEdge::Outset,
             );
-            for mark in find_marks_for_image(entries, state, image) {
-                stroke_find_rect(
-                    ui.painter(),
-                    resp.rect,
-                    image.width,
-                    image.height,
-                    mark,
-                    tokens().focus_stroke(),
-                );
-            }
+            stroke_marks(
+                ui.painter(),
+                resp.rect,
+                image,
+                &mark_rects(entries, image),
+                &find_marks_for_image(entries, state, image),
+            );
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }

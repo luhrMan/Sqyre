@@ -126,13 +126,9 @@ pub(super) fn show_zoom_view(
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             egui::Color32::WHITE,
         );
-        for m in &marks {
-            let stroke = match m.target {
-                Inspect::Find(..) => tokens().focus_stroke(),
-                Inspect::Annotation(_) => crate::theme::tokens().image_mark_stroke(),
-            };
-            stroke_find_rect(&painter, content, image.width, image.height, m.rect, stroke);
-        }
+        let rest: Vec<_> = marks.iter().map(|m| m.rect).collect();
+        let hot = find_marks_for_image(entries, state, &image);
+        stroke_marks(&painter, content, &image, &rest, &hot);
     } else {
         painter.rect_filled(viewport, 0.0, crate::theme::tokens().canvas_raised);
         painter.text(
