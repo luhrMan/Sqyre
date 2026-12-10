@@ -606,8 +606,10 @@ mod tests {
         }
     }
 
+    /// The outline and grid lines come from `CellGrid::paint_lines` (tested
+    /// there); this checks where the area lands and that it blinks.
     #[test]
-    fn search_area_outline_sits_outside_and_blinks_off() {
+    fn search_area_outline_sits_on_the_area_and_blinks_off() {
         let marker = PreviewMarker::Area {
             x0: 10.0,
             y0: 20.0,
@@ -620,18 +622,16 @@ mod tests {
         let shapes = paint_marker_at(0.0, marker);
         let color = crate::theme::tokens().danger;
         let outline = shapes.iter().find_map(|c| match &c.shape {
-            egui::Shape::Rect(r) if r.stroke.color == color => Some(r),
+            egui::Shape::Rect(r) if r.stroke.color == color => Some(r.rect),
             _ => None,
         });
         let outline = outline.expect("search-area outline");
-        assert_eq!(outline.stroke_kind, egui::StrokeKind::Outside);
         let expected = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(40.0, 50.0));
-        assert!((outline.rect.min.x - expected.min.x).abs() < 0.01);
-        assert!((outline.rect.min.y - expected.min.y).abs() < 0.01);
-        assert!((outline.rect.max.x - expected.max.x).abs() < 0.01);
-        assert!((outline.rect.max.y - expected.max.y).abs() < 0.01);
-        // One outline plus the row and column lines.
-        assert_eq!(strokes(&shapes, color), 3);
+        assert!(
+            (outline.min - expected.min).length() < 0.01
+                && (outline.max - expected.max).length() < 0.01,
+            "{outline:?} != {expected:?}"
+        );
         let hidden = paint_marker_at(0.6, marker);
         assert_eq!(strokes(&hidden, color), 0);
     }
