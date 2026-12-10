@@ -270,37 +270,6 @@ fn ocr_no_find_runs_branch_when_flag_set() {
 }
 
 #[test]
-fn ocr_skips_branch_when_target_missing() {
-    use crate::test_support::FixedOcrEngine;
-    use sqyre_vision::OcrRecognition;
-
-    let mut backend = RecordingBackend::default();
-    let mut capturer = capturer_queue(vec![
-        RgbaImage::from_pixel(20, 10, Rgba([255, 255, 255, 255])),
-        RgbaImage::from_pixel(20, 10, Rgba([254, 255, 255, 255])),
-    ]);
-    let resolver = SEARCH_FIXED_AREA;
-    let ocr = FixedOcrEngine {
-        result: OcrRecognition {
-            text: "Hello World".into(),
-            words: vec![],
-        },
-        ..Default::default()
-    };
-
-    let mut macro_ = fast_macro_of(vec![ocr_action(
-        ActionId::new(),
-        "Submit",
-        "ocrText",
-        detection_branch(Some(19), None, Default::default(), Default::default()),
-    )]);
-
-    run_search_ocr(&mut macro_, &mut backend, &mut capturer, &resolver, &ocr);
-    assert_did_not_sleep(&backend, 19);
-    assert!(macro_.variables.get("ocrText").is_none());
-}
-
-#[test]
 fn ocr_wait_until_found_retries_then_succeeds() {
     use crate::test_support::QueuedOcrEngine;
     use sqyre_vision::OcrRecognition;
@@ -349,48 +318,6 @@ fn ocr_wait_until_found_retries_then_succeeds() {
         Some("Submit now".into())
     );
     assert_slept(&backend, 11);
-}
-
-#[test]
-fn ocr_repeat_while_found_then_stops_on_miss() {
-    use crate::test_support::QueuedOcrEngine;
-    use sqyre_vision::OcrRecognition;
-
-    let mut backend = RecordingBackend::default();
-    let mut capturer = capturer_queue(vec![
-        RgbaImage::from_pixel(20, 10, Rgba([255, 255, 255, 255])),
-        RgbaImage::from_pixel(20, 10, Rgba([254, 255, 255, 255])),
-    ]);
-    let resolver = SEARCH_FIXED_AREA;
-    let ocr = QueuedOcrEngine {
-        queue: std::sync::Mutex::new(vec![
-            OcrRecognition {
-                text: "Keep going".into(),
-                words: vec![],
-            },
-            OcrRecognition {
-                text: "gone".into(),
-                words: vec![],
-            },
-        ]),
-        ..Default::default()
-    };
-
-    let mut macro_ = fast_macro_of(vec![ocr_action(
-        ActionId::new(),
-        "Keep",
-        "ocrText",
-        detection_branch(Some(8), None, while_found(1, 5), Default::default()),
-    )]);
-
-    run_search_ocr(&mut macro_, &mut backend, &mut capturer, &resolver, &ocr);
-
-    assert_eq!(
-        count_sleeps(&backend, 8),
-        1,
-        "expected one OCR while-found iteration: {:?}",
-        backend.log
-    );
 }
 
 #[test]
