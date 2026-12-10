@@ -60,6 +60,17 @@ impl SearchRun {
     pub fn var(&self, name: &str) -> Option<String> {
         self.macro_.variables.get(name).map(|v| v.as_display())
     }
+
+    /// Steps and finds of the first item pipeline card the search logged.
+    pub fn pipeline(&self) -> (Vec<sqyre_ports::LogImage>, Vec<sqyre_ports::LogFind>) {
+        self.entries()
+            .into_iter()
+            .find_map(|e| match e {
+                ActionLogEntry::ItemPipeline { steps, finds, .. } => Some((steps, finds)),
+                _ => None,
+            })
+            .expect("pipeline logged")
+    }
 }
 
 impl SearchFixture {

@@ -24,69 +24,51 @@ fn image_search_expands_target_tags_at_runtime() {
             detection: detection_branch(Some(3), None, Default::default(), Default::default()),
             ..search_data(&[], 0.7)
         })]);
-    let (backend, macro_) = (&run.backend, &run.macro_);
     assert!(
-        backend.has("sleep:3"),
+        run.backend.has("sleep:3"),
         "expected tag-expanded Sword match: {:?}",
-        backend.log
+        run.backend.log
     );
-    assert_eq!(
-        macro_.variables.get("ItemName").map(|v| v.as_display()),
-        Some("Sword".into())
-    );
-
-    // Structured find: one hit near the stamped template at (12,14),
-    // screen box = local box + origin (100,200).
-    let entries = run.entries();
-    let (steps, finds) = entries
-        .iter()
-        .find_map(|e| match e {
-            crate::ActionLogEntry::ItemPipeline { steps, finds, .. } => Some((steps, finds)),
-            _ => None,
-        })
-        .expect("pipeline logged");
-    assert_eq!(finds.len(), 1, "expected one structured find: {finds:?}");
-    let f = &finds[0];
-    assert_eq!(f.label, "Find #1");
-    let (sl, st, sr, sb) = f.screen;
-    assert!(
-        (sl - 112).abs() <= 1 && (st - 214).abs() <= 1,
-        "screen box near stamp+origin: {f:?}"
-    );
-    assert_eq!(sr - sl, 10);
-    assert_eq!(sb - st, 10);
-    let sqyre_ports::FindContext::Step { step, rect } =
-        f.context.as_ref().expect("overlay context")
-    else {
-        unreachable!()
-    };
-    assert_eq!(
-        steps[*step].label, "Where found (all matches)",
-        "find context should point at the overlay step"
-    );
-    assert_eq!(
-        *rect,
-        (sl - 100, st - 200, sr - 100, sb - 200),
-        "context rect mirrors the screen box in capture-local space"
-    );
+    assert_eq!(run.var("ItemName"), Some("Sword".into()));
 }
 
+/// Marks are data, not pixels: the "Where found" step is the capture as-is,
+/// the find points into it, and the match crop carries the find's rect.
 #[test]
-fn image_search_crop_step_carries_its_match_mark() {
+fn image_search_logs_its_marks_as_data() {
     let sword = patterned_rgba(10, 10, 40);
     let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
     stamp_rgba(&mut search, &sword, 12, 14);
-    let run = SearchFixture::new(search)
+    let run = SearchFixture::new(search.clone())
         .item("Game~Sword", &[&sword], None)
         .run(vec![image_search(search_data(&["Game~Sword"], 0.7))]);
-    let entries = run.entries();
-    let (steps, finds) = entries
-        .iter()
-        .find_map(|e| match e {
-            crate::ActionLogEntry::ItemPipeline { steps, finds, .. } => Some((steps, finds)),
-            _ => None,
-        })
-        .expect("pipeline logged");
+    let (steps, finds) = run.pipeline();
+
+    let found = steps.last().expect("steps");
+    assert_eq!(found.label, "Where found (all matches)");
+    assert_eq!((found.width, found.height), search.dimensions());
+    assert!(
+        found.pixels.as_slice() == search.as_raw().as_slice(),
+        "the logged capture has no boxes drawn into it"
+    );
+
+    // One find near the stamp; screen box = local box + origin (100, 200).
+    let [find] = finds.as_slice() else {
+        panic!("one structured find: {finds:?}");
+    };
+    assert_eq!(find.label, "Find #1");
+    let (sl, st, sr, sb) = find.screen;
+    assert!(
+        (sl - 112).abs() <= 1 && (st - 214).abs() <= 1,
+        "screen box near stamp+origin: {find:?}"
+    );
+    assert_eq!((sr - sl, sb - st), (10, 10));
+    let Some(sqyre_ports::FindContext::Step { step, rect }) = &find.context else {
+        panic!("find points at a pipeline step: {find:?}");
+    };
+    assert_eq!(steps[*step].label, found.label);
+    assert_eq!(*rect, (sl - 100, st - 200, sr - 100, sb - 200));
+
     let crop = steps
         .iter()
         .find(|s| s.label.starts_with("Find #1 — crop"))
@@ -94,37 +76,12 @@ fn image_search_crop_step_carries_its_match_mark() {
     let [mark] = crop.annotations.as_slice() else {
         panic!("one mark on the crop: {:?}", crop.annotations);
     };
-    assert_eq!(mark.screen, finds[0].screen, "the crop mark is the find");
+    assert_eq!(mark.screen, find.screen, "the crop mark is the find");
     let (l, t, r, b) = mark.rect;
     assert_eq!((r - l, b - t), (10, 10), "mark spans the template");
     assert!(
         l > 0 && t > 0 && r < crop.width as i32 && b < crop.height as i32,
         "mark sits inside the padded crop: {mark:?}"
-    );
-}
-
-#[test]
-fn image_search_where_found_step_is_the_unmarked_capture() {
-    let sword = patterned_rgba(10, 10, 40);
-    let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
-    stamp_rgba(&mut search, &sword, 12, 14);
-    let run = SearchFixture::new(search.clone())
-        .item("Game~Sword", &[&sword], None)
-        .run(vec![image_search(search_data(&["Game~Sword"], 0.7))]);
-    let entries = run.entries();
-    let steps = entries
-        .iter()
-        .find_map(|e| match e {
-            crate::ActionLogEntry::ItemPipeline { steps, .. } => Some(steps),
-            _ => None,
-        })
-        .expect("pipeline logged");
-    let found = steps.last().expect("steps");
-    assert_eq!(found.label, "Where found (all matches)");
-    assert_eq!((found.width, found.height), search.dimensions());
-    assert!(
-        found.pixels.as_slice() == search.as_raw().as_slice(),
-        "the logged capture has no boxes drawn into it"
     );
 }
 
