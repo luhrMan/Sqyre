@@ -10,7 +10,7 @@ description = "Global hotkeys (Esc stop / failsafe); stubs for CI"
 [features]
 default = []
 # Enable OS-level hooks (needs display / input permissions).
-hooks = ["dep:rdev", "dep:evdev-rs", "dep:epoll"]
+hooks = ["dep:sqyre-capture", "dep:evdev-rs", "dep:epoll"]
 # Wayland: macro chords via the GlobalShortcuts portal (compositor-owned, user-editable).
 portal-shortcuts = ["hooks", "dep:ashpd", "dep:pollster", "dep:futures-util", "dep:async-io"]
 
@@ -22,10 +22,11 @@ parking_lot = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-ports = { path = "../sqyre-ports" }
 thiserror = { workspace = true }
-rdev = { workspace = true, optional = true }
 web-time = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# X11 hotkeys watch input through capture's RECORD connection.
+sqyre-capture = { path = "../sqyre-capture", optional = true }
 evdev-rs = { version = "0.6", optional = true }
 epoll = { version = "4.4", optional = true }
 ashpd = { workspace = true, features = ["async-io", "global_shortcuts"], optional = true }

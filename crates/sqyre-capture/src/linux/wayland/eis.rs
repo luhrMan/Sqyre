@@ -4,6 +4,7 @@
 //! pointer also needs ScreenCast streams on the same Remote Desktop session.
 
 use crate::error::CaptureError;
+use crate::linux::fd_poll::poll_readable_timeout;
 use reis::ei::{self, button::ButtonState, keyboard::KeyState};
 use reis::event::{Device, DeviceCapability, EiEvent, EiEventConverter, Region};
 use reis::handshake::EiHandshaker;
@@ -11,7 +12,7 @@ use reis::PendingRequestResult;
 use sqyre_ports::cap_log;
 use sqyre_ports::{cosmic_desktop_session, AutomationError, APP_ID};
 use std::io::ErrorKind;
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -669,27 +670,6 @@ fn monotonic_us() -> u64 {
     let sec = u64::try_from(ts.tv_sec).unwrap_or(0);
     let nsec = u64::try_from(ts.tv_nsec).unwrap_or(0);
     sec.saturating_mul(1_000_000) + nsec / 1_000
-}
-
-fn poll_readable_timeout(fd: impl AsFd, timeout: Duration) -> std::io::Result<bool> {
-    let mut pfd = libc::pollfd {
-        fd: fd.as_fd().as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let ms = timeout.as_millis().min(i32::MAX as u128) as libc::c_int;
-    loop {
-        // SAFETY: `pfd` is a single valid pollfd for `fd` for the duration of this call.
-        let n = unsafe { libc::poll(&mut pfd, 1, ms) };
-        if n < 0 {
-            let err = std::io::Error::last_os_error();
-            if err.kind() == ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(err);
-        }
-        return Ok(n > 0);
-    }
 }
 
 #[cfg(test)]

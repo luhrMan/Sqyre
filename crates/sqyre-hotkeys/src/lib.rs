@@ -34,14 +34,11 @@ pub use error::HotkeyError;
 mod service;
 pub use service::{HotkeyBackend, HotkeyCallbacks, HotkeyService, NullHotkeys, StopFlag};
 
-#[cfg(all(feature = "hooks", not(target_os = "windows")))]
+#[cfg(all(feature = "hooks", target_os = "linux"))]
 mod hooks;
 
 #[cfg(all(feature = "hooks", target_os = "linux"))]
 mod linux_evdev;
-
-#[cfg(all(feature = "hooks", not(target_os = "windows")))]
-mod rdev_key;
 
 #[cfg(feature = "hooks")]
 mod router;
@@ -49,8 +46,8 @@ mod router;
 #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
 mod linux_portal_shortcuts;
 
-#[cfg(all(feature = "hooks", not(target_os = "windows")))]
-pub use hooks::{linux_can_open_evdev, linux_evdev_watching, linux_uses_evdev_grab, RdevHotkeys};
+#[cfg(all(feature = "hooks", target_os = "linux"))]
+pub use hooks::{linux_can_open_evdev, linux_evdev_watching, linux_uses_evdev_grab, OsHotkeys};
 
 #[cfg(all(feature = "hooks", target_os = "windows"))]
 mod win_hooks;
@@ -69,27 +66,11 @@ pub fn default_hotkeys() -> (
     let screen_click = ScreenClickBridge::new();
     let macro_record = MacroRecordBridge::new();
     let macro_hotkeys = MacroHotkeyBridge::new();
-    #[cfg(all(feature = "hooks", target_os = "windows"))]
+    #[cfg(feature = "hooks")]
     {
         let bridge = ContinueWaitBridge::new(ContinueSource::Keys);
         (
             Box::new(OsHotkeys::new(
-                bridge.clone(),
-                screen_click.clone(),
-                macro_record.clone(),
-                macro_hotkeys.clone(),
-            )),
-            bridge,
-            screen_click,
-            macro_record,
-            macro_hotkeys,
-        )
-    }
-    #[cfg(all(feature = "hooks", not(target_os = "windows")))]
-    {
-        let bridge = ContinueWaitBridge::new(ContinueSource::Keys);
-        (
-            Box::new(RdevHotkeys::new(
                 bridge.clone(),
                 screen_click.clone(),
                 macro_record.clone(),

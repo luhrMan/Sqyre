@@ -1,8 +1,8 @@
 //! Wayland global input via evdev **without** `EVIOCGRAB`.
 //!
-//! `rdev::grab` exclusive-grabs every `/dev/input` node and replays through uinput.
-//! That stalls the pointer for seconds on start/stop, and portal dialogs ignore the
-//! synthetic clicks (so ScreenCast Share does nothing).
+//! An exclusive grab of every `/dev/input` node, replayed through uinput, stalls
+//! the pointer for seconds on start/stop, and portal dialogs ignore the synthetic
+//! clicks (so ScreenCast Share does nothing).
 
 use crate::router::HookEvent;
 use sqyre_domain::MouseButton;

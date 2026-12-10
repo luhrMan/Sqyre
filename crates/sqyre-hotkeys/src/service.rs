@@ -62,8 +62,8 @@ pub enum HotkeyBackend {
     Win32LlHook,
     /// Wayland: `/dev/input` read without a grab.
     Evdev,
-    /// X11: rdev `listen`.
-    RdevX11,
+    /// X11: the RECORD extension.
+    X11Record,
     /// No global hook.
     Null,
 }
@@ -73,7 +73,7 @@ impl HotkeyBackend {
         match self {
             Self::Win32LlHook => "win32-llhook",
             Self::Evdev => "evdev",
-            Self::RdevX11 => "rdev-x11",
+            Self::X11Record => "x11-record",
             Self::Null => "null",
         }
     }

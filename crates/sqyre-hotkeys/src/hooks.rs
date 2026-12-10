@@ -1,30 +1,29 @@
-//! rdev / evdev Esc stop + failsafe + per-macro chords (Linux).
+//! X11 RECORD / evdev Esc stop + failsafe + per-macro chords (Linux).
 //!
-//! X11 sessions use [`rdev::listen`]. Wayland sessions read `/dev/input` **without**
-//! exclusive grab — `rdev::grab` freezes the pointer and makes portal dialogs ignore clicks.
+//! X11 sessions watch the RECORD extension ([`sqyre_capture::linux::x11::record`]).
+//! Wayland sessions read `/dev/input` **without** an exclusive grab, which would
+//! freeze the pointer and make portal dialogs ignore clicks.
 
 use crate::continue_wait::ContinueWaitBridge;
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::MacroRecordBridge;
-use crate::rdev_key::rdev_key;
 use crate::router::{Bridges, HookEvent, HookRouter};
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
-use rdev::{listen, Button, Event, EventType};
-use sqyre_domain::MouseButton;
+use sqyre_capture::linux::x11::record::{self, RecordedInput};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
-pub struct RdevHotkeys {
+pub struct OsHotkeys {
     stop: Arc<AtomicBool>,
     join: Mutex<Option<JoinHandle<()>>>,
     bridges: Bridges,
 }
 
-impl RdevHotkeys {
+impl OsHotkeys {
     pub fn new(
         continue_wait: ContinueWaitBridge,
         screen_click: ScreenClickBridge,
@@ -60,64 +59,26 @@ pub fn linux_uses_evdev_grab() -> bool {
 ///
 /// Do **not** gate on `id -Gn` containing `input`: Toolbx and some Atomic hosts grant
 /// access via ACLs while the container's group list omits `input`.
-#[cfg(target_os = "linux")]
 pub fn linux_can_open_evdev() -> bool {
     crate::linux_evdev::can_open_devices()
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn linux_can_open_evdev() -> bool {
-    true
-}
-
 /// Whether the Wayland evdev watch is live (it sees keys whether or not Sqyre is focused).
-#[cfg(target_os = "linux")]
 pub fn linux_evdev_watching() -> bool {
     crate::linux_evdev::watching()
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn linux_evdev_watching() -> bool {
-    false
-}
-
-fn rdev_button(button: Button) -> Option<MouseButton> {
-    match button {
-        Button::Left => Some(MouseButton::Left),
-        Button::Right => Some(MouseButton::Right),
-        Button::Middle => Some(MouseButton::Middle),
-        _ => None,
+/// A RECORD event as a [`HookEvent`]. RECORD delivers root coordinates.
+fn hook_event(input: RecordedInput) -> HookEvent {
+    match input {
+        RecordedInput::Key { key, pressed } => HookEvent::Key { key, pressed },
+        RecordedInput::Button { button, pressed } => HookEvent::Button {
+            button,
+            pressed,
+            at: None,
+        },
+        RecordedInput::Move { x, y } => HookEvent::Move { x, y },
     }
-}
-
-/// An X11 `listen` event as a [`HookEvent`]; `None` for input Sqyre does not name.
-fn hook_event(event: &Event) -> Option<HookEvent> {
-    Some(match event.event_type {
-        EventType::KeyPress(key) => HookEvent::Key {
-            key: rdev_key(key)?,
-            pressed: true,
-        },
-        EventType::KeyRelease(key) => HookEvent::Key {
-            key: rdev_key(key)?,
-            pressed: false,
-        },
-        EventType::ButtonPress(button) => HookEvent::Button {
-            button: rdev_button(button)?,
-            pressed: true,
-            at: None,
-        },
-        EventType::ButtonRelease(button) => HookEvent::Button {
-            button: rdev_button(button)?,
-            pressed: false,
-            at: None,
-        },
-        // X11 `listen` delivers root coordinates.
-        EventType::MouseMove { x, y } => HookEvent::Move {
-            x: x as i32,
-            y: y as i32,
-        },
-        EventType::Wheel { .. } => return None,
-    })
 }
 
 /// Route `event` and run its callbacks at once: nothing here has a time budget.
@@ -132,7 +93,6 @@ fn run_hook_loop(
     stop: Arc<AtomicBool>,
     on_warn: Arc<dyn Fn(String) + Send + Sync>,
 ) {
-    #[cfg(target_os = "linux")]
     if linux_uses_evdev_grab() {
         if !linux_can_open_evdev() {
             (on_warn)(
@@ -155,21 +115,17 @@ fn run_hook_loop(
         return;
     }
 
-    let listen_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        listen(move |event: Event| {
-            if let Some(event) = hook_event(&event) {
-                route_now(&mut router, event);
-            }
-        })
+    let watch_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        record::watch_input(&stop, |input| route_now(&mut router, hook_event(input)))
     }));
-    match listen_result {
+    match watch_result {
         Ok(Ok(())) => {}
-        Ok(Err(e)) => (on_warn)(format!("sqyre-hotkeys: X11 listen failed ({e:?})")),
-        Err(_) => (on_warn)("sqyre-hotkeys: X11 listen panicked".into()),
+        Ok(Err(e)) => (on_warn)(format!("sqyre-hotkeys: X11 input watch failed ({e})")),
+        Err(_) => (on_warn)("sqyre-hotkeys: X11 input watch panicked".into()),
     }
 }
 
-impl HotkeyService for RdevHotkeys {
+impl HotkeyService for OsHotkeys {
     fn start(&mut self, callbacks: HotkeyCallbacks) -> Result<(), HotkeyError> {
         self.stop();
         let stop = Arc::clone(&self.stop);
@@ -196,7 +152,7 @@ impl HotkeyService for RdevHotkeys {
         if linux_uses_evdev_grab() {
             HotkeyBackend::Evdev
         } else {
-            HotkeyBackend::RdevX11
+            HotkeyBackend::X11Record
         }
     }
 
@@ -206,15 +162,10 @@ impl HotkeyService for RdevHotkeys {
         crate::pointer_buttons::set_right_button_down(false);
         #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
         crate::linux_portal_shortcuts::stop(&self.bridges.macro_hotkeys);
-        // Wayland evdev watch uses a short epoll timeout and can join. X11 `listen` blocks forever.
-        #[cfg(target_os = "linux")]
-        if linux_uses_evdev_grab() {
-            if let Some(handle) = self.join.lock().take() {
-                let _ = handle.join();
-            }
-            return;
+        // Both watches poll with a short timeout, so the thread ends soon after `stop`.
+        if let Some(handle) = self.join.lock().take() {
+            let _ = handle.join();
         }
-        let _ = self.join.lock().take();
     }
 }
 

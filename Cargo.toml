@@ -133,8 +133,7 @@ criterion = { version = "0.8", default-features = false, features = ["cargo_benc
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
 resvg = { version = "0.50", default-features = false }
 arboard = { version = "3", default-features = false }
-x11 = { version = "2", features = ["xlib", "xinerama", "xfixes", "xrandr", "xtest"] }
-rdev = { version = "0.5", features = ["unstable_grab"] }
+x11 = { version = "2", features = ["xlib", "xinerama", "xfixes", "xrandr", "xrecord", "xtest"] }
 parking_lot = "0.13"
 jni = { version = "0.22", default-features = false }
 # async-io (not default tokio): avoid forcing zbus/tokio, which panics accesskit's async-io thread.

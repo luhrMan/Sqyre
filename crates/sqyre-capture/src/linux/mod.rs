@@ -3,6 +3,7 @@
 
 pub mod app_scope;
 pub mod capturer;
+pub(crate) mod fd_poll;
 pub(crate) mod grab;
 mod input;
 pub(crate) mod marks;
