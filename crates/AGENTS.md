@@ -21,7 +21,8 @@ sqyre-domain ← sqyre-persist, -serialize, -validate, -ui
 - `sqyre-domain` never imports app, capture, executor, or overlay. `sqyre-ports` never imports app, executor, capture, or overlay.
 - Platform crates implement ports traits; they do not become the app's public capture API. UI/editor/executor capture goes through `ScreenCapturer`, `OsCapturer`, or shared capturer helpers—not platform modules.
 - Use `sqyre_ports` for `note`, `event_log`, `cap_log`, `mark_site`, and log-dir helpers. Do not add a `sqyre-capture` dependency for diagnostics alone. Legitimate app→capture wiring belongs at the native shell boundary and should stay narrow.
-- Mutate `ProgramCatalog` only in `sqyre-persist` and tests; give paint-only UI narrow read views or slices. Partition settings by ownership instead of growing `UserSettings` indiscriminately.
+- Entities (macros, programs, their points, search areas, items, masks, atlases, overlay buttons, icon variants) change only through `Library::commit` with `EntityOp`s: one commit applies the change, follows it through every reference (passing live holders as `extra`), moves the files and saves, or changes nothing. Preview the same ops with `Library::preview` for a confirm. Views follow a commit by implementing `ChangeObserver`, not by invalidating by hand. Outside `sqyre-persist`, tests build catalogs with `ProgramCatalog::with` / `apply` or from YAML. Only a macro's body edits in place (`Library::macros_mut`).
+- Give paint-only UI narrow read views (`CatalogView`) or slices. Partition settings by ownership instead of growing `UserSettings` indiscriminately.
 - Prefer extracting subsystem types over adding fields or `impl` blocks to `SqyreApp`, `DataEditor`, catalog/settings hubs, or multi-thousand-line platform files. Update all call sites in the same structural change.
 
 ## Action fields

@@ -19,7 +19,7 @@ The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md)
 
 ## Catalog and settings
 
-- Mutate `ProgramCatalog` only in `sqyre-persist` and tests. UI takes a narrow read view or snapshot; do not thread the whole catalog into paint, tooltips, or palettes unless mutation is required.
+- Create, rename, update and delete entities only through `Library::commit`; see the entity rule in [`crates/AGENTS.md`](../../../crates/AGENTS.md). The persist crate offers no other public way to change a catalog map or the macro list. UI takes a narrow read view (`CatalogView`) or snapshot; do not thread the whole catalog into paint, tooltips, or palettes.
 - Partition runtime preferences and UI layout chrome by owner. Defaults live on the partition that owns them; see [`settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md).
 
 ## Action fields
@@ -32,7 +32,7 @@ The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md)
 |-----|--------|
 | `SqyreApp` | New subsystem types/modules and `impl` blocks on extracted types—not more `SqyreApp` fields |
 | `DataEditor` | Owned sub-states (`EditorNav`, `FormDrafts`, `EditorPrompts`, `PreviewState`, `BackgroundJobs`, `MatchCheckTool`); paint/list take `CatalogView` / `CatalogPaint`; `DataEditorCtx` remains the mutable persist/jobs host |
-| `ProgramCatalog` | Read-only views for UI; mutation API stays in persist |
+| `ProgramCatalog` / `Library` | Read-only views for UI; changes are `EntityOp`s through `Library::commit` |
 | `UserSettings` / settings UI | Partitioned structs and smaller settings panels |
 | Overlay `linux/x11/` / `win.rs` / large portal files | Shared OS-neutral modules beside platform files (`cross-platform`) |
 
@@ -57,6 +57,9 @@ Treat a multi-thousand-line file or a type imported by unrelated modules as a si
 
 ❌ Pass &mut ProgramCatalog into a paint-only helper
 ✅ Pass a CatalogView or only the needed slice
+
+❌ Rename an entity, then fix up its references and files by hand
+✅ Commit one EntityOp::Rename; references and files follow
 
 ❌ Add another field to SqyreApp for a self-contained panel
 ✅ Own state on the panel type; SqyreApp only holds/composes it
