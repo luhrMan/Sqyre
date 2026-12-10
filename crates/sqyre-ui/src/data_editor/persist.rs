@@ -3,6 +3,7 @@
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
+use sqyre_domain::RefHolder;
 use sqyre_domain::{EntityChange, EntityTarget, Macro, ProgramEntityKind};
 use sqyre_persist::{
     merge_fs_warning, CatalogView, Database, FsWarn, ProgramAtlas, ProgramCatalog, ProgramEntity,
@@ -151,9 +152,9 @@ fn save_process_icon_png(
 /// Apply `change` to every macro and to the catalog's overlay buttons.
 fn follow_change(change: &EntityChange, catalog: &mut ProgramCatalog, macros: &mut [Macro]) {
     for m in macros.iter_mut() {
-        m.apply_entity_change(change);
+        m.follow(change);
     }
-    catalog.apply_entity_change(change);
+    catalog.follow(change);
 }
 
 fn created_message(kind: ProgramEntityKind) -> String {
@@ -432,7 +433,7 @@ impl DataEditor {
                                     self.drafts.tags.clone(),
                                 )?;
                                 follow_change(&change, catalog, macros);
-                                settings.apply_entity_change(&change);
+                                settings.follow(&change);
                                 // Destructuring `&mut DataEditorCtx` reborrows this field once more.
                                 let live_filters = &mut **hotkey_tag_filters;
                                 sqyre_domain::apply_tag_change(live_filters, &change);
@@ -699,7 +700,7 @@ impl DataEditor {
                         self.jobs.hotkey_refresh = true;
                     }
                     follow_change(&change, catalog, macros);
-                    if !settings.apply_entity_change(&change).is_empty() {
+                    if !settings.follow(&change).is_empty() {
                         let _ = self.persist_settings(settings);
                     }
                     if let Some(id) = self.prompts.overlay_icon_picker_for.as_deref() {

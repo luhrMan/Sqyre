@@ -118,17 +118,6 @@ impl UserSettings {
         Ok(())
     }
 
-    /// Rename or drop the hotkey tag filters a program rename or delete names.
-    pub fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<RefEdit> {
-        apply_tag_change(&mut self.runtime.hotkey_tag_filters, change)
-            .into_iter()
-            .map(|site| RefEdit {
-                holder: "hotkey tag filters".into(),
-                site,
-            })
-            .collect()
-    }
-
     /// Clamp numeric ranges to settings UI bounds.
     pub fn clamp(&mut self) {
         self.runtime.clamp();
@@ -159,10 +148,24 @@ impl UserSettings {
     }
 }
 
+impl sqyre_domain::RefHolder for UserSettings {
+    /// Rename or drop the hotkey tag filters a program rename or delete names.
+    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        apply_tag_change(&mut self.runtime.hotkey_tag_filters, change)
+            .into_iter()
+            .map(|site| RefEdit {
+                holder: "hotkey tag filters".into(),
+                site,
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use sqyre_domain::CatalogItemSort;
+    use sqyre_domain::RefHolder;
     use tempfile::tempdir;
 
     /// A field missing from settings.yaml gets the struct's `Default` value,
@@ -752,7 +755,7 @@ mod tests {
             target: sqyre_domain::EntityTarget::Program(old.into()),
             new_name: new.into(),
         };
-        assert_eq!(s.apply_entity_change(&rename("Old", "New")).len(), 2);
+        assert_eq!(s.follow(&rename("Old", "New")).len(), 2);
         assert_eq!(
             s.runtime.hotkey_tag_filters,
             vec![
@@ -761,7 +764,7 @@ mod tests {
                 "keep".to_string()
             ]
         );
-        assert!(s.apply_entity_change(&rename("New", "New")).is_empty());
+        assert!(s.follow(&rename("New", "New")).is_empty());
     }
 
     #[test]

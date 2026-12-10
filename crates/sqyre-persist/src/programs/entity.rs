@@ -15,6 +15,7 @@ use super::{
 use crate::error::{PersistError, Result};
 use crate::fs_name::is_safe_fs_entity_name;
 use crate::settings::OverlayButtonConfig;
+use sqyre_domain::RefHolder;
 use sqyre_domain::{CoordKind, EntityChange, EntityTarget, ProgramEntityKind, RefEdit};
 use std::collections::BTreeMap;
 
@@ -376,7 +377,7 @@ impl ProgramCatalog {
                 Vec::new()
             }
         };
-        edits.extend(copy.apply_entity_change(change));
+        edits.extend(copy.follow(change));
         edits
     }
 

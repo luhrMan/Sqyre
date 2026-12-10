@@ -34,6 +34,7 @@ use form_fields::FormDrafts;
 use jobs::BackgroundJobs;
 use nav::EditorNav;
 use preview_state::PreviewState;
+use sqyre_domain::RefHolder;
 use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{CatalogView, Database, OverlayButtonConfig, ProgramCatalog, UserSettings};
@@ -669,9 +670,9 @@ impl DataEditor {
         };
         let mut edits = catalog.delete_preview(&change);
         for m in macros {
-            edits.extend(m.clone().apply_entity_change(&change));
+            edits.extend(m.clone().follow(&change));
         }
-        edits.extend(settings.clone().apply_entity_change(&change));
+        edits.extend(settings.clone().follow(&change));
         edits.iter().map(ToString::to_string).collect()
     }
 

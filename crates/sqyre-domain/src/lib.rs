@@ -49,6 +49,7 @@ pub use color::{
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
 pub use entity_refs::{
     apply_tag_change, coordinate_ref_change, tag_change, EntityChange, EntityTarget, RefEdit,
+    RefHolder,
 };
 pub use expr::{evaluate_expression, numeric_to_scalar};
 pub use expr_error::{ExprError, ResolveError};

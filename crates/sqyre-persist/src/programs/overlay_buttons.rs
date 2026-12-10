@@ -69,48 +69,6 @@ impl ProgramCatalog {
         changed
     }
 
-    /// Rename or clear the points and gate search areas overlay buttons
-    /// refer to when `change` renames or deletes them (or their program).
-    pub fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<RefEdit> {
-        if change.is_noop() {
-            return Vec::new();
-        }
-        let mut edits = Vec::new();
-        for btn in self
-            .programs
-            .values_mut()
-            .flat_map(|p| p.overlay_buttons.values_mut())
-        {
-            for (field, kind, what) in [
-                (&mut btn.point, ProgramEntityKind::Point, "point"),
-                (
-                    &mut btn.visibility_gate.search_area,
-                    ProgramEntityKind::SearchArea,
-                    "visibility gate search area",
-                ),
-            ] {
-                let cur = CoordinateRef(std::mem::take(field));
-                match coordinate_ref_change(&cur, kind, change) {
-                    Some(next) => {
-                        *field = next.0;
-                        edits.push(RefEdit {
-                            holder: String::new(),
-                            site: what.into(),
-                        });
-                    }
-                    None => *field = cur.0,
-                }
-            }
-            for edit in edits.iter_mut().filter(|e| e.holder.is_empty()) {
-                edit.holder = holder(btn);
-            }
-        }
-        if !edits.is_empty() {
-            self.bump_generation();
-        }
-        edits
-    }
-
     /// Buttons named after macro `old` take its new name `new` (in every
     /// program).
     pub fn rename_macro_buttons(&mut self, old: &str, new: &str) -> Vec<RefEdit> {
@@ -150,10 +108,55 @@ impl ProgramCatalog {
     }
 }
 
+impl sqyre_domain::RefHolder for ProgramCatalog {
+    /// Rename or clear the points and gate search areas overlay buttons
+    /// refer to when `change` renames or deletes them (or their program).
+    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        if change.is_noop() {
+            return Vec::new();
+        }
+        let mut edits = Vec::new();
+        for btn in self
+            .programs
+            .values_mut()
+            .flat_map(|p| p.overlay_buttons.values_mut())
+        {
+            for (field, kind, what) in [
+                (&mut btn.point, ProgramEntityKind::Point, "point"),
+                (
+                    &mut btn.visibility_gate.search_area,
+                    ProgramEntityKind::SearchArea,
+                    "visibility gate search area",
+                ),
+            ] {
+                let cur = CoordinateRef(std::mem::take(field));
+                match coordinate_ref_change(&cur, kind, change) {
+                    Some(next) => {
+                        *field = next.0;
+                        edits.push(RefEdit {
+                            holder: String::new(),
+                            site: what.into(),
+                        });
+                    }
+                    None => *field = cur.0,
+                }
+            }
+            for edit in edits.iter_mut().filter(|e| e.holder.is_empty()) {
+                edit.holder = holder(btn);
+            }
+        }
+        if !edits.is_empty() {
+            self.bump_generation();
+        }
+        edits
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use sqyre_domain::EntityTarget;
+    use sqyre_domain::RefHolder;
 
     fn catalog() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
@@ -182,7 +185,7 @@ mod tests {
     #[test]
     fn deleting_a_point_clears_button_refs_and_reports_them() {
         let mut cat = catalog();
-        let edits = cat.apply_entity_change(&EntityChange::Deleted(EntityTarget::of(
+        let edits = cat.follow(&EntityChange::Deleted(EntityTarget::of(
             ProgramEntityKind::Point,
             "Game",
             "Spot",

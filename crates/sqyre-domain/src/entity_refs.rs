@@ -290,9 +290,16 @@ pub fn apply_tag_change(tags: &mut Vec<String>, change: &EntityChange) -> Vec<St
     sites
 }
 
-impl Macro {
+/// Something that holds references to entities: a macro, the catalog (its
+/// own cross-references and overlay buttons), settings. It renames or
+/// clears every reference a change names and reports each edit.
+pub trait RefHolder {
+    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit>;
+}
+
+impl RefHolder for Macro {
     /// Rename or clear every reference in this macro that `change` names.
-    pub fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
         if change.is_noop() {
             return Vec::new();
         }
@@ -300,7 +307,7 @@ impl Macro {
         let mut sites = apply_tag_change(&mut self.tags, change);
         self.root.walk_mut(&mut |a| {
             let label = a.action_type().meta().label;
-            for site in a.kind.apply_entity_change(change) {
+            for site in a.kind.follow_fields(change) {
                 sites.push(format!("{label}: {site}"));
             }
         });
@@ -317,7 +324,7 @@ impl Macro {
 impl ActionKind {
     /// Rename or clear every reference field that names `change`'s target;
     /// one site (the field's label) per edit.
-    fn apply_entity_change(&mut self, change: &EntityChange) -> Vec<String> {
+    fn follow_fields(&mut self, change: &EntityChange) -> Vec<String> {
         let mut program = None;
         self.visit(|spec, value| {
             if let (FieldKind::Ref(EntityKind::Program), FieldRef::Text(p)) = (spec.kind, value) {
@@ -440,17 +447,17 @@ mod tests {
     fn renames_point_item_and_search_area_refs() {
         let mut m = sample();
         assert_eq!(
-            m.apply_entity_change(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
+            m.follow(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
                 .len(),
             1
         );
         assert_eq!(
-            m.apply_entity_change(&rename(ProgramEntityKind::Item, "Potion", "Elixir"))
+            m.follow(&rename(ProgramEntityKind::Item, "Potion", "Elixir"))
                 .len(),
             2
         );
         assert_eq!(
-            m.apply_entity_change(&rename(ProgramEntityKind::SearchArea, "Box", "Area"))
+            m.follow(&rename(ProgramEntityKind::SearchArea, "Box", "Area"))
                 .len(),
             1
         );
@@ -463,7 +470,7 @@ mod tests {
     #[test]
     fn a_kind_only_matches_its_own_refs() {
         let mut m = sample();
-        let edits = m.apply_entity_change(&rename(ProgramEntityKind::Point, "Box", "Area"));
+        let edits = m.follow(&rename(ProgramEntityKind::Point, "Box", "Area"));
         assert!(edits.is_empty());
         assert_eq!(collect(&m).2, "Game~Box");
     }
@@ -471,7 +478,7 @@ mod tests {
     #[test]
     fn deleting_an_entity_clears_its_refs_and_reports_each() {
         let mut m = sample();
-        let edits = m.apply_entity_change(&EntityChange::Deleted(EntityTarget::of(
+        let edits = m.follow(&EntityChange::Deleted(EntityTarget::of(
             ProgramEntityKind::Item,
             "Game",
             "Potion",
@@ -491,7 +498,7 @@ mod tests {
     #[test]
     fn renaming_a_program_moves_refs_and_tags() {
         let mut m = sample();
-        let edits = m.apply_entity_change(&EntityChange::Renamed {
+        let edits = m.follow(&EntityChange::Renamed {
             target: EntityTarget::Program("Game".into()),
             new_name: "Quest".into(),
         });
@@ -506,7 +513,7 @@ mod tests {
     #[test]
     fn deleting_a_program_clears_its_refs_and_drops_its_tags() {
         let mut m = sample();
-        m.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
+        m.follow(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
         assert_eq!(m.tags, ["keep"]);
         let (points, targets, area) = collect(&m);
         assert_eq!(points, [""]);
@@ -556,8 +563,8 @@ mod tests {
             target: EntityTarget::of(ProgramEntityKind::Atlas, "Other", "Grid"),
             new_name: "Map".into(),
         };
-        assert!(m.apply_entity_change(&other).is_empty());
-        let edits = m.apply_entity_change(&rename(ProgramEntityKind::Atlas, "Grid", "Map"));
+        assert!(m.follow(&other).is_empty());
+        let edits = m.follow(&rename(ProgramEntityKind::Atlas, "Grid", "Map"));
         assert_eq!(sites(&edits), ["Navigate Select: Atlas"]);
         // In atlas and In collection hold variable names, not entity names.
         assert_eq!(
@@ -565,7 +572,7 @@ mod tests {
             ("Game".into(), "Map".into(), "Grid".into(), "Spot".into())
         );
         assert!(m
-            .apply_entity_change(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
+            .follow(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
             .is_empty());
     }
 
@@ -573,8 +580,7 @@ mod tests {
     fn deleting_a_program_clears_navigate_program_and_atlas() {
         let mut m = Macro::new("Nav", 0, vec![]);
         m.root = root_loop(vec![navigate("Game", "Grid")]);
-        let edits =
-            m.apply_entity_change(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
+        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
         assert_eq!(
             sites(&edits),
             ["Navigate Select: Program", "Navigate Select: Atlas"]
@@ -591,13 +597,12 @@ mod tests {
         m.root = root_loop(vec![Action::new(ActionKind::RunMacro {
             macro_name: "Inner".into(),
         })]);
-        let edits = m.apply_entity_change(&EntityChange::Renamed {
+        let edits = m.follow(&EntityChange::Renamed {
             target: EntityTarget::Macro("Inner".into()),
             new_name: "Core".into(),
         });
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
-        let edits =
-            m.apply_entity_change(&EntityChange::Deleted(EntityTarget::Macro("Core".into())));
+        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Macro("Core".into())));
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
         m.root.walk(&mut |a| {
             if let ActionKind::RunMacro { macro_name } = &a.kind {
@@ -611,9 +616,9 @@ mod tests {
         let mut m = Macro::new("Cells", 0, vec![]);
         m.root = root_loop(vec![move_action("Game~Box@1,1-2,2")]);
         assert!(m
-            .apply_entity_change(&rename(ProgramEntityKind::Point, "Box", "Area"))
+            .follow(&rename(ProgramEntityKind::Point, "Box", "Area"))
             .is_empty());
-        let edits = m.apply_entity_change(&rename(ProgramEntityKind::SearchArea, "Box", "Area"));
+        let edits = m.follow(&rename(ProgramEntityKind::SearchArea, "Box", "Area"));
         assert_eq!(sites(&edits), ["Mouse Move: Point"]);
         assert_eq!(collect(&m).0, ["Game~Area@1,1-2,2"]);
     }
