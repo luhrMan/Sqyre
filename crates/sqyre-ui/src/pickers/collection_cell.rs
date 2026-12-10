@@ -200,54 +200,28 @@ fn paint_cell_selection_painter(
 mod tests {
     use super::*;
 
-    /// Selection ring must not spill past the cell into the grid gap.
-    #[test]
-    fn selected_cell_stroke_stays_inside_cell() {
-        let ctx = egui::Context::default();
-        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
-            let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 200.0));
-            let sel = sqyre_domain::CellSelection::from_range(2, 2, 2, 2);
-            paint_cell_selection_painter(ui.painter(), rect, 4, 4, &sel);
-        });
-        let outside = out.iter().any(|clipped| match &clipped.shape {
-            egui::Shape::Rect(rect) => {
-                rect.stroke == egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line)
-                    && rect.stroke_kind == egui::StrokeKind::Outside
-            }
-            _ => false,
-        });
-        assert!(!outside, "collection cell selection stroke painted Outside");
-        let inside = out.iter().any(|clipped| match &clipped.shape {
-            egui::Shape::Rect(rect) => {
-                rect.stroke == egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line)
-                    && rect.stroke_kind == egui::StrokeKind::Inside
-            }
-            _ => false,
-        });
-        assert!(inside, "expected an Inside selection stroke");
-    }
-
+    /// Each selected cell gets its own ring, stroked inside the cell so it
+    /// never spills into the grid gap.
     #[test]
     fn disjoint_cells_each_stroke_inside() {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let out = crate::widgets::test_util::paint(&ctx, egui::RawInput::default(), |ui| {
             let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 200.0));
             let sel = sqyre_domain::CellSelection::parse_suffix("1,1+1,3").unwrap();
             paint_cell_selection_painter(ui.painter(), rect, 4, 4, &sel);
         });
-        let inside = out
-            .shapes
-            .iter()
-            .filter(|clipped| match &clipped.shape {
-                egui::Shape::Rect(rect) => {
-                    rect.stroke == egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line)
-                        && rect.stroke_kind == egui::StrokeKind::Inside
-                }
-                _ => false,
-            })
-            .count();
-        assert_eq!(inside, 2, "each selected cell gets its own inside stroke");
-        out.drop_without_applying_deltas();
+        let ring = egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line);
+        let rings = |kind| {
+            out.iter()
+                .filter(|c| matches!(&c.shape, egui::Shape::Rect(r) if r.stroke == ring && r.stroke_kind == kind))
+                .count()
+        };
+        assert_eq!(rings(egui::StrokeKind::Inside), 2);
+        assert_eq!(
+            rings(egui::StrokeKind::Outside),
+            0,
+            "ring spills outside the cell"
+        );
     }
 
     #[test]
