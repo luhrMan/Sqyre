@@ -156,63 +156,6 @@ fn nested_image_search_without_input_reuses_cache() {
 }
 
 #[test]
-fn run_matches_clears_coords_on_miss() {
-    let mut backend = RecordingBackend::default();
-    let mut exec = crate::run::Executor::new(&mut backend);
-    let mut macro_ = Macro::new("t", 0, vec![]);
-    macro_.variables.set("foundX", ScalarValue::Int(9));
-    macro_.variables.set("foundY", ScalarValue::Int(8));
-    let coords = coords_xy("foundX", "foundY");
-    let branch = sqyre_domain::DetectionBranch {
-        coords,
-        ..Default::default()
-    };
-    let area = CoordinateRef::default();
-    let ctx = DetectionCtx::new(
-        ActionId::new(),
-        "test",
-        &area,
-        &[],
-        &branch,
-        crate::run::run_children,
-    );
-    run_matches(&mut exec, &ctx, &[], &mut macro_).unwrap();
-    assert!(macro_.variables.get("foundX").is_none());
-    assert!(macro_.variables.get("foundY").is_none());
-}
-
-#[test]
-fn run_matches_skips_else_when_folder_hidden() {
-    let mut backend = RecordingBackend::default();
-    let mut exec = crate::run::Executor::new(&mut backend);
-    let mut macro_ = Macro::new("t", 0, vec![]);
-    let branch = sqyre_domain::DetectionBranch {
-        else_actions: vec![wait_child(9)],
-        ..Default::default()
-    };
-    let area = CoordinateRef::default();
-    let mut ctx = DetectionCtx::new(
-        ActionId::new(),
-        "test",
-        &area,
-        &[],
-        &branch,
-        crate::run::run_children,
-    );
-    assert!(
-        ctx.else_enabled,
-        "a non-empty else list runs unless the folder is hidden"
-    );
-    ctx.else_enabled = false;
-    run_matches(&mut exec, &ctx, &[], &mut macro_).unwrap();
-    assert!(
-        !backend.has("sleep:9"),
-        "hidden else must not run: {:?}",
-        backend.log
-    );
-}
-
-#[test]
 fn capture_search_buf_returns_none_if_callback_clears_capturer() {
     let mut backend = RecordingBackend::default();
     let mut capturer = capturer_next(RgbaImage::from_pixel(4, 4, Rgba([0, 0, 0, 255])));

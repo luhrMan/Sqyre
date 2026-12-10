@@ -240,3 +240,117 @@ fn repeat_until_found_runs_else_until_a_hit() {
         .iter()
         .all(|p| matches!(p, DetectionPass::RepeatUntil { .. })));
 }
+
+#[test]
+fn run_matches_clears_coords_on_miss() {
+    let mut backend = RecordingBackend::default();
+    let mut exec = crate::run::Executor::new(&mut backend);
+    let mut macro_ = Macro::new("t", 0, vec![]);
+    macro_.variables.set("foundX", ScalarValue::Int(9));
+    macro_.variables.set("foundY", ScalarValue::Int(8));
+    let coords = coords_xy("foundX", "foundY");
+    let branch = sqyre_domain::DetectionBranch {
+        coords,
+        ..Default::default()
+    };
+    let area = CoordinateRef::default();
+    let ctx = DetectionCtx::new(
+        ActionId::new(),
+        "test",
+        &area,
+        &[],
+        &branch,
+        crate::run::run_children,
+    );
+    run_matches(&mut exec, &ctx, &[], &mut macro_).unwrap();
+    assert!(macro_.variables.get("foundX").is_none());
+    assert!(macro_.variables.get("foundY").is_none());
+}
+
+#[test]
+fn run_matches_skips_else_when_folder_hidden() {
+    let mut backend = RecordingBackend::default();
+    let mut exec = crate::run::Executor::new(&mut backend);
+    let mut macro_ = Macro::new("t", 0, vec![]);
+    let branch = sqyre_domain::DetectionBranch {
+        else_actions: vec![wait_child(9)],
+        ..Default::default()
+    };
+    let area = CoordinateRef::default();
+    let mut ctx = DetectionCtx::new(
+        ActionId::new(),
+        "test",
+        &area,
+        &[],
+        &branch,
+        crate::run::run_children,
+    );
+    assert!(
+        ctx.else_enabled,
+        "a non-empty else list runs unless the folder is hidden"
+    );
+    ctx.else_enabled = false;
+    run_matches(&mut exec, &ctx, &[], &mut macro_).unwrap();
+    assert!(
+        !backend.has("sleep:9"),
+        "hidden else must not run: {:?}",
+        backend.log
+    );
+}
+
+#[test]
+fn set_coord_outputs_writes_variables() {
+    let mut macro_ = Macro::new("t", 0, vec![]);
+    let coords = coords_xy("fx", "fy");
+    set_coord_outputs(&mut macro_, &coords, 11, 22);
+    assert_eq!(
+        macro_.variables.get("fx").map(|v| v.as_display()),
+        Some("11".into())
+    );
+    assert_eq!(
+        macro_.variables.get("fy").map(|v| v.as_display()),
+        Some("22".into())
+    );
+}
+
+#[test]
+fn image_search_break_stops_match_loop() {
+    // Two synthetic matches via run_matches directly.
+    let mut backend = RecordingBackend::default();
+    let mut exec = crate::run::Executor::new(&mut backend);
+    let mut macro_ = Macro::new("t", 0, vec![]);
+    macro_.keyboard_delay = 0;
+    macro_.mouse_delay = 0;
+    let results = vec![named("a", 1, 1, 0, 0), named("b", 2, 2, 0, 0)];
+    let subactions = vec![
+        wait_child(4),
+        Action::new(ActionKind::LoopJump {
+            mode: LoopJumpMode::Break,
+        }),
+    ];
+    let branch = sqyre_domain::DetectionBranch {
+        subactions,
+        ..Default::default()
+    };
+    let targets = ["a".into(), "b".into()];
+    let area = CoordinateRef::default();
+    let ctx = DetectionCtx::new(
+        ActionId::new(),
+        "test",
+        &area,
+        &targets,
+        &branch,
+        crate::run::run_children,
+    );
+    run_matches(&mut exec, &ctx, &results, &mut macro_).unwrap();
+    assert_eq!(
+        backend
+            .log
+            .iter()
+            .filter(|e| e.as_str() == "sleep:4")
+            .count(),
+        1,
+        "break should stop after first match: {:?}",
+        backend.log
+    );
+}

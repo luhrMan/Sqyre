@@ -86,21 +86,6 @@ fn image_search_logs_its_marks_as_data() {
 }
 
 #[test]
-fn set_coord_outputs_writes_variables() {
-    let mut macro_ = Macro::new("t", 0, vec![]);
-    let coords = coords_xy("fx", "fy");
-    set_coord_outputs(&mut macro_, &coords, 11, 22);
-    assert_eq!(
-        macro_.variables.get("fx").map(|v| v.as_display()),
-        Some("11".into())
-    );
-    assert_eq!(
-        macro_.variables.get("fy").map(|v| v.as_display()),
-        Some("22".into())
-    );
-}
-
-#[test]
 fn image_search_no_find_runs_branch() {
     let img = RgbaImage::from_pixel(8, 8, Rgba([10, 20, 30, 255]));
     // Distinct template that will not match the solid search image well at high threshold.
@@ -160,48 +145,6 @@ fn image_search_no_find_runs_branch() {
             .iter()
             .any(|t| t.contains("Prog~Item") || t.contains("Item")),
         "expected item pipeline card in logs: {item_titles:?}"
-    );
-}
-
-#[test]
-fn image_search_break_stops_match_loop() {
-    // Two synthetic matches via run_matches directly.
-    let mut backend = RecordingBackend::default();
-    let mut exec = crate::run::Executor::new(&mut backend);
-    let mut macro_ = Macro::new("t", 0, vec![]);
-    macro_.keyboard_delay = 0;
-    macro_.mouse_delay = 0;
-    let results = vec![named("a", 1, 1, 0, 0), named("b", 2, 2, 0, 0)];
-    let subactions = vec![
-        wait_child(4),
-        Action::new(ActionKind::LoopJump {
-            mode: LoopJumpMode::Break,
-        }),
-    ];
-    let branch = sqyre_domain::DetectionBranch {
-        subactions,
-        ..Default::default()
-    };
-    let targets = ["a".into(), "b".into()];
-    let area = CoordinateRef::default();
-    let ctx = DetectionCtx::new(
-        ActionId::new(),
-        "test",
-        &area,
-        &targets,
-        &branch,
-        crate::run::run_children,
-    );
-    run_matches(&mut exec, &ctx, &results, &mut macro_).unwrap();
-    assert_eq!(
-        backend
-            .log
-            .iter()
-            .filter(|e| e.as_str() == "sleep:4")
-            .count(),
-        1,
-        "break should stop after first match: {:?}",
-        backend.log
     );
 }
 
