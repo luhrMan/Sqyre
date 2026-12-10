@@ -302,13 +302,3 @@ unsafe fn configure(display: *mut Display, win: Window, rect: DesktopRect) {
         XClearWindow(display, win);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::X11MarkSurface;
-
-    #[test]
-    fn open_or_skip() {
-        let _ = X11MarkSurface::open(4);
-    }
-}

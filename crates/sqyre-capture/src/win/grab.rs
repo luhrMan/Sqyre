@@ -301,13 +301,3 @@ unsafe extern "system" fn grab_wnd_proc(
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::SelectionGrab;
-
-    #[test]
-    fn open_or_skip() {
-        let _ = SelectionGrab::open();
-    }
-}

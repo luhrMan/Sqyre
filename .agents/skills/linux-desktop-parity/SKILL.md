@@ -7,7 +7,7 @@ description: Verify and implement GNOME, Plasma, and Cosmic desktop parity for S
 
 ## Goal
 
-Reach **full parity tier** on the user's graphical Linux session and inspect the individual capabilities required by the task. Do not treat `open_or_skip` tests, a clean `cargo build`, or probe exit code `0` alone as success.
+Reach **full parity tier** on the user's graphical Linux session and inspect the individual capabilities required by the task. Do not treat `backends_open_or_fail_without_panicking` smoke tests, a clean `cargo build`, or probe exit code `0` alone as success.
 
 ## Agent loop
 
@@ -85,7 +85,7 @@ cargo test -p sqyre-probe --test linux_desktop_parity -- --ignored --nocapture
 
 ## Do not treat as success
 
-- `open_or_skip` passing in headless CI
+- `backends_open_or_fail_without_panicking` passing in headless CI
 - App launch without `platform_warning` on XWayland-only (hybrid, not native Wayland)
 - File dialogs or tray working (portal/DBus — unrelated to capture parity)
 - `libwayland-dev` present in devcontainer (link dep only)

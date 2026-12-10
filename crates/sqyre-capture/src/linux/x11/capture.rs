@@ -317,14 +317,3 @@ fn xft_dpi_scale(display: *mut _XDisplay) -> f32 {
         1.0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn open_or_skip() {
-        // CI / headless: open may fail — that's ok.
-        let _ = X11Capturer::open();
-    }
-}

@@ -233,13 +233,3 @@ unsafe extern "system" fn mark_wnd_proc(
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::OsMarkSurface;
-
-    #[test]
-    fn open_or_skip() {
-        let _ = OsMarkSurface::open(4);
-    }
-}

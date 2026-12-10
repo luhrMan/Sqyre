@@ -232,13 +232,3 @@ pub(super) unsafe fn apply_x_event(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::X11SelectionGrab;
-
-    #[test]
-    fn open_or_skip() {
-        let _ = X11SelectionGrab::open();
-    }
-}

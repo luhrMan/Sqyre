@@ -14,3 +14,13 @@ pub mod record;
 pub(crate) mod secondary;
 pub(crate) mod snapshot_overlay;
 pub mod window;
+
+/// Each backend opens or returns an error, never panics, with or without an
+/// X server (headless CI has none).
+#[cfg(test)]
+#[test]
+fn backends_open_or_fail_without_panicking() {
+    let _ = capture::X11Capturer::open();
+    let _ = grab::X11SelectionGrab::open();
+    let _ = marks::X11MarkSurface::open(4);
+}

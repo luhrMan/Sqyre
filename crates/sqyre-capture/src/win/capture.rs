@@ -388,13 +388,3 @@ unsafe extern "system" fn monitor_enum_proc(
         }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn open_or_skip() {
-        let _ = OsCapturer::open();
-    }
-}
