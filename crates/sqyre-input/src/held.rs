@@ -46,6 +46,8 @@ impl HeldInputs {
 
 #[derive(Debug, thiserror::Error)]
 pub enum HeldReleaseError {
+    /// A key name the Linux portal has no evdev code for.
+    #[cfg(target_os = "linux")]
     #[error("unknown key: {0}")]
     UnknownKey(String),
     #[error(transparent)]
