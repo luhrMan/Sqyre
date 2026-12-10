@@ -1,12 +1,14 @@
 //! Capture checks: open, rect grab, monitors, pointer.
 
-use crate::{fnv1a_hex, timed, CapStatus, CapabilityResult, ProbeOptions, SessionReport};
+use crate::{
+    fnv1a_hex, timed, CapStatus, Capability, CapabilityResult, ProbeOptions, SessionReport,
+};
 use sqyre_ports::{cap_log, DesktopRect, ScreenCapturer};
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_capture(
     session: &SessionReport,
-    caps: &mut BTreeMap<String, CapabilityResult>,
+    caps: &mut BTreeMap<Capability, CapabilityResult>,
     opts: &ProbeOptions,
 ) {
     let backend = session
@@ -15,7 +17,7 @@ pub(crate) fn probe_capture(
         .unwrap_or_else(|| "unknown".into());
 
     caps.insert(
-        "capture.open".into(),
+        Capability::CaptureOpen,
         timed(|| {
             if opts.in_app && sqyre_ports::shared_capturer_open_may_block() {
                 return match sqyre_capture::shared_capturer_if_ready() {
@@ -62,12 +64,12 @@ pub(crate) fn probe_capture(
     );
 
     let capture_open_pending = matches!(
-        caps.get("capture.open").map(|c| &c.status),
+        caps.get(&Capability::CaptureOpen).map(|c| &c.status),
         Some(CapStatus::Pending)
     );
 
     caps.insert(
-        "capture.rect".into(),
+        Capability::CaptureRect,
         timed(|| {
             if capture_open_pending {
                 return CapabilityResult::pending("waiting for portal ScreenCast permission");
@@ -122,7 +124,7 @@ pub(crate) fn probe_capture(
     );
 
     caps.insert(
-        "capture.multi_monitor".into(),
+        Capability::CaptureMultiMonitor,
         timed(|| {
             if capture_open_pending {
                 return CapabilityResult::pending("waiting for portal ScreenCast permission");
@@ -144,7 +146,7 @@ pub(crate) fn probe_capture(
     );
 
     caps.insert(
-        "capture.pointer".into(),
+        Capability::CapturePointer,
         timed(|| {
             #[cfg(target_os = "linux")]
             {
@@ -180,7 +182,7 @@ pub(crate) fn probe_capture(
     #[cfg(target_os = "linux")]
     if session.capture_backend.as_deref() == Some("portal+pipewire") {
         caps.insert(
-            "capture.wayland_impl".into(),
+            Capability::CaptureWaylandImpl,
             if sqyre_capture::linux::wayland::portal_capture_implemented() {
                 CapabilityResult::ok()
             } else {

@@ -1,6 +1,6 @@
 //! XDG Desktop Portal probes (ScreenCast, GlobalShortcuts).
 
-use crate::{CapStatus, CapabilityResult, ProbeOptions, SessionReport};
+use crate::{CapStatus, Capability, CapabilityResult, ProbeOptions, SessionReport};
 use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -32,11 +32,11 @@ pub fn portal_version() -> Option<String> {
 
 pub fn probe_portal(
     session: &SessionReport,
-    caps: &mut BTreeMap<String, CapabilityResult>,
+    caps: &mut BTreeMap<Capability, CapabilityResult>,
     opts: &ProbeOptions,
 ) {
     caps.insert(
-        "portal.version".into(),
+        Capability::PortalVersion,
         match session.portal_version.clone() {
             Some(v) => CapabilityResult {
                 status: CapStatus::Ok,
@@ -48,15 +48,15 @@ pub fn probe_portal(
     );
 
     caps.insert(
-        "portal.screencast".into(),
+        Capability::PortalScreencast,
         probe_screencast(session, caps, opts),
     );
     caps.insert(
-        "portal.global_shortcuts".into(),
+        Capability::PortalGlobalShortcuts,
         probe_global_shortcuts(session),
     );
     caps.insert(
-        "capture.wayland_portal".into(),
+        Capability::CaptureWaylandPortal,
         match sqyre_capture::linux::wayland::portal_capture_available() {
             Ok(()) => CapabilityResult {
                 status: CapStatus::Ok,
@@ -69,7 +69,7 @@ pub fn probe_portal(
 
 fn probe_screencast(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
     opts: &ProbeOptions,
 ) -> CapabilityResult {
     if !session.kind.is_wayland() {
@@ -87,20 +87,20 @@ fn probe_screencast(
     }
 
     if matches!(
-        caps.get("capture.open").map(|c| &c.status),
+        caps.get(&Capability::CaptureOpen).map(|c| &c.status),
         Some(CapStatus::Pending)
     ) {
         return CapabilityResult::pending("waiting for portal ScreenCast permission");
     }
 
     if matches!(
-        caps.get("capture.open").map(|c| &c.status),
+        caps.get(&Capability::CaptureOpen).map(|c| &c.status),
         Some(CapStatus::Fail)
     ) {
         return CapabilityResult {
             status: CapStatus::Fail,
             error: caps
-                .get("capture.open")
+                .get(&Capability::CaptureOpen)
                 .and_then(|c| c.error.clone().or_else(|| c.reason.clone())),
             ..CapabilityResult::default()
         };
@@ -157,9 +157,9 @@ fn probe_screencast(
 }
 
 /// True when [`capture.open`] already proved portal ScreenCast on this run.
-pub fn screencast_verified_via_capture(caps: &BTreeMap<String, CapabilityResult>) -> bool {
+pub fn screencast_verified_via_capture(caps: &BTreeMap<Capability, CapabilityResult>) -> bool {
     matches!(
-        caps.get("capture.open")
+        caps.get(&Capability::CaptureOpen)
             .map(|c| (&c.status, c.backend.as_deref())),
         Some((CapStatus::Ok, Some("portal+pipewire")))
     )
@@ -232,7 +232,7 @@ mod tests {
     fn screencast_dedupe_when_capture_open_ok() {
         let mut caps = BTreeMap::new();
         caps.insert(
-            "capture.open".into(),
+            Capability::CaptureOpen,
             CapabilityResult {
                 status: CapStatus::Ok,
                 backend: Some("portal+pipewire".into()),
@@ -246,7 +246,7 @@ mod tests {
     fn screencast_no_dedupe_when_xwayland_capture() {
         let mut caps = BTreeMap::new();
         caps.insert(
-            "capture.open".into(),
+            Capability::CaptureOpen,
             CapabilityResult {
                 status: CapStatus::Ok,
                 backend: Some("xwayland".into()),

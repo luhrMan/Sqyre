@@ -1,6 +1,6 @@
 //! `sqyre-probe` — desktop capability probe for GNOME / Plasma / Cosmic parity.
 
-use sqyre_probe::{run_probe_with_wait, ProbeOptions};
+use sqyre_probe::{run_probe_with_wait, Capability, ProbeOptions};
 use std::env;
 
 fn main() {
@@ -32,12 +32,15 @@ fn parse_args() -> ProbeOptions {
             }
             "--require" => {
                 let list = args.next().unwrap_or_default();
-                opts.required = list
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(String::from)
-                    .collect();
+                let mut required = Vec::new();
+                for key in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    let Some(cap) = Capability::parse(key) else {
+                        eprintln!("sqyre-probe: unknown capability {key:?}");
+                        std::process::exit(2);
+                    };
+                    required.push(cap);
+                }
+                opts.required = required;
             }
             "--help" | "-h" => {
                 print_help();
@@ -70,7 +73,7 @@ Options:
 Exit codes:
   0  all required capabilities ok (or skipped)
   1  one or more required capabilities failed
-  2  probe infrastructure error
+  2  probe infrastructure error, or an unknown capability in --require
 "
     );
 }
@@ -92,7 +95,7 @@ fn print_human(report: &sqyre_probe::ProbeReport, code: i32) {
             sqyre_probe::CapStatus::Skip => "skip",
             sqyre_probe::CapStatus::Pending => "pending",
         };
-        eprintln!("  {key}: {status}");
+        eprintln!("  {}: {status}", key.as_str());
         if let Some(ref e) = cap.error {
             eprintln!("    error: {e}");
         }

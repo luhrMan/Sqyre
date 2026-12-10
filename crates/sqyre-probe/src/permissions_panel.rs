@@ -1,6 +1,6 @@
 //! User-facing permission rows for in-app settings (derived from probe results).
 
-use crate::{CapStatus, CapabilityResult, SessionReport};
+use crate::{CapStatus, Capability, CapabilityResult, SessionReport};
 use sqyre_ports::PermStatus;
 use std::collections::BTreeMap;
 
@@ -30,7 +30,7 @@ impl PermissionItem {
 /// Build all permission rows for the current probe report.
 pub fn build_permission_items(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> Vec<PermissionItem> {
     vec![
         screen_recording_item(session, caps),
@@ -41,33 +41,39 @@ pub fn build_permission_items(
     ]
 }
 
-fn cap_ok(caps: &BTreeMap<String, CapabilityResult>, key: &str) -> bool {
-    matches!(caps.get(key).map(|c| &c.status), Some(CapStatus::Ok))
+fn cap_ok(caps: &BTreeMap<Capability, CapabilityResult>, key: Capability) -> bool {
+    matches!(caps.get(&key).map(|c| &c.status), Some(CapStatus::Ok))
 }
 
 fn live_capture_granted() -> bool {
     sqyre_ports::portal_screencast_granted()
 }
 
-fn cap_fail_detail(caps: &BTreeMap<String, CapabilityResult>, key: &str) -> Option<String> {
-    caps.get(key)
+fn cap_fail_detail(
+    caps: &BTreeMap<Capability, CapabilityResult>,
+    key: Capability,
+) -> Option<String> {
+    caps.get(&key)
         .and_then(|c| c.error.clone().or_else(|| c.reason.clone()))
 }
 
 fn screen_recording_item(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
     let (status, detail) = if !session.kind.is_wayland() {
-        if cap_ok(caps, "capture.open") {
+        if cap_ok(caps, Capability::CaptureOpen) {
             (PermStatus::Granted, None)
         } else {
-            (PermStatus::Needed, cap_fail_detail(caps, "capture.open"))
+            (
+                PermStatus::Needed,
+                cap_fail_detail(caps, Capability::CaptureOpen),
+            )
         }
     } else if live_capture_granted()
-        || cap_ok(caps, "capture.open")
-        || cap_ok(caps, "portal.screencast")
+        || cap_ok(caps, Capability::CaptureOpen)
+        || cap_ok(caps, Capability::PortalScreencast)
     {
         (PermStatus::Granted, None)
     } else if sqyre_ports::shared_capturer_is_opening() {
@@ -82,8 +88,8 @@ fn screen_recording_item(
         );
         (
             PermStatus::Needed,
-            cap_fail_detail(caps, "portal.screencast")
-                .or_else(|| cap_fail_detail(caps, "capture.open")),
+            cap_fail_detail(caps, Capability::PortalScreencast)
+                .or_else(|| cap_fail_detail(caps, Capability::CaptureOpen)),
         )
     };
 
@@ -101,7 +107,7 @@ fn screen_recording_item(
 
 fn input_device_group_item(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
     let copy_command;
@@ -113,7 +119,7 @@ fn input_device_group_item(
             PermStatus::NotRequired,
             Some("X11 sessions use display hooks; no /dev/input access is required.".into()),
         )
-    } else if cap_ok(caps, "permissions.evdev_access") {
+    } else if cap_ok(caps, Capability::PermissionsEvdevAccess) {
         copy_command = None;
         (PermStatus::Granted, None)
     } else {
@@ -127,7 +133,7 @@ fn input_device_group_item(
         copy_command = Some("sudo usermod -aG input $USER".into());
         (
             PermStatus::Needed,
-            cap_fail_detail(caps, "permissions.evdev_access"),
+            cap_fail_detail(caps, Capability::PermissionsEvdevAccess),
         )
     };
 
@@ -145,7 +151,7 @@ fn input_device_group_item(
 
 fn global_shortcuts_item(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
     let (status, detail) = if !session.kind.is_wayland() {
@@ -153,7 +159,7 @@ fn global_shortcuts_item(
             PermStatus::NotRequired,
             Some("X11 sessions register global hotkeys without a portal.".into()),
         )
-    } else if cap_ok(caps, "portal.global_shortcuts") {
+    } else if cap_ok(caps, Capability::PortalGlobalShortcuts) {
         (PermStatus::Granted, None)
     } else {
         setup_steps.push(
@@ -165,7 +171,7 @@ fn global_shortcuts_item(
         );
         (
             PermStatus::Needed,
-            cap_fail_detail(caps, "portal.global_shortcuts"),
+            cap_fail_detail(caps, Capability::PortalGlobalShortcuts),
         )
     };
 
@@ -183,10 +189,10 @@ fn global_shortcuts_item(
 
 fn automation_input_item(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
-    let (status, detail) = if cap_ok(caps, "input.open") {
+    let (status, detail) = if cap_ok(caps, Capability::InputOpen) {
         (PermStatus::Granted, None)
     } else if session.kind.is_wayland() {
         setup_steps.push(
@@ -196,9 +202,15 @@ fn automation_input_item(
         setup_steps.push(
             "GNOME: the toggle is on the same picker as the monitor list. Re-share if capture was granted without it.".into(),
         );
-        (PermStatus::Needed, cap_fail_detail(caps, "input.open"))
+        (
+            PermStatus::Needed,
+            cap_fail_detail(caps, Capability::InputOpen),
+        )
     } else {
-        (PermStatus::Needed, cap_fail_detail(caps, "input.open"))
+        (
+            PermStatus::Needed,
+            cap_fail_detail(caps, Capability::InputOpen),
+        )
     };
 
     PermissionItem {
@@ -215,12 +227,12 @@ fn automation_input_item(
 
 fn global_hotkeys_item(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
     let copy_command;
 
-    let (status, detail) = if cap_ok(caps, "hotkeys.start") {
+    let (status, detail) = if cap_ok(caps, Capability::HotkeysStart) {
         copy_command = None;
         (PermStatus::Granted, None)
     } else {
@@ -231,7 +243,10 @@ fn global_hotkeys_item(
         } else {
             copy_command = None;
         }
-        (PermStatus::Needed, cap_fail_detail(caps, "hotkeys.start"))
+        (
+            PermStatus::Needed,
+            cap_fail_detail(caps, Capability::HotkeysStart),
+        )
     };
 
     PermissionItem {
@@ -292,14 +307,14 @@ mod tests {
     fn evdev_access_needed_on_wayland_when_missing() {
         let mut caps = BTreeMap::new();
         caps.insert(
-            "permissions.evdev_access".into(),
+            Capability::PermissionsEvdevAccess,
             fail_cap("cannot open /dev/input"),
         );
-        caps.insert("capture.open".into(), ok_cap());
-        caps.insert("hotkeys.start".into(), ok_cap());
-        caps.insert("input.open".into(), ok_cap());
-        caps.insert("portal.global_shortcuts".into(), ok_cap());
-        caps.insert("portal.screencast".into(), ok_cap());
+        caps.insert(Capability::CaptureOpen, ok_cap());
+        caps.insert(Capability::HotkeysStart, ok_cap());
+        caps.insert(Capability::InputOpen, ok_cap());
+        caps.insert(Capability::PortalGlobalShortcuts, ok_cap());
+        caps.insert(Capability::PortalScreencast, ok_cap());
 
         let items = build_permission_items(&session_wayland(), &caps);
         let input = items
@@ -335,8 +350,8 @@ mod tests {
     #[test]
     fn screen_recording_pending_without_open_is_needed() {
         let mut caps = BTreeMap::new();
-        caps.insert("capture.open".into(), pending_cap());
-        caps.insert("portal.screencast".into(), pending_cap());
+        caps.insert(Capability::CaptureOpen, pending_cap());
+        caps.insert(Capability::PortalScreencast, pending_cap());
         let items = build_permission_items(&session_wayland(), &caps);
         let row = items
             .iter()
@@ -350,10 +365,10 @@ mod tests {
     #[test]
     fn portal_grants_are_revocable_when_granted() {
         let mut caps = BTreeMap::new();
-        caps.insert("capture.open".into(), ok_cap());
-        caps.insert("portal.screencast".into(), ok_cap());
-        caps.insert("input.open".into(), ok_cap());
-        caps.insert("hotkeys.start".into(), ok_cap());
+        caps.insert(Capability::CaptureOpen, ok_cap());
+        caps.insert(Capability::PortalScreencast, ok_cap());
+        caps.insert(Capability::InputOpen, ok_cap());
+        caps.insert(Capability::HotkeysStart, ok_cap());
         let items = build_permission_items(&session_wayland(), &caps);
         let screen = items
             .iter()
@@ -375,10 +390,10 @@ mod tests {
     #[test]
     fn automation_needed_on_wayland_without_eis() {
         let mut caps = BTreeMap::new();
-        caps.insert("capture.open".into(), ok_cap());
-        caps.insert("portal.screencast".into(), ok_cap());
+        caps.insert(Capability::CaptureOpen, ok_cap());
+        caps.insert(Capability::PortalScreencast, ok_cap());
         caps.insert(
-            "input.open".into(),
+            Capability::InputOpen,
             fail_cap("enable Allow Remote Interaction in the screen share dialog"),
         );
         let items = build_permission_items(&session_wayland(), &caps);
@@ -396,8 +411,8 @@ mod tests {
     #[test]
     fn screen_recording_granted_when_capture_open_ok() {
         let mut caps = BTreeMap::new();
-        caps.insert("capture.open".into(), ok_cap());
-        caps.insert("portal.screencast".into(), pending_cap());
+        caps.insert(Capability::CaptureOpen, ok_cap());
+        caps.insert(Capability::PortalScreencast, pending_cap());
         let items = build_permission_items(&session_wayland(), &caps);
         let row = items
             .iter()

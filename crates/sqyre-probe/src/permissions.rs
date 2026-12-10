@@ -1,14 +1,17 @@
 //! Permission hints derived from probe results.
 
-use crate::{CapStatus, CapabilityResult, SessionReport};
+use crate::{CapStatus, Capability, CapabilityResult, SessionReport};
 use std::collections::BTreeMap;
 
-pub fn probe_permissions(_session: &SessionReport, caps: &mut BTreeMap<String, CapabilityResult>) {
+pub fn probe_permissions(
+    _session: &SessionReport,
+    caps: &mut BTreeMap<Capability, CapabilityResult>,
+) {
     #[cfg(target_os = "linux")]
     {
         let can_open = user_can_open_evdev();
         caps.insert(
-            "permissions.evdev_access".into(),
+            Capability::PermissionsEvdevAccess,
             if can_open {
                 CapabilityResult {
                     status: CapStatus::Ok,
@@ -28,7 +31,7 @@ pub fn probe_permissions(_session: &SessionReport, caps: &mut BTreeMap<String, C
     {
         let _ = _session;
         caps.insert(
-            "permissions.evdev_access".into(),
+            Capability::PermissionsEvdevAccess,
             CapabilityResult {
                 status: CapStatus::Skip,
                 reason: Some("Linux-only".into()),
@@ -40,7 +43,7 @@ pub fn probe_permissions(_session: &SessionReport, caps: &mut BTreeMap<String, C
 
 pub fn collect_hints(
     session: &SessionReport,
-    caps: &BTreeMap<String, CapabilityResult>,
+    caps: &BTreeMap<Capability, CapabilityResult>,
 ) -> Vec<String> {
     let mut hints = Vec::new();
 
@@ -67,7 +70,8 @@ pub fn collect_hints(
         }
 
         if matches!(
-            caps.get("permissions.evdev_access").map(|c| &c.status),
+            caps.get(&Capability::PermissionsEvdevAccess)
+                .map(|c| &c.status),
             Some(CapStatus::Fail)
         ) {
             hints.push(
@@ -77,14 +81,14 @@ pub fn collect_hints(
         }
 
         if matches!(
-            caps.get("portal.screencast").map(|c| &c.status),
+            caps.get(&Capability::PortalScreencast).map(|c| &c.status),
             Some(CapStatus::Fail)
         ) {
             hints.push(screen_recording_hint(session.desktop.as_deref()));
         }
 
         if matches!(
-            caps.get("hotkeys.start").map(|c| &c.status),
+            caps.get(&Capability::HotkeysStart).map(|c| &c.status),
             Some(CapStatus::Fail)
         ) && session.kind.is_wayland()
         {
@@ -95,7 +99,7 @@ pub fn collect_hints(
         }
 
         if matches!(
-            caps.get("windows.list").map(|c| &c.status),
+            caps.get(&Capability::WindowsList).map(|c| &c.status),
             Some(CapStatus::Fail)
         ) && session.kind.is_wayland()
         {
@@ -116,7 +120,7 @@ pub fn collect_hints(
     }
 
     if matches!(
-        caps.get("capture.open").map(|c| &c.status),
+        caps.get(&Capability::CaptureOpen).map(|c| &c.status),
         Some(CapStatus::Fail)
     ) && session.display.is_none()
     {

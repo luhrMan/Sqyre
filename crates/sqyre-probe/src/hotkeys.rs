@@ -1,6 +1,6 @@
 //! Hotkeys check: start the global hook (or infer it in-app).
 
-use crate::{timed, CapStatus, CapabilityResult};
+use crate::{timed, CapStatus, Capability, CapabilityResult};
 use sqyre_hotkeys::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
 use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
@@ -21,9 +21,9 @@ fn evdev_unreadable(backend: HotkeyBackend) -> Option<CapabilityResult> {
     ))
 }
 
-pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<String, CapabilityResult>) {
+pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<Capability, CapabilityResult>) {
     caps.insert(
-        "hotkeys.start".into(),
+        Capability::HotkeysStart,
         timed(|| {
             let backend = default_service().backend();
             if let Some(fail) = evdev_unreadable(backend) {
@@ -41,9 +41,9 @@ pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<String, CapabilityResul
     );
 }
 
-pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<String, CapabilityResult>) {
+pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<Capability, CapabilityResult>) {
     caps.insert(
-        "hotkeys.start".into(),
+        Capability::HotkeysStart,
         timed(|| {
             let mut hk = default_service();
             let backend = hk.backend();
@@ -88,7 +88,7 @@ mod tests {
     fn in_app_infers_hotkeys_without_starting_hooks() {
         let mut caps = BTreeMap::new();
         probe_hotkeys_inferred(&mut caps);
-        let cap = caps.get("hotkeys.start").expect("hotkeys cap");
+        let cap = caps.get(&Capability::HotkeysStart).expect("hotkeys cap");
         if evdev_unreadable(default_service().backend()).is_some() {
             assert_eq!(cap.status, CapStatus::Fail);
         } else {

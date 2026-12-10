@@ -1,26 +1,26 @@
 //! Outline and grab overlay checks.
 
-use crate::{timed, CapStatus, CapabilityResult, ProbeOptions};
+use crate::{timed, CapStatus, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_outline_grab(
-    caps: &mut BTreeMap<String, CapabilityResult>,
+    caps: &mut BTreeMap<Capability, CapabilityResult>,
     opts: &ProbeOptions,
 ) {
     if opts.in_app {
         caps.insert(
-            "outline.open".into(),
+            Capability::OutlineOpen,
             CapabilityResult::skip("skipped (in-app probe)"),
         );
         caps.insert(
-            "grab.open".into(),
+            Capability::GrabOpen,
             CapabilityResult::skip("skipped (in-app probe)"),
         );
         return;
     }
     caps.insert(
-        "outline.open".into(),
+        Capability::OutlineOpen,
         timed(|| match sqyre_capture::SelectionOutline::open() {
             Ok(o) => {
                 cap_log("OUTLINE", "ok", "backend=x11");
@@ -39,7 +39,7 @@ pub(crate) fn probe_outline_grab(
     );
 
     caps.insert(
-        "grab.open".into(),
+        Capability::GrabOpen,
         timed(|| match sqyre_capture::SelectionGrab::open() {
             Ok(g) => {
                 cap_log("GRAB", "ok", "backend=x11");
@@ -60,21 +60,21 @@ pub(crate) fn probe_outline_grab(
     #[cfg(target_os = "linux")]
     {
         caps.insert(
-            "outline.wayland_impl".into(),
+            Capability::OutlineWaylandImpl,
             match sqyre_capture::linux::wayland::layer_outline_available() {
                 Ok(()) => CapabilityResult::ok(),
                 Err(e) => CapabilityResult::pending(e.to_string()),
             },
         );
         caps.insert(
-            "grab.wayland_impl".into(),
+            Capability::GrabWaylandImpl,
             match sqyre_capture::linux::wayland::layer_grab_available() {
                 Ok(()) => CapabilityResult::ok(),
                 Err(e) => CapabilityResult::pending(e.to_string()),
             },
         );
         caps.insert(
-            "overlay.wayland_impl".into(),
+            Capability::OverlayWaylandImpl,
             match sqyre_capture::linux::wayland::layer_overlay_available() {
                 Ok(()) => CapabilityResult::ok(),
                 Err(e) => CapabilityResult::pending(e.to_string()),
@@ -97,11 +97,11 @@ mod tests {
         };
         probe_outline_grab(&mut caps, &opts);
         assert_eq!(
-            caps.get("outline.open").map(|c| &c.status),
+            caps.get(&Capability::OutlineOpen).map(|c| &c.status),
             Some(&CapStatus::Skip)
         );
         assert_eq!(
-            caps.get("grab.open").map(|c| &c.status),
+            caps.get(&Capability::GrabOpen).map(|c| &c.status),
             Some(&CapStatus::Skip)
         );
     }

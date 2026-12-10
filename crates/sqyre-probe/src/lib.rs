@@ -1,5 +1,6 @@
 //! Desktop capability probe — structured JSON for agents and CI.
 
+mod capability;
 mod capture;
 mod checksum;
 mod hotkeys;
@@ -17,6 +18,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use web_time::Instant as WebInstant;
 
+pub use capability::Capability;
 pub use checksum::fnv1a_hex;
 pub use permissions::user_can_open_evdev;
 pub use permissions_panel::{build_permission_items, PermissionItem};
@@ -153,7 +155,7 @@ pub struct SessionReport {
 #[derive(Debug, Clone, Serialize)]
 pub struct ProbeReport {
     pub session: SessionReport,
-    pub capabilities: BTreeMap<String, CapabilityResult>,
+    pub capabilities: BTreeMap<Capability, CapabilityResult>,
     pub permissions_needed: Vec<String>,
     pub parity_tier: String,
 }
@@ -162,7 +164,7 @@ pub struct ProbeReport {
 #[derive(Debug, Clone)]
 pub struct ProbeOptions {
     /// Capability keys that must pass for exit code 0.
-    pub required: Vec<String>,
+    pub required: Vec<Capability>,
     /// Poll until required caps pass (seconds); 0 = single run.
     pub wait_permissions_secs: u64,
     /// Print human text to stderr instead of JSON-only stdout.
@@ -185,15 +187,15 @@ impl Default for ProbeOptions {
 }
 
 /// Default capabilities required for macro automation parity.
-pub fn default_required_caps() -> Vec<String> {
+pub fn default_required_caps() -> Vec<Capability> {
     vec![
-        "capture.open".into(),
-        "capture.rect".into(),
-        "windows.list".into(),
-        "input.open".into(),
-        "hotkeys.start".into(),
-        "outline.open".into(),
-        "grab.open".into(),
+        Capability::CaptureOpen,
+        Capability::CaptureRect,
+        Capability::WindowsList,
+        Capability::InputOpen,
+        Capability::HotkeysStart,
+        Capability::OutlineOpen,
+        Capability::GrabOpen,
     ]
 }
 
@@ -219,11 +221,11 @@ pub fn run_probe(opts: &ProbeOptions) -> ProbeReport {
     #[cfg(not(target_os = "linux"))]
     {
         caps.insert(
-            "portal.screencast".into(),
+            Capability::PortalScreencast,
             CapabilityResult::skip("Linux-only"),
         );
         caps.insert(
-            "portal.global_shortcuts".into(),
+            Capability::PortalGlobalShortcuts,
             CapabilityResult::skip("Linux-only"),
         );
     }
@@ -283,7 +285,10 @@ pub fn exit_code(report: &ProbeReport, opts: &ProbeOptions) -> i32 {
     0
 }
 
-fn compute_parity_tier(caps: &BTreeMap<String, CapabilityResult>, required: &[String]) -> String {
+fn compute_parity_tier(
+    caps: &BTreeMap<Capability, CapabilityResult>,
+    required: &[Capability],
+) -> String {
     let mut ok = 0u32;
     let mut need = 0u32;
     for key in required {
@@ -399,14 +404,14 @@ mod tests {
     #[test]
     fn probe_runs_without_panic() {
         let report = run_probe(&ProbeOptions::default());
-        assert!(report.capabilities.contains_key("capture.open"));
+        assert!(report.capabilities.contains_key(&Capability::CaptureOpen));
         assert!(!report.parity_tier.is_empty());
     }
 
     #[test]
     fn exit_code_ok_when_all_required_skip_or_ok() {
         let mut caps = BTreeMap::new();
-        caps.insert("capture.open".into(), CapabilityResult::skip("headless"));
+        caps.insert(Capability::CaptureOpen, CapabilityResult::skip("headless"));
         let report = ProbeReport {
             session: SessionReport {
                 kind: SessionKind::Linux(LinuxSessionKind::Unknown),
@@ -422,7 +427,7 @@ mod tests {
             parity_tier: "partial".into(),
         };
         let opts = ProbeOptions {
-            required: vec!["capture.open".into()],
+            required: vec![Capability::CaptureOpen],
             ..ProbeOptions::default()
         };
         assert_eq!(exit_code(&report, &opts), 0);
@@ -430,9 +435,22 @@ mod tests {
 
     #[test]
     fn exit_code_fail_on_missing_required() {
-        let report = run_probe(&ProbeOptions::default());
+        let report = ProbeReport {
+            session: SessionReport {
+                kind: SessionKind::Other,
+                desktop: None,
+                compositor: None,
+                portal_version: None,
+                display: None,
+                wayland_display: None,
+                capture_backend: None,
+            },
+            capabilities: BTreeMap::new(),
+            permissions_needed: vec![],
+            parity_tier: "none".into(),
+        };
         let opts = ProbeOptions {
-            required: vec!["nonexistent.cap".into()],
+            required: vec![Capability::GrabOpen],
             ..ProbeOptions::default()
         };
         assert_eq!(exit_code(&report, &opts), 1);

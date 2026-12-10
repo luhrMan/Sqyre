@@ -1,11 +1,14 @@
 //! Input check: the automation backend the app's run would open.
 
-use crate::{timed, CapStatus, CapabilityResult, SessionReport};
+use crate::{timed, CapStatus, Capability, CapabilityResult, SessionReport};
 use sqyre_input::OsAutomation;
 use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
 
-pub(crate) fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, CapabilityResult>) {
+pub(crate) fn probe_input(
+    session: &SessionReport,
+    caps: &mut BTreeMap<Capability, CapabilityResult>,
+) {
     #[cfg(not(target_os = "linux"))]
     let _ = session;
     // The same choice the app's run makes.
@@ -14,7 +17,7 @@ pub(crate) fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, C
     #[cfg(target_os = "linux")]
     if let sqyre_ports::LinuxInput::Portal(portal) = &input {
         caps.insert(
-            "input.open".into(),
+            Capability::InputOpen,
             timed(|| {
                 if sqyre_ports::portal_input_ready()
                     || sqyre_capture::portal_remote_desktop_granted()
@@ -50,7 +53,7 @@ pub(crate) fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, C
             }),
         );
         caps.insert(
-            "input.wayland_impl".into(),
+            Capability::InputWaylandImpl,
             if sqyre_ports::portal_input_ready() {
                 CapabilityResult {
                     status: CapStatus::Ok,
@@ -65,7 +68,7 @@ pub(crate) fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, C
     }
 
     caps.insert(
-        "input.open".into(),
+        Capability::InputOpen,
         timed(|| {
             // rustautogui's init panics are caught inside `OsAutomation::new`.
             #[cfg(target_os = "linux")]
@@ -94,7 +97,7 @@ pub(crate) fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, C
     #[cfg(target_os = "linux")]
     if session.kind.is_wayland() && session.display.is_none() {
         caps.insert(
-            "input.wayland_impl".into(),
+            Capability::InputWaylandImpl,
             CapabilityResult::pending("uinput backend not implemented"),
         );
     }
