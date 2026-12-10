@@ -291,7 +291,8 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
         return;
     }
     let color = crate::theme::tokens().danger;
-    let (sx, sy) = marker_scale(content, marker);
+    let to_screen = crate::widgets::image_view::image_to_screen(marker_src_size(marker), content);
+    let egui::Vec2 { x: sx, y: sy } = to_screen.scale();
     let scale = (sx + sy) * 0.5;
     let stroke_px = match marker {
         PreviewMarker::Point { .. } => POINT_STROKE_PX,
@@ -300,7 +301,7 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
     let stroke = egui::Stroke::new((stroke_px * scale).max(MARKER_MIN_STROKE), color);
     match marker {
         PreviewMarker::Point { x, y, .. } => {
-            let c = egui::pos2(content.left() + x * sx, content.top() + y * sy);
+            let c = to_screen * egui::pos2(x, y);
             painter.circle_stroke(c, POINT_RING_RADIUS * scale, stroke);
             painter.line_segment(
                 [
@@ -325,10 +326,10 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
             grid,
             ..
         } => {
-            let rect = egui::Rect::from_min_max(
-                egui::pos2(content.left() + x0 * sx, content.top() + y0 * sy),
-                egui::pos2(content.left() + x1 * sx, content.top() + y1 * sy),
-            );
+            let rect = to_screen.transform_rect(egui::Rect::from_min_max(
+                egui::pos2(x0, y0),
+                egui::pos2(x1, y1),
+            ));
             if !rect.is_positive() {
                 return;
             }
@@ -365,16 +366,11 @@ fn marker_in_frame(marker: PreviewMarker) -> bool {
     }
 }
 
-fn marker_scale(content: egui::Rect, marker: PreviewMarker) -> (f32, f32) {
-    let (src_w, src_h) = match marker {
-        PreviewMarker::Point { src_w, src_h, .. } | PreviewMarker::Area { src_w, src_h, .. } => {
-            (src_w, src_h)
-        }
-    };
-    (
-        content.width() / src_w.max(1) as f32,
-        content.height() / src_h.max(1) as f32,
-    )
+/// Size of the image `marker` is placed in.
+fn marker_src_size(marker: PreviewMarker) -> egui::Vec2 {
+    let (PreviewMarker::Point { src_w, src_h, .. } | PreviewMarker::Area { src_w, src_h, .. }) =
+        marker;
+    egui::vec2(src_w as f32, src_h as f32)
 }
 
 #[cfg(test)]

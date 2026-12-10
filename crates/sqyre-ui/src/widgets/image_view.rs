@@ -269,6 +269,13 @@ pub(crate) fn add_checkered_image(
     )
 }
 
+/// Image pixels (`image_size`, origin top-left) → screen points in `display`;
+/// `.inverse()` maps pointer positions back. An empty image maps as 1×1.
+pub(crate) fn image_to_screen(image_size: Vec2, display: egui::Rect) -> egui::emath::RectTransform {
+    let image = egui::Rect::from_min_size(Pos2::ZERO, image_size.max(Vec2::splat(1.0)));
+    egui::emath::RectTransform::from_to(image, display)
+}
+
 /// Aspect-preserving scale that fits `w`×`h` inside a `max_w`×`max_h` box.
 ///
 /// Dimensions below 1.0 are treated as 1.0 to avoid a divide-by-zero or
