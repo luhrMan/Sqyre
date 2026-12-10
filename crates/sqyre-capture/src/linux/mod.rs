@@ -15,4 +15,4 @@ pub use capturer::{
     shared_capturer_open_superseded, OsCapturer, SharedRunCapturer,
 };
 pub use input::linux_input;
-pub use session::{LinuxCaptureBackend, LinuxSessionInfo, LinuxSessionKind};
+pub use session::{LinuxCaptureBackend, LinuxSessionInfo};

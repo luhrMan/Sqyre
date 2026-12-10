@@ -78,7 +78,8 @@ Exit codes:
 fn print_human(report: &sqyre_probe::ProbeReport, code: i32) {
     eprintln!(
         "Session: {} ({:?})",
-        report.session.session_type, report.session.desktop
+        report.session.kind.as_str(),
+        report.session.desktop
     );
     if let Some(ref b) = report.session.capture_backend {
         eprintln!("Capture backend: {b}");

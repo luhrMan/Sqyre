@@ -1,5 +1,25 @@
-//! COSMIC session detection shared by the EIS adapter and the input backend —
-//! both gate the same warp workarounds on the session's desktop name.
+//! Linux session facts shared across crates: the session protocol, and COSMIC
+//! detection (the EIS adapter and the input backend gate the same warp
+//! workarounds on the session's desktop name).
+
+/// High-level Linux session protocol (from env vars; no live compositor query).
+/// Plain data, so OS-neutral reports (the probe) can carry it on any host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxSessionKind {
+    X11,
+    Wayland,
+    Unknown,
+}
+
+impl LinuxSessionKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::X11 => "x11",
+            Self::Wayland => "wayland",
+            Self::Unknown => "unknown",
+        }
+    }
+}
 
 /// A `XDG_*_DESKTOP`-style value names a COSMIC session.
 pub fn desktop_name_is_cosmic(value: &str) -> bool {

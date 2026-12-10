@@ -92,7 +92,7 @@ pub(crate) fn probe_input(session: &SessionReport, caps: &mut BTreeMap<String, C
     );
 
     #[cfg(target_os = "linux")]
-    if session.session_type == "wayland" && session.display.is_none() {
+    if session.kind.is_wayland() && session.display.is_none() {
         caps.insert(
             "input.wayland_impl".into(),
             CapabilityResult::pending("uinput backend not implemented"),

@@ -12,7 +12,7 @@ mod permissions_panel;
 mod window_list;
 
 use serde::Serialize;
-use sqyre_ports::event_log;
+use sqyre_ports::{event_log, LinuxSessionKind};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use web_time::Instant as WebInstant;
@@ -100,11 +100,41 @@ impl CapabilityResult {
     }
 }
 
+/// Which kind of desktop session the probe ran in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionKind {
+    Linux(LinuxSessionKind),
+    Windows,
+    /// A target with no desktop session probe (Android).
+    Other,
+}
+
+impl SessionKind {
+    /// The report's `session.type` string.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Linux(kind) => kind.as_str(),
+            Self::Windows => "windows",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn is_wayland(self) -> bool {
+        self == Self::Linux(LinuxSessionKind::Wayland)
+    }
+}
+
+impl Serialize for SessionKind {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
 /// Session metadata included in every report.
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionReport {
     #[serde(rename = "type")]
-    pub session_type: String,
+    pub kind: SessionKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub desktop: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -280,7 +310,7 @@ fn detect_session() -> SessionReport {
         let info = sqyre_capture::LinuxSessionInfo::detect();
         let portal_version = linux_portal::portal_version();
         SessionReport {
-            session_type: info.session_kind.as_str().into(),
+            kind: SessionKind::Linux(info.session_kind),
             desktop: info.desktop.clone(),
             compositor: info.compositor.clone(),
             portal_version,
@@ -292,7 +322,7 @@ fn detect_session() -> SessionReport {
     #[cfg(target_os = "windows")]
     {
         SessionReport {
-            session_type: "windows".into(),
+            kind: SessionKind::Windows,
             desktop: None,
             compositor: None,
             portal_version: None,
@@ -304,7 +334,7 @@ fn detect_session() -> SessionReport {
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
         SessionReport {
-            session_type: "other".into(),
+            kind: SessionKind::Other,
             desktop: None,
             compositor: None,
             portal_version: None,
@@ -326,7 +356,7 @@ impl SessionReport {
             event_log(
                 "SQYRE_SESSION",
                 &[
-                    ("type", self.session_type.as_str()),
+                    ("type", self.kind.as_str()),
                     (
                         "backend",
                         self.capture_backend.as_deref().unwrap_or("unknown"),
@@ -349,6 +379,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn session_kind_serializes_to_the_report_strings() {
+        for (kind, want) in [
+            (SessionKind::Linux(LinuxSessionKind::X11), "\"x11\""),
+            (SessionKind::Linux(LinuxSessionKind::Wayland), "\"wayland\""),
+            (SessionKind::Linux(LinuxSessionKind::Unknown), "\"unknown\""),
+            (SessionKind::Windows, "\"windows\""),
+            (SessionKind::Other, "\"other\""),
+        ] {
+            assert_eq!(serde_json::to_string(&kind).unwrap(), want);
+        }
+    }
+
+    #[test]
     fn default_required_non_empty() {
         assert!(default_required_caps().len() >= 5);
     }
@@ -366,7 +409,7 @@ mod tests {
         caps.insert("capture.open".into(), CapabilityResult::skip("headless"));
         let report = ProbeReport {
             session: SessionReport {
-                session_type: "unknown".into(),
+                kind: SessionKind::Linux(LinuxSessionKind::Unknown),
                 desktop: None,
                 compositor: None,
                 portal_version: None,

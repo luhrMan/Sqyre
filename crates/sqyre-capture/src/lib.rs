@@ -31,8 +31,8 @@ pub use error::{linux_session_capture_warning, CaptureError, NotReady};
 #[cfg(target_os = "linux")]
 pub use linux::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
-    shared_capturer_open_superseded, LinuxCaptureBackend, LinuxSessionInfo, LinuxSessionKind,
-    OsCapturer, SharedRunCapturer,
+    shared_capturer_open_superseded, LinuxCaptureBackend, LinuxSessionInfo, OsCapturer,
+    SharedRunCapturer,
 };
 pub use overlay_omit::{
     detection_omit_guard, detection_omit_needs_fresh_frame, overlay_buttons_in_detection,

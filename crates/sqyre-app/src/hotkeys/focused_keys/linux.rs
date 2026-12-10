@@ -8,8 +8,9 @@
 use super::{egui_pressed, feed_idle, feed_record_mode};
 use crate::app::SqyreApp;
 use eframe::egui;
-use sqyre_capture::{LinuxSessionInfo, LinuxSessionKind};
+use sqyre_capture::LinuxSessionInfo;
 use sqyre_hotkeys::{linux_evdev_watching, linux_uses_evdev_grab};
+use sqyre_ports::LinuxSessionKind;
 
 pub(super) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
     if LinuxSessionInfo::detect().session_kind != LinuxSessionKind::Wayland {

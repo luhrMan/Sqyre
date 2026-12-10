@@ -1,24 +1,6 @@
 //! Linux session / desktop environment detection for backend selection and probes.
 
-use sqyre_ports::event_log;
-
-/// High-level session protocol (from env vars; no live compositor query).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinuxSessionKind {
-    X11,
-    Wayland,
-    Unknown,
-}
-
-impl LinuxSessionKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::X11 => "x11",
-            Self::Wayland => "wayland",
-            Self::Unknown => "unknown",
-        }
-    }
-}
+use sqyre_ports::{event_log, LinuxSessionKind};
 
 /// Which capture backend Sqyre should prefer on this session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

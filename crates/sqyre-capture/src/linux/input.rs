@@ -7,7 +7,7 @@ use std::sync::Arc;
 /// The app and the probe both call this, so they never disagree.
 pub fn linux_input() -> LinuxInput {
     #[cfg(feature = "portal-capture")]
-    if super::LinuxSessionInfo::detect().session_kind == super::LinuxSessionKind::Wayland {
+    if super::LinuxSessionInfo::detect().session_kind == sqyre_ports::LinuxSessionKind::Wayland {
         return LinuxInput::Portal(Arc::new(super::wayland::PortalEisInput));
     }
     LinuxInput::X11(Arc::new(super::x11::keys::XTestKeys))

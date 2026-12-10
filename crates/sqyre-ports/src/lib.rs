@@ -62,7 +62,7 @@ pub use port_error::PortError;
 pub use portal_remote::PortalRemoteInput;
 pub use preview::PreviewCapturer;
 pub use runtime_vars::{RuntimeVarSink, SharedRuntimeVars};
-pub use session_desktop::{cosmic_desktop_session, desktop_name_is_cosmic};
+pub use session_desktop::{cosmic_desktop_session, desktop_name_is_cosmic, LinuxSessionKind};
 pub use solid_capturer::SolidCapturer;
 pub use window::{NoWindows, ProcessIcon, WindowDirectory, WindowInfo};
 pub use x11_key_input::{LinuxInput, X11KeyInput};

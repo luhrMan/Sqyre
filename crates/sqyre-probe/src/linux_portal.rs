@@ -72,7 +72,7 @@ fn probe_screencast(
     caps: &BTreeMap<String, CapabilityResult>,
     opts: &ProbeOptions,
 ) -> CapabilityResult {
-    if session.session_type != "wayland" {
+    if !session.kind.is_wayland() {
         return CapabilityResult::skip("X11/XWayland session — portal screencast optional");
     }
 
@@ -166,7 +166,7 @@ pub fn screencast_verified_via_capture(caps: &BTreeMap<String, CapabilityResult>
 }
 
 fn probe_global_shortcuts(session: &SessionReport) -> CapabilityResult {
-    if session.session_type != "wayland" {
+    if !session.kind.is_wayland() {
         return CapabilityResult::skip("X11 session — rdev hotkeys preferred");
     }
 

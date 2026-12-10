@@ -59,7 +59,7 @@ fn screen_recording_item(
     caps: &BTreeMap<String, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
-    let (status, detail) = if session.session_type != "wayland" {
+    let (status, detail) = if !session.kind.is_wayland() {
         if cap_ok(caps, "capture.open") {
             (PermStatus::Granted, None)
         } else {
@@ -107,7 +107,7 @@ fn input_device_group_item(
     let copy_command;
     let mut tooltip = None;
 
-    let (status, detail) = if session.session_type != "wayland" {
+    let (status, detail) = if !session.kind.is_wayland() {
         copy_command = None;
         (
             PermStatus::NotRequired,
@@ -148,7 +148,7 @@ fn global_shortcuts_item(
     caps: &BTreeMap<String, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
-    let (status, detail) = if session.session_type != "wayland" {
+    let (status, detail) = if !session.kind.is_wayland() {
         (
             PermStatus::NotRequired,
             Some("X11 sessions register global hotkeys without a portal.".into()),
@@ -188,7 +188,7 @@ fn automation_input_item(
     let mut setup_steps = Vec::new();
     let (status, detail) = if cap_ok(caps, "input.open") {
         (PermStatus::Granted, None)
-    } else if session.session_type == "wayland" {
+    } else if session.kind.is_wayland() {
         setup_steps.push(
             "In the screen share dialog, enable Allow Remote Interaction (pointer and keyboard), then Share."
                 .into(),
@@ -224,7 +224,7 @@ fn global_hotkeys_item(
         copy_command = None;
         (PermStatus::Granted, None)
     } else {
-        if session.session_type == "wayland" {
+        if session.kind.is_wayland() {
             setup_steps
                 .push("Recording and Esc-stop hotkeys need input device access on Wayland.".into());
             copy_command = Some("sudo usermod -aG input $USER".into());
@@ -263,7 +263,7 @@ mod tests {
 
     fn session_wayland() -> SessionReport {
         SessionReport {
-            session_type: "wayland".into(),
+            kind: crate::SessionKind::Linux(sqyre_ports::LinuxSessionKind::Wayland),
             desktop: Some("GNOME".into()),
             compositor: Some("mutter".into()),
             portal_version: None,

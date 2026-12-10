@@ -46,7 +46,7 @@ pub fn collect_hints(
 
     #[cfg(target_os = "linux")]
     {
-        if session.session_type == "wayland" && session.display.is_none() {
+        if session.kind.is_wayland() && session.display.is_none() {
             hints.push(
                 "Enable XWayland or wait for Sqyre Wayland portal capture (ScreenCast + PipeWire)."
                     .into(),
@@ -54,7 +54,7 @@ pub fn collect_hints(
             hints.push(screen_recording_hint(session.desktop.as_deref()));
         }
 
-        if session.session_type == "wayland"
+        if session.kind.is_wayland()
             && session.display.is_some()
             && session.capture_backend.as_deref() == Some("xwayland")
         {
@@ -86,7 +86,7 @@ pub fn collect_hints(
         if matches!(
             caps.get("hotkeys.start").map(|c| &c.status),
             Some(CapStatus::Fail)
-        ) && session.session_type == "wayland"
+        ) && session.kind.is_wayland()
         {
             hints.push(
                 "Grant Global Shortcuts via xdg-desktop-portal (Settings → Keyboard → Shortcuts, DE-specific)."
@@ -97,7 +97,7 @@ pub fn collect_hints(
         if matches!(
             caps.get("windows.list").map(|c| &c.status),
             Some(CapStatus::Fail)
-        ) && session.session_type == "wayland"
+        ) && session.kind.is_wayland()
         {
             if std::env::var_os("FLATPAK_ID").is_some() {
                 hints.push(
