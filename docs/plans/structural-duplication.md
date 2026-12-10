@@ -1,6 +1,12 @@
 # Plan: remove structural duplication across the workspace
 
-Status: proposed (2026-12-09). Scope: every crate. No code changes yet.
+Status: accepted (2026-12-09). Scope: every crate. No code changes yet.
+
+**Decisions (confirmed 2026-12-09):** both amendments to
+`one-field-table.md` are accepted and written into it; Merge is deferred out
+of `entity-crud.md`; finding F is Phase I of
+`overlay-host-consolidation.md`; the drift fixes (one key vocabulary, one Esc
+rule, Wayland point markers) are accepted as the only behavior changes.
 
 This plan was written from a fresh pass over the code, without starting from
 the earlier plans. Where it overlaps them, it says so in
@@ -274,13 +280,12 @@ The single commit path, `RefHolder`, and variants as entities all remove
 duplicate write paths, so keep them. The **Merge** option on rename onto a
 taken name is new behavior, not deduplication. It adds a third resolution
 path to every kind and to the Example Map. Overwrite and Clear already cover
-the cases. Suggestion: move Merge to its own follow-up plan. Also, the app's
-hand-written fan-out after a rename or delete
-(`SqyreApp::after_macro_renamed`, `delete_macro_named` → `forget_overlay_macro`
-and the YAML Builder) should become `RefHolder`s passed to `commit`. The plan
-implies this but does not list it.
+the cases. Decided: Merge moves to a follow-up section of that plan. (The
+app's hand-written fan-out after a rename or delete is already covered by its
+step 25, `ChangeObserver`.)
 
-**`overlay-host-consolidation.md`: keep; widen it by F.** It covers the
+**`overlay-host-consolidation.md`: keep; widen it by F** (done: its
+Phase I). It covers the
 button hosts inside `sqyre-overlay` only. The capture-side OS windows
 (outline, markers, click flash) are a second set of per-platform
 topmost/click-through window code. Doing F at the same time keeps the window
