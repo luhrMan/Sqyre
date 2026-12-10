@@ -633,6 +633,22 @@ mod tests {
     }
 
     #[test]
+    fn image_to_screen_maps_pixels_and_pointer_back() {
+        let display = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), Vec2::new(200.0, 100.0));
+        let to_screen = image_to_screen(Vec2::new(100.0, 50.0), display);
+        assert_eq!(to_screen * Pos2::ZERO, display.min);
+        assert_eq!(to_screen * egui::pos2(100.0, 50.0), display.max);
+        assert_eq!(to_screen * egui::pos2(25.0, 10.0), egui::pos2(60.0, 40.0));
+        assert_eq!(
+            to_screen.inverse() * egui::pos2(60.0, 40.0),
+            egui::pos2(25.0, 10.0)
+        );
+        // An empty image maps as 1×1 instead of dividing by zero.
+        let empty = image_to_screen(Vec2::ZERO, display);
+        assert_eq!(empty * egui::pos2(1.0, 1.0), display.max);
+    }
+
+    #[test]
     fn content_rect_centers_at_zoom_one() {
         let vp = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
         let img = Vec2::new(100.0, 100.0);
