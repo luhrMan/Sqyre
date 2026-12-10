@@ -34,11 +34,9 @@ can show that each of its commits is correct.
    In the Desktop devcontainer: `make windows` (or the Windows CI job) and
    `make fmt && make check && make test`. Fix each error in its own commit,
    named after the commit that broke it.
-3. **Build branches in CI.** Add `push` for all branches (keeping
-   `paths-ignore`) or open a draft PR from this branch into `main` so the
-   existing `pull_request` trigger runs. Prefer the draft PR: it needs no
-   workflow change and shows the result on the PR. Decide this with the owner
-   (see Questions).
+3. **CI stays as it is** (owner's decision, 2026-12-10). Work keeps landing
+   on this branch; the owner runs CI and reports failures, and each reported
+   failure is fixed in its own commit that names the commit that broke it.
 
 ## Tests
 
@@ -49,10 +47,5 @@ gate passing on the branch tip.
 
 - The branch tip passes the Linux gate, `make android-check` and the Windows
   build.
-- Every later commit in these plans is built by CI before it merges.
-
-## Questions
-
-- Should CI run on every branch push (costs runner minutes, especially the
-  Android image and Windows), or only through draft PRs into `main`?
-  Recommended: draft PRs, plus a `workflow_dispatch` input to pick the branch.
+- Failures the owner reports from CI are fixed before the next plan's
+  commits build on the broken code.

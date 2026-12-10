@@ -74,7 +74,7 @@ traits with no namespace.
   `chord_of`/`partition_pending`, `latch`. `sqyre-hotkeys` keeps the OS hooks
   and depends on bridges. UI and executor depend on bridges only.
   `format_hotkey` is deleted; callers use `sqyre_domain::join_keys`.
-  This adds a crate; see Questions.
+  New crate approved by the owner (2026-12-10).
 - **Capture's surface is explicit.** Replace `pub mod linux` with a
   `pub mod desktop` façade that re-exports exactly the primitives other
   crates use (`XDisplay`, `RootPointer`, `OverlayWindow`, `LayerShellConn`,
@@ -88,8 +88,8 @@ traits with no namespace.
   the crate holds; its rustdoc says nothing else of that kind belongs there. The UI and overlay
   both depend on it. `host::log::warn` becomes `sqyre_ports` diag (it already
   is the façade). `record::hud` and `desktop::monitor_for_point` move with
-  their only overlay caller or to ports geometry. This adds a crate; see
-  Questions.
+  their only overlay caller or to ports geometry. New crate approved by the
+  owner (2026-12-10).
 - **Ports namespace.** `sqyre_ports::linux::{LinuxInput, X11Input, PortalRemoteInput, LinuxSessionKind, cosmic_desktop_session}`.
 - **Leftovers:** gate demo code behind `test-support`; delete the aliases and
   re-exports and update call sites; delete WASM cfgs and comments.
@@ -121,13 +121,10 @@ traits with no namespace.
 
 ## Risks
 
-- Two new crates (`sqyre-bridges`, `sqyre-theme`) go against the earlier
-  "no new crate for structure's sake" decision. Both remove edges rather than
-  add layers; still the owner's call (Questions). Fallback for each:
-  - bridges: keep them in `sqyre-hotkeys` behind a default-off `hooks`
-    feature so UI/executor depend on the pure part only;
-  - theme: make `sqyre-overlay` depend on `sqyre-ui` with a
-    `default-features = false` that compiles only `theme`/`assets`.
+- The two new crates go against the earlier "no new crate for structure's
+  sake" decision in `structural-duplication.md`; the owner approved both on
+  2026-12-10 because each removes a wrong edge rather than adding a layer.
+  Note the change in that plan's review section when step 7 lands.
 - `sqyre-theme` must not grow into a second UI crate; its rustdoc says what
   belongs there.
 
@@ -138,8 +135,3 @@ traits with no namespace.
 - No alias wrappers, cross-crate re-exports, ungated demo code or WASM
   leftovers remain.
 
-## Questions
-
-1. Add `sqyre-bridges` (recommended) or keep bridges inside `sqyre-hotkeys`
-   behind a feature?
-2. Add `sqyre-theme` (recommended) or give `sqyre-ui` a theme-only feature?

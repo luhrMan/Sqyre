@@ -34,7 +34,30 @@ and names the step.
 | 6 | [`06-crate-boundaries.md`](06-crate-boundaries.md) | S13, S14, S15, S23, S24, S25, S26 | Make the crate graph say what the architecture says. |
 | 7 | [`07-wire-formats.md`](07-wire-formats.md) | S16 | Programs get the same typed, checked format as macros. |
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
-| 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: CI on branches, fitness tests. |
+| 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets, fitness tests. |
+| 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one toolbar. Needs 01 and 03. |
+
+## Decisions (owner, 2026-12-10)
+
+| Question | Decision | Where |
+|----------|----------|-------|
+| How are branches built before merging? | No CI change. Keep committing to the branch; the owner runs CI and reports failures. | 00, 09 |
+| Undo after a YAML Apply that renamed a macro | Superseded by the CRUD decision below: every change, including YAML Apply and tree edits, goes through `commit`, with one library-wide undo that reverses a rename by a rename. | 01, 10 |
+| Scope of CRUD consistency | Everything through `commit`, no exceptions: actions, variables, macro meta, YAML/AI Builder, and every entity kind. | 10 |
+| Where CRUD buttons live | All in the right panel's bottom toolbar, acting on the current selection. | 10 |
+| Shortcuts, palette, row menus | Kept as aliases that run the same command as the toolbar button. | 10 |
+| Saving form edits | Drafts until Save / Revert in the toolbar; one Save = one commit = one undo step. | 10 |
+| Screen caps | Plain files through a persist function, not entities. | 01 |
+| Macro name comparison | Case-insensitive with Unicode simple case folding, everywhere. | 03 |
+| Existing case-duplicate names at load | The second one loads as a broken entry; the user renames it. | 03 |
+| Hook-to-UI bridges | New `sqyre-bridges` crate. | 06 |
+| Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
+| Editor-only builds | Removed everywhere (desktop and Android): `native-runtime` stops being a feature. | 09 |
+| `overlay-buttons` feature | Deleted. | 09 |
+
+Still open: plan 10's two Questions (the toolbar while a picker takes over
+the right panel; the toolbar on the Settings page) and plan 09's one (the
+`hooks` feature becoming a target `cfg` once editor-only builds are gone).
 
 ## Findings index
 
@@ -45,7 +68,7 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | ID | Sev. | Finding | Plan | Confidence |
 |----|------|---------|------|------------|
 | S1 | High | A `programs:` section that fails to parse becomes an empty catalog at load; the next save writes only what is in memory, deleting every program from `db.yaml`. Broken macros are kept; broken programs are not. | 1 | Confirmed by reading; plan adds the repro test |
-| S2 | High | Undo restores a macro's **name** in place (`MacroMetaSnap::apply_to`). After a YAML-builder Apply that renamed the macro, Undo renames it back without `Library::commit`: no reference walk, no uniqueness check, history keyed under the wrong name. | 1 | Confirmed |
+| S2 | High | Undo restores a macro's **name** in place (`MacroMetaSnap::apply_to`). After a YAML-builder Apply that renamed the macro, Undo renames it back without `Library::commit`: no reference walk, no uniqueness check, history keyed under the wrong name. | 1 (stopgap), 10 | Confirmed |
 | S3 | High | Sub-macros run through Run Macro are never validated; top-level runs and hotkey bindings are. | 2 | Confirmed |
 | S4 | High | Macro names are unique case-sensitively, but run-by-name, overlay, cycle check and `uses_screen_capture` compare case-insensitively, and the executor's lookup is exact. | 3 | Confirmed |
 | S5 | High | Three image-search orchestrations: executor Image Search, app Match Check, app overlay gate. Finding H shared only the inner call; the overlay gate was never covered. | 4 | Duplication confirmed; drift suspected (plan adds a parity test) |
@@ -73,31 +96,38 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S27 | Low | The Android JNI contract is method names and signatures as strings on the Rust side; nothing checks them against the Kotlin shell. | 9 | Suspected risk (names match today) |
 | S28 | Medium | CI runs only for `main` and PRs into it, so this 921-commit branch has never been built by CI; the desktop editor-only feature set is never checked; `overlay-buttons` is an empty feature gating 28 sites. | 0, 9 | Confirmed |
 | S29 | Low | `Library` runtime edits (recorded points, monitor layout, General seed) change the catalog outside `commit`. Documented, but it is the same kind of exception S2 exploits. | 1 | Confirmed |
+| S30 | Medium | CRUD is spread over about a dozen surfaces (list top bars, row menus, form Save buttons, the action edit tip, the Variables view, YAML Apply, tree chrome, dialogs) with different confirms and undo: tree edits have per-macro undo outside `commit`, entity commits have none. | 10 | Confirmed |
 
 ## Order and dependencies
 
 ```text
 00 verify branch ──► 01 library integrity ──► 02 run path ──► 04 detection pipeline
                          │                        │
-                         └──► 03 identity rules ◄──┘
-                                    │
+                         ├──► 03 identity rules ◄──┘
+                         │          │
+                         └──────────┴──► 10 one CRUD surface
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
 08 error causes (rolling, per crate, after its crate's structural plan)
-09 build and verification (CI trigger first, fitness tests after 06)
+09 build and verification (feature removal early, fitness tests after 06)
 ```
 
 - **00 before everything.** Without a green branch build on every target,
-  the later commits cannot each be shown correct.
+  the later commits cannot each be shown correct. The owner runs CI on the
+  branch and reports failures.
 - **01 before 02 and 03.** 02's validation gate and 03's name rule are both
   enforced in `Library::commit`; 01 makes it the only door.
+- **10 after 01 and 03.** It routes every CRUD change through 01's
+  `LibraryHandle` and targets macros by 03's `MacroKey`. Its Phase 0 (the
+  Example Map rules) can start any time.
 - **02 before 04.** The shared search function takes 02's `RunLimits`.
 - **05 before 06.** Splitting crates is cheap once services are passed down
   instead of installed into globals.
 - **08** goes crate by crate, each right after the plan that touches that
   crate most, so a file is churned once.
-- **09:** the CI trigger change ships with 00; the architecture fitness tests
-  ship after 06, when the rules they check are true.
+- **09:** removing the `native-runtime` and `overlay-buttons` features can go
+  early (it shrinks every later diff); the architecture fitness tests ship
+  after the plan whose rule each checks.
 
 ## Rules for every commit (all plans)
 
@@ -114,7 +144,7 @@ can point here:
   directly (update `sqyre-validate` and the serde round-trip tests).
 - Windows-only code is checked by `make windows`; Android code by
   `make android-check` (Android devcontainer). The Desktop devcontainer has no
-  NDK, so Android steps need the Android container or CI.
+  NDK, so Android steps rely on the owner's CI runs and reported failures.
 - Each commit gets an explicit pass/issues review verdict
   (`.agents/skills/commit-quality-review`).
 

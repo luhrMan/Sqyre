@@ -78,7 +78,7 @@ layer table: `executor → hotkeys`, `ui → hotkeys → capture`,
 Settings → Data → reload/import/move does the same in `ui/settings/data.rs`,
 written separately.
 
-**Change (CRUD).** A view builds `EntityOp`s and calls `Library::commit`
+**Change (CRUD).** CRUD controls sit in about a dozen places (S30). A view builds `EntityOp`s and calls `Library::commit`
 through `Workspace::commit` (app) or `DataEditor::commit` (ui). Commit clones
 the library, applies the ops, follows references, stages file moves, calls
 `save` (`Database::save_working_copy` → whole `db.yaml`), and returns a
@@ -145,11 +145,14 @@ app (wiring only: builds Services, owns SqyreApp, implements Host)
 
 What changes:
 
-1. **One store.** `Library` is the only in-memory model; `Database` becomes
-   the load/save codec behind it. Load and reload are one function. Every
-   change, including undo, runtime catalog edits and entity files, goes
-   through `commit` (or through a named, tested runtime API that cannot
-   rename or delete). Broken program entries are kept like broken macros.
+1. **One store, one CRUD surface.** `Library` is the only in-memory model;
+   `Database` becomes the load/save codec behind it. Load and reload are one
+   function. Every change, including action-tree edits, variables, macro
+   meta, YAML Apply, undo and entity files, goes through `commit` (runtime
+   catalog edits go through a named API that cannot rename or delete).
+   Broken program entries are kept like broken macros. All CRUD buttons sit
+   in the right panel's bottom toolbar, and one library-wide history undoes
+   any change.
 2. **One run door.** `RunRequest` → validated `RunnableMacro` → executor with
    `RunLimits` + `Services`. Nested runs use the same gate. The running macro
    has one owner.
@@ -176,7 +179,7 @@ needs a plan of its own.
 
 | ID | Invariant | Plans |
 |----|-----------|-------|
-| I1 | Every change to a macro's identity (name), to the catalog, or to an entity file goes through `Library::commit`. In-place edits are limited to a macro's body. | 01 |
+| I1 | Every CRUD change goes through `Library::commit`: macros (meta and body: actions, variables), programs and all their entities, entity files. Nothing edits the library in place. | 01, 10 |
 | I2 | What is on disk after a save is never less than what was loaded, unless an op deleted it. Unreadable entries survive a save unchanged. | 01, 07 |
 | I3 | There is one way to load, one way to commit and one way to report a save failure. | 01, 05 |
 | I4 | A macro runs only through one gate that validates it, whether it starts from the UI, a hotkey, an overlay, Android, or Run Macro. | 02 |
@@ -188,4 +191,5 @@ needs a plan of its own.
 | I10 | A crate edge exists only where the layer table allows it, and no crate imports another's platform modules. | 06 |
 | I11 | Every persisted entity kind has a typed wire format, a schema check, and a round-trip test. | 07 |
 | I12 | Typed error causes are kept (`#[source]`), never flattened to strings across a crate boundary. | 08 |
-| I13 | Every commit on every branch that will merge is built and tested on Linux, Windows and Android before it merges. | 00, 09 |
+| I13 | Every commit on the branch is built and tested on Linux, Windows and Android before it merges (the owner runs CI and reports failures). | 00, 09 |
+| I14 | Every CRUD button is in the right panel's bottom toolbar and acts on the current selection; shortcuts, palette and row menus are aliases for the same commands; every change is one step in one library-wide undo history. | 10 |

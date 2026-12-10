@@ -49,14 +49,15 @@ Run Macro runs the other, or fails to find either.
 
 ## Decisions
 
-- **Macro names are unique ignoring case** (Unicode simple case fold, not
-  only ASCII; see Questions). `sqyre_domain::MacroKey::of(&str)` is the one
+- **Macro names are unique ignoring case**, using Unicode simple case
+  folding (owner's decision, 2026-12-10). `sqyre_domain::MacroKey::of(&str)` is the one
   comparison; `Library` keeps a `MacroKey → index` map; every lookup
   (`MacroLookup`, run-by-name, cycle check, capture walk, overlay, hotkeys)
   goes through it. The display name keeps the user's casing.
 - Existing libraries with two names that differ only by case: on load, the
   second becomes a broken entry (plan 01's `BrokenEntry`) with an error that
-  tells the user to rename it, rather than being renamed silently.
+  tells the user to rename it, rather than being renamed silently (owner's
+  decision, 2026-12-10).
 - **Window matching moves to `sqyre-ports`** as `WindowBinding` with
   `matches(&WindowInfo) -> bool`. Every platform focuser, including Windows,
   enumerates `WindowInfo`s and picks with it. Platform code keeps only
@@ -120,10 +121,3 @@ Run Macro runs the other, or fails to find either.
 - One function decides window membership on every OS (I7).
 - No crate other than capture reads the session environment variables.
 
-## Questions
-
-1. Case-insensitive uniqueness with Unicode simple case folding, or ASCII
-   only? Recommended: Unicode simple fold.
-2. On load, should a case-duplicate become a broken entry (user renames it),
-   or be auto-renamed with `unique_name`? Recommended: broken entry, so
-   nothing changes behind the user's back.

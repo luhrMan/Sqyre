@@ -7,8 +7,8 @@ each invariant that can be checked mechanically. Scope:
 `crates/sqyre-android/src/bridge.rs`, `android/app/src/main/java/com/sqyre/app/`,
 a new test crate or test file for architecture checks.
 
-The CI trigger change ships with plan 00. The fitness tests ship after the
-plan whose invariant they check.
+The feature removals can ship early. The fitness tests ship after the plan
+whose invariant they check.
 
 ## Why
 
@@ -48,17 +48,26 @@ not internal arrows.
 
 ## Decisions
 
-- **CI on branches** through draft PRs (plan 00 Question); add
-  `workflow_dispatch` with a `ref` input for one-off runs.
-- **Desktop editor-only:** either add `cargo check -p sqyre-app
-  --no-default-features` to `make check`, or remove the desktop editor-only
-  build and the gates that serve only it. Owner's call (Questions).
-- **`overlay-buttons`:** delete the feature; the buttons are a runtime
-  setting (Settings → Overlay), and `native-runtime` already gates the OS
-  hosts. If a build without buttons is needed, keep the feature and build it
-  in CI. Removing it also updates `scripts/android/build-apk.sh`
-  (`ANDROID_FEATURES` default `native-runtime,overlay-buttons`) and
-  `scripts/android/check.sh`.
+- **No CI trigger change** (owner's decision, 2026-12-10). The owner runs CI
+  on the branch and reports failures.
+- **Remove every editor-only build** (owner's decision, 2026-12-10), on
+  desktop and Android. `native-runtime` stops being a feature: its optional
+  dependencies (`sqyre-executor`, `-vision`, `-match`, `-capture`, `-probe`,
+  `-overlay`, `rayon`) become normal dependencies of `sqyre-app`, and the
+  ~210 `feature = "native-runtime"` gates and the `not(…)` stubs go. The
+  overlay crate's `runtime` feature (31 gates) goes with it. The only other
+  users are `scripts/android/check.sh` (its editor-only line),
+  `scripts/android/build-apk.sh` (empty `ANDROID_FEATURES`), and
+  `docs/ANDROID.md` / `docs/DEVELOPING.md`.
+- **`hooks` follows from that.** Once there is no editor-only build, the
+  `hooks` feature only separates Android (no global hooks) from desktop. That
+  is a platform difference, so it becomes `#[cfg(not(target_os = "android"))]`
+  per the `cross-platform` skill. (Inferred from the decision above; confirm
+  before step 2 lands.)
+- **Delete `overlay-buttons`** (owner's decision, 2026-12-10); the buttons
+  are a runtime setting (Settings → Overlay).
+- **Features that stay:** `portal-capture` (needs libpipewire headers),
+  `dhat-heap` (profiling), `test-support`, the overlay `sandbox`.
 - **Architecture fitness tests** in `crates/sqyre-app/tests/architecture.rs`
   (reads `cargo metadata` output and the source tree; no network, headless):
   1. Allowed internal edges (the layer table in `architecture.md`); any other
@@ -84,17 +93,19 @@ not internal arrows.
 
 ## Steps
 
-1. CI: draft-PR flow documented in `docs/DEVELOPING.md`; `workflow_dispatch`
-   `ref` input. (With plan 00.)
-2. Editor-only desktop decision applied (check added, or gates removed).
-3. `overlay-buttons` feature removed (or built off in CI).
-4. JNI contract test.
-5. Architecture test file with checks 1–2 (after plan 06), then 3 (after
+1. Delete `overlay-buttons` (Cargo feature, 28 gates, Android scripts and
+   docs).
+2. Make `native-runtime` unconditional: dependencies, the overlay `runtime`
+   feature, the gates and editor-only stubs, the Android editor-only check
+   and APK option, docs. One commit per crate (overlay, then app, then
+   scripts and docs). Then turn `hooks` into a target `cfg`.
+3. JNI contract test.
+4. Architecture test file with checks 1–2 (after plan 06), then 3 (after
    plan 05), 4 (after plan 01), 5 (after plan 03), 6 (after plan 04). Each
    check is its own commit.
-6. Coverage floors added as each plan lands its types.
-7. diff-quality rules.
-8. Close the owed items from `structural-duplication.md`: Windows CI job for
+5. Coverage floors added as each plan lands its types.
+6. diff-quality rules.
+7. Close the owed items from `structural-duplication.md`: Windows CI job for
    `sqyre-app` (install the MinGW C compiler for `ring` in the Windows image),
    and the live checks, recorded in that plan's status line.
 
@@ -107,9 +118,5 @@ not internal arrows.
 
 ## Questions
 
-1. Keep a desktop editor-only build (`--no-default-features`) and check it in
-   CI, or drop it and its gates? Recommended: drop it on desktop; keep the
-   Android editor-only check that already exists if the APK still ships that
-   way.
-2. Is a build without overlay buttons needed anywhere? Recommended: no;
-   delete the feature.
+1. With editor-only builds gone, should the `hooks` feature become a target
+   `cfg` (`not(target_os = "android")`), as step 2 assumes? Recommended: yes.

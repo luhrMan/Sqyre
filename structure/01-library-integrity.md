@@ -89,10 +89,10 @@ growing into renames or deletes.
   unchanged, its name taken, shown in the Data Editor with its error. A
   `programs:` value that is not a mapping is a load error, not an empty
   catalog; the app opens read-only with the error and does not save.
-- Undo restores the **body** only (actions and variable declarations). Name,
-  hotkey, trigger, tags and delays are entity fields: changing them is an
-  `EntityOp::Update`/`Rename`, and undoing one is another op through
-  `commit`. A history entry that spans a rename records the op to reverse it.
+- Undo: owner's decision (2026-12-10) is that every change, including tree
+  edits and YAML Apply, goes through `commit` with one library-wide undo
+  ([plan 10](10-one-crud-surface.md)). Until plan 10 lands, a stopgap keeps
+  today's tree undo from touching the macro's name (Phase D).
 - `Library::commit` is called from exactly one place in each crate's top:
   a `LibraryHandle` (in `sqyre-ui`) that owns the live holders list
   (hotkey tag filters, and any later ones), the save function, and the one
@@ -100,8 +100,8 @@ growing into renames or deletes.
 - Entity files are written by persist inside `commit`:
   `EntityOp::SetImage` already exists for variants; add
   `EntityOp::SetProcessIcon { program, rgba: Option<RgbaImage> }` and
-  `EntityOp::AddScreenCap { area, image }` (or a persist function that
-  returns a report, if a screen cap is not an entity; see Questions).
+  a persist function `save_screen_cap` for screen caps, which are plain
+  files, not entities (owner's decision, 2026-12-10).
 - Runtime catalog edits move behind a `RuntimeCatalog<'_>` view whose methods
   cannot create, rename or delete entities.
 - The save stays synchronous for now (atomic write, small files). Measure
@@ -146,32 +146,30 @@ growing into renames or deletes.
    both wrappers' bodies. Test: a program rename committed from the macro side
    rewrites hotkey tag filters (fails today through `Workspace::commit`).
 
-### Phase D — Undo stays inside the body (S2)
+### Phase D — Stopgap: tree undo cannot rename (S2)
 
-9. **Test first.** Apply YAML that renames a macro, undo: today the name
-   reverts in place. The test asserts the rename is undone through `commit`
-   (references follow) or not undone at all, per the Example Map rule chosen
-   in Questions.
-10. **Split `MacroMetaSnap`.** Body (actions, variable declarations) stays in
-    the snapshot; entity fields leave it. Undo of a meta change records the
-    inverse `EntityOp` and replays it through `LibraryHandle::commit`.
-11. **Key histories by `ActionId::root()` + a stable macro id** rather than by
-    name, so a rename no longer has to move histories by hand. (Depends on
-    plan 03's macro key; if 03 is not done yet, keep name keys and move them
-    in `finish_rename` as today.)
+The full fix is plan 10 (library-wide undo through `commit`, `TreeHistory`
+deleted). This phase only closes the hole until then.
+
+9. **Test first.** Apply YAML that renames a macro, then undo: today the name
+   reverts in place without `commit`. The test asserts the name is unchanged
+   after undo (the body still reverts).
+10. **Drop `name` from `MacroMetaSnap`.** `apply_to` no longer writes the
+    name. Rule in `action-tree.md`: tree undo never renames; renames are
+    undone by plan 10's history.
 
 ### Phase E — Files through persist (S10)
 
-12. **Process icons.** `EntityOp::SetProcessIcon`; remove
+11. **Process icons.** `EntityOp::SetProcessIcon`; remove
     `save_process_icon_png` from the UI and `clear_process_icon` from the
     catalog's public API. The `ChangeReport` drives icon cache invalidation.
-13. **Screen caps.** Persist function `save_screen_cap(area, image)` with the
+12. **Screen caps.** Persist function `save_screen_cap(area, image)` with the
     timestamp helper shared with `backup.rs` (one `utc_stamp()` in persist).
     The UI calls it from the job runner (plan 05).
 
 ### Phase F — Fence the runtime edits (S29)
 
-14. **`RuntimeCatalog<'_>`.** `Library::runtime()` returns a view with
+13. **`RuntimeCatalog<'_>`.** `Library::runtime()` returns a view with
     `apply_monitor_layout`, `set_monitor_rects`, `seed_general`,
     `reset_recording_program`, `replace_recorded_points` and nothing else.
     `library/runtime.rs` moves behind it.
@@ -180,19 +178,16 @@ growing into renames or deletes.
 
 - Phase A: the S1 repro, plus round-trip of broken program entries.
 - Phase C: holder test through the macro-side door.
-- Phase D: rename-then-undo test; a meta-change undo test (hotkey, tags).
+- Phase D: rename-then-undo keeps the new name.
 - Phase E: committing a process icon invalidates `IconCache` via the report.
 - Coverage floor for `sqyre-persist` stays ≥ 77 and should rise.
 
 ## Risks
 
-- Phase D changes what Undo does for macro meta. It needs a rule in
-  `docs/examples/ui/action-tree.md` and the owner's decision (Questions).
+- Phase D is a stopgap: between it and plan 10, undoing an Apply that renamed
+  a macro reverts the body but leaves the new name.
 - `Library::load` touches the first frame. Keep `make smoke` green and check
   startup time with a large `db.yaml`.
-- Screen caps may not be entities. If they are only files, they still go
-  through persist so the path rules (`confined_join`) and the date code live
-  in one place.
 
 ## Done when
 
@@ -201,11 +196,3 @@ growing into renames or deletes.
 - A saved library never loses an entry it loaded (I2), tested for macros and
   programs.
 - Undo cannot change a macro's name without `commit`.
-
-## Questions
-
-1. After YAML Apply that renamed a macro, should Undo (a) undo the rename too,
-   through `commit`, or (b) undo only the body and leave the new name?
-   Recommended: (a), so one Undo reverses one Apply.
-2. Are screen caps entities (listed, renamable, referenced) or plain files?
-   Recommended: plain files, written through a persist function.
