@@ -2,8 +2,7 @@
 //! capturer lifecycle, and the LRU entry store.
 
 use super::geometry::{
-    downscale_max_dim, normalize_rect, preview_bounds_for_point, preview_bounds_for_search_area,
-    PreviewCoords,
+    downscale_max_dim, preview_bounds_for_point, preview_bounds_for_search_area, PreviewCoords,
 };
 use super::paint::PreviewMarker;
 #[cfg(any(not(target_os = "windows"), test))]
@@ -426,7 +425,7 @@ fn capture_preview(
             bottom,
             grid,
         } => {
-            let (lx, ty, rx, by) = normalize_rect(left, top, right, bottom);
+            let (lx, ty, rx, by) = DesktopRect::normalize_corners(left, top, right, bottom);
             if rx <= lx || by <= ty {
                 return Err(CaptureError::EmptySearchArea {
                     left,
@@ -470,7 +469,7 @@ fn capture_preview(
 
 /// Exclusive `[lx,rx)×[ty,by)` crop in image space, clamped to the bitmap.
 fn crop_exclusive_region(img: &RgbaImage, lx: i32, ty: i32, rx: i32, by: i32) -> Option<RgbaImage> {
-    let (lx, ty, rx, by) = normalize_rect(lx, ty, rx, by);
+    let (lx, ty, rx, by) = DesktopRect::normalize_corners(lx, ty, rx, by);
     let (w, h) = img.dimensions();
     let x0 = lx.max(0) as u32;
     let y0 = ty.max(0) as u32;

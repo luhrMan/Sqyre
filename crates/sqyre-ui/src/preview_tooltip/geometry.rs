@@ -88,10 +88,6 @@ pub(super) fn fit_display(ui: &egui::Ui, w: f32, h: f32) -> Vec2 {
     Vec2::new(w * scale, h * scale)
 }
 
-pub(super) fn normalize_rect(lx: i32, ty: i32, rx: i32, by: i32) -> (i32, i32, i32, i32) {
-    DesktopRect::normalize_corners(lx, ty, rx, by)
-}
-
 pub(super) fn desktop_outline_rect(coords: PreviewCoords) -> (i32, i32, i32, i32) {
     match coords {
         PreviewCoords::Point { x, y } => {
@@ -104,7 +100,7 @@ pub(super) fn desktop_outline_rect(coords: PreviewCoords) -> (i32, i32, i32, i32
             right,
             bottom,
             grid: _,
-        } => normalize_rect(left, top, right, bottom),
+        } => DesktopRect::normalize_corners(left, top, right, bottom),
     }
 }
 

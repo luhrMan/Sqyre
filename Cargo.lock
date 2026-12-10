@@ -5128,6 +5128,7 @@ dependencies = [
  "pollster",
  "rdev",
  "sqyre-domain",
+ "sqyre-ports",
  "thiserror 2.0.21",
  "web-time",
  "windows",

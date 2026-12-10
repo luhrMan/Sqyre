@@ -2,6 +2,7 @@
 //! Armed by the UI; delivered via the hotkey rdev listener when hooks are enabled.
 
 use parking_lot::Mutex;
+use sqyre_ports::DesktopRect;
 #[cfg(feature = "hooks")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -64,13 +65,6 @@ struct Inner {
 
 /// Hold the first corner at least this long before button-up finishes a drag.
 const SEARCH_DRAG_HOLD: Duration = Duration::from_secs(1);
-
-fn normalize_rect(ax: i32, ay: i32, bx: i32, by: i32) -> (i32, i32, i32, i32) {
-    // Keep local: hotkeys cannot depend on sqyre-executor (cycle).
-    let (lx, rx) = if ax <= bx { (ax, bx) } else { (bx, ax) };
-    let (ty, by) = if ay <= by { (ay, by) } else { (by, ay) };
-    (lx, ty, rx, by)
-}
 
 /// Shared bridge between the hotkey thread and the UI.
 #[derive(Clone, Default)]
@@ -164,7 +158,7 @@ impl ScreenClickBridge {
             Some(Armed::SearchArea {
                 first: Some((lx, ty)),
             }) => {
-                let (l, t, r, b) = normalize_rect(*lx, *ty, x, y);
+                let (l, t, r, b) = DesktopRect::normalize_corners(*lx, *ty, x, y);
                 Some(format!(
                     "Recording search area — ({l},{t})–({r},{b}) — hold 1s then release, or click opposite corner, Esc to cancel"
                 ))
@@ -193,7 +187,7 @@ impl ScreenClickBridge {
             Some(Armed::SearchArea { first: None }) => Some((x, y, x, y)),
             Some(Armed::SearchArea {
                 first: Some((lx, ty)),
-            }) => Some(normalize_rect(*lx, *ty, x, y)),
+            }) => Some(DesktopRect::normalize_corners(*lx, *ty, x, y)),
             _ => None,
         }
     }
@@ -210,7 +204,7 @@ impl ScreenClickBridge {
             Some(Armed::SearchArea {
                 first: Some((px, py)),
             }) => {
-                let (lx, ty, rx, by) = normalize_rect(*px, *py, x, y);
+                let (lx, ty, rx, by) = DesktopRect::normalize_corners(*px, *py, x, y);
                 Some((*px, *py, lx, ty, rx, by))
             }
             _ => None,
@@ -324,7 +318,7 @@ fn apply_left_click(g: &mut Inner) {
             first: Some((lx, ty)),
         }) => {
             g.search_area_press = Some((lx, ty));
-            g.search_area = Some(normalize_rect(lx, ty, pos.0, pos.1));
+            g.search_area = Some(DesktopRect::normalize_corners(lx, ty, pos.0, pos.1));
             g.armed = None;
             g.search_press_at = None;
         }
@@ -349,7 +343,7 @@ fn apply_left_release(g: &mut Inner) {
         return;
     }
     g.search_area_press = Some((lx, ty));
-    g.search_area = Some(normalize_rect(lx, ty, pos.0, pos.1));
+    g.search_area = Some(DesktopRect::normalize_corners(lx, ty, pos.0, pos.1));
     g.armed = None;
     g.search_press_at = None;
     sync_hook_wants_moves(false);
