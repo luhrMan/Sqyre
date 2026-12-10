@@ -40,6 +40,12 @@ mod hooks;
 #[cfg(all(feature = "hooks", target_os = "linux"))]
 mod linux_evdev;
 
+#[cfg(all(feature = "hooks", not(target_os = "windows")))]
+mod rdev_key;
+
+#[cfg(feature = "hooks")]
+mod router;
+
 #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
 mod linux_portal_shortcuts;
 

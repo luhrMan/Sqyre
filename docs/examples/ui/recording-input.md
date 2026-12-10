@@ -23,7 +23,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where ctrl then ctrl+a are held and released → the prompt keeps ctrl+a; Save returns it and hotkeys resume  
   `Test: crates/sqyre-ui/src/record/chord.rs::released_chord_is_kept_until_save`
 - the one where right Ctrl is pressed → the Linux, Windows and egui maps name it `rctrl`, and left Ctrl `ctrl`  
-  `Test: crates/sqyre-hotkeys/src/continue_wait.rs::right_ctrl_is_its_own_key`  
+  `Test: crates/sqyre-hotkeys/src/rdev_key.rs::right_ctrl_is_its_own_key`  
   `Test: crates/sqyre-ui/src/record/egui_keys.rs::maps_common_record_keys`
 - the one where a macro hotkey saved as ctrl+a is pressed with right Ctrl → it fires (and likewise a Pause continue chord)  
   `Test: crates/sqyre-hotkeys/src/macro_hotkeys.rs::ctrl_chord_fires_from_either_ctrl_key`  

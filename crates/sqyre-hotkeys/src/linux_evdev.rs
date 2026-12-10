@@ -4,13 +4,13 @@
 //! That stalls the pointer for seconds on start/stop, and portal dialogs ignore the
 //! synthetic clicks (so ScreenCast Share does nothing).
 
-use rdev::{Button, Event, EventType, Key};
+use crate::router::HookEvent;
+use sqyre_domain::MouseButton;
 use std::fs::{read_dir, File};
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::io::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::SystemTime;
 
 const DEV_PATH: &str = "/dev/input";
 const EPOLL_TIMEOUT_MS: i32 = 100;
@@ -24,7 +24,7 @@ pub fn watching() -> bool {
 
 pub fn watch_events(
     stop: Arc<AtomicBool>,
-    mut on_event: impl FnMut(Event),
+    mut on_event: impl FnMut(HookEvent),
 ) -> Result<(), crate::HotkeyError> {
     let files =
         device_files().map_err(|e| crate::HotkeyError::Install(format!("list {DEV_PATH}: {e}")))?;
@@ -57,8 +57,8 @@ pub fn watch_events(
     }
 
     let mut buf = [epoll::Event::new(epoll::Events::empty(), 0); 8];
-    let mut x = 0.0_f64;
-    let mut y = 0.0_f64;
+    let mut x = 0_i32;
+    let mut y = 0_i32;
 
     WATCHING.store(true, Ordering::SeqCst);
     while !stop.load(Ordering::SeqCst) {
@@ -76,12 +76,8 @@ pub fn watch_events(
                     Ok((_, ev)) => ev,
                     Err(_) => break,
                 };
-                if let Some(event_type) = convert_event(&ev, &mut x, &mut y) {
-                    on_event(Event {
-                        time: SystemTime::now(),
-                        name: None,
-                        event_type,
-                    });
+                if let Some(event) = convert_event(&ev, &mut x, &mut y) {
+                    on_event(event);
                 }
             }
         }
@@ -118,190 +114,102 @@ fn device_files() -> std::io::Result<Vec<File>> {
     Ok(out)
 }
 
-fn convert_event(event: &evdev_rs::InputEvent, x: &mut f64, y: &mut f64) -> Option<EventType> {
+fn convert_event(event: &evdev_rs::InputEvent, x: &mut i32, y: &mut i32) -> Option<HookEvent> {
     use evdev_rs::enums::{EventCode, EV_REL};
 
     match &event.event_code {
         EventCode::EV_KEY(key) => {
+            let pressed = event.value != 0;
             if let Some(button) = mouse_button(key) {
-                return Some(if event.value == 0 {
-                    EventType::ButtonRelease(button)
-                } else {
-                    EventType::ButtonPress(button)
+                return Some(HookEvent::Button {
+                    button,
+                    pressed,
+                    at: None,
                 });
             }
-            let rdev_key = evdev_key(key)?;
-            Some(if event.value == 0 {
-                EventType::KeyRelease(rdev_key)
-            } else {
-                EventType::KeyPress(rdev_key)
-            })
+            let key = sqyre_domain::key_for_evdev_code(*key as u32)?;
+            Some(HookEvent::Key { key, pressed })
         }
         EventCode::EV_REL(EV_REL::REL_X) => {
-            *x += event.value as f64;
-            Some(EventType::MouseMove { x: *x, y: *y })
+            *x = x.saturating_add(event.value);
+            Some(HookEvent::RelativeMove { x: *x, y: *y })
         }
         EventCode::EV_REL(EV_REL::REL_Y) => {
-            *y += event.value as f64;
-            Some(EventType::MouseMove { x: *x, y: *y })
+            *y = y.saturating_add(event.value);
+            Some(HookEvent::RelativeMove { x: *x, y: *y })
         }
         _ => None,
     }
 }
 
-fn mouse_button(key: &evdev_rs::enums::EV_KEY) -> Option<Button> {
+fn mouse_button(key: &evdev_rs::enums::EV_KEY) -> Option<MouseButton> {
     use evdev_rs::enums::EV_KEY;
     match key {
-        EV_KEY::BTN_LEFT => Some(Button::Left),
-        EV_KEY::BTN_RIGHT => Some(Button::Right),
-        EV_KEY::BTN_MIDDLE => Some(Button::Middle),
+        EV_KEY::BTN_LEFT => Some(MouseButton::Left),
+        EV_KEY::BTN_RIGHT => Some(MouseButton::Right),
+        EV_KEY::BTN_MIDDLE => Some(MouseButton::Middle),
         _ => None,
     }
-}
-
-fn evdev_key(key: &evdev_rs::enums::EV_KEY) -> Option<Key> {
-    use evdev_rs::enums::EV_KEY;
-    Some(match key {
-        EV_KEY::KEY_ESC => Key::Escape,
-        EV_KEY::KEY_1 => Key::Num1,
-        EV_KEY::KEY_2 => Key::Num2,
-        EV_KEY::KEY_3 => Key::Num3,
-        EV_KEY::KEY_4 => Key::Num4,
-        EV_KEY::KEY_5 => Key::Num5,
-        EV_KEY::KEY_6 => Key::Num6,
-        EV_KEY::KEY_7 => Key::Num7,
-        EV_KEY::KEY_8 => Key::Num8,
-        EV_KEY::KEY_9 => Key::Num9,
-        EV_KEY::KEY_0 => Key::Num0,
-        EV_KEY::KEY_MINUS => Key::Minus,
-        EV_KEY::KEY_EQUAL => Key::Equal,
-        EV_KEY::KEY_BACKSPACE => Key::Backspace,
-        EV_KEY::KEY_TAB => Key::Tab,
-        EV_KEY::KEY_Q => Key::KeyQ,
-        EV_KEY::KEY_W => Key::KeyW,
-        EV_KEY::KEY_E => Key::KeyE,
-        EV_KEY::KEY_R => Key::KeyR,
-        EV_KEY::KEY_T => Key::KeyT,
-        EV_KEY::KEY_Y => Key::KeyY,
-        EV_KEY::KEY_U => Key::KeyU,
-        EV_KEY::KEY_I => Key::KeyI,
-        EV_KEY::KEY_O => Key::KeyO,
-        EV_KEY::KEY_P => Key::KeyP,
-        EV_KEY::KEY_LEFTBRACE => Key::LeftBracket,
-        EV_KEY::KEY_RIGHTBRACE => Key::RightBracket,
-        EV_KEY::KEY_ENTER => Key::Return,
-        EV_KEY::KEY_LEFTCTRL => Key::ControlLeft,
-        EV_KEY::KEY_A => Key::KeyA,
-        EV_KEY::KEY_S => Key::KeyS,
-        EV_KEY::KEY_D => Key::KeyD,
-        EV_KEY::KEY_F => Key::KeyF,
-        EV_KEY::KEY_G => Key::KeyG,
-        EV_KEY::KEY_H => Key::KeyH,
-        EV_KEY::KEY_J => Key::KeyJ,
-        EV_KEY::KEY_K => Key::KeyK,
-        EV_KEY::KEY_L => Key::KeyL,
-        EV_KEY::KEY_SEMICOLON => Key::SemiColon,
-        EV_KEY::KEY_APOSTROPHE => Key::Quote,
-        EV_KEY::KEY_GRAVE => Key::BackQuote,
-        EV_KEY::KEY_LEFTSHIFT => Key::ShiftLeft,
-        EV_KEY::KEY_BACKSLASH => Key::BackSlash,
-        EV_KEY::KEY_Z => Key::KeyZ,
-        EV_KEY::KEY_X => Key::KeyX,
-        EV_KEY::KEY_C => Key::KeyC,
-        EV_KEY::KEY_V => Key::KeyV,
-        EV_KEY::KEY_B => Key::KeyB,
-        EV_KEY::KEY_N => Key::KeyN,
-        EV_KEY::KEY_M => Key::KeyM,
-        EV_KEY::KEY_COMMA => Key::Comma,
-        EV_KEY::KEY_DOT => Key::Dot,
-        EV_KEY::KEY_SLASH => Key::Slash,
-        EV_KEY::KEY_RIGHTSHIFT => Key::ShiftRight,
-        EV_KEY::KEY_LEFTALT => Key::Alt,
-        EV_KEY::KEY_SPACE => Key::Space,
-        EV_KEY::KEY_CAPSLOCK => Key::CapsLock,
-        EV_KEY::KEY_F1 => Key::F1,
-        EV_KEY::KEY_F2 => Key::F2,
-        EV_KEY::KEY_F3 => Key::F3,
-        EV_KEY::KEY_F4 => Key::F4,
-        EV_KEY::KEY_F5 => Key::F5,
-        EV_KEY::KEY_F6 => Key::F6,
-        EV_KEY::KEY_F7 => Key::F7,
-        EV_KEY::KEY_F8 => Key::F8,
-        EV_KEY::KEY_F9 => Key::F9,
-        EV_KEY::KEY_F10 => Key::F10,
-        EV_KEY::KEY_F11 => Key::F11,
-        EV_KEY::KEY_F12 => Key::F12,
-        EV_KEY::KEY_RIGHTCTRL => Key::ControlRight,
-        EV_KEY::KEY_RIGHTALT => Key::AltGr,
-        EV_KEY::KEY_HOME => Key::Home,
-        EV_KEY::KEY_UP => Key::UpArrow,
-        EV_KEY::KEY_PAGEUP => Key::PageUp,
-        EV_KEY::KEY_LEFT => Key::LeftArrow,
-        EV_KEY::KEY_RIGHT => Key::RightArrow,
-        EV_KEY::KEY_END => Key::End,
-        EV_KEY::KEY_DOWN => Key::DownArrow,
-        EV_KEY::KEY_PAGEDOWN => Key::PageDown,
-        EV_KEY::KEY_INSERT => Key::Insert,
-        EV_KEY::KEY_DELETE => Key::Delete,
-        EV_KEY::KEY_LEFTMETA => Key::MetaLeft,
-        EV_KEY::KEY_RIGHTMETA => Key::MetaRight,
-        EV_KEY::KEY_NUMLOCK => Key::NumLock,
-        EV_KEY::KEY_SCROLLLOCK => Key::ScrollLock,
-        EV_KEY::KEY_PAUSE => Key::Pause,
-        EV_KEY::KEY_SYSRQ => Key::PrintScreen,
-        EV_KEY::KEY_102ND => Key::IntlBackslash,
-        EV_KEY::KEY_KP0 => Key::Kp0,
-        EV_KEY::KEY_KP1 => Key::Kp1,
-        EV_KEY::KEY_KP2 => Key::Kp2,
-        EV_KEY::KEY_KP3 => Key::Kp3,
-        EV_KEY::KEY_KP4 => Key::Kp4,
-        EV_KEY::KEY_KP5 => Key::Kp5,
-        EV_KEY::KEY_KP6 => Key::Kp6,
-        EV_KEY::KEY_KP7 => Key::Kp7,
-        EV_KEY::KEY_KP8 => Key::Kp8,
-        EV_KEY::KEY_KP9 => Key::Kp9,
-        EV_KEY::KEY_KPENTER => Key::KpReturn,
-        EV_KEY::KEY_KPPLUS => Key::KpPlus,
-        EV_KEY::KEY_KPMINUS => Key::KpMinus,
-        EV_KEY::KEY_KPASTERISK => Key::KpMultiply,
-        EV_KEY::KEY_KPSLASH => Key::KpDivide,
-        EV_KEY::KEY_KPDOT => Key::KpDelete,
-        _ => return None,
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use evdev_rs::enums::{EventCode, EV_KEY};
+    use evdev_rs::{InputEvent, TimeVal};
+    use sqyre_domain::Key;
 
-    #[test]
-    fn maps_escape_and_left_click() {
-        use evdev_rs::enums::{EventCode, EV_KEY};
-        use evdev_rs::{InputEvent, TimeVal};
-
-        let code = EventCode::EV_KEY(EV_KEY::KEY_ESC);
-        let ev = InputEvent::new(&TimeVal::new(0, 0), &code, 1);
-        assert!(matches!(
-            convert_event(&ev, &mut 0.0, &mut 0.0),
-            Some(EventType::KeyPress(Key::Escape))
-        ));
-        let code = EventCode::EV_KEY(EV_KEY::BTN_LEFT);
-        let click = InputEvent::new(&TimeVal::new(0, 0), &code, 1);
-        assert!(matches!(
-            convert_event(&click, &mut 0.0, &mut 0.0),
-            Some(EventType::ButtonPress(Button::Left))
-        ));
+    fn convert(code: EV_KEY, value: i32) -> Option<HookEvent> {
+        let code = EventCode::EV_KEY(code);
+        let ev = InputEvent::new(&TimeVal::new(0, 0), &code, value);
+        convert_event(&ev, &mut 0, &mut 0)
     }
 
     #[test]
-    fn maps_operator_and_lock_keys() {
-        use evdev_rs::enums::EV_KEY;
-        assert_eq!(evdev_key(&EV_KEY::KEY_MINUS), Some(Key::Minus));
-        assert_eq!(evdev_key(&EV_KEY::KEY_EQUAL), Some(Key::Equal));
-        assert_eq!(evdev_key(&EV_KEY::KEY_LEFTBRACE), Some(Key::LeftBracket));
-        assert_eq!(evdev_key(&EV_KEY::KEY_GRAVE), Some(Key::BackQuote));
-        assert_eq!(evdev_key(&EV_KEY::KEY_CAPSLOCK), Some(Key::CapsLock));
-        assert_eq!(evdev_key(&EV_KEY::KEY_NUMLOCK), Some(Key::NumLock));
-        assert_eq!(evdev_key(&EV_KEY::KEY_KPPLUS), Some(Key::KpPlus));
+    fn maps_escape_and_left_click() {
+        assert_eq!(
+            convert(EV_KEY::KEY_ESC, 1),
+            Some(HookEvent::Key {
+                key: Key::Esc,
+                pressed: true
+            })
+        );
+        assert_eq!(
+            convert(EV_KEY::BTN_LEFT, 0),
+            Some(HookEvent::Button {
+                button: MouseButton::Left,
+                pressed: false,
+                at: None
+            })
+        );
+    }
+
+    #[test]
+    fn key_codes_come_from_the_domain_table() {
+        for (code, key) in [
+            (EV_KEY::KEY_MINUS, Key::Minus),
+            (EV_KEY::KEY_LEFTBRACE, Key::LeftBracket),
+            (EV_KEY::KEY_GRAVE, Key::Grave),
+            (EV_KEY::KEY_RIGHTCTRL, Key::RCtrl),
+            (EV_KEY::KEY_RIGHTALT, Key::RAlt),
+            (EV_KEY::KEY_KPPLUS, Key::NumPlus),
+            (EV_KEY::KEY_KPDOT, Key::NumPeriod),
+        ] {
+            assert_eq!(
+                convert(code, 1),
+                Some(HookEvent::Key { key, pressed: true }),
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn relative_motion_accumulates() {
+        use evdev_rs::enums::EV_REL;
+        let (mut x, mut y) = (0, 0);
+        let rel = |c, v| InputEvent::new(&TimeVal::new(0, 0), &EventCode::EV_REL(c), v);
+        convert_event(&rel(EV_REL::REL_X, 5), &mut x, &mut y);
+        let got = convert_event(&rel(EV_REL::REL_Y, -3), &mut x, &mut y);
+        assert_eq!(got, Some(HookEvent::RelativeMove { x: 5, y: -3 }));
     }
 }

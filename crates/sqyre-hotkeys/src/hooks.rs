@@ -3,15 +3,17 @@
 //! X11 sessions use [`rdev::listen`]. Wayland sessions read `/dev/input` **without**
 //! exclusive grab — `rdev::grab` freezes the pointer and makes portal dialogs ignore clicks.
 
-use crate::continue_wait::{rdev_key, ContinueWaitBridge};
+use crate::continue_wait::ContinueWaitBridge;
 use crate::error::HotkeyError;
 use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::MacroRecordBridge;
+use crate::rdev_key::rdev_key;
+use crate::router::HookEvent;
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
-use rdev::{listen, Button, Event, EventType, Key};
-use sqyre_domain::MouseButton;
+use rdev::{listen, Button, Event, EventType};
+use sqyre_domain::{Key, MouseButton};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -82,13 +84,43 @@ pub fn linux_evdev_watching() -> bool {
     false
 }
 
-fn record_button(button: Button) -> Option<MouseButton> {
+fn rdev_button(button: Button) -> Option<MouseButton> {
     match button {
         Button::Left => Some(MouseButton::Left),
         Button::Right => Some(MouseButton::Right),
         Button::Middle => Some(MouseButton::Middle),
         _ => None,
     }
+}
+
+/// An X11 `listen` event as a [`HookEvent`]; `None` for input Sqyre does not name.
+fn hook_event(event: &Event) -> Option<HookEvent> {
+    Some(match event.event_type {
+        EventType::KeyPress(key) => HookEvent::Key {
+            key: rdev_key(key)?,
+            pressed: true,
+        },
+        EventType::KeyRelease(key) => HookEvent::Key {
+            key: rdev_key(key)?,
+            pressed: false,
+        },
+        EventType::ButtonPress(button) => HookEvent::Button {
+            button: rdev_button(button)?,
+            pressed: true,
+            at: None,
+        },
+        EventType::ButtonRelease(button) => HookEvent::Button {
+            button: rdev_button(button)?,
+            pressed: false,
+            at: None,
+        },
+        // X11 `listen` delivers root coordinates.
+        EventType::MouseMove { x, y } => HookEvent::Move {
+            x: x as i32,
+            y: y as i32,
+        },
+        EventType::Wheel { .. } => return None,
+    })
 }
 
 struct HookCtx {
@@ -98,16 +130,16 @@ struct HookCtx {
     macro_record: MacroRecordBridge,
     macro_hotkeys: MacroHotkeyBridge,
     callbacks: HotkeyCallbacks,
-    pressed: HashSet<sqyre_domain::Key>,
+    pressed: HashSet<Key>,
 }
 
 impl HookCtx {
-    fn dispatch(&mut self, event: &Event) {
+    fn dispatch(&mut self, event: HookEvent) {
         if self.stop.load(Ordering::SeqCst) {
             return;
         }
-        match &event.event_type {
-            EventType::MouseMove { x, y } => {
+        match event {
+            HookEvent::Move { x, y } | HookEvent::RelativeMove { x, y } => {
                 // rdev::grab sits on the evdev path and must return immediately.
                 // Mutex work on every motion makes the pointer crawl (Windows already
                 // skips WH_MOUSE_LL moves unless a recording is armed).
@@ -116,56 +148,38 @@ impl HookCtx {
                 {
                     return;
                 }
-                // Wayland evdev REL is raw counts, not pixels, and keeps firing
-                // after the compositor clamps at the screen edge. Macro recording
-                // samples portal cursor metadata or the X11 root pointer on the
-                // UI thread. X11 `listen` already delivers root coordinates.
                 if !self.screen_click.grab_owns_input() {
-                    self.screen_click.on_mouse_move(*x as i32, *y as i32);
+                    self.screen_click.on_mouse_move(x, y);
                 }
-                if !linux_uses_evdev_grab() {
-                    self.macro_record.on_mouse_move(*x as i32, *y as i32);
+                // Relative counts are not pixels: macro recording samples portal
+                // cursor metadata or the X11 root pointer on the UI thread.
+                if matches!(event, HookEvent::Move { .. }) {
+                    self.macro_record.on_mouse_move(x, y);
                 }
             }
-            EventType::ButtonPress(button) => {
-                if matches!(button, Button::Left) {
-                    crate::pointer_buttons::set_left_button_down(true);
+            HookEvent::Button {
+                button, pressed, ..
+            } => {
+                if button == MouseButton::Left {
+                    crate::pointer_buttons::set_left_button_down(pressed);
                 }
-                if matches!(button, Button::Right) {
-                    crate::pointer_buttons::set_right_button_down(true);
+                if button == MouseButton::Right {
+                    crate::pointer_buttons::set_right_button_down(pressed);
                 }
-                if let Some(btn) = record_button(*button) {
-                    self.macro_record.on_button(btn, true);
-                }
-                if matches!(button, Button::Left)
+                self.macro_record.on_button(button, pressed);
+                if button == MouseButton::Left
                     && self.screen_click.is_armed()
                     && !self.screen_click.block_hook_clicks()
                 {
-                    self.screen_click.on_left_click();
+                    if pressed {
+                        self.screen_click.on_left_click();
+                    } else {
+                        self.screen_click.on_left_release();
+                    }
                 }
             }
-            EventType::ButtonRelease(button) => {
-                if matches!(button, Button::Left) {
-                    crate::pointer_buttons::set_left_button_down(false);
-                }
-                if matches!(button, Button::Right) {
-                    crate::pointer_buttons::set_right_button_down(false);
-                }
-                if let Some(btn) = record_button(*button) {
-                    self.macro_record.on_button(btn, false);
-                }
-                if matches!(button, Button::Left)
-                    && self.screen_click.is_armed()
-                    && !self.screen_click.block_hook_clicks()
-                {
-                    self.screen_click.on_left_release();
-                }
-            }
-            EventType::KeyPress(key) => {
-                let named = rdev_key(*key);
-                if let Some(k) = named {
-                    self.pressed.insert(k);
-                }
+            HookEvent::Key { key, pressed: true } => {
+                self.pressed.insert(key);
                 self.continue_wait.on_pressed_keys(&self.pressed);
                 let on_fire = &*self.callbacks.on_macro_hotkey;
                 self.macro_hotkeys.on_pressed_keys(&self.pressed, on_fire);
@@ -175,11 +189,10 @@ impl HookCtx {
                     self.macro_record.sync_pressed_keys(&self.pressed);
                 }
 
-                let ctrl = sqyre_domain::Key::Ctrl.held_in(&self.pressed);
-                let shift = sqyre_domain::Key::Shift.held_in(&self.pressed);
-                let panic_key = *self.callbacks.panic_key.read();
-                let is_panic = panic_key.is_some() && !ctrl && !shift && named == panic_key;
-                if matches!(key, Key::Escape) {
+                let ctrl = Key::Ctrl.held_in(&self.pressed);
+                let shift = Key::Shift.held_in(&self.pressed);
+                let is_panic = !ctrl && !shift && *self.callbacks.panic_key.read() == Some(key);
+                if key == Key::Esc {
                     if self.macro_record.on_escape() {
                         // Macro recording takes Esc.
                     } else if self.screen_click.on_escape() {
@@ -195,10 +208,11 @@ impl HookCtx {
                     (self.callbacks.on_escape_stop)();
                 }
             }
-            EventType::KeyRelease(key) => {
-                if let Some(k) = rdev_key(*key) {
-                    self.pressed.remove(&k);
-                }
+            HookEvent::Key {
+                key,
+                pressed: false,
+            } => {
+                self.pressed.remove(&key);
                 self.continue_wait.on_pressed_keys(&self.pressed);
                 let on_fire = &*self.callbacks.on_macro_hotkey;
                 self.macro_hotkeys.on_pressed_keys(&self.pressed, on_fire);
@@ -206,7 +220,6 @@ impl HookCtx {
                     self.macro_record.sync_pressed_keys(&self.pressed);
                 }
             }
-            _ => {}
         }
     }
 }
@@ -226,8 +239,8 @@ fn run_hook_loop(mut ctx: HookCtx) {
         let stop = Arc::clone(&ctx.stop);
         let on_warn = Arc::clone(&ctx.callbacks.on_warn);
         let ctx = RefCell::new(ctx);
-        match crate::linux_evdev::watch_events(stop, move |event: Event| {
-            ctx.borrow_mut().dispatch(&event);
+        match crate::linux_evdev::watch_events(stop, move |event| {
+            ctx.borrow_mut().dispatch(event);
         }) {
             Ok(()) => {}
             Err(e) => {
@@ -243,7 +256,9 @@ fn run_hook_loop(mut ctx: HookCtx) {
     let on_warn = Arc::clone(&ctx.callbacks.on_warn);
     let listen_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         listen(move |event: Event| {
-            ctx.dispatch(&event);
+            if let Some(event) = hook_event(&event) {
+                ctx.dispatch(event);
+            }
         })
     }));
     match listen_result {

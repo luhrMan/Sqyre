@@ -116,6 +116,11 @@ pub fn evdev_code(key: Key) -> u32 {
     }
 }
 
+/// The [`Key`] a Linux evdev key code names; the reverse of [`evdev_code`].
+pub fn key_for_evdev_code(code: u32) -> Option<Key> {
+    Key::ALL.iter().copied().find(|&k| evdev_code(k) == code)
+}
+
 /// Win32 virtual-key code. Pair with [`windows_is_extended`]: numpad Enter shares
 /// `VK_RETURN` with Enter and is told apart only by the extended bit.
 pub fn windows_vk(key: Key) -> u16 {
@@ -362,6 +367,14 @@ mod tests {
     fn evdev_codes_are_distinct() {
         let codes: HashSet<u32> = Key::ALL.iter().map(|&k| evdev_code(k)).collect();
         assert_eq!(codes.len(), Key::ALL.len());
+    }
+
+    #[test]
+    fn evdev_code_round_trips() {
+        for &k in Key::ALL {
+            assert_eq!(key_for_evdev_code(evdev_code(k)), Some(k), "{k:?}");
+        }
+        assert_eq!(key_for_evdev_code(0), None);
     }
 
     #[test]
