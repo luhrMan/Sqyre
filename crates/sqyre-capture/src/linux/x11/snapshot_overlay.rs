@@ -9,6 +9,7 @@
 //!   (those sit above the cover and can steal ButtonRelease on XWayland).
 
 use crate::linux::x11::display::XDisplay;
+use crate::linux::x11::grab::apply_x_event;
 use crate::linux::x11::window::OverlayWindow;
 use crate::outline_geometry::{
     edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
@@ -21,21 +22,18 @@ use std::ffi::CString;
 use std::os::raw::{c_char, c_int, c_uint, c_ulong};
 use std::ptr;
 use x11::xlib::{
-    ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CurrentTime, Display, Expose,
-    ExposureMask, False, KeyPress, KeyPressMask, LSBFirst, MotionNotify, PointerMotionMask,
-    PropModeReplace, RevertToParent, TrueColor, Window, XAllocColor, XChangeProperty, XClearArea,
-    XClearWindow, XColor, XCopyArea, XCreateFontCursor, XCreateGC, XCreateImage, XCreatePixmap,
-    XDefaultColormap, XDefaultDepth, XDefaultScreen, XDefaultVisual, XDefineCursor, XDestroyImage,
-    XDestroyWindow, XEvent, XFillRectangle, XFlush, XFreeColormap, XFreeCursor, XFreeGC,
-    XFreePixmap, XInternAtom, XKeycodeToKeysym, XMapRaised, XMatchVisualInfo, XNextEvent, XPending,
-    XPutImage, XSelectInput, XSetForeground, XSetInputFocus, XSetWindowBackgroundPixmap,
-    XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
+    ButtonPressMask, ButtonReleaseMask, CurrentTime, Display, Expose, ExposureMask, False,
+    KeyPressMask, LSBFirst, PointerMotionMask, PropModeReplace, RevertToParent, TrueColor, Window,
+    XAllocColor, XChangeProperty, XClearArea, XClearWindow, XColor, XCopyArea, XCreateFontCursor,
+    XCreateGC, XCreateImage, XCreatePixmap, XDefaultColormap, XDefaultDepth, XDefaultScreen,
+    XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XEvent, XFillRectangle, XFlush,
+    XFreeColormap, XFreeCursor, XFreeGC, XFreePixmap, XInternAtom, XMapRaised, XMatchVisualInfo,
+    XNextEvent, XPending, XPutImage, XSelectInput, XSetForeground, XSetInputFocus,
+    XSetWindowBackgroundPixmap, XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
 };
 
 /// X11 cursorfont crosshair (`X11/cursorfont.h`).
 const XC_CROSSHAIR: c_uint = 34;
-/// Keysym for Escape.
-const XK_ESCAPE: u64 = 0xFF1B;
 
 /// Frozen pixels kept after the cover unmaps (Find Pixel samples this, not live capture).
 pub struct FrozenFrame {
@@ -202,13 +200,10 @@ impl FrozenSelectionOverlay {
             while XPending(self.display.as_ptr()) != 0 {
                 let mut event: XEvent = std::mem::zeroed();
                 XNextEvent(self.display.as_ptr(), &mut event);
-                apply_x_event(
-                    self.display.as_ptr(),
-                    &event,
-                    &mut out,
-                    &mut self.last_pos,
-                    &mut self.needs_paint,
-                );
+                apply_x_event(self.display.as_ptr(), &event, &mut out, &mut self.last_pos);
+                if event.get_type() == Expose {
+                    self.needs_paint = true;
+                }
             }
         }
         // Expose: refill from the background pixmap (cheap) then redraw gold.
@@ -636,47 +631,6 @@ unsafe fn map_overlay(
             live_paint: false,
             cached_rects,
         })
-    }
-}
-
-unsafe fn apply_x_event(
-    display: *mut Display,
-    event: &XEvent,
-    out: &mut GrabPoll,
-    last_pos: &mut (i32, i32),
-    needs_paint: &mut bool,
-) {
-    // SAFETY: caller passes an `XEvent` filled by `XNextEvent` on live `display`; each
-    // cast reads the union variant matching the checked `get_type()`.
-    unsafe {
-        let ty = event.get_type();
-        if ty == MotionNotify {
-            let motion = &*(event as *const XEvent as *const x11::xlib::XMotionEvent);
-            *last_pos = (motion.x_root, motion.y_root);
-            out.moved = true;
-        } else if ty == ButtonPress {
-            let button = &*(event as *const XEvent as *const x11::xlib::XButtonEvent);
-            *last_pos = (button.x_root, button.y_root);
-            out.moved = true;
-            if button.button == 1 {
-                out.left_clicks = out.left_clicks.saturating_add(1);
-            }
-        } else if ty == ButtonRelease {
-            let button = &*(event as *const XEvent as *const x11::xlib::XButtonEvent);
-            *last_pos = (button.x_root, button.y_root);
-            out.moved = true;
-            if button.button == 1 {
-                out.left_releases = out.left_releases.saturating_add(1);
-            }
-        } else if ty == KeyPress {
-            let key = &*(event as *const XEvent as *const x11::xlib::XKeyEvent);
-            let keysym = XKeycodeToKeysym(display, key.keycode as u8, 0);
-            if keysym == XK_ESCAPE {
-                out.escape = true;
-            }
-        } else if ty == Expose {
-            *needs_paint = true;
-        }
     }
 }
 

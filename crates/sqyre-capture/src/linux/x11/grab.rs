@@ -189,8 +189,11 @@ impl Drop for X11SelectionGrab {
     }
 }
 
-// SAFETY: `event` is a fully initialized XEvent from XNextEvent on `display`.
-unsafe fn apply_x_event(
+/// Fold one pointer or key event of a selection grab into `out`.
+///
+/// # Safety
+/// `event` is a fully initialized XEvent from XNextEvent on `display`.
+pub(super) unsafe fn apply_x_event(
     display: *mut Display,
     event: &XEvent,
     out: &mut GrabPoll,
