@@ -1,6 +1,6 @@
 # Plan: one field table per action, one edit session, fewer copies
 
-Status: planned. Scope: `sqyre-domain`, `sqyre-validate`, `sqyre-serialize`
+Status: in progress. Phases 0 and 1 are done (2026-12-09). Scope: `sqyre-domain`, `sqyre-validate`, `sqyre-serialize`
 (the wire check), the action editor, tree pills, YAML Builder and recording
 plumbing in `sqyre-ui`, and the shell routing in `sqyre-app`. Entity CRUD,
 entity forms and list sorting are not in this plan; they are in
@@ -169,6 +169,11 @@ Built on these:
 
 ## Phase 0 — Guards
 
+Done 2026-12-09 (`05fe7c4f`, `c3f42cf4`). The display snapshot uses the wire
+fixture `every_action.yaml` plus a blank of every type; the validate snapshot
+covers blanks (run and save checks), every bounded field past its maximum, and
+expression and variable-name checks.
+
 1. Snapshot test: for every `ActionType`, a filled fixture's `display_params`,
    `display_params_for_tree` and `tree_summary_pills` (text, in order). Phase 2
    must not change it except where a step says so.
@@ -177,6 +182,18 @@ Built on these:
    on purpose.
 
 ## Phase 1 — Domain tidy
+
+Done 2026-12-09 (`23d828af`, `a7f8e19c`; step 5 had landed with finding D).
+How it came out:
+
+- The label is `label()` on every string enum (not `ui_label`), generated
+  when each variant ends in `=> "Label"`. `OcrMatchMode`'s old wire-name
+  `label` is `as_str`; `MatchMethod`'s OpenCV name is `opencv_name`.
+- No `accepted()` or `FromStr` was needed: nothing outside serde parsed these
+  enums, and the macro's serde error already lists the accepted values.
+- New `Bounded` fields: Move smooth low/high, wait seconds, and max iterations
+  (While and detection repeat). The While setting's maximum reads the
+  action's. The rule is in `action-tree.md` (Number ranges).
 
 3. `PressState` and `ConditionOperator` use `string_enum!`.
    `ConditionOperator::accepted_values` becomes a macro-generated
