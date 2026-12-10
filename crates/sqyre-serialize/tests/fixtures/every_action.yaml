@@ -89,20 +89,42 @@ root:
     thresholdotsu: true
     thresholdinvert: true
     repeatmode: repeatwhilefound
+    waittilfoundseconds: 2.5
+    waittilfoundintervalms: 100
+    maxiterations: 6
+    outputxvariable: ox
+    outputyvariable: oy
+    grouping: column
+    horizontal: right
+    vertical: bottom
     subactions:
     - type: type
       text: ${txt}
       delayms: 15
+    elseactions:
+    - type: loopjump
+      mode: break
   - type: findpixel
     name: px
     searcharea: Prog~Area
     targetcolor: 00ff00
     colortolerance: 12
     repeatmode: once
+    waittilfoundseconds: 1.5
+    waittilfoundintervalms: 50
+    maxiterations: 2
+    outputxvariable: px
+    outputyvariable: py
+    grouping: column
+    horizontal: right
+    vertical: bottom
     subactions:
     - type: click
       button: right
       state: down
+    elseactions:
+    - type: loopjump
+      mode: continue
   - type: foreachrow
     name: rows
     sources:

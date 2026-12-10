@@ -3,16 +3,28 @@
 //!
 //! Every consumer that needs an action's fields (the YAML check, YAML
 //! completions, and later bindings, references, validate, pills and the
-//! editor) reads [`ActionType::fields`] instead of matching on kinds.
+//! editor) reads [`ActionType::fields`] instead of matching on kinds, and
+//! reaches the values through [`ActionKind::visit`] / [`ActionKind::visit_mut`].
+//!
+//! Each struct's list is written once, in a `field_list!` or `action_fields!`
+//! block. That block generates the static spec list and the visits, which
+//! destructure the struct without `..`: a field missing from its list does
+//! not compile.
+
+use std::fmt::Debug;
 
 use super::model::{
-    ClickButton, ConditionOperator, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping,
-    MatchMethod, MatchMode, MouseButton, NavPressMode, NavSelectDevice, PressState,
-    PromptQuestionKind, RepeatMode, WaitMode,
+    Action, ActionKind, ClickButton, ConditionBlock, ConditionClause, ConditionOperator,
+    CoordinateOutputs, DetectionBranch, FindPixelData, ImageSearchData, ItemSortBy, ItemSortThen,
+    ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MatchOrder, MouseButton,
+    NavChords, NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
+    NavigateSelectData, OcrData, PressState, PromptQuestion, PromptQuestionKind, RepeatMode,
+    VariableAssignment, WaitMode, WaitTilFoundConfig,
 };
 use crate::variables::VariableType;
 use crate::{
-    ActionType, BindingRole, Bounded, EntityKind, OcrMatchMode, PlaneFlip, ProgramEntityKind,
+    ActionType, BindingRole, Bounded, CoordinateRef, EntityKind, Key, OcrMatchMode, PlaneFlip,
+    ProgramEntityKind, ScalarValue,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -112,6 +124,176 @@ impl FieldSpec {
     }
 }
 
+/// A struct whose fields have a spec list.
+pub trait Fields {
+    /// The struct's fields, in wire order.
+    const FIELDS: &'static [FieldSpec];
+}
+
+/// Pairs each field's spec with its value, in wire order.
+pub trait Visit: Debug {
+    fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>));
+    fn visit_mut<'a>(&'a mut self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>));
+}
+
+/// The rows of a [`FieldKind::Rows`] field.
+pub trait RowList: Debug {
+    fn len(&self) -> usize;
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    fn row(&self, i: usize) -> &dyn Visit;
+    fn row_mut(&mut self, i: usize) -> &mut dyn Visit;
+}
+
+impl<T: Visit> RowList for Vec<T> {
+    fn len(&self) -> usize {
+        <[T]>::len(self)
+    }
+    fn row(&self, i: usize) -> &dyn Visit {
+        &self[i]
+    }
+    fn row_mut(&mut self, i: usize) -> &mut dyn Visit {
+        &mut self[i]
+    }
+}
+
+/// A string enum field's value, read and set by its wire string.
+pub trait WireEnum: Debug {
+    fn wire(&self) -> &'static str;
+    /// Sets the value named `wire`; `false` (and no change) when no value has it.
+    fn set_wire(&mut self, wire: &str) -> bool;
+}
+
+/// One field's value, borrowed.
+#[derive(Debug, Clone, Copy)]
+pub enum FieldRef<'a> {
+    Text(&'a str),
+    Bool(bool),
+    Int(i32),
+    Float(f64),
+    Scalar(&'a ScalarValue),
+    Coord(&'a CoordinateRef),
+    Strings(&'a [String]),
+    Enum(&'static str),
+    Key(Option<Key>),
+    Keys(&'a [Key]),
+    Rows(&'a dyn RowList),
+    Actions(&'a [Action]),
+}
+
+/// One field's value, mutably borrowed.
+#[derive(Debug)]
+pub enum FieldMut<'a> {
+    Text(&'a mut String),
+    Bool(&'a mut bool),
+    Int(&'a mut i32),
+    Float(&'a mut f64),
+    Scalar(&'a mut ScalarValue),
+    Coord(&'a mut CoordinateRef),
+    Strings(&'a mut Vec<String>),
+    Enum(&'a mut dyn WireEnum),
+    Key(&'a mut Key),
+    OptionalKey(&'a mut Option<Key>),
+    Keys(&'a mut Vec<Key>),
+    Rows(&'a mut dyn RowList),
+    Actions(&'a mut Vec<Action>),
+}
+
+/// A field value type: how [`Visit`] hands it out.
+pub trait FieldValue {
+    fn field_ref(&self) -> FieldRef<'_>;
+    fn field_mut(&mut self) -> FieldMut<'_>;
+}
+
+macro_rules! field_value {
+    ($($T:ty => $Ref:ident($r:pat => $read:expr), $Mut:ident;)+) => {
+        $(impl FieldValue for $T {
+            fn field_ref(&self) -> FieldRef<'_> {
+                let $r = self;
+                FieldRef::$Ref($read)
+            }
+            fn field_mut(&mut self) -> FieldMut<'_> {
+                FieldMut::$Mut(self)
+            }
+        })+
+    };
+}
+
+field_value! {
+    String => Text(v => v), Text;
+    bool => Bool(v => *v), Bool;
+    i32 => Int(v => *v), Int;
+    f64 => Float(v => *v), Float;
+    ScalarValue => Scalar(v => v), Scalar;
+    CoordinateRef => Coord(v => v), Coord;
+    Vec<String> => Strings(v => v), Strings;
+    Key => Key(v => Some(*v)), Key;
+    Option<Key> => Key(v => *v), OptionalKey;
+    Vec<Key> => Keys(v => v), Keys;
+    Vec<Action> => Actions(v => v), Actions;
+}
+
+impl<T: Visit> FieldValue for Vec<T> {
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Rows(self)
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Rows(self)
+    }
+}
+
+/// String enums that are field values.
+macro_rules! enum_field_values {
+    ($($T:ty),+ $(,)?) => {
+        $(
+            impl WireEnum for $T {
+                fn wire(&self) -> &'static str {
+                    self.as_str()
+                }
+                fn set_wire(&mut self, wire: &str) -> bool {
+                    match Self::try_parse(wire) {
+                        Some(v) => {
+                            *self = v;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+            }
+
+            impl FieldValue for $T {
+                fn field_ref(&self) -> FieldRef<'_> {
+                    FieldRef::Enum(self.as_str())
+                }
+                fn field_mut(&mut self) -> FieldMut<'_> {
+                    FieldMut::Enum(self)
+                }
+            }
+        )+
+    };
+}
+
+enum_field_values!(
+    ClickButton,
+    ConditionOperator,
+    ItemSortBy,
+    ItemSortThen,
+    LoopJumpMode,
+    MatchGrouping,
+    MatchMethod,
+    MatchMode,
+    MouseButton,
+    NavPressMode,
+    NavSelectDevice,
+    OcrMatchMode,
+    PlaneFlip,
+    PressState,
+    PromptQuestionKind,
+    RepeatMode,
+    WaitMode,
+);
+
 /// `parts`, one after another, as an array of `N` (their total length).
 pub(crate) const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
     let mut out = [FieldSpec::new("", "", FieldKind::Text); N];
@@ -130,27 +312,61 @@ pub(crate) const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec
     out
 }
 
-/// Field list of a struct: `field: (spec)` is one field, `field: [LIST]` a
-/// flattened struct's list, in wire order.
+/// A struct's field list: `field: (spec)` is one field, `field: [Type]` a
+/// flattened struct with its own list, in wire order. Generates [`Fields`]
+/// and [`Visit`] for the struct.
 macro_rules! field_list {
-    (
-        $(#[$meta:meta])*
-        $vis:vis const $NAME:ident = $Struct:ident { $($field:ident: $row:tt),+ $(,)? }
-    ) => {
-        $(#[$meta])*
-        $vis const $NAME: &[FieldSpec] = field_list!(@rows $($row)+);
+    (impl $Struct:ident { $($field:ident: $row:tt),+ $(,)? }) => {
+        impl Fields for $Struct {
+            const FIELDS: &'static [FieldSpec] = field_list!(@rows $($row)+);
+        }
+
+        impl Visit for $Struct {
+            fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>)) {
+                let Self { $($field),+ } = self;
+                $(field_list!(@visit visitor, $field, $row);)+
+            }
+
+            fn visit_mut<'a>(
+                &'a mut self,
+                visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>),
+            ) {
+                let Self { $($field),+ } = self;
+                $(field_list!(@visit_mut visitor, $field, $row);)+
+            }
+        }
     };
     (@rows $($row:tt)+) => {
         &concat::<{ 0 $(+ field_list!(@len $row))+ }>(&[$(field_list!(@part $row)),+])
     };
     (@len ($spec:expr)) => { 1 };
-    (@len [$list:path]) => { $list.len() };
+    (@len [$T:ty]) => { <$T as Fields>::FIELDS.len() };
     (@part ($spec:expr)) => { &[$spec] };
-    (@part [$list:path]) => { $list };
+    (@part [$T:ty]) => { <$T as Fields>::FIELDS };
+    (@visit $v:ident, $field:ident, ($spec:expr)) => {
+        $v(
+            {
+                const SPEC: &FieldSpec = &$spec;
+                SPEC
+            },
+            FieldValue::field_ref($field),
+        )
+    };
+    (@visit $v:ident, $field:ident, [$T:ty]) => { <$T as Visit>::visit($field, $v) };
+    (@visit_mut $v:ident, $field:ident, ($spec:expr)) => {
+        $v(
+            {
+                const SPEC: &FieldSpec = &$spec;
+                SPEC
+            },
+            FieldValue::field_mut($field),
+        )
+    };
+    (@visit_mut $v:ident, $field:ident, [$T:ty]) => { <$T as Visit>::visit_mut($field, $v) };
 }
 
-/// [`ActionType::fields`]: each variant's fields inline, or the list of the
-/// struct it boxes.
+/// [`ActionType::fields`], [`ActionKind::visit`] and [`ActionKind::visit_mut`]:
+/// each variant's fields inline, or the struct it boxes.
 macro_rules! action_fields {
     ($($Variant:ident $body:tt),+ $(,)?) => {
         impl ActionType {
@@ -161,12 +377,49 @@ macro_rules! action_fields {
                 }
             }
         }
+
+        impl ActionKind {
+            /// Calls `visitor` with each field's spec and value, in wire order.
+            /// Nested actions and rows are one value each; follow them yourself.
+            pub fn visit<'a>(&'a self, mut visitor: impl FnMut(&'static FieldSpec, FieldRef<'a>)) {
+                let visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>) = &mut visitor;
+                match self {
+                    $(action_fields!(@pat $Variant $body data) => {
+                        action_fields!(@visit visit, visitor, $body, data)
+                    })+
+                }
+            }
+
+            /// [`Self::visit`], with each value mutable.
+            pub fn visit_mut<'a>(
+                &'a mut self,
+                mut visitor: impl FnMut(&'static FieldSpec, FieldMut<'a>),
+            ) {
+                let visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>) = &mut visitor;
+                match self {
+                    $(action_fields!(@pat $Variant $body data) => {
+                        action_fields!(@visit visit_mut, visitor, $body, data)
+                    })+
+                }
+            }
+        }
     };
     (@list { $($field:ident: $row:tt),+ $(,)? }) => {{
         const LIST: &[FieldSpec] = field_list!(@rows $($row)+);
         LIST
     }};
-    (@list ($list:path)) => { $list };
+    (@list ($T:ty)) => { <$T as Fields>::FIELDS };
+    (@pat $Variant:ident { $($field:ident: $row:tt),+ $(,)? } $data:ident) => {
+        ActionKind::$Variant { $($field),+ }
+    };
+    (@pat $Variant:ident ($T:ty) $data:ident) => { ActionKind::$Variant($data) };
+    (@visit visit, $v:ident, { $($field:ident: $row:tt),+ $(,)? }, $data:ident) => {{
+        $(field_list!(@visit $v, $field, $row);)+
+    }};
+    (@visit visit_mut, $v:ident, { $($field:ident: $row:tt),+ $(,)? }, $data:ident) => {{
+        $(field_list!(@visit_mut $v, $field, $row);)+
+    }};
+    (@visit $method:ident, $v:ident, ($T:ty), $data:ident) => { <$T as Visit>::$method($data, $v) };
 }
 
 use FieldKind::*;
@@ -181,22 +434,24 @@ const ELSE_ACTIONS: FieldSpec = f("elseactions", "Else actions", Actions);
 const POINT: ProgramEntityKind = ProgramEntityKind::Point;
 const SEARCH_AREA: ProgramEntityKind = ProgramEntityKind::SearchArea;
 
-const CLAUSE_FIELDS: &[FieldSpec] = &[
-    f("left", "Left", Scalar),
-    f("operator", "Operator", Enum(ConditionOperator::KEYS)),
-    f("right", "Right", Scalar),
-];
-
 field_list! {
-    const CONDITION_FIELDS = ConditionBlock {
-        name: (NAME),
-        match_mode: (f("match", "Match", Enum(MatchMode::KEYS)).tree()),
-        clauses: (f("clauses", "Clauses", Rows(CLAUSE_FIELDS)).tip()),
+    impl ConditionClause {
+        left: (f("left", "Left", Scalar)),
+        operator: (f("operator", "Operator", Enum(ConditionOperator::KEYS))),
+        right: (f("right", "Right", Scalar)),
     }
 }
 
 field_list! {
-    const WAIT_TIL_FOUND_FIELDS = WaitTilFoundConfig {
+    impl ConditionBlock {
+        name: (NAME),
+        match_mode: (f("match", "Match", Enum(MatchMode::KEYS)).tree()),
+        clauses: (f("clauses", "Clauses", Rows(ConditionClause::FIELDS)).tip()),
+    }
+}
+
+field_list! {
+    impl WaitTilFoundConfig {
         repeat_mode: (f("repeatmode", "Wait mode", Enum(RepeatMode::KEYS)).tip()),
         wait_til_found_seconds: (f(
             "waittilfoundseconds",
@@ -213,14 +468,14 @@ field_list! {
 }
 
 field_list! {
-    const COORDINATE_OUTPUT_FIELDS = CoordinateOutputs {
+    impl CoordinateOutputs {
         output_x_variable: (f("outputxvariable", "Output X", Output(BindingRole::OutputX))),
         output_y_variable: (f("outputyvariable", "Output Y", Output(BindingRole::OutputY))),
     }
 }
 
 field_list! {
-    const MATCH_ORDER_FIELDS = MatchOrder {
+    impl MatchOrder {
         grouping: (f("grouping", "Grouping", Enum(MatchGrouping::KEYS))),
         horizontal: (f("horizontal", "Horizontal", Text)),
         vertical: (f("vertical", "Vertical", Text)),
@@ -228,17 +483,17 @@ field_list! {
 }
 
 field_list! {
-    const DETECTION_FIELDS = DetectionBranch {
-        wait: [WAIT_TIL_FOUND_FIELDS],
-        coords: [COORDINATE_OUTPUT_FIELDS],
-        order: [MATCH_ORDER_FIELDS],
+    impl DetectionBranch {
+        wait: [WaitTilFoundConfig],
+        coords: [CoordinateOutputs],
+        order: [MatchOrder],
         subactions: (SUBACTIONS),
         else_actions: (ELSE_ACTIONS),
     }
 }
 
 field_list! {
-    const IMAGE_SEARCH_FIELDS = ImageSearchData {
+    impl ImageSearchData {
         name: (NAME.required()),
         targets: (f("targets", "Items", Refs(EntityKind::Of(ProgramEntityKind::Item))).tree()),
         target_tags: (f("targettags", "Tags", Strings).tree()),
@@ -255,12 +510,12 @@ field_list! {
         sort_by: (f("sortby", "Sort by", Enum(ItemSortBy::KEYS))),
         sort_then: (f("sortthen", "Then", Enum(ItemSortThen::KEYS))),
         tag_priority: (f("tagpriority", "Tag priority", Strings)),
-        detection: [DETECTION_FIELDS],
+        detection: [DetectionBranch],
     }
 }
 
 field_list! {
-    const OCR_FIELDS = OcrData {
+    impl OcrData {
         name: (NAME),
         target: (f("target", "Target", Text).tree()),
         search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).tip()),
@@ -273,12 +528,12 @@ field_list! {
         grayscale: (f("grayscale", "Grayscale", Bool)),
         threshold_otsu: (f("thresholdotsu", "Auto black/white cutoff", Bool)),
         threshold_invert: (f("thresholdinvert", "Invert light/dark", Bool)),
-        detection: [DETECTION_FIELDS],
+        detection: [DetectionBranch],
     }
 }
 
 field_list! {
-    const FIND_PIXEL_FIELDS = FindPixelData {
+    impl FindPixelData {
         name: (NAME),
         search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).tip()),
         target_color: (f("targetcolor", "Target color", Text).tree()),
@@ -288,32 +543,38 @@ field_list! {
             Bounded(Bounded::COLOR_TOLERANCE),
         )
         .tip()),
-        detection: [DETECTION_FIELDS],
+        detection: [DetectionBranch],
     }
 }
 
-const LIST_COLUMN_FIELDS: &[FieldSpec] = &[
-    f("source", "Source", Text),
-    f("outputvar", "Output var", Output(BindingRole::Output)),
-    f("isfile", "Is file", Bool),
-    f("skipblanklines", "Skip blank lines", Bool),
-];
-
-const PROMPT_QUESTION_FIELDS: &[FieldSpec] = &[
-    f("label", "Label", Text),
-    // Not required: a blank Prompt seeds an empty name (skip-serialized);
-    // validate still rejects empty names at run and edit time.
-    f("variablename", "Variable", Output(BindingRole::Output)),
-    f("kind", "Ask for", Enum(PromptQuestionKind::KEYS)),
-];
-
-const ASSIGNMENT_FIELDS: &[FieldSpec] = &[
-    f("variablename", "Variable", Output(BindingRole::Value)),
-    f("value", "Value", Scalar),
-];
+field_list! {
+    impl ListColumn {
+        source: (f("source", "Source", Text)),
+        output_var: (f("outputvar", "Output var", Output(BindingRole::Output))),
+        is_file: (f("isfile", "Is file", Bool)),
+        skip_blank_lines: (f("skipblanklines", "Skip blank lines", Bool)),
+    }
+}
 
 field_list! {
-    const NAV_CHORD_FIELDS = NavChords {
+    impl PromptQuestion {
+        label: (f("label", "Label", Text)),
+        // Not required: a blank Prompt seeds an empty name (skip-serialized);
+        // validate still rejects empty names at run and edit time.
+        variable_name: (f("variablename", "Variable", Output(BindingRole::Output))),
+        kind: (f("kind", "Ask for", Enum(PromptQuestionKind::KEYS))),
+    }
+}
+
+field_list! {
+    impl VariableAssignment {
+        variable_name: (f("variablename", "Variable", Output(BindingRole::Value))),
+        value: (f("value", "Value", Scalar)),
+    }
+}
+
+field_list! {
+    impl NavChords {
         up: (f("chordup", "Chord up", Keys)),
         down: (f("chorddown", "Chord down", Keys)),
         left: (f("chordleft", "Chord left", Keys)),
@@ -324,7 +585,7 @@ field_list! {
 }
 
 field_list! {
-    const NAV_OPTION_FIELDS = NavOptions {
+    impl NavOptions {
         wrap_edges: (f("wrapedges", "Wrap edges", Bool)),
         move_cursor_with_nav: (f("movecursorwithnav", "Move cursor with nav", Bool)),
         smooth: (f("smooth", "Smooth", Bool)),
@@ -334,7 +595,7 @@ field_list! {
 }
 
 field_list! {
-    const NAV_SELECT_FIELDS = NavSelectAction {
+    impl NavSelectAction {
         device: (f("selectdevice", "Select device", Enum(NavSelectDevice::KEYS))),
         button: (f("selectbutton", "Select button", Enum(MouseButton::KEYS))),
         key: (f("selectkey", "Select key", Key)),
@@ -343,7 +604,7 @@ field_list! {
 }
 
 field_list! {
-    const NAV_INPUT_FIELDS = NavInputs {
+    impl NavInputs {
         atlas: (f("inatlas", "In atlas", Text)),
         row: (f("inrow", "In row", Text)),
         col: (f("incol", "In col", Text)),
@@ -352,7 +613,7 @@ field_list! {
 }
 
 field_list! {
-    const NAV_OUTPUT_FIELDS = NavOutputs {
+    impl NavOutputs {
         output_ref: (f("outputref", "Output ref", Output(BindingRole::Ref))),
         output_atlas: (f("outputatlas", "Output atlas", Output(BindingRole::Atlas))),
         output_row: (f("outputrow", "Output row", Output(BindingRole::Row))),
@@ -366,14 +627,14 @@ field_list! {
 }
 
 field_list! {
-    const NAVIGATE_SELECT_FIELDS = NavigateSelectData {
+    impl NavigateSelectData {
         program: (f("program", "Program", Ref(EntityKind::Program)).tree()),
         atlas: (f("atlas", "Atlas", Ref(EntityKind::Of(ProgramEntityKind::Atlas))).tree()),
-        chords: [NAV_CHORD_FIELDS],
-        options: [NAV_OPTION_FIELDS],
-        select: [NAV_SELECT_FIELDS],
-        inputs: [NAV_INPUT_FIELDS],
-        outputs: [NAV_OUTPUT_FIELDS],
+        chords: [NavChords],
+        options: [NavOptions],
+        select: [NavSelectAction],
+        inputs: [NavInputs],
+        outputs: [NavOutputs],
         subactions: (SUBACTIONS),
     }
 }
@@ -385,22 +646,22 @@ action_fields! {
         subactions: (SUBACTIONS),
     },
     While {
-        condition: [CONDITION_FIELDS],
+        condition: [ConditionBlock],
         max_iterations: (f("maxiterations", "Max iterations", Bounded(Bounded::MAX_ITERATIONS))
             .tip()),
         subactions: (SUBACTIONS),
     },
     Conditional {
-        condition: [CONDITION_FIELDS],
+        condition: [ConditionBlock],
         subactions: (SUBACTIONS),
         else_actions: (ELSE_ACTIONS),
     },
-    ImageSearch(IMAGE_SEARCH_FIELDS),
-    Ocr(OCR_FIELDS),
-    FindPixel(FIND_PIXEL_FIELDS),
+    ImageSearch(ImageSearchData),
+    Ocr(OcrData),
+    FindPixel(FindPixelData),
     ForEachRow {
         name: (NAME),
-        sources: (f("sources", "Sources", Rows(LIST_COLUMN_FIELDS)).tree()),
+        sources: (f("sources", "Sources", Rows(ListColumn::FIELDS)).tree()),
         start_row: (f("startrow", "Start row", Scalar).tip()),
         end_row: (f("endrow", "End row", Scalar).tip()),
         subactions: (SUBACTIONS),
@@ -419,7 +680,7 @@ action_fields! {
     },
     Prompt {
         message: (f("message", "Message", Text).tree()),
-        questions: (f("questions", "Questions", Rows(PROMPT_QUESTION_FIELDS)).tree()),
+        questions: (f("questions", "Questions", Rows(PromptQuestion::FIELDS)).tree()),
     },
     Move {
         point: (f("point", "Point", Coord(POINT)).tree()),
@@ -446,7 +707,7 @@ action_fields! {
         delay_ms: (f("delayms", "Delay ms", Bounded(Bounded::TYPE_DELAY)).tip()),
     },
     SetVariable {
-        assignments: (f("assignments", "Assignments", Rows(ASSIGNMENT_FIELDS)).tree()),
+        assignments: (f("assignments", "Assignments", Rows(VariableAssignment::FIELDS)).tree()),
     },
     SaveVariable {
         variable_name: (f("variablename", "Variable", Text).required().tree()),
@@ -471,7 +732,7 @@ action_fields! {
     LoopJump {
         mode: (f("mode", "Mode", Enum(LoopJumpMode::KEYS)).required().tree()),
     },
-    NavigateSelect(NAVIGATE_SELECT_FIELDS),
+    NavigateSelect(NavigateSelectData),
 }
 
 const VARIABLE_DECL_FIELDS: &[FieldSpec] = &[
@@ -518,6 +779,38 @@ mod tests {
                 .any(|f| f.kind == Bounded(*b));
             assert!(used, "{b:?} has no field");
         }
+    }
+
+    /// Both visits walk the type's spec list, in order.
+    #[test]
+    fn visits_walk_the_spec_list() {
+        for &t in ActionType::ALL {
+            let spec: Vec<_> = t.fields().iter().map(|f| f.key).collect();
+            let mut kind = ActionKind::blank(t);
+            let mut seen = Vec::new();
+            kind.visit(|f, _| seen.push(f.key));
+            assert_eq!(seen, spec, "{t:?} visit");
+            let mut seen = Vec::new();
+            kind.visit_mut(|f, _| seen.push(f.key));
+            assert_eq!(seen, spec, "{t:?} visit_mut");
+        }
+    }
+
+    #[test]
+    fn visit_mut_sets_through_the_field() {
+        let mut kind = ActionKind::blank(ActionType::Click);
+        kind.visit_mut(|f, v| match (f.key, v) {
+            ("state", FieldMut::Enum(e)) => assert!(e.set_wire("up")),
+            ("button", FieldMut::Enum(e)) => assert!(!e.set_wire("nope")),
+            _ => {}
+        });
+        let mut state = None;
+        kind.visit(|f, v| {
+            if let ("state", FieldRef::Enum(s)) = (f.key, v) {
+                state = Some(s);
+            }
+        });
+        assert_eq!(state, Some(PressState::Up.as_str()));
     }
 
     #[test]
