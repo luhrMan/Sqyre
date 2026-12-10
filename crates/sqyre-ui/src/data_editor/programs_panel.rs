@@ -153,12 +153,8 @@ mod tests {
     }
 
     fn left_harness(nav: EditorNav) -> egui_kittest::Harness<'static, LeftHarness> {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Editor")])
-            .unwrap();
+        let cat =
+            crate::test_catalog::game_catalog(&[sqyre_persist::EntityOp::create_program("Editor")]);
         let harness = crate::widgets::test_util::harness_ui(
             egui::vec2(260.0, 500.0),
             |ui, h: &mut LeftHarness| {
@@ -216,55 +212,39 @@ mod tests {
 
     #[test]
     fn tab_model_count_matches_current_tab_models() {
+        use crate::test_catalog::{game_catalog, game_item, GAME};
         use sqyre_domain::ScalarValue;
-        use sqyre_persist::{OverlayButtonConfig, ProgramItem, ProgramPoint};
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        for name in ["Potion", "Elixir"] {
-            cat.apply(&[sqyre_persist::EntityOp::create_in(
-                "Game",
-                ProgramItem {
-                    name: name.into(),
-                    ..Default::default()
+        use sqyre_persist::{EntityOp, OverlayButtonConfig, ProgramPoint, ProgramSearchArea};
+        let cat = game_catalog(&[
+            game_item("Potion", &[]),
+            game_item("Elixir", &[]),
+            EntityOp::create_in(
+                GAME,
+                ProgramPoint {
+                    name: "Spawn".into(),
+                    monitor: 1,
+                    x: ScalarValue::Int(1),
+                    y: ScalarValue::Int(2),
                 },
-            )])
-            .unwrap();
-        }
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramPoint {
-                name: "Spawn".into(),
-                monitor: 1,
-                x: ScalarValue::Int(1),
-                y: ScalarValue::Int(2),
-            },
-        )])
-        .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
-            sqyre_persist::ProgramSearchArea {
-                name: "hud".into(),
-                monitor: 1,
-                left_x: ScalarValue::Int(0),
-                top_y: ScalarValue::Int(0),
-                right_x: ScalarValue::Int(100),
-                bottom_y: ScalarValue::Int(100),
-                rows: 1,
-                cols: 1,
-            },
-        )])
-        .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Other")])
-            .unwrap();
-        for (prog, name) in [("Game", "b1"), ("Game", "b2"), ("Other", "b3")] {
-            cat.apply(&[sqyre_persist::EntityOp::create_in(
-                prog,
-                OverlayButtonConfig::new(name, ""),
-            )])
-            .unwrap();
-        }
+            ),
+            EntityOp::create_in(
+                GAME,
+                ProgramSearchArea {
+                    name: "hud".into(),
+                    monitor: 1,
+                    left_x: ScalarValue::Int(0),
+                    top_y: ScalarValue::Int(0),
+                    right_x: ScalarValue::Int(100),
+                    bottom_y: ScalarValue::Int(100),
+                    rows: 1,
+                    cols: 1,
+                },
+            ),
+            EntityOp::create_program("Other"),
+            EntityOp::create_in(GAME, OverlayButtonConfig::new("b1", "")),
+            EntityOp::create_in(GAME, OverlayButtonConfig::new("b2", "")),
+            EntityOp::create_in("Other", OverlayButtonConfig::new("b3", "")),
+        ]);
         let mut ed = DataEditor::default();
         let view = CatalogView::from(&cat);
         for (tab, want) in [

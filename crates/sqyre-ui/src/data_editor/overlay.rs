@@ -217,16 +217,11 @@ mod tests {
     use sqyre_persist::OverlayButtonConfig;
 
     fn catalog_with_button() -> ProgramCatalog {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
+        use crate::test_catalog::{game_catalog, GAME};
+        game_catalog(&[sqyre_persist::EntityOp::create_in(
+            GAME,
             OverlayButtonConfig::new("Farm", ""),
         )])
-        .unwrap();
-        cat
     }
 
     #[test]

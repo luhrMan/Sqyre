@@ -36,13 +36,10 @@ pub(crate) fn collect_all_item_tags(catalog: CatalogView<'_>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_persist::ProgramCatalog;
 
     #[test]
     fn editor_lists_omit_temporary_program() {
-        let mut cat = ProgramCatalog::default();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
+        let cat = crate::test_catalog::game_catalog(&[]);
         let mut library = sqyre_persist::Library::new(Vec::new(), Default::default(), cat);
         library.reset_recording_program().unwrap();
         let cat = library.catalog().clone();

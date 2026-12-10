@@ -655,7 +655,6 @@ fn score_field(query: Query<'_>, haystack: &str) -> Option<u32> {
 mod tests {
     use super::*;
     use sqyre_domain::TEMPORARY_PROGRAM;
-    use sqyre_persist::ProgramItem;
 
     fn sources<'a>(
         macros: &'a [Macro],
@@ -670,22 +669,9 @@ mod tests {
     }
 
     /// Catalog with program "Game" containing item "Health Flask".
-    fn game_catalog(item_tags: &[&str]) -> ProgramCatalog {
-        let mut catalog = ProgramCatalog::default();
-        catalog
-            .apply(&[
-                sqyre_persist::EntityOp::create_program("Game"),
-                sqyre_persist::EntityOp::create_in(
-                    "Game",
-                    ProgramItem {
-                        name: "Health Flask".into(),
-                        tags: item_tags.iter().map(|t| t.to_string()).collect(),
-                        ..Default::default()
-                    },
-                ),
-            ])
-            .unwrap();
-        catalog
+    fn flask_catalog(item_tags: &[&str]) -> ProgramCatalog {
+        use crate::test_catalog::{game_catalog, game_item};
+        game_catalog(&[game_item("Health Flask", item_tags)])
     }
 
     fn titles(query: &str, items: &[CommandItem]) -> Vec<String> {
@@ -698,7 +684,7 @@ mod tests {
     #[test]
     fn empty_query_excludes_macros_and_entities() {
         let macros = vec![Macro::new("Farm gold", 0, vec![])];
-        let catalog = game_catalog(&[]);
+        let catalog = flask_catalog(&[]);
         let items = collect_commands(sources(&macros, &catalog, false));
         let shown = titles("", &items);
         assert!(shown.iter().any(|t| t == "Add Click"));
@@ -763,7 +749,7 @@ mod tests {
     #[test]
     fn typed_query_ranks_its_command_first() {
         let macros = vec![Macro::new("demo", 0, vec![])];
-        let catalog = game_catalog(&[]);
+        let catalog = flask_catalog(&[]);
         let items = collect_commands(sources(&macros, &catalog, false));
         for (query, first) in [
             ("clk", "Add Click"),
@@ -799,7 +785,7 @@ mod tests {
 
     #[test]
     fn heal_matches_item_entity() {
-        let catalog = game_catalog(&["healing"]);
+        let catalog = flask_catalog(&["healing"]);
         let items = collect_commands(sources(&[], &catalog, false));
         let shown = titles("heal", &items);
         assert!(shown.iter().any(|t| t == "Health Flask"));
@@ -915,7 +901,7 @@ mod tests {
     #[test]
     fn temporary_program_is_omitted() {
         let mut library =
-            sqyre_persist::Library::new(Vec::new(), Default::default(), game_catalog(&[]));
+            sqyre_persist::Library::new(Vec::new(), Default::default(), flask_catalog(&[]));
         library.reset_recording_program().unwrap();
         let catalog = library.catalog().clone();
         let items = collect_commands(sources(&[], &catalog, false));

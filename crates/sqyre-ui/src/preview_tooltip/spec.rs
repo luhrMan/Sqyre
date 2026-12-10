@@ -313,14 +313,11 @@ mod tests {
     }
 
     fn catalog_two_monitors() -> ProgramCatalog {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
+        let mut cat = crate::test_catalog::game_catalog(&[]);
         cat.set_monitor_rects(vec![
             sqyre_ports::DesktopRect::new(0, 0, 1920, 1080),
             sqyre_ports::DesktopRect::new(1920, 100, 1920, 1080),
         ]);
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
         cat
     }
 

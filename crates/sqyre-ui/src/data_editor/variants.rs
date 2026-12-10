@@ -819,7 +819,6 @@ fn item_variant_names(catalog: &ProgramCatalog, item: &EntityTarget) -> Vec<Stri
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
     use crate::data_editor::{DataEditor, EditorTab};
@@ -828,33 +827,24 @@ mod tests {
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramSearchArea};
 
     fn catalog_with_bag() -> ProgramCatalog {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
+        use crate::test_catalog::{game_catalog, game_item, GAME};
+        let mut cat = game_catalog(&[
+            game_item("Potion", &[]),
+            sqyre_persist::EntityOp::create_in(
+                GAME,
+                ProgramSearchArea {
+                    name: "Bag".into(),
+                    monitor: 1,
+                    left_x: ScalarValue::Int(10),
+                    top_y: ScalarValue::Int(20),
+                    right_x: ScalarValue::Int(110),
+                    bottom_y: ScalarValue::Int(120),
+                    rows: 1,
+                    cols: 1,
+                },
+            ),
+        ]);
         cat.set_monitor_rects(vec![sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)]);
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramItem {
-                name: "Potion".into(),
-                ..Default::default()
-            },
-        )])
-        .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramSearchArea {
-                name: "Bag".into(),
-                monitor: 1,
-                left_x: ScalarValue::Int(10),
-                top_y: ScalarValue::Int(20),
-                right_x: ScalarValue::Int(110),
-                bottom_y: ScalarValue::Int(120),
-                rows: 1,
-                cols: 1,
-            },
-        )])
-        .unwrap();
         cat
     }
 

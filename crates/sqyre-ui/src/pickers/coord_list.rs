@@ -165,25 +165,20 @@ pub(crate) fn paint_coord_ref_list(
 mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
-    use sqyre_persist::{CatalogView, ProgramCatalog, ProgramPoint};
+    use sqyre_persist::{CatalogView, ProgramPoint};
 
     #[test]
     fn clicking_a_point_picks_program_and_key() {
         use egui_kittest::kittest::Queryable;
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
+        let cat = crate::test_catalog::game_catalog(&[sqyre_persist::EntityOp::create_in(
+            crate::test_catalog::GAME,
             ProgramPoint {
                 name: "Gate".into(),
                 monitor: 1,
                 x: ScalarValue::Int(1),
                 y: ScalarValue::Int(2),
             },
-        )])
-        .unwrap();
+        )]);
         let mut icons = crate::icons::cache::IconCache::new();
         let mut previews = crate::preview_tooltip::PreviewTooltipCache::new();
         let mut harness = egui_kittest::Harness::new_ui_state(

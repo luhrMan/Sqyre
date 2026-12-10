@@ -570,38 +570,12 @@ fn catalog_item_refs(catalog: CatalogView<'_>) -> Vec<sqyre_domain::CatalogItemR
 /// Catalog with one include tag (`consumable`) and one exclude tag (`junk`).
 #[cfg(test)]
 pub(crate) fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
-    use sqyre_persist::{ProgramCatalog, ProgramItem};
-
-    let mut cat = ProgramCatalog::default();
-    cat.apply(&[
-        sqyre_persist::EntityOp::create_program("Game"),
-        sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramItem {
-                name: "Health Flask".into(),
-                tags: vec!["healing".into(), "consumable".into()],
-                ..Default::default()
-            },
-        ),
-        sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramItem {
-                name: "Mana Flask".into(),
-                tags: vec!["mana".into(), "consumable".into()],
-                ..Default::default()
-            },
-        ),
-        sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramItem {
-                name: "Scrap".into(),
-                tags: vec!["consumable".into(), "junk".into()],
-                ..Default::default()
-            },
-        ),
+    use crate::test_catalog::{game_catalog, game_item};
+    game_catalog(&[
+        game_item("Health Flask", &["healing", "consumable"]),
+        game_item("Mana Flask", &["mana", "consumable"]),
+        game_item("Scrap", &["consumable", "junk"]),
     ])
-    .unwrap();
-    cat
 }
 
 #[cfg(test)]
@@ -674,37 +648,9 @@ mod tests {
     #[test]
     fn image_search_tip_tag_groups_lists_names_and_members() {
         use sqyre_domain::{ItemSortBy, ItemSortThen};
-        use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem};
+        use sqyre_persist::CatalogView;
 
-        let mut cat = ProgramCatalog::default();
-        cat.apply(&[
-            sqyre_persist::EntityOp::create_program("Game"),
-            sqyre_persist::EntityOp::create_in(
-                "Game",
-                ProgramItem {
-                    name: "Health Flask".into(),
-                    tags: vec!["healing".into(), "consumable".into()],
-                    ..Default::default()
-                },
-            ),
-            sqyre_persist::EntityOp::create_in(
-                "Game",
-                ProgramItem {
-                    name: "Mana Flask".into(),
-                    tags: vec!["mana".into(), "consumable".into()],
-                    ..Default::default()
-                },
-            ),
-            sqyre_persist::EntityOp::create_in(
-                "Game",
-                ProgramItem {
-                    name: "Scrap".into(),
-                    tags: vec!["consumable".into(), "junk".into()],
-                    ..Default::default()
-                },
-            ),
-        ])
-        .unwrap();
+        let cat = inclusion_demo_catalog();
 
         let groups = image_search_tip_tag_groups(
             CatalogView::from(&cat),

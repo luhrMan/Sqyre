@@ -180,7 +180,7 @@ pub(crate) enum PngError {
 mod tests {
     use super::*;
     use sqyre_domain::ScalarValue;
-    use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem};
+    use sqyre_persist::{CatalogView, ProgramCatalog};
 
     #[test]
     fn parse_scalar_kinds() {
@@ -220,33 +220,11 @@ mod tests {
 
     #[test]
     fn collect_program_item_tags_dedups() {
-        let mut cat = ProgramCatalog::default();
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramItem {
-                name: "A".into(),
-                mask: String::new(),
-                stack_max: 0,
-                grid_cols: 1,
-                grid_rows: 1,
-                tags: vec!["alpha".into(), "beta".into()],
-            },
-        )])
-        .unwrap();
-        cat.apply(&[sqyre_persist::EntityOp::create_in(
-            "Game",
-            ProgramItem {
-                name: "B".into(),
-                mask: String::new(),
-                stack_max: 0,
-                grid_cols: 1,
-                grid_rows: 1,
-                tags: vec!["beta".into(), "gamma".into()],
-            },
-        )])
-        .unwrap();
+        use crate::test_catalog::{game_catalog, game_item};
+        let cat = game_catalog(&[
+            game_item("A", &["alpha", "beta"]),
+            game_item("B", &["beta", "gamma"]),
+        ]);
         assert_eq!(
             collect_program_item_tags(CatalogView::from(&cat), "Game"),
             vec!["alpha", "beta", "gamma"]

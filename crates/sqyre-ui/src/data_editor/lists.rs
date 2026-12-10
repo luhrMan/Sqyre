@@ -592,6 +592,7 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_catalog::game_catalog;
 
     /// A catalog loaded from `yaml`, as `db.yaml` holds programs.
     fn yaml_catalog(yaml: &str) -> ProgramCatalog {
@@ -600,14 +601,6 @@ mod tests {
     use crate::data_editor::nav::EditorNav;
     use sqyre_domain::{ScalarValue, TEMPORARY_PROGRAM};
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
-
-    fn catalog() -> ProgramCatalog {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat
-    }
 
     struct ListHarness {
         ed: DataEditor,
@@ -618,7 +611,7 @@ mod tests {
     }
 
     fn points_harness(scope: SearchScope) -> egui_kittest::Harness<'static, ListHarness> {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         for name in ["Gate", "Altar"] {
             cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
@@ -769,7 +762,7 @@ mod tests {
 
     #[test]
     fn compute_entity_names_per_tab() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
@@ -801,7 +794,7 @@ mod tests {
 
     #[test]
     fn list_cache_refreshes_on_generation_and_tab() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
@@ -848,7 +841,8 @@ mod tests {
 
     #[test]
     fn select_program_and_entity_reject_temporary_program() {
-        let mut library = sqyre_persist::Library::new(Vec::new(), Default::default(), catalog());
+        let mut library =
+            sqyre_persist::Library::new(Vec::new(), Default::default(), game_catalog(&[]));
         library.reset_recording_program().unwrap();
         let cat = library.catalog().clone();
         let settings = UserSettings::default();

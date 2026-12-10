@@ -494,18 +494,9 @@ impl FormState for OverlayForm {
 mod tests {
     use super::*;
     use crate::data_editor::nav::EditorNav;
+    use crate::test_catalog::game_catalog;
     use sqyre_domain::ScalarValue;
-    use sqyre_persist::{
-        ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea,
-    };
-
-    fn catalog() -> ProgramCatalog {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat
-    }
+    use sqyre_persist::{ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea};
 
     fn editor_on(tab: EditorTab) -> DataEditor {
         DataEditor {
@@ -534,7 +525,7 @@ mod tests {
 
     #[test]
     fn programs_form_load_and_dirty() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         cat.apply(&[sqyre_persist::EntityOp::update_program(
             "Game",
@@ -576,7 +567,7 @@ mod tests {
 
     #[test]
     fn items_form_load_dirty_valid() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -620,7 +611,7 @@ mod tests {
 
     #[test]
     fn overlay_form_dirty_uses_scale_aware_float_compare() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         let mut btn = sqyre_persist::OverlayButtonConfig::new("Macro", "Game");
         // Load maps an empty icon to the default id, so a blank config icon
@@ -652,7 +643,7 @@ mod tests {
 
     #[test]
     fn points_form_load_and_valid() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -682,7 +673,7 @@ mod tests {
 
     #[test]
     fn dispatch_helpers_route_to_the_tab_form() {
-        let cat = catalog();
+        let cat = game_catalog(&[]);
         let settings = UserSettings::default();
         let mut ed = editor_on(EditorTab::Programs);
         ed.nav.selected_program = Some("Game".into());
@@ -704,7 +695,7 @@ mod tests {
 
     #[test]
     fn masks_form_load_and_dirty() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -736,7 +727,7 @@ mod tests {
 
     #[test]
     fn search_areas_form_load_and_dirty() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -769,7 +760,7 @@ mod tests {
 
     #[test]
     fn search_area_form_load_dirty_valid_includes_grid() {
-        let mut cat = catalog();
+        let mut cat = game_catalog(&[]);
         let settings = UserSettings::default();
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",

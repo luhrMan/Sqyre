@@ -462,20 +462,13 @@ mod tests {
     use super::*;
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
+    use crate::test_catalog::game_catalog;
     use sqyre_domain::Macro;
     use sqyre_domain::ProgramEntityKind;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::OverlayButtonConfig;
     use sqyre_persist::{Database, Library};
     use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
-
-    fn catalog_with_program() -> ProgramCatalog {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
-            .unwrap();
-        cat
-    }
 
     fn editor(tab: EditorTab, program: &str, entity: &str, form_name: &str) -> DataEditor {
         DataEditor {
@@ -507,7 +500,7 @@ mod tests {
 
     #[test]
     fn would_overwrite_program_rename_onto_existing() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_program("Other")])
             .unwrap();
 
@@ -527,7 +520,7 @@ mod tests {
 
     #[test]
     fn would_overwrite_item_rename_onto_existing() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         for name in ["Potion", "Elixir"] {
             cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
@@ -579,7 +572,7 @@ mod tests {
 
     #[test]
     fn update_point_renames_over_an_existing_point_and_follows_references() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         for name in ["Spawn", "Gate"] {
             cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
@@ -614,7 +607,7 @@ mod tests {
 
     #[test]
     fn update_mask_inserts_a_new_mask_and_selects_it() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         let mut e = editor(
             EditorTab::Entity(ProgramEntityKind::Mask),
             "Game",
@@ -693,7 +686,7 @@ mod tests {
 
     #[test]
     fn new_overlay_button_takes_the_first_macro_without_one() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             OverlayButtonConfig::new("Farm", ""),
@@ -718,7 +711,7 @@ mod tests {
 
     #[test]
     fn delete_confirm_lists_what_the_delete_clears() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
@@ -762,7 +755,7 @@ mod tests {
 
     #[test]
     fn on_delete_point_clears_overlay_refs_and_selection() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
@@ -811,7 +804,7 @@ mod tests {
     #[test]
     fn deleting_a_variant_removes_the_image_search_targets_that_name_it() {
         let icons = tempfile::tempdir().unwrap();
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.set_images_root(Some(icons.path().to_path_buf()));
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -870,7 +863,7 @@ mod tests {
     #[test]
     fn variants_are_added_and_renamed_through_the_library() {
         let icons = tempfile::tempdir().unwrap();
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.set_images_root(Some(icons.path().to_path_buf()));
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -935,7 +928,7 @@ mod tests {
     #[test]
     fn a_mask_image_is_uploaded_and_removed_through_the_library() {
         let icons = tempfile::tempdir().unwrap();
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.set_images_root(Some(icons.path().to_path_buf()));
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
@@ -976,7 +969,7 @@ mod tests {
     #[test]
     fn update_onto_a_taken_name_marks_what_overwrite_clears() {
         let icons = tempfile::tempdir().unwrap();
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.set_images_root(Some(icons.path().to_path_buf()));
         for (item, variants) in [
             ("Potion", &["Original", "Shiny"][..]),
@@ -1031,7 +1024,7 @@ mod tests {
 
     #[test]
     fn on_new_mask_takes_the_default_name_and_uniquifies_it() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         let mut settings = UserSettings::default();
         let mut e = editor(EditorTab::Entity(ProgramEntityKind::Mask), "Game", "", "");
         with_env(&mut cat, &mut settings, |env| {
@@ -1047,7 +1040,7 @@ mod tests {
 
     #[test]
     fn would_overwrite_point_checks_active_resolution_bucket() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         for name in ["Spawn", "Gate"] {
             cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
@@ -1079,7 +1072,7 @@ mod tests {
 
     #[test]
     fn would_overwrite_mask_and_atlas_tabs() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramMask {
@@ -1115,7 +1108,7 @@ mod tests {
 
     #[test]
     fn would_overwrite_skips_search_area_and_tool_tabs() {
-        let mut cat = catalog_with_program();
+        let mut cat = game_catalog(&[]);
         cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramSearchArea {
