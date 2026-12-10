@@ -382,7 +382,9 @@ impl ProgramCatalog {
                 .get_mut(program)
                 .map(|p| p.drop_refs_to(*kind, name))
                 .unwrap_or_default(),
-            EntityTarget::Program(_) => Vec::new(),
+            EntityTarget::Macro(_) | EntityTarget::Program(_) | EntityTarget::Variant { .. } => {
+                Vec::new()
+            }
         };
         edits.extend(copy.apply_entity_change(change));
         edits

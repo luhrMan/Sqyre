@@ -19,6 +19,8 @@ pub struct KindSpec {
     pub per_resolution: bool,
     /// The coordinate kind of this entity (points and search areas; what atlases hold).
     pub coord_kind: Option<CoordKind>,
+    /// The kind an entity of this kind belongs to; `None` for top-level kinds.
+    pub owner: Option<EntityKind>,
 }
 
 impl KindSpec {
@@ -35,6 +37,14 @@ impl KindSpec {
             title_plural,
             per_resolution: false,
             coord_kind: None,
+            owner: None,
+        }
+    }
+
+    const fn of(self, owner: EntityKind) -> Self {
+        Self {
+            owner: Some(owner),
+            ..self
         }
     }
 
@@ -47,21 +57,34 @@ impl KindSpec {
     }
 }
 
+const IN_PROGRAM: EntityKind = EntityKind::Program;
+
+const MACRO: KindSpec = KindSpec::named("macro", "macros", "Macro", "Macros");
 const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Programs");
-const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items");
-const POINT: KindSpec =
-    KindSpec::named("point", "points", "Point", "Points").coordinate(CoordKind::Point);
+const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items").of(IN_PROGRAM);
+const POINT: KindSpec = KindSpec::named("point", "points", "Point", "Points")
+    .of(IN_PROGRAM)
+    .coordinate(CoordKind::Point);
 const SEARCH_AREA: KindSpec =
     KindSpec::named("search area", "search areas", "Search Area", "Search Areas")
+        .of(IN_PROGRAM)
         .coordinate(CoordKind::SearchArea);
-const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks");
-const ATLAS: KindSpec = KindSpec::named("atlas", "atlases", "Atlas", "Atlases");
+const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks").of(IN_PROGRAM);
+const ATLAS: KindSpec = KindSpec::named("atlas", "atlases", "Atlas", "Atlases").of(IN_PROGRAM);
 const OVERLAY_BUTTON: KindSpec = KindSpec::named(
     "overlay button",
     "overlay buttons",
     "Overlay Button",
     "Overlay Buttons",
-);
+)
+.of(IN_PROGRAM);
+const VARIANT: KindSpec = KindSpec::named(
+    "icon variant",
+    "icon variants",
+    "Icon Variant",
+    "Icon Variants",
+)
+.of(EntityKind::Of(ProgramEntityKind::Item));
 
 /// Kind of named entity a program stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -105,19 +128,38 @@ impl std::fmt::Display for ProgramEntityKind {
     }
 }
 
-/// Anything the catalog names: a program, or one of a program's entities.
+/// Anything Sqyre stores under a name: a macro, a program, one of a
+/// program's entities, or an item's icon variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EntityKind {
+    Macro,
     Program,
     Of(ProgramEntityKind),
+    /// One image of an item; the item's files are its variants.
+    Variant,
 }
 
 impl EntityKind {
+    /// Every kind, in the order the Example Map's Kinds table lists them.
+    pub const ALL: [Self; 9] = [
+        Self::Macro,
+        Self::Program,
+        Self::Of(ProgramEntityKind::Item),
+        Self::Of(ProgramEntityKind::Point),
+        Self::Of(ProgramEntityKind::SearchArea),
+        Self::Of(ProgramEntityKind::Mask),
+        Self::Of(ProgramEntityKind::Atlas),
+        Self::Of(ProgramEntityKind::OverlayButton),
+        Self::Variant,
+    ];
+
     /// The facts about this kind.
     pub const fn spec(self) -> &'static KindSpec {
         match self {
+            Self::Macro => &MACRO,
             Self::Program => &PROGRAM,
             Self::Of(kind) => kind.spec(),
+            Self::Variant => &VARIANT,
         }
     }
 }
@@ -137,6 +179,17 @@ impl std::fmt::Display for EntityKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_lists_every_program_entity_kind_once() {
+        for kind in ProgramEntityKind::ALL {
+            let n = EntityKind::ALL
+                .iter()
+                .filter(|k| **k == EntityKind::Of(kind))
+                .count();
+            assert_eq!(n, 1, "{kind}");
+        }
+    }
 
     #[test]
     fn coordinate_kinds_are_the_per_resolution_kinds() {

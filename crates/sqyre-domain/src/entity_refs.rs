@@ -14,13 +14,20 @@ use crate::{
 };
 use std::fmt;
 
-/// A program, or one entity inside a program.
+/// One entity: a macro, a program, an entity inside a program, or an icon
+/// variant of a program's item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntityTarget {
+    Macro(String),
     Program(String),
     Of {
         kind: ProgramEntityKind,
         program: String,
+        name: String,
+    },
+    Variant {
+        program: String,
+        item: String,
         name: String,
     },
 }
@@ -41,26 +48,27 @@ impl EntityTarget {
     /// What kind of entity this target is.
     pub fn kind(&self) -> EntityKind {
         match self {
+            Self::Macro(_) => EntityKind::Macro,
             Self::Program(_) => EntityKind::Program,
             Self::Of { kind, .. } => EntityKind::Of(*kind),
+            Self::Variant { .. } => EntityKind::Variant,
         }
     }
 
-    /// The program this target is, or belongs to.
-    pub fn program(&self) -> &str {
+    /// The entity's own name.
+    pub fn name(&self) -> &str {
         match self {
-            Self::Program(program) | Self::Of { program, .. } => program,
+            Self::Macro(name)
+            | Self::Program(name)
+            | Self::Of { name, .. }
+            | Self::Variant { name, .. } => name,
         }
     }
 }
 
 impl fmt::Display for EntityTarget {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Program(name) | Self::Of { name, .. } => {
-                write!(f, "{} “{name}”", self.kind().spec().noun)
-            }
-        }
+        write!(f, "{} “{}”", self.kind().spec().noun, self.name())
     }
 }
 
@@ -78,10 +86,7 @@ impl EntityChange {
     /// A rename onto the same name: nothing to rewrite.
     pub fn is_noop(&self) -> bool {
         match self {
-            Self::Renamed {
-                target: EntityTarget::Program(name) | EntityTarget::Of { name, .. },
-                new_name,
-            } => name == new_name,
+            Self::Renamed { target, new_name } => target.name() == new_name,
             Self::Deleted(_) => false,
         }
     }
