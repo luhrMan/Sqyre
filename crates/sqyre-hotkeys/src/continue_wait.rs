@@ -332,14 +332,16 @@ mod tests {
     }
 
     #[test]
-    fn signal_mode_wait_stops_on_flag() {
-        let b = ContinueWaitBridge::new(ContinueSource::Signal);
-        let (stop_flag, handle) = spawn_stop_on_waiting(&b);
-        let err = b
-            .wait_for_continue(&[sqyre_domain::Key::F9], false, stop_flag.as_ref())
-            .unwrap_err();
-        assert!(matches!(err, HotkeyError::Stopped));
-        handle.join().unwrap();
+    fn wait_stops_on_flag_from_either_source() {
+        for source in [ContinueSource::Signal, ContinueSource::Keys] {
+            let b = ContinueWaitBridge::new(source);
+            let (stop_flag, handle) = spawn_stop_on_waiting(&b);
+            let err = b
+                .wait_for_continue(&[sqyre_domain::Key::F9], false, stop_flag.as_ref())
+                .unwrap_err();
+            assert!(matches!(err, HotkeyError::Stopped), "{source:?}");
+            handle.join().unwrap();
+        }
     }
 
     #[test]
@@ -407,17 +409,6 @@ mod tests {
             &stop,
         )
         .unwrap();
-        handle.join().unwrap();
-    }
-
-    #[test]
-    fn wait_stops_on_flag() {
-        let b = ContinueWaitBridge::new(ContinueSource::Keys);
-        let (stop_flag, handle) = spawn_stop_on_waiting(&b);
-        let err = b
-            .wait_for_continue(&[sqyre_domain::Key::F9], false, stop_flag.as_ref())
-            .unwrap_err();
-        assert!(matches!(err, HotkeyError::Stopped));
         handle.join().unwrap();
     }
 }
