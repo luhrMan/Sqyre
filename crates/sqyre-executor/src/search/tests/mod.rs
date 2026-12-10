@@ -28,6 +28,7 @@ mod hits;
 mod image;
 mod ocr;
 mod pixel;
+mod shell;
 
 fn full_desktop() -> DesktopRect {
     DesktopRect {
