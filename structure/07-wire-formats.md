@@ -32,10 +32,11 @@ Effects:
 ## Decisions
 
 - Program entities become domain types with typed serde, beside the field
-  tables, so `wire_check` covers them. Each table is a `field_list!` block
-  on its type (as for actions), not a bare `const` slice, so it also gives
+  tables, so `wire_check` covers them. Each type `#[derive(Fields)]` (plan
+  11 decision 10) instead of a bare `const` slice, so its table also gives
   `Fields` and `Visit`: plan 11's generated Data Editor forms walk the same
-  table the wire check reads.
+  table the wire check reads. Needs plan 11 steps 3a–3b (the derive and
+  `FieldType`).
 - Persist keeps `ProgramCatalog` (the indexed collection and its file
   layout), built from the domain types.
 - No merge with previous YAML. Every field Sqyre writes is a typed field;
@@ -51,8 +52,9 @@ Effects:
    byte-stable today.
 2. **Domain types** for each program entity kind with serde derives matching
    today's keys; round-trip tests against the fixtures.
-3. **Field tables** for program entities (`field_list!` blocks, with
-   `ignores` where a field depends on another) and `wire_check` coverage;
+3. **Field tables** for program entities (`#[derive(Fields)]` with
+   `#[field(...)]` attributes, and `ignores` where a field depends on
+   another) and `wire_check` coverage;
    report problems at `/programs/<name>/items/<item>/…`. Plan 11 Phase 5
    builds on these.
 4. **Persist decodes with serde** into the domain types; delete

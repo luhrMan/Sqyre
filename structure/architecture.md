@@ -14,7 +14,7 @@ About 180k lines of Rust in 17 crates, plus about 1.3k lines of Kotlin in
 
 | Layer | Crate | Lines | Holds |
 |-------|-------|-------|-------|
-| Model | `sqyre-domain` | 12k | Macros, actions, the action field table (`action_fields!`), variables, keys, expressions, entity kinds and names, reference walk. Leaf crate. |
+| Model | `sqyre-domain` | 12k | Macros, actions, the action field table (`action_fields!`; plan 11 replaces it with `#[derive(Fields)]`), variables, keys, expressions, entity kinds and names, reference walk. Leaf crate. |
 | Contracts | `sqyre-ports` | 3k | OS-facing traits (`ScreenCapturer`, `AutomationBackend`, `WindowFocuser`, `MonitorLayout`, `WindowDirectory`, `MacroLookup`, `IconStore`, `OcrEngine`), shared errors, geometry, diag façade, action log, highlights, and global hook registries. |
 | Format | `sqyre-validate` | 1.7k | Names, field values, actions, macros. |
 | Format | `sqyre-serialize` | 2.2k | Macro and action YAML codecs, `wire_check`, YAML safety guard. Calls validate. |
@@ -128,8 +128,11 @@ dependencies, are listed in S12 and handled by plan 05.
 
 The target keeps the crate list almost as it is. The earlier decision in
 `structural-duplication.md` (no new crate just to hold window primitives)
-still stands. Plan 06 adds two crates, both decided by the owner on
-2026-12-10: `sqyre-bridges` and `sqyre-theme`.
+still stands. Plans 06 and 11 add three crates, all decided by the owner on
+2026-12-10: `sqyre-bridges` and `sqyre-theme` (plan 06), and
+`sqyre-fields-derive` (plan 11), the proc macro that derives each type's
+field spec; it sits below domain and depends only on `syn`, `quote` and
+`proc-macro2`.
 
 ```text
 app (wiring only: builds Services, owns SqyreApp, implements Host)
@@ -142,6 +145,7 @@ app (wiring only: builds Services, owns SqyreApp, implements Host)
  ├─ capture ─ ports (platform; no `pub mod linux`)     │
  ├─ input ─ ports ; hotkeys (OS hooks) ─ bridges, capture
  └─ update, probe, android
+domain ─ fields-derive (proc macro: `#[derive(Fields)]`)
 ```
 
 What changes:

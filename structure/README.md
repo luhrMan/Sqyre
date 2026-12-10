@@ -55,6 +55,7 @@ and names the step.
 | Existing case-duplicate names at load | The second one loads as a broken entry; the user renames it. | 03 |
 | Hook-to-UI bridges | New `sqyre-bridges` crate. | 06 |
 | Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
+| Field spec declaration | Derived from the type: `#[derive(Fields)]` in a new `sqyre-fields-derive` proc-macro crate replaces `field_list!` / `action_fields!`; wire key from serde, kind from the type, the rest from `#[field(...)]`. Newtypes for entity references (`EntityName<K>`) and variable outputs (`VarName`). | 11 |
 | Editor-only builds | Removed everywhere (desktop and Android): `native-runtime` stops being a feature. | 09 |
 | `overlay-buttons` feature | Deleted. | 09 |
 | `hooks` feature | Becomes a platform check (`not(target_os = "android")`). | 09 |
@@ -139,8 +140,8 @@ one-field-table 7–11 ──► 11 generated editors ◄──┘
   Phase 2 (`Drafts`, `CrudArea`) lands first, then the surface becomes a
   generated form over its draft in the same commit as its plan 10 Phase 3
   step. Settings (Phase 4) waits for 02 step 5 (`RunLimits`); entity forms
-  (Phase 5) wait for 07 steps 2–3 (domain entity tables as `field_list!`
-  blocks). `FieldCx` comes from 05's `Services` and `Jobs`.
+  (Phase 5) wait for 07 steps 2–3 (domain entity types with
+  `#[derive(Fields)]`, which need 11's derive, steps 3a–3b). `FieldCx` comes from 05's `Services` and `Jobs`.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
   `LibraryHandle` and targets macros by 03's `MacroKey`. Its Phase 0 (the
   Example Map rules) can start any time.

@@ -1,7 +1,7 @@
 # Plan 11: editors generated from the field spec
 
 Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings: S31, S32,
-S33. Invariants: I15, I16. Scope: `sqyre-domain` (`action/fields.rs`),
+S33. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
 `sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`,
 `layout/`, `action_tooltip/`, `data_editor/`, `settings/`,
 `macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
@@ -20,7 +20,9 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 
 ## Order with the other plans
 
-- **Starts now.** Phases 1–3 need only one-field-table steps 7–11.
+- **Starts now.** Phases 1–3 need only one-field-table steps 7–11. The
+  derive (steps 3a–3g) lands before Phase 2, so the walk is built on the
+  final form of the spec.
 - **Form surfaces move once, with plan 10.** Plan 10 Phase 2 (`Drafts`,
   `CrudArea`) lands first. Then each form surface (action tip, Variables,
   macro meta, Data Editor forms) becomes a generated form over its draft in
@@ -29,9 +31,9 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   Until plan 10 Phase 2 lands, Phase 2–3 work here stays on the walk,
   the widgets and their tests, not on moving a live surface.
 - **Phase 4 after plan 02 step 5.** Settings store `RunLimits` (`Bounded`
-  fields) directly; its `field_list!` block is written once, on that type.
+  fields) directly; its `#[derive(Fields)]` is written once, on that type.
 - **Phase 5 after plan 07 steps 2–3.** Program entities become domain
-  types whose field tables are `field_list!` blocks; the walk uses them.
+  types that `#[derive(Fields)]`; the walk uses them.
 - **Services from plan 05.** `FieldCx` is built from `Services` (plan 05
   step 4); widgets that work in the background (area capture, match
   previews, icon loads) use `Jobs` (step 6). A widget that lands before
@@ -71,6 +73,20 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    the form's Save and undone with it. Its Add / Remove run plan 10's
    `Command` type so labels, confirms and enablement match every other
    CRUD button.
+10. **The spec is derived from the type.** A `#[derive(Fields)]` proc macro
+   in a new crate, `sqyre-fields-derive`, replaces `field_list!` and
+   `action_fields!`: each field is written once, on its struct or enum
+   variant, with a `#[field(...)]` attribute beside its `#[serde(...)]`.
+   The wire key is serde's `rename` (or the field name), the kind is
+   inferred from the field's type where the type says it, and the
+   attribute gives the rest (label, kind overrides, `unit`, `show`,
+   `required`, `needed`, `place`). `String` fields whose kind matters to the
+   editor become newtypes (decision 11).
+11. **Newtypes where a `String` is not just text.** Entity references and
+   variable outputs get domain newtypes (`EntityName<K>` per entity kind,
+   `VarName` for outputs), `#[serde(transparent)]` so files do not change;
+   their kind is inferred. Free text stays `String` (`Text`). Window paths
+   become the `Window` kind (step 10).
 
 ## Why
 
@@ -115,6 +131,50 @@ Nine `FormState` impls and seven `EntityForm` impls each write `load`,
 Each rule is enforced in three layers: **lint** (clippy bans the raw egui
 call), **type** (visibility makes the wrong call impossible to write), and
 **test** (a headless walk checks what types cannot).
+
+### The spec is derived from the type (decisions 10, 11)
+
+```rust
+// sqyre-fields-derive (proc-macro = true; syn, quote, proc-macro2)
+#[derive(Serialize, Deserialize, Fields)]
+#[fields(ignores = ActionKind::ignores)]      // the mode rule stays an impl
+pub enum ActionKind {
+    Wait {
+        #[serde(rename = "waitmode", default, skip_serializing_if = "is_default_wait_mode")]
+        #[field(label = "Mode", place(order = 0))]
+        mode: WaitMode,                       // kind: Enum (WaitMode: WireEnum)
+        #[serde(default = "default_wait_time")]
+        #[field(label = "Time", kind = number_expr, unit = "ms", show = tree)]
+        time: ScalarValue,                    // ScalarValue alone is Value; the attr narrows it
+        #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
+        #[field(label = "Continue keys", needed, show = tree)]
+        continue_key: Vec<Key>,               // kind: Keys
+        // …
+    },
+    #[field(flatten)]                         // boxed data: its own derive
+    ImageSearch(ImageSearchData),
+}
+```
+
+- **What it generates** is what the macros generate today: `Fields`
+  (`FIELDS` and, for `ActionKind`, `ActionType::fields()`), `Visit`
+  (`visit` / `visit_mut` destructuring without `..`, `ignores`) and the
+  `const` `FieldSpec` table. Every consumer (wire check, completions,
+  validate, reference walk, bindings, pills, the walk) is unchanged.
+- **Kind from the type.** A domain trait `FieldType` gives each value type
+  its `FieldKind` (`bool` → `Bool`, `Vec<Key>` → `Keys`, `CoordinateRef` →
+  `Coord`, a `WireEnum` → `Enum`, `EntityName<K>` → `Ref(K)`, `VarName` →
+  `Output`, a `Vec<T: Fields>` → `Rows`). A type without `FieldType`, or a
+  `kind =` that does not fit the type, is a compile error from the derive.
+- **Key from serde.** The derive reads `#[serde(rename)]` and
+  `rename_all`; the drift test then checks only what serde writes against
+  the visit, not two hand-written keys.
+- **Ranges** stay `Bounded` constants named in the attribute
+  (`kind = bounded(Bounded::MAX_ITERATIONS)`): float bounds cannot be
+  const generic parameters.
+- **Where it lives.** `sqyre-fields-derive` depends only on `syn`, `quote`
+  and `proc-macro2` (already in the tree through `serde_derive`); domain
+  re-exports the derive. It is a leaf in the layer table, below domain.
 
 ### The spec says everything a form shows (domain)
 
@@ -192,7 +252,7 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   by the host from plan 05's `Services`. A widget that needs a service the host did not give shows the field
   read-only with a reason, and a test covers each host.
 - **Settings and entity forms are values too.** The settings structs and the
-  entity field structs get `field_list!` blocks (exported from domain).
+  entity field structs `#[derive(Fields)]`.
   A Settings group is a struct (or a slice of one); its rows are its fields.
   The keywords and gates of `settings_section!` stay, keyed by field.
 
@@ -240,9 +300,33 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
    `egui::Slider::new`; the sound volume row uses it (it becomes the
    `Percent` kind's widget in step 5, decision 3).
 
+### Phase 1D: derive the field spec (before Phase 2)
+
+3a. **Crate.** `sqyre-fields-derive` with the derive generating `Fields`
+   and `Visit` for structs; workspace deps `syn`, `quote`, `proc-macro2`
+   (`cargo deny`, `make machete`); expansion tests (`trybuild` compile-fail
+   cases: unknown attribute, kind that does not fit the type, a missing
+   `FieldType`).
+3b. **`FieldType`** in domain for the value types; `FieldKind` inferred.
+3c. **Newtypes** `EntityName<K>` and `VarName`, `#[serde(transparent)]`,
+   one commit per field family (references, then outputs), with the
+   golden round-trip unchanged.
+3d. **Row and nested structs** (`ConditionClause`, `ConditionBlock`,
+   `VariableAssignment`, `PromptQuestion`, `ListColumn`, `WaitTilFoundConfig`,
+   `MatchOrder`, detection data structs) move from `field_list!` to the
+   derive; the expansion is compared with the old `FIELDS` by a test that
+   lives for this phase only.
+3e. **Enums:** the derive on `ActionKind` (variants, `flatten`, `ignores`)
+   generates `ActionType::fields()` and the visits; delete `action_fields!`.
+3f. **Delete `field_list!`**, `f(...)` row helpers and the phase-only
+   comparison test; `fields.rs` keeps `FieldSpec`, `FieldKind`, `Show`,
+   `FieldRef` / `FieldMut`, `Bounded` and `FieldType`.
+3g. **Rules.** `crates/AGENTS.md` and the `crate-boundaries` skill: a
+   field is added once, on its type, with `#[field(...)]`.
+
 ### Phase 2: the walk, on flat action types
 
-4. `Place` in `FieldSpec` (all `None` / not advanced / editable except
+4. `Place` in `FieldSpec`, set by `#[field(place(...))]` (all `None` / not advanced / editable except
    `root`, `subactions`, `elseactions`; `order` set where today's editor
    order differs from list order); `field-widgets.md` table test that
    every editable key has help and an icon.
@@ -275,8 +359,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 
 ### Phase 4: Settings from specs
 
-14. Export `field_list!`; `field_list!` blocks on the settings structs, with
-   placement for Advanced rows.
+14. `#[derive(Fields)]` on the settings structs, with placement for
+   Advanced rows.
 15. `settings_section!` keys rows by field; each group paints with the
    walk; each row's sentence becomes its field's help (tooltip) and its
    label a short name (decision 6); delete `SettingsRows`'s field helpers
@@ -285,13 +369,13 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 ### Phase 5: entity forms (with plan 10 steps 6 and 16, after plan 07)
 
 16. The `Mask`, `AreaImage` and atlas-member kinds and their widgets, over
-   the domain entity types and `field_list!` tables plan 07 steps 2–3 add
+   the domain entity types (with `#[derive(Fields)]`) plan 07 steps 2–3 add
    (decision 8).
 17. Each tab's form is the walk over its typed draft (plan 10 step 6),
    landing with plan 10 step 16. Delete `FormState`, `EntityForm`,
    `FormDrafts` and `data_editor/forms/*`.
-18. Macro meta (plan 10's `MacroMeta`) and the variable editor (a
-   `field_list!` block replacing `VARIABLE_DECL_FIELDS`) through the walk,
+18. Macro meta (plan 10's `MacroMeta`) and the variable editor (a derived
+   `VariableDecl` replacing `VARIABLE_DECL_FIELDS`) through the walk,
    landing with plan 10 steps 9 and 12. `MACRO_FIELDS` becomes the
    `MacroMeta` table plus `root`, so the wire check reads the same list.
 
@@ -335,6 +419,11 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
 
 ## Risks
 
+- **Proc-macro errors.** Diagnostics from a derive are harder to read than
+  from `macro_rules!`. Each attribute error names the field and the
+  expected form (`syn::Error::new_spanned`), and the `trybuild` cases pin
+  the messages.
+
 - **Visible changes.** A generated layout differs from some hand layouts
   (card grouping, order). Each move runs the layout audit and screenshots
   the scene; a change the map does not already allow gets its rule first.
@@ -353,5 +442,7 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   exactly one widget; nothing outside `widgets/` edits a value (I15).
 - Raw egui layout and bare labels are used only in `layout/` and
   `widgets/`; the geometry audit baseline is empty (I16).
+- Each field is declared once, on its type (`#[derive(Fields)]`);
+  `field_list!`, `action_fields!` and the `f(...)` rows are gone.
 - `edit.rs`'s per-kind match, `FormState`, `EntityForm`, `FormDrafts`,
   `SettingsRows`'s field helpers and the ~25 field helpers are gone.

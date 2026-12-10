@@ -112,7 +112,7 @@ In-place edits through `macros_mut` happen in 16 call sites across
 - `EntityOp` gains `Move { target, parent: ActionId, index }` for tree
   reorder and reparent, and `Create`/`Update`/`Delete` accept the new
   targets. `Update` of a macro carries a `MacroMeta` value (name, hotkey,
-  trigger, tags, delays) with a `field_list!` block, so plan 11's walk edits
+  trigger, tags, delays) that `#[derive(Fields)]`, so plan 11's walk edits
   it; its body changes by action ops.
 - `Library::commit` returns the inverse ops with the report.
   `Library` keeps `History { undo: Vec<Step>, redo: Vec<Step> }` with a cap;
@@ -174,8 +174,8 @@ In-place edits through `macros_mut` happen in 16 call sites across
    table tests over `EntityKind::ALL` extend to them.
 3. **Action and variable ops** in persist (`Create`, `Update`, `Delete`,
    `Rename` for variables, `Move` for actions), each validated with
-   `validate_action_tree_persist` before save. `MacroMeta` with its
-   `field_list!` block.
+   `validate_action_tree_persist` before save. `MacroMeta` with
+   `#[derive(Fields)]` (plan 11 steps 3a–3b).
 4. **Inverse ops** from `commit`; property test: for random op sequences,
    commit then commit(inverse) restores the library and the files.
 5. **`History`** in `Library` with `undo`/`redo`; `LibraryHandle` exposes
