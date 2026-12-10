@@ -4,7 +4,9 @@
 use sqyre_domain::Bounded;
 
 pub const ACTION_LOG_MAX_ENTRIES: Bounded = Bounded::new("action log entries", 50.0, 50_000.0);
-pub const WHILE_MAX_ITERATIONS: Bounded = Bounded::new("while iterations", 1.0, 10_000_000.0);
+/// The run-wide While cap: at least one iteration, at most what an action may ask for.
+pub const WHILE_MAX_ITERATIONS: Bounded =
+    Bounded::new("while iterations", 1.0, Bounded::MAX_ITERATIONS.max);
 pub const RUN_MACRO_MAX_DEPTH: Bounded = Bounded::new("run macro depth", 1.0, 256.0);
 pub const CLICK_FLASH_MS: Bounded = Bounded::new("click flash (ms)", 50.0, 5_000.0);
 pub const LOG_IMAGE_MAX_EDGE: Bounded = Bounded::new("log image edge (px)", 64.0, 8_192.0);

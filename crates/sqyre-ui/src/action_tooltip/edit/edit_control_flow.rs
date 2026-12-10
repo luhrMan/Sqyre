@@ -71,7 +71,7 @@ pub(super) fn paint_while(
             max_iterations,
             |d| {
                 d.speed(1)
-                    .range(0..=sqyre_persist::bounds::WHILE_MAX_ITERATIONS.max as i32)
+                    .range(sqyre_domain::Bounded::MAX_ITERATIONS.range::<i32>())
             },
         );
     });

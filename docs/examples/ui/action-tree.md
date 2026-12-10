@@ -24,6 +24,10 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - Releasing a reorder drag in the tree pane below the last row inserts at the end of the root action; while the pointer is there, the end-of-root drop line shows.
 - Space outside the tree pane does not append. A tree that already fills the pane has no tail void, so dragging past the bottom edge does not append.
 
+### Number ranges
+
+- Every number field of an action with a fixed range has one range: the editor keeps its value in it, the YAML schema advertises it, and a value outside it (from YAML or an import) is kept as written and marked as an error on the row, as "‹action›: ‹field› must be between ‹min› and ‹max›". Saving such an action is refused until it is back in range.
+
 ## Examples
 
 ### Row menu: Else and Disable
@@ -62,6 +66,11 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-app/src/shell/macro_tree.rs::drop_in_tail_void_appends_to_root`
 - the one where a point on a row, beside the pane, above the pane, below the pane, or inside a full pane is not that empty space  
   `Test: crates/sqyre-ui/src/tree/dnd.rs::tail_void_is_only_the_empty_pane_below_the_tree`
+
+### Number ranges
+
+- the one where each ranged field is set to its minimum, its maximum, and one step past either end → both ends save; past either end is the field's range error  
+  `Test: crates/sqyre-validate/src/lib.rs::bounded_fields_accept_their_range_and_reject_outside_it`
 
 ## Out of scope
 

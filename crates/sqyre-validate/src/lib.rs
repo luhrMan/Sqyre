@@ -684,8 +684,13 @@ fn validate_action_with(
         ActionKind::Loop { count, .. } => {
             validate_scalar_field("loop count", count, macro_)?;
         }
-        ActionKind::While { condition, .. } => {
+        ActionKind::While {
+            condition,
+            max_iterations,
+            ..
+        } => {
             validate_condition_block("while", condition, macro_)?;
+            check_bounded(Bounded::MAX_ITERATIONS, ActionType::While, *max_iterations)?;
         }
         ActionKind::Conditional { condition, .. } => {
             validate_condition_block("conditional", condition, macro_)?;
@@ -808,10 +813,14 @@ fn validate_action_with(
         }
         ActionKind::Move {
             point,
+            smooth_low,
+            smooth_high,
             smooth_delay_ms,
             ..
         } => {
             validate_coordinate_ref("move", "point", point)?;
+            check_bounded(Bounded::SMOOTH_LOW, ActionType::Move, *smooth_low)?;
+            check_bounded(Bounded::SMOOTH_HIGH, ActionType::Move, *smooth_high)?;
             check_bounded(Bounded::SMOOTH_DELAY, ActionType::Move, *smooth_delay_ms)?;
         }
         ActionKind::Click { .. } => {}
@@ -904,6 +913,8 @@ fn validate_wait_config(
             "{label}: wait modes require a positive timeout (seconds)"
         )));
     }
+    check_bounded(Bounded::WAIT_SECONDS, action, wait.wait_til_found_seconds)?;
+    check_bounded(Bounded::MAX_ITERATIONS, action, wait.max_iterations)?;
     check_bounded(
         Bounded::WAIT_INTERVAL,
         action,

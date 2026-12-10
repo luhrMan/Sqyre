@@ -394,7 +394,11 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                 h::WAIT_SECONDS,
             ),
             &mut wait.wait_til_found_seconds,
-            |d| d.speed(0.1).range(0.0..=1_000_000.0).max_decimals(3),
+            |d| {
+                d.speed(0.1)
+                    .range(Bounded::WAIT_SECONDS.range::<f64>())
+                    .max_decimals(3)
+            },
         )
     });
     ui.add_enabled_ui(timing_enabled, |ui| {
@@ -468,10 +472,7 @@ pub(super) fn wait_editor_repeat_loop(ui: &mut egui::Ui, wait: &mut WaitTilFound
                             h::WAIT_MAX_ITER,
                         ),
                         &mut wait.max_iterations,
-                        |d| {
-                            d.speed(1)
-                                .range(0..=sqyre_persist::bounds::WHILE_MAX_ITERATIONS.max as i32)
-                        },
+                        |d| d.speed(1).range(Bounded::MAX_ITERATIONS.range::<i32>()),
                     )
                 });
             });

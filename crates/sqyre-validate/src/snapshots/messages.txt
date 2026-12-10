@@ -50,6 +50,11 @@ ocr resize too high: ocr: resize must be between 0.01 and 10
 findpixel color tolerance too high: find pixel: color tolerance must be between 0 and 100
 type delay (ms) too high: type: delay (ms) must be between 0 and 10000
 move smooth delay (ms) too high: mouse move: smooth delay (ms) must be between 0 and 10000
+move smooth low too high: mouse move: smooth low must be between 0 and 1
+move smooth high too high: mouse move: smooth high must be between 0 and 1
+while max iterations too high: while: max iterations must be between 0 and 10000000
+imagesearch wait seconds too high: image search: wait seconds must be between 0 and 1000000
+imagesearch max iterations too high: image search: max iterations must be between 0 and 10000000
 loop count bad expression: loop count: failed to evaluate expression: unexpected Some('$')
 wait time bad expression: wait time: failed to evaluate expression: unexpected Some('$')
 set variable name is an expression: variable "a+1": invalid variable: must be a simple variable name, not an expression

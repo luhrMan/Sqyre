@@ -96,6 +96,59 @@ pub(crate) const BOUNDED_CASES: &[(ActionType, Bounded, f64, SetBounded)] = &[
             *smooth_delay_ms = v as i32;
         }
     }),
+    (ActionType::Move, Bounded::SMOOTH_LOW, 0.01, |k, v| {
+        if let ActionKind::Move {
+            point, smooth_low, ..
+        } = k
+        {
+            *point = CoordinateRef("100,200".into());
+            *smooth_low = v;
+        }
+    }),
+    (ActionType::Move, Bounded::SMOOTH_HIGH, 0.01, |k, v| {
+        if let ActionKind::Move {
+            point, smooth_high, ..
+        } = k
+        {
+            *point = CoordinateRef("100,200".into());
+            *smooth_high = v;
+        }
+    }),
+    (ActionType::While, Bounded::MAX_ITERATIONS, 1.0, |k, v| {
+        if let ActionKind::While {
+            condition,
+            max_iterations,
+            ..
+        } = k
+        {
+            condition.clauses = vec![sqyre_domain::ConditionClause {
+                left: ScalarValue::Int(1),
+                operator: sqyre_domain::ConditionOperator::Equals,
+                right: ScalarValue::Int(1),
+            }];
+            *max_iterations = v as i32;
+        }
+    }),
+    (
+        ActionType::ImageSearch,
+        Bounded::WAIT_SECONDS,
+        1.0,
+        |k, v| {
+            if let ActionKind::ImageSearch(d) = k {
+                d.detection.wait.wait_til_found_seconds = v
+            }
+        },
+    ),
+    (
+        ActionType::ImageSearch,
+        Bounded::MAX_ITERATIONS,
+        1.0,
+        |k, v| {
+            if let ActionKind::ImageSearch(d) = k {
+                d.detection.wait.max_iterations = v as i32
+            }
+        },
+    ),
 ];
 
 const SNAPSHOT: &str = "src/snapshots/messages.txt";

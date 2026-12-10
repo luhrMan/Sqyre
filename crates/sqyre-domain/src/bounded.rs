@@ -65,6 +65,13 @@ impl Bounded {
     pub const TYPE_DELAY: Self = Self::new("delay (ms)", 0.0, 10_000.0);
     pub const SMOOTH_DELAY: Self = Self::new("smooth delay (ms)", 0.0, 10_000.0);
     pub const WAIT_INTERVAL: Self = Self::new("wait interval (ms)", 0.0, 3_600_000.0);
+    /// How long a wait mode polls before giving up.
+    pub const WAIT_SECONDS: Self = Self::new("wait seconds", 0.0, 1_000_000.0);
+    /// While and detection-repeat iteration cap; `0` uses the run's own limit.
+    pub const MAX_ITERATIONS: Self = Self::new("max iterations", 0.0, 10_000_000.0);
+    /// Smooth move speed curve ends (fractions of the path per step).
+    pub const SMOOTH_LOW: Self = Self::new("smooth low", 0.0, 1.0);
+    pub const SMOOTH_HIGH: Self = Self::new("smooth high", 0.0, 1.0);
 
     /// Every action field range.
     pub const ALL: &'static [Self] = &[
@@ -77,6 +84,10 @@ impl Bounded {
         Self::TYPE_DELAY,
         Self::SMOOTH_DELAY,
         Self::WAIT_INTERVAL,
+        Self::WAIT_SECONDS,
+        Self::MAX_ITERATIONS,
+        Self::SMOOTH_LOW,
+        Self::SMOOTH_HIGH,
     ];
 
     /// Whether `v` lies in the range (NaN does not).

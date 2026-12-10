@@ -221,7 +221,10 @@ const WHILE_FIELDS: &[WireField] = &[
     f!("name", WireFieldKind::String),
     f!("match", WireFieldKind::Enum(MATCH_MODE_VALUES)),
     f!("clauses", WireFieldKind::ObjectList, CLAUSE_FIELDS),
-    f!("maxiterations", WireFieldKind::Number),
+    f!(
+        "maxiterations",
+        WireFieldKind::Bounded(Bounded::MAX_ITERATIONS)
+    ),
     f!("subactions", WireFieldKind::ActionList),
 ];
 
@@ -240,9 +243,9 @@ macro_rules! detection_fields {
         &[
             $($f,)*
             f!("repeatmode", WireFieldKind::Enum(REPEAT_MODE_VALUES)),
-            f!("waittilfoundseconds", WireFieldKind::Number),
+            f!("waittilfoundseconds", WireFieldKind::Bounded(Bounded::WAIT_SECONDS)),
             f!("waittilfoundintervalms", WireFieldKind::Bounded(Bounded::WAIT_INTERVAL)),
-            f!("maxiterations", WireFieldKind::Number),
+            f!("maxiterations", WireFieldKind::Bounded(Bounded::MAX_ITERATIONS)),
             f!("outputxvariable", WireFieldKind::String),
             f!("outputyvariable", WireFieldKind::String),
             f!("grouping", WireFieldKind::Enum(MATCH_GROUPING_VALUES)),
@@ -349,8 +352,8 @@ const PROMPT_FIELDS: &[WireField] = &[
 const MOVE_FIELDS: &[WireField] = &[
     f!("point", WireFieldKind::CoordRef),
     f!("smooth", WireFieldKind::Bool),
-    f!("smoothlow", WireFieldKind::Number),
-    f!("smoothhigh", WireFieldKind::Number),
+    f!("smoothlow", WireFieldKind::Bounded(Bounded::SMOOTH_LOW)),
+    f!("smoothhigh", WireFieldKind::Bounded(Bounded::SMOOTH_HIGH)),
     f!(
         "smoothdelayms",
         WireFieldKind::Bounded(Bounded::SMOOTH_DELAY)

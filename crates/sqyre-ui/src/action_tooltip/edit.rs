@@ -235,7 +235,7 @@ pub(crate) fn paint_edit_fields(
                             h::MOVE_SMOOTH_LOW,
                         ),
                         smooth_low,
-                        |d| d.speed(0.01).range(0.0..=1.0),
+                        |d| d.speed(0.01).range(Bounded::SMOOTH_LOW.range::<f64>()),
                     );
                     drag_field(
                         ui,
@@ -245,7 +245,7 @@ pub(crate) fn paint_edit_fields(
                             h::MOVE_SMOOTH_HIGH,
                         ),
                         smooth_high,
-                        |d| d.speed(0.01).range(0.0..=1.0),
+                        |d| d.speed(0.01).range(Bounded::SMOOTH_HIGH.range::<f64>()),
                     );
                     drag_field(
                         ui,
