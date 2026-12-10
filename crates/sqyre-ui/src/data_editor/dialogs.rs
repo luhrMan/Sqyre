@@ -19,10 +19,8 @@ pub(crate) enum PendingConfirm {
         /// in from the catalog and macros.
         refs: Option<Vec<String>>,
     },
-    Overwrite {
-        kind: &'static str,
-        name: String,
-    },
+    /// Update renames onto a taken name.
+    Replace(crate::layout::ReplaceConfirm),
     DeleteVariant {
         variant: String,
     },
@@ -101,14 +99,15 @@ impl EditorPrompts {
         self.overlay_icon_picker_for = Some(button_id);
     }
 
-    /// Draw the pending confirm; returns it once the user confirms.
+    /// Draw the pending confirm; returns it with the chosen answer's index
+    /// once the user answers.
     pub(crate) fn draw_confirm(
         &mut self,
         ctx: &egui::Context,
         catalog: CatalogView<'_>,
         icons: &mut IconCache,
         subject: ConfirmSubject<'_>,
-    ) -> Option<PendingConfirm> {
+    ) -> Option<(PendingConfirm, usize)> {
         let answer = self.confirm.show(
             ctx,
             |confirm| {
@@ -117,16 +116,17 @@ impl EditorPrompts {
                         ("Delete", "Delete")
                     }
                     PendingConfirm::DeleteMaskImage => ("Remove Image", "Remove"),
-                    PendingConfirm::Overwrite { .. } | PendingConfirm::OverwriteVariant { .. } => {
-                        ("Overwrite", "Overwrite")
+                    PendingConfirm::Replace(_) => {
+                        return ("Overwrite", crate::layout::REPLACE_ANSWERS);
                     }
+                    PendingConfirm::OverwriteVariant { .. } => ("Overwrite", "Overwrite"),
                 };
                 (title, crate::layout::Answers::Verb(verb))
             },
             |ui, confirm| paint_confirm_body(ui, confirm, catalog, icons, subject),
         );
         match answer {
-            Some((confirm, crate::widgets::ConfirmChoice::Choice(0))) => Some(confirm),
+            Some((confirm, crate::widgets::ConfirmChoice::Choice(i))) => Some((confirm, i)),
             _ => None,
         }
     }
@@ -184,11 +184,7 @@ fn paint_confirm_body(
             });
             crate::layout::paint_ref_lines(ui, refs.as_deref().unwrap_or_default());
         }
-        PendingConfirm::Overwrite { kind, name } => {
-            ui.label(format!(
-                "{kind} “{name}” already exists. Overwrite / rename onto it?"
-            ));
-        }
+        PendingConfirm::Replace(replace) => replace.paint(ui),
         PendingConfirm::DeleteVariant { variant } => {
             ui.label(format!(
                 "Delete icon variant “{}”? This cannot be undone.",
@@ -307,10 +303,18 @@ mod tests {
         let cat = sqyre_persist::ProgramCatalog::default();
         let mut icons = IconCache::default();
         let mut prompts = EditorPrompts::default();
-        prompts.confirm.open(PendingConfirm::Overwrite {
-            kind: "Item",
-            name: "Potion".into(),
-        });
+        prompts
+            .confirm
+            .open(PendingConfirm::Replace(crate::layout::ReplaceConfirm::new(
+                &sqyre_persist::Library::default(),
+                sqyre_domain::EntityTarget::of(
+                    sqyre_domain::ProgramEntityKind::Item,
+                    "Game",
+                    "Elixir",
+                ),
+                "Potion".into(),
+                &[],
+            )));
         let ctx = egui::Context::default();
         let screen = crate::widgets::test_util::screen(800.0, 600.0);
         // egui's first frames are an invisible sizing pass.
@@ -358,10 +362,12 @@ mod tests {
     fn draw_confirm_enter_confirms_overwrite() {
         let cat = sqyre_persist::ProgramCatalog::default();
         let mut icons = IconCache::default();
-        let pending = PendingConfirm::Overwrite {
-            kind: "Item",
-            name: "Potion".into(),
-        };
+        let pending = PendingConfirm::Replace(crate::layout::ReplaceConfirm::new(
+            &sqyre_persist::Library::default(),
+            sqyre_domain::EntityTarget::of(sqyre_domain::ProgramEntityKind::Item, "Game", "Elixir"),
+            "Potion".into(),
+            &[],
+        ));
         let mut prompts = EditorPrompts::default();
         prompts.confirm.open(pending.clone());
         let ctx = egui::Context::default();
@@ -415,7 +421,12 @@ mod tests {
             painted_verb,
             "overwrite confirm should paint the Overwrite verb"
         );
-        assert_eq!(confirmed, Some(pending));
+        let painted_clear = out.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => text.galley.text() == "Clear",
+            _ => false,
+        });
+        assert!(painted_clear, "the replace confirm offers Clear");
+        assert_eq!(confirmed, Some((pending, 0)), "Enter chooses Overwrite");
         assert!(
             !prompts.confirm.is_open(),
             "Enter should clear the pending overwrite"

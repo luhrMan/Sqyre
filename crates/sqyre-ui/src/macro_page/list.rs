@@ -21,6 +21,8 @@ use std::collections::{BTreeMap, HashMap};
 pub struct MacroListPanel {
     pub filter: String,
     delete: crate::layout::ConfirmState<MacroDelete>,
+    /// The selected macro's rename onto a taken name, waiting for its answer.
+    replace: crate::layout::ConfirmState<crate::layout::ReplaceConfirm>,
 }
 
 /// A macro waiting for its delete to be confirmed, with the references the
@@ -64,6 +66,11 @@ pub enum MacroListIntent {
     Duplicate(usize),
     /// Confirmed delete of the named macro.
     Delete(String),
+    /// Confirmed rename of the selected macro onto a taken name.
+    RenameOnto {
+        new_name: String,
+        replace: sqyre_persist::Replace,
+    },
     /// Toggle a tag in the hotkey filter.
     ToggleTag(String),
 }
@@ -299,9 +306,21 @@ fn paint_hotkey_tag_footer(
 }
 
 impl MacroListPanel {
-    /// Another page is showing (or the library reloaded): drop the delete confirm.
+    /// Another page is showing (or the library reloaded): drop the confirms.
     pub fn close_page_popups(&mut self) {
         self.delete.close();
+        self.replace.close();
+    }
+
+    /// Ask how the selected macro's rename onto a taken name replaces the
+    /// macro holding it.
+    pub fn ask_replace(&mut self, replace: crate::layout::ReplaceConfirm) {
+        self.replace.open(replace);
+    }
+
+    /// The rename onto a taken name waiting for its answer.
+    pub fn pending_replace(&self) -> Option<&crate::layout::ReplaceConfirm> {
+        self.replace.subject()
     }
 
     /// Top bar: expand/collapse-all + search with a New macro button.
@@ -436,6 +455,17 @@ impl MacroListPanel {
         );
         if let Some((d, crate::widgets::ConfirmChoice::Choice(0))) = answer {
             intents.push(MacroListIntent::Delete(d.name));
+        }
+        let answer = self.replace.show(
+            ui.ctx(),
+            |_| ("Overwrite", crate::layout::REPLACE_ANSWERS),
+            |ui, r| r.paint(ui),
+        );
+        if let Some((r, crate::widgets::ConfirmChoice::Choice(i))) = answer {
+            intents.push(MacroListIntent::RenameOnto {
+                new_name: r.new_name,
+                replace: crate::layout::replace_of(i),
+            });
         }
         intents
     }

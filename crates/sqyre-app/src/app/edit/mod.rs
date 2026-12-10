@@ -364,9 +364,41 @@ impl SqyreApp {
         self.play_ui_delete_sound();
     }
 
-    /// Rename the selected macro and rewrite Run Macro / overlay button refs.
+    /// Rename the selected macro and rewrite Run Macro / overlay button
+    /// refs; onto a name another macro holds, ask Overwrite, Clear or
+    /// Cancel first.
     pub(crate) fn rename_selected_macro(&mut self, new_name: String) {
-        let result = self.editor().rename_selected_macro(&new_name);
+        let Some(idx) = self.workspace.selected_macro_index() else {
+            return;
+        };
+        let new_name = new_name.trim().to_string();
+        let old_name = self.workspace.library.macros()[idx].name.clone();
+        if new_name != old_name
+            && self
+                .workspace
+                .library
+                .macro_name_taken(&new_name, Some(idx))
+        {
+            let replace = sqyre_ui::layout::ReplaceConfirm::new(
+                &self.workspace.library,
+                sqyre_domain::EntityTarget::Macro(old_name),
+                new_name,
+                &[],
+            );
+            self.macro_list.ask_replace(replace);
+            return;
+        }
+        let result = self.editor().rename_selected_macro(&new_name, None);
+        self.finish_library_edit(result);
+    }
+
+    /// The answer to [`Self::rename_selected_macro`]'s prompt.
+    pub(crate) fn rename_selected_macro_onto(
+        &mut self,
+        new_name: &str,
+        replace: sqyre_persist::Replace,
+    ) {
+        let result = self.editor().rename_selected_macro(new_name, Some(replace));
         self.finish_library_edit(result);
     }
 
@@ -613,6 +645,47 @@ mod tests {
             );
             app.delete_macro_named("Renamed");
             assert_eq!(app.shell.macro_center, crate::shell::MacroCenter::MacroTree);
+        });
+    }
+
+    /// Renaming a macro onto another macro's name asks first and changes
+    /// nothing until answered; Overwrite then leaves one macro of that name.
+    #[test]
+    fn a_macro_renamed_onto_a_taken_name_asks_then_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut app = SqyreApp::for_tests();
+            app.create_macro();
+            app.create_macro();
+            let names: Vec<String> = app
+                .workspace
+                .library
+                .macros()
+                .iter()
+                .map(|m| m.name.clone())
+                .collect();
+            let (taken, renamed) = (names[0].clone(), names[1].clone());
+            app.select_macro_by_name(&renamed);
+            app.rename_selected_macro(taken.clone());
+            let pending = app.macro_list.pending_replace().expect("the prompt opens");
+            assert_eq!(pending.new_name, taken);
+            assert_eq!(
+                app.workspace.library.macros().len(),
+                names.len(),
+                "nothing changes before the answer"
+            );
+            app.rename_selected_macro_onto(&taken, sqyre_persist::Replace::Overwrite);
+            let after: Vec<&str> = app
+                .workspace
+                .library
+                .macros()
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect();
+            assert_eq!(after.len(), names.len() - 1);
+            assert!(after.contains(&taken.as_str()));
+            assert!(!after.contains(&renamed.as_str()));
         });
     }
 

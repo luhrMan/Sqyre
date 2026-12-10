@@ -8,6 +8,7 @@ pub(crate) mod list_row;
 pub(crate) mod list_view;
 pub mod metrics;
 mod pair;
+pub(crate) mod replace_confirm;
 mod row_ids;
 mod scroll;
 mod search_list;
@@ -34,6 +35,8 @@ pub(crate) use list_view::{
 pub use pair::pair_row_height;
 pub(crate) use pair::pair_slots;
 pub(crate) use pair::{pair_labeled, pair_leading};
+pub use replace_confirm::ReplaceConfirm;
+pub(crate) use replace_confirm::{replace_of, REPLACE_ANSWERS};
 pub(crate) use row_ids::{remove_row_id, stable_row_ids};
 pub use scroll::show_overflow;
 pub(crate) use scroll::{

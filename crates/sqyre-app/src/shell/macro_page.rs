@@ -209,6 +209,9 @@ fn apply_macro_list(app: &mut SqyreApp, intent: MacroListIntent) {
         MacroListIntent::OpenBroken(name) => app.open_broken_macro(&name),
         MacroListIntent::Duplicate(_) => app.duplicate_selected_macro(),
         MacroListIntent::Delete(name) => app.delete_macro_named(&name),
+        MacroListIntent::RenameOnto { new_name, replace } => {
+            app.rename_selected_macro_onto(&new_name, replace);
+        }
         MacroListIntent::ToggleTag(tag) => app.toggle_hotkey_tag_filter(tag),
     }
 }

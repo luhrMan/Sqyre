@@ -252,15 +252,21 @@ impl DataEditor {
         }
     }
 
+    /// Update; a rename onto a name its kind already uses asks Overwrite,
+    /// Clear or Cancel first.
     pub(crate) fn on_update(&mut self, env: &mut DataEditorCtx<'_>) {
-        // Check overwrite for renames onto existing keys
-        if let Some((kind, name)) = self.would_overwrite(env.library.catalog()) {
-            self.prompts
-                .confirm
-                .open(PendingConfirm::Overwrite { kind, name });
+        if let (Some((_, new_name)), Some(selected)) = (
+            self.would_overwrite(env.library.catalog()),
+            self.selected_target(),
+        ) {
+            let mut filters = env.hotkey_tag_filters.clone();
+            let holder = HotkeyTagFilters(&mut filters);
+            let replace =
+                crate::layout::ReplaceConfirm::new(env.library, selected, new_name, &[&holder]);
+            self.prompts.confirm.open(PendingConfirm::Replace(replace));
             return;
         }
-        self.apply_update(env, false);
+        self.apply_update(env, None);
     }
 
     /// The selected entity of the active tab.
@@ -300,18 +306,16 @@ impl DataEditor {
     }
 
     /// The ops the form's Update makes on the active tab: a rename when the
-    /// name changed (replacing an entity holding the new name when
-    /// `overwrite`), then the form's fields; with nothing selected, a new
-    /// entity.
+    /// name changed (replacing an entity holding the new name as `replace`
+    /// says), then the form's fields; with nothing selected, a new entity.
     fn update_ops(
         &mut self,
         form: &dyn EntityForm,
         catalog: &ProgramCatalog,
         new_name: &str,
-        overwrite: bool,
+        replace: Option<Replace>,
         ppp: f32,
     ) -> Result<Vec<EntityOp>, UpdateError> {
-        let replace = overwrite.then_some(Replace::Overwrite);
         let program = self.nav.selected_program.clone();
         let (kind, owner) = match self.nav.tab {
             EditorTab::Programs => (EntityKind::Program, None),
@@ -355,7 +359,7 @@ impl DataEditor {
         Ok(ops)
     }
 
-    pub(crate) fn apply_update(&mut self, env: &mut DataEditorCtx<'_>, overwrite: bool) {
+    pub(crate) fn apply_update(&mut self, env: &mut DataEditorCtx<'_>, replace: Option<Replace>) {
         self.status_banner.clear();
         // The tools (Screen Cap, Match Check) save nothing here.
         let (Some(kind), Some(form)) = (self.nav.tab.kind(), entity_form(self.nav.tab)) else {
@@ -367,7 +371,7 @@ impl DataEditor {
             return;
         }
         let ppp = env.ctx.pixels_per_point();
-        let ops = match self.update_ops(form, env.library.catalog(), &new_name, overwrite, ppp) {
+        let ops = match self.update_ops(form, env.library.catalog(), &new_name, replace, ppp) {
             Ok(ops) => ops,
             Err(e) => {
                 self.status_banner.set_err(e.to_string());
@@ -409,10 +413,17 @@ impl DataEditor {
     }
 
     /// Carry out a confirm the user accepted in [`super::dialogs::EditorPrompts`].
-    pub(super) fn apply_confirm(&mut self, confirmed: PendingConfirm, env: &mut DataEditorCtx<'_>) {
+    pub(super) fn apply_confirm(
+        &mut self,
+        confirmed: PendingConfirm,
+        choice: usize,
+        env: &mut DataEditorCtx<'_>,
+    ) {
         match confirmed {
             PendingConfirm::Delete { .. } => self.on_delete(env),
-            PendingConfirm::Overwrite { .. } => self.apply_update(env, true),
+            PendingConfirm::Replace(_) => {
+                self.apply_update(env, Some(crate::layout::replace_of(choice)));
+            }
             PendingConfirm::DeleteVariant { variant } => self.delete_icon_variant(env, &variant),
             PendingConfirm::OverwriteVariant { variant, source } => {
                 self.overwrite_icon_variant(env, &variant, &source);
@@ -587,7 +598,7 @@ mod tests {
         e.drafts.point.y = "8".into();
         let mut settings = UserSettings::default();
         with_env(&mut cat, &mut settings, |env| {
-            e.apply_update(env, true);
+            e.apply_update(env, Some(Replace::Overwrite));
         });
         assert_eq!(point_names(&cat), ["Gate"]);
         let gate = &cat
@@ -612,7 +623,7 @@ mod tests {
         let mut settings = UserSettings::default();
         let mut update = |e: &mut DataEditor, cat: &mut ProgramCatalog| {
             with_env(cat, &mut settings, |env| {
-                e.apply_update(env, false);
+                e.apply_update(env, None);
             });
         };
         update(&mut e, &mut cat);
@@ -833,6 +844,7 @@ mod tests {
                 PendingConfirm::DeleteVariant {
                     variant: "Shiny".into(),
                 },
+                0,
                 env,
             );
         });
@@ -941,13 +953,72 @@ mod tests {
         with_env(&mut cat, &mut settings, |env| {
             e.upload_mask_image(env, src.clone());
             assert!(image::open(&file).is_ok(), "the upload is a PNG");
-            e.apply_confirm(PendingConfirm::DeleteMaskImage, env);
+            e.apply_confirm(PendingConfirm::DeleteMaskImage, 0, env);
         });
         assert!(!file.exists());
         assert!(
             !e.status_banner.status_error,
             "{:?}",
             e.status_banner.status
+        );
+    }
+
+    /// Update onto a taken item name asks Overwrite, Clear or Cancel; the
+    /// prompt lists both Image Search targets Clear clears and marks the
+    /// one Overwrite clears too (the variant Elixir lacks).
+    #[test]
+    fn update_onto_a_taken_name_marks_what_overwrite_clears() {
+        let icons = tempfile::tempdir().unwrap();
+        let mut cat = catalog_with_program();
+        cat.set_images_root(Some(icons.path().to_path_buf()));
+        for (item, variants) in [
+            ("Potion", &["Original", "Shiny"][..]),
+            ("Elixir", &["Original"]),
+        ] {
+            cat.upsert_entity(
+                "Game",
+                sqyre_persist::ProgramItem {
+                    name: item.into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            for v in variants {
+                let path =
+                    crate::icons::variants::variant_path(CatalogView::new(&cat), "Game", item, v)
+                        .unwrap();
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, b"png").unwrap();
+            }
+        }
+        let mut macros = [Macro::new("Farm", 0, vec![])];
+        macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
+            sqyre_domain::ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
+                targets: vec!["Game~Potion~Shiny".into(), "Game~Potion~Original".into()],
+                ..Default::default()
+            })),
+        )]);
+        let mut settings = UserSettings::default();
+        let mut e = editor(
+            EditorTab::Entity(ProgramEntityKind::Item),
+            "Game",
+            "Elixir",
+            "Potion",
+        );
+        with_env_macros(&mut cat, &mut settings, &mut macros, |env| e.on_update(env));
+        let Some(PendingConfirm::Replace(replace)) = e.prompts.confirm.subject() else {
+            panic!("the replace prompt opens");
+        };
+        let marked = replace
+            .lines()
+            .iter()
+            .filter(|l| l.ends_with(crate::layout::replace_confirm::OVERWRITE_CLEARS))
+            .count();
+        assert_eq!(
+            (replace.lines().len(), marked),
+            (2, 1),
+            "{:?}",
+            replace.lines()
         );
     }
 

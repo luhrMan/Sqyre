@@ -388,13 +388,13 @@ impl DataEditor {
             program: self.nav.selected_program.as_deref(),
             entity: self.nav.selected_entity.as_deref(),
         };
-        if let Some(confirmed) = self.prompts.draw_confirm(
+        if let Some((confirmed, choice)) = self.prompts.draw_confirm(
             ctx,
             CatalogView::new(env.library.catalog()),
             env.icons,
             subject,
         ) {
-            self.apply_confirm(confirmed, env);
+            self.apply_confirm(confirmed, choice, env);
         }
         self.draw_overlay_icon_picker(ctx, env.settings);
         self.poll_screen_cap(ctx);

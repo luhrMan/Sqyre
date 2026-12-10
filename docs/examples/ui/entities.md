@@ -130,6 +130,11 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/programs/mod.rs::delete_preview_reports_what_a_delete_clears_and_changes_nothing`
 - the one where a macro that two others run, and that has overlay buttons in two programs, is about to be deleted → the confirm lists both Run Macro actions and both buttons, and nothing changes until Delete  
   `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_what_the_delete_changes`
+- the one where item Elixir is saved under the name Potion, which has an Image Search target on Potion's Original and one on its Shiny → the prompt offers Overwrite, Clear and Cancel and lists both targets, marking Shiny's as cleared by Overwrite too; Enter chooses Overwrite  
+  `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_onto_a_taken_name_marks_what_overwrite_clears`  
+  `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_enter_confirms_overwrite`
+- the one where a macro is renamed onto another macro's name → the same prompt opens and nothing changes until it is answered; Overwrite leaves one macro of that name  
+  `Test: crates/sqyre-app/src/app/edit/mod.rs::a_macro_renamed_onto_a_taken_name_asks_then_overwrites`
 - the one where the confirm is shown → it paints its reference lines  
   `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_paints_without_data_editor`
 

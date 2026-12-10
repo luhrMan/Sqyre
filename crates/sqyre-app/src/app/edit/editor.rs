@@ -388,9 +388,12 @@ impl MacroEditor<'_> {
     /// Rename the selected macro and save: Run Macro refs and the overlay
     /// buttons named after it follow, and so does its undo history once the
     /// save succeeds. Returns the old name; `Ok(None)` when nothing changed.
+    /// Rename the selected macro; a macro already holding `new_name` is
+    /// replaced as `replace` says (`None` refuses the rename).
     pub(crate) fn rename_selected_macro(
         &mut self,
         new_name: &str,
+        replace: Option<sqyre_persist::Replace>,
     ) -> Result<Option<String>, OpError> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
@@ -404,7 +407,7 @@ impl MacroEditor<'_> {
             .commit(&[EntityOp::Rename {
                 target: EntityTarget::Macro(old_name.clone()),
                 new_name: new_name.to_string(),
-                replace: None,
+                replace,
             }])
             .map_err(|e| OpError::new("Rename macro", e))?;
         self.finish_rename(&old_name, new_name);
@@ -618,7 +621,7 @@ mod tests {
                     .map(drop),
                 ed.duplicate_selected_macro().map(drop),
                 ed.delete_macro_named("m").map(drop),
-                ed.rename_selected_macro("renamed").map(drop),
+                ed.rename_selected_macro("renamed", None).map(drop),
             ];
             set_mode(0o755);
 
@@ -660,7 +663,10 @@ mod tests {
                 tree: &mut tree,
             };
             ed.record_tree_mutation();
-            assert_eq!(ed.rename_selected_macro("z").unwrap().as_deref(), Some("m"));
+            assert_eq!(
+                ed.rename_selected_macro("z", None).unwrap().as_deref(),
+                Some("m")
+            );
             assert!(ed.can_undo());
             assert!(!ed.tree.histories.contains_key("m"));
             assert!(ed.delete_macro_named("z").unwrap());
@@ -685,7 +691,7 @@ mod tests {
                 workspace: &mut ws,
                 tree: &mut tree,
             };
-            ed.rename_selected_macro("z").unwrap();
+            ed.rename_selected_macro("z", None).unwrap();
             assert!(ed
                 .workspace
                 .library
@@ -830,7 +836,7 @@ mod tests {
                 tree: &mut tree,
             };
             for name in ["x", sqyre_domain::QUICK_ACCESS_HUB_NAME] {
-                assert!(ed.rename_selected_macro(name).is_err(), "{name}");
+                assert!(ed.rename_selected_macro(name, None).is_err(), "{name}");
                 let mut incoming = macro_with(Vec::new());
                 incoming.name = name.into();
                 assert!(ed.replace_selected_macro(incoming).is_err(), "{name}");
@@ -860,7 +866,7 @@ mod tests {
                 workspace: &mut ws,
                 tree: &mut tree,
             };
-            assert!(ed.rename_selected_macro("b").is_err());
+            assert!(ed.rename_selected_macro("b", None).is_err());
             let saved = ed.add_macro("Create macro", Macro::new("b", 0, Vec::new()));
             assert_eq!(saved.unwrap(), "b 2");
             assert!(ed.workspace.library.broken().contains_key("b"));
