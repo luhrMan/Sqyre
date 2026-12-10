@@ -93,14 +93,12 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
             let intents = app.macro_list.paint_list(
                 ui,
                 MacroListCtx {
-                    macros: app.workspace.library.macros(),
-                    broken: app.workspace.library.broken(),
+                    library: &app.workspace.library,
                     selected: app.workspace.selected_macro,
                     open_broken: (app.shell.macro_center == MacroCenter::YamlBuilder)
                         .then(|| app.macro_yaml_builder.open_broken())
                         .flatten(),
                     hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
-                    catalog: CatalogView::from(app.workspace.library.catalog()),
                     icons: &mut app.assets.icon_cache,
                     compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
                 },

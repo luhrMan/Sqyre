@@ -10,29 +10,36 @@ use crate::widgets::status_banner::{StatusBanner, PREFIX_LOAD_ERROR, PREFIX_SAVE
 use crate::widgets::tags::{
     filters_cover_path, normalize_tag_path, program_icon_for_tag, tag_pill,
 };
+use sqyre_domain::EntityTarget;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::format_hotkey;
-use sqyre_persist::{BrokenMacro, CatalogView};
+use sqyre_persist::{BrokenMacro, CatalogView, EntityOp, Library};
 use std::collections::{BTreeMap, HashMap};
 
 /// Macro list state: filter text and pending delete confirm.
 #[derive(Debug, Default)]
 pub struct MacroListPanel {
     pub filter: String,
-    delete: crate::layout::ConfirmState<String>,
+    delete: crate::layout::ConfirmState<MacroDelete>,
+}
+
+/// A macro waiting for its delete to be confirmed, with the references the
+/// delete changes.
+#[derive(Debug)]
+struct MacroDelete {
+    name: String,
+    refs: Vec<String>,
 }
 
 /// What the list reads.
 pub struct MacroListCtx<'a> {
-    pub macros: &'a [Macro],
-    /// Entries in `db.yaml` that do not load, by name.
-    pub broken: &'a BTreeMap<String, BrokenMacro>,
+    /// The macros, the entries that do not load, and the catalog.
+    pub library: &'a Library,
     pub selected: usize,
     /// The broken entry open in the YAML Builder; its row shows selected.
     pub open_broken: Option<&'a str>,
     /// Hotkey tag filters (empty = hotkeys off).
     pub hotkey_tag_filters: &'a [String],
-    pub catalog: CatalogView<'a>,
     pub icons: &'a mut IconCache,
     pub compact_program_headers: bool,
 }
@@ -61,22 +68,18 @@ pub enum MacroListIntent {
     ToggleTag(String),
 }
 
-/// The delete confirm's text: the question, then the overlay buttons named
-/// after the macro, which are deleted with it.
-fn delete_confirm_lines(name: &str, catalog: CatalogView<'_>) -> Vec<String> {
-    let mut lines = vec![format!("Delete macro \"{name}\"?")];
-    let programs: Vec<&str> = catalog
-        .overlay_buttons()
-        .filter(|b| b.name == name)
-        .map(|b| b.program.as_str())
-        .collect();
-    if !programs.is_empty() {
-        lines.push(format!(
-            "Also deletes its overlay button in {}.",
-            programs.join(", ")
-        ));
+/// The references deleting the macro `name` changes (the Run Macro actions
+/// that call it, the overlay buttons that go with it), from the library's
+/// preview of the delete.
+fn delete_refs(library: &Library, name: &str) -> Vec<String> {
+    let op = EntityOp::Delete {
+        target: EntityTarget::Macro(name.to_string()),
+    };
+    match library.preview(&[op], &[]) {
+        Ok(report) => report.edits.iter().map(ToString::to_string).collect(),
+        // The delete itself reports why it can't run.
+        Err(_) => Vec::new(),
     }
-    lines
 }
 
 /// The macro list's [`ListView`] id (open / closed tag groups, expand-all).
@@ -333,7 +336,10 @@ impl MacroListPanel {
     /// Middle: the filtered tag tree (or the empty state) and the delete confirm.
     pub fn paint_list(&mut self, ui: &mut egui::Ui, cx: MacroListCtx<'_>) -> Vec<MacroListIntent> {
         let mut intents = Vec::new();
-        if cx.macros.is_empty() && cx.broken.is_empty() {
+        let macros = cx.library.macros();
+        let broken = cx.library.broken();
+        let catalog = CatalogView::from(cx.library.catalog());
+        if macros.is_empty() && broken.is_empty() {
             let clicked = crate::widgets::empty_state(
                 ui,
                 "No macros yet",
@@ -354,15 +360,15 @@ impl MacroListPanel {
                     .memory_mut(|m| m.surrender_focus(macro_list_search_id()));
             }
             let filter = self.filter.clone();
-            let tag_icons = program_tag_icons(ui.ctx(), cx.catalog, cx.icons);
-            let rows = macro_rows(cx.macros, cx.broken);
-            let broken_names: Vec<&String> = cx.broken.keys().collect();
+            let tag_icons = program_tag_icons(ui.ctx(), catalog, cx.icons);
+            let rows = macro_rows(macros, broken);
+            let broken_names: Vec<&String> = broken.keys().collect();
             let selected = match cx.open_broken {
                 Some(open) => broken_names
                     .iter()
                     .position(|n| n.as_str() == open)
                     .map(RowKey::Broken),
-                None => (cx.selected < cx.macros.len()).then_some(RowKey::Macro(cx.selected)),
+                None => (cx.selected < macros.len()).then_some(RowKey::Macro(cx.selected)),
             };
             let filters = cx.hotkey_tag_filters;
             let out = ListView::<RowKey, RowAction>::new(macro_list_id(), "macros")
@@ -408,11 +414,12 @@ impl MacroListPanel {
                 }
                 Some(RowAction::Delete(key)) => {
                     let name = match key {
-                        RowKey::Macro(i) => cx.macros.get(i).map(|m| m.name.clone()),
+                        RowKey::Macro(i) => macros.get(i).map(|m| m.name.clone()),
                         RowKey::Broken(i) => broken_names.get(i).map(|n| (*n).clone()),
                     };
                     if let Some(name) = name {
-                        self.delete.open(name);
+                        let refs = delete_refs(cx.library, &name);
+                        self.delete.open(MacroDelete { name, refs });
                     }
                 }
                 None => {}
@@ -422,14 +429,13 @@ impl MacroListPanel {
         let answer = self.delete.show(
             ui.ctx(),
             |_| ("Delete Macro", crate::layout::Answers::Verb("Delete")),
-            |ui, name| {
-                for line in delete_confirm_lines(name, cx.catalog) {
-                    ui.label(line);
-                }
+            |ui, d| {
+                ui.label(format!("Delete macro “{}”? This cannot be undone.", d.name));
+                crate::layout::paint_ref_lines(ui, &d.refs);
             },
         );
-        if let Some((name, crate::widgets::ConfirmChoice::Choice(0))) = answer {
-            intents.push(MacroListIntent::Delete(name));
+        if let Some((d, crate::widgets::ConfirmChoice::Choice(0))) = answer {
+            intents.push(MacroListIntent::Delete(d.name));
         }
         intents
     }
@@ -495,28 +501,37 @@ mod tests {
     use super::*;
     use sqyre_domain::Macro;
 
-    /// Tags that would fill the row to the edge must still leave room for the
-    /// "+N" pill — otherwise hidden filters vanish without any affordance.
+    /// Deleting a macro that two others run lists both Run Macro actions
+    /// and its overlay buttons, from the delete's preview.
     #[test]
-    fn delete_confirm_lists_the_programs_whose_button_goes_too() {
+    fn delete_confirm_lists_what_the_delete_changes() {
         let mut cat = sqyre_persist::ProgramCatalog::default();
         for prog in ["Game", "General"] {
             cat.create_program(prog).unwrap();
             cat.upsert_entity(prog, sqyre_persist::OverlayButtonConfig::new("Farm", ""))
                 .unwrap();
         }
-        let view = CatalogView::from(&cat);
-        assert_eq!(
-            delete_confirm_lines("Farm", view),
-            [
-                "Delete macro \"Farm\"?",
-                "Also deletes its overlay button in Game, General."
-            ]
-        );
-        assert_eq!(
-            delete_confirm_lines("Mine", view),
-            ["Delete macro \"Mine\"?"]
-        );
+        let caller = |name: &str| {
+            let mut m = Macro::new(name, 0, Vec::new());
+            m.root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
+                sqyre_domain::ActionKind::RunMacro {
+                    macro_name: "Farm".into(),
+                },
+            )]);
+            m
+        };
+        let farm = Macro::new("Farm", 0, Vec::new());
+        let lib = Library::new(vec![farm, caller("A"), caller("B")], BTreeMap::new(), cat);
+        let refs = delete_refs(&lib, "Farm");
+        assert_eq!(refs.len(), 4, "{refs:?}");
+        for holder in ["“A”", "“B”", "in Game", "in General"] {
+            assert!(
+                refs.iter().any(|r| r.contains(holder)),
+                "{holder}: {refs:?}"
+            );
+        }
+        assert!(delete_refs(&lib, "A").is_empty());
+        assert_eq!(lib.macros().len(), 3, "the preview changes nothing");
     }
 
     #[test]

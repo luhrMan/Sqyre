@@ -87,8 +87,8 @@ An overlay button belongs to a program and starts one macro. It is named after t
 - the one where a macro with buttons in two programs is renamed and then deleted → both buttons are renamed, then both are deleted  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_delete_carry_the_macros_overlay_buttons`
-- the one where a macro with buttons in two programs is about to be deleted → the confirm names both programs  
-  `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_the_programs_whose_button_goes_too`
+- the one where a macro with buttons in two programs is about to be deleted → the confirm lists both buttons ([entities.md](entities.md#asking-first))  
+  `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_what_the_delete_changes`
 - the one where General is seeded → it has the Quick Access Hub, and deleting the hub fails  
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::the_hub_is_seeded_into_general_and_cannot_be_deleted`
 

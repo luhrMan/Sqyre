@@ -118,6 +118,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a point used by a macro and an overlay button is about to be deleted → the confirm lists both, and nothing changes until Delete  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::delete_confirm_lists_what_the_delete_clears`  
   `Test: crates/sqyre-persist/src/programs/mod.rs::delete_preview_reports_what_a_delete_clears_and_changes_nothing`
+- the one where a macro that two others run, and that has overlay buttons in two programs, is about to be deleted → the confirm lists both Run Macro actions and both buttons, and nothing changes until Delete  
+  `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_what_the_delete_changes`
 - the one where the confirm is shown → it paints its reference lines  
   `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_paints_without_data_editor`
 
