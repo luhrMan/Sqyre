@@ -238,6 +238,25 @@ Steps 7–11 done 2026-12-10 (`5f72f7a3`, `ac0445e4`, `fec0cbd9`, `50fc2dfa`,
   areas); messages use labels as the UI shows them; a field its mode does
   not use is not checked. Rules in `ui/action-tree.md` (Field checks).
 
+Steps 12–14 done 2026-12-10 (`95afadd9`, `3f18c204`, `e43e4697`,
+`a05f78e2`):
+
+- `field_spec!(Type, "key")` / `field_spec!(in Struct, "key")` look a spec up
+  at compile time (an unknown key does not build); `field_spec!(bounded …)`
+  also requires a range. Editor rows take the spec (`FieldLabel::of`,
+  `bounded_field` clamps and ranges in one place). Clause operands read
+  Left/Operator/Right and Match is an All clauses / Any clause choice.
+- **Decided 2026-12-10 (pills):** the tip and pills use the table's labels
+  and order, so step 13 changed the display snapshot instead of keeping it.
+  Every action enum has a UI label (`WireEnum::label`), a true checkbox
+  shows its label, numbers carry `FieldSpec::unit`, a needed empty field
+  shows "Not set". Composite summaries left per kind: detection wait,
+  condition clauses. A straight Mouse Move ignores its smooth curve.
+  Rules in `ui/action-tree.md` (Pills and tip).
+- Field rows label their icon only on hover, which accesskit does not
+  export, so the every-type editor test checks that each type opens and
+  that the pick buttons are named after their labels.
+
 7. Add `FieldSpec`, `FieldKind` and one `action_fields!` list per kind that
    generates `ActionType::fields()`. `wire_schema`'s per-action constants are
    replaced by it (key, kind, required and nested are carried over unchanged;
