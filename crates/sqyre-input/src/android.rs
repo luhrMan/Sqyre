@@ -5,6 +5,7 @@
 //! unsupported; typing appends to the focused text field instead.
 
 use sqyre_android::{bridge, AndroidError, PointerError, PointerPlanner};
+use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
 use std::time::{Duration, Instant};
 
@@ -59,7 +60,7 @@ impl AutomationBackend for OsAutomation {
         self.pointer.position()
     }
 
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
+    fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
         match self
             .pointer
             .click(button, down, Instant::now())
@@ -75,11 +76,11 @@ impl AutomationBackend for OsAutomation {
         bridge::dispatch(self.pointer.scroll(up, screen)).map_err(backend)
     }
 
-    fn key_down(&mut self, _key: &str) -> Result<(), AutomationError> {
+    fn key_down(&mut self, _key: Key) -> Result<(), AutomationError> {
         Err(AutomationError::Unsupported("keyboard keys"))
     }
 
-    fn key_up(&mut self, _key: &str) -> Result<(), AutomationError> {
+    fn key_up(&mut self, _key: Key) -> Result<(), AutomationError> {
         Err(AutomationError::Unsupported("keyboard keys"))
     }
 

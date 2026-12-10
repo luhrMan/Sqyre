@@ -103,11 +103,14 @@ pub fn portal_input_last_pos() -> Option<(i32, i32)> {
     *LAST_ABS.lock()
 }
 
-pub fn portal_input_click(button: &str, down: bool) -> Result<(), AutomationError> {
+pub fn portal_input_click(
+    button: sqyre_domain::MouseButton,
+    down: bool,
+) -> Result<(), AutomationError> {
     let code = match button {
-        "right" => BTN_RIGHT,
-        "center" | "middle" => BTN_MIDDLE,
-        _ => BTN_LEFT,
+        sqyre_domain::MouseButton::Left => BTN_LEFT,
+        sqyre_domain::MouseButton::Right => BTN_RIGHT,
+        sqyre_domain::MouseButton::Middle => BTN_MIDDLE,
     };
     let (reseat, reseat_src) = click_reseat();
     let pos = reseat

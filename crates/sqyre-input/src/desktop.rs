@@ -6,15 +6,14 @@
 //! Windows: `SendInput` / `WH_KEYBOARD_LL` cannot reach a higher-integrity
 //! process (UIPI). Sqyre must run at the same elevation as the target app.
 
-use crate::held::{
-    canonical_button, canonical_key, release_held_into, HeldInputs, HeldReleaseError,
-    HeldReleaseSink,
-};
+use crate::held::{release_held_into, HeldInputs, HeldReleaseError, HeldReleaseSink};
 use arboard::Clipboard;
 use rustautogui::{MouseClick, RustAutoGui};
+use sqyre_domain::{Key, MouseButton};
 #[cfg(target_os = "linux")]
 use sqyre_ports::PortalRemoteInput;
 use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
+use std::collections::HashSet;
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
 use std::sync::{LazyLock, Mutex};
@@ -44,26 +43,23 @@ fn with_held<R>(f: impl FnOnce(&mut HeldInputs) -> R) -> R {
     f(&mut g)
 }
 
-fn note_key_down(key: &str) {
+fn note_key_down(key: Key) {
     with_held(|h| h.note_key_down(key));
 }
 
-fn note_key_up(key: &str) {
+fn note_key_up(key: Key) {
     with_held(|h| h.note_key_up(key));
 }
 
-fn note_button_down(button: &str) {
+fn note_button_down(button: MouseButton) {
     with_held(|h| h.note_button_down(button));
 }
 
-fn note_button_up(button: &str) {
+fn note_button_up(button: MouseButton) {
     with_held(|h| h.note_button_up(button));
 }
 
-fn take_held() -> (
-    std::collections::HashSet<String>,
-    std::collections::HashSet<String>,
-) {
+fn take_held() -> (HashSet<Key>, HashSet<MouseButton>) {
     with_held(|h| h.take())
 }
 
@@ -84,12 +80,9 @@ pub fn release_held_inputs() {
 }
 
 fn release_held_with_backends(
-    keys: std::collections::HashSet<String>,
-    buttons: std::collections::HashSet<String>,
-) -> (
-    std::collections::HashSet<String>,
-    std::collections::HashSet<String>,
-) {
+    keys: HashSet<Key>,
+    buttons: HashSet<MouseButton>,
+) -> (HashSet<Key>, HashSet<MouseButton>) {
     #[cfg(target_os = "linux")]
     if let Some(portal) = process_portal() {
         if portal.ready() {
@@ -113,15 +106,13 @@ struct PortalHeldSink {
 
 #[cfg(target_os = "linux")]
 impl HeldReleaseSink for PortalHeldSink {
-    fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
-        let evdev =
-            evdev_for_name(key).ok_or_else(|| HeldReleaseError::UnknownKey(key.to_string()))?;
+    fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError> {
         self.portal
-            .key(evdev, false)
+            .key(sqyre_domain::evdev_code(key), false)
             .map_err(HeldReleaseError::Automation)
     }
 
-    fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
+    fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError> {
         self.portal
             .click(button, false)
             .map_err(HeldReleaseError::Automation)
@@ -133,15 +124,15 @@ struct GuiHeldSink {
 }
 
 impl HeldReleaseSink for GuiHeldSink {
-    fn key_up(&mut self, key: &str) -> Result<(), HeldReleaseError> {
+    fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError> {
         self.gui
-            .key_up(key)
+            .key_up(rustautogui_key(key))
             .map_err(|e| HeldReleaseError::Message(e.to_string()))
     }
 
-    fn button_up(&mut self, button: &str) -> Result<(), HeldReleaseError> {
+    fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError> {
         self.gui
-            .click_up(OsAutomation::map_button(button))
+            .click_up(rustautogui_button(button))
             .map_err(|e| HeldReleaseError::Message(e.to_string()))
     }
 }
@@ -587,18 +578,6 @@ impl OsAutomation {
         })
     }
 
-    fn map_button(button: &str) -> MouseClick {
-        match button {
-            "right" => MouseClick::RIGHT,
-            "center" | "middle" => MouseClick::MIDDLE,
-            _ => MouseClick::LEFT,
-        }
-    }
-
-    fn map_key(key: &str) -> String {
-        canonical_key(key)
-    }
-
     fn gui(&mut self) -> Result<&mut RustAutoGui, AutomationError> {
         self.gui
             .as_mut()
@@ -606,122 +585,22 @@ impl OsAutomation {
     }
 }
 
-#[cfg(target_os = "linux")]
-fn evdev_for_name(key: &str) -> Option<u32> {
-    Some(match key.trim().to_ascii_lowercase().as_str() {
-        "escape" | "esc" => 1,
-        "1" => 2,
-        "2" => 3,
-        "3" => 4,
-        "4" => 5,
-        "5" => 6,
-        "6" => 7,
-        "7" => 8,
-        "8" => 9,
-        "9" => 10,
-        "0" => 11,
-        "minus" | "-" | "_" => 12,
-        "equal" | "=" | "plus" | "+" => 13,
-        "backspace" => 14,
-        "tab" => 15,
-        "q" => 16,
-        "w" => 17,
-        "e" => 18,
-        "r" => 19,
-        "t" => 20,
-        "y" => 21,
-        "u" => 22,
-        "i" => 23,
-        "o" => 24,
-        "p" => 25,
-        "leftbracket" | "[" | "{" => 26,
-        "rightbracket" | "]" | "}" => 27,
-        "return" | "enter" => 28,
-        "ctrl" | "control" | "ctrlleft" | "lctrl" => 29,
-        "rctrl" | "controlright" | "ctrlright" => 97,
-        "a" => 30,
-        "s" => 31,
-        "d" => 32,
-        "f" => 33,
-        "g" => 34,
-        "h" => 35,
-        "j" => 36,
-        "k" => 37,
-        "l" => 38,
-        "semicolon" | ";" | ":" => 39,
-        "quote" | "'" | "\"" => 40,
-        "grave" | "`" | "~" | "backtick" => 41,
-        "shift" | "shiftleft" | "lshift" => 42,
-        "rshift" | "shiftright" => 54,
-        "backslash" | "\\" | "|" => 43,
-        "z" => 44,
-        "x" => 45,
-        "c" => 46,
-        "v" => 47,
-        "b" => 48,
-        "n" => 49,
-        "m" => 50,
-        "comma" | "," => 51,
-        "period" | "." => 52,
-        "slash" | "/" | "?" => 53,
-        "alt" | "altleft" | "lalt" => 56,
-        "ralt" | "altright" | "altgr" => 100,
-        "space" | "spacebar" => 57,
-        "capslock" | "caps" => 58,
-        "f1" => 59,
-        "f2" => 60,
-        "f3" => 61,
-        "f4" => 62,
-        "f5" => 63,
-        "f6" => 64,
-        "f7" => 65,
-        "f8" => 66,
-        "f9" => 67,
-        "f10" => 68,
-        "numlock" => 69,
-        "scrolllock" => 70,
-        "f11" => 87,
-        "f12" => 88,
-        "home" => 102,
-        "up" => 103,
-        "pageup" | "page_up" => 104,
-        "left" => 105,
-        "right" => 106,
-        "end" => 107,
-        "down" => 108,
-        "pagedown" | "page_down" => 109,
-        "insert" => 110,
-        "delete" | "del" => 111,
-        "pause" => 119,
-        "printscreen" | "print" | "prtsc" => 99,
-        "intlbackslash" => 86,
-        "num0" => 82,
-        "num1" => 79,
-        "num2" => 80,
-        "num3" => 81,
-        "num4" => 75,
-        "num5" => 76,
-        "num6" => 77,
-        "num7" => 71,
-        "num8" => 72,
-        "num9" => 73,
-        "num_minus" => 74,
-        "num_plus" => 78,
-        "num_period" => 83,
-        "num_enter" => 96,
-        "num_slash" => 98,
-        "num_asterisk" => 55,
-        "super" | "win" | "cmd" | "command" | "meta" => 125,
-        "rcmd" | "metaright" | "meta_right" => 126,
-        other if other.len() == 1 => {
-            let c = other.chars().next()?;
-            if c.is_ascii_alphabetic() {
-                return evdev_for_name(&c.to_ascii_lowercase().to_string());
-            }
-            return None;
-        }
-        _ => return None,
-    })
+fn rustautogui_button(button: MouseButton) -> MouseClick {
+    match button {
+        MouseButton::Left => MouseClick::LEFT,
+        MouseButton::Right => MouseClick::RIGHT,
+        MouseButton::Middle => MouseClick::MIDDLE,
+    }
+}
+
+/// rustautogui's name for `key`.
+fn rustautogui_key(key: Key) -> &'static str {
+    match key {
+        Key::Ctrl => "control",
+        Key::Cmd => "command",
+        Key::Esc => "escape",
+        other => other.as_str(),
+    }
 }
 
 /// Non-Linux smooth duration from [`MoveOptions`].
@@ -998,31 +877,30 @@ impl AutomationBackend for OsAutomation {
         self.gui.as_mut().and_then(|g| g.get_mouse_position().ok())
     }
 
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
-        let canonical = canonical_button(button);
+    fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
         if let Some(portal) = self.portal.as_ref() {
             portal.ensure()?;
-            portal.click(canonical, down)?;
+            portal.click(button, down)?;
             if down {
-                note_button_down(canonical);
+                note_button_down(button);
             } else {
-                note_button_up(canonical);
+                note_button_up(button);
             }
             return Ok(());
         }
-        let btn = Self::map_button(canonical);
+        let btn = rustautogui_button(button);
         if down {
             self.gui()?
                 .click_down(btn)
                 .map_err(|e| AutomationError::Message(format!("click down: {e}")))?;
-            note_button_down(canonical);
+            note_button_down(button);
             Ok(())
         } else {
             self.gui()?
                 .click_up(btn)
                 .map_err(|e| AutomationError::Message(format!("click up: {e}")))?;
-            note_button_up(canonical);
+            note_button_up(button);
             Ok(())
         }
     }
@@ -1045,41 +923,35 @@ impl AutomationBackend for OsAutomation {
         }
     }
 
-    fn key_down(&mut self, key: &str) -> Result<(), AutomationError> {
+    fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
         if let Some(portal) = self.portal.as_ref() {
             portal.ensure()?;
-            let evdev = evdev_for_name(key)
-                .ok_or_else(|| AutomationError::InvalidArg(format!("unknown key: {key}")))?;
-            portal.key(evdev, true)?;
+            portal.key(sqyre_domain::evdev_code(key), true)?;
             note_key_down(key);
             return Ok(());
         }
-        let k = Self::map_key(key);
         self.gui()?
-            .key_down(&k)
-            .map_err(|e| AutomationError::Message(format!("key down {k}: {e}")))?;
-        note_key_down(&k);
+            .key_down(rustautogui_key(key))
+            .map_err(|e| AutomationError::Message(format!("key down {key}: {e}")))?;
+        note_key_down(key);
         Ok(())
     }
 
-    fn key_up(&mut self, key: &str) -> Result<(), AutomationError> {
+    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
         #[cfg(target_os = "linux")]
         if let Some(portal) = self.portal.as_ref() {
-            let evdev = evdev_for_name(key)
-                .ok_or_else(|| AutomationError::InvalidArg(format!("unknown key: {key}")))?;
             // A dropped release leaves the key stuck down for the user.
             portal
-                .key(evdev, false)
+                .key(sqyre_domain::evdev_code(key), false)
                 .map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
             note_key_up(key);
             return Ok(());
         }
-        let k = Self::map_key(key);
         self.gui()?
-            .key_up(&k)
-            .map_err(|e| AutomationError::Message(format!("key up {k}: {e}")))?;
-        note_key_up(&k);
+            .key_up(rustautogui_key(key))
+            .map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
+        note_key_up(key);
         Ok(())
     }
 
@@ -1087,7 +959,9 @@ impl AutomationBackend for OsAutomation {
         #[cfg(target_os = "linux")]
         if let Some(portal) = self.portal.as_ref() {
             if portal.ensure().is_ok() {
-                if let Some(evdev) = evdev_for_name(&ch.to_ascii_lowercase().to_string()) {
+                if let Some(evdev) = Key::try_parse(&ch.to_ascii_lowercase().to_string())
+                    .map(sqyre_domain::evdev_code)
+                {
                     portal
                         .key(evdev, true)
                         .and_then(|()| portal.key(evdev, false))
@@ -1118,156 +992,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maps_buttons_and_keys() {
-        assert!(matches!(OsAutomation::map_button("left"), MouseClick::LEFT));
-        assert!(matches!(
-            OsAutomation::map_button("right"),
-            MouseClick::RIGHT
-        ));
-        assert!(matches!(
-            OsAutomation::map_button("middle"),
-            MouseClick::MIDDLE
-        ));
-        assert!(matches!(
-            OsAutomation::map_button("center"),
-            MouseClick::MIDDLE
-        ));
-        assert_eq!(OsAutomation::map_key("ctrl"), "control");
-        assert_eq!(OsAutomation::map_key("control"), "control");
-        assert_eq!(OsAutomation::map_key("esc"), "escape");
-        assert_eq!(OsAutomation::map_key("escape"), "escape");
-        assert_eq!(OsAutomation::map_key("return"), "enter");
-        assert_eq!(OsAutomation::map_key("enter"), "enter");
-        assert_eq!(OsAutomation::map_key("spacebar"), "space");
-        assert_eq!(OsAutomation::map_key("cmd"), "command");
-        assert_eq!(OsAutomation::map_key("super"), "command");
-        assert_eq!(OsAutomation::map_key("a"), "a");
-    }
-
-    /// Names the hook/VK recorders emit — every one must resolve for Linux playback.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn playback_resolves_recorded_key_vocabulary() {
-        let names = [
-            "esc",
-            "ctrl",
-            "shift",
-            "rshift",
-            "alt",
-            "ralt",
-            "cmd",
-            "rcmd",
-            "space",
-            "enter",
-            "tab",
-            "backspace",
-            "delete",
-            "up",
-            "down",
-            "left",
-            "right",
-            "home",
-            "end",
-            "pageup",
-            "pagedown",
-            "insert",
-            "capslock",
-            "numlock",
-            "scrolllock",
-            "printscreen",
-            "pause",
-            "f1",
-            "f2",
-            "f3",
-            "f4",
-            "f5",
-            "f6",
-            "f7",
-            "f8",
-            "f9",
-            "f10",
-            "f11",
-            "f12",
-            "a",
-            "b",
-            "c",
-            "d",
-            "e",
-            "f",
-            "g",
-            "h",
-            "i",
-            "j",
-            "k",
-            "l",
-            "m",
-            "n",
-            "o",
-            "p",
-            "q",
-            "r",
-            "s",
-            "t",
-            "u",
-            "v",
-            "w",
-            "x",
-            "y",
-            "z",
-            "0",
-            "1",
-            "2",
-            "3",
-            "4",
-            "5",
-            "6",
-            "7",
-            "8",
-            "9",
-            "minus",
-            "equal",
-            "leftbracket",
-            "rightbracket",
-            "semicolon",
-            "quote",
-            "grave",
-            "backslash",
-            "intlbackslash",
-            "comma",
-            "period",
-            "slash",
-            "num0",
-            "num1",
-            "num2",
-            "num3",
-            "num4",
-            "num5",
-            "num6",
-            "num7",
-            "num8",
-            "num9",
-            "num_enter",
-            "num_plus",
-            "num_minus",
-            "num_asterisk",
-            "num_slash",
-            "num_period",
-        ];
-        for name in names {
-            assert!(
-                evdev_for_name(name).is_some(),
-                "playback missing for recorded key {name:?}"
-            );
-        }
-        assert_ne!(evdev_for_name("1"), evdev_for_name("num1"));
-        assert_ne!(evdev_for_name("0"), evdev_for_name("num0"));
-        assert_ne!(evdev_for_name("backspace"), evdev_for_name("delete"));
-        assert_ne!(evdev_for_name("enter"), evdev_for_name("num_enter"));
-        assert_ne!(evdev_for_name("minus"), evdev_for_name("num_minus"));
-        assert_ne!(evdev_for_name("period"), evdev_for_name("num_period"));
-        assert_ne!(evdev_for_name("shift"), evdev_for_name("rshift"));
-        assert_ne!(evdev_for_name("alt"), evdev_for_name("ralt"));
-        assert_ne!(evdev_for_name("cmd"), evdev_for_name("rcmd"));
+    fn rustautogui_names_for_renamed_keys() {
+        assert_eq!(rustautogui_key(Key::Ctrl), "control");
+        assert_eq!(rustautogui_key(Key::Cmd), "command");
+        assert_eq!(rustautogui_key(Key::Esc), "escape");
+        assert_eq!(rustautogui_key(Key::Enter), "enter");
+        assert_eq!(rustautogui_key(Key::Space), "space");
+        assert_eq!(rustautogui_key(Key::A), "a");
     }
 
     #[test]

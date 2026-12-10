@@ -115,7 +115,11 @@ mod native {
         fn cursor_position(&mut self) -> Option<(i32, i32)> {
             self.inner.cursor_position()
         }
-        fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
+        fn click(
+            &mut self,
+            button: sqyre_domain::MouseButton,
+            down: bool,
+        ) -> Result<(), AutomationError> {
             if down && self.stop.is_stopped() {
                 return Ok(());
             }
@@ -127,13 +131,13 @@ mod native {
             }
             self.inner.scroll(up)
         }
-        fn key_down(&mut self, key: &str) -> Result<(), AutomationError> {
+        fn key_down(&mut self, key: sqyre_domain::Key) -> Result<(), AutomationError> {
             if self.stop.is_stopped() {
                 return Ok(());
             }
             self.inner.key_down(key)
         }
-        fn key_up(&mut self, key: &str) -> Result<(), AutomationError> {
+        fn key_up(&mut self, key: sqyre_domain::Key) -> Result<(), AutomationError> {
             self.inner.key_up(key)
         }
         fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {

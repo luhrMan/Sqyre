@@ -36,7 +36,7 @@ impl PortalRemoteInput for PortalEisInput {
         portal_input_move(x, y)
     }
 
-    fn click(&self, button: &str, down: bool) -> Result<(), AutomationError> {
+    fn click(&self, button: sqyre_domain::MouseButton, down: bool) -> Result<(), AutomationError> {
         portal_input_click(button, down)
     }
 

@@ -6,7 +6,8 @@ use crate::backends::{
 };
 use image::RgbaImage;
 use sqyre_domain::{
-    grid_cell_rect, AtlasMemberId, CoordKind, CoordinateRef, Macro, PromptQuestion,
+    grid_cell_rect, AtlasMemberId, CoordKind, CoordinateRef, Key, Macro, MouseButton,
+    PromptQuestion,
 };
 use sqyre_ports::RunPrompt;
 use std::collections::HashMap;
@@ -334,7 +335,7 @@ impl AutomationBackend for RecordingBackend {
     fn cursor_position(&mut self) -> Option<(i32, i32)> {
         self.pos
     }
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
+    fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
         self.log.push(format!(
             "click:{button}:{}",
             if down { "down" } else { "up" }
@@ -346,11 +347,11 @@ impl AutomationBackend for RecordingBackend {
             .push(format!("scroll:{}", if up { "up" } else { "down" }));
         Ok(())
     }
-    fn key_down(&mut self, key: &str) -> Result<(), AutomationError> {
+    fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
         self.log.push(format!("keydown:{key}"));
         Ok(())
     }
-    fn key_up(&mut self, key: &str) -> Result<(), AutomationError> {
+    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
         self.log.push(format!("keyup:{key}"));
         Ok(())
     }
@@ -399,16 +400,16 @@ impl AutomationBackend for StopAfterSleeps {
     fn cursor_position(&mut self) -> Option<(i32, i32)> {
         self.inner.cursor_position()
     }
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
+    fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
         self.inner.click(button, down)
     }
     fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
         self.inner.scroll(up)
     }
-    fn key_down(&mut self, key: &str) -> Result<(), AutomationError> {
+    fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
         self.inner.key_down(key)
     }
-    fn key_up(&mut self, key: &str) -> Result<(), AutomationError> {
+    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
         self.inner.key_up(key)
     }
     fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {

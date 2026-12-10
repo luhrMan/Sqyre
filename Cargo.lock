@@ -5014,6 +5014,7 @@ version = "0.1.0"
 dependencies = [
  "jni",
  "parking_lot 0.13.0",
+ "sqyre-domain",
  "thiserror 2.0.21",
 ]
 
@@ -5077,6 +5078,7 @@ dependencies = [
  "rayon",
  "reis",
  "sqyre-android",
+ "sqyre-domain",
  "sqyre-ports",
  "thiserror 2.0.21",
  "wayland-client",
@@ -5141,6 +5143,7 @@ dependencies = [
  "arboard",
  "rustautogui",
  "sqyre-android",
+ "sqyre-domain",
  "sqyre-ports",
  "thiserror 2.0.21",
  "windows",

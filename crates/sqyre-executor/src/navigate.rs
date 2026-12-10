@@ -566,7 +566,7 @@ fn perform_select(
 ) -> Result<()> {
     match select.device {
         NavSelectDevice::Mouse => {
-            let btn = select.button.as_str();
+            let btn = select.button;
             match select.press_mode {
                 NavPressMode::Down | NavPressMode::Hold => exec.input_click_down(btn)?,
                 NavPressMode::Up => exec.input_click_up(btn)?,

@@ -251,10 +251,14 @@ pub trait AutomationBackend {
     /// Cursor position in virtual-desktop pixels; `None` when the backend cannot
     /// read it. Used for click-effect feedback on presses with no prior move.
     fn cursor_position(&mut self) -> Option<(i32, i32)>;
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError>;
+    fn click(
+        &mut self,
+        button: sqyre_domain::MouseButton,
+        down: bool,
+    ) -> Result<(), AutomationError>;
     fn scroll(&mut self, up: bool) -> Result<(), AutomationError>;
-    fn key_down(&mut self, key: &str) -> Result<(), AutomationError>;
-    fn key_up(&mut self, key: &str) -> Result<(), AutomationError>;
+    fn key_down(&mut self, key: sqyre_domain::Key) -> Result<(), AutomationError>;
+    fn key_up(&mut self, key: sqyre_domain::Key) -> Result<(), AutomationError>;
     /// Type one character. Returns `Err` like the other key methods so a failed
     /// keystroke surfaces instead of silently dropping out of typed text.
     fn type_char(&mut self, ch: char) -> Result<(), AutomationError>;

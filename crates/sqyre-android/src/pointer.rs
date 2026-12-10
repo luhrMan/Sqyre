@@ -4,6 +4,7 @@
 //! other actions run. Down records the press; up turns it into one gesture: a tap,
 //! a long-press as long as the hold, or a swipe when the pointer moved in between.
 
+use sqyre_domain::MouseButton;
 use std::time::Instant;
 use thiserror::Error;
 
@@ -37,24 +38,10 @@ pub enum PointerError {
     NoPosition,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Button {
-    Left,
-    Right,
-}
-
-fn parse_button(button: &str) -> Result<Button, PointerError> {
-    match button {
-        "right" => Ok(Button::Right),
-        "middle" | "center" => Err(PointerError::Unsupported("middle click")),
-        "scroll" => Err(PointerError::Unsupported("scroll-wheel click")),
-        _ => Ok(Button::Left),
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 struct Press {
-    button: Button,
+    /// Right click: released as a long-press wherever the pointer went.
+    long_press: bool,
     at: (i32, i32),
     since: Instant,
 }
@@ -78,15 +65,19 @@ impl PointerPlanner {
     /// Down returns `None`; up returns the gesture to dispatch for the whole press.
     pub fn click(
         &mut self,
-        button: &str,
+        button: MouseButton,
         down: bool,
         now: Instant,
     ) -> Result<Option<Gesture>, PointerError> {
-        let button = parse_button(button)?;
+        let long_press = match button {
+            MouseButton::Left => false,
+            MouseButton::Right => true,
+            MouseButton::Middle => return Err(PointerError::Unsupported("middle click")),
+        };
         let pos = self.pos.ok_or(PointerError::NoPosition)?;
         if down {
             self.press = Some(Press {
-                button,
+                long_press,
                 at: pos,
                 since: now,
             });
@@ -100,22 +91,24 @@ impl PointerPlanner {
             .as_millis()
             .min(u128::from(MAX_GESTURE_MS)) as u32;
         let (x, y) = press.at;
-        Ok(Some(match press.button {
-            Button::Right => Gesture::Press {
+        Ok(Some(if press.long_press {
+            Gesture::Press {
                 x,
                 y,
                 duration_ms: held.max(LONG_PRESS_MS),
-            },
-            Button::Left if pos != press.at => Gesture::Swipe {
+            }
+        } else if pos != press.at {
+            Gesture::Swipe {
                 from: press.at,
                 to: pos,
                 duration_ms: held.max(TAP_MS),
-            },
-            Button::Left => Gesture::Press {
+            }
+        } else {
+            Gesture::Press {
                 x,
                 y,
                 duration_ms: held.max(TAP_MS),
-            },
+            }
         }))
     }
 
@@ -159,9 +152,9 @@ mod tests {
     fn quick_left_click_is_a_tap() {
         let mut p = at(10, 20);
         let t = Instant::now();
-        assert_eq!(p.click("left", true, t), Ok(None));
+        assert_eq!(p.click(MouseButton::Left, true, t), Ok(None));
         assert_eq!(
-            p.click("left", false, t),
+            p.click(MouseButton::Left, false, t),
             Ok(Some(Gesture::Press {
                 x: 10,
                 y: 20,
@@ -174,9 +167,9 @@ mod tests {
     fn held_left_click_keeps_its_duration() {
         let mut p = at(1, 2);
         let t = Instant::now();
-        p.click("left", true, t).expect("down");
+        p.click(MouseButton::Left, true, t).expect("down");
         assert_eq!(
-            p.click("left", false, t + Duration::from_millis(900)),
+            p.click(MouseButton::Left, false, t + Duration::from_millis(900)),
             Ok(Some(Gesture::Press {
                 x: 1,
                 y: 2,
@@ -189,8 +182,8 @@ mod tests {
     fn hold_is_capped_at_the_gesture_limit() {
         let mut p = at(0, 0);
         let t = Instant::now();
-        p.click("left", true, t).expect("down");
-        let g = p.click("left", false, t + Duration::from_secs(600));
+        p.click(MouseButton::Left, true, t).expect("down");
+        let g = p.click(MouseButton::Left, false, t + Duration::from_secs(600));
         assert_eq!(
             g,
             Ok(Some(Gesture::Press {
@@ -205,10 +198,10 @@ mod tests {
     fn move_between_down_and_up_is_a_swipe() {
         let mut p = at(5, 5);
         let t = Instant::now();
-        p.click("left", true, t).expect("down");
+        p.click(MouseButton::Left, true, t).expect("down");
         p.move_to(50, 80);
         assert_eq!(
-            p.click("left", false, t + Duration::from_millis(300)),
+            p.click(MouseButton::Left, false, t + Duration::from_millis(300)),
             Ok(Some(Gesture::Swipe {
                 from: (5, 5),
                 to: (50, 80),
@@ -221,9 +214,9 @@ mod tests {
     fn right_click_is_a_long_press() {
         let mut p = at(7, 8);
         let t = Instant::now();
-        p.click("right", true, t).expect("down");
+        p.click(MouseButton::Right, true, t).expect("down");
         assert_eq!(
-            p.click("right", false, t),
+            p.click(MouseButton::Right, false, t),
             Ok(Some(Gesture::Press {
                 x: 7,
                 y: 8,
@@ -237,29 +230,24 @@ mod tests {
         let mut p = at(0, 0);
         let t = Instant::now();
         assert_eq!(
-            p.click("middle", true, t),
+            p.click(MouseButton::Middle, true, t),
             Err(PointerError::Unsupported("middle click"))
-        );
-        assert_eq!(
-            p.click("center", true, t),
-            Err(PointerError::Unsupported("middle click"))
-        );
-        assert_eq!(
-            p.click("scroll", true, t),
-            Err(PointerError::Unsupported("scroll-wheel click"))
         );
         let mut fresh = PointerPlanner::default();
-        assert_eq!(fresh.click("left", true, t), Err(PointerError::NoPosition));
+        assert_eq!(
+            fresh.click(MouseButton::Left, true, t),
+            Err(PointerError::NoPosition)
+        );
     }
 
     #[test]
     fn release_without_press_and_cancel_dispatch_nothing() {
         let mut p = at(3, 3);
         let t = Instant::now();
-        assert_eq!(p.click("left", false, t), Ok(None));
-        p.click("left", true, t).expect("down");
+        assert_eq!(p.click(MouseButton::Left, false, t), Ok(None));
+        p.click(MouseButton::Left, true, t).expect("down");
         p.cancel_press();
-        assert_eq!(p.click("left", false, t), Ok(None));
+        assert_eq!(p.click(MouseButton::Left, false, t), Ok(None));
     }
 
     #[test]

@@ -1,9 +1,120 @@
 //! Native key-code tables: the one place a [`Key`] meets an OS key code.
 //!
-//! Windows reads (LL hook, focused poller) and sends virtual-key codes plus the
-//! extended-key bit. Pure data, so headless tests on any host can assert the tables.
+//! Linux sends evdev codes (portal EIS; X11 keycode = evdev + 8). Windows reads
+//! (LL hook, focused poller) and sends virtual-key codes plus the extended-key bit.
+//! Pure data, so headless tests on any host can assert the tables.
 
 use crate::Key;
+
+/// Linux evdev key code (`KEY_*` in `linux/input-event-codes.h`).
+pub fn evdev_code(key: Key) -> u32 {
+    match key {
+        Key::Esc => 1,
+        Key::Ctrl => 29,
+        Key::RCtrl => 97,
+        Key::Shift => 42,
+        Key::RShift => 54,
+        Key::Alt => 56,
+        Key::RAlt => 100,
+        Key::Cmd => 125,
+        Key::RCmd => 126,
+        Key::Space => 57,
+        Key::Enter => 28,
+        Key::Tab => 15,
+        Key::Backspace => 14,
+        Key::Delete => 111,
+        Key::Up => 103,
+        Key::Down => 108,
+        Key::Left => 105,
+        Key::Right => 106,
+        Key::Home => 102,
+        Key::End => 107,
+        Key::PageUp => 104,
+        Key::PageDown => 109,
+        Key::Insert => 110,
+        Key::CapsLock => 58,
+        Key::NumLock => 69,
+        Key::ScrollLock => 70,
+        Key::PrintScreen => 99,
+        Key::Pause => 119,
+        Key::F1 => 59,
+        Key::F2 => 60,
+        Key::F3 => 61,
+        Key::F4 => 62,
+        Key::F5 => 63,
+        Key::F6 => 64,
+        Key::F7 => 65,
+        Key::F8 => 66,
+        Key::F9 => 67,
+        Key::F10 => 68,
+        Key::F11 => 87,
+        Key::F12 => 88,
+        Key::A => 30,
+        Key::B => 48,
+        Key::C => 46,
+        Key::D => 32,
+        Key::E => 18,
+        Key::F => 33,
+        Key::G => 34,
+        Key::H => 35,
+        Key::I => 23,
+        Key::J => 36,
+        Key::K => 37,
+        Key::L => 38,
+        Key::M => 50,
+        Key::N => 49,
+        Key::O => 24,
+        Key::P => 25,
+        Key::Q => 16,
+        Key::R => 19,
+        Key::S => 31,
+        Key::T => 20,
+        Key::U => 22,
+        Key::V => 47,
+        Key::W => 17,
+        Key::X => 45,
+        Key::Y => 21,
+        Key::Z => 44,
+        Key::D0 => 11,
+        Key::D1 => 2,
+        Key::D2 => 3,
+        Key::D3 => 4,
+        Key::D4 => 5,
+        Key::D5 => 6,
+        Key::D6 => 7,
+        Key::D7 => 8,
+        Key::D8 => 9,
+        Key::D9 => 10,
+        Key::Minus => 12,
+        Key::Equal => 13,
+        Key::LeftBracket => 26,
+        Key::RightBracket => 27,
+        Key::Semicolon => 39,
+        Key::Quote => 40,
+        Key::Grave => 41,
+        Key::Backslash => 43,
+        Key::IntlBackslash => 86,
+        Key::Comma => 51,
+        Key::Period => 52,
+        Key::Slash => 53,
+        Key::Num0 => 82,
+        Key::Num1 => 79,
+        Key::Num2 => 80,
+        Key::Num3 => 81,
+        Key::Num4 => 75,
+        Key::Num5 => 76,
+        Key::Num6 => 77,
+        Key::Num7 => 71,
+        Key::Num8 => 72,
+        Key::Num9 => 73,
+        Key::NumEnter => 96,
+        Key::NumPlus => 78,
+        Key::NumMinus => 74,
+        Key::NumAsterisk => 55,
+        Key::NumSlash => 98,
+        Key::NumPeriod => 83,
+    }
+}
 
 /// Win32 virtual-key code. Pair with [`windows_is_extended`]: numpad Enter shares
 /// `VK_RETURN` with Enter and is told apart only by the extended bit.
@@ -246,6 +357,12 @@ pub fn key_for_windows_vk(vk: u32, extended: bool) -> Option<Key> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn evdev_codes_are_distinct() {
+        let codes: HashSet<u32> = Key::ALL.iter().map(|&k| evdev_code(k)).collect();
+        assert_eq!(codes.len(), Key::ALL.len());
+    }
 
     #[test]
     fn windows_vk_and_extended_pairs_are_distinct() {

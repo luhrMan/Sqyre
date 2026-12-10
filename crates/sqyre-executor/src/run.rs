@@ -191,9 +191,9 @@ fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Res
                 exec.deps.automation.scroll(up).map_err(ExecError::from)
             }
             Some(button) => match *state {
-                PressState::Down => exec.input_click_down(button.as_str()),
-                PressState::Up => exec.input_click_up(button.as_str()),
-                PressState::Tap => exec.input_click_tap(button.as_str(), macro_.mouse_delay),
+                PressState::Down => exec.input_click_down(button),
+                PressState::Up => exec.input_click_up(button),
+                PressState::Tap => exec.input_click_tap(button, macro_.mouse_delay),
             },
         },
         ActionKind::Key { key, state } => match *state {

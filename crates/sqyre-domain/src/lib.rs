@@ -66,7 +66,7 @@ pub use known_vars::*;
 pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
-pub use native_keys::{key_for_windows_vk, windows_is_extended, windows_vk};
+pub use native_keys::{evdev_code, key_for_windows_vk, windows_is_extended, windows_vk};
 pub use ocr_match::OcrMatchMode;
 pub use plane_flip::PlaneFlip;
 pub use program_entity::{EntityKind, ProgramEntityKind};

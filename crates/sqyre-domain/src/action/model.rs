@@ -218,7 +218,7 @@ crate::string_enum! {
 crate::string_enum! {
     /// A physical mouse button: what a click presses, navigate-select uses and
     /// the recorder sees.
-    #[derive(Default)]
+    #[derive(Default, Hash, PartialOrd, Ord)]
     pub enum MouseButton {
         #[default]
         Left = "left",

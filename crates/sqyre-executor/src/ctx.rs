@@ -5,7 +5,7 @@ use crate::backends::{
     OcrEngine, ScreenCapturer, WindowFocuser,
 };
 use crate::error::{FlowSignal, Result};
-use sqyre_domain::{Action, ActionId, Key, Macro, ScalarValue};
+use sqyre_domain::{Action, ActionId, Key, Macro, MouseButton, ScalarValue};
 use sqyre_ports::{ActionHighlighter, ActionLogger, ClickFxSink, FocusedWindow, RuntimeVarSink};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -20,7 +20,7 @@ pub struct Executor<'a> {
     /// Keys still held from [`PressState::Down`] / navigate hold (released on run end).
     pub(crate) held_keys: BTreeSet<Key>,
     /// Mouse buttons still held from down/hold (released on run end).
-    pub(crate) held_buttons: BTreeSet<String>,
+    pub(crate) held_buttons: BTreeSet<MouseButton>,
     /// Nested [`ActionKind::RunMacro`] call stack (includes the top-level macro name).
     pub(crate) run_macro_stack: Vec<String>,
     /// [`VariableStore::revision`] last handed to [`ExecDeps::runtime_vars`];
@@ -83,25 +83,25 @@ impl<'a> Executor<'a> {
         self.last_pointer = Some((x, y));
     }
 
-    pub(crate) fn input_click_down(&mut self, button: &str) -> Result<()> {
+    pub(crate) fn input_click_down(&mut self, button: MouseButton) -> Result<()> {
         self.mark_capture_dirty();
         self.deps.automation.click(button, true)?;
-        self.held_buttons.insert(button.to_string());
+        self.held_buttons.insert(button);
         self.emit_click_fx();
         Ok(())
     }
 
-    pub(crate) fn input_click_up(&mut self, button: &str) -> Result<()> {
+    pub(crate) fn input_click_up(&mut self, button: MouseButton) -> Result<()> {
         self.mark_capture_dirty();
         self.deps.automation.click(button, false)?;
-        self.held_buttons.remove(button);
+        self.held_buttons.remove(&button);
         Ok(())
     }
 
     /// Press+release with `hold_ms` between edges (macro mouse delay).
     /// Zero-hold taps are intermittently dropped by Wayland/EIS compositors
     /// even when both edges return Ok.
-    pub(crate) fn input_click_tap(&mut self, button: &str, hold_ms: i32) -> Result<()> {
+    pub(crate) fn input_click_tap(&mut self, button: MouseButton, hold_ms: i32) -> Result<()> {
         self.input_click_down(button)?;
         if hold_ms > 0 {
             self.interruptible_sleep(hold_ms)?;
@@ -126,14 +126,14 @@ impl<'a> Executor<'a> {
 
     pub(crate) fn input_key_down(&mut self, key: Key) -> Result<()> {
         self.mark_capture_dirty();
-        self.deps.automation.key_down(key.as_str())?;
+        self.deps.automation.key_down(key)?;
         self.held_keys.insert(key);
         Ok(())
     }
 
     pub(crate) fn input_key_up(&mut self, key: Key) -> Result<()> {
         self.mark_capture_dirty();
-        self.deps.automation.key_up(key.as_str())?;
+        self.deps.automation.key_up(key)?;
         self.held_keys.remove(&key);
         Ok(())
     }
@@ -142,11 +142,11 @@ impl<'a> Executor<'a> {
     pub(crate) fn release_held_inputs(&mut self) {
         let keys = std::mem::take(&mut self.held_keys);
         for key in keys {
-            let _ = self.deps.automation.key_up(key.as_str());
+            let _ = self.deps.automation.key_up(key);
         }
         let buttons = std::mem::take(&mut self.held_buttons);
         for button in buttons {
-            let _ = self.deps.automation.click(&button, false);
+            let _ = self.deps.automation.click(button, false);
         }
     }
 
