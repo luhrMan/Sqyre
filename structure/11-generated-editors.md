@@ -29,6 +29,24 @@ Phase 5 lands with plan 10's `Drafts` (step 6) and its Data Editor step (16).
    Mode-dependent sections come from `ActionKind::ignores` (and each
    struct's `ignores`), which already says which fields a mode leaves unused
    and that the editor hides them.
+3. **Percent is a kind with a slider.** `FieldKind::Percent(Bounded)` has
+   one widget, a themed slider in `widgets/`; the sound volume is the first
+   field of that kind, and raw `egui::Slider` is banned.
+4. **Static text is linted.** `Ui::label` is banned outside `layout/` and
+   `widgets/`; static text goes through the `text::*` helpers.
+5. **Raw layout only in `layout/` and `widgets/`.** No surface module keeps
+   raw egui layout: the shell, tree, lists, pickers, logs, previews and
+   overlays express theirs through `layout/` helpers, adding helpers where
+   none fits.
+6. **Labels are short names; the description is the tooltip.** `FieldSpec.label`
+   is the short name that forms, pills and validate messages use. A
+   settings row's sentence ("Highlight the currently executing action")
+   becomes that field's help, shown as its tooltip.
+7. **Editor order is an explicit hint.** `Place.order` sets the order fields
+   appear in a form; field lists stay in wire order.
+8. **Data Editor tools are kinds.** Atlas members (`Rows` with a grid face),
+   the mask shape and preview (`Mask`) and the search-area capture
+   (`AreaImage`) are field kinds, so every Data Editor form is generated.
 
 ## Why
 
@@ -97,13 +115,13 @@ pub struct Place {
     pub group: Option<&'static str>,   // `None`: the field's own card
     pub advanced: bool,
     pub editor: bool,                  // false: not edited in a form (`root`)
+    pub order: u8,                     // position in the form; ties keep list order
 }
 ```
 
-- **Order is wire order.** Fields are listed in the order the editor shows
-  them; serde writes keys by name, so reordering a list does not change the
-  file. Where the pill order differs (Loop's count leads its pill), `Show`
-  carries a pill rank instead (Question 5).
+- **Order is a hint.** `Place.order` sets a field's position in its form;
+  field lists stay in wire order, and pills keep the order they have
+  today. Fields without a hint keep list order (decision 7).
 - **Modes are `ignores`.** A field its value ignores is hidden. Each
   struct's `ignores` is the only mode rule; the hand-written `if` in the
   editor goes away.
@@ -114,7 +132,8 @@ pub struct Place {
   press toggle become `MouseButton` and `Press` kinds, not combos. Data
   Editor tools are kinds too: atlas members are `Rows` with a grid face, a
   mask's shape and preview are a `Mask` kind, a search area's capture is an
-  `AreaImage` kind (Question 6).
+  `AreaImage` kind (decision 8). A percent is a `Percent` kind with a
+  slider (decision 3).
 - **Composites recurse.** Condition clauses, prompt questions, assignments
   and list columns are `Rows`; `RowList::row_mut` gives each row as a
   `Visit`, and the walk recurses with the same placement rules.
@@ -132,7 +151,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   `Disclosure` after the rest, so Advanced is never nested.
 - **One widget per kind.** `edit(spec, FieldMut)` is one exhaustive match:
   a new `FieldKind` without a widget does not compile. Labels come from
-  `spec.label`, help from the `help` table by key, icons from a UI table by
+  `spec.label` (a short name), help from the `help` table by key, shown as
+  the tooltip (decision 6), icons from a UI table by
   key (a fitness test checks every editable key has both).
 - **Only `widgets/` builds controls.** Leaf controls (`widgets::TextEdit`,
   `Checkbox`, `num_entry`, combos, pickers) become `pub(in crate::widgets)`;
@@ -156,14 +176,17 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 - **Forms.** Forms have no layout code; the walk's placement rules are the
   `section-layout.md` rules, tested once in `widgets/form.rs`.
 - **Surfaces.** The shell, tree, lists, pickers, logs, previews and overlays
-  are layout code themselves. Clippy bans raw layout outside `layout/`,
-  `widgets/` and those surface modules' own layout files:
+  arrange other things, so they keep code of their own, but only through
+  `layout/` helpers (decision 5). Clippy bans raw layout and bare labels
+  outside `layout/` and `widgets/`:
   `Ui::{horizontal, horizontal_wrapped, vertical, with_layout, allocate_ui,
   allocate_ui_with_layout, scope, group, set_width, set_min_width,
   add_space, separator, collapsing, heading}`, `egui::Frame::{new, group,
   none, canvas}`, `egui::Grid::new`, `egui::ScrollArea::*`,
-  `egui::CollapsingHeader::new`. Each owning module carries one inner
-  `#![expect(clippy::disallowed_methods, reason = …)]`.
+  `egui::CollapsingHeader::new`, `Ui::label` (decision 4). `layout/` and
+  `widgets/` each carry inner
+  `#![expect(clippy::disallowed_methods, reason = …)]` on the modules that
+  wrap egui.
 - **Test.** The geometry audit's baseline may only shrink: a new finding
   already fails. Phase 7 empties it scene by scene, then adds two checks:
   every focusable control's accessible name is a spec label or a button
@@ -183,13 +206,15 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 
 2. Done (`841af1e2`): ban `egui::DragValue::new` and
    `egui::ComboBox::{from_id_salt, from_label, new}`.
-3. Ban `egui::Slider::new`; the sound volume row becomes a `Bounded` field
-   with a `%` unit (Question 1).
+3. `widgets::percent_slider` (themed, help tip) and ban
+   `egui::Slider::new`; the sound volume row uses it (it becomes the
+   `Percent` kind's widget in step 5, decision 3).
 
 ### Phase 2: the walk, on flat action types
 
 4. `Place` in `FieldSpec` (all `None` / not advanced / editable except
-   `root`, `subactions`, `elseactions`); `field-widgets.md` table test that
+   `root`, `subactions`, `elseactions`; `order` set where today's editor
+   order differs from list order); `field-widgets.md` table test that
    every editable key has help and an icon.
 5. `widgets::form` and `edit` over `FieldMut`, each kind wrapping today's
    helper; table test: every blank `ActionType` renders through the walk
@@ -221,14 +246,15 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 14. Export `field_list!`; `field_list!` blocks on the settings structs, with
    placement for Advanced rows.
 15. `settings_section!` keys rows by field; each group paints with the
-   walk; delete `SettingsRows`'s field helpers and the group painters
-   (Question 4).
+   walk; each row's sentence becomes its field's help (tooltip) and its
+   label a short name (decision 6); delete `SettingsRows`'s field helpers
+   and the group painters.
 
 ### Phase 5: entity forms (with plan 10 steps 6 and 16)
 
 16. `field_list!` blocks on the entity field structs (`ProgramFields`,
    point, search area, mask, item, atlas, overlay button), with the
-   `Mask`, `AreaImage` and atlas-member kinds (Question 6).
+   `Mask`, `AreaImage` and atlas-member kinds (decision 8).
 17. Drafts are typed (`Draft<EntityValue>`, plan 10 step 6); each tab's form
    is the walk over its draft. Delete `FormState`, `EntityForm`,
    `FormDrafts` and `data_editor/forms/*`.
@@ -237,10 +263,13 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 
 ### Phase 6: lint raw layout
 
-19. Add the layout bans with the inner `#![expect]` in `layout/`,
-   `widgets/` and each surface's layout file; move any remaining call
-   sites (one commit per module, the ban last).
-20. `ui.label` → `text::*` (Question 2).
+19. Move each surface's raw layout onto `layout/` helpers, adding a helper
+   where none fits (one commit per module; new helpers get their
+   `section-layout.md` or `spacing-roles.md` rule and test), then add the
+   layout bans with the inner `#![expect]` in `layout/` and `widgets/`
+   (decision 5).
+20. `ui.label` → `text::*`, one module per commit, then ban `Ui::label`
+   (decision 4).
 
 ### Phase 7: audit and fitness
 
@@ -252,27 +281,7 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 
 ## Questions
 
-1. **Volume slider.** Banning `Slider` makes the sound volume the
-   `Bounded` number entry with a `%` unit (the one widget for `Bounded`).
-   Acceptable, or should percent be its own kind with a slider? Blocks
-   step 3.
-2. **Bare labels.** Ban `Ui::label` outside `layout/`, `widgets/` and
-   `text/` in favor of the `text::*` helpers (101 sites), or leave static
-   text unlinted? Blocks step 20.
-3. **Surface layout files.** Which surface modules keep raw layout under
-   the inner `#![expect]` (shell, tree, lists, pickers, logs, previews,
-   overlays)? Blocks step 19.
-4. **Settings labels.** A settings row's label is a sentence ("Highlight
-   the currently executing action"). With one `FieldSpec.label`, validate
-   messages would use the sentence too. Acceptable, or should specs carry a
-   short name and a row label? Blocks step 14.
-5. **Field order.** Editor order becomes wire order. Where today's editor
-   or pill order differs, reorder the list (the file does not change) and
-   give `Show` a pill rank where the pill needs another order? Blocks step 4.
-6. **Data Editor tools as kinds.** The atlas member grid, mask shape and
-   preview, and search-area capture become field kinds edited by the walk.
-   Is that the intended scope, or do any of them stay as tools outside the
-   form? Blocks step 16.
+None open. All six were answered on 2026-12-10 (decisions 3–8).
 
 ## Tests
 
@@ -302,7 +311,7 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
 - Every form (action tip, Settings groups, Data Editor entity forms, macro
   meta, variable editor) is the walk over its value; each field kind has
   exactly one widget; nothing outside `widgets/` edits a value (I15).
-- Raw egui layout is used only in `layout/`, `widgets/` and the surface
-  layout files; the geometry audit baseline is empty (I16).
+- Raw egui layout and bare labels are used only in `layout/` and
+  `widgets/`; the geometry audit baseline is empty (I16).
 - `edit.rs`'s per-kind match, `FormState`, `EntityForm`, `FormDrafts`,
   `SettingsRows`'s field helpers and the ~25 field helpers are gone.

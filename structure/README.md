@@ -59,10 +59,14 @@ and names the step.
 | CRUD toolbar under a picker | Stays visible and acts on the selection behind the picker. | 10 |
 | CRUD toolbar on Settings | None. | 10 |
 | How forms are built | Generated from the field spec: a walk over the value's fields, one widget per kind, placement and modes (`ignores`) from the spec. Reverses one-field-table's "editor keeps hand-written layout". | 11 |
+| Percent fields | A `Percent` kind whose one widget is a slider; the sound volume is the first. | 11 |
+| Bare `ui.label` | Banned outside `layout/` and `widgets/`; static text uses `text::*`. | 11 |
+| Where raw egui layout may live | Only `layout/` and `widgets/`; surfaces use `layout/` helpers. | 11 |
+| Field labels | Short names everywhere; a settings row's sentence becomes its tooltip. | 11 |
+| Form field order | An explicit `Place.order` hint; field lists stay in wire order. | 11 |
+| Data Editor tools (atlas grid, mask, area capture) | Field kinds, so every Data Editor form is generated. | 11 |
 
-Plan 11 has six open questions (volume slider, bare labels, surface layout
-files, settings labels, field order, Data Editor tools as kinds); see its
-**Questions**.
+No questions are open.
 
 ## Findings index
 
