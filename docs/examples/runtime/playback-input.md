@@ -1,0 +1,29 @@
+# Playback input: keys, mouse and text
+
+## Story
+
+A run presses keys, moves and clicks the mouse and types text the same way on X11, Wayland and Windows, through the OS's own input, on every monitor.
+
+## Rules
+
+- Keys go out by native code: evdev codes through XTest on X11 and through the portal's EIS session on Wayland, the VK table through `SendInput` on Windows.
+- On X11 every input (keys, buttons, the wheel, the pointer and text) goes through capture's one registered XTest connection; nothing else opens an X connection for input.
+- One Scroll action turns the wheel three notches.
+- Type sends any character. On X11 a character the keyboard layout lacks is bound to a spare keycode for its one press. On Wayland a letter or digit is pressed through the portal (a capital inside Shift); any other character is typed over XWayland, which only reaches X11 windows.
+- A missing X server is an error from the action that needs it, not from opening the input backend.
+
+## Examples
+
+- the one where a run presses PageUp, Insert, numpad 0, Cmd and right Ctrl on X11 → each goes out by its evdev code  
+  `Test: crates/sqyre-input/src/linux.rs::x11_keys_go_out_by_evdev_code`
+- the one where a run on X11 right-clicks, scrolls down, moves to (-5, 40) and types "A!é" → XTest gets the click, three wheel notches, the warp and each character as is  
+  `Test: crates/sqyre-input/src/linux.rs::x11_mouse_and_text_go_through_xtest`
+- the one where a run on Wayland types "aA!é" → `a` and `A` (inside Shift) go through the portal; `!` and `é` are typed over XWayland  
+  `Test: crates/sqyre-input/src/linux.rs::wayland_types_letters_by_portal_and_the_rest_over_xwayland`
+- the one where X11 types "a", "A", "!", "é" and "€" on a US layout → `a` on its key, `A` and `!` with Shift, `é` (AltGr only) and `€` (absent) bound to the first empty keycode  
+  `Test: crates/sqyre-capture/src/linux/x11/input.rs::a_char_is_pressed_on_its_key_or_bound_to_a_spare_one`
+
+## Out of scope
+
+- Which key presses stop or pause a run: [global-keys.md](global-keys.md)
+- Recording keys and the mouse: [ui/recording-input.md](../ui/recording-input.md)

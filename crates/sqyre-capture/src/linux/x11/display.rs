@@ -8,7 +8,9 @@
 
 use crate::error::CaptureError;
 use std::ptr::{self, NonNull};
-use x11::xlib::{Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen, XOpenDisplay};
+use x11::xlib::{
+    Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen, XOpenDisplay, XQueryPointer,
+};
 
 /// An open connection to `$DISPLAY`, closed on drop.
 pub struct XDisplay {
@@ -61,6 +63,28 @@ impl XDisplay {
     pub fn default_root(&self) -> Window {
         // SAFETY: `self.ptr` is a live connection.
         unsafe { XDefaultRootWindow(self.as_ptr()) }
+    }
+
+    /// Where the pointer is on the default root, in root pixels.
+    pub fn pointer(&self) -> Option<(i32, i32)> {
+        let (mut root, mut child) = (0, 0);
+        let (mut root_x, mut root_y, mut win_x, mut win_y, mut mask) = (0, 0, 0, 0, 0);
+        // SAFETY: `self.ptr` is a live connection; every out-param is a
+        // stack local of the type Xlib writes.
+        let on_screen = unsafe {
+            XQueryPointer(
+                self.as_ptr(),
+                self.default_root(),
+                &mut root,
+                &mut child,
+                &mut root_x,
+                &mut root_y,
+                &mut win_x,
+                &mut win_y,
+                &mut mask,
+            )
+        };
+        (on_screen != 0).then_some((root_x, root_y))
     }
 }
 

@@ -297,7 +297,7 @@ impl Drop for X11SelectionOutline {
         // fullscreen XWayland client). The display fields then close on a helper
         // thread — XCloseDisplay can block the same way, but we must free the X
         // client slots: leaking them every open/drop cycle hits "Maximum number of
-        // clients reached" and then rustautogui panics on overlay run.
+        // clients reached" and then the run's XTest input cannot connect.
         // SAFETY: edges were created on `self.display.as_ptr()`, still open here.
         unsafe {
             for &w in &self.edges {

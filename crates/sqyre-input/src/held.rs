@@ -45,19 +45,11 @@ impl HeldInputs {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum HeldReleaseError {
-    #[error(transparent)]
-    Automation(#[from] sqyre_ports::AutomationError),
-    #[error("{0}")]
-    Message(String),
-}
-
-/// Sink used by [`release_held_into`] — production wraps portal / rustautogui;
+/// Sink used by [`release_held_into`] — production wraps the OS input;
 /// tests use a recording fake.
 pub trait HeldReleaseSink {
-    fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError>;
-    fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError>;
+    fn key_up(&mut self, key: Key) -> Result<(), sqyre_ports::AutomationError>;
+    fn button_up(&mut self, button: MouseButton) -> Result<(), sqyre_ports::AutomationError>;
 }
 
 /// Release via `sink`. When `sink` is `None`, returns the inputs unchanged so
@@ -90,12 +82,12 @@ mod tests {
     }
 
     impl HeldReleaseSink for RecordingSink {
-        fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError> {
+        fn key_up(&mut self, key: Key) -> Result<(), sqyre_ports::AutomationError> {
             self.keys.push(key);
             Ok(())
         }
 
-        fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError> {
+        fn button_up(&mut self, button: MouseButton) -> Result<(), sqyre_ports::AutomationError> {
             self.buttons.push(button);
             Ok(())
         }

@@ -174,7 +174,7 @@ impl RecordingOverlay {
             // Park the outline (flushed clear) but keep the X11 Display(s).
             // Dropping here used to leak client slots (Drop deferred XCloseDisplay)
             // and reopen on the next arm — enough cycles hit the X server's
-            // max-clients limit and overlay runs panic in rustautogui.
+            // max-clients limit and overlay runs cannot open their XTest input.
             if preview_outline.is_none() {
                 if let Some(outline) = self.outline.as_mut() {
                     if outline.is_active() {

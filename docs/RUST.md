@@ -24,7 +24,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `sqyre-executor` | Injected automation / capture / match / coords |
 | `sqyre-match` | Normalized OpenCV `TM_*_NORMED` methods + mask + peak/dedup |
 | `sqyre-vision` | RGB load, match façade, find-pixel, OCR preprocess / ocrs |
-| `sqyre-input` | `AutomationBackend`: keys by native code (XTest / portal EIS on Linux, SendInput on Windows), rustautogui lite for mouse and text, arboard |
+| `sqyre-input` | `AutomationBackend`: XTest on X11, portal EIS on Wayland (text the key vocabulary cannot spell over XWayland), SendInput keys and rustautogui lite for the mouse and text on Windows, arboard |
 | `sqyre-capture` | `ScreenCapturer` / focus / selection outline (`OsCapturer`, `OsWindowFocuser`: Linux X11, Windows GDI, Android MediaProjection) |
 | `sqyre-hotkeys` | Esc stop / failsafe / macro hotkeys (`hooks` feature; stub default) |
 | `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported) |

@@ -8,7 +8,7 @@ pub mod display;
 pub(crate) mod errors;
 pub(crate) mod focus;
 pub(crate) mod grab;
-pub(crate) mod keys;
+pub(crate) mod input;
 pub(crate) mod outline;
 pub(crate) mod point_markers;
 pub(crate) mod secondary;

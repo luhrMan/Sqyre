@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "OS AutomationBackend (native key codes, rustautogui lite for mouse and text, arboard on desktop; accessibility gestures on Android)"
+description = "OS AutomationBackend (native key codes, XTest or portal EIS on Linux, SendInput on Windows, arboard on desktop; accessibility gestures on Android)"
 
 [lints]
 workspace = true
@@ -16,16 +16,15 @@ default = []
 [dependencies]
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-ports = { path = "../sqyre-ports" }
-thiserror = { workspace = true }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-rustautogui = { workspace = true }
 arboard = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 sqyre-android = { path = "../sqyre-android" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+rustautogui = { workspace = true }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

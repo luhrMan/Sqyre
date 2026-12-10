@@ -79,7 +79,7 @@ mod native {
 
     pub(crate) fn os_automation() -> Result<OsAutomation, AutomationError> {
         #[cfg(target_os = "linux")]
-        return OsAutomation::new(sqyre_capture::linux_input());
+        return Ok(OsAutomation::new(sqyre_capture::linux_input()));
         #[cfg(not(target_os = "linux"))]
         OsAutomation::new()
     }

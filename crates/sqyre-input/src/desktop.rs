@@ -1,13 +1,11 @@
 //! OS-neutral parts of the desktop `AutomationBackend` (Linux and Windows):
-//! held-input tracking, rustautogui (lite) for the mouse and text, and the pure
-//! move math. Each OS's [`crate::platform`] module implements the backend.
+//! held-input tracking, the clipboard, and the pure move math. Each OS's [`crate::platform`] module implements the backend.
 //!
 //! Tracks keys/buttons this process has pressed so hard exits (failsafe /
 //! `process::exit`) can still release them — executor cleanup never runs then.
 
 use crate::held::HeldInputs;
 use arboard::Clipboard;
-use rustautogui::{MouseClick, RustAutoGui};
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::{AutomationError, MoveOptions};
 use std::collections::HashSet;
@@ -73,65 +71,6 @@ pub(crate) fn note_button(button: MouseButton, down: bool) {
     });
 }
 
-/// Open rustautogui without letting its init abort the process: on Linux it
-/// panics on `XOpenDisplay` failure (including "Maximum number of clients
-/// reached") instead of returning `Err`.
-pub(crate) fn open_rustautogui() -> Result<RustAutoGui, AutomationError> {
-    match std::panic::catch_unwind(|| RustAutoGui::new(false)) {
-        Ok(Ok(gui)) => Ok(gui),
-        Ok(Err(e)) => Err(AutomationError::Message(format!("rustautogui: {e}"))),
-        Err(_) => Err(AutomationError::Message(
-            "rustautogui panicked during init (X11 unavailable, max clients, or missing tools)"
-                .into(),
-        )),
-    }
-}
-
-pub(crate) fn rustautogui_button(button: MouseButton) -> MouseClick {
-    match button {
-        MouseButton::Left => MouseClick::LEFT,
-        MouseButton::Right => MouseClick::RIGHT,
-        MouseButton::Middle => MouseClick::MIDDLE,
-    }
-}
-
-/// Press or release `button` through rustautogui and track it.
-pub(crate) fn gui_click(
-    gui: &mut RustAutoGui,
-    button: MouseButton,
-    down: bool,
-) -> Result<(), AutomationError> {
-    let btn = rustautogui_button(button);
-    if down {
-        gui.click_down(btn)
-            .map_err(|e| AutomationError::Message(format!("click down: {e}")))?;
-    } else {
-        gui.click_up(btn)
-            .map_err(|e| AutomationError::Message(format!("click up: {e}")))?;
-    }
-    note_button(button, down);
-    Ok(())
-}
-
-/// Scroll about three notches through rustautogui.
-pub(crate) fn gui_scroll(gui: &mut RustAutoGui, up: bool) -> Result<(), AutomationError> {
-    if up {
-        gui.scroll_up(3)
-            .map_err(|e| AutomationError::Message(format!("scroll up: {e}")))
-    } else {
-        gui.scroll_down(3)
-            .map_err(|e| AutomationError::Message(format!("scroll down: {e}")))
-    }
-}
-
-/// Type `ch` through rustautogui's keymap.
-pub(crate) fn gui_type_char(gui: &mut RustAutoGui, ch: char) -> Result<(), AutomationError> {
-    let mut buf = [0u8; 4];
-    let s = ch.encode_utf8(&mut buf);
-    gui.keyboard_input(s)
-        .map_err(|e| AutomationError::Message(format!("type {ch:?}: {e}")))
-}
-
 pub(crate) fn milli_sleep(ms: i32) {
     if ms > 0 {
         std::thread::sleep(Duration::from_millis(ms as u64));
@@ -165,10 +104,9 @@ pub(crate) fn smooth_moving_time_secs(opts: MoveOptions) -> f32 {
 
 /// Distance-aware smooth-move duration and step interval for Linux.
 ///
-/// rustautogui smooth moves step once per pixel (`step_by` over the path), which
-/// is extremely slow on GNOME Wayland where each `XWarpPointer` round-trips through
-/// XWayland. Sqyre caps warp count and uses [`MoveOptions::delay_ms`] as the step
-/// interval instead.
+/// Each warp round-trips through the X server (through XWayland on GNOME
+/// Wayland), so Sqyre caps the warp count and uses [`MoveOptions::delay_ms`] as
+/// the step interval.
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) fn linux_smooth_move_plan(opts: MoveOptions, dx: i32, dy: i32) -> (f32, u64) {
     let step_ms = opts.delay_ms.max(1) as u64;

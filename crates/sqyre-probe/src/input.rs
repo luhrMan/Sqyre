@@ -1,6 +1,7 @@
 //! Input check: the automation backend the app's run would open.
 
 use crate::{timed, CapStatus, Capability, CapabilityResult, SessionReport};
+#[cfg(target_os = "windows")]
 use sqyre_input::OsAutomation;
 use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
@@ -15,7 +16,7 @@ pub(crate) fn probe_input(
     #[cfg(target_os = "linux")]
     let input = sqyre_capture::linux_input();
     #[cfg(target_os = "linux")]
-    if let sqyre_ports::LinuxInput::Portal(portal) = &input {
+    if let sqyre_ports::LinuxInput::Portal { portal, .. } = &input {
         caps.insert(
             Capability::InputOpen,
             timed(|| {
@@ -70,13 +71,22 @@ pub(crate) fn probe_input(
     caps.insert(
         Capability::InputOpen,
         timed(|| {
-            // rustautogui's init panics are caught inside `OsAutomation::new`.
+            // XTest opens its connection on first use: query the pointer to
+            // reach the X server the way a run would.
             #[cfg(target_os = "linux")]
-            let (open, backend) = (OsAutomation::new(input), "xtest");
+            let x11 = match &input {
+                sqyre_ports::LinuxInput::X11(x11) => x11,
+                sqyre_ports::LinuxInput::Portal { xwayland, .. } => xwayland,
+            };
+            #[cfg(target_os = "linux")]
+            let (open, backend) = (
+                x11.pointer().map(|_| ()).ok_or_else(|| {
+                    sqyre_ports::AutomationError::Message("cannot reach the X server".into())
+                }),
+                "xtest",
+            );
             #[cfg(target_os = "windows")]
             let (open, backend) = (OsAutomation::new(), "sendinput");
-            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-            let (open, backend) = (OsAutomation::new(), "rustautogui");
             match open {
                 Ok(_) => {
                     cap_log("INPUT", "ok", &format!("backend={backend}"));

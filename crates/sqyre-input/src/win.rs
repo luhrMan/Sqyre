@@ -6,13 +6,72 @@
 //! (UIPI). Sqyre must run at the same elevation as the target app.
 
 use crate::desktop::{self, Leftover};
-use crate::held::{release_held_into, HeldReleaseError, HeldReleaseSink};
+use crate::held::{release_held_into, HeldReleaseSink};
 use arboard::Clipboard;
-use rustautogui::RustAutoGui;
+use rustautogui::{MouseClick, RustAutoGui};
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
 use std::collections::HashSet;
 use std::time::Duration;
+
+/// Open rustautogui without letting its init abort the process: on Linux it
+/// panics on `XOpenDisplay` failure (including "Maximum number of clients
+/// reached") instead of returning `Err`.
+fn open_rustautogui() -> Result<RustAutoGui, AutomationError> {
+    match std::panic::catch_unwind(|| RustAutoGui::new(false)) {
+        Ok(Ok(gui)) => Ok(gui),
+        Ok(Err(e)) => Err(AutomationError::Message(format!("rustautogui: {e}"))),
+        Err(_) => Err(AutomationError::Message(
+            "rustautogui panicked during init (X11 unavailable, max clients, or missing tools)"
+                .into(),
+        )),
+    }
+}
+
+fn rustautogui_button(button: MouseButton) -> MouseClick {
+    match button {
+        MouseButton::Left => MouseClick::LEFT,
+        MouseButton::Right => MouseClick::RIGHT,
+        MouseButton::Middle => MouseClick::MIDDLE,
+    }
+}
+
+/// Press or release `button` through rustautogui and track it.
+fn gui_click(
+    gui: &mut RustAutoGui,
+    button: MouseButton,
+    down: bool,
+) -> Result<(), AutomationError> {
+    let btn = rustautogui_button(button);
+    if down {
+        gui.click_down(btn)
+            .map_err(|e| AutomationError::Message(format!("click down: {e}")))?;
+    } else {
+        gui.click_up(btn)
+            .map_err(|e| AutomationError::Message(format!("click up: {e}")))?;
+    }
+    desktop::note_button(button, down);
+    Ok(())
+}
+
+/// Scroll about three notches through rustautogui.
+fn gui_scroll(gui: &mut RustAutoGui, up: bool) -> Result<(), AutomationError> {
+    if up {
+        gui.scroll_up(3)
+            .map_err(|e| AutomationError::Message(format!("scroll up: {e}")))
+    } else {
+        gui.scroll_down(3)
+            .map_err(|e| AutomationError::Message(format!("scroll down: {e}")))
+    }
+}
+
+/// Type `ch` through rustautogui's keymap.
+fn gui_type_char(gui: &mut RustAutoGui, ch: char) -> Result<(), AutomationError> {
+    let mut buf = [0u8; 4];
+    let s = ch.encode_utf8(&mut buf);
+    gui.keyboard_input(s)
+        .map_err(|e| AutomationError::Message(format!("type {ch:?}: {e}")))
+}
 
 /// Press or release `key` with one `SendInput`: the VK table's code, its scan
 /// code (games often read only that) and the extended bit, so the right-hand
@@ -68,17 +127,17 @@ struct NativeHeldSink {
 }
 
 impl HeldReleaseSink for NativeHeldSink {
-    fn key_up(&mut self, key: Key) -> Result<(), HeldReleaseError> {
-        send_key(key, false).map_err(HeldReleaseError::Automation)
+    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
+        send_key(key, false)
     }
 
-    fn button_up(&mut self, button: MouseButton) -> Result<(), HeldReleaseError> {
+    fn button_up(&mut self, button: MouseButton) -> Result<(), AutomationError> {
         let gui = match self.gui.as_mut() {
             Some(gui) => gui,
-            None => self.gui.insert(desktop::open_rustautogui()?),
+            None => self.gui.insert(open_rustautogui()?),
         };
-        gui.click_up(desktop::rustautogui_button(button))
-            .map_err(|e| HeldReleaseError::Message(e.to_string()))
+        gui.click_up(rustautogui_button(button))
+            .map_err(|e| AutomationError::Message(format!("click up: {e}")))
     }
 }
 
@@ -484,7 +543,7 @@ pub struct OsAutomation {
 impl OsAutomation {
     pub fn new() -> Result<Self, AutomationError> {
         Ok(Self {
-            gui: desktop::open_rustautogui()?,
+            gui: open_rustautogui()?,
             clipboard: Clipboard::new().ok(),
         })
     }
@@ -508,11 +567,11 @@ impl AutomationBackend for OsAutomation {
     }
 
     fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
-        desktop::gui_click(&mut self.gui, button, down)
+        gui_click(&mut self.gui, button, down)
     }
 
     fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
-        desktop::gui_scroll(&mut self.gui, up)
+        gui_scroll(&mut self.gui, up)
     }
 
     fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
@@ -524,7 +583,7 @@ impl AutomationBackend for OsAutomation {
     }
 
     fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
-        desktop::gui_type_char(&mut self.gui, ch)
+        gui_type_char(&mut self.gui, ch)
     }
 
     fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {

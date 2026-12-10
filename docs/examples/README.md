@@ -63,6 +63,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 | Wait (Timed / Continue key) and Prompt: answers into variables, Stop ends every wait | [runtime/waiting-actions.md](runtime/waiting-actions.md) |
 | Overlay buttons, Quick Access hub fan, hotkey chooser | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
 | Global keys: Esc order, failsafe, panic key, chords | [runtime/global-keys.md](runtime/global-keys.md) |
+| Playback input: keys, mouse and text on X11, Wayland and Windows | [runtime/playback-input.md](runtime/playback-input.md) |
 
 ## Discovery note
 

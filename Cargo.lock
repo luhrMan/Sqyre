@@ -5145,7 +5145,6 @@ dependencies = [
  "sqyre-android",
  "sqyre-domain",
  "sqyre-ports",
- "thiserror 2.0.21",
  "windows",
 ]
 
