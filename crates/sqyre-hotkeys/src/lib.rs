@@ -32,7 +32,7 @@ pub use system_shortcuts::{
 pub use error::HotkeyError;
 
 mod service;
-pub use service::{HotkeyCallbacks, HotkeyService, NullHotkeys, StopFlag};
+pub use service::{HotkeyBackend, HotkeyCallbacks, HotkeyService, NullHotkeys, StopFlag};
 
 #[cfg(all(feature = "hooks", not(target_os = "windows")))]
 mod hooks;

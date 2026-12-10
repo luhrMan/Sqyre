@@ -179,9 +179,9 @@ pub fn run_probe(opts: &ProbeOptions) -> ProbeReport {
     window_list::probe_windows(&mut caps, opts);
     input::probe_input(&session, &mut caps);
     if opts.in_app {
-        hotkeys::probe_hotkeys_inferred(&session, &mut caps);
+        hotkeys::probe_hotkeys_inferred(&mut caps);
     } else {
-        hotkeys::probe_hotkeys(&session, &mut caps);
+        hotkeys::probe_hotkeys(&mut caps);
     }
     outline_grab::probe_outline_grab(&mut caps, opts);
     #[cfg(target_os = "linux")]

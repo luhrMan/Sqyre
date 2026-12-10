@@ -1,44 +1,35 @@
 //! Hotkeys check: start the global hook (or infer it in-app).
 
-use crate::{timed, CapStatus, CapabilityResult, SessionReport};
-use sqyre_hotkeys::HotkeyCallbacks;
+use crate::{timed, CapStatus, CapabilityResult};
+use sqyre_hotkeys::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
 use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
 
-fn hotkeys_backend_label() -> &'static str {
-    #[cfg(target_os = "windows")]
-    {
-        "win32-llhook"
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if sqyre_hotkeys::linux_uses_evdev_grab() {
-            "evdev"
-        } else {
-            "rdev-x11"
-        }
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        "null"
-    }
+/// The hook the app's [`sqyre_hotkeys::default_hotkeys`] would start.
+fn default_service() -> Box<dyn HotkeyService> {
+    sqyre_hotkeys::default_hotkeys().0
 }
 
-pub(crate) fn probe_hotkeys_inferred(
-    session: &SessionReport,
-    caps: &mut BTreeMap<String, CapabilityResult>,
-) {
-    #[cfg(not(target_os = "linux"))]
-    let _ = session;
+/// The evdev hook reads `/dev/input`; say so up front when it cannot.
+fn evdev_unreadable(backend: HotkeyBackend) -> Option<CapabilityResult> {
+    if backend != HotkeyBackend::Evdev || crate::permissions::user_can_open_evdev() {
+        return None;
+    }
+    cap_log("HOTKEY", "fail", "reason=evdev_unreadable");
+    Some(CapabilityResult::fail(
+        "cannot open /dev/input (evdev unavailable)",
+    ))
+}
+
+pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<String, CapabilityResult>) {
     caps.insert(
         "hotkeys.start".into(),
         timed(|| {
-            let backend = hotkeys_backend_label();
-            #[cfg(target_os = "linux")]
-            if session.session_type == "wayland" && !crate::permissions::user_can_open_evdev() {
-                cap_log("HOTKEY", "fail", "reason=evdev_unreadable");
-                return CapabilityResult::fail("cannot open /dev/input (evdev unavailable)");
+            let backend = default_service().backend();
+            if let Some(fail) = evdev_unreadable(backend) {
+                return fail;
             }
+            let backend = backend.as_str();
             cap_log("HOTKEY", "ok", &format!("backend={backend} inferred"));
             CapabilityResult {
                 status: CapStatus::Ok,
@@ -50,25 +41,19 @@ pub(crate) fn probe_hotkeys_inferred(
     );
 }
 
-pub(crate) fn probe_hotkeys(
-    session: &SessionReport,
-    caps: &mut BTreeMap<String, CapabilityResult>,
-) {
-    #[cfg(not(target_os = "linux"))]
-    let _ = session;
+pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<String, CapabilityResult>) {
     caps.insert(
         "hotkeys.start".into(),
         timed(|| {
-            let backend = hotkeys_backend_label();
-            #[cfg(target_os = "linux")]
-            if session.session_type == "wayland" && !crate::permissions::user_can_open_evdev() {
-                cap_log("HOTKEY", "fail", "reason=evdev_unreadable");
-                return CapabilityResult::fail("cannot open /dev/input (evdev unavailable)");
+            let mut hk = default_service();
+            let backend = hk.backend();
+            if let Some(fail) = evdev_unreadable(backend) {
+                return fail;
             }
-            let result = std::panic::catch_unwind(|| {
-                let (mut hk, _, _, _, _) = sqyre_hotkeys::default_hotkeys();
+            let backend = backend.as_str();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 hk.start(HotkeyCallbacks::default()).map(|()| hk)
-            });
+            }));
             match result {
                 Ok(Ok(mut hk)) => {
                     cap_log("HOTKEY", "ok", &format!("backend={backend}"));
@@ -102,25 +87,17 @@ mod tests {
     #[test]
     fn in_app_infers_hotkeys_without_starting_hooks() {
         let mut caps = BTreeMap::new();
-        let session = SessionReport {
-            session_type: "wayland".into(),
-            desktop: Some("GNOME".into()),
-            compositor: None,
-            portal_version: None,
-            display: Some(":0".into()),
-            wayland_display: Some("wayland-0".into()),
-            capture_backend: Some("portal+pipewire".into()),
-        };
-        probe_hotkeys_inferred(&session, &mut caps);
+        probe_hotkeys_inferred(&mut caps);
         let cap = caps.get("hotkeys.start").expect("hotkeys cap");
-        #[cfg(target_os = "linux")]
-        if !crate::permissions::user_can_open_evdev() {
+        if evdev_unreadable(default_service().backend()).is_some() {
             assert_eq!(cap.status, CapStatus::Fail);
         } else {
             assert_eq!(cap.status, CapStatus::Ok);
+            assert_eq!(
+                cap.backend.as_deref(),
+                Some(default_service().backend().as_str())
+            );
             assert!(cap.reason.as_deref().unwrap_or("").contains("inferred"));
         }
-        #[cfg(not(target_os = "linux"))]
-        assert_eq!(cap.status, CapStatus::Ok);
     }
 }

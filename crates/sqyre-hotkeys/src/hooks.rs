@@ -10,7 +10,7 @@ use crate::macro_record::MacroRecordBridge;
 use crate::rdev_key::rdev_key;
 use crate::router::{Bridges, HookEvent, HookRouter};
 use crate::screen_click::ScreenClickBridge;
-use crate::service::{HotkeyCallbacks, HotkeyService};
+use crate::service::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
 use rdev::{listen, Button, Event, EventType};
 use sqyre_domain::MouseButton;
@@ -190,6 +190,14 @@ impl HotkeyService for RdevHotkeys {
             .map_err(|e| HotkeyError::ThreadSpawn(e.to_string()))?;
         *self.join.lock() = Some(handle);
         Ok(())
+    }
+
+    fn backend(&self) -> HotkeyBackend {
+        if linux_uses_evdev_grab() {
+            HotkeyBackend::Evdev
+        } else {
+            HotkeyBackend::RdevX11
+        }
     }
 
     fn stop(&mut self) {

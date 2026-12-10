@@ -17,7 +17,7 @@ use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::MacroRecordBridge;
 use crate::router::{Bridges, HookEvent, HookRouter};
 use crate::screen_click::ScreenClickBridge;
-use crate::service::{HotkeyCallbacks, HotkeyService};
+use crate::service::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
 use parking_lot::Mutex;
 use sqyre_domain::MouseButton;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
@@ -156,6 +156,10 @@ impl HotkeyService for OsHotkeys {
                 ))
             }
         }
+    }
+
+    fn backend(&self) -> HotkeyBackend {
+        HotkeyBackend::Win32LlHook
     }
 
     fn stop(&mut self) {

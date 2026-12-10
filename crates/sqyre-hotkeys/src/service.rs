@@ -55,9 +55,35 @@ impl StopFlag {
     }
 }
 
+/// Which global hook a [`HotkeyService`] uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HotkeyBackend {
+    /// Windows `WH_KEYBOARD_LL` / `WH_MOUSE_LL`.
+    Win32LlHook,
+    /// Wayland: `/dev/input` read without a grab.
+    Evdev,
+    /// X11: rdev `listen`.
+    RdevX11,
+    /// No global hook.
+    Null,
+}
+
+impl HotkeyBackend {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Win32LlHook => "win32-llhook",
+            Self::Evdev => "evdev",
+            Self::RdevX11 => "rdev-x11",
+            Self::Null => "null",
+        }
+    }
+}
+
 pub trait HotkeyService: Send {
     fn start(&mut self, callbacks: HotkeyCallbacks) -> Result<(), HotkeyError>;
     fn stop(&mut self);
+    /// The hook [`start`](Self::start) installs.
+    fn backend(&self) -> HotkeyBackend;
 }
 
 /// Always-available stub (CI / tests).
@@ -73,5 +99,9 @@ impl HotkeyService for NullHotkeys {
     }
     fn stop(&mut self) {
         self.running = false;
+    }
+
+    fn backend(&self) -> HotkeyBackend {
+        HotkeyBackend::Null
     }
 }
