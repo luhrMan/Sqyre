@@ -476,11 +476,12 @@ mod tests {
 
     #[test]
     fn loupe_chrome_uses_theme_scales() {
-        assert_eq!(RING_RADIUS, 8.0 + 2.0);
-        assert_eq!(LOUPE_CORNER, 4.0);
-        assert_eq!(LOUPE_STROKE, 2.0);
-        assert_eq!(OUTLINE_UNDERLAY, 3.0);
+        // Chrome follows the theme scales, so a token change carries through.
+        assert_eq!(LOUPE_CORNER, crate::theme::RADIUS_SM as f32);
+        assert_eq!(LOUPE_STROKE, crate::theme::STROKE_FOCUS);
+        assert_eq!(OUTLINE_UNDERLAY, 2.0 + crate::theme::STROKE_HAIRLINE);
         // Tool policy — intentionally off the 2/4/8/12 spacing ladder.
+        assert_eq!(RING_RADIUS, 8.0 + 2.0);
         assert_eq!(LOUPE_SIDE, 128.0);
         assert_eq!(LOUPE_ZOOM, 4.0);
     }
