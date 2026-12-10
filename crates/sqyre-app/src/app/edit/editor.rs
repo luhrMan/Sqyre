@@ -12,6 +12,7 @@ use crate::app::status_line::OpError;
 use crate::app::workspace::Workspace;
 use eframe::egui;
 use sqyre_domain::{Action, ActionId, EntityKind, InsertSlot, Macro};
+use sqyre_persist::PersistError;
 use sqyre_ui::macro_page::meta::cmp_display_name;
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
@@ -492,17 +493,14 @@ impl MacroEditor<'_> {
 }
 
 /// `name` may be given to the macro at `idx`: a valid macro name
-/// ([`sqyre_validate::validate_macro_name`]) no other macro has.
-fn check_macro_name(
-    ws: &Workspace,
-    idx: usize,
-    name: &str,
-) -> Result<(), sqyre_validate::ValidateError> {
+/// ([`sqyre_validate::validate_name`]) no other macro has.
+fn check_macro_name(ws: &Workspace, idx: usize, name: &str) -> Result<(), PersistError> {
     sqyre_validate::validate_name(EntityKind::Macro, name)?;
     if ws.macro_name_taken(name, Some(idx)) {
-        return Err(sqyre_validate::ValidateError::Message(format!(
-            "a macro named {name:?} already exists"
-        )));
+        return Err(PersistError::EntityExists {
+            kind: EntityKind::Macro,
+            name: name.to_string(),
+        });
     }
     Ok(())
 }

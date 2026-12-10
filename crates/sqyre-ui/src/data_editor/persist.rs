@@ -95,6 +95,29 @@ fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessI
     crate::host::windows().process_icon(process_path, window_title)
 }
 
+/// Why the Data Editor's Update did not save.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum UpdateError {
+    #[error("select a program first")]
+    NoProgram,
+    #[error("grid and stack sizes must be whole numbers")]
+    ItemGrid,
+    #[error("grid rows and columns must be whole numbers")]
+    SearchAreaGrid,
+    #[error("mask shape must be rectangle or circle")]
+    MaskShape,
+    #[error("atlas needs at least one search area or point")]
+    EmptyAtlas,
+    #[error("{kind} {name:?} not in program {program}")]
+    MissingMember {
+        kind: sqyre_domain::CoordKind,
+        name: String,
+        program: String,
+    },
+    #[error(transparent)]
+    Persist(#[from] sqyre_persist::PersistError),
+}
+
 /// Why saving a process icon PNG failed.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SaveProcessIconError {
@@ -138,12 +161,12 @@ fn created_message(kind: ProgramEntityKind) -> String {
 }
 
 impl DataEditor {
-    /// Selected program name as a `PersistError` when unset.
-    fn selected_program_persist(&self) -> Result<String, sqyre_persist::PersistError> {
+    /// The selected program, or [`UpdateError::NoProgram`].
+    fn selected_program_for_update(&self) -> Result<String, UpdateError> {
         self.nav
             .selected_program
             .clone()
-            .ok_or_else(|| sqyre_persist::PersistError::NotFound("no program".into()))
+            .ok_or(UpdateError::NoProgram)
     }
 
     pub(crate) fn on_new(&mut self, env: &mut DataEditorCtx<'_>) {
@@ -373,30 +396,55 @@ impl DataEditor {
 
         let old_entity = self.nav.selected_entity.clone();
         let mut settings_dirty = false;
-        let result: Result<FsWarn, sqyre_persist::PersistError> = match self.nav.tab {
+        let result: Result<FsWarn, UpdateError> = match self.nav.tab {
             EditorTab::Programs => {
-                if let Some(old) = self.nav.selected_program.clone() {
-                    if old == new_name {
-                        set_program_identity(
-                            catalog,
-                            icons,
-                            &old,
-                            self.drafts.program.process_path.clone(),
-                            self.drafts.program.window_title.clone(),
-                            self.drafts.tags.clone(),
-                        )
-                        .map(|()| None)
-                    } else {
-                        if overwrite {
-                            let _ = catalog.delete_program(&new_name);
+                let saved: Result<FsWarn, sqyre_persist::PersistError> =
+                    if let Some(old) = self.nav.selected_program.clone() {
+                        if old == new_name {
+                            set_program_identity(
+                                catalog,
+                                icons,
+                                &old,
+                                self.drafts.program.process_path.clone(),
+                                self.drafts.program.window_title.clone(),
+                                self.drafts.tags.clone(),
+                            )
+                            .map(|()| None)
+                        } else {
+                            if overwrite {
+                                let _ = catalog.delete_program(&new_name);
+                            }
+                            catalog.rename_program(&old, &new_name).and_then(|fs_warn| {
+                                let change = EntityChange::Renamed {
+                                    target: EntityTarget::Program(old.clone()),
+                                    new_name: new_name.clone(),
+                                };
+                                sqyre_domain::apply_tag_change(&mut self.drafts.tags, &change);
+                                self.drafts.tags.retain(|tag| tag.trim() != new_name);
+                                set_program_identity(
+                                    catalog,
+                                    icons,
+                                    &new_name,
+                                    self.drafts.program.process_path.clone(),
+                                    self.drafts.program.window_title.clone(),
+                                    self.drafts.tags.clone(),
+                                )?;
+                                follow_change(&change, catalog, macros);
+                                settings.apply_entity_change(&change);
+                                // Destructuring `&mut DataEditorCtx` reborrows this field once more.
+                                let live_filters = &mut **hotkey_tag_filters;
+                                sqyre_domain::apply_tag_change(live_filters, &change);
+                                if settings.runtime.hotkey_tag_filters != *live_filters {
+                                    settings.runtime.hotkey_tag_filters.clone_from(live_filters);
+                                }
+                                settings_dirty = true;
+                                self.jobs.hotkey_refresh = true;
+                                self.nav.selected_program = Some(new_name.clone());
+                                Ok(fs_warn)
+                            })
                         }
-                        catalog.rename_program(&old, &new_name).and_then(|fs_warn| {
-                            let change = EntityChange::Renamed {
-                                target: EntityTarget::Program(old.clone()),
-                                new_name: new_name.clone(),
-                            };
-                            sqyre_domain::apply_tag_change(&mut self.drafts.tags, &change);
-                            self.drafts.tags.retain(|tag| tag.trim() != new_name);
+                    } else {
+                        catalog.create_program(&new_name).and_then(|()| {
                             set_program_identity(
                                 catalog,
                                 icons,
@@ -405,34 +453,11 @@ impl DataEditor {
                                 self.drafts.program.window_title.clone(),
                                 self.drafts.tags.clone(),
                             )?;
-                            follow_change(&change, catalog, macros);
-                            settings.apply_entity_change(&change);
-                            // Destructuring `&mut DataEditorCtx` reborrows this field once more.
-                            let live_filters = &mut **hotkey_tag_filters;
-                            sqyre_domain::apply_tag_change(live_filters, &change);
-                            if settings.runtime.hotkey_tag_filters != *live_filters {
-                                settings.runtime.hotkey_tag_filters.clone_from(live_filters);
-                            }
-                            settings_dirty = true;
-                            self.jobs.hotkey_refresh = true;
                             self.nav.selected_program = Some(new_name.clone());
-                            Ok(fs_warn)
+                            Ok(None)
                         })
-                    }
-                } else {
-                    catalog.create_program(&new_name).and_then(|()| {
-                        set_program_identity(
-                            catalog,
-                            icons,
-                            &new_name,
-                            self.drafts.program.process_path.clone(),
-                            self.drafts.program.window_title.clone(),
-                            self.drafts.tags.clone(),
-                        )?;
-                        self.nav.selected_program = Some(new_name.clone());
-                        Ok(None)
-                    })
-                }
+                    };
+                saved.map_err(UpdateError::from)
             }
             EditorTab::Entity(kind) => {
                 match kind {
@@ -490,13 +515,9 @@ impl DataEditor {
         macros: &mut [Macro],
         new_name: &str,
         overwrite: bool,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let prog = self.selected_program_persist()?;
-        let item = self.drafts.item().ok_or_else(|| {
-            sqyre_persist::PersistError::Message(
-                "grid and stack sizes must be whole numbers".into(),
-            )
-        })?;
+    ) -> Result<FsWarn, UpdateError> {
+        let prog = self.selected_program_for_update()?;
+        let item = self.drafts.item().ok_or(UpdateError::ItemGrid)?;
         let old = self.nav.selected_entity.clone();
         let fs_warn = self.save_entity(catalog, macros, &prog, overwrite, item)?;
         for name in old.iter().map(String::as_str).chain([new_name]) {
@@ -510,10 +531,10 @@ impl DataEditor {
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
         overwrite: bool,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let prog = self.selected_program_persist()?;
+    ) -> Result<FsWarn, UpdateError> {
+        let prog = self.selected_program_for_update()?;
         let pt = self.drafts.point();
-        self.save_entity(catalog, macros, &prog, overwrite, pt)
+        Ok(self.save_entity(catalog, macros, &prog, overwrite, pt)?)
     }
 
     pub(crate) fn update_search_area(
@@ -521,14 +542,13 @@ impl DataEditor {
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
         overwrite: bool,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let prog = self.selected_program_persist()?;
-        let sa = self.drafts.search_area().ok_or_else(|| {
-            sqyre_persist::PersistError::Message(
-                "grid rows and columns must be whole numbers".into(),
-            )
-        })?;
-        self.save_entity(catalog, macros, &prog, overwrite, sa)
+    ) -> Result<FsWarn, UpdateError> {
+        let prog = self.selected_program_for_update()?;
+        let sa = self
+            .drafts
+            .search_area()
+            .ok_or(UpdateError::SearchAreaGrid)?;
+        Ok(self.save_entity(catalog, macros, &prog, overwrite, sa)?)
     }
 
     pub(crate) fn update_mask(
@@ -536,12 +556,10 @@ impl DataEditor {
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
         overwrite: bool,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let prog = self.selected_program_persist()?;
-        let mask = self.drafts.mask().ok_or_else(|| {
-            sqyre_persist::PersistError::Message("mask shape must be rectangle or circle".into())
-        })?;
-        self.save_entity(catalog, macros, &prog, overwrite, mask)
+    ) -> Result<FsWarn, UpdateError> {
+        let prog = self.selected_program_for_update()?;
+        let mask = self.drafts.mask().ok_or(UpdateError::MaskShape)?;
+        Ok(self.save_entity(catalog, macros, &prog, overwrite, mask)?)
     }
 
     pub(crate) fn update_atlas(
@@ -549,12 +567,10 @@ impl DataEditor {
         catalog: &mut ProgramCatalog,
         macros: &mut [Macro],
         overwrite: bool,
-    ) -> Result<FsWarn, sqyre_persist::PersistError> {
-        let prog = self.selected_program_persist()?;
+    ) -> Result<FsWarn, UpdateError> {
+        let prog = self.selected_program_for_update()?;
         if self.drafts.atlas.members.is_empty() {
-            return Err(sqyre_persist::PersistError::Message(
-                "atlas needs at least one search area or point".into(),
-            ));
+            return Err(UpdateError::EmptyAtlas);
         }
         let res = catalog.resolution_key().to_string();
         if let Some(p) = catalog.get(&prog) {
@@ -564,15 +580,16 @@ impl DataEditor {
                     .iter()
                     .any(|(key, _)| *key == member.name);
                 if !present {
-                    return Err(sqyre_persist::PersistError::Message(format!(
-                        "{} {:?} not in program {prog}",
-                        member.kind, member.name
-                    )));
+                    return Err(UpdateError::MissingMember {
+                        kind: member.kind,
+                        name: member.name.clone(),
+                        program: prog,
+                    });
                 }
             }
         }
         let atlas = self.drafts.atlas();
-        self.save_entity(catalog, macros, &prog, overwrite, atlas)
+        Ok(self.save_entity(catalog, macros, &prog, overwrite, atlas)?)
     }
 
     /// Add a new entity to `prog`, named from the form or the kind's default and

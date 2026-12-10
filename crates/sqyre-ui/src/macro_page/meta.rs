@@ -401,27 +401,15 @@ fn validate_rename(
     new_name: &str,
     current: &str,
     other_macro_names: &[String],
-) -> Result<(), RenameMacroError> {
-    sqyre_validate::validate_name(sqyre_domain::EntityKind::Macro, new_name)
-        .map_err(RenameMacroError::InvalidName)?;
-    if new_name == current {
-        return Ok(());
-    }
-    if other_macro_names.iter().any(|n| n == new_name) {
-        return Err(RenameMacroError::AlreadyExists);
+) -> Result<(), sqyre_persist::PersistError> {
+    sqyre_validate::validate_name(sqyre_domain::EntityKind::Macro, new_name)?;
+    if new_name != current && other_macro_names.iter().any(|n| n == new_name) {
+        return Err(sqyre_persist::PersistError::EntityExists {
+            kind: sqyre_domain::EntityKind::Macro,
+            name: new_name.to_string(),
+        });
     }
     Ok(())
-}
-
-/// Why a macro rename was rejected.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum RenameMacroError {
-    /// `sqyre_validate::validate_name` rejected the name.
-    #[error(transparent)]
-    InvalidName(#[from] sqyre_validate::ValidateError),
-    /// `macro name already exists`.
-    #[error("macro name already exists")]
-    AlreadyExists,
 }
 
 /// Case-insensitive display-name ordering; original-string tie-break for stability.

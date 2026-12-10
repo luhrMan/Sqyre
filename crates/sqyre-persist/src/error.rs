@@ -13,19 +13,22 @@ pub enum PersistError {
     /// `sqyre_validate::validate_entity_name` / name rules rejected input.
     #[error(transparent)]
     Validate(#[from] sqyre_validate::ValidateError),
-    /// A named program / point / collection / atlas / entity does not exist.
-    #[error("not found: {0}")]
-    NotFound(String),
-    /// A program has no `kind` entity called `name`.
+    /// No `kind` entity is called `name` (in its owner).
     #[error("not found: {kind} {name:?}")]
     EntityNotFound {
-        kind: sqyre_domain::ProgramEntityKind,
+        kind: sqyre_domain::EntityKind,
         name: String,
     },
-    /// A rename would land on a `kind` entity that already holds `name`.
+    /// A create or rename would land on a `kind` entity that already holds `name`.
     #[error("{kind} {name:?} already exists")]
     EntityExists {
-        kind: sqyre_domain::ProgramEntityKind,
+        kind: sqyre_domain::EntityKind,
+        name: String,
+    },
+    /// The `kind` entity called `name` can't be renamed or deleted.
+    #[error("the {kind} {name:?} can't be renamed or deleted")]
+    Fixed {
+        kind: sqyre_domain::EntityKind,
         name: String,
     },
     /// Catalog name or path would escape the managed directory.

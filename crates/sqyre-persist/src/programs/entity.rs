@@ -391,9 +391,10 @@ impl ProgramCatalog {
         if kind == ProgramEntityKind::OverlayButton
             && crate::settings::is_quick_access_hub(program, name)
         {
-            return Err(PersistError::Message(
-                "The Quick Access hub cannot be deleted. Disable it instead.".into(),
-            ));
+            return Err(PersistError::Fixed {
+                kind: kind.into(),
+                name: name.to_string(),
+            });
         }
         let res = self.default_resolution_key();
         let p = self.program_mut(program)?;
@@ -403,7 +404,7 @@ impl ProgramCatalog {
         });
         if !removed {
             return Err(PersistError::EntityNotFound {
-                kind,
+                kind: kind.into(),
                 name: name.to_string(),
             });
         }
@@ -449,14 +450,14 @@ impl ProgramCatalog {
         let map = self.entity_map_mut::<T>(program)?;
         if old != new && map.contains_key(new) {
             return Err(PersistError::EntityExists {
-                kind: T::KIND,
+                kind: T::KIND.into(),
                 name: new.to_string(),
             });
         }
         let mut entity = map
             .remove(old)
             .ok_or_else(|| PersistError::EntityNotFound {
-                kind: T::KIND,
+                kind: T::KIND.into(),
                 name: old.to_string(),
             })?;
         entity.set_name(new.to_string());

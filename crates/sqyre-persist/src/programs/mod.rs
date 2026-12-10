@@ -875,7 +875,7 @@ Game:
         assert!(
             matches!(
                 &err,
-                PersistError::EntityNotFound { kind: ProgramEntityKind::Item, name } if name == "Missing"
+                PersistError::EntityNotFound { kind: sqyre_domain::EntityKind::Of(ProgramEntityKind::Item), name } if name == "Missing"
             ),
             "{err:?}"
         );
@@ -1107,7 +1107,7 @@ Game:
         assert!(
             matches!(
                 &err,
-                PersistError::EntityExists { kind: ProgramEntityKind::Item, name } if name == "Elixir"
+                PersistError::EntityExists { kind: sqyre_domain::EntityKind::Of(ProgramEntityKind::Item), name } if name == "Elixir"
             ),
             "{err:?}"
         );

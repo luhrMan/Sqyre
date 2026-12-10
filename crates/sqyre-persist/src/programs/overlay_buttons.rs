@@ -249,12 +249,13 @@ mod tests {
         let hub = cat.quick_access_hub().unwrap();
         assert!(hub.is_quick_access_hub());
         assert_eq!(hub.id, crate::settings::QUICK_ACCESS_HUB_ID);
-        assert!(cat
-            .delete_entity(
+        assert!(matches!(
+            cat.delete_entity(
                 ProgramEntityKind::OverlayButton,
                 GENERAL_PROGRAM,
                 QUICK_ACCESS_HUB_NAME
-            )
-            .is_err());
+            ),
+            Err(crate::PersistError::Fixed { .. })
+        ));
     }
 }

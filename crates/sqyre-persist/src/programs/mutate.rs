@@ -74,9 +74,10 @@ impl ProgramCatalog {
     fn insert_program(&mut self, name: &str) -> Result<()> {
         let name = name.to_string();
         if self.programs.contains_key(&name) {
-            return Err(PersistError::Message(format!(
-                "program {name:?} already exists"
-            )));
+            return Err(PersistError::EntityExists {
+                kind: EntityKind::Program,
+                name,
+            });
         }
         let res = self.default_resolution_key();
         let scale = self.runtime_scale();
@@ -101,14 +102,18 @@ impl ProgramCatalog {
             return Ok(None);
         }
         if self.programs.contains_key(new) {
-            return Err(PersistError::Message(format!(
-                "program {new:?} already exists"
-            )));
+            return Err(PersistError::EntityExists {
+                kind: EntityKind::Program,
+                name: new.to_string(),
+            });
         }
         let mut data = self
             .programs
             .remove(old)
-            .ok_or_else(|| PersistError::NotFound(format!("program {old:?}")))?;
+            .ok_or_else(|| PersistError::EntityNotFound {
+                kind: EntityKind::Program,
+                name: old.to_string(),
+            })?;
         data.name = new.to_string();
         let change = sqyre_domain::EntityChange::Renamed {
             target: sqyre_domain::EntityTarget::Program(old.to_string()),
@@ -201,7 +206,10 @@ impl ProgramCatalog {
 
     pub fn delete_program(&mut self, name: &str) -> Result<FsWarn> {
         if self.programs.remove(name).is_none() {
-            return Err(PersistError::NotFound(format!("program {name:?}")));
+            return Err(PersistError::EntityNotFound {
+                kind: EntityKind::Program,
+                name: name.to_string(),
+            });
         }
         // Only touch the filesystem when the name cannot escape the images root.
         let fs_warn = if is_safe_fs_entity_name(name) {
@@ -364,12 +372,18 @@ impl ProgramCatalog {
         // lookup that will succeed; `get_mut` then borrows `self.programs` for
         // the returned reference, which rules out calling `&mut self` methods.
         if !self.programs.contains_key(name) {
-            return Err(PersistError::NotFound(format!("program {name:?}")));
+            return Err(PersistError::EntityNotFound {
+                kind: EntityKind::Program,
+                name: name.to_string(),
+            });
         }
         self.bump_generation();
         self.programs
             .get_mut(name)
-            .ok_or_else(|| PersistError::NotFound(format!("program {name:?}")))
+            .ok_or_else(|| PersistError::EntityNotFound {
+                kind: EntityKind::Program,
+                name: name.to_string(),
+            })
     }
 
     pub(crate) fn default_resolution_key(&self) -> String {
