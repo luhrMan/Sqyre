@@ -15,7 +15,7 @@ Single source for platform conventions; other rules and skills link here.
 
 | Target | Status |
 |--------|--------|
-| Linux X11 | Shipped (`x11_*` in `sqyre-capture`, rdev hotkeys) |
+| Linux X11 | Shipped (`linux/x11/` in `sqyre-capture`, including the RECORD input watch behind X11 hotkeys) |
 | Linux Wayland | Shipped. Portal ScreenCast+PipeWire capture and RemoteDesktop EIS input need `portal-capture` (Linux Makefile targets enable it); foreign-toplevel/AT-SPI windows and layer-shell outline/grab always build; hotkeys use portal GlobalShortcuts with evdev fallback (`linux/wayland/`, `linux/session.rs`). Per-desktop gaps: `linux-desktop-parity` |
 | Windows | Bare `.exe`: GDI capture, outline, focus, low-level hooks, layered overlay buttons (`sqyre-capture` `win/`, `sqyre-overlay` `win.rs`) |
 | Android | MediaProjection capture, accessibility gestures, app-launch focus via `sqyre-android` (only JNI crate); app picker, SAF document picks, notification Stop/Continue, embedded OCR models, accessibility-overlay macro buttons; no keys, hooks, or folder picks ([`docs/ANDROID.md`](../../../docs/ANDROID.md)). `target_os = "android"` is not `linux` but is `unix` |

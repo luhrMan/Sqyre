@@ -34,9 +34,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfontconfig1-dev libasound2-dev \
     # Headless wgpu (egui_kittest docs screenshots)
     mesa-vulkan-drivers libvulkan1 \
-    # rustautogui / X11 capture & input
+    # X11 capture, XTest input, RECORD hotkeys
     libxtst-dev libxrandr-dev libxinerama-dev libxi-dev libxfixes-dev \
-    # rdev unstable_grab (Wayland evdev hotkeys)
+    # evdev-rs (Wayland evdev hotkeys)
     libevdev-dev \
     # AppImage packaging
     python3 python3-pip python3-setuptools \
