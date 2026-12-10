@@ -1,7 +1,7 @@
 //! Item icon variants, mask images, ScreenCap save.
 
 use super::helpers::copy_image_as_png;
-use sqyre_domain::{EntityChange, EntityKind, EntityTarget, ProgramEntityKind};
+use sqyre_domain::{EntityChange, EntityKind, EntityTarget, ProgramEntityKind, ORIGINAL_VARIANT};
 
 /// Why saving a ScreenCap failed.
 #[derive(Debug, thiserror::Error)]
@@ -108,7 +108,10 @@ impl DataEditor {
             for path in &paths {
                 let variant = variant_name_from_path(path, item);
                 let is_demo = !path.is_file() && crate::icons::demo::contains(path);
-                let deny = is_demo || !can_delete || variant.is_empty() || variant == "Original";
+                let deny = is_demo
+                    || !can_delete
+                    || variant.is_empty()
+                    || EntityKind::Variant.spec().is_fixed(&variant);
                 let tex = icons.for_path(ui.ctx(), path);
                 let small_h = ui.text_style_height(&egui::TextStyle::Small);
                 let gap_y = ui.spacing().item_spacing.y;
@@ -195,7 +198,7 @@ impl DataEditor {
         };
         let existing = crate::icons::variants::variant_names(catalog, &prog, &item);
         if existing.is_empty() {
-            self.add_icon_variant(catalog, icons, settings, "Original", &path);
+            self.add_icon_variant(catalog, icons, settings, ORIGINAL_VARIANT, &path);
         } else {
             self.prompts.ask_variant_name(path);
         }
@@ -286,9 +289,9 @@ impl DataEditor {
                 .set_err("Cannot delete the last icon variant.");
             return;
         }
-        if variant == "Original" {
+        if EntityKind::Variant.spec().is_fixed(variant) {
             self.status_banner
-                .set_err("The 'Original' variant cannot be deleted.");
+                .set_err(format!("The “{variant}” variant can't be deleted."));
             return;
         }
         if let Err(e) = crate::icons::variants::delete_variant(catalog, &prog, &item, variant) {

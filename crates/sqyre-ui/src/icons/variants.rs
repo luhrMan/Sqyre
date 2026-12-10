@@ -127,7 +127,7 @@ fn prepare_new_variant(
     }
     let existing = variant_names(catalog, program, item);
     let name = if existing.is_empty() {
-        "Original".to_string()
+        sqyre_domain::ORIGINAL_VARIANT.to_string()
     } else {
         let n = sanitize_variant_name(variant_name)
             .map_err(|e| AddVariantError::Message(e.to_string()))?;
@@ -176,7 +176,7 @@ pub(crate) fn add_variant_image(
     item: &str,
     img: &image::RgbaImage,
 ) -> Result<String, AddVariantError> {
-    let (name, dest) = prepare_new_variant(catalog, program, item, "Original")?;
+    let (name, dest) = prepare_new_variant(catalog, program, item, sqyre_domain::ORIGINAL_VARIANT)?;
     img.save(&dest)
         .map_err(|e| AddVariantError::Message(format!("save png: {e}")))?;
     invalidate_item_templates(catalog, program, item);
@@ -218,10 +218,13 @@ pub(crate) fn delete_variant(
             "program name and item name cannot be empty".into(),
         ));
     }
-    if variant_name == "Original" {
-        return Err(AddVariantError::Message(
-            "cannot delete the 'Original' variant".into(),
-        ));
+    if sqyre_domain::EntityKind::Variant
+        .spec()
+        .is_fixed(variant_name)
+    {
+        return Err(AddVariantError::Message(format!(
+            "cannot delete the '{variant_name}' variant"
+        )));
     }
     let path = variant_path(catalog, program, item, variant_name)
         .map_err(|e| AddVariantError::Message(e.to_string()))?;

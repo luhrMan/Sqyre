@@ -327,7 +327,8 @@ impl DataEditor {
                         {
                             return Some(RowAction::SetEnabled(id, on));
                         }
-                        if sqyre_persist::is_quick_access_hub(prog, ent) {
+                        let button = sqyre_domain::EntityKind::Of(ProgramEntityKind::OverlayButton);
+                        if button.spec().is_fixed(ent) {
                             return None;
                         }
                     }

@@ -71,6 +71,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-validate/src/lib.rs::reserved_names_are_refused_for_their_kind_only`  
   `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
+- the one where General, or its Quick Access Hub button, is renamed or deleted → it is refused and both stay  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::general_and_the_hub_cannot_be_renamed_or_deleted`
 - the one where a program is created or renamed as "temporary" → it is refused, and the program keeps its name; recording still fills its own "temporary" program  
   `Test: crates/sqyre-persist/src/programs/mod.rs::no_program_may_be_created_or_renamed_as_the_recording_program`  
   `Test: crates/sqyre-persist/src/programs/mod.rs::reset_recording_program_wipes_all_resolution_buckets`

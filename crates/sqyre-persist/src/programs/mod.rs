@@ -268,6 +268,22 @@ mod tests {
     }
 
     #[test]
+    fn general_and_the_hub_cannot_be_renamed_or_deleted() {
+        let mut cat = ProgramCatalog::default();
+        crate::ensure_general_program(&mut cat, &[]).unwrap();
+        let general = sqyre_domain::GENERAL_PROGRAM;
+        let fixed = |r: Result<FsWarn>| matches!(r, Err(PersistError::Fixed { .. }));
+        assert!(fixed(cat.rename_program(general, "Main")));
+        assert!(fixed(cat.delete_program(general)));
+        let hub = sqyre_domain::QUICK_ACCESS_HUB_NAME;
+        let button = ProgramEntityKind::OverlayButton;
+        assert!(fixed(cat.rename_entity(button, general, hub, "Farm")));
+        assert!(fixed(cat.delete_entity(button, general, hub)));
+        assert!(cat.get(general).unwrap().overlay_buttons.contains_key(hub));
+        assert!(cat.rename_program(general, general).is_ok(), "not a rename");
+    }
+
+    #[test]
     fn a_rename_onto_a_member_folds_the_atlas_members() {
         let mut cat = ProgramCatalog::default();
         cat.create_program("Game").unwrap();

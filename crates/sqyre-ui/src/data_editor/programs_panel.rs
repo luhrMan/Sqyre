@@ -88,7 +88,8 @@ impl DataEditor {
         .selected(self.nav.selected_program.clone())
         .separators(true)
         .row_menu(|ui, prog| {
-            crate::widgets::menu_item_danger(ui, "Delete", true)
+            let fixed = sqyre_domain::EntityKind::Program.spec().is_fixed(prog);
+            crate::widgets::menu_item_danger(ui, "Delete", !fixed)
                 .then(|| ProgramAction::Delete(prog.clone()))
         })
         .show(ui, &rows);

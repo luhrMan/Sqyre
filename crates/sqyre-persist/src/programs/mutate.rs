@@ -88,6 +88,7 @@ impl ProgramCatalog {
         if old == new {
             return Ok(None);
         }
+        super::entity::check_not_fixed(EntityKind::Program, old)?;
         if self.programs.contains_key(new) {
             return Err(PersistError::EntityExists {
                 kind: EntityKind::Program,
@@ -122,6 +123,7 @@ impl ProgramCatalog {
     }
 
     pub fn delete_program(&mut self, name: &str) -> Result<FsWarn> {
+        super::entity::check_not_fixed(EntityKind::Program, name)?;
         if self.programs.remove(name).is_none() {
             return Err(PersistError::EntityNotFound {
                 kind: EntityKind::Program,

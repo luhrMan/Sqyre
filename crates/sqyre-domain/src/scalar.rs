@@ -140,6 +140,9 @@ pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
 /// Scratch program for macro-recording temp points; overwritten each recording.
 pub const TEMPORARY_PROGRAM: &str = "temporary";
 
+/// The icon variant every item starts with: its first image.
+pub const ORIGINAL_VARIANT: &str = "Original";
+
 /// `General` point that resolves to detection match coordinates (`{foundX}` / `{foundY}`).
 pub const IMAGE_SEARCH_REFERENCE: &str = "Image Search Reference";
 

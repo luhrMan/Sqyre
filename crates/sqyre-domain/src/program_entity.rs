@@ -1,6 +1,8 @@
 //! The kinds of named entity Sqyre stores, and the facts about each kind.
 
-use crate::{CoordKind, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM};
+use crate::{
+    CoordKind, GENERAL_PROGRAM, ORIGINAL_VARIANT, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM,
+};
 
 /// How a name of a kind is checked (`sqyre_validate::validate_name`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +85,8 @@ pub struct KindSpec {
     pub reserved: &'static [ReservedName],
     /// The image files that go with an entity, if any.
     pub files: Option<FileLayout>,
+    /// Names whose entity can't be renamed or deleted: Sqyre relies on it.
+    pub fixed: &'static [&'static str],
 }
 
 impl KindSpec {
@@ -103,7 +107,17 @@ impl KindSpec {
             name_rule: NameRule::FileName,
             reserved: &[],
             files: None,
+            fixed: &[],
         }
+    }
+
+    const fn fixing(self, fixed: &'static [&'static str]) -> Self {
+        Self { fixed, ..self }
+    }
+
+    /// Whether the entity called `name` can't be renamed or deleted.
+    pub fn is_fixed(&self, name: &str) -> bool {
+        self.fixed.contains(&name)
     }
 
     const fn with_files(self, files: FileLayout) -> Self {
@@ -160,6 +174,7 @@ const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Pro
         name: TEMPORARY_PROGRAM,
         held_by: "recording",
     }])
+    .fixing(&[GENERAL_PROGRAM])
     .with_files(FileLayout {
         per_program: false,
         ..FileLayout::per_program("process", "process icons", "process icon")
@@ -194,14 +209,16 @@ const OVERLAY_BUTTON: KindSpec = KindSpec::named(
     "Overlay Buttons",
 )
 .of(IN_PROGRAM)
-.named_after_another();
+.named_after_another()
+.fixing(&[QUICK_ACCESS_HUB_NAME]);
 const VARIANT: KindSpec = KindSpec::named(
     "icon variant",
     "icon variants",
     "Icon Variant",
     "Icon Variants",
 )
-.of(EntityKind::Of(ProgramEntityKind::Item));
+.of(EntityKind::Of(ProgramEntityKind::Item))
+.fixing(&[ORIGINAL_VARIANT]);
 
 /// Kind of named entity a program stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

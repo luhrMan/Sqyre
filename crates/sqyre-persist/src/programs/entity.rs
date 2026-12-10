@@ -358,6 +358,9 @@ impl ProgramCatalog {
         new: &str,
     ) -> Result<FsWarn> {
         let new = new.trim();
+        if old != new {
+            check_not_fixed(kind.into(), old)?;
+        }
         with_entity_type!(kind, |T| {
             T::validate_name(new)?;
             self.rename_in_map::<T>(program, old, new)
@@ -403,14 +406,7 @@ impl ProgramCatalog {
         program: &str,
         name: &str,
     ) -> Result<FsWarn> {
-        if kind == ProgramEntityKind::OverlayButton
-            && crate::settings::is_quick_access_hub(program, name)
-        {
-            return Err(PersistError::Fixed {
-                kind: kind.into(),
-                name: name.to_string(),
-            });
-        }
+        check_not_fixed(kind.into(), name)?;
         let res = self.default_resolution_key();
         let p = self.program_mut(program)?;
         let removed = with_entity_type!(kind, |T| {
@@ -465,6 +461,18 @@ impl ProgramCatalog {
         map.insert(new.to_string(), entity);
         Ok(())
     }
+}
+
+/// Refuse to rename or delete an entity whose name its kind fixes
+/// ([`sqyre_domain::KindSpec::fixed`]).
+pub(super) fn check_not_fixed(kind: sqyre_domain::EntityKind, name: &str) -> Result<()> {
+    if kind.spec().is_fixed(name) {
+        return Err(PersistError::Fixed {
+            kind,
+            name: name.to_string(),
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
