@@ -26,18 +26,6 @@ impl Workspace {
         (n > 0).then(|| self.selected_macro.min(n - 1))
     }
 
-    /// Whether a macro other than the one at `except`, or a broken entry,
-    /// holds `name`.
-    pub(crate) fn macro_name_taken(&self, name: &str, except: Option<usize>) -> bool {
-        self.db.broken.contains_key(name)
-            || self
-                .library
-                .macros()
-                .iter()
-                .enumerate()
-                .any(|(i, m)| Some(i) != except && m.name == name)
-    }
-
     /// Sync working macros + catalog into `db` and write `db.yaml`.
     pub(crate) fn persist_database(&mut self) -> Result<(), sqyre_persist::PersistError> {
         match self.db.save_working_copy(&self.library) {

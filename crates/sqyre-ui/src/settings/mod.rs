@@ -5,15 +5,14 @@ use crate::host::file_pick::PickPurpose;
 use crate::text::Query;
 use crate::widgets::status_banner::StatusBanner;
 use egui;
-use sqyre_domain::Macro;
 use sqyre_persist::{PanicKey, DEFAULT_PANIC_KEY};
 
 use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
 };
 use sqyre_persist::{
-    move_dir, set_sqyre_dir_override, sqyre_dir, Database, HotkeyWhileRunning, ImportMode,
-    ProgramCatalog, UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
+    move_dir, set_sqyre_dir_override, sqyre_dir, Database, HotkeyWhileRunning, ImportMode, Library,
+    UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
 };
 
 use sqyre_persist::{DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP};
@@ -45,8 +44,7 @@ fn settings_window_id() -> egui::Id {
 /// data-dir moves, overlay buttons).
 pub struct SettingsData<'a> {
     pub db: &'a mut Database,
-    pub macros: &'a mut Vec<Macro>,
-    pub catalog: &'a mut ProgramCatalog,
+    pub library: &'a mut sqyre_persist::Library,
 }
 
 #[derive(Debug, Clone)]
@@ -359,8 +357,7 @@ impl SettingsUi {
                 ui,
                 rows: &mut rows,
                 db: data.db,
-                macros: data.macros,
-                catalog: data.catalog,
+                library: data.library,
                 updater: &mut *updater,
                 macro_hotkeys,
                 permissions: permissions
@@ -416,7 +413,7 @@ mod tests {
     use super::sound::*;
     use super::*;
     use egui_kittest::kittest::Queryable;
-    use sqyre_persist::{Database, ProgramCatalog};
+    use sqyre_persist::Database;
 
     fn all_avail() -> Avail {
         Avail {
@@ -539,11 +536,36 @@ mod tests {
 
     struct NoPermissions;
 
+    #[test]
+    fn reloading_the_data_folder_replaces_the_whole_library() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut db = Database::default();
+            let mut stale = std::collections::BTreeMap::new();
+            stale.insert(
+                "Gone".to_string(),
+                sqyre_persist::BrokenMacro {
+                    yaml: serde_yaml::Value::Null,
+                    error: "old".into(),
+                },
+            );
+            let mut library = sqyre_persist::Library::new(
+                vec![sqyre_domain::Macro::new("Old", 0, Vec::new())],
+                stale,
+                Default::default(),
+            );
+            let mut ui = SettingsUi::default();
+            ui.reload_data_from_disk(&mut db, &mut library, "reload", "ok");
+            assert!(library.macros().is_empty(), "macros come from disk");
+            assert!(library.broken().is_empty(), "broken entries come from disk");
+        });
+    }
+
     /// Owned stand-ins for everything the Settings page borrows.
     struct Fixture {
         db: Database,
-        macros: Vec<Macro>,
-        catalog: ProgramCatalog,
+        library: sqyre_persist::Library,
         updater: NoUpdater,
         macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
         permissions: Option<NoPermissions>,
@@ -553,8 +575,7 @@ mod tests {
         fn new(permissions: bool) -> Self {
             Self {
                 db: Database::default(),
-                macros: Vec::new(),
-                catalog: ProgramCatalog::default(),
+                library: sqyre_persist::Library::default(),
                 updater: NoUpdater,
                 macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
                 permissions: permissions.then_some(NoPermissions),
@@ -580,8 +601,7 @@ mod tests {
             (
                 SettingsData {
                     db: &mut self.db,
-                    macros: &mut self.macros,
-                    catalog: &mut self.catalog,
+                    library: &mut self.library,
                 },
                 SettingsServices {
                     updater: &mut self.updater,

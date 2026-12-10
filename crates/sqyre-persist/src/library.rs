@@ -1,23 +1,50 @@
 //! The macro library and the program catalog: the entities a change goes
 //! through.
 
-use crate::ProgramCatalog;
+use crate::{BrokenMacro, ProgramCatalog};
 use sqyre_domain::Macro;
+use std::collections::BTreeMap;
 
-/// The working macros and program catalog, synced into the database at save.
+/// The working macros (with the entries that did not load) and program
+/// catalog, synced into the database at save.
 #[derive(Debug, Clone, Default)]
 pub struct Library {
     macros: Vec<Macro>,
+    broken: BTreeMap<String, BrokenMacro>,
     catalog: ProgramCatalog,
 }
 
 impl Library {
-    pub fn new(macros: Vec<Macro>, catalog: ProgramCatalog) -> Self {
-        Self { macros, catalog }
+    pub fn new(
+        macros: Vec<Macro>,
+        broken: BTreeMap<String, BrokenMacro>,
+        catalog: ProgramCatalog,
+    ) -> Self {
+        Self {
+            macros,
+            broken,
+            catalog,
+        }
     }
 
     pub fn macros(&self) -> &[Macro] {
         &self.macros
+    }
+
+    /// Macro entries that did not load, by name; kept as written.
+    pub fn broken(&self) -> &BTreeMap<String, BrokenMacro> {
+        &self.broken
+    }
+
+    /// Whether a macro other than the one at `except`, or a broken entry,
+    /// holds `name`.
+    pub fn macro_name_taken(&self, name: &str, except: Option<usize>) -> bool {
+        self.broken.contains_key(name)
+            || self
+                .macros
+                .iter()
+                .enumerate()
+                .any(|(i, m)| Some(i) != except && m.name == name)
     }
 
     pub fn catalog(&self) -> &ProgramCatalog {
@@ -28,6 +55,11 @@ impl Library {
     /// (`docs/plans/entity-crud.md` Phase 4; removed in Phase 7).
     pub fn macros_mut(&mut self) -> &mut Vec<Macro> {
         &mut self.macros
+    }
+
+    /// See [`Self::macros_mut`].
+    pub fn broken_mut(&mut self) -> &mut BTreeMap<String, BrokenMacro> {
+        &mut self.broken
     }
 
     /// See [`Self::macros_mut`].

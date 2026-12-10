@@ -97,10 +97,11 @@ impl SqyreApp {
         let mut tree = TreeState::default();
         tree.exec_fully_expanded = true;
 
+        let broken = db.broken.clone();
         let mut app = Self {
             workspace: Workspace {
                 db,
-                library: sqyre_persist::Library::new(macros, catalog),
+                library: sqyre_persist::Library::new(macros, broken, catalog),
                 load_error: None,
                 platform_warning: None,
                 save_error: None,

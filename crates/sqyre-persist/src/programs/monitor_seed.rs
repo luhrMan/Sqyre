@@ -99,6 +99,7 @@ impl Database {
 
     /// Sync the working macros + catalog into this database and write `db.yaml`.
     pub fn save_working_copy(&mut self, library: &crate::Library) -> Result<()> {
+        self.broken.clone_from(library.broken());
         self.save_parts(library.macros(), library.catalog())
     }
 

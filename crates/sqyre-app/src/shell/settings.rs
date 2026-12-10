@@ -54,13 +54,9 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) -> PageExit {
     let permissions: Option<&mut dyn PermissionsSection> = None;
     app.settings_ui.paint_body(
         ui,
-        &mut {
-            let (macros, catalog) = app.workspace.library.parts_mut();
-            sqyre_ui::settings::SettingsData {
-                db: &mut app.workspace.db,
-                macros,
-                catalog,
-            }
+        &mut sqyre_ui::settings::SettingsData {
+            db: &mut app.workspace.db,
+            library: &mut app.workspace.library,
         },
         SettingsServices {
             updater: &mut app.update,

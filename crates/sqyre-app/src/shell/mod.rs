@@ -629,13 +629,9 @@ mod tests {
         leave_hidden_page(app);
         app.settings_ui.show_modals(
             ui.ctx(),
-            &mut {
-                let (macros, catalog) = app.workspace.library.parts_mut();
-                sqyre_ui::settings::SettingsData {
-                    db: &mut app.workspace.db,
-                    macros,
-                    catalog,
-                }
+            &mut sqyre_ui::settings::SettingsData {
+                db: &mut app.workspace.db,
+                library: &mut app.workspace.library,
             },
             &app.run_session.macro_hotkeys,
         );

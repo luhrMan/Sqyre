@@ -94,7 +94,7 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
                 ui,
                 MacroListCtx {
                     macros: app.workspace.library.macros(),
-                    broken: &app.workspace.db.broken,
+                    broken: app.workspace.library.broken(),
                     selected: app.workspace.selected_macro,
                     open_broken: (app.shell.macro_center == MacroCenter::YamlBuilder)
                         .then(|| app.macro_yaml_builder.open_broken())

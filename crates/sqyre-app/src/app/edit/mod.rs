@@ -308,7 +308,7 @@ impl SqyreApp {
             ));
             return;
         }
-        let Some(entry) = self.workspace.db.broken.get(name) else {
+        let Some(entry) = self.workspace.library.broken().get(name) else {
             return;
         };
         self.macro_yaml_builder.start_broken(name, entry);

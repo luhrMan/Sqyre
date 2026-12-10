@@ -211,10 +211,11 @@ impl SqyreApp {
             }
         };
 
+        let broken = db.broken.clone();
         let mut app = Self {
             workspace: Workspace {
                 db,
-                library: sqyre_persist::Library::new(macros, catalog),
+                library: sqyre_persist::Library::new(macros, broken, catalog),
                 load_error,
                 platform_warning,
                 save_error: None,

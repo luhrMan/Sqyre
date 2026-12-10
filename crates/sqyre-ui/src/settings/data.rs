@@ -55,7 +55,7 @@ impl SettingsUi {
                     if !self.settings.data.sqyre_dir.trim().is_empty()
                         && settings_reset_btn(ui, ht::SET_FLATPAK_RESET).clicked()
                     {
-                        self.reset_sqyre_to_sandbox(cx.db, cx.macros, cx.catalog);
+                        self.reset_sqyre_to_sandbox(cx.db, cx.library);
                     }
                 }
             });
@@ -282,12 +282,7 @@ impl SettingsUi {
     }
 
     /// Clear a custom data path and reload from the default Flatpak/native location.
-    pub(super) fn reset_sqyre_to_sandbox(
-        &mut self,
-        db: &mut Database,
-        macros: &mut Vec<Macro>,
-        catalog: &mut ProgramCatalog,
-    ) {
+    pub(super) fn reset_sqyre_to_sandbox(&mut self, db: &mut Database, library: &mut Library) {
         if self.settings.data.sqyre_dir.trim().is_empty() {
             return;
         }
@@ -296,8 +291,7 @@ impl SettingsUi {
         self.persist();
         self.reload_data_from_disk(
             db,
-            macros,
-            catalog,
+            library,
             &format!("Switched to {}", sqyre_dir().display()),
             "Using Flatpak sandbox data",
         );
@@ -350,14 +344,9 @@ impl SettingsUi {
             return;
         };
         match confirm {
-            PendingConfirm::MoveData { old_dir, new_dir } => self.apply_sqyre_location(
-                old_dir,
-                new_dir,
-                choice == 1,
-                data.db,
-                data.macros,
-                data.catalog,
-            ),
+            PendingConfirm::MoveData { old_dir, new_dir } => {
+                self.apply_sqyre_location(old_dir, new_dir, choice == 1, data.db, data.library)
+            }
             PendingConfirm::RestoreBackup { path } => self.apply_restore_backup(
                 path,
                 if choice == 0 {
@@ -366,8 +355,7 @@ impl SettingsUi {
                     ImportMode::Merge
                 },
                 data.db,
-                data.macros,
-                data.catalog,
+                data.library,
             ),
         }
     }
@@ -377,8 +365,7 @@ impl SettingsUi {
         path: PathBuf,
         mode: ImportMode,
         db: &mut Database,
-        macros: &mut Vec<Macro>,
-        catalog: &mut ProgramCatalog,
+        library: &mut Library,
     ) {
         if let Err(e) = import_backup(&path, mode) {
             self.status_banner.set_err(format!(
@@ -413,8 +400,7 @@ impl SettingsUi {
         };
         self.reload_data_from_disk(
             db,
-            macros,
-            catalog,
+            library,
             "Imported archive",
             &format!("{mode_label} {name}."),
         );
@@ -426,8 +412,7 @@ impl SettingsUi {
         new_dir: PathBuf,
         move_data: bool,
         db: &mut Database,
-        macros: &mut Vec<Macro>,
-        catalog: &mut ProgramCatalog,
+        library: &mut Library,
     ) {
         if move_data && old_dir.exists() {
             if let Err(e) = move_dir(&old_dir, &new_dir) {
@@ -444,8 +429,7 @@ impl SettingsUi {
         self.persist();
         self.reload_data_from_disk(
             db,
-            macros,
-            catalog,
+            library,
             &format!("Switched to {}", new_dir.display()),
             &format!("Data location changed to {}.", new_dir.display()),
         );
@@ -454,8 +438,7 @@ impl SettingsUi {
     pub(super) fn reload_data_from_disk(
         &mut self,
         db: &mut Database,
-        macros: &mut Vec<Macro>,
-        catalog: &mut ProgramCatalog,
+        library: &mut Library,
         err_context: &str,
         ok_msg: &str,
     ) {
@@ -465,17 +448,15 @@ impl SettingsUi {
                 crate::host::catalog_seed::prepare_catalog(&mut cat, &mut loaded);
                 let mut list: Vec<_> = loaded.macros.values().cloned().collect();
                 list.sort_by(|a, b| crate::macro_page::meta::cmp_display_name(&a.name, &b.name));
+                *library = Library::new(list, loaded.broken.clone(), cat);
                 *db = loaded;
-                *macros = list;
-                *catalog = cat;
                 self.reload_requested = true;
                 self.status_banner.set_ok(ok_msg.to_string());
             }
             Err(e) => {
                 *db = Database::default();
-                macros.clear();
-                *catalog = ProgramCatalog::default();
-                crate::host::catalog_seed::seed_fresh_catalog(catalog);
+                *library = Library::default();
+                crate::host::catalog_seed::seed_fresh_catalog(library.catalog_mut());
                 self.reload_requested = true;
                 self.status_banner.set_err(format!(
                     "{err_context} but failed to load db.yaml: {}",
