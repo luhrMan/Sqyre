@@ -68,9 +68,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where an item is renamed onto another item's name before a choice is made → nothing changes and both items stay  
   `Test: crates/sqyre-persist/src/programs/mod.rs::create_program_and_rename_item_reject_conflict`
 - the one where a macro is renamed to "Quick Access Hub" → the rename is refused; an imported macro of that name is saved as "Quick Access Hub 2"  
-  `Test: crates/sqyre-validate/src/lib.rs::macro_names_may_not_take_the_hub_name`  
+  `Test: crates/sqyre-validate/src/lib.rs::reserved_names_are_refused_for_their_kind_only`  
   `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
+- the one where a program is created or renamed as "temporary" → it is refused, and the program keeps its name; recording still fills its own "temporary" program  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::no_program_may_be_created_or_renamed_as_the_recording_program`  
+  `Test: crates/sqyre-persist/src/programs/mod.rs::reset_recording_program_wipes_all_resolution_buckets`
 - the one where db.yaml holds a macro that does not load, "b" → saving keeps it as written; a new macro "b" is saved as "b 2" and renaming onto "b" is refused  
   `Test: crates/sqyre-persist/src/lib.rs::one_bad_macro_does_not_block_others`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::broken_entry_names_are_taken`

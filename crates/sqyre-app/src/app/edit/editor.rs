@@ -11,7 +11,7 @@ use crate::app::edit::clipboard;
 use crate::app::status_line::OpError;
 use crate::app::workspace::Workspace;
 use eframe::egui;
-use sqyre_domain::{Action, ActionId, InsertSlot, Macro};
+use sqyre_domain::{Action, ActionId, EntityKind, InsertSlot, Macro};
 use sqyre_ui::macro_page::meta::cmp_display_name;
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
@@ -305,7 +305,8 @@ impl MacroEditor<'_> {
     /// Returns the name it was saved under.
     pub(crate) fn add_macro(&mut self, op: &'static str, mut m: Macro) -> Result<String, OpError> {
         m.name = sqyre_validate::unique_name(&m.name, |n| {
-            sqyre_validate::is_reserved_macro_name(n) || self.workspace.macro_name_taken(n, None)
+            sqyre_validate::is_reserved_name(EntityKind::Macro, n)
+                || self.workspace.macro_name_taken(n, None)
         });
         let name = m.name.clone();
         self.save_or_restore(op, |ws| {
@@ -331,7 +332,8 @@ impl MacroEditor<'_> {
                 format!("{broken:?} is no longer in the library"),
             ));
         }
-        sqyre_validate::validate_macro_name(m.name.trim()).map_err(|e| OpError::new(OP, e))?;
+        sqyre_validate::validate_name(EntityKind::Macro, m.name.trim())
+            .map_err(|e| OpError::new(OP, e))?;
         m.name = sqyre_validate::unique_name(m.name.trim(), |n| {
             n != broken && self.workspace.macro_name_taken(n, None)
         });
@@ -496,7 +498,7 @@ fn check_macro_name(
     idx: usize,
     name: &str,
 ) -> Result<(), sqyre_validate::ValidateError> {
-    sqyre_validate::validate_macro_name(name)?;
+    sqyre_validate::validate_name(EntityKind::Macro, name)?;
     if ws.macro_name_taken(name, Some(idx)) {
         return Err(sqyre_validate::ValidateError::Message(format!(
             "a macro named {name:?} already exists"

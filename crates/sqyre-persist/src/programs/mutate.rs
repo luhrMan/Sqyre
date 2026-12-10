@@ -2,9 +2,9 @@
 
 use super::{encode_program, ProgramCatalog, ProgramData};
 use crate::error::{PersistError, Result};
-use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
+use crate::fs_name::is_safe_fs_entity_name;
 use serde_yaml::{Mapping, Value};
-use sqyre_domain::PROGRAM_DELIMITER;
+use sqyre_domain::{EntityKind, PROGRAM_DELIMITER, TEMPORARY_PROGRAM};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -65,8 +65,14 @@ impl ProgramCatalog {
 
     pub fn create_program(&mut self, name: impl Into<String>) -> Result<()> {
         let name = name.into();
-        validate_fs_entity_name(name.trim())?;
-        let name = name.trim().to_string();
+        let name = name.trim();
+        sqyre_validate::validate_name(EntityKind::Program, name)?;
+        self.insert_program(name)
+    }
+
+    /// Add an empty program called `name`. Callers check the name.
+    fn insert_program(&mut self, name: &str) -> Result<()> {
+        let name = name.to_string();
         if self.programs.contains_key(&name) {
             return Err(PersistError::Message(format!(
                 "program {name:?} already exists"
@@ -90,7 +96,7 @@ impl ProgramCatalog {
 
     pub fn rename_program(&mut self, old: &str, new: &str) -> Result<FsWarn> {
         let new = new.trim();
-        validate_fs_entity_name(new)?;
+        sqyre_validate::validate_name(EntityKind::Program, new)?;
         if old == new {
             return Ok(None);
         }
@@ -339,8 +345,14 @@ impl ProgramCatalog {
     }
 
     /// Remove every point in `program` (all resolution buckets).
-    pub fn clear_points(&mut self, program: &str) -> Result<()> {
-        let p = self.program_mut(program)?;
+    /// Empty the recording program ([`TEMPORARY_PROGRAM`]) before a
+    /// recording saves its points, creating it when missing. Its name is
+    /// reserved, so only this creates it.
+    pub fn reset_recording_program(&mut self) -> Result<()> {
+        if !self.programs.contains_key(TEMPORARY_PROGRAM) {
+            return self.insert_program(TEMPORARY_PROGRAM);
+        }
+        let p = self.program_mut(TEMPORARY_PROGRAM)?;
         for bucket in p.points.values_mut() {
             bucket.clear();
         }

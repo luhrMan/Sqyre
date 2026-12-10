@@ -12,17 +12,6 @@ use std::collections::HashSet;
 use std::time::Instant;
 use thiserror::Error;
 
-pub(super) fn reset_temporary_program(
-    catalog: &mut ProgramCatalog,
-) -> Result<(), sqyre_persist::PersistError> {
-    if catalog.get(TEMPORARY_PROGRAM).is_none() {
-        catalog.create_program(TEMPORARY_PROGRAM)?;
-    } else {
-        catalog.clear_points(TEMPORARY_PROGRAM)?;
-    }
-    Ok(())
-}
-
 #[derive(Debug, Error)]
 pub(super) enum ReplaceTemporaryPointsError {
     #[error(transparent)]
@@ -36,7 +25,7 @@ pub(super) fn replace_temporary_points(
     catalog: &mut ProgramCatalog,
     points: &[TempPoint],
 ) -> Result<usize, ReplaceTemporaryPointsError> {
-    reset_temporary_program(catalog)?;
+    catalog.reset_recording_program()?;
     let live = crate::data_editor::helpers::sync_live_monitor_rects(catalog);
     let mut n = 0;
     for pt in points.iter().filter(|p| p.save) {

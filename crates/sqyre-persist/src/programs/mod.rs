@@ -1564,10 +1564,10 @@ Game:
     }
 
     #[test]
-    fn clear_points_wipes_all_resolution_buckets() {
+    fn reset_recording_program_wipes_all_resolution_buckets() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program(TEMPORARY_PROGRAM).unwrap();
+        cat.reset_recording_program().unwrap();
         cat.upsert_entity(
             TEMPORARY_PROGRAM,
             ProgramPoint {
@@ -1589,9 +1589,27 @@ Game:
             },
         )
         .unwrap();
-        cat.clear_points(TEMPORARY_PROGRAM).unwrap();
+        cat.reset_recording_program().unwrap();
         let p = cat.get(TEMPORARY_PROGRAM).unwrap();
         assert!(p.points.values().all(|b| b.is_empty()));
+    }
+
+    #[test]
+    fn no_program_may_be_created_or_renamed_as_the_recording_program() {
+        let mut cat = ProgramCatalog::default();
+        cat.create_program("Game").unwrap();
+        for result in [
+            cat.create_program(TEMPORARY_PROGRAM),
+            cat.rename_program("Game", TEMPORARY_PROGRAM).map(|_| ()),
+        ] {
+            assert!(matches!(
+                result,
+                Err(PersistError::Validate(
+                    sqyre_validate::ValidateError::Reserved { .. }
+                ))
+            ));
+        }
+        assert!(cat.get("Game").is_some());
     }
 
     #[test]

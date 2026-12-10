@@ -4,6 +4,7 @@
 use super::persist::{persist_running_program_icon, play_ui_add_sound};
 use super::{DataEditor, DataEditorCtx};
 use crate::editor_programs::is_editor_listed_program;
+use sqyre_domain::EntityKind;
 use sqyre_persist::ProgramCatalog;
 use sqyre_ports::{ProcessIcon, WindowInfo};
 use sqyre_validate::unique_name;
@@ -117,7 +118,7 @@ fn is_shared_runtime(process_name: &str, process_path: &str) -> bool {
 fn catalog_name_from_process(proc_name: &str, taken: &HashSet<String>) -> Option<String> {
     if proc_name.is_empty()
         || !is_editor_listed_program(proc_name)
-        || sqyre_validate::validate_entity_name(proc_name).is_err()
+        || sqyre_validate::validate_name(EntityKind::Program, proc_name).is_err()
         || taken.contains(proc_name)
     {
         return None;
@@ -130,11 +131,13 @@ fn catalog_name_from_title(title: &str, taken: &HashSet<String>) -> Option<Strin
     if base.is_empty() || !is_editor_listed_program(&base) {
         return None;
     }
-    if sqyre_validate::validate_entity_name(&base).is_err() {
+    if sqyre_validate::validate_name(EntityKind::Program, &base).is_err() {
         return None;
     }
     let name = unique_name(&base, |n| taken.contains(n));
-    if !is_editor_listed_program(&name) || sqyre_validate::validate_entity_name(&name).is_err() {
+    if !is_editor_listed_program(&name)
+        || sqyre_validate::validate_name(EntityKind::Program, &name).is_err()
+    {
         return None;
     }
     Some(name)

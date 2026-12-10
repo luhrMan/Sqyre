@@ -1,6 +1,7 @@
 //! Item icon variants, mask images, ScreenCap save.
 
 use super::helpers::copy_image_as_png;
+use sqyre_domain::{EntityKind, ProgramEntityKind};
 
 /// Why saving a ScreenCap failed.
 #[derive(Debug, thiserror::Error)]
@@ -46,7 +47,7 @@ use sqyre_domain::{CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_persist::ProgramItem;
 use sqyre_persist::{screen_cap_path, CatalogView, ProgramCatalog, UserSettings};
 use sqyre_validate::unique_name;
-use sqyre_validate::{validate_entity_name, validate_item_grid_fields};
+use sqyre_validate::{validate_item_grid_fields, validate_name};
 
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -463,7 +464,7 @@ impl DataEditor {
                 EditorTab::ScreenCap.label().to_string(),
             ));
         }
-        validate_entity_name(&name).map_err(|e| {
+        validate_name(EntityKind::Of(ProgramEntityKind::Item), &name).map_err(|e| {
             ScreenCapNameError::InvalidName(EditorTab::ScreenCap.label().to_string(), e)
         })?;
         Ok(name)

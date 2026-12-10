@@ -4,8 +4,7 @@ mod convert;
 
 use convert::{
     actions_to_clipboard, actions_to_yaml_text, events_to_actions, live_record_points,
-    nearby_saved_point, replace_temporary_points, reset_temporary_program,
-    sync_move_refs_to_points,
+    nearby_saved_point, replace_temporary_points, sync_move_refs_to_points,
 };
 
 use crate::action_tooltip::TooltipState;
@@ -141,7 +140,7 @@ impl MacroRecordUi {
         bridge.arm();
         *self = Self::Recording;
         // Each new recording overwrites the scratch `temporary` program.
-        reset_temporary_program(catalog).is_ok()
+        catalog.reset_recording_program().is_ok()
     }
 
     pub fn is_open(&self) -> bool {

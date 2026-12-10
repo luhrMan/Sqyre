@@ -855,7 +855,7 @@ mod tests {
     #[test]
     fn select_program_and_entity_reject_temporary_program() {
         let mut cat = catalog();
-        cat.create_program(TEMPORARY_PROGRAM).unwrap();
+        cat.reset_recording_program().unwrap();
         let settings = UserSettings::default();
         let mut ed = DataEditor::default();
 

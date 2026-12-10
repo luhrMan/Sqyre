@@ -2,8 +2,8 @@
 
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ActionType, Bounded, ConditionBlock, ConditionClause, CoordinateRef, Key, Macro, NavChords,
-    ResolveError, ScalarValue, VariableStore, WaitMode,
+    ActionType, Bounded, ConditionBlock, ConditionClause, CoordinateRef, EntityKind, Key, Macro,
+    NameRule, NavChords, ResolveError, ScalarValue, VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -11,6 +11,12 @@ use thiserror::Error;
 pub enum ValidateError {
     #[error("name cannot be empty")]
     EmptyName,
+    /// The name is one Sqyre gives an entity of this kind itself.
+    #[error("“{name}” is reserved for {}", reserved.held_by)]
+    Reserved {
+        name: String,
+        reserved: &'static sqyre_domain::ReservedName,
+    },
     #[error("invalid variable: {0}")]
     InvalidVariable(String),
     /// Variable-reference / scalar-coercion failure while validating.
@@ -114,22 +120,30 @@ pub fn validate_fs_component_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Macro name: [`validate_entity_name`], and not
-/// [`sqyre_domain::QUICK_ACCESS_HUB_NAME`] (overlay buttons are named after
-/// their macro, and the hub's button holds that name).
-pub fn validate_macro_name(name: &str) -> Result<()> {
-    validate_entity_name(name)?;
-    if is_reserved_macro_name(name) {
-        return Err(ValidateError::Message(format!(
-            "{name:?} is reserved for the Quick Access hub"
-        )));
+/// Check `name` as a name for an entity of `kind`: the kind's
+/// [`NameRule`] and its reserved names. The one name check for every kind.
+pub fn validate_name(kind: EntityKind, name: &str) -> Result<()> {
+    let spec = kind.spec();
+    match spec.name_rule {
+        NameRule::FileName => validate_entity_name(name)?,
+        NameRule::NamedAfterAnother => {
+            if name.trim().is_empty() {
+                return Err(ValidateError::EmptyName);
+            }
+        }
+    }
+    if let Some(reserved) = spec.reservation(name) {
+        return Err(ValidateError::Reserved {
+            name: name.to_string(),
+            reserved,
+        });
     }
     Ok(())
 }
 
-/// Whether `name` is reserved and no macro may take it.
-pub fn is_reserved_macro_name(name: &str) -> bool {
-    name.trim() == sqyre_domain::QUICK_ACCESS_HUB_NAME
+/// Whether `name` is reserved for an entity of `kind` that Sqyre creates.
+pub fn is_reserved_name(kind: EntityKind, name: &str) -> bool {
+    kind.spec().reservation(name).is_some()
 }
 
 /// Catalog entity name (program, item, search area, mask, collection, variant):
@@ -926,7 +940,7 @@ fn validate_action_tree_with(
 
 /// Validate a macro's name and full action tree (for load / pre-run gates).
 pub fn validate_macro(macro_: &Macro) -> Result<()> {
-    validate_entity_name(&macro_.name)
+    validate_name(EntityKind::Macro, &macro_.name)
         .map_err(|e| ValidateError::Message(format!("macro name {:?}: {e}", macro_.name)))?;
     validate_action_tree(&macro_.root, Some(macro_))
 }
@@ -946,10 +960,34 @@ mod tests {
     }
 
     #[test]
-    fn macro_names_may_not_take_the_hub_name() {
-        assert!(validate_macro_name("Farm").is_ok());
-        assert!(validate_macro_name(sqyre_domain::QUICK_ACCESS_HUB_NAME).is_err());
-        assert!(validate_macro_name("bad~name").is_err());
+    fn reserved_names_are_refused_for_their_kind_only() {
+        use sqyre_domain::{ProgramEntityKind, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM};
+        let reserved = |kind, name| {
+            matches!(
+                validate_name(kind, name),
+                Err(ValidateError::Reserved { .. })
+            )
+        };
+        assert!(reserved(EntityKind::Macro, QUICK_ACCESS_HUB_NAME));
+        assert!(reserved(EntityKind::Program, TEMPORARY_PROGRAM));
+        assert!(validate_name(EntityKind::Macro, TEMPORARY_PROGRAM).is_ok());
+        assert!(validate_name(EntityKind::Program, QUICK_ACCESS_HUB_NAME).is_ok());
+        let button = EntityKind::Of(ProgramEntityKind::OverlayButton);
+        assert!(validate_name(button, QUICK_ACCESS_HUB_NAME).is_ok());
+    }
+
+    #[test]
+    fn every_kind_checks_names_by_its_rule() {
+        for kind in EntityKind::ALL {
+            assert!(validate_name(kind, "Farm").is_ok(), "{kind}");
+            assert!(validate_name(kind, "").is_err(), "{kind}");
+            let file_name = validate_name(kind, "bad~name").is_err();
+            assert_eq!(
+                file_name,
+                kind.spec().name_rule == NameRule::FileName,
+                "{kind}"
+            );
+        }
     }
 
     use sqyre_domain::test_support::blank_with;

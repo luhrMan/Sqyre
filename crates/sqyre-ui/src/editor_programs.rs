@@ -42,7 +42,7 @@ mod tests {
     fn editor_lists_omit_temporary_program() {
         let mut cat = ProgramCatalog::default();
         cat.create_program("Game").unwrap();
-        cat.create_program(TEMPORARY_PROGRAM).unwrap();
+        cat.reset_recording_program().unwrap();
         let names: Vec<_> = editor_program_names(CatalogView::from(&cat))
             .map(|s| s.as_str())
             .collect();

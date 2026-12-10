@@ -7,6 +7,7 @@ use super::*;
 use crate::data_editor::form_fields::AtlasMember;
 use crate::data_editor::preview::{AtlasMemberMenuAction, AtlasPreviewMember};
 use crate::widgets::FieldLabel;
+use sqyre_domain::EntityKind;
 use sqyre_domain::{AtlasMemberId, CoordKind};
 use sqyre_persist::{CatalogView, ProgramPoint, ProgramSearchArea, UserSettings};
 
@@ -21,7 +22,11 @@ impl DataEditor {
         let CatalogPaint {
             icons, previews, ..
         } = paint;
-        paint_name_field(ui, &mut self.drafts.name);
+        paint_name_field(
+            ui,
+            EntityKind::Of(ProgramEntityKind::Atlas),
+            &mut self.drafts.name,
+        );
         let available = self
             .nav
             .selected_program

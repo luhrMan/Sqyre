@@ -3,11 +3,12 @@
 use super::entity_drafts::{saved_mask, saved_point, saved_search_area};
 use super::match_check;
 use super::{DataEditor, EditorTab};
+use sqyre_domain::EntityKind;
 use sqyre_domain::Macro;
 use sqyre_domain::ProgramEntityKind;
 use sqyre_persist::{CatalogView, ProgramPoint, ProgramSearchArea, UserSettings};
 use sqyre_validate::{
-    validate_entity_name, validate_item_grid_fields, validate_numeric_expression,
+    validate_item_grid_fields, validate_name, validate_numeric_expression,
     validate_search_area_literal_bounds,
 };
 
@@ -52,10 +53,10 @@ pub(crate) fn dirty_tab(
 }
 
 pub(crate) fn valid_tab(tab: EditorTab, ed: &DataEditor, active_macro: Option<&Macro>) -> bool {
-    // Overlay has no name field.
-    let name_ok = match tab {
-        EditorTab::Entity(ProgramEntityKind::OverlayButton) => true,
-        _ => validate_entity_name(ed.drafts.name.trim()).is_ok(),
+    // Overlay has no name field: a button is named after the macro it picks.
+    let name_ok = match tab.kind() {
+        Some(EntityKind::Of(ProgramEntityKind::OverlayButton)) | None => true,
+        Some(kind) => validate_name(kind, ed.drafts.name.trim()).is_ok(),
     };
     if !name_ok {
         return false;

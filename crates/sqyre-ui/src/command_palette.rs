@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn temporary_program_is_omitted() {
         let mut catalog = game_catalog(&[]);
-        catalog.create_program(TEMPORARY_PROGRAM).unwrap();
+        catalog.reset_recording_program().unwrap();
         let items = collect_commands(sources(&[], &catalog, false));
         assert!(!items.iter().any(|i| i.title == TEMPORARY_PROGRAM
             || matches!(&i.kind, CommandKind::OpenProgram { name } if name == TEMPORARY_PROGRAM)

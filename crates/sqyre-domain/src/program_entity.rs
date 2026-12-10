@@ -1,6 +1,26 @@
 //! The kinds of named entity Sqyre stores, and the facts about each kind.
 
-use crate::CoordKind;
+use crate::{CoordKind, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM};
+
+/// How a name of a kind is checked (`sqyre_validate::validate_name`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameRule {
+    /// A single safe file-name component without the `~` catalog delimiter:
+    /// the name may become a file or folder under `images/`.
+    FileName,
+    /// Any non-empty name: the entity is named after another (an overlay
+    /// button after its macro).
+    NamedAfterAnother,
+}
+
+/// A name no user may give an entity of a kind: Sqyre creates the entity
+/// that holds it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ReservedName {
+    pub name: &'static str,
+    /// What holds the name, for messages ("the Quick Access hub").
+    pub held_by: &'static str,
+}
 
 /// What is true of every entity of one kind: how it is named in messages and
 /// headings and how it is stored. [`EntityKind::spec`] is the one place these
@@ -21,6 +41,10 @@ pub struct KindSpec {
     pub coord_kind: Option<CoordKind>,
     /// The kind an entity of this kind belongs to; `None` for top-level kinds.
     pub owner: Option<EntityKind>,
+    /// How a name is checked.
+    pub name_rule: NameRule,
+    /// Names only Sqyre gives.
+    pub reserved: &'static [ReservedName],
 }
 
 impl KindSpec {
@@ -38,7 +62,25 @@ impl KindSpec {
             per_resolution: false,
             coord_kind: None,
             owner: None,
+            name_rule: NameRule::FileName,
+            reserved: &[],
         }
+    }
+
+    const fn reserving(self, reserved: &'static [ReservedName]) -> Self {
+        Self { reserved, ..self }
+    }
+
+    const fn named_after_another(self) -> Self {
+        Self {
+            name_rule: NameRule::NamedAfterAnother,
+            ..self
+        }
+    }
+
+    /// The reservation holding `name`, if any.
+    pub fn reservation(&self, name: &str) -> Option<&'static ReservedName> {
+        self.reserved.iter().find(|r| r.name == name)
     }
 
     const fn of(self, owner: EntityKind) -> Self {
@@ -59,8 +101,18 @@ impl KindSpec {
 
 const IN_PROGRAM: EntityKind = EntityKind::Program;
 
-const MACRO: KindSpec = KindSpec::named("macro", "macros", "Macro", "Macros");
-const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Programs");
+/// Overlay buttons are named after their macro, and the hub's button holds
+/// this name, so no macro may take it.
+const MACRO: KindSpec =
+    KindSpec::named("macro", "macros", "Macro", "Macros").reserving(&[ReservedName {
+        name: QUICK_ACCESS_HUB_NAME,
+        held_by: "the Quick Access hub",
+    }]);
+const PROGRAM: KindSpec =
+    KindSpec::named("program", "programs", "Program", "Programs").reserving(&[ReservedName {
+        name: TEMPORARY_PROGRAM,
+        held_by: "recording",
+    }]);
 const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items").of(IN_PROGRAM);
 const POINT: KindSpec = KindSpec::named("point", "points", "Point", "Points")
     .of(IN_PROGRAM)
@@ -77,7 +129,8 @@ const OVERLAY_BUTTON: KindSpec = KindSpec::named(
     "Overlay Button",
     "Overlay Buttons",
 )
-.of(IN_PROGRAM);
+.of(IN_PROGRAM)
+.named_after_another();
 const VARIANT: KindSpec = KindSpec::named(
     "icon variant",
     "icon variants",

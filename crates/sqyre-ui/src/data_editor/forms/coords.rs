@@ -10,6 +10,7 @@ use super::*;
 use crate::help::chrome as ht;
 use crate::widgets::image_view;
 use crate::widgets::FieldLabel;
+use sqyre_domain::EntityKind;
 use sqyre_domain::PROGRAM_DELIMITER;
 
 impl DataEditor {
@@ -57,7 +58,11 @@ impl DataEditor {
         let FormCtx {
             screen_click, vars, ..
         } = ctx;
-        paint_name_field(ui, &mut self.drafts.name);
+        paint_name_field(
+            ui,
+            EntityKind::Of(ProgramEntityKind::Point),
+            &mut self.drafts.name,
+        );
         self.paint_monitor_slot(ui);
         let (x, y) = form_absolute_xy(
             catalog,
@@ -89,7 +94,11 @@ impl DataEditor {
             &self.drafts.rect.right,
             &self.drafts.rect.bottom,
         );
-        paint_name_field(ui, &mut self.drafts.name);
+        paint_name_field(
+            ui,
+            EntityKind::Of(ProgramEntityKind::SearchArea),
+            &mut self.drafts.name,
+        );
         let rows = parse_i32(&self.drafts.rows).unwrap_or(1).max(1);
         let cols = parse_i32(&self.drafts.cols).unwrap_or(1).max(1);
         crate::layout::wrapped_row(ui, |ui| {
@@ -279,7 +288,11 @@ impl DataEditor {
                 name_field_body(ui, &mut self.drafts.name);
             },
         );
-        paint_fs_name_hint(ui, &self.drafts.name);
+        paint_name_hint(
+            ui,
+            EntityKind::Of(ProgramEntityKind::Mask),
+            &self.drafts.name,
+        );
         if upload_clicked {
             self.request_mask_image_pick();
         }
@@ -458,7 +471,11 @@ impl DataEditor {
         let CatalogPaint {
             icons, previews, ..
         } = paint;
-        paint_name_field(ui, &mut self.drafts.name);
+        paint_name_field(
+            ui,
+            EntityKind::Of(ProgramEntityKind::Item),
+            &mut self.drafts.name,
+        );
         self.paint_item_param_fields(ui, catalog, icons);
         help::tip(
             crate::layout::wrap_unit(ui, |ui| {

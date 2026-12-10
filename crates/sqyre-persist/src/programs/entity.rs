@@ -13,7 +13,7 @@ use super::{
     ProgramSearchArea,
 };
 use crate::error::{PersistError, Result};
-use crate::fs_name::{is_safe_fs_entity_name, validate_fs_entity_name};
+use crate::fs_name::is_safe_fs_entity_name;
 use crate::settings::OverlayButtonConfig;
 use sqyre_domain::{CoordKind, EntityChange, EntityTarget, ProgramEntityKind, RefEdit};
 use std::collections::BTreeMap;
@@ -35,10 +35,9 @@ pub trait ProgramEntity: Sized + Default {
     fn normalize(&mut self) {}
     /// Record the program the entity is stored in (overlay buttons keep it).
     fn set_program(&mut self, _program: &str) {}
-    /// Check a name before storing or renaming onto it. Names become file
-    /// names under `images/`, so the default is the file-name rule.
+    /// Check a name before storing or renaming onto it: the kind's rule.
     fn validate_name(name: &str) -> Result<()> {
-        validate_fs_entity_name(name)?;
+        sqyre_validate::validate_name(Self::KIND.into(), name)?;
         Ok(())
     }
 
@@ -143,15 +142,6 @@ impl ProgramEntity for OverlayButtonConfig {
     fn set_program(&mut self, program: &str) {
         let name = std::mem::take(&mut self.name);
         self.set_identity(program, &name);
-    }
-    /// A button is named after its macro, which need not be a file name.
-    fn validate_name(name: &str) -> Result<()> {
-        if name.trim().is_empty() {
-            return Err(PersistError::Message(
-                "an overlay button needs a macro".into(),
-            ));
-        }
-        Ok(())
     }
 }
 

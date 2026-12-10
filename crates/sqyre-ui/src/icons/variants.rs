@@ -100,7 +100,7 @@ fn sanitize_variant_name(name: &str) -> Result<String, sqyre_validate::ValidateE
         .unwrap_or("")
         .trim()
         .to_string();
-    sqyre_validate::validate_entity_name(&base)?;
+    sqyre_validate::validate_name(sqyre_domain::EntityKind::Variant, &base)?;
     Ok(base)
 }
 

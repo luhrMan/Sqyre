@@ -1,7 +1,6 @@
 //! Create / update / delete / persist catalog entities.
 
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
-use crate::editor_programs::is_editor_listed_program;
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
 use sqyre_domain::{EntityChange, EntityTarget, Macro, ProgramEntityKind};
@@ -10,7 +9,7 @@ use sqyre_persist::{
     ProgramItem, ProgramMask, ProgramPoint, ProgramSearchArea, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
-use sqyre_validate::validate_entity_name;
+use sqyre_validate::validate_name;
 
 pub(super) fn play_ui_add_sound(settings: &UserSettings) {
     crate::host::play_cue(&settings.sound, crate::host::SoundCue::Add);
@@ -162,30 +161,20 @@ impl DataEditor {
         // `None`: nothing was created and the reason is already reported.
         let created = match self.nav.tab {
             EditorTab::Programs => Some({
-                let requested = self.drafts.name.trim();
-                if !requested.is_empty() && !is_editor_listed_program(requested) {
-                    Err(sqyre_persist::PersistError::Message(
-                        "That name is reserved for recording.".into(),
-                    ))
-                } else {
-                    let base = match requested {
-                        "" => "New Program",
-                        name => name,
-                    };
-                    let name = sqyre_validate::unique_name(base, |n| catalog.get(n).is_some());
-                    match catalog.create_program(&name) {
-                        Ok(()) => {
-                            self.nav.selected_program = Some(name.clone());
-                            self.drafts.name = name;
-                            self.drafts.program.process_path.clear();
-                            self.drafts.program.window_title.clear();
-                            self.drafts.tags.clear();
-                            self.drafts.tag_draft.clear();
-                            Ok("Created program.".to_string())
-                        }
-                        Err(e) => Err(e),
-                    }
-                }
+                let base = match self.drafts.name.trim() {
+                    "" => "New Program",
+                    name => name,
+                };
+                let name = sqyre_validate::unique_name(base, |n| catalog.get(n).is_some());
+                catalog.create_program(&name).map(|()| {
+                    self.nav.selected_program = Some(name.clone());
+                    self.drafts.name = name;
+                    self.drafts.program.process_path.clear();
+                    self.drafts.program.window_title.clear();
+                    self.drafts.tags.clear();
+                    self.drafts.tag_draft.clear();
+                    "Created program.".to_string()
+                })
             }),
             EditorTab::Entity(ProgramEntityKind::Item) => {
                 self.create_named::<ProgramItem>(catalog, settings)
@@ -370,7 +359,14 @@ impl DataEditor {
             return;
         }
         let new_name = self.drafts.name.trim().to_string();
-        if let Err(e) = validate_entity_name(&new_name) {
+        // Checked before the Overwrite delete below runs. The tools (Screen
+        // Cap, Match Check) name nothing here.
+        if let Some(Err(e)) = self
+            .nav
+            .tab
+            .kind()
+            .map(|kind| validate_name(kind, &new_name))
+        {
             self.status_banner.set_err(format!("Invalid name: {e}"));
             return;
         }

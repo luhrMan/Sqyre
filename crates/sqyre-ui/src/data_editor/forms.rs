@@ -25,13 +25,14 @@ use crate::vars::VarTheme;
 use crate::widgets::{match_settings, SearchableComboOpts};
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
+use sqyre_domain::EntityKind;
 use sqyre_domain::ProgramEntityKind;
 use sqyre_domain::{collect_known_variable_names, CoordinateRef, Macro, PROGRAM_DELIMITER};
 use sqyre_hotkeys::ScreenClickBridge;
 use sqyre_persist::{
     screen_cap_path, CatalogView, OverlayButtonConfig, UserSettings, DEFAULT_OVERLAY_BUTTON_SIZE,
 };
-use sqyre_validate::{validate_entity_name, validate_numeric_expression};
+use sqyre_validate::{validate_name, validate_numeric_expression};
 
 /// Read-only inputs every data-editor form shares.
 ///
@@ -46,12 +47,13 @@ pub(super) struct FormCtx<'a> {
     pub vars: VarScope<'a>,
 }
 
-pub(super) fn paint_fs_name_hint(ui: &mut egui::Ui, name: &str) {
+/// The error icon when `name` is not a valid `kind` name.
+pub(super) fn paint_name_hint(ui: &mut egui::Ui, kind: EntityKind, name: &str) {
     let name = name.trim();
     if name.is_empty() {
         return;
     }
-    if let Err(e) = validate_entity_name(name) {
+    if let Err(e) = validate_name(kind, name) {
         crate::widgets::status_icon(ui, crate::widgets::Severity::Error, &e.to_string());
     }
 }
@@ -68,9 +70,9 @@ pub(super) fn name_field_body(ui: &mut egui::Ui, name: &mut String) {
 }
 
 /// [`name_field_body`] as a standalone unit plus the name-validation hint line.
-fn paint_name_field(ui: &mut egui::Ui, name: &mut String) {
+fn paint_name_field(ui: &mut egui::Ui, kind: EntityKind, name: &mut String) {
     name_field_body(ui, name);
-    paint_fs_name_hint(ui, name);
+    paint_name_hint(ui, kind, name);
 }
 
 fn color_alpha_drag(ui: &mut egui::Ui, label: &str, color: &mut egui::Color32) {
@@ -392,7 +394,11 @@ impl DataEditor {
                 self.match_check.stop_compute();
                 return;
             }
-            paint_name_field(ui, &mut self.drafts.name);
+            paint_name_field(
+                ui,
+                EntityKind::Of(ProgramEntityKind::Item),
+                &mut self.drafts.name,
+            );
             let ref_val = self.drafts.search_area.clone();
             let reference = CoordinateRef(ref_val.clone());
             crate::pickers::coord_ref_field(

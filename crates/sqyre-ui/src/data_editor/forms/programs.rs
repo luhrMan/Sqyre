@@ -6,6 +6,7 @@ use super::super::DataEditor;
 use super::*;
 use crate::help::chrome as ht;
 use crate::widgets::FieldLabel;
+use sqyre_domain::EntityKind;
 use sqyre_persist::CatalogView;
 
 impl DataEditor {
@@ -18,7 +19,7 @@ impl DataEditor {
         let catalog = paint.catalog;
         let CatalogPaint { icons, .. } = paint;
         let FormCtx { macros, .. } = ctx;
-        paint_name_field(ui, &mut self.drafts.name);
+        paint_name_field(ui, EntityKind::Program, &mut self.drafts.name);
         let title = self.drafts.program.window_title.trim().to_string();
         let path = self.drafts.program.process_path.trim().to_string();
         let process_icon = if path.is_empty() {
@@ -122,7 +123,11 @@ impl DataEditor {
     ) -> bool {
         let catalog = paint.catalog;
         let CatalogPaint { icons, .. } = paint;
-        paint_name_field(ui, &mut self.drafts.name);
+        paint_name_field(
+            ui,
+            EntityKind::Of(ProgramEntityKind::Item),
+            &mut self.drafts.name,
+        );
         let tag_submit = self.paint_item_param_fields(ui, catalog, icons);
         if let (Some(prog), Some(item)) = (
             self.nav.selected_program.clone(),
