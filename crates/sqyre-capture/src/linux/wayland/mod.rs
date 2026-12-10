@@ -6,6 +6,7 @@ mod clients;
 mod foreign_toplevel;
 pub(crate) mod grab;
 mod layer_shell;
+#[macro_use]
 pub mod layer_surface;
 pub(crate) mod marks;
 mod windows;

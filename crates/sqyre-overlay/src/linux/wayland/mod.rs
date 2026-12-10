@@ -118,6 +118,7 @@ fn attach_face(
     let scaled = resample_argb_nn(&pixels, buf_w as u32, buf_h as u32);
     let shm = conn
         .state
+        .globals
         .shm
         .clone()
         .ok_or_else(|| OverlayError::Wayland("shm gone".into()))?;

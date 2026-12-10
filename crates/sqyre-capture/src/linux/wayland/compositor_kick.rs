@@ -10,10 +10,10 @@
 //!    window after `release_stage` before injecting EIS clicks.
 
 use super::layer_surface::{
-    attach_transparent, layer_shell_logical, output_desktop_rect, AttachedShm,
+    attach_transparent, layer_shell_logical, output_desktop_rect, AttachedShm, OutputSlot,
+    WaylandGlobals,
 };
 use sqyre_ports::{cap_log, mark_site, DesktopRect};
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,10 +21,8 @@ use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-use wayland_client::protocol::{
-    wl_buffer, wl_compositor, wl_output, wl_region, wl_registry, wl_shm, wl_shm_pool, wl_surface,
-};
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
+use wayland_client::protocol::{wl_buffer, wl_registry, wl_shm_pool, wl_surface};
+use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::xdg::decoration::zv1::client::{
     zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
 };
@@ -231,20 +229,6 @@ fn kick_thread(
     }
 }
 
-struct OutputInfo {
-    output: wl_output::WlOutput,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    scale: i32,
-    pending_x: i32,
-    pending_y: i32,
-    pending_w: i32,
-    pending_h: i32,
-    pending_scale: i32,
-}
-
 struct StagedXdg {
     surface: wl_surface::WlSurface,
     xdg_surface: xdg_surface::XdgSurface,
@@ -259,12 +243,9 @@ struct StagedXdg {
 }
 
 struct KickState {
-    compositor: Option<wl_compositor::WlCompositor>,
-    shm: Option<wl_shm::WlShm>,
-    layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
+    globals: WaylandGlobals,
     xdg_wm_base: Option<xdg_wm_base::XdgWmBase>,
     decoration_manager: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
-    outputs: HashMap<u32, OutputInfo>,
     configure_serial: Option<u32>,
     layer_closed: bool,
     xdg_configured: bool,
@@ -285,12 +266,9 @@ impl KickConn {
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
         let mut state = KickState {
-            compositor: None,
-            shm: None,
-            layer_shell: None,
+            globals: WaylandGlobals::default(),
             xdg_wm_base: None,
             decoration_manager: None,
-            outputs: HashMap::new(),
             configure_serial: None,
             layer_closed: false,
             xdg_configured: false,
@@ -299,10 +277,13 @@ impl KickConn {
         for _ in 0..4 {
             queue.roundtrip(&mut state).map_err(|_| ())?;
         }
-        if state.compositor.is_none() || state.shm.is_none() || state.outputs.is_empty() {
+        if state.globals.compositor.is_none()
+            || state.globals.shm.is_none()
+            || state.globals.outputs.is_empty()
+        {
             return Err(());
         }
-        let kind = if state.layer_shell.is_some() {
+        let kind = if state.globals.layer_shell.is_some() {
             KickKind::LayerShell
         } else if state.xdg_wm_base.is_some() {
             KickKind::XdgWindowed
@@ -354,15 +335,15 @@ impl KickConn {
         }
 
         let qh = self.queue.handle();
-        let Some(compositor) = self.state.compositor.clone() else {
+        let Some(compositor) = self.state.globals.compositor.clone() else {
             cap_log("PORTAL", "kick", "skip layer pulse: compositor gone");
             return;
         };
-        let Some(shm) = self.state.shm.clone() else {
+        let Some(shm) = self.state.globals.shm.clone() else {
             cap_log("PORTAL", "kick", "skip layer pulse: shm gone");
             return;
         };
-        let Some(layer_shell) = self.state.layer_shell.clone() else {
+        let Some(layer_shell) = self.state.globals.layer_shell.clone() else {
             cap_log("PORTAL", "kick", "skip layer pulse: layer_shell gone");
             return;
         };
@@ -459,11 +440,11 @@ impl KickConn {
         let h = kick.h.clamp(2, XDG_KICK_MAX);
 
         let qh = self.queue.handle();
-        let Some(compositor) = self.state.compositor.clone() else {
+        let Some(compositor) = self.state.globals.compositor.clone() else {
             cap_log("PORTAL", "kick", "skip xdg pulse: compositor gone");
             return;
         };
-        let Some(shm) = self.state.shm.clone() else {
+        let Some(shm) = self.state.globals.shm.clone() else {
             cap_log("PORTAL", "kick", "skip xdg pulse: shm gone");
             return;
         };
@@ -625,31 +606,18 @@ fn write_flip_pixel(file: &mut File, flip: u8) -> std::io::Result<()> {
 }
 
 /// First output whose desktop rect overlaps `rect` (cloned for the pulse path).
-fn overlapping_output(state: &KickState, rect: DesktopRect) -> Option<OutputInfo> {
+fn overlapping_output(state: &KickState, rect: DesktopRect) -> Option<OutputSlot> {
     let cosmic = sqyre_ports::cosmic_desktop_session();
-    state.outputs.values().find_map(|o| {
-        if o.width <= 0 || o.height <= 0 {
-            return None;
-        }
-        let dest = output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic);
-        if dest.overlaps(rect) {
-            Some(OutputInfo {
-                output: o.output.clone(),
-                x: o.x,
-                y: o.y,
-                width: o.width,
-                height: o.height,
-                scale: o.scale,
-                pending_x: o.pending_x,
-                pending_y: o.pending_y,
-                pending_w: o.pending_w,
-                pending_h: o.pending_h,
-                pending_scale: o.pending_scale,
-            })
-        } else {
-            None
-        }
-    })
+    state
+        .globals
+        .outputs
+        .values()
+        .find(|o| {
+            o.width > 0
+                && o.height > 0
+                && output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic).overlaps(rect)
+        })
+        .cloned()
 }
 
 /// `wl_output` geometry captured for COSMIC stream placement.
@@ -669,6 +637,7 @@ pub(super) fn snapshot_output_geoms() -> Vec<WlOutputGeom> {
         return Vec::new();
     };
     conn.state
+        .globals
         .outputs
         .values()
         .filter(|o| o.width > 0 && o.height > 0)
@@ -721,124 +690,33 @@ impl Dispatch<wl_registry::WlRegistry, ()> for KickState {
         else {
             return;
         };
+        if state.globals.bind(registry, name, &interface, version, qh) {
+            return;
+        }
         match &interface[..] {
-            "wl_compositor" if state.compositor.is_none() => {
-                state.compositor = Some(registry.bind::<wl_compositor::WlCompositor, _, _>(
-                    name,
-                    version.min(4),
-                    qh,
-                    (),
-                ));
-            }
-            "wl_shm" if state.shm.is_none() => {
-                state.shm =
-                    Some(registry.bind::<wl_shm::WlShm, _, _>(name, version.min(1), qh, ()));
-            }
-            "wl_output" => {
-                let output =
-                    registry.bind::<wl_output::WlOutput, _, _>(name, version.min(4), qh, name);
-                state.outputs.insert(
-                    name,
-                    OutputInfo {
-                        output,
-                        x: 0,
-                        y: 0,
-                        width: 0,
-                        height: 0,
-                        scale: 1,
-                        pending_x: 0,
-                        pending_y: 0,
-                        pending_w: 0,
-                        pending_h: 0,
-                        pending_scale: 1,
-                    },
-                );
-            }
-            i if i == zwlr_layer_shell_v1::ZwlrLayerShellV1::interface().name
-                && state.layer_shell.is_none() =>
-            {
-                state.layer_shell = Some(
-                    registry.bind::<zwlr_layer_shell_v1::ZwlrLayerShellV1, _, _>(
-                        name,
-                        version.min(4),
-                        qh,
-                        (),
-                    ),
-                );
-            }
             i if i == xdg_wm_base::XdgWmBase::interface().name && state.xdg_wm_base.is_none() => {
-                state.xdg_wm_base = Some(registry.bind::<xdg_wm_base::XdgWmBase, _, _>(
-                    name,
-                    version.min(6),
-                    qh,
-                    (),
-                ));
+                state.xdg_wm_base = Some(registry.bind(name, version.min(6), qh, ()));
             }
             i if i == zxdg_decoration_manager_v1::ZxdgDecorationManagerV1::interface().name
                 && state.decoration_manager.is_none() =>
             {
-                state.decoration_manager = Some(
-                    registry.bind::<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, _, _>(
-                        name,
-                        version.min(1),
-                        qh,
-                        (),
-                    ),
-                );
+                state.decoration_manager = Some(registry.bind(name, version.min(1), qh, ()));
             }
             _ => {}
         }
     }
 }
 
-impl Dispatch<wl_output::WlOutput, u32> for KickState {
-    fn event(
-        state: &mut Self,
-        _: &wl_output::WlOutput,
-        event: wl_output::Event,
-        name: &u32,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let Some(out) = state.outputs.get_mut(name) else {
-            return;
-        };
-        match event {
-            wl_output::Event::Geometry { x, y, .. } => {
-                out.pending_x = x;
-                out.pending_y = y;
-            }
-            wl_output::Event::Mode {
-                flags,
-                width,
-                height,
-                ..
-            } => {
-                let current = match flags {
-                    WEnum::Value(f) => f.contains(wl_output::Mode::Current),
-                    WEnum::Unknown(_) => false,
-                };
-                if current {
-                    out.pending_w = width;
-                    out.pending_h = height;
-                }
-            }
-            wl_output::Event::Scale { factor } => {
-                out.pending_scale = factor.max(1);
-            }
-            wl_output::Event::Done => {
-                out.x = out.pending_x;
-                out.y = out.pending_y;
-                if out.pending_w > 0 && out.pending_h > 0 {
-                    out.width = out.pending_w;
-                    out.height = out.pending_h;
-                }
-                out.scale = out.pending_scale.max(1);
-            }
-            _ => {}
-        }
+impl AsMut<WaylandGlobals> for KickState {
+    fn as_mut(&mut self) -> &mut WaylandGlobals {
+        &mut self.globals
     }
 }
+
+delegate_wayland_globals!(KickState);
+delegate_noop!(KickState: ignore xdg_toplevel::XdgToplevel);
+delegate_noop!(KickState: ignore zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);
+delegate_noop!(KickState: ignore zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1);
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for KickState {
     fn event(
@@ -889,126 +767,6 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for KickState {
             state.configure_serial = Some(serial);
             state.xdg_configured = true;
         }
-    }
-}
-
-impl Dispatch<xdg_toplevel::XdgToplevel, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &xdg_toplevel::XdgToplevel,
-        _: xdg_toplevel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
-        _: zxdg_decoration_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
-        _: zxdg_toplevel_decoration_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_compositor::WlCompositor, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &wl_compositor::WlCompositor,
-        _: wl_compositor::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_shm::WlShm, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm::WlShm,
-        _: wl_shm::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_shm_pool::WlShmPool, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm_pool::WlShmPool,
-        _: wl_shm_pool::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_buffer::WlBuffer, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &wl_buffer::WlBuffer,
-        _: wl_buffer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_surface::WlSurface, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &wl_surface::WlSurface,
-        _: wl_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_region::WlRegion, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &wl_region::WlRegion,
-        _: wl_region::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<zwlr_layer_shell_v1::ZwlrLayerShellV1, ()> for KickState {
-    fn event(
-        _: &mut Self,
-        _: &zwlr_layer_shell_v1::ZwlrLayerShellV1,
-        _: zwlr_layer_shell_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
     }
 }
 

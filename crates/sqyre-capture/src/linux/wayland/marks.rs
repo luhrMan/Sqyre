@@ -243,6 +243,7 @@ fn paint(
     let pixels = solid_argb(buf_w as usize, buf_h as usize);
     let shm = conn
         .state
+        .globals
         .shm
         .clone()
         .ok_or_else(|| CaptureError::Message("shm gone".into()))?;

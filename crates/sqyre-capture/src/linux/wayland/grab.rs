@@ -85,6 +85,7 @@ impl LayerSelectionGrab {
         let shm = self
             .conn
             .state
+            .globals
             .shm
             .clone()
             .ok_or_else(|| CaptureError::Message("shm gone".into()))?;

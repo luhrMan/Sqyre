@@ -7,8 +7,8 @@ use std::io::Write;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::time::Duration;
 use wayland_client::protocol::{
-    wl_buffer, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry, wl_seat,
-    wl_shm, wl_shm_pool, wl_surface,
+    wl_buffer, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm,
+    wl_shm_pool, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
@@ -233,13 +233,60 @@ pub struct GrabAccum {
     pub escape: bool,
 }
 
+/// The globals every Sqyre Wayland client binds, and the outputs' geometry.
+/// Client states embed it and delegate the registry and `wl_output` events.
 #[derive(Default)]
-pub struct LayerShellState {
+pub struct WaylandGlobals {
     pub compositor: Option<wl_compositor::WlCompositor>,
     pub shm: Option<wl_shm::WlShm>,
     pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
-    pub seat: Option<wl_seat::WlSeat>,
     pub outputs: HashMap<u32, OutputSlot>,
+}
+
+impl WaylandGlobals {
+    /// Bind `interface` when it is one of the shared globals; false when the
+    /// caller should look at it.
+    pub fn bind<D>(
+        &mut self,
+        registry: &wl_registry::WlRegistry,
+        name: u32,
+        interface: &str,
+        version: u32,
+        qh: &QueueHandle<D>,
+    ) -> bool
+    where
+        D: Dispatch<wl_compositor::WlCompositor, ()>
+            + Dispatch<wl_shm::WlShm, ()>
+            + Dispatch<wl_output::WlOutput, u32>
+            + Dispatch<zwlr_layer_shell_v1::ZwlrLayerShellV1, ()>
+            + 'static,
+    {
+        match interface {
+            "wl_compositor" if self.compositor.is_none() => {
+                self.compositor = Some(registry.bind(name, version.min(4), qh, ()));
+            }
+            "wl_shm" if self.shm.is_none() => {
+                self.shm = Some(registry.bind(name, version.min(1), qh, ()));
+            }
+            "wl_output" => {
+                let output = registry.bind(name, version.min(4), qh, name);
+                self.outputs.insert(name, OutputSlot::new(output));
+            }
+            i if i == zwlr_layer_shell_v1::ZwlrLayerShellV1::interface().name
+                && self.layer_shell.is_none() =>
+            {
+                self.layer_shell = Some(registry.bind(name, version.min(4), qh, ()));
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[derive(Default)]
+pub struct LayerShellState {
+    pub globals: WaylandGlobals,
+    pub seat: Option<wl_seat::WlSeat>,
     pub configure_serial: Option<u32>,
     pub layer_closed: bool,
     /// Desktop origin + scale of the active grab surface (for local→desktop coords).
@@ -248,6 +295,7 @@ pub struct LayerShellState {
     pub grab: GrabAccum,
 }
 
+#[derive(Clone)]
 pub struct OutputSlot {
     pub output: wl_output::WlOutput,
     pub x: i32,
@@ -260,6 +308,30 @@ pub struct OutputSlot {
     pub pending_w: i32,
     pub pending_h: i32,
     pub pending_scale: i32,
+}
+
+impl OutputSlot {
+    fn new(output: wl_output::WlOutput) -> Self {
+        Self {
+            output,
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            scale: 1,
+            pending_x: 0,
+            pending_y: 0,
+            pending_w: 0,
+            pending_h: 0,
+            pending_scale: 1,
+        }
+    }
+}
+
+impl AsMut<WaylandGlobals> for LayerShellState {
+    fn as_mut(&mut self) -> &mut WaylandGlobals {
+        &mut self.globals
+    }
 }
 
 impl LayerShellConn {
@@ -279,17 +351,17 @@ impl LayerShellConn {
                 .roundtrip(&mut state)
                 .map_err(|e| CaptureError::Message(format!("layer-shell outputs: {e}")))?;
         }
-        if state.compositor.is_none() || state.shm.is_none() {
+        if state.globals.compositor.is_none() || state.globals.shm.is_none() {
             return Err(CaptureError::Message(
                 "wayland missing compositor or shm".into(),
             ));
         }
-        if state.layer_shell.is_none() {
+        if state.globals.layer_shell.is_none() {
             return Err(CaptureError::Message(
                 "compositor does not advertise zwlr_layer_shell_v1".into(),
             ));
         }
-        if state.outputs.is_empty() {
+        if state.globals.outputs.is_empty() {
             return Err(CaptureError::Message("no wl_output advertised".into()));
         }
         Ok(Self { conn, queue, state })
@@ -308,6 +380,7 @@ impl LayerShellConn {
 
     pub fn outputs(&self) -> Vec<OutputGeom> {
         self.state
+            .globals
             .outputs
             .iter()
             .filter(|(_, o)| o.width > 0 && o.height > 0)
@@ -360,11 +433,13 @@ impl LayerShellConn {
         let qh = self.queue.handle();
         let compositor = self
             .state
+            .globals
             .compositor
             .as_ref()
             .ok_or_else(|| CaptureError::Message("compositor gone".into()))?;
         let layer_shell = self
             .state
+            .globals
             .layer_shell
             .as_ref()
             .ok_or_else(|| CaptureError::Message("layer_shell gone".into()))?;
@@ -388,6 +463,7 @@ impl LayerShellConn {
         let qh = self.queue.handle();
         let compositor = self
             .state
+            .globals
             .compositor
             .as_ref()
             .ok_or_else(|| CaptureError::Message("compositor gone".into()))?;
@@ -469,6 +545,7 @@ pub fn layer_shell_surface_works() -> Result<(), CaptureError> {
     layer.ack_configure(serial);
     let shm = conn
         .state
+        .globals
         .shm
         .clone()
         .ok_or_else(|| CaptureError::Message("shm gone".into()))?;
@@ -506,83 +583,32 @@ impl Dispatch<wl_registry::WlRegistry, ()> for LayerShellState {
         else {
             return;
         };
-        match &interface[..] {
-            "wl_compositor" if state.compositor.is_none() => {
-                state.compositor = Some(registry.bind::<wl_compositor::WlCompositor, _, _>(
-                    name,
-                    version.min(4),
-                    qh,
-                    (),
-                ));
-            }
-            "wl_shm" if state.shm.is_none() => {
-                state.shm =
-                    Some(registry.bind::<wl_shm::WlShm, _, _>(name, version.min(1), qh, ()));
-            }
-            "wl_seat" if state.seat.is_none() => {
-                state.seat =
-                    Some(registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(8), qh, ()));
-            }
-            "wl_output" => {
-                let output =
-                    registry.bind::<wl_output::WlOutput, _, _>(name, version.min(4), qh, name);
-                state.outputs.insert(
-                    name,
-                    OutputSlot {
-                        output,
-                        x: 0,
-                        y: 0,
-                        width: 0,
-                        height: 0,
-                        scale: 1,
-                        pending_x: 0,
-                        pending_y: 0,
-                        pending_w: 0,
-                        pending_h: 0,
-                        pending_scale: 1,
-                    },
-                );
-            }
-            i if i == zwlr_layer_shell_v1::ZwlrLayerShellV1::interface().name
-                && state.layer_shell.is_none() =>
-            {
-                state.layer_shell = Some(
-                    registry.bind::<zwlr_layer_shell_v1::ZwlrLayerShellV1, _, _>(
-                        name,
-                        version.min(4),
-                        qh,
-                        (),
-                    ),
-                );
-            }
-            _ => {}
+        if state.globals.bind(registry, name, &interface, version, qh) {
+            return;
+        }
+        if interface == "wl_seat" && state.seat.is_none() {
+            state.seat = Some(registry.bind(name, version.min(8), qh, ()));
         }
     }
 }
 
-impl Dispatch<wl_output::WlOutput, u32> for LayerShellState {
+impl<D> Dispatch<wl_output::WlOutput, u32, D> for WaylandGlobals
+where
+    D: Dispatch<wl_output::WlOutput, u32> + AsMut<WaylandGlobals>,
+{
     fn event(
-        state: &mut Self,
+        state: &mut D,
         _: &wl_output::WlOutput,
         event: wl_output::Event,
         name: &u32,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        _: &QueueHandle<D>,
     ) {
-        let Some(slot) = state.outputs.get_mut(name) else {
+        let Some(slot) = state.as_mut().outputs.get_mut(name) else {
             return;
         };
         match event {
-            wl_output::Event::Geometry {
-                x,
-                y,
-                physical_width: _,
-                physical_height: _,
-                subpixel: _,
-                make: _,
-                model: _,
-                transform: _,
-            } => {
+            wl_output::Event::Geometry { x, y, .. } => {
                 slot.pending_x = x;
                 slot.pending_y = y;
             }
@@ -590,7 +616,7 @@ impl Dispatch<wl_output::WlOutput, u32> for LayerShellState {
                 flags,
                 width,
                 height,
-                refresh: _,
+                ..
             } => {
                 let current = match flags {
                     WEnum::Value(f) => f.contains(wl_output::Mode::Current),
@@ -607,8 +633,10 @@ impl Dispatch<wl_output::WlOutput, u32> for LayerShellState {
             wl_output::Event::Done => {
                 slot.x = slot.pending_x;
                 slot.y = slot.pending_y;
-                slot.width = slot.pending_w;
-                slot.height = slot.pending_h;
+                if slot.pending_w > 0 && slot.pending_h > 0 {
+                    slot.width = slot.pending_w;
+                    slot.height = slot.pending_h;
+                }
                 slot.scale = slot.pending_scale.max(1);
             }
             _ => {}
@@ -616,17 +644,22 @@ impl Dispatch<wl_output::WlOutput, u32> for LayerShellState {
     }
 }
 
-impl Dispatch<zwlr_layer_shell_v1::ZwlrLayerShellV1, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &zwlr_layer_shell_v1::ZwlrLayerShellV1,
-        _: zwlr_layer_shell_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
+/// The shared globals' events for a client state that embeds [`WaylandGlobals`]:
+/// outputs go to it, and the rest carry nothing a client reads.
+macro_rules! delegate_wayland_globals {
+    ($state:ty) => {
+        wayland_client::delegate_dispatch!($state: [wayland_client::protocol::wl_output::WlOutput: u32] => $crate::linux::wayland::layer_surface::WaylandGlobals);
+        wayland_client::delegate_noop!($state: ignore wayland_client::protocol::wl_compositor::WlCompositor);
+        wayland_client::delegate_noop!($state: ignore wayland_client::protocol::wl_shm::WlShm);
+        wayland_client::delegate_noop!($state: ignore wayland_client::protocol::wl_shm_pool::WlShmPool);
+        wayland_client::delegate_noop!($state: ignore wayland_client::protocol::wl_buffer::WlBuffer);
+        wayland_client::delegate_noop!($state: ignore wayland_client::protocol::wl_surface::WlSurface);
+        wayland_client::delegate_noop!($state: ignore wayland_client::protocol::wl_region::WlRegion);
+        wayland_client::delegate_noop!($state: ignore wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1);
+    };
 }
+
+delegate_wayland_globals!(LayerShellState);
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for LayerShellState {
     fn event(
@@ -647,78 +680,6 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for LayerShellState
             }
             _ => {}
         }
-    }
-}
-
-impl Dispatch<wl_compositor::WlCompositor, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &wl_compositor::WlCompositor,
-        _: wl_compositor::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_shm::WlShm, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm::WlShm,
-        _: wl_shm::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_shm_pool::WlShmPool, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &wl_shm_pool::WlShmPool,
-        _: wl_shm_pool::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_buffer::WlBuffer, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &wl_buffer::WlBuffer,
-        _: wl_buffer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_surface::WlSurface, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &wl_surface::WlSurface,
-        _: wl_surface::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
-}
-
-impl Dispatch<wl_region::WlRegion, ()> for LayerShellState {
-    fn event(
-        _: &mut Self,
-        _: &wl_region::WlRegion,
-        _: wl_region::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
     }
 }
 
