@@ -84,6 +84,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-domain/src/entity_refs.rs::renames_point_item_and_search_area_refs`
 - the one where a point is renamed and a search area has the same name → only the point's references change  
   `Test: crates/sqyre-domain/src/entity_refs.rs::a_kind_only_matches_its_own_refs`
+- the one where each action's reference field names an entity that is deleted → every one of them is cleared and reported, from the field table with no per-action code  
+  `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_a_target_clears_every_reference_field`
 - the one where an item is deleted → its Image Search targets, with and without a variant, are removed and each is reported  
   `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_an_entity_clears_its_refs_and_reports_each`
 - the one where a program is renamed → references to its entities and its tags follow the new name  

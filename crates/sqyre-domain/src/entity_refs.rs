@@ -620,6 +620,80 @@ mod tests {
         );
     }
 
+    /// Every reference field in the field table, of every action, is
+    /// cleared when its target is deleted, and only that field is
+    /// reported. A new reference field is covered once it is in the table.
+    #[test]
+    fn deleting_a_target_clears_every_reference_field() {
+        let is_ref = |kind: FieldKind| {
+            matches!(
+                kind,
+                FieldKind::Ref(_) | FieldKind::Refs(_) | FieldKind::Coord(_)
+            )
+        };
+        let mut checked = 0;
+        for &ty in crate::ActionType::ALL {
+            let mut refs = Vec::new();
+            Action::blank(ty).kind.visit(|spec, _| {
+                if is_ref(spec.kind) {
+                    refs.push(spec);
+                }
+            });
+            for field in refs {
+                let mut kind = Action::blank(ty).kind;
+                let mut target = None;
+                kind.visit_mut(|spec, value| match (spec.kind, value) {
+                    (FieldKind::Coord(k), FieldMut::Coord(r)) if spec == field => {
+                        *r = CoordinateRef("Game~X".into());
+                        target = Some(EntityTarget::of(k, "Game", "X"));
+                    }
+                    (FieldKind::Ref(EntityKind::Program), FieldMut::Text(p)) => {
+                        *p = "Game".into();
+                        if spec == field {
+                            target = Some(EntityTarget::Program("Game".into()));
+                        }
+                    }
+                    (FieldKind::Ref(EntityKind::Macro), FieldMut::Text(m)) if spec == field => {
+                        *m = "M".into();
+                        target = Some(EntityTarget::Macro("M".into()));
+                    }
+                    (FieldKind::Ref(EntityKind::Of(k)), FieldMut::Text(n)) if spec == field => {
+                        *n = "X".into();
+                        target = Some(EntityTarget::of(k, "Game", "X"));
+                    }
+                    (FieldKind::Refs(EntityKind::Of(k)), FieldMut::Strings(names))
+                        if spec == field =>
+                    {
+                        *names = vec!["Game~X".into()];
+                        target = Some(EntityTarget::of(k, "Game", "X"));
+                    }
+                    (kind, _) if spec == field => {
+                        panic!("{ty:?} {}: no test target for {kind:?}", spec.key)
+                    }
+                    _ => {}
+                });
+                let target = target.unwrap_or_else(|| panic!("{ty:?} {}: not set", field.key));
+                let sites = kind.follow_fields(&EntityChange::Deleted(target));
+                assert_eq!(sites.len(), 1, "{ty:?} {}: {sites:?}", field.key);
+                assert!(sites[0].starts_with(field.label), "{ty:?}: {sites:?}");
+                kind.visit(|spec, value| {
+                    if spec != field {
+                        return;
+                    }
+                    let empty = match value {
+                        FieldRef::Text(t) => t.is_empty(),
+                        FieldRef::Coord(r) => r.is_empty(),
+                        FieldRef::Strings(s) => s.is_empty(),
+                        _ => false,
+                    };
+                    assert!(empty, "{ty:?} {}: still set", spec.key);
+                });
+                checked += 1;
+            }
+        }
+        assert!(checked > 0, "the table names reference fields");
+    }
+
     #[test]
     fn image_search_targets_follow_their_variant() {
         let mut m = sample();
