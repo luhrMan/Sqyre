@@ -218,11 +218,9 @@ fn apply_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{root_loop, ActionKind, ScalarValue};
+    use sqyre_domain::root_loop;
 
-    fn wait(ms: i64) -> Action {
-        Action::new(ActionKind::timed_wait(ScalarValue::Int(ms)))
-    }
+    use sqyre_domain::test_support::wait_action as wait;
 
     fn child_ids(root: &Action) -> Vec<ActionId> {
         root.children().iter().map(|c| c.id).collect()

@@ -16,5 +16,9 @@ serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
 
+[features]
+# Action builders for other crates' tests; enable from [dev-dependencies] only.
+test-support = []
+
 [dev-dependencies]
 proptest = { workspace = true }

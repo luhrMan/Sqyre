@@ -952,12 +952,7 @@ mod tests {
         assert!(validate_macro_name("bad~name").is_err());
     }
 
-    /// Blank action of `t` with `set` applied to its kind.
-    fn blank_with(t: ActionType, set: impl FnOnce(&mut ActionKind)) -> Action {
-        let mut a = Action::blank(t);
-        set(&mut a.kind);
-        a
-    }
+    use sqyre_domain::test_support::blank_with;
 
     /// Every bounded field accepts its min and max and rejects one step past
     /// either end with `OutOfRange` — even for Persist, so bad values never save.
@@ -1275,17 +1270,10 @@ mod tests {
         Action::new(ActionKind::continue_key_wait("", keys.to_vec(), false))
     }
 
-    fn key(key: Key) -> Action {
-        Action::new(ActionKind::Key {
-            key,
-            state: PressState::Down,
-        })
-    }
+    use sqyre_domain::test_support::set_var;
 
-    fn set_var(name: &str, value: sqyre_domain::ScalarValue) -> Action {
-        Action::new(ActionKind::SetVariable {
-            assignments: vec![VariableAssignment::new(name, value)],
-        })
+    fn key(key: Key) -> Action {
+        sqyre_domain::test_support::key_action(key, PressState::Down)
     }
 
     #[test]

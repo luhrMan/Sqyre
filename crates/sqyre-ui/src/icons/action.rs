@@ -340,9 +340,7 @@ mod tests {
     use super::*;
     use egui;
 
-    fn key(key: Key, state: PressState) -> Action {
-        Action::new(ActionKind::Key { key, state })
-    }
+    use sqyre_domain::test_support::key_action as key;
 
     #[test]
     fn icon_stroke_keeps_image_search_lens_hollow() {

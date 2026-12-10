@@ -108,9 +108,7 @@ impl ActionKind {
 mod tests {
     use super::*;
 
-    fn kind(key: &str) -> ActionKind {
-        ActionKind::blank(ActionType::from_key(key).unwrap_or_else(|| panic!("no type {key}")))
-    }
+    use crate::test_support::blank_kind as kind;
 
     const BRANCH_KEYS: &[&str] = &[
         "loop",

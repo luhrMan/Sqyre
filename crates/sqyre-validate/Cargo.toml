@@ -13,3 +13,6 @@ workspace = true
 [dependencies]
 thiserror = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
+
+[dev-dependencies]
+sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }

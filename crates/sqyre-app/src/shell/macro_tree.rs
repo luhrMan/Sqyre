@@ -105,7 +105,7 @@ mod tail_void_tests {
     use sqyre_domain::{root_loop, Action, ActionId, ActionKind, ScalarValue};
 
     fn wait() -> Action {
-        Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))
+        sqyre_domain::test_support::wait_action(1)
     }
 
     fn frame(

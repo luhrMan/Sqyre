@@ -54,9 +54,7 @@ mod tests {
     use sqyre_domain::{root_loop, ActionKind, ScalarValue};
     use sqyre_serialize::{action_from_map, action_to_map};
 
-    fn wait(time: i64) -> Action {
-        Action::new(ActionKind::timed_wait(ScalarValue::Int(time)))
-    }
+    use sqyre_domain::test_support::wait_action as wait;
 
     fn branch(name: &str, kids: Vec<Action>) -> Action {
         Action::new(ActionKind::Loop {

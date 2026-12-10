@@ -449,9 +449,7 @@ mod tests {
     use super::*;
     use sqyre_domain::{root_loop, ActionKind, CoordinateRef, PressState, ScalarValue};
 
-    fn wait_action(time: i64) -> Action {
-        Action::new(ActionKind::timed_wait(ScalarValue::Int(time)))
-    }
+    use sqyre_domain::test_support::wait_action;
 
     #[test]
     fn middle_click_opens_edit_from_view() {

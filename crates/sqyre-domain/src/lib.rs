@@ -28,6 +28,8 @@ mod rename;
 mod scalar;
 mod set_value;
 mod taxonomy;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod variables;
 pub mod varref;
 

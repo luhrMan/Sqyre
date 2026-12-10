@@ -112,9 +112,7 @@ fn named_branch_label(label: &str, name: &str) -> String {
 mod tests {
     use super::*;
 
-    fn kind(key: &str) -> ActionKind {
-        ActionKind::blank(ActionType::from_key(key).unwrap_or_else(|| panic!("no type {key}")))
-    }
+    use crate::test_support::blank_kind as kind;
 
     #[test]
     fn display_name_navigate_key_variants() {
