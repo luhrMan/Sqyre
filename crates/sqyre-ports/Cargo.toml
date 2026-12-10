@@ -18,5 +18,9 @@ sqyre-domain = { path = "../sqyre-domain" }
 thiserror = { workspace = true }
 web-time = { workspace = true }
 
+[features]
+# Port value builders for other crates' tests; enable from [dev-dependencies] only.
+test-support = []
+
 [dev-dependencies]
 tempfile = { workspace = true }

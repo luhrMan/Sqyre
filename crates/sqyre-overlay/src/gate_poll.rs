@@ -662,6 +662,7 @@ fn program_owns_focus(catalog: CatalogView<'_>, program: &str, focus: Option<&Wi
 mod tests {
     use super::*;
     use sqyre_persist::OverlayVisibilityMode;
+    use sqyre_ports::test_support::window;
 
     fn gated_btn(id: &str, interval_ms: u64) -> OverlayButtonConfig {
         let mut btn = OverlayButtonConfig::new("m", GENERAL_PROGRAM);
@@ -715,12 +716,7 @@ mod tests {
         let catalog = ProgramCatalog::default();
         let found = Mutex::new(HashMap::from([("a".into(), true)]));
         let mut tracker = GateVisTracker::new();
-        let other = WindowInfo {
-            title: "Firefox".into(),
-            process_name: "firefox".into(),
-            process_path: "/usr/bin/firefox".into(),
-            icon: None,
-        };
+        let other = window("Firefox", "firefox", "/usr/bin/firefox");
         let n = tracker.clear_ineligible(&found, &[btn], Some(&other), CatalogView::from(&catalog));
         assert_eq!(n, 1);
         assert_eq!(found.lock().get("a").copied(), Some(false));
@@ -940,12 +936,7 @@ mod tests {
         btn.visibility_gate.mode = OverlayVisibilityMode::ShowWhenFound;
         let catalog = ProgramCatalog::default();
         assert!(poll_eligible(&btn, None, CatalogView::from(&catalog)));
-        let other = WindowInfo {
-            title: "Firefox".into(),
-            process_name: "firefox".into(),
-            process_path: "/usr/bin/firefox".into(),
-            icon: None,
-        };
+        let other = window("Firefox", "firefox", "/usr/bin/firefox");
         assert!(!poll_eligible(
             &btn,
             Some(&other),

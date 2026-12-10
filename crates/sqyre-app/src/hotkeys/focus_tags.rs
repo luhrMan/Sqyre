@@ -150,6 +150,7 @@ pub(crate) fn focused_editor_program(
 mod tests {
     use super::*;
     use sqyre_persist::ProgramCatalog;
+    use sqyre_ports::test_support::window;
 
     #[test]
     fn focused_editor_program_skips_our_process() {
@@ -175,12 +176,7 @@ mod tests {
             icon: None,
         };
         assert!(focused_editor_program(CatalogView::from(&cat), Some(&ours), || None).is_none());
-        let game = WindowInfo {
-            title: "Game".into(),
-            process_name: "game".into(),
-            process_path: "/games/game".into(),
-            icon: None,
-        };
+        let game = window("Game", "game", "/games/game");
         assert_eq!(
             focused_editor_program(CatalogView::from(&cat), Some(&game), || None).as_deref(),
             Some("Game")
@@ -213,12 +209,7 @@ mod tests {
         ])
         .unwrap();
 
-        let win = WindowInfo {
-            title: "Game Title".into(),
-            process_name: "Game".into(),
-            process_path: "/opt/game/Game".into(),
-            icon: None,
-        };
+        let win = window("Game Title", "Game", "/opt/game/Game");
         let (name, tags) = find_focused_program(CatalogView::from(&cat), &win).expect("match");
         assert_eq!(name, "Bound");
         assert_eq!(tags, vec!["Bound".to_string(), "combat".to_string()]);
@@ -238,12 +229,7 @@ mod tests {
             },
         )])
         .unwrap();
-        let win = WindowInfo {
-            title: "Solo".into(),
-            process_name: "Solo".into(),
-            process_path: "/opt/solo/Solo".into(),
-            icon: None,
-        };
+        let win = window("Solo", "Solo", "/opt/solo/Solo");
         let (name, tags) = find_focused_program(CatalogView::from(&cat), &win).expect("match");
         assert_eq!(name, "Solo");
         assert_eq!(tags, vec!["Solo".to_string()]);
@@ -252,23 +238,17 @@ mod tests {
     #[test]
     fn none_and_overlay_focus_hold() {
         assert!(matches!(resolve(None), FocusResolve::Hold));
-        let overlay = WindowInfo {
-            title: sqyre_capture::OVERLAY_WM_TITLE.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: "/opt/sqyre".into(),
-            icon: None,
-        };
+        let overlay = window(
+            sqyre_capture::OVERLAY_WM_TITLE,
+            sqyre_ports::APP_ID,
+            "/opt/sqyre",
+        );
         assert!(matches!(resolve(Some(&overlay)), FocusResolve::Hold));
     }
 
     #[test]
     fn foreign_window_resolves() {
-        let win = WindowInfo {
-            title: "Other".into(),
-            process_name: "other".into(),
-            process_path: "/usr/bin/other".into(),
-            icon: None,
-        };
+        let win = window("Other", "other", "/usr/bin/other");
         assert!(matches!(resolve(Some(&win)), FocusResolve::Window(_)));
     }
 }

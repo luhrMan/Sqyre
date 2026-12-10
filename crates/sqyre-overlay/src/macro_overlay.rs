@@ -924,14 +924,14 @@ mod tests {
     use sqyre_capture::OVERLAY_WM_TITLE;
     use sqyre_domain::GENERAL_PROGRAM;
     use sqyre_persist::ProgramCatalog;
+    use sqyre_ports::test_support::window;
 
     fn wine_win(title: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: "wine-preloader".into(),
-            process_path: "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader".into(),
-            icon: None,
-        }
+        window(
+            title,
+            "wine-preloader",
+            "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader",
+        )
     }
 
     #[test]
@@ -972,12 +972,7 @@ mod tests {
         let mut g = FocusSlot::idle();
         let mist = wine_win("Mistfall Hunter");
         apply_active_focus(&mut g, &mist);
-        let chrome = WindowInfo {
-            title: OVERLAY_WM_TITLE.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: "/bin/sqyre".into(),
-            icon: None,
-        };
+        let chrome = window(OVERLAY_WM_TITLE, sqyre_ports::APP_ID, "/bin/sqyre");
         assert!(!apply_active_focus(&mut g, &chrome));
         assert_eq!(
             g.cached.as_ref().map(|w| w.title.as_str()),
@@ -989,12 +984,11 @@ mod tests {
     fn apply_focus_steam_helper_keeps_last_foreign() {
         let mut g = FocusSlot::idle();
         apply_active_focus(&mut g, &wine_win("Mistfall Hunter"));
-        let steam = WindowInfo {
-            title: "Steam".into(),
-            process_name: "steamwebhelper".into(),
-            process_path: "/home/x/.local/share/Steam/ubuntu12_64/steamwebhelper".into(),
-            icon: None,
-        };
+        let steam = window(
+            "Steam",
+            "steamwebhelper",
+            "/home/x/.local/share/Steam/ubuntu12_64/steamwebhelper",
+        );
         assert!(!apply_active_focus(&mut g, &steam));
         assert_eq!(
             g.last_foreign.as_ref().map(|w| w.title.as_str()),
@@ -1011,12 +1005,11 @@ mod tests {
         let exe = std::env::current_exe().expect("test exe");
         let mut g = FocusSlot::idle();
         apply_active_focus(&mut g, &wine_win("Mistfall Hunter"));
-        let main = WindowInfo {
-            title: sqyre_ports::APP_NAME.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: exe.to_string_lossy().into_owned(),
-            icon: None,
-        };
+        let main = window(
+            sqyre_ports::APP_NAME,
+            sqyre_ports::APP_ID,
+            exe.to_string_lossy().into_owned(),
+        );
         // Sqyre focus must not destroy gated overlays (overlay click / macro wake).
         assert!(!apply_active_focus(&mut g, &main));
         assert_eq!(
@@ -1035,12 +1028,11 @@ mod tests {
         let exe = std::env::current_exe().expect("test exe");
         let mut g = FocusSlot::idle();
         apply_active_focus(&mut g, &wine_win("Mistfall Hunter"));
-        let main = WindowInfo {
-            title: sqyre_ports::APP_NAME.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: exe.to_string_lossy().into_owned(),
-            icon: None,
-        };
+        let main = window(
+            sqyre_ports::APP_NAME,
+            sqyre_ports::APP_ID,
+            exe.to_string_lossy().into_owned(),
+        );
         // Simulate parked on Sqyre past OUR_HIDE_AFTER.
         g.our_since = Some(Instant::now() - OUR_HIDE_AFTER - Duration::from_millis(1));
         assert!(apply_active_focus(&mut g, &main));
@@ -1049,12 +1041,7 @@ mod tests {
         assert!(g.last_foreign.is_none());
 
         // GNOME overview / portal must not revive the old game gate.
-        let shell = WindowInfo {
-            title: "gnome-shell".into(),
-            process_name: "gnome-shell".into(),
-            process_path: "/usr/bin/gnome-shell".into(),
-            icon: None,
-        };
+        let shell = window("gnome-shell", "gnome-shell", "/usr/bin/gnome-shell");
         assert!(!apply_active_focus(&mut g, &shell));
         assert!(g.sqyre_focused);
         assert!(g.cached.is_none());
@@ -1072,12 +1059,11 @@ mod tests {
     fn sqyre_with_no_foreign_window_is_in_front_immediately() {
         let exe = std::env::current_exe().expect("test exe");
         let mut g = FocusSlot::idle();
-        let main = WindowInfo {
-            title: sqyre_ports::APP_NAME.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: exe.to_string_lossy().into_owned(),
-            icon: None,
-        };
+        let main = window(
+            sqyre_ports::APP_NAME,
+            sqyre_ports::APP_ID,
+            exe.to_string_lossy().into_owned(),
+        );
         assert!(apply_active_focus(&mut g, &main));
         assert!(g.sqyre_focused);
         assert!(g.last_foreign.is_none());

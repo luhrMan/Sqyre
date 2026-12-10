@@ -1004,37 +1004,28 @@ impl sqyre_ports::WindowFocuser for OsWindowFocuser {
 
 #[cfg(test)]
 mod tests {
-    use super::WindowInfo;
+    use sqyre_ports::test_support::window;
     use sqyre_ports::DesktopRect;
-
-    fn win(title: &str, name: &str, path: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: name.into(),
-            process_path: path.into(),
-            icon: None,
-        }
-    }
 
     #[test]
     fn focus_target_prefers_path_then_process_name() {
-        let t = crate::focus_target_of(&win(" Doc ", "app", "/usr/bin/app")).unwrap();
+        let t = crate::focus_target_of(&window(" Doc ", "app", "/usr/bin/app")).unwrap();
         assert_eq!(t.process_path, "/usr/bin/app");
         assert_eq!(t.window_title, "Doc");
-        let t = crate::focus_target_of(&win("Doc", "app", "  ")).unwrap();
+        let t = crate::focus_target_of(&window("Doc", "app", "  ")).unwrap();
         assert_eq!(t.process_path, "app");
     }
 
     #[test]
     fn focus_target_skips_overlay_and_unaddressable_windows() {
-        assert!(crate::focus_target_of(&win(
+        assert!(crate::focus_target_of(&window(
             crate::OVERLAY_WM_TITLE,
             sqyre_ports::APP_ID,
             "/bin/sqyre"
         ))
         .is_none());
-        assert!(crate::focus_target_of(&win("", "app", "/usr/bin/app")).is_none());
-        assert!(crate::focus_target_of(&win("Doc", "", "")).is_none());
+        assert!(crate::focus_target_of(&window("", "app", "/usr/bin/app")).is_none());
+        assert!(crate::focus_target_of(&window("Doc", "", "")).is_none());
     }
 
     #[test]
@@ -1109,33 +1100,18 @@ mod tests {
 
     #[test]
     fn window_info_label() {
-        let w = WindowInfo {
-            title: "Notes".into(),
-            process_name: "gedit".into(),
-            process_path: "/usr/bin/gedit".into(),
-            icon: None,
-        };
+        let w = window("Notes", "gedit", "/usr/bin/gedit");
         assert_eq!(w.label(), "Notes  (gedit — /usr/bin/gedit)");
-        assert_eq!(
-            WindowInfo {
-                title: "  ".into(),
-                process_name: "x".into(),
-                process_path: String::new(),
-                icon: None,
-            }
-            .label(),
-            "(untitled)  (x)"
-        );
+        assert_eq!(window("  ", "x", "").label(), "(untitled)  (x)");
     }
 
     #[test]
     fn window_matches_program_name() {
-        let w = WindowInfo {
-            title: "Demo Game — Lobby".into(),
-            process_name: "demo-game".into(),
-            process_path: "/opt/demo-game/bin/DemoGame".into(),
-            icon: None,
-        };
+        let w = window(
+            "Demo Game — Lobby",
+            "demo-game",
+            "/opt/demo-game/bin/DemoGame",
+        );
         assert!(super::window_matches_program(&w, "Demo Game"));
         assert!(super::window_matches_program(&w, "demo-game"));
         assert!(super::window_matches_program(&w, "DemoGame"));
@@ -1145,12 +1121,11 @@ mod tests {
 
     #[test]
     fn window_matches_process_path() {
-        let w = WindowInfo {
-            title: "Demo Game — Lobby".into(),
-            process_name: "demo-game".into(),
-            process_path: "/opt/demo-game/bin/DemoGame".into(),
-            icon: None,
-        };
+        let w = window(
+            "Demo Game — Lobby",
+            "demo-game",
+            "/opt/demo-game/bin/DemoGame",
+        );
         assert!(super::window_matches_process(
             &w,
             "/opt/demo-game/bin/DemoGame"
@@ -1159,34 +1134,19 @@ mod tests {
         assert!(super::window_matches_process(&w, "/elsewhere/DemoGame"));
         assert!(!super::window_matches_process(&w, "/opt/other/OtherApp"));
         assert!(super::window_matches_process(&w, ""));
-        let unnamed = WindowInfo {
-            title: "Firefox".into(),
-            process_name: "firefox".into(),
-            process_path: String::new(),
-            icon: None,
-        };
+        let unnamed = window("Firefox", "firefox", "");
         assert!(super::window_matches_process(&unnamed, "/usr/bin/firefox"));
         assert!(super::window_matches_process(&unnamed, "firefox"));
         assert!(!super::window_matches_process(&unnamed, "chrome"));
         // Title used as Flatpak fallback key when /proc identity is unavailable.
         assert!(super::window_matches_process(&unnamed, "Firefox"));
-        let title_key = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "mistfall".into(),
-            process_path: "Mistfall Hunter".into(),
-            icon: None,
-        };
+        let title_key = window("Mistfall Hunter", "mistfall", "Mistfall Hunter");
         assert!(super::window_matches_process(&title_key, "Mistfall Hunter"));
     }
 
     #[test]
     fn window_matches_binding_shared_exe() {
-        let w = WindowInfo {
-            title: "Game A".into(),
-            process_name: "GameThread".into(),
-            process_path: "/opt/launcher/GameThread".into(),
-            icon: None,
-        };
+        let w = window("Game A", "GameThread", "/opt/launcher/GameThread");
         assert!(super::window_matches_binding(
             &w,
             "/opt/launcher/GameThread",
@@ -1209,12 +1169,7 @@ mod tests {
 
     #[test]
     fn window_matches_proton_wine_preloader_aliases() {
-        let w = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "GameThread".into(),
-            process_path: "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader".into(),
-            icon: None,
-        };
+        let w = window("Mistfall Hunter", "GameThread", "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader");
         let catalog = "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine64-preloader";
         assert!(super::window_matches_process(&w, catalog));
         assert!(super::window_matches_binding(
@@ -1227,63 +1182,40 @@ mod tests {
 
     #[test]
     fn transient_shell_focus_detects_portal_and_overlay() {
-        let portal = WindowInfo {
-            title: "Share your screen".into(),
-            process_name: "xdg-desktop-portal-gnome".into(),
-            process_path: "/usr/libexec/xdg-desktop-portal-gnome".into(),
-            icon: None,
-        };
+        let portal = window(
+            "Share your screen",
+            "xdg-desktop-portal-gnome",
+            "/usr/libexec/xdg-desktop-portal-gnome",
+        );
         assert!(super::window_is_transient_shell_focus(&portal));
 
-        let shell = WindowInfo {
-            title: "gnome-shell".into(),
-            process_name: "gnome-shell".into(),
-            process_path: "/usr/bin/gnome-shell".into(),
-            icon: None,
-        };
+        let shell = window("gnome-shell", "gnome-shell", "/usr/bin/gnome-shell");
         assert!(super::window_is_transient_shell_focus(&shell));
 
-        let overlay = WindowInfo {
-            title: super::OVERLAY_WM_TITLE.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: String::new(),
-            icon: None,
-        };
+        let overlay = window(super::OVERLAY_WM_TITLE, sqyre_ports::APP_ID, "");
         assert!(super::window_is_transient_shell_focus(&overlay));
         assert!(super::window_is_our_process(&overlay));
 
-        let tip = WindowInfo {
-            title: super::OVERLAY_TIP_WM_TITLE.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: String::new(),
-            icon: None,
-        };
+        let tip = window(super::OVERLAY_TIP_WM_TITLE, sqyre_ports::APP_ID, "");
         assert!(super::window_is_transient_shell_focus(&tip));
         assert!(super::window_is_our_process(&tip));
 
-        let game = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "MistfallHunter".into(),
-            process_path: "/opt/mistfall/MistfallHunter".into(),
-            icon: None,
-        };
+        let game = window(
+            "Mistfall Hunter",
+            "MistfallHunter",
+            "/opt/mistfall/MistfallHunter",
+        );
         assert!(!super::window_is_transient_shell_focus(&game));
 
-        let steam = WindowInfo {
-            title: "Steam".into(),
-            process_name: "steamwebhelper".into(),
-            process_path: "/home/chris/.local/share/Steam/ubuntu12_64/steamwebhelper".into(),
-            icon: None,
-        };
+        let steam = window(
+            "Steam",
+            "steamwebhelper",
+            "/home/chris/.local/share/Steam/ubuntu12_64/steamwebhelper",
+        );
         assert!(super::window_is_transient_shell_focus(&steam));
 
         // Proton games live under .../Steam/steamapps/... — must NOT be treated as Steam chrome.
-        let proton_game = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "wine-preloader".into(),
-            process_path: "/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader".into(),
-            icon: None,
-        };
+        let proton_game = window("Mistfall Hunter", "wine-preloader", "/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader");
         assert!(!super::window_is_transient_shell_focus(&proton_game));
     }
 }

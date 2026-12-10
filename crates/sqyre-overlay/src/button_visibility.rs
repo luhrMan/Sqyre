@@ -95,6 +95,7 @@ pub fn clamp_origin(x: i32, y: i32, w: u32, h: u32, screen_w: i32, screen_h: i32
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_ports::test_support::window;
 
     fn spec(id: &str, gated: bool) -> AndroidButtonSpec {
         AndroidButtonSpec {
@@ -124,12 +125,7 @@ mod tests {
     }
 
     fn win(path: &str, title: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: "game".into(),
-            process_path: path.into(),
-            icon: None,
-        }
+        window(title, "game", path)
     }
 
     fn ids<'a>(shown: &[&'a AndroidButtonSpec]) -> Vec<&'a str> {

@@ -57,3 +57,6 @@ windows = { workspace = true, features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }

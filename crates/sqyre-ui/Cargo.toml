@@ -28,6 +28,7 @@ sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }
 
 [dev-dependencies]
+sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }
 sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }
 egui_kittest = { version = "0.36" }
 tempfile = { workspace = true }

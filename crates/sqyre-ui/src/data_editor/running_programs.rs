@@ -256,10 +256,8 @@ mod tests {
 
     fn win(title: &str, name: &str, path: &str) -> WindowInfo {
         WindowInfo {
-            title: title.into(),
-            process_name: name.into(),
-            process_path: path.into(),
             icon: icon(),
+            ..sqyre_ports::test_support::window(title, name, path)
         }
     }
 

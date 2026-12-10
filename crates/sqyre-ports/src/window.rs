@@ -90,33 +90,25 @@ impl WindowDirectory for NoWindows {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn win(title: &str, name: &str, path: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: name.into(),
-            process_path: path.into(),
-            icon: None,
-        }
-    }
+    use crate::test_support::window;
 
     #[test]
     fn label_omits_empty_parts() {
-        assert_eq!(win("T", "n", "/p").label(), "T  (n — /p)");
-        assert_eq!(win("T", "n", "").label(), "T  (n)");
-        assert_eq!(win("", "", "").label(), "(untitled)");
+        assert_eq!(window("T", "n", "/p").label(), "T  (n — /p)");
+        assert_eq!(window("T", "n", "").label(), "T  (n)");
+        assert_eq!(window("", "", "").label(), "(untitled)");
     }
 
     #[test]
     fn process_key_prefers_path_then_name_then_title() {
-        assert_eq!(win("T", "n", "/p").process_key(), "/p");
-        assert_eq!(win("T", "n", " ").process_key(), "n");
-        assert_eq!(win("T", "", "").process_key(), "T");
+        assert_eq!(window("T", "n", "/p").process_key(), "/p");
+        assert_eq!(window("T", "n", " ").process_key(), "n");
+        assert_eq!(window("T", "", "").process_key(), "T");
     }
 
     #[test]
     fn equality_ignores_icon() {
-        let mut a = win("T", "n", "/p");
+        let mut a = window("T", "n", "/p");
         let b = a.clone();
         a.icon = Some(ProcessIcon {
             width: 1,

@@ -20,6 +20,8 @@ mod preview;
 mod runtime_vars;
 mod session_desktop;
 mod solid_capturer;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod window;
 mod x11_input;
 

@@ -225,15 +225,7 @@ fn is_app_id_key(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn win(title: &str, name: &str, path: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: name.into(),
-            process_path: path.into(),
-            icon: None,
-        }
-    }
+    use sqyre_ports::test_support::window;
 
     /// Merging two backends' lists: one entry per app window, keeping the
     /// most useful process path.
@@ -242,8 +234,8 @@ mod tests {
         let cases = [
             (
                 "same title and path dedupe",
-                win("Terminal", "gnome-terminal", "/usr/bin/gnome-terminal"),
-                win(
+                window("Terminal", "gnome-terminal", "/usr/bin/gnome-terminal"),
+                window(
                     "Terminal",
                     "gnome-terminal-server",
                     "/usr/bin/gnome-terminal",
@@ -252,30 +244,30 @@ mod tests {
             ),
             (
                 "distinct apps with one title stay apart",
-                win(
+                window(
                     "Settings",
                     "gnome-control-center",
                     "/usr/bin/gnome-control-center",
                 ),
-                win("Settings", "steam", "/usr/bin/steam"),
+                window("Settings", "steam", "/usr/bin/steam"),
                 &["/usr/bin/gnome-control-center", "/usr/bin/steam"],
             ),
             (
                 "empty path filled from the other list",
-                win("Firefox", "firefox", ""),
-                win("Firefox", "firefox", "/usr/lib/firefox/firefox"),
+                window("Firefox", "firefox", ""),
+                window("Firefox", "firefox", "/usr/lib/firefox/firefox"),
                 &["/usr/lib/firefox/firefox"],
             ),
             (
                 "host exe beats app id",
-                win("Files", "nautilus", "org.gnome.Nautilus"),
-                win("Files", "nautilus", "/usr/bin/nautilus"),
+                window("Files", "nautilus", "org.gnome.Nautilus"),
+                window("Files", "nautilus", "/usr/bin/nautilus"),
                 &["/usr/bin/nautilus"],
             ),
             (
                 "flatpak id beats /app prefix",
-                win("Firefox", "firefox", "/app/bin/firefox"),
-                win("Firefox", "firefox", "org.mozilla.firefox"),
+                window("Firefox", "firefox", "/app/bin/firefox"),
+                window("Firefox", "firefox", "org.mozilla.firefox"),
                 &["org.mozilla.firefox"],
             ),
         ];
