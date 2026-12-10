@@ -295,9 +295,11 @@ picks its free name in the app, since that name skips the entry itself.
 17. ~~Macro editor: create, duplicate, AI and YAML import, rename, YAML Apply
     and delete. `save_or_restore` and `rename_in` go. A new macro is "New
     Macro".~~
-18. Macro list: the delete confirm renders the preview, replacing
+18. ~~Macro list: the delete confirm renders the preview, replacing
     `delete_confirm_lines`. Example: deleting a macro that two others run
-    lists both Run Macro actions and its overlay buttons.
+    lists both Run Macro actions and its overlay buttons.~~ Done 2026-12-10
+    (`fdb834f4`, `fc44b98d`): both delete confirms list references through
+    one `layout::paint_ref_lines`; the macro list reads the `Library`.
 19. Programs in the Data Editor: New, Update and Delete. The live hotkey tag
     filters are passed as an extra holder; the hand-written tag sync goes.
 20. Program entities in the Data Editor: `create_named`, `save_entity` and
