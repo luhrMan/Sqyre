@@ -300,21 +300,35 @@ picks its free name in the app, since that name skips the entry itself.
     lists both Run Macro actions and its overlay buttons.~~ Done 2026-12-10
     (`fdb834f4`, `fc44b98d`): both delete confirms list references through
     one `layout::paint_ref_lines`; the macro list reads the `Library`.
-19. Programs in the Data Editor: New, Update and Delete. The live hotkey tag
-    filters are passed as an extra holder; the hand-written tag sync goes.
-20. Program entities in the Data Editor: `create_named`, `save_entity` and
-    `on_delete`.
-21. Overlay buttons: `apply_overlay_update` becomes one Update op, with
+Steps 19–23 done 2026-12-10. 19–20 (`f364dcf4`, `d70b14f9`): the Data
+Editor reads and writes through the `Library`; New, Update and Delete of
+programs and their entities are one commit each, with the live hotkey tag
+filters as the extra holder. 21 (`8368af13`): overlay button edits, the
+enabled toggle and drag relocation are ops the caller commits;
+`overlay_button_mut` goes. 22 (`d7f04b59`): icon variants are added,
+overwritten, renamed (new row-menu entry) and deleted through commit, and a
+Screen Cap item is one commit of the item and its Original. 23 (`4c10f477`,
+`ab6b0455`, `889c10be`): `EntityOp::SetImage` writes or removes a mask's or
+search area's image; Add running programs is one commit; the monitor layout,
+General seeding and the recorder's temporary points are `Library` methods
+outside commit (`library/runtime.rs`), since they are not entity changes.
+`DataEditor::persist` and `Database::save_and_reload_catalog` are gone.
+
+19. ~~Programs in the Data Editor: New, Update and Delete. The live hotkey tag
+    filters are passed as an extra holder; the hand-written tag sync goes.~~
+20. ~~Program entities in the Data Editor: `create_named`, `save_entity` and
+    `on_delete`.~~
+21. ~~Overlay buttons: `apply_overlay_update` becomes one Update op, with
     picking another macro as a rename inside it. The enabled toggle and drag
-    relocation stop using `overlay_button_mut`.
-22. Icon variants: add, overwrite the image, rename and delete. The file code moves
-    from `sqyre-ui` (`icons/variants.rs`, `data_editor/variants.rs`) into
-    persist. Creating an item from a screen capture is one commit of two ops
-    (item, then its Original variant), replacing the hand-written rollback.
-23. Other writers: process binding, program tags, clearing the temporary
+    relocation stop using `overlay_button_mut`.~~
+22. ~~Icon variants: add, overwrite the image, rename and delete. The file
+    code moves from `sqyre-ui` into persist. Creating an item from a screen
+    capture is one commit of two ops (item, then its Original variant),
+    replacing the hand-written rollback.~~
+23. ~~Other writers: process binding, program tags, clearing the temporary
     program's points, saving a search-area image from Screen Cap, removing a
     mask image, and seeding General all go through ops, or through the same
-    internal function inside persist.
+    internal function inside persist.~~
 
 ## Phase 5 — Generic UI
 
@@ -330,8 +344,9 @@ picks its free name in the app, since that name skips the entry itself.
 
 ## Phase 6 — Renaming onto a taken name
 
-26. `Rename { replace: Some(Overwrite | Clear) }` for every kind, in one
-    commit with the follow-up references. Example per choice.
+26. ~~`Rename { replace: Some(Overwrite | Clear) }` for every kind, in one
+    commit with the follow-up references. Example per choice.~~ Done
+    2026-12-10 (`2f58d437`).
 27. *(Deferred.)* `Replace::Merge` moved to the follow-up below.
 28. The prompt: `would_overwrite` becomes a preview; the prompt offers
     Overwrite / Clear / Cancel, Enter =
