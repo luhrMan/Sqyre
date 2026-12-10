@@ -2,7 +2,8 @@
 
 use eframe::egui;
 use sqyre_android::{bridge, frames, AndroidError, Projection};
-use sqyre_ui::permissions::{PermButton, PermPanel, PermPanelAction, PermRow, PermStatus};
+use sqyre_ports::PermStatus;
+use sqyre_ui::permissions::{PermButton, PermPanel, PermPanelAction, PermRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fix {

@@ -4,50 +4,26 @@
 //! (Android) and acts on the button a row reports.
 
 use egui::{Color32, Key, Modifiers, RichText};
+use sqyre_ports::PermStatus;
 
-/// Where one permission stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PermStatus {
-    Granted,
-    Needed,
-    Checking,
-    NotRequired,
-    Unavailable,
-    /// The state could not be read.
-    Unknown,
+fn status_color(status: PermStatus) -> Color32 {
+    let t = crate::theme::tokens();
+    match status {
+        PermStatus::Granted => t.success,
+        PermStatus::Needed => t.warning,
+        PermStatus::Checking => t.accent,
+        PermStatus::NotRequired => t.text_muted,
+        PermStatus::Unavailable | PermStatus::Unknown => t.danger,
+    }
 }
 
-impl PermStatus {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Granted => "Granted",
-            Self::Needed => "Needed",
-            Self::Checking => "Checking…",
-            Self::NotRequired => "Not required",
-            Self::Unavailable => "Unavailable",
-            Self::Unknown => "Unknown",
-        }
-    }
-
-    fn color(self) -> Color32 {
-        let t = crate::theme::tokens();
-        match self {
-            Self::Granted => t.success,
-            Self::Needed => t.warning,
-            Self::Checking => t.accent,
-            Self::NotRequired => t.text_muted,
-            Self::Unavailable | Self::Unknown => t.danger,
-        }
-    }
-
-    fn glyph(self) -> &'static str {
-        match self {
-            Self::Granted => egui_phosphor::regular::CHECK_CIRCLE,
-            Self::Needed => egui_phosphor::regular::WARNING,
-            Self::Checking => egui_phosphor::regular::CLOCK,
-            Self::NotRequired => egui_phosphor::regular::MINUS_CIRCLE,
-            Self::Unavailable | Self::Unknown => egui_phosphor::regular::X_CIRCLE,
-        }
+fn status_glyph(status: PermStatus) -> &'static str {
+    match status {
+        PermStatus::Granted => egui_phosphor::regular::CHECK_CIRCLE,
+        PermStatus::Needed => egui_phosphor::regular::WARNING,
+        PermStatus::Checking => egui_phosphor::regular::CLOCK,
+        PermStatus::NotRequired => egui_phosphor::regular::MINUS_CIRCLE,
+        PermStatus::Unavailable | PermStatus::Unknown => egui_phosphor::regular::X_CIRCLE,
     }
 }
 
@@ -223,8 +199,8 @@ fn row_header<A>(ui: &mut egui::Ui, row: &PermRow<A>) {
             } else {
                 crate::widgets::controls::status_glyph(
                     ui,
-                    status.glyph(),
-                    status.color(),
+                    status_glyph(status),
+                    status_color(status),
                     status.label(),
                 );
             }

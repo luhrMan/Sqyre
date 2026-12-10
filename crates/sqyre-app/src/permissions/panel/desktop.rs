@@ -5,11 +5,10 @@ use sqyre_hotkeys::{
     open_system_shortcuts, system_shortcuts_configurable, system_shortcuts_status,
     SystemShortcutsStatus,
 };
-use sqyre_probe::{
-    build_permission_items, run_probe, PermissionEligibility, PermissionItem, ProbeOptions,
-};
+use sqyre_ports::PermStatus;
+use sqyre_probe::{build_permission_items, run_probe, PermissionItem, ProbeOptions};
 use sqyre_ui::help::chrome as ht;
-use sqyre_ui::permissions::{PermButton, PermPanel, PermPanelAction, PermRow, PermStatus};
+use sqyre_ui::permissions::{PermButton, PermPanel, PermPanelAction, PermRow};
 use std::sync::mpsc::{self, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -248,9 +247,7 @@ impl PermissionsPanel {
 
 /// Only `Needed` counts: `Checking`, `NotRequired`, and `Unavailable` are not the user's to fix.
 fn any_missing(items: &[PermissionItem]) -> bool {
-    items
-        .iter()
-        .any(|item| item.eligibility == PermissionEligibility::Needed)
+    items.iter().any(|item| item.status == PermStatus::Needed)
 }
 
 fn apply_live_capture_status(items: &mut [PermissionItem]) {
@@ -264,32 +261,32 @@ fn apply_live_capture_status(items: &mut [PermissionItem]) {
         match item.id {
             "screen_recording" if portal_session => {
                 if capture_dead && opening {
-                    item.eligibility = PermissionEligibility::Checking;
+                    item.status = PermStatus::Checking;
                     item.detail = Some("Screen sharing ended. Reopening…".into());
                     item.setup_steps.clear();
                 } else if capture_dead {
-                    item.eligibility = PermissionEligibility::Needed;
+                    item.status = PermStatus::Needed;
                     item.detail = Some("Screen sharing ended. Share the screen again.".into());
                     item.setup_steps.clear();
                 } else if capture_granted {
-                    item.eligibility = PermissionEligibility::Granted;
+                    item.status = PermStatus::Granted;
                     item.detail = None;
                     item.setup_steps.clear();
                 } else if opening {
-                    item.eligibility = PermissionEligibility::Checking;
+                    item.status = PermStatus::Checking;
                     item.detail = Some("Waiting for the screen sharing dialog.".into());
                     item.setup_steps.clear();
-                } else if item.eligibility == PermissionEligibility::Granted {
-                    item.eligibility = PermissionEligibility::Needed;
+                } else if item.status == PermStatus::Granted {
+                    item.status = PermStatus::Needed;
                 }
             }
             "automation_input" if portal_session => {
                 if input_ready {
-                    item.eligibility = PermissionEligibility::Granted;
+                    item.status = PermStatus::Granted;
                     item.detail = None;
                     item.setup_steps.clear();
-                } else if item.eligibility == PermissionEligibility::Granted {
-                    item.eligibility = PermissionEligibility::Needed;
+                } else if item.status == PermStatus::Granted {
+                    item.status = PermStatus::Needed;
                 }
             }
             "global_shortcuts" => apply_system_shortcuts_status(item, system_shortcuts_status()),
@@ -299,14 +296,14 @@ fn apply_live_capture_status(items: &mut [PermissionItem]) {
 }
 
 fn apply_system_shortcuts_status(item: &mut PermissionItem, status: SystemShortcutsStatus) {
-    let (eligibility, detail) = match status {
+    let (status, detail) = match status {
         SystemShortcutsStatus::Unavailable => return,
         SystemShortcutsStatus::Waiting => (
-            PermissionEligibility::Checking,
+            PermStatus::Checking,
             "Waiting for the desktop's shortcut dialog.".to_string(),
         ),
         SystemShortcutsStatus::Active { bound } => (
-            PermissionEligibility::Granted,
+            PermStatus::Granted,
             match bound {
                 0 => "No macro hotkeys to register yet.".to_string(),
                 1 => "1 macro hotkey is handled by your desktop.".to_string(),
@@ -314,19 +311,19 @@ fn apply_system_shortcuts_status(item: &mut PermissionItem, status: SystemShortc
             },
         ),
         SystemShortcutsStatus::Declined => (
-            PermissionEligibility::Needed,
+            PermStatus::Needed,
             "The shortcut dialog was dismissed. Hotkeys still work when Sqyre can read input devices."
                 .to_string(),
         ),
         SystemShortcutsStatus::Failed(e) => (
-            PermissionEligibility::Needed,
+            PermStatus::Needed,
             format!(
                 "Desktop shortcuts failed ({}). Hotkeys fall back to input devices.",
                 sqyre_ui::widgets::status_banner::user_error_detail(&e)
             ),
         ),
     };
-    item.eligibility = eligibility;
+    item.status = status;
     item.detail = Some(detail);
     item.setup_steps.clear();
 }
@@ -334,12 +331,9 @@ fn apply_system_shortcuts_status(item: &mut PermissionItem, status: SystemShortc
 fn mark_portal_permissions_revoked(items: &mut [PermissionItem]) {
     for item in items {
         if matches!(item.id, "screen_recording" | "automation_input")
-            && matches!(
-                item.eligibility,
-                PermissionEligibility::Granted | PermissionEligibility::Checking
-            )
+            && matches!(item.status, PermStatus::Granted | PermStatus::Checking)
         {
-            item.eligibility = PermissionEligibility::Needed;
+            item.status = PermStatus::Needed;
             item.detail = Some("Portal grant revoked.".into());
             item.setup_steps.clear();
         }
@@ -364,16 +358,6 @@ fn system_shortcuts_button() -> Option<&'static str> {
     }
 }
 
-fn status(eligibility: PermissionEligibility) -> PermStatus {
-    match eligibility {
-        PermissionEligibility::Granted => PermStatus::Granted,
-        PermissionEligibility::Needed => PermStatus::Needed,
-        PermissionEligibility::Checking => PermStatus::Checking,
-        PermissionEligibility::NotRequired => PermStatus::NotRequired,
-        PermissionEligibility::Unavailable => PermStatus::Unavailable,
-    }
-}
-
 /// The card for one probe item, with the buttons this session can act on.
 fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
     let portal_session = sqyre_ports::shared_capturer_open_may_block();
@@ -391,7 +375,7 @@ fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
     }
     if item.id == "screen_recording" && portal_session {
         buttons.push(PermButton {
-            label: if item.eligibility == PermissionEligibility::Granted {
+            label: if item.status == PermStatus::Granted {
                 "Change shared screen"
             } else {
                 "Share screen"
@@ -416,7 +400,7 @@ fn permission_row(item: &PermissionItem) -> PermRow<RowAction> {
             .clone()
             .unwrap_or_else(|| item.summary.to_string()),
         summary: item.summary,
-        status: status(item.eligibility),
+        status: item.status,
         detail: item.detail.clone(),
         setup_steps: item.setup_steps.clone(),
         copy_command: item.copy_command.clone(),
@@ -440,7 +424,7 @@ mod tests {
             id,
             title: id,
             summary: "",
-            eligibility: PermissionEligibility::Granted,
+            status: PermStatus::Granted,
             detail: None,
             setup_steps: Vec::new(),
             copy_command: None,
@@ -451,14 +435,14 @@ mod tests {
     #[test]
     fn only_needed_counts_as_missing() {
         let mut item = granted_item("screen_recording");
-        for (eligibility, missing) in [
-            (PermissionEligibility::Granted, false),
-            (PermissionEligibility::NotRequired, false),
-            (PermissionEligibility::Unavailable, false),
-            (PermissionEligibility::Checking, false),
-            (PermissionEligibility::Needed, true),
+        for (status, missing) in [
+            (PermStatus::Granted, false),
+            (PermStatus::NotRequired, false),
+            (PermStatus::Unavailable, false),
+            (PermStatus::Checking, false),
+            (PermStatus::Needed, true),
         ] {
-            item.eligibility = eligibility;
+            item.status = status;
             assert_eq!(any_missing(std::slice::from_ref(&item)), missing);
         }
         assert!(!any_missing(&[]));
@@ -472,9 +456,9 @@ mod tests {
             granted_item("global_hotkeys"),
         ];
         mark_portal_permissions_revoked(&mut items);
-        assert_eq!(items[0].eligibility, PermissionEligibility::Needed);
-        assert_eq!(items[1].eligibility, PermissionEligibility::Needed);
-        assert_eq!(items[2].eligibility, PermissionEligibility::Granted);
+        assert_eq!(items[0].status, PermStatus::Needed);
+        assert_eq!(items[1].status, PermStatus::Needed);
+        assert_eq!(items[2].status, PermStatus::Granted);
         assert!(items[0]
             .detail
             .as_deref()

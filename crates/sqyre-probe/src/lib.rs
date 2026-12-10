@@ -17,7 +17,7 @@ use web_time::Instant as WebInstant;
 
 pub use checksum::fnv1a_hex;
 pub use permissions::user_can_open_evdev;
-pub use permissions_panel::{build_permission_items, PermissionEligibility, PermissionItem};
+pub use permissions_panel::{build_permission_items, PermissionItem};
 
 /// Result of one capability check.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

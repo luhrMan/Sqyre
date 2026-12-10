@@ -1,29 +1,8 @@
 //! User-facing permission rows for in-app settings (derived from probe results).
 
 use crate::{CapStatus, CapabilityResult, SessionReport};
+use sqyre_ports::PermStatus;
 use std::collections::BTreeMap;
-
-/// Whether a permission is satisfied on this session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PermissionEligibility {
-    Granted,
-    Needed,
-    Checking,
-    NotRequired,
-    Unavailable,
-}
-
-impl PermissionEligibility {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Granted => "Granted",
-            Self::Needed => "Needed",
-            Self::Checking => "Checking…",
-            Self::NotRequired => "Not required",
-            Self::Unavailable => "Unavailable",
-        }
-    }
-}
 
 /// One row in the User Settings → Permissions panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +10,7 @@ pub struct PermissionItem {
     pub id: &'static str,
     pub title: &'static str,
     pub summary: &'static str,
-    pub eligibility: PermissionEligibility,
+    pub status: PermStatus,
     pub detail: Option<String>,
     pub setup_steps: Vec<String>,
     /// Shell command the user can copy (e.g. `sudo usermod …`).
@@ -43,7 +22,7 @@ pub struct PermissionItem {
 impl PermissionItem {
     /// Portal ScreenCast / Remote Desktop grants that Settings can forget.
     pub fn portal_grant_revocable(&self) -> bool {
-        self.eligibility == PermissionEligibility::Granted
+        self.status == PermStatus::Granted
             && matches!(self.id, "screen_recording" | "automation_input")
     }
 }
@@ -80,23 +59,20 @@ fn screen_recording_item(
     caps: &BTreeMap<String, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
-    let (eligibility, detail) = if session.session_type != "wayland" {
+    let (status, detail) = if session.session_type != "wayland" {
         if cap_ok(caps, "capture.open") {
-            (PermissionEligibility::Granted, None)
+            (PermStatus::Granted, None)
         } else {
-            (
-                PermissionEligibility::Needed,
-                cap_fail_detail(caps, "capture.open"),
-            )
+            (PermStatus::Needed, cap_fail_detail(caps, "capture.open"))
         }
     } else if live_capture_granted()
         || cap_ok(caps, "capture.open")
         || cap_ok(caps, "portal.screencast")
     {
-        (PermissionEligibility::Granted, None)
+        (PermStatus::Granted, None)
     } else if sqyre_ports::shared_capturer_is_opening() {
         (
-            PermissionEligibility::Checking,
+            PermStatus::Checking,
             Some("Waiting for the screen sharing dialog.".into()),
         )
     } else {
@@ -105,7 +81,7 @@ fn screen_recording_item(
             "When Sqyre asks, choose the screen or window to share in the portal picker.".into(),
         );
         (
-            PermissionEligibility::Needed,
+            PermStatus::Needed,
             cap_fail_detail(caps, "portal.screencast")
                 .or_else(|| cap_fail_detail(caps, "capture.open")),
         )
@@ -115,7 +91,7 @@ fn screen_recording_item(
         id: "screen_recording",
         title: "Screen recording",
         summary: "Capture the desktop for image search, OCR, and previews.",
-        eligibility,
+        status,
         detail,
         setup_steps,
         copy_command: None,
@@ -131,15 +107,15 @@ fn input_device_group_item(
     let copy_command;
     let mut tooltip = None;
 
-    let (eligibility, detail) = if session.session_type != "wayland" {
+    let (status, detail) = if session.session_type != "wayland" {
         copy_command = None;
         (
-            PermissionEligibility::NotRequired,
+            PermStatus::NotRequired,
             Some("X11 sessions use display hooks; no /dev/input access is required.".into()),
         )
     } else if cap_ok(caps, "permissions.evdev_access") {
         copy_command = None;
-        (PermissionEligibility::Granted, None)
+        (PermStatus::Granted, None)
     } else {
         setup_steps.push("If /dev/input is not readable, add your user to the input group, then log out and back in.".into());
         setup_steps
@@ -150,7 +126,7 @@ fn input_device_group_item(
         }
         copy_command = Some("sudo usermod -aG input $USER".into());
         (
-            PermissionEligibility::Needed,
+            PermStatus::Needed,
             cap_fail_detail(caps, "permissions.evdev_access"),
         )
     };
@@ -159,7 +135,7 @@ fn input_device_group_item(
         id: "input_device_group",
         title: "Input device access",
         summary: "Record global mouse clicks and keys on Wayland (evdev).",
-        eligibility,
+        status,
         detail,
         setup_steps,
         copy_command,
@@ -172,13 +148,13 @@ fn global_shortcuts_item(
     caps: &BTreeMap<String, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
-    let (eligibility, detail) = if session.session_type != "wayland" {
+    let (status, detail) = if session.session_type != "wayland" {
         (
-            PermissionEligibility::NotRequired,
+            PermStatus::NotRequired,
             Some("X11 sessions register global hotkeys without a portal.".into()),
         )
     } else if cap_ok(caps, "portal.global_shortcuts") {
-        (PermissionEligibility::Granted, None)
+        (PermStatus::Granted, None)
     } else {
         setup_steps.push(
             "Grant Global Shortcuts when the portal dialog appears, or enable them in your desktop settings.".into(),
@@ -188,7 +164,7 @@ fn global_shortcuts_item(
                 .into(),
         );
         (
-            PermissionEligibility::Needed,
+            PermStatus::Needed,
             cap_fail_detail(caps, "portal.global_shortcuts"),
         )
     };
@@ -197,7 +173,7 @@ fn global_shortcuts_item(
         id: "global_shortcuts",
         title: "Global shortcuts",
         summary: "Run macros from system-wide hotkey chords on Wayland.",
-        eligibility,
+        status,
         detail,
         setup_steps,
         copy_command: None,
@@ -210,8 +186,8 @@ fn automation_input_item(
     caps: &BTreeMap<String, CapabilityResult>,
 ) -> PermissionItem {
     let mut setup_steps = Vec::new();
-    let (eligibility, detail) = if cap_ok(caps, "input.open") {
-        (PermissionEligibility::Granted, None)
+    let (status, detail) = if cap_ok(caps, "input.open") {
+        (PermStatus::Granted, None)
     } else if session.session_type == "wayland" {
         setup_steps.push(
             "In the screen share dialog, enable Allow Remote Interaction (pointer and keyboard), then Share."
@@ -220,22 +196,16 @@ fn automation_input_item(
         setup_steps.push(
             "GNOME: the toggle is on the same picker as the monitor list. Re-share if capture was granted without it.".into(),
         );
-        (
-            PermissionEligibility::Needed,
-            cap_fail_detail(caps, "input.open"),
-        )
+        (PermStatus::Needed, cap_fail_detail(caps, "input.open"))
     } else {
-        (
-            PermissionEligibility::Needed,
-            cap_fail_detail(caps, "input.open"),
-        )
+        (PermStatus::Needed, cap_fail_detail(caps, "input.open"))
     };
 
     PermissionItem {
         id: "automation_input",
         title: "Desktop automation",
         summary: "Move the mouse and type keys while running macros.",
-        eligibility,
+        status,
         detail,
         setup_steps,
         copy_command: None,
@@ -250,9 +220,9 @@ fn global_hotkeys_item(
     let mut setup_steps = Vec::new();
     let copy_command;
 
-    let (eligibility, detail) = if cap_ok(caps, "hotkeys.start") {
+    let (status, detail) = if cap_ok(caps, "hotkeys.start") {
         copy_command = None;
-        (PermissionEligibility::Granted, None)
+        (PermStatus::Granted, None)
     } else {
         if session.session_type == "wayland" {
             setup_steps
@@ -261,17 +231,14 @@ fn global_hotkeys_item(
         } else {
             copy_command = None;
         }
-        (
-            PermissionEligibility::Needed,
-            cap_fail_detail(caps, "hotkeys.start"),
-        )
+        (PermStatus::Needed, cap_fail_detail(caps, "hotkeys.start"))
     };
 
     PermissionItem {
         id: "global_hotkeys",
         title: "Global hotkeys",
         summary: "Esc to stop macros, record actions, and the failsafe chord.",
-        eligibility,
+        status,
         detail,
         setup_steps,
         copy_command,
@@ -339,7 +306,7 @@ mod tests {
             .iter()
             .find(|i| i.id == "input_device_group")
             .expect("input row");
-        assert_eq!(input.eligibility, PermissionEligibility::Needed);
+        assert_eq!(input.status, PermStatus::Needed);
         assert_eq!(
             input.copy_command.as_deref(),
             Some("sudo usermod -aG input $USER")
@@ -375,7 +342,7 @@ mod tests {
             .iter()
             .find(|i| i.id == "screen_recording")
             .expect("screen recording row");
-        assert_eq!(row.eligibility, PermissionEligibility::Needed);
+        assert_eq!(row.status, PermStatus::Needed);
         assert!(!row.setup_steps.is_empty());
         assert!(!row.portal_grant_revocable());
     }
@@ -419,7 +386,7 @@ mod tests {
             .iter()
             .find(|i| i.id == "automation_input")
             .expect("automation row");
-        assert_eq!(row.eligibility, PermissionEligibility::Needed);
+        assert_eq!(row.status, PermStatus::Needed);
         assert!(row
             .setup_steps
             .iter()
@@ -436,7 +403,7 @@ mod tests {
             .iter()
             .find(|i| i.id == "screen_recording")
             .expect("screen recording row");
-        assert_eq!(row.eligibility, PermissionEligibility::Granted);
+        assert_eq!(row.status, PermStatus::Granted);
         assert!(row.portal_grant_revocable());
     }
 

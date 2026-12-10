@@ -13,6 +13,7 @@ mod domain_ports;
 mod ffi_guard;
 mod highlight;
 mod image_limits;
+mod perm_status;
 mod port_error;
 mod portal_remote;
 mod preview;
@@ -56,6 +57,7 @@ pub use image_limits::{
     decode_image_bounded, image_decode_limits, read_file_capped, MAX_IMAGE_DECODE_ALLOC,
     MAX_IMAGE_DECODE_DIM, MAX_IMAGE_FILE_BYTES,
 };
+pub use perm_status::PermStatus;
 pub use port_error::PortError;
 pub use portal_remote::PortalRemoteInput;
 pub use preview::PreviewCapturer;
