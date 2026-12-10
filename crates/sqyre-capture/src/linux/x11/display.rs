@@ -9,7 +9,8 @@
 use crate::error::CaptureError;
 use std::ptr::{self, NonNull};
 use x11::xlib::{
-    Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen, XOpenDisplay, XQueryPointer,
+    Button1Mask, Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen, XOpenDisplay,
+    XQueryPointer,
 };
 
 /// An open connection to `$DISPLAY`, closed on drop.
@@ -67,6 +68,13 @@ impl XDisplay {
 
     /// Where the pointer is on the default root, in root pixels.
     pub fn pointer(&self) -> Option<(i32, i32)> {
+        self.pointer_state().map(|(x, y, _)| (x, y))
+    }
+
+    /// The pointer on the default root and whether Button1 is down. A
+    /// round-trip: do not call while this connection has `ConfigureWindow`
+    /// requests pending.
+    pub fn pointer_state(&self) -> Option<(i32, i32, bool)> {
         let (mut root, mut child) = (0, 0);
         let (mut root_x, mut root_y, mut win_x, mut win_y, mut mask) = (0, 0, 0, 0, 0);
         // SAFETY: `self.ptr` is a live connection; every out-param is a
@@ -84,7 +92,7 @@ impl XDisplay {
                 &mut mask,
             )
         };
-        (on_screen != 0).then_some((root_x, root_y))
+        (on_screen != 0).then_some((root_x, root_y, mask & Button1Mask != 0))
     }
 }
 
@@ -116,6 +124,29 @@ impl Drop for XDisplay {
             close();
         }
     }
+}
+
+/// Root pointer in virtual-desktop pixels, on a quiet connection that never
+/// configures windows. `None` when X11 is unavailable.
+///
+/// UI thread only: the cached connection is not shared with the hook thread.
+pub fn x11_root_pointer() -> Option<(i32, i32)> {
+    use parking_lot::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DISPLAY: Mutex<Option<XDisplay>> = Mutex::new(None);
+    static OPEN_FAILED: AtomicBool = AtomicBool::new(false);
+    if OPEN_FAILED.load(Ordering::Relaxed) {
+        return None;
+    }
+    let mut slot = DISPLAY.lock();
+    if slot.is_none() {
+        let Ok(display) = XDisplay::open() else {
+            OPEN_FAILED.store(true, Ordering::Relaxed);
+            return None;
+        };
+        *slot = Some(display);
+    }
+    slot.as_ref()?.pointer()
 }
 
 #[cfg(test)]

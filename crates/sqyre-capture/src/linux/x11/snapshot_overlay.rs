@@ -716,8 +716,8 @@ unsafe fn alloc_stroke_pixel(
 fn window_local_edges(bounds: DesktopRect, rect: DesktopRect) -> Vec<(i32, i32, c_uint, c_uint)> {
     edge_placements(rect)
         .into_iter()
-        .filter_map(|(x, y, w, h)| {
-            clip_to_window(x - bounds.x, y - bounds.y, w, h, bounds.w, bounds.h)
+        .filter_map(|r| {
+            clip_to_window(r.x - bounds.x, r.y - bounds.y, r.w, r.h, bounds.w, bounds.h)
         })
         .collect()
 }

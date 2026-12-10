@@ -1,11 +1,11 @@
 //! Linux backends: session detection, X11 (`x11/`) and Wayland (`wayland/`),
-//! and the grab / outline front ends that pick between them.
+//! and the grab and marks front ends that pick between them.
 
 pub mod app_scope;
 pub mod capturer;
 pub(crate) mod grab;
 mod input;
-pub(crate) mod outline;
+pub(crate) mod marks;
 pub mod session;
 pub mod wayland;
 pub mod x11;

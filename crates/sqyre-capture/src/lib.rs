@@ -10,7 +10,13 @@ mod grab_stub;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+mod marks;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod outline_geometry;
+#[cfg(target_os = "linux")]
+use linux::marks as platform_marks;
+#[cfg(target_os = "windows")]
+use win::marks as platform_marks;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod outline_stub;
 mod overlay_omit;
@@ -78,16 +84,9 @@ pub use click_fx_host::ClickFxHost;
 #[cfg(target_os = "linux")]
 pub use linux::linux_input;
 #[cfg(target_os = "linux")]
-pub use linux::outline::SelectionOutline;
-#[cfg(target_os = "linux")]
-pub use linux::x11::outline::x11_root_pointer;
-#[cfg(target_os = "linux")]
-pub use linux::x11::point_markers::PointMarkerOverlay;
-
-#[cfg(target_os = "windows")]
-pub use win::outline::SelectionOutline;
-#[cfg(target_os = "windows")]
-pub use win::point_markers::PointMarkerOverlay;
+pub use linux::x11::display::x11_root_pointer;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub use marks::{MarkSurface, OsMarkSurface, PointMarkerOverlay, SelectionOutline};
 
 #[cfg(target_os = "linux")]
 pub use linux::grab::SelectionGrab;

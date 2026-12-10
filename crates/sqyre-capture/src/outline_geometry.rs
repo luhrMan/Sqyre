@@ -1,6 +1,6 @@
-//! Cross-platform outline geometry helpers shared by the X11/Windows selection outlines.
+//! Outline and marker geometry shared by every platform's marks.
 //!
-//! Pure logic only — OS window creation/positioning stays in `linux::x11::outline` / `win::outline`.
+//! Pure logic only: the platform [`crate::marks::MarkSurface`]s draw the rectangles.
 
 use sqyre_ports::DesktopRect;
 
@@ -24,10 +24,15 @@ pub(crate) const MARKER_PX: i32 = 12;
 /// Cap on simultaneous marker windows. Longer recordings are sampled evenly.
 pub(crate) const MARKER_CAP: usize = 256;
 
-/// Top-left and size of the square centered on a recorded point.
-pub(crate) fn marker_window(x: i32, y: i32) -> (i32, i32, i32, i32) {
+/// The square centered on a recorded point.
+pub(crate) fn marker_rect(x: i32, y: i32) -> DesktopRect {
     let half = MARKER_PX / 2;
-    (x - half, y - half, MARKER_PX, MARKER_PX)
+    DesktopRect {
+        x: x - half,
+        y: y - half,
+        w: MARKER_PX,
+        h: MARKER_PX,
+    }
 }
 
 /// Keep every point up to [`MARKER_CAP`]; beyond that, sample the path evenly
@@ -45,22 +50,23 @@ pub(crate) fn sample_marker_points(points: &[(i32, i32)]) -> Vec<(i32, i32)> {
     out
 }
 
-/// `(x, y, w, h)` placements for the four edge windows — top, bottom, left, right, in that
-/// order — that together form a hollow rectangle outline around `rect`.
+/// The four edge rectangles — top, bottom, left, right, in that order — that
+/// together form a hollow rectangle outline around `rect`.
 ///
 /// Left/right are inset so they do not overlap top/bottom. Full-height sides cover all
 /// four corners of the horizontal bars; compositors then cull those bars (the top edge
 /// is created first, so it is lowest in the stack and is the one that usually vanishes).
-pub(crate) fn edge_placements(rect: DesktopRect) -> [(i32, i32, i32, i32); 4] {
+pub(crate) fn edge_placements(rect: DesktopRect) -> [DesktopRect; 4] {
     let w = rect.w.max(1);
     let h = rect.h.max(1);
     let t = EDGE_PX;
     let inner_h = (h - 2 * t).max(1);
+    let r = |x, y, w, h| DesktopRect { x, y, w, h };
     [
-        (rect.x, rect.y, w, t),
-        (rect.x, rect.bottom() - t, w, t),
-        (rect.x, rect.y + t, t, inner_h),
-        (rect.right() - t, rect.y + t, t, inner_h),
+        r(rect.x, rect.y, w, t),
+        r(rect.x, rect.bottom() - t, w, t),
+        r(rect.x, rect.y + t, t, inner_h),
+        r(rect.right() - t, rect.y + t, t, inner_h),
     ]
 }
 
@@ -77,10 +83,15 @@ mod tests {
         )));
     }
 
+    /// Edge placements as `(x, y, w, h)` tuples.
+    fn edges_of(rect: DesktopRect) -> [(i32, i32, i32, i32); 4] {
+        edge_placements(rect).map(|r| (r.x, r.y, r.w, r.h))
+    }
+
     #[test]
     fn edge_placements_match_rect_bounds() {
         let rect = DesktopRect::from_corners(10, 20, 110, 220);
-        let edges = edge_placements(rect);
+        let edges = edges_of(rect);
         assert_eq!(edges[0], (10, 20, 100, EDGE_PX)); // top
         assert_eq!(edges[1], (10, 220 - EDGE_PX, 100, EDGE_PX)); // bottom
         assert_eq!(edges[2], (10, 20 + EDGE_PX, EDGE_PX, 200 - 2 * EDGE_PX)); // left
@@ -93,7 +104,7 @@ mod tests {
     #[test]
     fn edge_placements_do_not_overlap() {
         let rect = DesktopRect::from_corners(10, 20, 110, 220);
-        let edges = edge_placements(rect);
+        let edges = edges_of(rect);
         for i in 0..4 {
             for j in (i + 1)..4 {
                 assert!(
@@ -121,7 +132,7 @@ mod tests {
         assert!(aabb_contains_corner(left, top.0, top.1 + t - 1));
         assert!(aabb_contains_corner(right, top.0 + w - 1, top.1));
         assert!(aabb_contains_corner(right, top.0 + w - 1, top.1 + t - 1));
-        let edges = edge_placements(rect);
+        let edges = edges_of(rect);
         assert!(!aabb_contains_corner(edges[2], edges[0].0, edges[0].1));
         assert!(!aabb_contains_corner(
             edges[3],
@@ -134,7 +145,7 @@ mod tests {
     fn edge_placements_wide_and_tall() {
         let wide = DesktopRect::from_corners(0, 0, 400, 20);
         assert!(!outline_should_clear(wide));
-        let [top, bottom, left, right] = edge_placements(wide);
+        let [top, bottom, left, right] = edges_of(wide);
         assert_eq!(top, (0, 0, 400, EDGE_PX));
         assert_eq!(bottom, (0, 20 - EDGE_PX, 400, EDGE_PX));
         assert_eq!(left.2, EDGE_PX);
@@ -142,7 +153,7 @@ mod tests {
 
         let tall = DesktopRect::from_corners(5, 5, 15, 505);
         assert!(!outline_should_clear(tall));
-        let edges = edge_placements(tall);
+        let edges = edges_of(tall);
         assert_eq!(edges[0].2, 10);
         assert_eq!(edges[2].3, 500 - 2 * EDGE_PX);
     }
@@ -151,14 +162,22 @@ mod tests {
     fn edge_placements_minimum_drawable() {
         let rect = DesktopRect::from_corners(0, 0, EDGE_PX * 2, EDGE_PX * 2);
         assert!(!outline_should_clear(rect));
-        let edges = edge_placements(rect);
+        let edges = edges_of(rect);
         assert_eq!(edges[0].2, EDGE_PX * 2);
         assert_eq!(edges[2].3, 1.max(rect.h - 2 * EDGE_PX));
     }
 
     #[test]
-    fn marker_window_is_centered_on_the_point() {
-        assert_eq!(marker_window(100, 200), (94, 194, MARKER_PX, MARKER_PX));
+    fn marker_rect_is_centered_on_the_point() {
+        assert_eq!(
+            marker_rect(100, 200),
+            DesktopRect {
+                x: 94,
+                y: 194,
+                w: MARKER_PX,
+                h: MARKER_PX
+            }
+        );
     }
 
     #[test]

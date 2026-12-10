@@ -420,15 +420,16 @@ impl RecordingOverlay {
                 // Xinerama was cached during outline open. Do not call
                 // preferred_monitor_rects() here — it locks the PipeWire frame mutex
                 // (4K copy) and starves the rubber-band for seconds.
-                self.monitor_rects = outline.virtual_rects();
+                self.monitor_rects = outline.surface().virtual_rects();
             }
         }
         let portal = portal_raw.map(|(x, y)| clamp_to_desktop(&self.monitor_rects, x, y));
         let x11 = if wayland || portal.is_some() {
             None
         } else if let Some(outline) = self.outline.as_ref() {
-            if outline.has_separate_pointer_conn() || self.last_x11_ptr.is_none() {
+            if outline.surface().has_separate_pointer_conn() || self.last_x11_ptr.is_none() {
                 outline
+                    .surface()
                     .query_pointer()
                     .map(|(x, y, _)| clamp_to_desktop(&self.monitor_rects, x, y))
             } else {
@@ -459,16 +460,17 @@ impl RecordingOverlay {
             let (root, x11n, ptr_conn, input) = match self.outline.as_ref() {
                 Some(outline) => (
                     outline
+                        .surface()
                         .root_size()
                         .map(|(w, h)| format!("{w}x{h}"))
                         .unwrap_or_else(|| "unknown".into()),
-                    outline.virtual_rects().len(),
-                    if outline.has_separate_pointer_conn() {
+                    outline.surface().virtual_rects().len(),
+                    if outline.surface().has_separate_pointer_conn() {
                         "separate"
                     } else {
                         "shared"
                     },
-                    if outline.input_passthrough() {
+                    if outline.surface().input_passthrough() {
                         "passthrough"
                     } else {
                         "opaque"

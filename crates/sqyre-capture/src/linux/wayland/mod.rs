@@ -7,7 +7,7 @@ mod foreign_toplevel;
 pub(crate) mod grab;
 mod layer_shell;
 pub mod layer_surface;
-pub(crate) mod outline;
+pub(crate) mod marks;
 mod windows;
 
 #[cfg(feature = "portal-capture")]
