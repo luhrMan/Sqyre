@@ -2,10 +2,8 @@
 
 use super::{ensure_general_program, ProgramCatalog};
 use crate::{Database, Result};
-use sqyre_domain::Macro;
 use sqyre_ports::DesktopRect;
 use sqyre_ports::MonitorLayout;
-use std::sync::Arc;
 
 fn layout_rects(layout: &dyn MonitorLayout) -> Vec<DesktopRect> {
     layout.preferred_rects()
@@ -100,44 +98,9 @@ impl Database {
     /// Sync the working macros + catalog into this database and write `db.yaml`.
     pub fn save_working_copy(&mut self, library: &crate::Library) -> Result<()> {
         self.broken.clone_from(library.broken());
-        self.save_parts(library.macros(), library.catalog())
-    }
-
-    /// [`Self::save_working_copy`] from the two halves, for the Data
-    /// Editor's save until it moves onto the library (entity-crud Phase 4).
-    fn save_parts(&mut self, macros: &[Macro], catalog: &ProgramCatalog) -> Result<()> {
-        self.set_programs_from_catalog(catalog);
-        self.replace_macros(macros.iter().cloned());
+        self.set_programs_from_catalog(library.catalog());
+        self.replace_macros(library.macros().iter().cloned());
         self.save_default()
-    }
-
-    /// [`Self::save_working_copy`], then reload `catalog` from the saved
-    /// database. Keeps the runtime-only layout / resolution / scale (not in
-    /// `db.yaml`) and the generation counter list caches invalidate on, then
-    /// refreshes from the live layout (never shrinking a richer cache).
-    pub fn save_and_reload_catalog(
-        &mut self,
-        macros: &[Macro],
-        catalog: &mut ProgramCatalog,
-        layout: &dyn MonitorLayout,
-    ) -> Result<()> {
-        let previous_generation = catalog.generation();
-        let saved_rects = catalog.monitor_rects().to_vec();
-        let saved_res_key = catalog.resolution_key().to_string();
-        let saved_scale = catalog.runtime_scale();
-        self.save_parts(macros, catalog)?;
-        *catalog = Arc::unwrap_or_clone(self.program_catalog()?);
-        // YAML reload resets generation to 0; keep ListCache invalidation working.
-        catalog.continue_generation_after_reload(previous_generation);
-        if !saved_rects.is_empty() {
-            catalog.set_monitor_rects(saved_rects);
-        }
-        if !saved_res_key.is_empty() {
-            catalog.set_resolution_key(saved_res_key);
-        }
-        catalog.set_runtime_scale(saved_scale);
-        catalog.apply_monitor_layout(layout);
-        Ok(())
     }
 }
 

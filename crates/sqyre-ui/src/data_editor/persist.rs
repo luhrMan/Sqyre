@@ -3,12 +3,10 @@
 use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
 use crate::preview_tooltip::PreviewTooltipCache;
-use sqyre_domain::{
-    EntityChange, EntityKind, EntityTarget, HotkeyTagFilters, Macro, ProgramEntityKind,
-};
+use sqyre_domain::{EntityChange, EntityKind, EntityTarget, HotkeyTagFilters, ProgramEntityKind};
 use sqyre_persist::{
-    CatalogView, ChangeReport, Database, EntityOp, EntityValue, FsWarn, Library, ProgramCatalog,
-    ProgramFields, Replace, UserSettings,
+    CatalogView, ChangeReport, EntityOp, EntityValue, FsWarn, ProgramCatalog, ProgramFields,
+    Replace, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_name;
@@ -662,27 +660,6 @@ impl DataEditor {
         play_ui_delete_sound(env.settings);
         self.say_saved("Deleted.", committed);
     }
-
-    /// [`Self::persist`] of the whole library.
-    pub(crate) fn persist_library(
-        &mut self,
-        db: &mut Database,
-        library: &mut Library,
-    ) -> Result<(), sqyre_persist::PersistError> {
-        let (macros, catalog) = library.parts_mut();
-        self.persist(db, macros, catalog)
-    }
-
-    pub fn persist(
-        &mut self,
-        db: &mut Database,
-        macros: &[Macro],
-        catalog: &mut ProgramCatalog,
-    ) -> Result<(), sqyre_persist::PersistError> {
-        db.save_and_reload_catalog(macros, catalog, crate::host::get().monitors())?;
-        self.rebuild_list_cache(CatalogView::new(catalog));
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -690,8 +667,10 @@ mod tests {
     use super::*;
     use crate::data_editor::form_fields::FormDrafts;
     use crate::data_editor::nav::EditorNav;
+    use sqyre_domain::Macro;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::OverlayButtonConfig;
+    use sqyre_persist::{Database, Library};
     use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
 
     fn catalog_with_program() -> ProgramCatalog {

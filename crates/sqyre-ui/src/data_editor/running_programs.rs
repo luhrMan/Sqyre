@@ -5,7 +5,7 @@ use super::persist::{persist_running_program_icon, play_ui_add_sound};
 use super::{DataEditor, DataEditorCtx};
 use crate::editor_programs::is_editor_listed_program;
 use sqyre_domain::EntityKind;
-use sqyre_persist::ProgramCatalog;
+use sqyre_persist::{EntityOp, EntityValue, ProgramCatalog, ProgramFields};
 use sqyre_ports::{ProcessIcon, WindowInfo};
 use sqyre_validate::unique_name;
 use sqyre_validate::FS_FORBIDDEN_FILENAME_CHARS;
@@ -208,57 +208,37 @@ impl DataEditor {
             self.status_banner.set_ok("No new running programs to add.");
             return;
         }
-        let mut added = 0usize;
-        let mut failed = Vec::new();
-        for p in plan {
-            let res = env
-                .library
-                .catalog_mut()
-                .create_program(&p.name)
-                .and_then(|()| {
-                    env.library.catalog_mut().set_process_binding(
-                        &p.name,
-                        p.process_path.clone(),
-                        p.window_title.clone(),
-                    )
-                });
-            match res {
-                Ok(()) => {
-                    persist_running_program_icon(
-                        env.library.catalog_mut(),
-                        env.icons,
-                        &p.name,
-                        "",
-                        &p.process_path,
-                        &p.window_title,
-                        p.icon,
-                    );
-                    added += 1;
-                }
-                Err(e) => failed.push(format!(
-                    "{}: {}",
-                    p.name,
-                    crate::widgets::status_banner::user_error_detail(&e)
-                )),
-            }
+        let ops: Vec<EntityOp> = plan
+            .iter()
+            .map(|p| EntityOp::Create {
+                kind: EntityKind::Program,
+                owner: None,
+                preferred: p.name.clone(),
+                value: Some(EntityValue::Program(ProgramFields {
+                    process_path: p.process_path.clone(),
+                    window_title: p.window_title.clone(),
+                    tags: Vec::new(),
+                })),
+            })
+            .collect();
+        let Some(committed) = self.commit(env, &ops) else {
+            return;
+        };
+        for (p, target) in plan.into_iter().zip(&committed.report.created) {
+            persist_running_program_icon(
+                env.library.catalog(),
+                env.icons,
+                target.name(),
+                "",
+                &p.process_path,
+                &p.window_title,
+                p.icon,
+            );
         }
-        if added > 0 {
-            if let Err(e) = self.persist_library(env.db, env.library) {
-                self.status_banner.set_err(e.to_string());
-                return;
-            }
-            play_ui_add_sound(env.settings);
-        }
+        play_ui_add_sound(env.settings);
+        let added = ops.len();
         let noun = if added == 1 { "program" } else { "programs" };
-        if failed.is_empty() {
-            self.status_banner
-                .set_ok(format!("Added {added} running {noun}."));
-        } else {
-            self.status_banner.set_err(format!(
-                "Added {added} running {noun}. Failed: {}",
-                failed.join("; ")
-            ));
-        }
+        self.say_saved(&format!("Added {added} running {noun}."), committed);
     }
 }
 

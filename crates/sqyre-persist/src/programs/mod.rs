@@ -117,12 +117,6 @@ impl ProgramCatalog {
         self.generation = self.generation.wrapping_add(1);
     }
 
-    /// After a YAML/DB round-trip that rebuilt this catalog at generation 0, continue
-    /// the prior counter so UI caches keyed on [`Self::generation`] invalidate.
-    pub fn continue_generation_after_reload(&mut self, previous: u64) {
-        self.generation = previous.wrapping_add(1);
-    }
-
     pub fn get(&self, name: &str) -> Option<&ProgramData> {
         self.programs.get(name)
     }
@@ -1857,20 +1851,5 @@ Raid:
                 ScalarValue::Int(5)
             );
         });
-    }
-
-    #[test]
-    fn continue_generation_after_yaml_reload() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Demo").unwrap();
-        let gen_after_mutate = cat.generation();
-        assert!(gen_after_mutate > 0);
-
-        // Simulate DataEditor::persist replacing the catalog from YAML.
-        let yaml = cat.to_yaml_value(&Value::Null);
-        let mut reloaded = ProgramCatalog::from_yaml_value(&yaml).unwrap();
-        assert_eq!(reloaded.generation(), 0);
-        reloaded.continue_generation_after_reload(gen_after_mutate);
-        assert_eq!(reloaded.generation(), gen_after_mutate.wrapping_add(1));
     }
 }
