@@ -386,12 +386,80 @@ mod tests {
         h.get_by_label(crate::help::chrome::CAPTURE_WAKE);
     }
 
-    fn input(screen: egui::Rect, time: f64, events: Vec<egui::Event>) -> egui::RawInput {
-        egui::RawInput {
-            time: Some(time),
-            predicted_dt: 0.1,
-            events,
-            ..crate::widgets::test_util::input(screen)
+    /// The point panel with no capture, which shows the error icon, on a phone
+    /// screen; `center` is the icon (the panel centre).
+    struct ErrorRig {
+        ctx: egui::Context,
+        screen: egui::Rect,
+        cache: PreviewTooltipCache,
+        view: ImageViewTransform,
+        center: egui::Pos2,
+    }
+
+    impl ErrorRig {
+        /// `tooltip_delay` 0 shows the tip on the first hovered frame.
+        fn new(tooltip_delay: f32) -> Self {
+            let ctx = egui::Context::default();
+            ctx.all_styles_mut(|style| {
+                style.interaction.tooltip_delay = tooltip_delay;
+                style.interaction.show_tooltips_only_when_still = false;
+            });
+            let mut rig = Self {
+                ctx,
+                screen: phone_screen(),
+                cache: PreviewTooltipCache::new(),
+                view: ImageViewTransform::default(),
+                center: egui::Pos2::ZERO,
+            };
+            let mut center = egui::Pos2::ZERO;
+            rig.frame_with(0.0, vec![], |rect| center = rect.center());
+            rig.center = center;
+            rig
+        }
+
+        fn frame(
+            &mut self,
+            time: f64,
+            events: Vec<egui::Event>,
+        ) -> Vec<egui::epaint::ClippedShape> {
+            self.frame_with(time, events, |_| {})
+        }
+
+        fn frame_with(
+            &mut self,
+            time: f64,
+            events: Vec<egui::Event>,
+            mut panel: impl FnMut(egui::Rect),
+        ) -> Vec<egui::epaint::ClippedShape> {
+            let input = egui::RawInput {
+                time: Some(time),
+                predicted_dt: 0.1,
+                events,
+                ..crate::widgets::test_util::input(self.screen)
+            };
+            let (cache, view) = (&mut self.cache, &mut self.view);
+            crate::widgets::test_util::paint(&self.ctx, input, |ui| {
+                panel(cache.paint_point_panel(ui, None, None, false, view));
+            })
+        }
+
+        fn shows_message(&self, shapes: &[egui::epaint::ClippedShape]) -> bool {
+            text_on_screen(shapes, self.screen, LITERAL_COORDS_MSG)
+        }
+
+        /// Hover the icon on frame 1, then paint `frames` frames 0.2 s apart.
+        fn hover(
+            &mut self,
+            frames: usize,
+        ) -> impl Iterator<Item = Vec<egui::epaint::ClippedShape>> + '_ {
+            (1..=frames).map(move |frame| {
+                let events = if frame == 1 {
+                    vec![egui::Event::PointerMoved(self.center)]
+                } else {
+                    Vec::new()
+                };
+                self.frame(frame as f64 * 0.2, events)
+            })
         }
     }
 
@@ -399,40 +467,10 @@ mod tests {
     /// the screen. Hovering the icon must paint the message inside the screen.
     #[test]
     fn preview_error_is_on_screen_when_the_icon_is_hovered() {
-        let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| {
-            style.interaction.tooltip_delay = 0.0;
-            style.interaction.show_tooltips_only_when_still = false;
-        });
-        let screen = phone_screen();
-        let mut cache = PreviewTooltipCache::new();
-        let mut view = ImageViewTransform::default();
-        let mut center = egui::Pos2::ZERO;
-        ctx.run_ui(input(screen, 0.0, vec![]), |ui| {
-            center = cache
-                .paint_point_panel(ui, None, None, false, &mut view)
-                .center();
-        })
-        .drop_without_applying_deltas();
-
-        let mut shown = false;
-        for frame in 1..6 {
-            let events = if frame == 1 {
-                vec![egui::Event::PointerMoved(center)]
-            } else {
-                Vec::new()
-            };
-            let out = crate::widgets::test_util::paint(
-                &ctx,
-                input(screen, frame as f64 * 0.2, events),
-                |ui| {
-                    let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-                },
-            );
-            shown = text_on_screen(&out, screen, LITERAL_COORDS_MSG);
-        }
+        let mut rig = ErrorRig::new(0.0);
+        let last = rig.hover(5).last().expect("frames");
         assert!(
-            shown,
+            rig.shows_message(&last),
             "hovering the preview error icon did not paint the message on screen"
         );
     }
@@ -441,51 +479,21 @@ mod tests {
     /// across frames (same ratchet class as item-icon tooltips).
     #[test]
     fn preview_error_tip_width_does_not_ratchet() {
-        let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| {
-            style.interaction.tooltip_delay = 0.0;
-            style.interaction.show_tooltips_only_when_still = false;
-        });
-        let screen = phone_screen();
-        let mut cache = PreviewTooltipCache::new();
-        let mut view = ImageViewTransform::default();
-        let mut center = egui::Pos2::ZERO;
-        ctx.run_ui(input(screen, 0.0, vec![]), |ui| {
-            center = cache
-                .paint_point_panel(ui, None, None, false, &mut view)
-                .center();
-        })
-        .drop_without_applying_deltas();
-
-        let mut first_w = None;
-        let mut last_w = None;
-        for frame in 1..12 {
-            let events = if frame == 1 {
-                vec![egui::Event::PointerMoved(center)]
-            } else {
-                Vec::new()
-            };
-            let out = crate::widgets::test_util::paint(
-                &ctx,
-                input(screen, frame as f64 * 0.2, events),
-                |ui| {
-                    let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-                },
-            );
-            let tip_w = out.iter().find_map(|clipped| match &clipped.shape {
-                egui::Shape::Text(t) if t.galley.text().contains(LITERAL_COORDS_MSG) => {
-                    Some(t.galley.size().x)
-                }
-                _ => None,
-            });
-            if let Some(w) = tip_w {
-                first_w.get_or_insert(w);
-                last_w = Some(w);
-            }
-        }
+        let mut rig = ErrorRig::new(0.0);
+        let widths: Vec<f32> = rig
+            .hover(11)
+            .filter_map(|out| {
+                out.iter().find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(t) if t.galley.text().contains(LITERAL_COORDS_MSG) => {
+                        Some(t.galley.size().x)
+                    }
+                    _ => None,
+                })
+            })
+            .collect();
         let (first, last) = (
-            first_w.expect("preview tip text never painted"),
-            last_w.expect("preview tip text vanished"),
+            *widths.first().expect("preview tip text never painted"),
+            *widths.last().expect("preview tip text vanished"),
         );
         assert!(
             last + 1.0 >= first,
@@ -497,61 +505,34 @@ mod tests {
     /// and stay after it lifts, without waiting out the hover delay.
     #[test]
     fn preview_error_stays_on_screen_after_tap() {
-        let ctx = egui::Context::default();
-        ctx.all_styles_mut(|style| {
-            style.interaction.tooltip_delay = 30.0;
-        });
-        let screen = phone_screen();
-        let mut cache = PreviewTooltipCache::new();
-        let mut view = ImageViewTransform::default();
-        let mut center = egui::Pos2::ZERO;
-        ctx.run_ui(input(screen, 0.0, vec![]), |ui| {
-            center = cache
-                .paint_point_panel(ui, None, None, false, &mut view)
-                .center();
-        })
-        .drop_without_applying_deltas();
-
-        let press = primary_button(center, true);
-        ctx.run_ui(
-            input(screen, 0.2, vec![egui::Event::PointerMoved(center), press]),
-            |ui| {
-                let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-            },
-        )
-        .drop_without_applying_deltas();
+        let mut rig = ErrorRig::new(30.0);
+        let center = rig.center;
+        rig.frame(
+            0.2,
+            vec![
+                egui::Event::PointerMoved(center),
+                primary_button(center, true),
+            ],
+        );
         // The opening frame is a sizing pass. The next frame, still held, paints.
-        let held = crate::widgets::test_util::paint(&ctx, input(screen, 0.4, vec![]), |ui| {
-            let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-        });
-        let held_ok = text_on_screen(&held, screen, LITERAL_COORDS_MSG);
+        let held = rig.frame(0.4, vec![]);
         assert!(
-            held_ok,
+            rig.shows_message(&held),
             "holding the preview error icon did not paint the message"
         );
-
-        let release = crate::widgets::test_util::paint(
-            &ctx,
-            input(
-                screen,
-                0.6,
-                vec![primary_button(center, false), egui::Event::PointerGone],
-            ),
-            |ui| {
-                let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-            },
+        let release = rig.frame(
+            0.6,
+            vec![primary_button(center, false), egui::Event::PointerGone],
         );
-        let release_ok = text_on_screen(&release, screen, LITERAL_COORDS_MSG);
         assert!(
-            release_ok,
+            rig.shows_message(&release),
             "lifting off the preview error icon hid the message"
         );
-
-        let stay = crate::widgets::test_util::paint(&ctx, input(screen, 0.8, vec![]), |ui| {
-            let _ = cache.paint_point_panel(ui, None, None, false, &mut view);
-        });
-        let stay_ok = text_on_screen(&stay, screen, LITERAL_COORDS_MSG);
-        assert!(stay_ok, "the preview error disappeared after the tap");
+        let stay = rig.frame(0.8, vec![]);
+        assert!(
+            rig.shows_message(&stay),
+            "the preview error disappeared after the tap"
+        );
     }
 
     /// Tip bodies live in vertical-only scroll areas that never clip the X axis.
