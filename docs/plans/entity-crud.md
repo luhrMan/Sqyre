@@ -1,6 +1,6 @@
 # Plan: one pipeline for every entity change
 
-Status: planned. Phase 0 (the Example Map) is done. Scope: `sqyre-domain`,
+Status: in progress. Phases 0 and 1 are done (2026-12-09). Scope: `sqyre-domain`,
 `sqyre-validate`, `sqyre-persist`, the Data Editor and macro list in
 `sqyre-ui`, and the macro editor in `sqyre-app`. Behavior: the general map
 [`docs/examples/ui/entities.md`](../examples/ui/entities.md).
@@ -114,11 +114,15 @@ impl Library {
 
 1. Check the ops against the spec: name rule, reserved and fixed names,
    collisions, and the kind's delete guard.
-2. Apply them to a clone.
-3. Call `follow` on every holder: macros, the catalog, settings, and the
-   caller's extra holders (the live hotkey tag filters).
-4. Write file-backed storage (variants). A failure stops here.
-5. Save. A failure stops here.
+2. ~~Apply them to a clone.~~
+
+3. ~~Call `follow` on every holder: macros, the catalog, settings, and the
+   caller's extra holders (the live hotkey tag filters).~~
+
+4. ~~Write file-backed storage (variants). A failure stops here.~~
+
+5. ~~Save. A failure stops here.~~
+
 6. Swap the clone in.
 7. Move or remove attached files and report failures as `FsWarn`.
 
@@ -143,22 +147,39 @@ impl Library {
 
 ## Phase 1 — Domain kind model
 
-2. Add `KindSpec` (noun, plural, titles, owner kind, per-resolution,
+Done 2026-12-09 (`6dbc0589`..`2b9fe8b8`). How it came out:
+
+- Each `KindSpec` field is added in the step that first reads it: names,
+  storage facts and owner now; the name rule and reserved names with
+  step 4; fixed names with step 14; the file layout with step 13. Callers read
+  `kind.spec().noun`; the per-fact accessors are gone.
+- A reserved name is one only Sqyre gives. Persist creates the recording
+  program itself (`ProgramCatalog::reset_recording_program`), the way it seeds
+  the Quick Access Hub.
+- Reserved names stay a `ValidateError::Reserved` that `PersistError::Validate`
+  wraps, rather than a second persist variant. `PersistError::Fixed` exists and
+  the hub delete uses it; General and Original follow in step 14.
+- `apply_update` still checks the name before its Overwrite delete (now with
+  `validate_name`), because dropping the check before step 26 would let an
+  invalid rename delete the entity it lands on.
+- The Data Editor's form checks are a typed `UpdateError` in `sqyre-ui`.
+
+2. ~~Add `KindSpec` (noun, plural, titles, owner kind, per-resolution,
    coordinate kind, name rule, reserved and fixed names, file layout) and
    `EntityKind::spec`. `noun`, `title`, `title_plural`, `per_resolution` and
-   `coord_kind` read from it.
-3. Add `EntityKind::Macro` and `EntityKind::Variant`, and
+   `coord_kind` read from it.~~
+3. ~~Add `EntityKind::Macro` and `EntityKind::Variant`, and
    `EntityTarget::Macro` and `EntityTarget::Variant`, plus `EntityKind::ALL`.
    Add a test in `crates/sqyre-app/tests/` that the Kinds table in
    `entities.md` lists exactly the titles in `EntityKind::ALL`, and that each
-   row's owner matches the spec's owner kind.
-4. Add `sqyre_validate::validate_name(kind, name)` from the spec's rule and
+   row's owner matches the spec's owner kind.~~
+4. ~~Add `sqyre_validate::validate_name(kind, name)` from the spec's rule and
    reserved names. Persist and the UI both call it, and the UI's own check in
    `apply_update` goes. Behavior: renaming a program to "temporary" is
-   refused.
-5. Change the persist errors to `EntityNotFound`, `EntityExists`, `Reserved`
+   refused.~~
+5. ~~Change the persist errors to `EntityNotFound`, `EntityExists`, `Reserved`
    and `Fixed`, each carrying `kind: EntityKind` and the name. Programs and
-   macros stop using `Message` and `NotFound(String)` for these.
+   macros stop using `Message` and `NotFound(String)` for these.~~
 
 ## Phase 2 — One reference walk
 
