@@ -24,8 +24,13 @@ use egui::{self, Color32};
 /// Sqyre gold (`#dc9d2e`): the brand color and the default accent.
 pub(crate) const BRAND_GOLD: Color32 = Color32::from_rgb(0xdc, 0x9d, 0x2e);
 
-/// Packed `r<<24|g<<16|b<<8|a` of the active accent (starts as [`BRAND_GOLD`]).
-static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0xdc9d_2eff);
+/// `c` packed as `r<<24|g<<16|b<<8|a`.
+const fn pack(c: Color32) -> u32 {
+    u32::from_be_bytes(c.to_array())
+}
+
+/// Packed ([`pack`]) active accent; starts as [`BRAND_GOLD`].
+static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(pack(BRAND_GOLD));
 
 fn live_accent() -> Color32 {
     let p = ACCENT.load(std::sync::atomic::Ordering::Relaxed);
@@ -36,7 +41,7 @@ fn live_accent() -> Color32 {
 pub(crate) fn set_accent(rgb: Option<[u8; 3]>) {
     let p = match rgb {
         Some([r, g, b]) => ((r as u32) << 24) | ((g as u32) << 16) | ((b as u32) << 8) | 0xff,
-        None => 0xdc9d_2eff,
+        None => pack(BRAND_GOLD),
     };
     ACCENT.store(p, std::sync::atomic::Ordering::Relaxed);
 }

@@ -40,8 +40,6 @@ const _: () = assert!(STROKE_HAIRLINE < STROKE_MARK && STROKE_MARK < STROKE_FOCU
 /// belong to imagery, never to chrome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tokens {
-    /// Sqyre gold, independent of the user's accent (brand mark, defaults).
-    pub(crate) brand_gold: Color32,
     /// Text on [`Self::accent_selected`]; overlay button glyph default.
     pub(crate) brand_cream: Color32,
 
@@ -60,18 +58,10 @@ pub struct Tokens {
     /// Separators, panel splitters, open-widget stroke, window border (α 0x80).
     pub(crate) accent_line: Color32,
 
-    /// Text field and other input wells.
-    pub(crate) surface_sunken: Color32,
     /// Window and panel fill.
     pub surface: Color32,
-    /// Open combo / menu button fill.
-    pub(crate) surface_raised: Color32,
     /// Resting button fill; neutral hairline.
     pub control: Color32,
-    /// Hovered control fill when the accent wash is not used.
-    pub(crate) control_hover: Color32,
-    /// Pressed control fill.
-    pub(crate) control_pressed: Color32,
     /// Labels, captions, dim states.
     pub(crate) text_muted: Color32,
     /// Interactive text.
@@ -112,8 +102,6 @@ pub struct Tokens {
     pub canvas: Color32,
     /// Monitor fill; preview status / unavailable placeholders.
     pub(crate) canvas_raised: Color32,
-    /// Monitor outline.
-    pub(crate) canvas_line: Color32,
     /// Captions on canvas, monitor labels.
     pub(crate) canvas_label: Color32,
     /// Transparency checkerboard light square.
@@ -151,7 +139,6 @@ pub fn tokens() -> Tokens {
     let run_stop = Color32::from_rgb(0xe4, 0x41, 0x34);
     let info = Color32::from_rgb(90, 160, 240);
     Tokens {
-        brand_gold: super::BRAND_GOLD,
         brand_cream: Color32::from_rgb(0xf5, 0xe6, 0xc0),
 
         accent,
@@ -162,12 +149,8 @@ pub fn tokens() -> Tokens {
         accent_pressed: with_alpha(accent, 0x50),
         accent_line: with_alpha(accent, 0x80),
 
-        surface_sunken: Color32::from_gray(10),
         surface: Color32::from_gray(27),
-        surface_raised: Color32::from_gray(45),
         control: Color32::from_gray(60),
-        control_hover: Color32::from_gray(70),
-        control_pressed: Color32::from_gray(55),
         text_muted: Color32::from_gray(140),
         text: Color32::from_gray(180),
         text_strong: TEXT_STRONG,
@@ -189,7 +172,6 @@ pub fn tokens() -> Tokens {
 
         canvas: Color32::from_gray(20),
         canvas_raised: Color32::from_gray(36),
-        canvas_line: Color32::from_gray(90),
         canvas_label: Color32::from_gray(200),
         checker_light: Color32::from_gray(200),
         checker_dark: Color32::from_gray(120),
@@ -227,7 +209,7 @@ impl Tokens {
 
     /// Monitor outline on the monitor map.
     pub(crate) fn monitor_stroke(&self) -> Stroke {
-        Stroke::new(STROKE_MARK, self.canvas_line)
+        Stroke::new(STROKE_MARK, Color32::from_gray(90))
     }
 }
 
