@@ -86,7 +86,8 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
     if let Some(copied) = {
         let macros: Vec<(String, Vec<String>)> = app
             .workspace
-            .macros
+            .library
+            .macros()
             .iter()
             .map(|m| (m.name.clone(), m.tags.clone()))
             .collect();
@@ -96,7 +97,7 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
                 ctx,
                 macro_hotkeys: &app.run_session.macro_hotkeys,
                 bridge: &app.hotkey.macro_record_bridge,
-                catalog: &mut app.workspace.catalog,
+                catalog: app.workspace.library.catalog_mut(),
                 icons: &mut app.assets.icon_cache,
                 previews: &mut app.assets.preview_tooltips,
                 chord_record: &mut app.chord_record,
@@ -136,7 +137,13 @@ pub fn sync_frame_state(app: &mut SqyreApp, ctx: &egui::Context) {
         || app.hotkey.macro_record_bridge.is_armed()
     {
         ctx.request_repaint();
-    } else if app.workspace.catalog.overlay_buttons().any(|b| b.enabled) {
+    } else if app
+        .workspace
+        .library
+        .catalog()
+        .overlay_buttons()
+        .any(|b| b.enabled)
+    {
         // Overlay focus-gating + native click drain into pending macros.
         ctx.request_repaint_after(std::time::Duration::from_millis(1000));
     } else {
@@ -315,7 +322,7 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
             sqyre_ui::host::catalog_seed::prepare_catalog(
-                &mut app.workspace.catalog,
+                app.workspace.library.catalog_mut(),
                 &mut app.workspace.db,
             );
             ctx.request_repaint();

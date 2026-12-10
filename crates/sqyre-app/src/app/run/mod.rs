@@ -25,7 +25,7 @@ impl SqyreApp {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return;
         };
-        let name = self.workspace.macros[idx].name.clone();
+        let name = self.workspace.library.macros()[idx].name.clone();
         self.start_macro_by_name(&name, ctx);
     }
 
@@ -34,7 +34,7 @@ impl SqyreApp {
         // and used to be discarded here. Names from the press that opened it can
         // still be arriving; drop those so the menu does not reopen after a pick.
         if let Some(open) = &self.hotkey.hotkey_chooser {
-            let macros = &self.workspace.macros;
+            let macros = self.workspace.library.macros();
             self.hotkey
                 .pending_hotkey_macros
                 .lock()
@@ -49,7 +49,8 @@ impl SqyreApp {
             return;
         }
 
-        let (groups, direct) = sqyre_hotkeys::partition_pending(&pending, &self.workspace.macros);
+        let (groups, direct) =
+            sqyre_hotkeys::partition_pending(&pending, self.workspace.library.macros());
         for name in direct {
             #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
             if self.dispatch_quick_access_token(&name, ctx) {
@@ -288,7 +289,8 @@ mod native_run {
             }
             let Some(idx) = self
                 .workspace
-                .macros
+                .library
+                .macros()
                 .iter()
                 .position(|m| m.name.eq_ignore_ascii_case(name))
             else {
@@ -309,7 +311,7 @@ mod native_run {
                 ctx.request_repaint();
                 return;
             };
-            if let Err(e) = sqyre_validate::validate_macro(&self.workspace.macros[idx]) {
+            if let Err(e) = sqyre_validate::validate_macro(&self.workspace.library.macros()[idx]) {
                 self.run_session
                     .state
                     .status
@@ -323,9 +325,12 @@ mod native_run {
             // A loop faster than a screenshot parks behind the consent gate instead
             // of firing the system dialog mid-run once the first capture asks.
             #[cfg(target_os = "android")]
-            if needs_projection_consent(&self.workspace.macros[idx], &self.workspace.macros) {
+            if needs_projection_consent(
+                &self.workspace.library.macros()[idx],
+                self.workspace.library.macros(),
+            ) {
                 self.lifecycle.pending_projection_run = Some(PendingProjectionRun {
-                    macro_name: self.workspace.macros[idx].name.clone(),
+                    macro_name: self.workspace.library.macros()[idx].name.clone(),
                     state: sqyre_ui::run::gate::ProjectionGate::Ask,
                 });
                 sqyre_ports::event_log("SQYRE_OVERLAY", &[("start", "gate"), ("name", name)]);
@@ -343,8 +348,8 @@ mod native_run {
             let settings = self.settings_ui.settings();
             MacroLaunch {
                 kit: RunKit {
-                    macros: self.workspace.macros.clone(),
-                    catalog: self.workspace.catalog.clone(),
+                    macros: self.workspace.library.macros().to_vec(),
+                    catalog: self.workspace.library.catalog().clone(),
                     ctx: ctx.clone(),
                     running: Arc::clone(&self.run_session.state.running),
                     status: self.run_session.state.status.clone(),
@@ -368,7 +373,7 @@ mod native_run {
                     finish_sound_file: settings.sound.finish_sound_file.clone(),
                     sound_volume: settings.sound.sound_volume,
                 },
-                macro_: self.workspace.macros[idx].clone(),
+                macro_: self.workspace.library.macros()[idx].clone(),
             }
             .start();
         }
@@ -636,8 +641,8 @@ mod native_run {
         let settings = app.settings_ui.settings();
         let kit = RunKit {
             ctx: ctx.clone(),
-            macros: app.workspace.macros.clone(),
-            catalog: app.workspace.catalog.clone(),
+            macros: app.workspace.library.macros().clone(),
+            catalog: app.workspace.library.catalog().clone(),
             running: Arc::clone(&app.run_session.state.running),
             status: app.run_session.state.status.clone(),
             stop: app.run_session.state.stop.clone(),

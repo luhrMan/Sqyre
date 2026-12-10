@@ -20,7 +20,7 @@ impl SqyreApp {
         match picked.purpose {
             sqyre_ui::host::file_pick::PickPurpose::IconVariant => {
                 self.data_editor.add_picked_variant(
-                    CatalogView::from(&self.workspace.catalog),
+                    CatalogView::from(self.workspace.library.catalog()),
                     &mut self.assets.icon_cache,
                     self.settings_ui.settings(),
                     picked.path,
@@ -28,7 +28,7 @@ impl SqyreApp {
             }
             sqyre_ui::host::file_pick::PickPurpose::MaskImage => {
                 self.data_editor.upload_mask_image(
-                    CatalogView::from(&self.workspace.catalog),
+                    CatalogView::from(self.workspace.library.catalog()),
                     &mut self.assets.icon_cache,
                     picked.path,
                 )
@@ -72,7 +72,7 @@ impl eframe::App for SqyreApp {
                 .hotkey_tags_while_focused;
             if let Some(tags) = self.hotkey.hotkey_focus_tags.poll(
                 enabled,
-                sqyre_persist::CatalogView::from(&self.workspace.catalog),
+                sqyre_persist::CatalogView::from(self.workspace.library.catalog()),
             ) {
                 self.set_hotkey_tag_filters(tags);
             }
@@ -85,7 +85,8 @@ impl eframe::App for SqyreApp {
         if let Some(name) = crate::app::run::take_android_overlay_started() {
             if let Some(idx) = self
                 .workspace
-                .macros
+                .library
+                .macros()
                 .iter()
                 .position(|m| m.name.eq_ignore_ascii_case(&name))
             {

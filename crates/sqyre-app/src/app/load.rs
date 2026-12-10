@@ -214,8 +214,7 @@ impl SqyreApp {
         let mut app = Self {
             workspace: Workspace {
                 db,
-                macros,
-                catalog,
+                library: sqyre_persist::Library::new(macros, catalog),
                 load_error,
                 platform_warning,
                 save_error: None,

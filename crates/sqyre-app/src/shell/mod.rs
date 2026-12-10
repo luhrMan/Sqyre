@@ -629,10 +629,13 @@ mod tests {
         leave_hidden_page(app);
         app.settings_ui.show_modals(
             ui.ctx(),
-            &mut sqyre_ui::settings::SettingsData {
-                db: &mut app.workspace.db,
-                macros: &mut app.workspace.macros,
-                catalog: &mut app.workspace.catalog,
+            &mut {
+                let (macros, catalog) = app.workspace.library.parts_mut();
+                sqyre_ui::settings::SettingsData {
+                    db: &mut app.workspace.db,
+                    macros,
+                    catalog,
+                }
             },
             &app.run_session.macro_hotkeys,
         );

@@ -100,8 +100,7 @@ impl SqyreApp {
         let mut app = Self {
             workspace: Workspace {
                 db,
-                macros,
-                catalog,
+                library: sqyre_persist::Library::new(macros, catalog),
                 load_error: None,
                 platform_warning: None,
                 save_error: None,
@@ -192,14 +191,18 @@ impl SqyreApp {
         };
         #[cfg(feature = "native-runtime")]
         app.permissions.suppress_for_tests();
-        if let Some(m) = app.workspace.macros.first() {
+        if let Some(m) = app.workspace.library.macros().first() {
             app.workspace.macro_meta.sync_selection(0, m);
         }
         app
     }
 
     pub fn open_yaml_builder_for_tests(&mut self) {
-        let selected = self.workspace.macros.get(self.workspace.selected_macro);
+        let selected = self
+            .workspace
+            .library
+            .macros()
+            .get(self.workspace.selected_macro);
         self.macro_yaml_builder.start(selected);
         self.shell.macro_center = crate::shell::MacroCenter::YamlBuilder;
     }

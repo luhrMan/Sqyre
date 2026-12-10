@@ -33,7 +33,7 @@ impl SqyreApp {
                 crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.data_editor.open_tab(
                     tab,
-                    &self.workspace.catalog,
+                    self.workspace.library.catalog(),
                     self.settings_ui.settings(),
                 );
             }
@@ -66,7 +66,11 @@ impl SqyreApp {
                         "a macro is running.",
                     ));
                 } else {
-                    let selected = self.workspace.macros.get(self.workspace.selected_macro);
+                    let selected = self
+                        .workspace
+                        .library
+                        .macros()
+                        .get(self.workspace.selected_macro);
                     self.macro_yaml_builder.start(selected);
                     crate::shell::macro_page::set_center(
                         self,
@@ -88,7 +92,7 @@ impl SqyreApp {
                 crate::shell::navigate_to(self, crate::shell::Page::DataEditor);
                 self.data_editor.open_program(
                     &name,
-                    &self.workspace.catalog,
+                    self.workspace.library.catalog(),
                     self.settings_ui.settings(),
                 );
             }
@@ -102,7 +106,7 @@ impl SqyreApp {
                     tab,
                     &program,
                     &entity,
-                    &self.workspace.catalog,
+                    self.workspace.library.catalog(),
                     self.settings_ui.settings(),
                 );
             }

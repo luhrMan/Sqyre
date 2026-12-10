@@ -9,12 +9,13 @@ use std::sync::atomic::Ordering;
 /// The selected macro's action tree.
 pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>) {
     let modal_open = tree_modal_open(app);
+    let (macros, catalog) = app.workspace.library.parts_mut();
     let out = sqyre_ui::tree::view::show(
         &mut MacroTreeCtx {
             tree: &mut app.tree,
-            macros: &mut app.workspace.macros,
+            macros,
             selected_macro: &mut app.workspace.selected_macro,
-            catalog: sqyre_persist::CatalogView::from(&app.workspace.catalog),
+            catalog: sqyre_persist::CatalogView::from(&*catalog),
             icons: &mut app.assets.icon_cache,
             previews: &mut app.assets.preview_tooltips,
             chord_record: &mut app.chord_record,
@@ -42,7 +43,7 @@ pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>)
 /// Whether the selected macro's tree has a collapsed branch (`None` without branches).
 pub fn any_branch_collapsed(app: &SqyreApp, ui: &mut egui::Ui) -> Option<bool> {
     sqyre_ui::tree::view::any_branch_collapsed(
-        &app.workspace.macros,
+        app.workspace.library.macros(),
         app.workspace.selected_macro,
         ui,
     )
@@ -91,9 +92,11 @@ mod delete_key_tests {
         let mut macro_rec = SqyreApp::for_tests();
         let keys = macro_rec.run_session.macro_hotkeys.clone();
         let bridge = macro_rec.hotkey.macro_record_bridge.clone();
-        assert!(macro_rec
-            .macro_record
-            .open(&keys, &bridge, &mut macro_rec.workspace.catalog));
+        assert!(macro_rec.macro_record.open(
+            &keys,
+            &bridge,
+            macro_rec.workspace.library.catalog_mut()
+        ));
         assert!(!owns(&macro_rec));
     }
 }
@@ -170,7 +173,7 @@ mod tail_void_tests {
 
             let mut app = SqyreApp::for_tests();
             app.tree.exec_fully_expanded = false;
-            app.workspace.macros[0].root = root_loop(vec![branch, sibling]);
+            app.workspace.library.macros_mut()[0].root = root_loop(vec![branch, sibling]);
 
             let ctx = egui::Context::default();
             sqyre_ui::theme::install_fonts(&ctx, Default::default());
@@ -229,7 +232,7 @@ mod tail_void_tests {
                 saw_tail_line,
                 "dragging in the void should paint the end-of-root marker"
             );
-            let still_nested = app.workspace.macros[0]
+            let still_nested = app.workspace.library.macros()[0]
                 .root
                 .find_by_id(branch_id)
                 .and_then(|branch| branch.children().iter().find(|child| child.id == nested_id))
@@ -248,7 +251,7 @@ mod tail_void_tests {
             )
             .drop_without_applying_deltas();
 
-            let root_ids: Vec<ActionId> = app.workspace.macros[0]
+            let root_ids: Vec<ActionId> = app.workspace.library.macros()[0]
                 .root
                 .children()
                 .iter()
@@ -259,7 +262,7 @@ mod tail_void_tests {
                 vec![branch_id, sibling_id, nested_id],
                 "the void drop appends the nested action to the root"
             );
-            assert!(app.workspace.macros[0]
+            assert!(app.workspace.library.macros()[0]
                 .root
                 .find_by_id(branch_id)
                 .is_some_and(|branch| branch.children().is_empty()));

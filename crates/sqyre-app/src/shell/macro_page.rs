@@ -84,7 +84,7 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
     use sqyre_ui::layout::PanelSlots;
     PanelSlots {
         add_top: Some(Box::new(|ui, app| {
-            let has_macros = !app.workspace.macros.is_empty();
+            let has_macros = !app.workspace.library.macros().is_empty();
             if let Some(intent) = app.macro_list.paint_top(ui, has_macros) {
                 apply_macro_list(app, intent);
             }
@@ -93,14 +93,14 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
             let intents = app.macro_list.paint_list(
                 ui,
                 MacroListCtx {
-                    macros: &app.workspace.macros,
+                    macros: app.workspace.library.macros(),
                     broken: &app.workspace.db.broken,
                     selected: app.workspace.selected_macro,
                     open_broken: (app.shell.macro_center == MacroCenter::YamlBuilder)
                         .then(|| app.macro_yaml_builder.open_broken())
                         .flatten(),
                     hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
-                    catalog: CatalogView::from(&app.workspace.catalog),
+                    catalog: CatalogView::from(app.workspace.library.catalog()),
                     icons: &mut app.assets.icon_cache,
                     compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
                 },
@@ -119,7 +119,7 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
                     save_error: ws.save_error.as_deref(),
                 },
                 &ws.hotkey_tag_filters,
-                CatalogView::from(&ws.catalog),
+                CatalogView::from(ws.library.catalog()),
                 &mut app.assets.icon_cache,
             );
             if let Some(intent) = intent {
@@ -145,22 +145,23 @@ fn paint_add_action_right(app: &mut SqyreApp, ui: &mut egui::Ui) -> Option<sqyre
     use sqyre_ui::paint_ctx::{CatalogPaint, RecordBridges, TipUiCtx};
     use sqyre_ui::vars::VarTheme;
 
-    let catalog = CatalogView::from(&app.workspace.catalog);
+    let catalog = CatalogView::from(app.workspace.library.catalog());
     let macros: Vec<(String, Vec<String>)> = app
         .workspace
-        .macros
+        .library
+        .macros()
         .iter()
         .map(|m| (m.name.clone(), m.tags.clone()))
         .collect();
-    let known_vars = if app.workspace.macros.is_empty() {
+    let known_vars = if app.workspace.library.macros().is_empty() {
         sqyre_domain::KnownVariableNames::default()
     } else {
         let idx = app
             .workspace
             .selected_macro
-            .min(app.workspace.macros.len() - 1);
+            .min(app.workspace.library.macros().len() - 1);
         app.tree
-            .known_vars_cached(&app.workspace.macros[idx])
+            .known_vars_cached(&app.workspace.library.macros()[idx])
             .clone()
     };
     let mut defaults_to_persist = false;
@@ -229,7 +230,7 @@ fn render_variables(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     if app.variables_panel.paint(
         ui,
-        idx.map(|i| &mut app.workspace.macros[i]),
+        idx.map(|i| &mut app.workspace.library.macros_mut()[i]),
         !running,
         &app.run_session.runtime_vars,
         running,
@@ -241,10 +242,10 @@ fn render_variables(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+    let catalog = sqyre_persist::CatalogView::from(app.workspace.library.catalog());
     match app
         .macro_prompt_builder
-        .show_in_pane(ui, &app.workspace.macros, catalog)
+        .show_in_pane(ui, app.workspace.library.macros(), catalog)
     {
         sqyre_ui::macro_page::prompt_builder::PromptBuilderOutcome::ImportMacro(macro_) => {
             app.import_macro_from_prompt_builder(*macro_);
@@ -257,11 +258,11 @@ fn render_ai_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
 }
 
 fn render_yaml_builder(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    let catalog = sqyre_persist::CatalogView::from(&app.workspace.catalog);
+    let catalog = sqyre_persist::CatalogView::from(app.workspace.library.catalog());
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     match app
         .macro_yaml_builder
-        .show_in_pane(ui, &app.workspace.macros, catalog, running)
+        .show_in_pane(ui, app.workspace.library.macros(), catalog, running)
     {
         sqyre_ui::macro_page::yaml_builder::YamlBuilderOutcome::ApplyMacro(macro_) => {
             app.apply_macro_from_yaml_builder(*macro_);
@@ -298,7 +299,7 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) {
             return;
         }
     }
-    if app.workspace.macros.is_empty() {
+    if app.workspace.library.macros().is_empty() {
         let clicked = sqyre_ui::macro_page::list::paint_empty_macros(ui);
         match clicked {
             sqyre_ui::widgets::EmptyStateAction::Primary => app.create_macro(),
@@ -392,7 +393,7 @@ mod tests {
     #[test]
     fn macro_tree_central_does_not_paint_floating_footer() {
         let mut app = crate::app::SqyreApp::for_tests();
-        assert!(!app.workspace.macros.is_empty());
+        assert!(!app.workspace.library.macros().is_empty());
 
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());

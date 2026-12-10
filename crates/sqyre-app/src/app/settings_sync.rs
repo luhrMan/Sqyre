@@ -50,7 +50,8 @@ impl SqyreApp {
     /// drafts and caches that point at the old data.
     fn reset_after_reload(&mut self) {
         self.workspace
-            .catalog
+            .library
+            .catalog_mut()
             .apply_monitor_layout(sqyre_ui::host::get().monitors());
         self.workspace.selected_macro = 0;
         self.editor().clear_selected_actions();

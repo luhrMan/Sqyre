@@ -75,7 +75,7 @@ pub fn handle_shortcuts(app: &mut SqyreApp, ui: &mut egui::Ui) {
             app.run_command(ui.ctx(), CommandKind::UndoTree);
         } else if redo {
             app.run_command(ui.ctx(), CommandKind::RedoTree);
-        } else if add_action && !app.workspace.macros.is_empty() {
+        } else if add_action && !app.workspace.library.macros().is_empty() {
             app.run_command(ui.ctx(), CommandKind::OpenAddActionPicker);
         } else if nudge_up {
             app.run_command(ui.ctx(), CommandKind::NudgeSelection { up: true });
@@ -94,8 +94,8 @@ pub fn show_command_palette(app: &mut SqyreApp, ctx: &egui::Context) {
     let running = app.run_session.state.running.load(Ordering::SeqCst);
     let commands =
         sqyre_ui::command_palette::collect_commands(sqyre_ui::command_palette::CommandSources {
-            macros: &app.workspace.macros,
-            catalog: (&app.workspace.catalog).into(),
+            macros: app.workspace.library.macros(),
+            catalog: (app.workspace.library.catalog()).into(),
             running,
         });
     if let Some(kind) = app.command_palette.show(ctx, &commands) {
@@ -171,9 +171,11 @@ mod shortcut_tests {
             let scale = macro_rec.settings_ui.settings().ui.ui_scale;
             let keys = macro_rec.run_session.macro_hotkeys.clone();
             let bridge = macro_rec.hotkey.macro_record_bridge.clone();
-            assert!(macro_rec
-                .macro_record
-                .open(&keys, &bridge, &mut macro_rec.workspace.catalog));
+            assert!(macro_rec.macro_record.open(
+                &keys,
+                &bridge,
+                macro_rec.workspace.library.catalog_mut()
+            ));
             assert_shortcuts_idle(&mut macro_rec, scale);
         });
     }
@@ -203,12 +205,14 @@ mod overlay_gate_tests {
         let mut screen = SqyreApp::for_tests();
         screen
             .workspace
-            .catalog
+            .library
+            .catalog_mut()
             .create_program(sqyre_domain::GENERAL_PROGRAM)
             .unwrap();
         screen
             .workspace
-            .catalog
+            .library
+            .catalog_mut()
             .upsert_entity(
                 sqyre_domain::GENERAL_PROGRAM,
                 sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
@@ -220,12 +224,14 @@ mod overlay_gate_tests {
         let mut macro_rec = SqyreApp::for_tests();
         macro_rec
             .workspace
-            .catalog
+            .library
+            .catalog_mut()
             .create_program(sqyre_domain::GENERAL_PROGRAM)
             .unwrap();
         macro_rec
             .workspace
-            .catalog
+            .library
+            .catalog_mut()
             .upsert_entity(
                 sqyre_domain::GENERAL_PROGRAM,
                 sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),

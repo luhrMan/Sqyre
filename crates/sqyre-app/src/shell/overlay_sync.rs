@@ -43,7 +43,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
             ctx,
             &[],
             None,
-            &app.workspace.catalog,
+            app.workspace.library.catalog(),
             &app.hotkey.pending_hotkey_macros,
             None,
             &[],
@@ -71,7 +71,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         app.overlay.macro_overlay.set_hub_fan_dismiss(false);
         let mut buttons: Vec<_> = relocate_program
             .as_deref()
-            .and_then(|prog| app.workspace.catalog.get(prog))
+            .and_then(|prog| app.workspace.library.catalog().get(prog))
             .into_iter()
             .flat_map(|p| p.overlay_buttons.values())
             .filter(|b| !b.is_quick_access_hub())
@@ -108,7 +108,8 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         };
         let buttons: Vec<_> = app
             .workspace
-            .catalog
+            .library
+            .catalog()
             .overlay_buttons()
             .filter(|b| !b.is_quick_access_hub())
             .cloned()
@@ -126,7 +127,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
     app.overlay.overlay_visibility.tick(
         ctx,
         &buttons,
-        &app.workspace.catalog,
+        app.workspace.library.catalog(),
         close_dist,
         app.overlay.macro_overlay.last_foreign_focus(),
     );
@@ -145,14 +146,14 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         .then(|| {
             app.workspace
                 .selected_macro_index()
-                .map(|idx| app.workspace.macros[idx].name.as_str())
+                .map(|idx| app.workspace.library.macros()[idx].name.as_str())
         })
         .flatten();
     app.overlay.macro_overlay.sync(
         ctx,
         &buttons,
         preview.as_ref(),
-        &app.workspace.catalog,
+        app.workspace.library.catalog(),
         &app.hotkey.pending_hotkey_macros,
         running_macro,
         &hub_btns,
@@ -170,7 +171,7 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
 /// runtime fan path and the relocate button list seed.
 #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 fn resolve_hub_overlay_config(app: &SqyreApp) -> Option<sqyre_persist::OverlayButtonConfig> {
-    let mut hub = app.workspace.catalog.quick_access_hub()?.clone();
+    let mut hub = app.workspace.library.catalog().quick_access_hub()?.clone();
     sqyre_persist::repair_quick_access_hub(&mut hub);
     hub.visibility_gate = Default::default();
     Some(hub)
@@ -191,7 +192,8 @@ fn apply_overlay_and_hub_moves(
         if sqyre_persist::is_quick_access_hub_id(&m.id) {
             let size_pt = app
                 .workspace
-                .catalog
+                .library
+                .catalog()
                 .quick_access_hub()
                 .map(|b| b.size)
                 .unwrap_or(sqyre_persist::DEFAULT_OVERLAY_BUTTON_SIZE);
@@ -208,7 +210,7 @@ fn apply_overlay_and_hub_moves(
     }
     if app
         .data_editor
-        .apply_overlay_relocations(&mut app.workspace.catalog, relocated)
+        .apply_overlay_relocations(app.workspace.library.catalog_mut(), relocated)
     {
         if let Err(e) = app.workspace.persist_database() {
             sqyre_ui::host::log::warn(format_args!("save overlay relocation: {e}"));
@@ -223,14 +225,14 @@ pub fn sync_macro_overlay(_app: &mut SqyreApp, _ctx: &egui::Context) {}
 pub fn sync_macro_overlay(_app: &mut SqyreApp, _ctx: &egui::Context) {}
 
 pub(super) fn action_display_name(app: &SqyreApp, action_id: ActionId) -> String {
-    if app.workspace.macros.is_empty() {
+    if app.workspace.library.macros().is_empty() {
         return action_id.as_str();
     }
     let idx = app
         .workspace
         .selected_macro
-        .min(app.workspace.macros.len() - 1);
-    let root = &app.workspace.macros[idx].root;
+        .min(app.workspace.library.macros().len() - 1);
+    let root = &app.workspace.library.macros()[idx].root;
     let action = if action_id.is_root() {
         Some(root)
     } else {

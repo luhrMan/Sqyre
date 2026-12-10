@@ -18,13 +18,14 @@ pub(crate) fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
     };
     let enabled = !running(app);
     let ws = &mut app.workspace;
+    let (macros, catalog) = ws.library.parts_mut();
     let out = sqyre_ui::toolbar::paint_macro_identity(
         ui,
         IdentityCtx {
-            macros: &mut ws.macros,
+            macros,
             idx,
             meta: &mut ws.macro_meta,
-            catalog: CatalogView::from(&ws.catalog),
+            catalog: CatalogView::from(&*catalog),
             icons: &mut app.assets.icon_cache,
             enabled,
         },
@@ -86,12 +87,12 @@ pub(crate) fn paint_brand_button(app: &mut SqyreApp, ui: &mut egui::Ui) -> egui:
 /// Returns `false` if macros became empty (caller should stop drawing the editor).
 pub fn show_meta_and_hotkey(app: &mut SqyreApp) -> bool {
     app.workspace.selected_macro = app.workspace.selected_macro_index().unwrap_or(0);
-    !app.workspace.macros.is_empty()
+    !app.workspace.library.macros().is_empty()
 }
 
 /// Floating hotkey / delay icons over the macro tree.
 pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
-    if app.workspace.macros.is_empty() {
+    if app.workspace.library.macros().is_empty() {
         return;
     }
     let running = running(app);
@@ -99,7 +100,7 @@ pub fn footer_floats(app: &mut SqyreApp, ui: &mut egui::Ui) {
     let ws = &mut app.workspace;
     let out = sqyre_ui::toolbar::paint_footer_floats(
         ui,
-        &mut ws.macros[idx],
+        &mut ws.library.macros_mut()[idx],
         &mut ws.macro_meta,
         running,
     );
@@ -146,7 +147,7 @@ pub fn action_toolbar(
         && app.macro_record.open(
             &app.run_session.macro_hotkeys,
             &app.hotkey.macro_record_bridge,
-            &mut app.workspace.catalog,
+            app.workspace.library.catalog_mut(),
         )
     {
         if let Err(e) = app.workspace.persist_database() {
@@ -186,7 +187,7 @@ mod tests {
     #[test]
     fn header_excludes_shell_navigation() {
         let mut app = crate::app::SqyreApp::for_tests();
-        app.workspace.macros[0].name = "Header stack sample".into();
+        app.workspace.library.macros_mut()[0].name = "Header stack sample".into();
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -229,7 +230,7 @@ mod tests {
     #[test]
     fn narrow_header_shows_the_macro_name() {
         let mut app = crate::app::SqyreApp::for_tests();
-        app.workspace.macros[0].name =
+        app.workspace.library.macros_mut()[0].name =
             "Inventory restock and backup routine for the evening".into();
         let ctx = eframe::egui::Context::default();
         // Chrome icons moved off this row, so the name/tag gap is wider than
@@ -283,7 +284,7 @@ mod tests {
     fn validation_icon_sits_left_of_name() {
         let mut app = crate::app::SqyreApp::for_tests();
         // Catalog delimiter makes the stored name fail `validate_macro`.
-        app.workspace.macros[0].name = "bad~name".into();
+        app.workspace.library.macros_mut()[0].name = "bad~name".into();
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -418,7 +419,7 @@ mod tests {
     #[test]
     fn hotkey_popup_keeps_footer_chip_hugged() {
         let mut app = crate::app::SqyreApp::for_tests();
-        app.workspace.macros[0].hotkey = vec![
+        app.workspace.library.macros_mut()[0].hotkey = vec![
             sqyre_domain::Key::Ctrl,
             sqyre_domain::Key::Shift,
             sqyre_domain::Key::F1,

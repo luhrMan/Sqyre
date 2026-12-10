@@ -37,7 +37,7 @@ pub fn show_logs_window(app: &mut SqyreApp, ctx: &egui::Context) {
 pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     {
         let mut paint = CatalogPaint {
-            catalog: CatalogView::from(&app.workspace.catalog),
+            catalog: CatalogView::from(app.workspace.library.catalog()),
             icons: &mut app.assets.icon_cache,
             previews: &mut app.assets.preview_tooltips,
         };
@@ -56,10 +56,13 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
     {
         app.settings_ui.show_modals(
             ctx,
-            &mut sqyre_ui::settings::SettingsData {
-                db: &mut app.workspace.db,
-                macros: &mut app.workspace.macros,
-                catalog: &mut app.workspace.catalog,
+            &mut {
+                let (macros, catalog) = app.workspace.library.parts_mut();
+                sqyre_ui::settings::SettingsData {
+                    db: &mut app.workspace.db,
+                    macros,
+                    catalog,
+                }
             },
             &app.run_session.macro_hotkeys,
         );
@@ -108,7 +111,8 @@ fn show_projection_run_gate(app: &mut SqyreApp, ctx: &egui::Context) {
     };
     if !app
         .workspace
-        .macros
+        .library
+        .macros()
         .iter()
         .any(|m| m.name.eq_ignore_ascii_case(&pending.macro_name))
     {

@@ -7,6 +7,7 @@ mod fs_name;
 mod fs_util;
 mod icon_fs_cache;
 mod import;
+mod library;
 mod macro_yaml_draft;
 mod paths;
 mod programs;
@@ -30,6 +31,7 @@ pub use backup::{
 pub use fs_name::{confined_join, is_safe_fs_entity_name};
 pub use icon_fs_cache::{clear_icon_fs_cache, invalidate_icon_fs_cache_under};
 pub use import::{merge_databases_prefer_imported, ImportMode};
+pub use library::Library;
 pub use macro_yaml_draft::{macro_yaml_builder_path, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 
 pub use programs::{

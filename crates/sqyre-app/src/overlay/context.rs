@@ -28,7 +28,8 @@ impl SqyreApp {
             OverlayButtonContextAction::OpenSettings { button_id } => {
                 let Some((program, name)) = self
                     .workspace
-                    .catalog
+                    .library
+                    .catalog()
                     .overlay_button(&button_id)
                     .map(|b| (b.program.clone(), b.name.clone()))
                 else {
@@ -40,13 +41,13 @@ impl SqyreApp {
                     EditorTab::Entity(sqyre_domain::ProgramEntityKind::OverlayButton),
                     &program,
                     &name,
-                    &self.workspace.catalog,
+                    self.workspace.library.catalog(),
                     self.settings_ui.settings(),
                 );
             }
             OverlayButtonContextAction::Disable { button_id } => {
                 if self.data_editor.set_overlay_button_enabled(
-                    &mut self.workspace.catalog,
+                    self.workspace.library.catalog_mut(),
                     &button_id,
                     false,
                 ) {

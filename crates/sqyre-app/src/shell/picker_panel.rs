@@ -62,13 +62,14 @@ fn paint(app: &mut SqyreApp, ui: &mut egui::Ui, host: PickerHost) {
     };
     let macros: Vec<(String, Vec<String>)> = app
         .workspace
-        .macros
+        .library
+        .macros()
         .iter()
         .map(|m| (m.name.clone(), m.tags.clone()))
         .collect();
     let compact = app.settings_ui.settings().ui.compact_program_headers;
     let mut paint = sqyre_ui::paint_ctx::CatalogPaint {
-        catalog: sqyre_persist::CatalogView::new(&app.workspace.catalog),
+        catalog: sqyre_persist::CatalogView::new(app.workspace.library.catalog()),
         icons: &mut app.assets.icon_cache,
         previews: &mut app.assets.preview_tooltips,
     };
@@ -145,7 +146,7 @@ mod tests {
         let ctx = egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         app.shell.right_open = false;
-        let action = app.workspace.macros[0].root.children()[0].clone();
+        let action = app.workspace.library.macros()[0].root.children()[0].clone();
         app.tree
             .tooltip
             .open_edit(&action, egui::pos2(200.0, 200.0));

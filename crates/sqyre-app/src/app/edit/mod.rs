@@ -52,9 +52,13 @@ impl SqyreApp {
         let before = self.workspace.hotkey_tag_filters.len();
         self.workspace.hotkey_tag_filters.retain(|tag| {
             if tag.is_empty() {
-                self.workspace.macros.iter().any(|m| m.tags.is_empty())
+                self.workspace
+                    .library
+                    .macros()
+                    .iter()
+                    .any(|m| m.tags.is_empty())
             } else {
-                self.workspace.macros.iter().any(|m| {
+                self.workspace.library.macros().iter().any(|m| {
                     m.tags
                         .iter()
                         .any(|t| tag_is_under_or_eq(&normalize_tag_path(t), tag))
@@ -144,7 +148,8 @@ impl SqyreApp {
         let filters = self.workspace.hotkey_tag_filters.as_slice();
         let bindings = self
             .workspace
-            .macros
+            .library
+            .macros()
             .iter()
             .filter(|m| !m.hotkey.is_empty())
             .filter(|m| macro_matches_hotkey_tag(m, filters))
@@ -177,7 +182,7 @@ impl SqyreApp {
     }
 
     pub(crate) fn persist_macro_at(&mut self, idx: usize) -> bool {
-        if idx >= self.workspace.macros.len() {
+        if idx >= self.workspace.library.macros().len() {
             return false;
         }
         match self.workspace.persist_database() {
@@ -196,7 +201,8 @@ impl SqyreApp {
     pub(crate) fn persist_selected_macro(&mut self) {
         let Some(name) = self
             .workspace
-            .macros
+            .library
+            .macros()
             .get(self.workspace.selected_macro)
             .map(|m| m.name.as_str())
         else {
@@ -269,19 +275,19 @@ impl SqyreApp {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return;
         };
-        let name = self.workspace.macros[idx].name.clone();
+        let name = self.workspace.library.macros()[idx].name.clone();
         if let Some(old) = renamed_from {
             self.after_macro_renamed(&old, &name);
         }
         self.tree.tooltip.cancel();
         self.tree.invalidate_paint_cache();
         // Filter selection to surviving ids.
-        let root = &self.workspace.macros[idx].root;
+        let root = &self.workspace.library.macros()[idx].root;
         self.tree
             .selected_actions
             .retain(|id| root.find_by_id(*id).is_some() || root.id == *id);
         self.macro_yaml_builder
-            .on_applied(&self.workspace.macros[idx]);
+            .on_applied(&self.workspace.library.macros()[idx]);
         self.run_session
             .state
             .status
@@ -321,7 +327,7 @@ impl SqyreApp {
         };
         if let Some(idx) = self.workspace.selected_macro_index() {
             self.macro_yaml_builder
-                .on_applied(&self.workspace.macros[idx]);
+                .on_applied(&self.workspace.library.macros()[idx]);
         }
         self.tree.invalidate_paint_cache();
         self.run_session
@@ -389,12 +395,16 @@ impl SqyreApp {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return;
         };
-        let trigger = trigger
-            .unwrap_or_else(|| HotkeyTrigger::parse(&self.workspace.macros[idx].hotkey_trigger));
-        let binding =
-            MacroHotkeyBinding::new(self.workspace.macros[idx].name.clone(), chord, trigger);
-        self.workspace.macros[idx].hotkey = binding.chord;
-        self.workspace.macros[idx].hotkey_trigger = trigger.as_str().to_string();
+        let trigger = trigger.unwrap_or_else(|| {
+            HotkeyTrigger::parse(&self.workspace.library.macros()[idx].hotkey_trigger)
+        });
+        let binding = MacroHotkeyBinding::new(
+            self.workspace.library.macros()[idx].name.clone(),
+            chord,
+            trigger,
+        );
+        self.workspace.library.macros_mut()[idx].hotkey = binding.chord;
+        self.workspace.library.macros_mut()[idx].hotkey_trigger = trigger.as_str().to_string();
         self.persist_macro_at(idx);
     }
 
@@ -619,18 +629,20 @@ mod tests {
     #[cfg(unix)]
     fn create_macro_rolls_back_and_surfaces_persist_failure() {
         with_unwritable_db_dir(|app| {
-            let before = app.workspace.macros.len();
+            let before = app.workspace.library.macros().len();
             let names_before: Vec<_> = app
                 .workspace
-                .macros
+                .library
+                .macros()
                 .iter()
                 .map(|m| m.name.clone())
                 .collect();
             app.create_macro();
-            assert_eq!(app.workspace.macros.len(), before);
+            assert_eq!(app.workspace.library.macros().len(), before);
             assert_eq!(
                 app.workspace
-                    .macros
+                    .library
+                    .macros()
                     .iter()
                     .map(|m| m.name.clone())
                     .collect::<Vec<_>>(),

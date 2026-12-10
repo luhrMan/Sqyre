@@ -186,7 +186,7 @@ mod tests {
         let bridge = app.hotkey.macro_record_bridge.clone();
         assert!(app
             .macro_record
-            .open(&keys, &bridge, &mut app.workspace.catalog));
+            .open(&keys, &bridge, app.workspace.library.catalog_mut()));
         assert!(bridge.on_escape());
         let ctx = egui::Context::default();
         let _ = app
@@ -195,7 +195,7 @@ mod tests {
                 ctx: &ctx,
                 macro_hotkeys: &keys,
                 bridge: &bridge,
-                catalog: &mut app.workspace.catalog,
+                catalog: app.workspace.library.catalog_mut(),
                 icons: &mut app.assets.icon_cache,
                 previews: &mut app.assets.preview_tooltips,
                 chord_record: &mut app.chord_record,

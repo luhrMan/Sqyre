@@ -28,14 +28,17 @@ impl ShellPage<SqyreApp> for DataEditorShell {
             add_middle: Box::new(|ui, app| {
                 app.data_editor.paint_programs(
                     ui,
-                    &app.workspace.catalog,
+                    app.workspace.library.catalog(),
                     &mut app.assets.icon_cache,
                     app.settings_ui.settings(),
                 );
             }),
             add_bottom: Some(Box::new(|ui, app| {
-                app.data_editor
-                    .paint_tabs(ui, &app.workspace.catalog, app.settings_ui.settings());
+                app.data_editor.paint_tabs(
+                    ui,
+                    app.workspace.library.catalog(),
+                    app.settings_ui.settings(),
+                );
             })),
         }
     }
@@ -59,15 +62,18 @@ impl ShellPage<SqyreApp> for DataEditorShell {
 #[macro_export]
 macro_rules! data_editor_ctx {
     ($app:expr, $ctx:expr) => {
-        &mut sqyre_ui::data_editor::DataEditorCtx {
-            ctx: $ctx,
-            db: &mut $app.workspace.db,
-            macros: &mut $app.workspace.macros,
-            catalog: &mut $app.workspace.catalog,
-            icons: &mut $app.assets.icon_cache,
-            screen_click: &$app.hotkey.screen_click,
-            settings: $app.settings_ui.settings_mut(),
-            hotkey_tag_filters: &mut $app.workspace.hotkey_tag_filters,
+        &mut {
+            let (macros, catalog) = $app.workspace.library.parts_mut();
+            sqyre_ui::data_editor::DataEditorCtx {
+                ctx: $ctx,
+                db: &mut $app.workspace.db,
+                macros,
+                catalog,
+                icons: &mut $app.assets.icon_cache,
+                screen_click: &$app.hotkey.screen_click,
+                settings: $app.settings_ui.settings_mut(),
+                hotkey_tag_filters: &mut $app.workspace.hotkey_tag_filters,
+            }
         }
     };
 }
@@ -101,7 +107,7 @@ impl SqyreApp {
         {
             let hint = self.overlay.macro_overlay.last_foreign_focus();
             let program = crate::hotkeys::focus_tags::focused_editor_program(
-                sqyre_persist::CatalogView::from(&self.workspace.catalog),
+                sqyre_persist::CatalogView::from(self.workspace.library.catalog()),
                 hint.as_ref(),
                 || sqyre_capture::get_active_window().ok().flatten(),
             );

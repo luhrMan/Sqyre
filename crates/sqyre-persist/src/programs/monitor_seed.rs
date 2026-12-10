@@ -98,7 +98,13 @@ impl Database {
     }
 
     /// Sync the working macros + catalog into this database and write `db.yaml`.
-    pub fn save_working_copy(&mut self, macros: &[Macro], catalog: &ProgramCatalog) -> Result<()> {
+    pub fn save_working_copy(&mut self, library: &crate::Library) -> Result<()> {
+        self.save_parts(library.macros(), library.catalog())
+    }
+
+    /// [`Self::save_working_copy`] from the two halves, for the Data
+    /// Editor's save until it moves onto the library (entity-crud Phase 4).
+    fn save_parts(&mut self, macros: &[Macro], catalog: &ProgramCatalog) -> Result<()> {
         self.set_programs_from_catalog(catalog);
         self.replace_macros(macros.iter().cloned());
         self.save_default()
@@ -118,7 +124,7 @@ impl Database {
         let saved_rects = catalog.monitor_rects().to_vec();
         let saved_res_key = catalog.resolution_key().to_string();
         let saved_scale = catalog.runtime_scale();
-        self.save_working_copy(macros, catalog)?;
+        self.save_parts(macros, catalog)?;
         *catalog = Arc::unwrap_or_clone(self.program_catalog()?);
         // YAML reload resets generation to 0; keep ListCache invalidation working.
         catalog.continue_generation_after_reload(previous_generation);

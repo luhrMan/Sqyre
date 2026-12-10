@@ -43,13 +43,19 @@ impl MacroEditor<'_> {
 
     /// Select the macro called `name` (no-op when there is none).
     pub(crate) fn select_macro_by_name(&mut self, name: &str) {
-        if let Some(i) = self.workspace.macros.iter().position(|m| m.name == name) {
+        if let Some(i) = self
+            .workspace
+            .library
+            .macros()
+            .iter()
+            .position(|m| m.name == name)
+        {
             self.workspace.selected_macro = i;
             self.clear_selected_actions();
             self.tree.tooltip.cancel();
             self.workspace
                 .macro_meta
-                .sync_selection(i, &self.workspace.macros[i]);
+                .sync_selection(i, &self.workspace.library.macros()[i]);
         }
     }
 
@@ -59,8 +65,9 @@ impl MacroEditor<'_> {
             return;
         };
         let selected = self.tree.selected_actions.clone();
-        let name = self.workspace.macros[idx].name.clone();
-        let Ok(snap) = TreeHistory::take_snapshot(&self.workspace.macros[idx], selected) else {
+        let name = self.workspace.library.macros()[idx].name.clone();
+        let Ok(snap) = TreeHistory::take_snapshot(&self.workspace.library.macros()[idx], selected)
+        else {
             return;
         };
         self.tree
@@ -77,24 +84,25 @@ impl MacroEditor<'_> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(false);
         };
-        let name = self.workspace.macros[idx].name.clone();
+        let name = self.workspace.library.macros()[idx].name.clone();
         let mut selected = self.tree.selected_actions.clone();
         let mut history = self.tree.histories.remove(&name).unwrap_or_default();
         let result = if undo {
-            history.undo(&mut self.workspace.macros[idx], &mut selected)
+            history.undo(&mut self.workspace.library.macros_mut()[idx], &mut selected)
         } else {
-            history.redo(&mut self.workspace.macros[idx], &mut selected)
+            history.redo(&mut self.workspace.library.macros_mut()[idx], &mut selected)
         };
         self.tree.histories.insert(name.clone(), history);
         result?;
         // History may have restored a rename: move the history to the new key.
-        let restored = self.workspace.macros[idx].name.clone();
+        let restored = self.workspace.library.macros()[idx].name.clone();
         if restored != name {
             if let Some(h) = self.tree.histories.remove(&name) {
                 self.tree.histories.insert(restored.clone(), h);
             }
             self.workspace
-                .macros
+                .library
+                .macros_mut()
                 .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
             self.select_macro_by_name(&restored);
         }
@@ -114,7 +122,9 @@ impl MacroEditor<'_> {
 
     fn selected_history(&self) -> Option<&TreeHistory> {
         let idx = self.workspace.selected_macro_index()?;
-        self.tree.histories.get(&self.workspace.macros[idx].name)
+        self.tree
+            .histories
+            .get(&self.workspace.library.macros()[idx].name)
     }
 
     /// Shift selected actions one slot among siblings (`up` = Alt+Up).
@@ -124,7 +134,7 @@ impl MacroEditor<'_> {
             return false;
         };
         let selected = self.tree.selected_actions.clone();
-        if self.workspace.macros[idx]
+        if self.workspace.library.macros()[idx]
             .root
             .sibling_nudge_plan(&selected, up)
             .is_none()
@@ -132,7 +142,7 @@ impl MacroEditor<'_> {
             return false;
         }
         self.record_tree_mutation();
-        self.workspace.macros[idx]
+        self.workspace.library.macros_mut()[idx]
             .root
             .nudge_siblings(&selected, up)
     }
@@ -141,7 +151,7 @@ impl MacroEditor<'_> {
     fn selected_action(&self) -> Option<&Action> {
         let idx = self.workspace.selected_macro_index()?;
         let aid = self.selected_action_id().filter(|a| !a.is_root())?;
-        self.workspace.macros[idx].root.find_by_id(aid)
+        self.workspace.library.macros()[idx].root.find_by_id(aid)
     }
 
     pub(crate) fn can_copy_selection(&self) -> bool {
@@ -150,7 +160,7 @@ impl MacroEditor<'_> {
 
     pub(crate) fn can_paste_clipboard(&self) -> bool {
         self.tree.clipboard.as_ref().is_some_and(|c| !c.is_empty())
-            && !self.workspace.macros.is_empty()
+            && !self.workspace.library.macros().is_empty()
     }
 
     /// Copy the selected action. `Ok(false)` when nothing is selected.
@@ -209,13 +219,13 @@ impl MacroEditor<'_> {
                 sqyre_serialize::action_from_map(map).map_err(|e| OpError::new("Paste", e))?;
             sqyre_validate::validate_action_tree_persist(
                 &new_action,
-                Some(&self.workspace.macros[idx]),
+                Some(&self.workspace.library.macros()[idx]),
             )
             .map_err(|e| OpError::new("Paste", e))?;
             new_actions.push(new_action);
         }
         let Some((parent, slot)) = clipboard::insert_location_below_selection(
-            &self.workspace.macros[idx].root,
+            &self.workspace.library.macros()[idx].root,
             self.selected_action_id(),
         ) else {
             return Err(OpError::new("Paste", "no valid insert location"));
@@ -225,7 +235,7 @@ impl MacroEditor<'_> {
         let mut last_id = None;
         for new_action in new_actions {
             let id = new_action.id;
-            self.workspace.macros[idx]
+            self.workspace.library.macros_mut()[idx]
                 .root
                 .insert_at(parent, anchor_slot, new_action)
                 .map_err(|_| OpError::new("Paste", "could not insert action"))?;
@@ -250,14 +260,14 @@ impl MacroEditor<'_> {
             return false;
         };
         let Some((parent, slot)) = clipboard::insert_location_below_selection(
-            &self.workspace.macros[idx].root,
+            &self.workspace.library.macros()[idx].root,
             self.selected_action_id(),
         ) else {
             return false;
         };
         let release = action.matching_release();
         self.record_tree_mutation();
-        if self.workspace.macros[idx]
+        if self.workspace.library.macros_mut()[idx]
             .root
             .insert_at(parent, slot, action.clone())
             .is_err()
@@ -267,7 +277,7 @@ impl MacroEditor<'_> {
         let mut companions = Vec::new();
         if let Some(release) = release {
             let release_id = release.id;
-            if self.workspace.macros[idx]
+            if self.workspace.library.macros_mut()[idx]
                 .root
                 .insert_at(parent, InsertSlot::After(new_id), release)
                 .is_ok()
@@ -289,15 +299,13 @@ impl MacroEditor<'_> {
         op: &'static str,
         edit: impl FnOnce(&mut Workspace) -> T,
     ) -> Result<T, OpError> {
-        let macros = self.workspace.macros.clone();
+        let library = self.workspace.library.clone();
         let broken = self.workspace.db.broken.clone();
-        let catalog = self.workspace.catalog.clone();
         let selected = self.workspace.selected_macro;
         let out = edit(self.workspace);
         if let Err(e) = self.workspace.persist_database() {
-            self.workspace.macros = macros;
+            self.workspace.library = library;
             self.workspace.db.broken = broken;
-            self.workspace.catalog = catalog;
             self.workspace.selected_macro = selected;
             return Err(OpError::new(op, e));
         }
@@ -313,8 +321,10 @@ impl MacroEditor<'_> {
         });
         let name = m.name.clone();
         self.save_or_restore(op, |ws| {
-            ws.macros.push(m);
-            ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+            ws.library.macros_mut().push(m);
+            ws.library
+                .macros_mut()
+                .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
         })?;
         self.select_macro_by_name(&name);
         Ok(name)
@@ -343,8 +353,10 @@ impl MacroEditor<'_> {
         let name = m.name.clone();
         self.save_or_restore(OP, |ws| {
             ws.db.broken.remove(broken);
-            ws.macros.push(m);
-            ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+            ws.library.macros_mut().push(m);
+            ws.library
+                .macros_mut()
+                .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
         })?;
         self.select_macro_by_name(&name);
         Ok(name)
@@ -357,7 +369,7 @@ impl MacroEditor<'_> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
         };
-        let mut dup = self.workspace.macros[idx].clone();
+        let mut dup = self.workspace.library.macros()[idx].clone();
         dup.name = format!("{} copy", dup.name);
         dup.hotkey.clear();
         self.add_macro("Duplicate macro", dup).map(Some)
@@ -373,11 +385,17 @@ impl MacroEditor<'_> {
             })?;
             return Ok(true);
         }
-        let Some(pos) = self.workspace.macros.iter().position(|m| m.name == name) else {
+        let Some(pos) = self
+            .workspace
+            .library
+            .macros()
+            .iter()
+            .position(|m| m.name == name)
+        else {
             return Ok(false);
         };
         self.save_or_restore("Delete macro", |ws| {
-            ws.macros.remove(pos);
+            ws.library.macros_mut().remove(pos);
             follow(ws, &EntityChange::Deleted(EntityTarget::Macro(name.into())));
         })?;
         self.tree.histories.remove(name);
@@ -387,7 +405,7 @@ impl MacroEditor<'_> {
             self.workspace.selected_macro = i;
             self.workspace
                 .macro_meta
-                .sync_selection(i, &self.workspace.macros[i]);
+                .sync_selection(i, &self.workspace.library.macros()[i]);
         } else {
             self.workspace.selected_macro = 0;
         }
@@ -406,7 +424,7 @@ impl MacroEditor<'_> {
             return Ok(None);
         };
         let new_name = new_name.trim();
-        let old_name = self.workspace.macros[idx].name.clone();
+        let old_name = self.workspace.library.macros()[idx].name.clone();
         if old_name == new_name {
             return Ok(None);
         }
@@ -429,11 +447,11 @@ impl MacroEditor<'_> {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
         };
-        let old_name = self.workspace.macros[idx].name.clone();
+        let old_name = self.workspace.library.macros()[idx].name.clone();
         let new_name = incoming.name.trim().to_string();
         check_macro_name(self.workspace, idx, &new_name).map_err(|e| OpError::new(OP, e))?;
         sqyre_ui::macro_page::yaml_builder::reconcile_action_uids(
-            &self.workspace.macros[idx].root,
+            &self.workspace.library.macros()[idx].root,
             &mut incoming.root,
         );
         incoming.root.id = ActionId::root();
@@ -441,7 +459,7 @@ impl MacroEditor<'_> {
         incoming.name = old_name.clone();
         self.record_tree_mutation();
         let saved = self.save_or_restore(OP, |ws| {
-            ws.macros[idx] = incoming;
+            ws.library.macros_mut()[idx] = incoming;
             if new_name != old_name {
                 rename_in(ws, idx, &old_name, &new_name);
             }
@@ -468,7 +486,7 @@ impl MacroEditor<'_> {
         let i = self.workspace.selected_macro;
         self.workspace
             .macro_meta
-            .sync_selection(i, &self.workspace.macros[i]);
+            .sync_selection(i, &self.workspace.library.macros()[i]);
     }
 
     /// Copy the selected action, then remove it. Returns the removed id;
@@ -487,7 +505,9 @@ impl MacroEditor<'_> {
             return Ok(None);
         };
         self.record_tree_mutation();
-        let _ = self.workspace.macros[idx].root.remove_by_id(aid);
+        let _ = self.workspace.library.macros_mut()[idx]
+            .root
+            .remove_by_id(aid);
         self.clear_selected_actions();
         self.tree.tooltip.cancel();
         Ok(Some(aid))
@@ -510,17 +530,17 @@ fn check_macro_name(ws: &Workspace, idx: usize, name: &str) -> Result<(), Persis
 /// Hand `change` to every reference holder in the library: each macro
 /// (Run Macro) and the catalog (the overlay buttons named after a macro).
 fn follow(ws: &mut Workspace, change: &EntityChange) {
-    for m in &mut ws.macros {
+    for m in ws.library.macros_mut() {
         m.follow(change);
     }
-    ws.catalog.follow(change);
+    ws.library.catalog_mut().follow(change);
 }
 
 /// Rename the macro at `idx` from `old` to `new` with what follows its
 /// name: Run Macro refs in every macro and the overlay buttons named after
 /// it. Re-sorts the list and keeps the macro selected.
 fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
-    ws.macros[idx].name = new.to_string();
+    ws.library.macros_mut()[idx].name = new.to_string();
     follow(
         ws,
         &EntityChange::Renamed {
@@ -528,8 +548,10 @@ fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
             new_name: new.into(),
         },
     );
-    ws.macros.sort_by(|a, b| cmp_display_name(&a.name, &b.name));
-    if let Some(i) = ws.macros.iter().position(|m| m.name == new) {
+    ws.library
+        .macros_mut()
+        .sort_by(|a, b| cmp_display_name(&a.name, &b.name));
+    if let Some(i) = ws.library.macros().iter().position(|m| m.name == new) {
         ws.selected_macro = i;
     }
 }
@@ -538,13 +560,12 @@ fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
 mod tests {
     use super::*;
     use sqyre_domain::{root_loop, Action, ActionType, Macro};
-    use sqyre_persist::{Database, ProgramCatalog};
+    use sqyre_persist::{Database, Library, ProgramCatalog};
 
     fn workspace(macros: Vec<Macro>) -> Workspace {
         Workspace {
             db: Database::default(),
-            macros,
-            catalog: ProgramCatalog::default(),
+            library: Library::new(macros, ProgramCatalog::default()),
             selected_macro: 0,
             load_error: None,
             platform_warning: None,
@@ -561,7 +582,7 @@ mod tests {
     }
 
     fn child_types(ws: &Workspace) -> Vec<ActionType> {
-        ws.macros[0]
+        ws.library.macros()[0]
             .root
             .children()
             .iter()
@@ -675,7 +696,8 @@ mod tests {
             }
             let names: Vec<_> = ed
                 .workspace
-                .macros
+                .library
+                .macros()
                 .iter()
                 .map(|m| m.name.as_str())
                 .collect();
@@ -703,7 +725,7 @@ mod tests {
             assert!(!ed.tree.histories.contains_key("m"));
             assert!(ed.delete_macro_named("z").unwrap());
             assert!(ed.tree.histories.is_empty());
-            assert!(ed.workspace.macros.is_empty());
+            assert!(ed.workspace.library.macros().is_empty());
         });
     }
 
@@ -713,8 +735,9 @@ mod tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
             let mut ws = workspace(vec![macro_with(Vec::new())]);
-            ws.catalog.create_program("Game").unwrap();
-            ws.catalog
+            ws.library.catalog_mut().create_program("Game").unwrap();
+            ws.library
+                .catalog_mut()
                 .upsert_entity("Game", sqyre_persist::OverlayButtonConfig::new("m", ""))
                 .unwrap();
             let mut tree = TreeState::default();
@@ -723,10 +746,20 @@ mod tests {
                 tree: &mut tree,
             };
             ed.rename_selected_macro("z").unwrap();
-            assert!(ed.workspace.catalog.overlay_button("Game~z").is_some());
-            assert!(ed.workspace.catalog.overlay_button("Game~m").is_none());
+            assert!(ed
+                .workspace
+                .library
+                .catalog()
+                .overlay_button("Game~z")
+                .is_some());
+            assert!(ed
+                .workspace
+                .library
+                .catalog()
+                .overlay_button("Game~m")
+                .is_none());
             ed.delete_macro_named("z").unwrap();
-            assert_eq!(ed.workspace.catalog.overlay_buttons().count(), 0);
+            assert_eq!(ed.workspace.library.catalog().overlay_buttons().count(), 0);
         });
     }
 
@@ -743,7 +776,7 @@ mod tests {
             };
             assert!(ed.delete_macro_named("m").unwrap());
             assert_eq!(run_target(ed.workspace, "x"), "", "Run Macro is cleared");
-            assert_eq!(ed.workspace.catalog.overlay_buttons().count(), 0);
+            assert_eq!(ed.workspace.library.catalog().overlay_buttons().count(), 0);
         });
     }
 
@@ -774,15 +807,16 @@ mod tests {
             macro_name: "m".into(),
         })]);
         let mut ws = workspace(vec![macro_with(Vec::new()), caller]);
-        ws.catalog.create_program("Game").unwrap();
-        ws.catalog
+        ws.library.catalog_mut().create_program("Game").unwrap();
+        ws.library
+            .catalog_mut()
             .upsert_entity("Game", sqyre_persist::OverlayButtonConfig::new("m", ""))
             .unwrap();
         ws
     }
 
     fn run_target(ws: &Workspace, name: &str) -> String {
-        let m = ws.macros.iter().find(|m| m.name == name).unwrap();
+        let m = ws.library.macros().iter().find(|m| m.name == name).unwrap();
         match &m.root.children()[0].kind {
             sqyre_domain::ActionKind::RunMacro { macro_name } => macro_name.clone(),
             other => panic!("not Run Macro: {other:?}"),
@@ -807,8 +841,16 @@ mod tests {
                 Some("m")
             );
             assert_eq!(run_target(ed.workspace, "x"), "z", "Run Macro refs follow");
-            assert!(ed.workspace.catalog.overlay_button("Game~z").is_some());
-            assert_eq!(ed.workspace.macros[ed.workspace.selected_macro].name, "z");
+            assert!(ed
+                .workspace
+                .library
+                .catalog()
+                .overlay_button("Game~z")
+                .is_some());
+            assert_eq!(
+                ed.workspace.library.macros()[ed.workspace.selected_macro].name,
+                "z"
+            );
             assert!(
                 ed.can_undo(),
                 "the apply is one undo step under the new name"
@@ -894,7 +936,7 @@ mod tests {
             assert_eq!(saved.unwrap(), "b");
             assert!(!ed.workspace.db.broken.contains_key("b"));
             let idx = ed.workspace.selected_macro_index().unwrap();
-            assert_eq!(ed.workspace.macros[idx].name, "b");
+            assert_eq!(ed.workspace.library.macros()[idx].name, "b");
             // A repair may not take another entry's name.
             with_broken(ed.workspace, "b2");
             let saved = ed.repair_broken_macro("b2", Macro::new("c", 0, Vec::new()));

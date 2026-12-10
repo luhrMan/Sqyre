@@ -120,11 +120,11 @@ impl SqyreApp {
         self.refresh_focused_program_hint();
         self.data_editor.open_tab(
             EditorTab::ScreenCap,
-            &self.workspace.catalog,
+            self.workspace.library.catalog(),
             self.settings_ui.settings(),
         );
         self.data_editor.prefer_focused_program_for_new(
-            sqyre_persist::CatalogView::from(&self.workspace.catalog),
+            sqyre_persist::CatalogView::from(self.workspace.library.catalog()),
             self.settings_ui.settings(),
         );
         if !self.hotkey.screen_click.is_armed() {
