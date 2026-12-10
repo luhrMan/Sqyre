@@ -4,25 +4,12 @@ use super::{encode_program, ProgramCatalog, ProgramData};
 use crate::error::{PersistError, Result};
 use crate::fs_name::is_safe_fs_entity_name;
 use serde_yaml::{Mapping, Value};
-use sqyre_domain::{EntityKind, PROGRAM_DELIMITER, TEMPORARY_PROGRAM};
+use sqyre_domain::{EntityKind, TEMPORARY_PROGRAM};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 /// Successful map mutation; `Some` means an expected `images/` side effect failed
 /// (best-effort — memory still updated).
 pub type FsWarn = Option<String>;
-
-fn push_fs_err(warnings: &mut Vec<String>, what: &str, err: impl std::fmt::Display) {
-    warnings.push(format!("{what}: {err}"));
-}
-
-fn take_fs_warning(warnings: Vec<String>) -> FsWarn {
-    if warnings.is_empty() {
-        None
-    } else {
-        Some(warnings.join("; "))
-    }
-}
 
 /// Merge a non-fatal filesystem warning into an accumulated slot.
 pub fn merge_fs_warning(dst: &mut FsWarn, warn: FsWarn) {
@@ -129,79 +116,9 @@ impl ProgramCatalog {
             btn.set_identity(new, key);
         }
         self.programs.insert(new.to_string(), data);
-        // Move item icons / masks / search-area images with the program.
-        let fs_warn = if is_safe_fs_entity_name(old) {
-            self.rename_program_asset_dirs(old, new)
-        } else {
-            None
-        };
+        let fs_warn = self.rename_program_files(old, new);
         self.bump_generation();
         Ok(fs_warn)
-    }
-
-    /// Rename `images/{icons|masks|SearchAreas}/{old}` → `{new}` (best-effort).
-    fn rename_program_asset_dirs(&self, old: &str, new: &str) -> FsWarn {
-        let mut warnings = Vec::new();
-        for (label, src, dst) in [
-            ("icons", self.icons_dir(old), self.icons_dir(new)),
-            ("masks", self.masks_dir(old), self.masks_dir(new)),
-            (
-                "search areas",
-                self.search_areas_dir(old),
-                self.search_areas_dir(new),
-            ),
-        ] {
-            if !src.is_dir() {
-                continue;
-            }
-            if dst.exists() {
-                // Do not fall through to rename when clear fails: on Windows,
-                // MoveFileEx(REPLACE) can replace a blocking *file* with the
-                // source directory, which would drop the source path.
-                if let Err(e) = std::fs::remove_dir_all(&dst) {
-                    push_fs_err(
-                        &mut warnings,
-                        &format!("could not clear destination {label} dir"),
-                        e,
-                    );
-                    continue;
-                }
-            }
-            if let Err(e) = std::fs::rename(&src, &dst) {
-                push_fs_err(
-                    &mut warnings,
-                    &format!("could not rename program {label} dir"),
-                    e,
-                );
-            }
-        }
-        let src_icon = self.process_icon_path(old);
-        if src_icon.is_file() {
-            let dst_icon = self.process_icon_path(new);
-            if let Some(parent) = dst_icon.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    push_fs_err(&mut warnings, "could not create process-icon dir", e);
-                }
-            }
-            let dest_ready = if !dst_icon.exists() {
-                true
-            } else if let Err(e) = std::fs::remove_file(&dst_icon) {
-                push_fs_err(&mut warnings, "could not clear destination process icon", e);
-                false
-            } else {
-                true
-            };
-            if dest_ready {
-                if let Err(e) = std::fs::rename(&src_icon, &dst_icon) {
-                    push_fs_err(&mut warnings, "could not rename process icon", e);
-                }
-            }
-        }
-        crate::invalidate_icon_fs_cache_under(&self.icons_dir(old));
-        crate::invalidate_icon_fs_cache_under(&self.icons_dir(new));
-        crate::invalidate_icon_fs_cache_under(&self.masks_dir(old));
-        crate::invalidate_icon_fs_cache_under(&self.masks_dir(new));
-        take_fs_warning(warnings)
     }
 
     pub fn delete_program(&mut self, name: &str) -> Result<FsWarn> {
@@ -211,40 +128,7 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        // Only touch the filesystem when the name cannot escape the images root.
-        let fs_warn = if is_safe_fs_entity_name(name) {
-            let mut warnings = Vec::new();
-            let icons = self.icons_dir(name);
-            let masks = self.masks_dir(name);
-            let search_areas = self.search_areas_dir(name);
-            crate::invalidate_icon_fs_cache_under(&icons);
-            crate::invalidate_icon_fs_cache_under(&masks);
-            for (label, path) in [
-                ("icons", icons),
-                ("masks", masks),
-                ("search areas", search_areas),
-            ] {
-                if !path.exists() {
-                    continue;
-                }
-                if let Err(e) = std::fs::remove_dir_all(&path) {
-                    push_fs_err(
-                        &mut warnings,
-                        &format!("could not remove program {label} dir"),
-                        e,
-                    );
-                }
-            }
-            let process_icon = self.process_icon_path(name);
-            if process_icon.is_file() {
-                if let Err(e) = std::fs::remove_file(&process_icon) {
-                    push_fs_err(&mut warnings, "could not remove process icon", e);
-                }
-            }
-            take_fs_warning(warnings)
-        } else {
-            None
-        };
+        let fs_warn = self.delete_program_files(name);
         self.bump_generation();
         Ok(fs_warn)
     }
@@ -291,65 +175,6 @@ impl ProgramCatalog {
         let name = p.name.clone();
         super::name_tag::strip(&mut p.tags, &name);
         Ok(())
-    }
-
-    /// Move `{old}.png` and `{old}~*.png` icon files to the new item name.
-    ///
-    /// Clears any existing dest path first so overwrite-rename (Data Editor
-    /// `delete_item` then `rename_item`) always leaves the source icons under
-    /// the new name, including on platforms where `rename` cannot replace.
-    pub(super) fn rename_item_icon_files(&self, program: &str, old: &str, new: &str) -> FsWarn {
-        let dir = self.icons_dir(program);
-        let prefix = format!("{old}{PROGRAM_DELIMITER}");
-        let legacy = format!("{old}.png");
-        let mut warnings = Vec::new();
-        visit_item_icon_files(&dir, old, |path, name| {
-            let dest_name = if name == legacy {
-                format!("{new}.png")
-            } else {
-                format!("{new}{PROGRAM_DELIMITER}{}", &name[prefix.len()..])
-            };
-            let dest = dir.join(dest_name);
-            if dest.exists() {
-                let _ = std::fs::remove_file(&dest);
-            }
-            if let Err(e) = std::fs::rename(&path, &dest) {
-                push_fs_err(&mut warnings, "could not rename item icon", e);
-            }
-        });
-        crate::invalidate_icon_fs_cache_under(&dir);
-        take_fs_warning(warnings)
-    }
-
-    /// Clear `{name}.png` and `{name}~*.png` from `icons_dir(program)`.
-    ///
-    /// Prefer moving into `images/ScreenCap/trash/{program}/`; if trash is
-    /// unavailable or the move fails, remove the files so Image Search cannot
-    /// keep finding them and overwrite-rename can claim the destination names.
-    pub(super) fn trash_item_icon_files(&self, program: &str, name: &str) -> FsWarn {
-        let dir = self.icons_dir(program);
-        let trash = self.screen_cap_trash_dir(program);
-        let mut warnings = Vec::new();
-        let trash_ok = match std::fs::create_dir_all(&trash) {
-            Ok(()) => true,
-            Err(e) => {
-                push_fs_err(&mut warnings, "could not create icon trash dir", e);
-                false
-            }
-        };
-        visit_item_icon_files(&dir, name, |path, file_name| {
-            if trash_ok {
-                let dest = unique_dest(&trash, file_name);
-                if std::fs::rename(&path, &dest).is_ok() {
-                    return;
-                }
-            }
-            if let Err(e) = std::fs::remove_file(&path) {
-                push_fs_err(&mut warnings, "could not clear item icon", e);
-            }
-        });
-        crate::invalidate_icon_fs_cache_under(&dir);
-        take_fs_warning(warnings)
     }
 
     /// Remove every point in `program` (all resolution buckets).
@@ -417,46 +242,6 @@ impl ProgramCatalog {
         }
         out.bump_generation();
         out
-    }
-}
-
-fn visit_item_icon_files(dir: &Path, item: &str, mut visit: impl FnMut(PathBuf, &str)) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let prefix = format!("{item}{PROGRAM_DELIMITER}");
-    let legacy = format!("{item}.png");
-    for entry in rd.flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        if name == legacy || (name.starts_with(&prefix) && name.ends_with(".png")) {
-            visit(entry.path(), name);
-        }
-    }
-}
-
-fn unique_dest(dir: &Path, file_name: &str) -> PathBuf {
-    let dest = dir.join(file_name);
-    if !dest.exists() {
-        return dest;
-    }
-    let stem = dest
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or(file_name);
-    let ext = dest.extension().and_then(|s| s.to_str()).unwrap_or("png");
-    let mut n = 2u32;
-    loop {
-        let candidate = dir.join(format!("{stem}_{n}.{ext}"));
-        if !candidate.exists() {
-            return candidate;
-        }
-        if n == u32::MAX {
-            return candidate;
-        }
-        n += 1;
     }
 }
 

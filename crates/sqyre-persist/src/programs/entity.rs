@@ -14,7 +14,6 @@ use super::{
     ProgramSearchArea,
 };
 use crate::error::{PersistError, Result};
-use crate::fs_name::is_safe_fs_entity_name;
 use crate::settings::OverlayButtonConfig;
 use sqyre_domain::RefHolder;
 use sqyre_domain::{CoordKind, EntityChange, EntityTarget, ProgramEntityKind, RefEdit};
@@ -366,25 +365,7 @@ impl ProgramCatalog {
         if old == new {
             return Ok(None);
         }
-        if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(old)) {
-            return Ok(None);
-        }
-        Ok(match kind {
-            ProgramEntityKind::Item => self.rename_item_icon_files(program, old, new),
-            ProgramEntityKind::SearchArea => move_image_file(
-                &self.search_area_image_path(program, old),
-                &self.search_area_image_path(program, new),
-                "search area",
-            ),
-            ProgramEntityKind::Mask => move_image_file(
-                &self.mask_image_path(program, old),
-                &self.mask_image_path(program, new),
-                "mask",
-            ),
-            ProgramEntityKind::Point
-            | ProgramEntityKind::Atlas
-            | ProgramEntityKind::OverlayButton => None,
-        })
+        Ok(self.rename_entity_files(kind.into(), program, old, new))
     }
 
     /// What deleting `change`'s target clears inside the catalog (atlas
@@ -442,21 +423,7 @@ impl ProgramCatalog {
                 name: name.to_string(),
             });
         }
-        if !(is_safe_fs_entity_name(program) && is_safe_fs_entity_name(name)) {
-            return Ok(None);
-        }
-        Ok(match kind {
-            ProgramEntityKind::Item => self.trash_item_icon_files(program, name),
-            ProgramEntityKind::SearchArea => {
-                remove_image_file(&self.search_area_image_path(program, name), "search area")
-            }
-            ProgramEntityKind::Mask => {
-                remove_image_file(&self.mask_image_path(program, name), "mask")
-            }
-            ProgramEntityKind::Point
-            | ProgramEntityKind::Atlas
-            | ProgramEntityKind::OverlayButton => None,
-        })
+        Ok(self.delete_entity_files(kind.into(), program, name))
     }
 
     /// `T`'s map in `program`, creating the current resolution bucket for
@@ -498,36 +465,6 @@ impl ProgramCatalog {
         map.insert(new.to_string(), entity);
         Ok(())
     }
-}
-
-/// Move an entity's image to its new name; a missing image is not an error.
-fn move_image_file(old_path: &std::path::Path, new_path: &std::path::Path, label: &str) -> FsWarn {
-    if !old_path.is_file() {
-        return None;
-    }
-    let mut warnings = Vec::new();
-    if let Some(parent) = new_path.parent() {
-        if let Err(e) = std::fs::create_dir_all(parent) {
-            warnings.push(format!("could not create {label} dir: {e}"));
-        }
-    }
-    if let Err(e) = std::fs::rename(old_path, new_path) {
-        warnings.push(format!("could not rename {label} image: {e}"));
-    }
-    crate::invalidate_icon_fs_cache_under(old_path);
-    crate::invalidate_icon_fs_cache_under(new_path);
-    (!warnings.is_empty()).then(|| warnings.join("; "))
-}
-
-/// Remove an entity's image; a missing image is not an error.
-fn remove_image_file(path: &std::path::Path, label: &str) -> FsWarn {
-    crate::invalidate_icon_fs_cache_under(path);
-    if !path.is_file() {
-        return None;
-    }
-    std::fs::remove_file(path)
-        .err()
-        .map(|e| format!("could not remove {label} image: {e}"))
 }
 
 #[cfg(test)]

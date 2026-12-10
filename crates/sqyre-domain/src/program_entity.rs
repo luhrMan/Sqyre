@@ -22,6 +22,42 @@ pub struct ReservedName {
     pub held_by: &'static str,
 }
 
+/// Where an entity's image files live under `images/`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FileLayout {
+    /// Folder under `images/`.
+    pub folder: &'static str,
+    /// The files sit in a folder per program, `images/{folder}/{program}/`.
+    pub per_program: bool,
+    /// `{name}~….png` files belong to the entity too (an item's icon
+    /// variants).
+    pub with_suffixes: bool,
+    /// A delete moves the files to the program's screen-cap trash rather
+    /// than removing them.
+    pub trash_on_delete: bool,
+    /// What one file is, for warnings ("item icon").
+    pub file_label: &'static str,
+    /// What the per-program folder holds, for warnings ("icons").
+    pub folder_label: &'static str,
+}
+
+impl FileLayout {
+    const fn per_program(
+        folder: &'static str,
+        folder_label: &'static str,
+        file_label: &'static str,
+    ) -> Self {
+        Self {
+            folder,
+            per_program: true,
+            with_suffixes: false,
+            trash_on_delete: false,
+            file_label,
+            folder_label,
+        }
+    }
+}
+
 /// What is true of every entity of one kind: how it is named in messages and
 /// headings and how it is stored. [`EntityKind::spec`] is the one place these
 /// facts are written.
@@ -45,6 +81,8 @@ pub struct KindSpec {
     pub name_rule: NameRule,
     /// Names only Sqyre gives.
     pub reserved: &'static [ReservedName],
+    /// The image files that go with an entity, if any.
+    pub files: Option<FileLayout>,
 }
 
 impl KindSpec {
@@ -64,6 +102,14 @@ impl KindSpec {
             owner: None,
             name_rule: NameRule::FileName,
             reserved: &[],
+            files: None,
+        }
+    }
+
+    const fn with_files(self, files: FileLayout) -> Self {
+        Self {
+            files: Some(files),
+            ..self
         }
     }
 
@@ -108,20 +154,38 @@ const MACRO: KindSpec =
         name: QUICK_ACCESS_HUB_NAME,
         held_by: "the Quick Access hub",
     }]);
-const PROGRAM: KindSpec =
-    KindSpec::named("program", "programs", "Program", "Programs").reserving(&[ReservedName {
+/// A program's own file is the icon of the process it is bound to.
+const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Programs")
+    .reserving(&[ReservedName {
         name: TEMPORARY_PROGRAM,
         held_by: "recording",
-    }]);
-const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items").of(IN_PROGRAM);
+    }])
+    .with_files(FileLayout {
+        per_program: false,
+        ..FileLayout::per_program("process", "process icons", "process icon")
+    });
+const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items")
+    .of(IN_PROGRAM)
+    .with_files(FileLayout {
+        with_suffixes: true,
+        trash_on_delete: true,
+        ..FileLayout::per_program("icons", "icons", "item icon")
+    });
 const POINT: KindSpec = KindSpec::named("point", "points", "Point", "Points")
     .of(IN_PROGRAM)
     .coordinate(CoordKind::Point);
 const SEARCH_AREA: KindSpec =
     KindSpec::named("search area", "search areas", "Search Area", "Search Areas")
         .of(IN_PROGRAM)
-        .coordinate(CoordKind::SearchArea);
-const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks").of(IN_PROGRAM);
+        .coordinate(CoordKind::SearchArea)
+        .with_files(FileLayout::per_program(
+            "SearchAreas",
+            "search areas",
+            "search area image",
+        ));
+const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks")
+    .of(IN_PROGRAM)
+    .with_files(FileLayout::per_program("masks", "masks", "mask image"));
 const ATLAS: KindSpec = KindSpec::named("atlas", "atlases", "Atlas", "Atlases").of(IN_PROGRAM);
 const OVERLAY_BUTTON: KindSpec = KindSpec::named(
     "overlay button",

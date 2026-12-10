@@ -2,6 +2,7 @@
 
 mod encode;
 mod entity;
+mod files;
 mod monitor_seed;
 mod mutate;
 mod name_tag;
@@ -25,11 +26,12 @@ pub use types::{
 };
 pub use util::{absolute_area_to_relative, absolute_point_to_relative, monitor_slot_for_point};
 
-use crate::fs_name::{confined_join_or_invalid, is_safe_fs_entity_name};
+use crate::fs_name::confined_join_or_invalid;
 use crate::{images_path, PersistError, Result};
 use encode::*;
 use parse::*;
 use serde_yaml::Value;
+use sqyre_domain::{EntityKind, ProgramEntityKind};
 use std::path::PathBuf;
 use util::*;
 
@@ -143,24 +145,22 @@ impl ProgramCatalog {
     }
 
     pub fn icons_dir(&self, program: &str) -> PathBuf {
-        confined_join_or_invalid(&self.images_root().join("icons"), program)
+        self.files_dir(
+            files::files_of(EntityKind::Of(ProgramEntityKind::Item)),
+            program,
+        )
     }
 
     /// Directory for saved Running-program (OS process) icons.
     pub fn process_icons_dir(&self) -> PathBuf {
-        self.images_root().join("process")
+        self.files_dir(files::files_of(EntityKind::Program), "")
     }
 
     /// PNG path for a catalog program's persisted process icon (`images/process/{program}.png`).
     ///
     /// Written when a Running program is bound so the icon still shows when that app is closed.
     pub fn process_icon_path(&self, program: &str) -> PathBuf {
-        let dir = self.process_icons_dir();
-        if is_safe_fs_entity_name(program) {
-            dir.join(format!("{program}.png"))
-        } else {
-            dir.join("__invalid__.png")
-        }
+        self.entity_file(files::files_of(EntityKind::Program), "", program)
     }
 
     fn screen_cap_dir(&self) -> PathBuf {
@@ -173,30 +173,29 @@ impl ProgramCatalog {
     }
 
     pub fn masks_dir(&self, program: &str) -> PathBuf {
-        confined_join_or_invalid(&self.images_root().join("masks"), program)
+        self.files_dir(
+            files::files_of(EntityKind::Of(ProgramEntityKind::Mask)),
+            program,
+        )
     }
 
     pub fn search_areas_dir(&self, program: &str) -> PathBuf {
-        confined_join_or_invalid(&self.images_root().join("SearchAreas"), program)
+        let layout = files::files_of(EntityKind::Of(ProgramEntityKind::SearchArea));
+        self.files_dir(layout, program)
     }
 
     /// Saved example image for a search area: `images/SearchAreas/{program}/{name}.png`.
     pub fn search_area_image_path(&self, program: &str, name: &str) -> PathBuf {
-        let dir = self.search_areas_dir(program);
-        if is_safe_fs_entity_name(name) {
-            dir.join(format!("{name}.png"))
-        } else {
-            dir.join("__invalid__.png")
-        }
+        let layout = files::files_of(EntityKind::Of(ProgramEntityKind::SearchArea));
+        self.entity_file(layout, program, name)
     }
 
     pub fn mask_image_path(&self, program: &str, mask: &str) -> PathBuf {
-        let dir = self.masks_dir(program);
-        if is_safe_fs_entity_name(mask) {
-            dir.join(format!("{mask}.png"))
-        } else {
-            dir.join("__invalid__.png")
-        }
+        self.entity_file(
+            files::files_of(EntityKind::Of(ProgramEntityKind::Mask)),
+            program,
+            mask,
+        )
     }
 }
 

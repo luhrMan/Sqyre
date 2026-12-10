@@ -74,7 +74,9 @@ pub use native_keys::{
 };
 pub use ocr_match::OcrMatchMode;
 pub use plane_flip::PlaneFlip;
-pub use program_entity::{EntityKind, KindSpec, NameRule, ProgramEntityKind, ReservedName};
+pub use program_entity::{
+    EntityKind, FileLayout, KindSpec, NameRule, ProgramEntityKind, ReservedName,
+};
 pub use rename::*;
 pub use scalar::*;
 pub use set_value::{
