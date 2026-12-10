@@ -1,6 +1,8 @@
 # Plan: remove structural duplication across the workspace
 
-Status: accepted (2026-12-09). Scope: every crate. No code changes yet.
+Status: accepted (2026-12-09); in progress. E and D are done, A is under way.
+Scope: every crate. Findings L and M were added on 2026-12-09 after a review
+of keys, input and the probe.
 
 **Decisions (confirmed 2026-12-09):** both amendments to
 `one-field-table.md` are accepted and written into it; Merge is deferred out
@@ -48,6 +50,8 @@ helper); the executor's image/OCR/pixel search, which already shares
 | I | Permission state | `PermissionEligibility` (probe) and `PermStatus` (ui) | — |
 | J | Input backend layout | one struct, `#[cfg]` arms in every method | breaks the `cross-platform` rule |
 | K | Test fixtures | executor search tests, action builders in 5+ crates | — |
+| L | Native input (mouse, text) | rustautogui plus custom code that works around it | yes: rustautogui misses keys, monitors and Wayland |
+| M | Probe vs app | backend selection, session kind, hotkeys backend, capability keys | backend choice made twice |
 
 ### A. One key vocabulary
 
@@ -88,8 +92,29 @@ crate through `sqyre-ports`).
   so it no longer sends keys. Linux sends XTest key events with the evdev
   table (X keycode = evdev code + 8), the same table the portal uses;
   Windows sends `SendInput` with the VK table the hook already reads.
-  rustautogui stays for the mouse and for typing text. Each table is checked
-  against `Key::ALL`.
+  rustautogui stays for the mouse and for typing text until L replaces it.
+  Each table is checked against `Key::ALL`.
+- **XTest keys are injected from capture.** (Decided 2026-12-09.) Every
+  Sqyre-owned X connection must be registered with capture's `secondary`
+  list, so that the app's X error hook keeps winit from storing (and later
+  panicking on) errors from it; `XDisplay` does this. So `sqyre-ports` gets an
+  `X11KeyInput` trait (`key(evdev, down)`, like `PortalRemoteInput::key`),
+  and `sqyre-capture` implements it as `XTestKeys` on one process-wide
+  `XDisplay`. `sqyre-input` never opens an X connection. An open failure is
+  `AutomationError::XDisplay(#[source] CaptureError)`.
+- **One input selection point.** The app (`os_automation`) and the probe
+  (`probe_input`) each decide portal vs X11 today. Capture exposes one
+  function that detects the session and returns the Linux input providers
+  (portal on Wayland, XTest on X11); Linux `OsAutomation` has one constructor
+  that takes them, and `new_with_portal` goes. The app and the probe both
+  call it.
+- **Windows keys carry both codes.** Each key is one `SendInput` with `wVk`
+  from the VK table, `wScan` from `MapVirtualKeyW`, and
+  `KEYEVENTF_EXTENDEDKEY` when the table says so. rustautogui sent bare scan
+  codes without the extended bit (so arrows, Insert, Delete, Home and End
+  could arrive as numpad keys) and generic VKs for the modifiers (so no right
+  Ctrl or right Alt). Filling both fields keeps games that read scan codes
+  working without a special case for modifiers.
 - **The domain stores `Key`.** The Key action's key, a macro's hotkey, the
   Pause continue key, the Navigate chords and select key are `Key` /
   `Vec<Key>` / `Option<Key>`, read through `Key::try_parse`. An unknown name
@@ -132,12 +157,24 @@ of the same logic:
 The two copies already differ: rdev tests `Key::Escape`, while Windows tests
 `name == "esc"`.
 
+Two key tables also belong to this step, because they exist only to feed the
+rdev event type:
+
+- The Linux evdev hook (`linux_evdev.rs`) converts `EV_KEY` → `rdev::Key` →
+  `Key` with its own ~110-line evdev table, a reversed copy of
+  `sqyre_domain::evdev_code`.
+- `rdev_key` lives in `continue_wait.rs`, which has nothing to do with it.
+
 **Decision.** Add an OS-neutral `HookRouter` in `sqyre-hotkeys`, with
 `on_key(Key, pressed) -> Effects` and `on_button` / `on_move`. Each backend
 only converts its native event and decides *when* to run the effects. Windows
 keeps computing under its lock and firing callbacks after the lock is
 released (its LL-hook time budget). The router is a plain struct, so it gets
 headless unit tests. Today the routing is tested only through the backends.
+
+The evdev hook feeds the router `Key` directly, through a reverse lookup on
+the domain evdev table (like `key_for_windows_vk`), and its own table is
+deleted. `rdev_key` moves to the rdev backend.
 
 ### C. Action fields
 
@@ -268,7 +305,67 @@ implementing `AutomationBackend`. The OS-neutral parts stay in `desktop.rs`:
 held-input tracking and smooth-move planning
 (`linux_smooth_move_plan`, `smooth_moving_time_secs`,
 `virtual_desk_normalized`, which are already pure). This step mostly moves
-code. It goes after A, because A changes every method signature.
+code. It goes after A, because A changes every method signature, and
+before L, so that L changes one OS file at a time.
+
+### L. Replace rustautogui
+
+After A, rustautogui only clicks and scrolls (X11 and Windows), moves the
+mouse on X11, and types text. Everywhere else Sqyre already works around it:
+
+| Gap in rustautogui | Sqyre's workaround today |
+|---|---|
+| No Wayland | portal EIS (`PortalRemoteInput`) |
+| `move_mouse_to_pos(u32, u32)`, bounds-checked against the primary screen: no monitors left of or above it, none past it | Windows moves use `SetCursorPos` / SendInput over the virtual desktop |
+| Games that lock the mouse refuse `SetCursorPos` | the unlock popup in `win_cursor` |
+| Linux smooth moves warp once per pixel with a sleep (slow on XWayland) | `linux_smooth_move_plan` caps the warps |
+| Panics instead of returning `Err` on missing `setxkbmap` or a failed `XOpenDisplay` | `linux_setxkbmap_preflight` and `catch_unwind` around init |
+| Key-name maps miss keys; Windows sends no extended bit | A's native key tables |
+| Text typing only for characters in its keymap | — |
+| Its X connection is not registered with the error hook | — |
+
+Most of the crate is image template matching, which `sqyre-match` already
+does.
+
+**Decision.** Drop the dependency.
+
+- **Windows:** click and scroll are SendInput mouse events; typing is
+  SendInput with `KEYEVENTF_UNICODE`, which types any character.
+- **X11:** capture's injected trait (A's `X11KeyInput`, widened to
+  `X11Input`) also sends XTest button and motion events, and types text by
+  keysym lookup on its registered connection, the way rustautogui does today
+  (~80 lines).
+
+This removes the `setxkbmap` preflight, the init `catch_unwind`, the last
+unregistered X connection, and the probe's "input backend panicked" case.
+It is a behavior change on two platforms with no live CI: each part needs a
+manual check on X11 and on Windows, and a headless test against a recording
+fake of the injected trait.
+
+### M. Probe and app agree on the session
+
+`sqyre-probe` (`lib.rs`, 930 lines) re-derives facts other crates own:
+
+- **Backend selection.** `probe_input` chooses portal vs X11 itself, apart
+  from the app's `os_automation`. Fixed in A (one input selection point).
+- **Session kind.** `SessionReport::session_type` is a `String` compared with
+  `"wayland"`, although `sqyre_capture::LinuxSessionKind` exists.
+- **Hotkeys backend.** `hotkeys_backend_label` re-derives which backend
+  `sqyre-hotkeys` picked (`linux_uses_evdev_grab`).
+- **Capability keys.** About 20 keys (`"capture.open"`, `"input.open"`,
+  `"hotkeys.start"`, …) are bare strings across `lib.rs`, `permissions.rs`,
+  `permissions_panel.rs`, `linux_portal.rs` and the parity test.
+
+**Decision.**
+
+- `SessionReport` stores the session kind as an enum; it serializes to
+  today's JSON strings.
+- `sqyre-hotkeys` reports its backend name; the probe asks it.
+- A `Capability` enum with `as_str()` replaces the string keys. The report's
+  JSON keys do not change.
+- Split `lib.rs` into one module per area (capture, input, hotkeys,
+  outline/grab), as moves only, in its own commit.
+- Do M together with I, which already moves the probe's permission enum.
 
 ### K. Test fixtures
 
@@ -339,8 +436,9 @@ Each step is independent unless noted. The order is by payoff over risk.
 1. **E** rectangles: mechanical, and unblocks F.
 2. **D** settings defaults and ranges (`#[serde(default)]` first, then
    `Bounded`, which shares its type change with C's amendment 2).
-3. **A** `Key` enum → **B** hook router → **J** input split.
-4. **H** template match, **I** permission status: small, independent.
+3. **A** `Key` enum (with the one input selection point from M) → **B** hook
+   router → **J** input split → **L** replace rustautogui.
+4. **H** template match; **I** permission status with the rest of **M**.
 5. **K** fixtures. Land these before any refactor that touches the same
    tests, so those diffs stay small.
 6. **F** marks surface and **G** Wayland state, together with or right after
@@ -353,10 +451,11 @@ Each step is independent unless noted. The order is by payoff over risk.
 - One concern per commit; `make fmt && make check && make test` pass on each.
 - Moves and renames never share a commit with behavior changes.
 - Behavior changes are limited to the drift fixes named here: one key
-  vocabulary (A), one Esc rule (B), and Wayland point markers (F). Each one
+  vocabulary and native key output (A), one Esc rule (B), Wayland point
+  markers (F), and native mouse and text input (L). Each one
   gets a rule in the relevant Example Map and a headless test in the same
   commit.
-- Windows-only code (B, F, J) is checked by the Windows CI job or
+- Windows-only code (A, B, F, J, L) is checked by the Windows CI job or
   `make windows`.
 - Persisted key strings do not change: `Key::name()` returns today's
   `db.yaml` strings, checked by a golden test before A starts.
@@ -375,6 +474,9 @@ Each step is independent unless noted. The order is by payoff over risk.
   written settings file gets for a missing field. That is only safe if
   `Default` and the old per-field functions agree, so run a round-trip test
   of an empty and a sparse settings file before the change.
+- **A (native output), L**: games that read scan codes or raw input are the
+  main risk on Windows; X11 servers that do not map keycodes as evdev + 8
+  (non-evdev input drivers) would send wrong keys. Check both live.
 - **F, G**: X11, Win32 and Wayland live sessions are not in CI. Each step
   needs a manual check on the platform it touches (see
   `.agents/skills/linux-desktop-parity`).
@@ -393,13 +495,16 @@ Each step is independent unless noted. The order is by payoff over risk.
 | I | ~60 | one permission enum |
 | J | ~0 (moves) | follows the `#[cfg]` module rule |
 | K | ~500 (tests) | shorter, more readable tests |
+| L | 150–250, plus one dependency | no rustautogui workarounds; all monitors; any character typed |
+| M | ~80 | probe cannot disagree with the app's backend choice |
 | C | see `one-field-table.md` | — |
 
 ## Done when
 
 - Each concept in the findings table is defined in one place: key names, the
   Esc/panic routing, setting defaults and ranges, rectangles, the marks
-  window, Wayland globals, the template-match call, permission status.
+  window, Wayland globals, the template-match call, permission status,
+  native input, and the input backend selection.
 - Re-running the clone scan (8-line windows, normalized) shows no
   cross-file cluster outside tests above 10 windows.
 - `make fmt && make check && make test` pass, and so do the Windows and
