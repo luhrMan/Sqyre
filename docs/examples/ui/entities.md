@@ -67,6 +67,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
 - the one where New is pressed twice with a blank name and once with "Potion" → "New Item", "New Item 2", then "Potion"  
   `Test: crates/sqyre-persist/src/programs/entity.rs::create_entity_names_blank_new_and_counts_past_collisions`
+- the one where New Macro is pressed twice → "New Macro", then "New Macro 2"  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::a_new_macro_is_named_new_macro`
 - the one where an item is renamed onto another item's name before a choice is made → nothing changes and both items stay  
   `Test: crates/sqyre-persist/src/programs/mod.rs::create_program_and_rename_item_reject_conflict`
 - the one where a macro is renamed to "Quick Access Hub" → the rename is refused; an imported macro of that name is saved as "Quick Access Hub 2"  

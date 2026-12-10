@@ -41,7 +41,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - The AI Macro Builder's import validates its roots and rejects db.yaml dumps.
 - The YAML Macro Builder's stub expand keeps list structure (`-` dashes) and emits type lines.
 - Macros enter the library one way and are renamed one way. AI and YAML imports are added like a new macro, under a free, unreserved name. A YAML Apply with a new name is a rename like the name field's: the same name checks, Run Macro refs and overlay buttons follow, and the apply is one save and one undo step.
-- A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once the YAML loads and validates, under a free name, and selects it; until then nothing changes. Selecting a macro in the list meanwhile shows that macro's tree (the draft is kept).
+- A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once the YAML loads and validates, under a free name, and selects it; Run Macro actions that called it follow that name; until then nothing changes. Selecting a macro in the list meanwhile shows that macro's tree (the draft is kept).
 
 ### Data Editor
 

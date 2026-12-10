@@ -216,7 +216,8 @@ impl SqyreApp {
     }
 
     pub(crate) fn create_macro(&mut self) {
-        let mut m = Macro::new("new macro", 0, vec![]);
+        // A blank name is "New Macro", counted past taken names.
+        let mut m = Macro::new("", 0, vec![]);
         {
             let s = self.settings_ui.settings();
             m.keyboard_delay = s.runtime.default_keyboard_delay_ms;

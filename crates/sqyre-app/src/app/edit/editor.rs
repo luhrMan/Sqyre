@@ -3,7 +3,8 @@
 //! the process-local action clipboard, nudge and insert.
 //!
 //! [`MacroEditor`] borrows the workspace and tree state for one operation.
-//! Library edits save as they go and put memory back when the save fails.
+//! Library edits go through one `Library::commit` each, so a refused or
+//! unsaved edit changes nothing.
 //! Hotkey refresh, status text and sounds stay with `SqyreApp`, which acts on
 //! what each operation returns.
 
@@ -11,10 +12,8 @@ use crate::app::edit::clipboard;
 use crate::app::status_line::OpError;
 use crate::app::workspace::Workspace;
 use eframe::egui;
-use sqyre_domain::{
-    Action, ActionId, EntityChange, EntityKind, EntityTarget, InsertSlot, Macro, RefHolder,
-};
-use sqyre_persist::PersistError;
+use sqyre_domain::{Action, ActionId, EntityKind, EntityTarget, InsertSlot, Macro};
+use sqyre_persist::{EntityOp, EntityValue};
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
 
@@ -291,70 +290,53 @@ impl MacroEditor<'_> {
         true
     }
 
-    /// Apply `edit` to the macro list and save. When the save fails, the
-    /// list and the macro selection go back to how they were before `edit`.
-    fn save_or_restore<T>(
-        &mut self,
-        op: &'static str,
-        edit: impl FnOnce(&mut Workspace) -> T,
-    ) -> Result<T, OpError> {
-        let library = self.workspace.library.clone();
-        let selected = self.workspace.selected_macro;
-        let out = edit(self.workspace);
-        if let Err(e) = self.workspace.persist_database() {
-            self.workspace.library = library;
-            self.workspace.selected_macro = selected;
-            return Err(OpError::new(op, e));
-        }
-        Ok(out)
-    }
-
-    /// Add `m` under a name no other macro uses, save, and select it.
-    /// Returns the name it was saved under.
-    pub(crate) fn add_macro(&mut self, op: &'static str, mut m: Macro) -> Result<String, OpError> {
-        m.name = sqyre_validate::unique_name(&m.name, |n| {
-            sqyre_validate::is_reserved_name(EntityKind::Macro, n)
-                || self.workspace.library.macro_name_taken(n, None)
-        });
-        let name = m.name.clone();
-        self.save_or_restore(op, |ws| {
-            ws.library.macros_mut().push(m);
-            ws.library
-                .macros_mut()
-                .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
-        })?;
+    /// Add `m` under its name, or the next free one ("New Macro" when it is
+    /// blank), save, and select it. Returns the name it was saved under.
+    pub(crate) fn add_macro(&mut self, op: &'static str, m: Macro) -> Result<String, OpError> {
+        let report = self
+            .workspace
+            .commit(&[EntityOp::Create {
+                kind: EntityKind::Macro,
+                owner: None,
+                preferred: m.name.clone(),
+                value: Some(EntityValue::Macro(Box::new(m))),
+            }])
+            .map_err(|e| OpError::new(op, e))?;
+        let name = report
+            .created
+            .first()
+            .map(|t| t.name().to_string())
+            .unwrap_or_default();
         self.select_macro_by_name(&name);
         Ok(name)
     }
 
-    /// Replace the broken entry `broken` with `m`, under a name no other
-    /// macro or broken entry uses, save, and select it. Returns the name it
-    /// was saved under.
+    /// Replace the broken entry `broken` with `m`, under `m`'s name or the
+    /// next one no other macro or broken entry uses, save, and select it.
+    /// References to the entry follow its new name. Returns the name it was
+    /// saved under.
     pub(crate) fn repair_broken_macro(
         &mut self,
         broken: &str,
-        mut m: Macro,
+        m: Macro,
     ) -> Result<String, OpError> {
         const OP: &str = "Apply YAML";
-        if !self.workspace.library.broken().contains_key(broken) {
-            return Err(OpError::new(
-                OP,
-                format!("{broken:?} is no longer in the library"),
-            ));
-        }
-        sqyre_validate::validate_name(EntityKind::Macro, m.name.trim())
-            .map_err(|e| OpError::new(OP, e))?;
-        m.name = sqyre_validate::unique_name(m.name.trim(), |n| {
+        let name = sqyre_validate::unique_name(m.name.trim(), |n| {
             n != broken && self.workspace.library.macro_name_taken(n, None)
         });
-        let name = m.name.clone();
-        self.save_or_restore(OP, |ws| {
-            ws.library.broken_mut().remove(broken);
-            ws.library.macros_mut().push(m);
-            ws.library
-                .macros_mut()
-                .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
-        })?;
+        let target = EntityTarget::Macro(broken.to_string());
+        self.workspace
+            .commit(&[
+                EntityOp::Update {
+                    target: target.clone(),
+                    value: EntityValue::Macro(Box::new(m)),
+                },
+                EntityOp::Rename {
+                    target,
+                    new_name: name.clone(),
+                },
+            ])
+            .map_err(|e| OpError::new(OP, e))?;
         self.select_macro_by_name(&name);
         Ok(name)
     }
@@ -372,29 +354,22 @@ impl MacroEditor<'_> {
         self.add_macro("Duplicate macro", dup).map(Some)
     }
 
-    /// Delete the macro called `name` and save; its undo history goes only
-    /// after the save succeeds. `Ok(false)` when there is no such macro.
+    /// Delete the macro (or broken entry) called `name` and save; its undo
+    /// history goes only after the save succeeds. `Ok(false)` when there is
+    /// no such macro.
     pub(crate) fn delete_macro_named(&mut self, name: &str) -> Result<bool, OpError> {
-        if self.workspace.library.broken().contains_key(name) {
-            self.save_or_restore("Delete macro", |ws| {
-                ws.library.broken_mut().remove(name);
-                follow(ws, &EntityChange::Deleted(EntityTarget::Macro(name.into())));
-            })?;
+        if !self.workspace.library.macro_name_taken(name, None) {
+            return Ok(false);
+        }
+        let was_broken = self.workspace.library.broken().contains_key(name);
+        self.workspace
+            .commit(&[EntityOp::Delete {
+                target: EntityTarget::Macro(name.to_string()),
+            }])
+            .map_err(|e| OpError::new("Delete macro", e))?;
+        if was_broken {
             return Ok(true);
         }
-        let Some(pos) = self
-            .workspace
-            .library
-            .macros()
-            .iter()
-            .position(|m| m.name == name)
-        else {
-            return Ok(false);
-        };
-        self.save_or_restore("Delete macro", |ws| {
-            ws.library.macros_mut().remove(pos);
-            follow(ws, &EntityChange::Deleted(EntityTarget::Macro(name.into())));
-        })?;
         self.tree.histories.remove(name);
         self.clear_selected_actions();
         self.tree.tooltip.cancel();
@@ -409,14 +384,13 @@ impl MacroEditor<'_> {
         Ok(true)
     }
 
-    /// Rename the selected macro (see [`rename_in`]) and save; its undo
-    /// history follows the new name only after the save succeeds.
-    /// Returns the old name; `Ok(None)` when nothing changed.
+    /// Rename the selected macro and save: Run Macro refs and the overlay
+    /// buttons named after it follow, and so does its undo history once the
+    /// save succeeds. Returns the old name; `Ok(None)` when nothing changed.
     pub(crate) fn rename_selected_macro(
         &mut self,
         new_name: &str,
     ) -> Result<Option<String>, OpError> {
-        const OP: &str = "Rename macro";
         let Some(idx) = self.workspace.selected_macro_index() else {
             return Ok(None);
         };
@@ -425,8 +399,12 @@ impl MacroEditor<'_> {
         if old_name == new_name {
             return Ok(None);
         }
-        check_macro_name(self.workspace, idx, new_name).map_err(|e| OpError::new(OP, e))?;
-        self.save_or_restore(OP, |ws| rename_in(ws, idx, &old_name, new_name))?;
+        self.workspace
+            .commit(&[EntityOp::Rename {
+                target: EntityTarget::Macro(old_name.clone()),
+                new_name: new_name.to_string(),
+            }])
+            .map_err(|e| OpError::new("Rename macro", e))?;
         self.finish_rename(&old_name, new_name);
         Ok(Some(old_name))
     }
@@ -446,26 +424,29 @@ impl MacroEditor<'_> {
         };
         let old_name = self.workspace.library.macros()[idx].name.clone();
         let new_name = incoming.name.trim().to_string();
-        check_macro_name(self.workspace, idx, &new_name).map_err(|e| OpError::new(OP, e))?;
         sqyre_ui::macro_page::yaml_builder::reconcile_action_uids(
             &self.workspace.library.macros()[idx].root,
             &mut incoming.root,
         );
         incoming.root.id = ActionId::root();
         incoming.init_runtime_variables();
-        incoming.name = old_name.clone();
+        let target = EntityTarget::Macro(old_name.clone());
+        let mut ops = vec![EntityOp::Update {
+            target: target.clone(),
+            value: EntityValue::Macro(Box::new(incoming)),
+        }];
+        if new_name != old_name {
+            ops.push(EntityOp::Rename {
+                target,
+                new_name: new_name.clone(),
+            });
+        }
         self.record_tree_mutation();
-        let saved = self.save_or_restore(OP, |ws| {
-            ws.library.macros_mut()[idx] = incoming;
-            if new_name != old_name {
-                rename_in(ws, idx, &old_name, &new_name);
-            }
-        });
-        if let Err(e) = saved {
+        if let Err(e) = self.workspace.commit(&ops) {
             if let Some(h) = self.tree.histories.get_mut(&old_name) {
                 h.pop_last_undo();
             }
-            return Err(e);
+            return Err(OpError::new(OP, e));
         }
         if new_name == old_name {
             return Ok(None);
@@ -474,16 +455,17 @@ impl MacroEditor<'_> {
         Ok(Some(old_name))
     }
 
-    /// After a saved rename: move the undo history to the new name and
-    /// show the renamed macro's meta.
+    /// After a saved rename: move the undo history to the new name, keep
+    /// the renamed macro selected (the list re-sorted) and show its meta.
     fn finish_rename(&mut self, old_name: &str, new_name: &str) {
         if let Some(h) = self.tree.histories.remove(old_name) {
             self.tree.histories.insert(new_name.to_string(), h);
         }
-        let i = self.workspace.selected_macro;
-        self.workspace
-            .macro_meta
-            .sync_selection(i, &self.workspace.library.macros()[i]);
+        let macros = self.workspace.library.macros();
+        if let Some(i) = macros.iter().position(|m| m.name == new_name) {
+            self.workspace.selected_macro = i;
+            self.workspace.macro_meta.sync_selection(i, &macros[i]);
+        }
     }
 
     /// Copy the selected action, then remove it. Returns the removed id;
@@ -508,48 +490,6 @@ impl MacroEditor<'_> {
         self.clear_selected_actions();
         self.tree.tooltip.cancel();
         Ok(Some(aid))
-    }
-}
-
-/// `name` may be given to the macro at `idx`: a valid macro name
-/// ([`sqyre_validate::validate_name`]) no other macro has.
-fn check_macro_name(ws: &Workspace, idx: usize, name: &str) -> Result<(), PersistError> {
-    sqyre_validate::validate_name(EntityKind::Macro, name)?;
-    if ws.library.macro_name_taken(name, Some(idx)) {
-        return Err(PersistError::EntityExists {
-            kind: EntityKind::Macro,
-            name: name.to_string(),
-        });
-    }
-    Ok(())
-}
-
-/// Hand `change` to every reference holder in the library: each macro
-/// (Run Macro) and the catalog (the overlay buttons named after a macro).
-fn follow(ws: &mut Workspace, change: &EntityChange) {
-    for m in ws.library.macros_mut() {
-        m.follow(change);
-    }
-    ws.library.catalog_mut().follow(change);
-}
-
-/// Rename the macro at `idx` from `old` to `new` with what follows its
-/// name: Run Macro refs in every macro and the overlay buttons named after
-/// it. Re-sorts the list and keeps the macro selected.
-fn rename_in(ws: &mut Workspace, idx: usize, old: &str, new: &str) {
-    ws.library.macros_mut()[idx].name = new.to_string();
-    follow(
-        ws,
-        &EntityChange::Renamed {
-            target: EntityTarget::Macro(old.into()),
-            new_name: new.into(),
-        },
-    );
-    ws.library
-        .macros_mut()
-        .sort_by(|a, b| sqyre_domain::cmp_display_name(&a.name, &b.name));
-    if let Some(i) = ws.library.macros().iter().position(|m| m.name == new) {
-        ws.selected_macro = i;
     }
 }
 
@@ -796,6 +736,26 @@ mod tests {
         });
     }
 
+    #[test]
+    fn a_new_macro_is_named_new_macro() {
+        let dir = tempfile::tempdir().unwrap();
+        sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+            sqyre_persist::initialize_directories().unwrap();
+            let mut ws = workspace(Vec::new());
+            let mut tree = TreeState::default();
+            let mut ed = MacroEditor {
+                workspace: &mut ws,
+                tree: &mut tree,
+            };
+            let mut add = || {
+                ed.add_macro("Create macro", Macro::new("", 0, Vec::new()))
+                    .unwrap()
+            };
+            assert_eq!(add(), "New Macro");
+            assert_eq!(add(), "New Macro 2");
+        });
+    }
+
     /// Library of "m" (selected) and "x", whose only action runs "m"; "m"
     /// has an overlay button in "Game".
     fn library_with_caller() -> Workspace {
@@ -921,7 +881,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
-            let mut ws = workspace(vec![macro_with(Vec::new())]);
+            let mut caller = Macro::new("x", 0, Vec::new());
+            caller.root = root_loop(vec![Action::new(sqyre_domain::ActionKind::RunMacro {
+                macro_name: "b2".into(),
+            })]);
+            let mut ws = workspace(vec![macro_with(Vec::new()), caller]);
             with_broken(&mut ws, "b");
             with_broken(&mut ws, "c");
             let mut tree = TreeState::default();
@@ -938,6 +902,7 @@ mod tests {
             with_broken(ed.workspace, "b2");
             let saved = ed.repair_broken_macro("b2", Macro::new("c", 0, Vec::new()));
             assert_eq!(saved.unwrap(), "c 2");
+            assert_eq!(run_target(ed.workspace, "x"), "c 2", "callers follow");
 
             assert!(ed.delete_macro_named("c").unwrap());
             assert!(ed.workspace.library.broken().is_empty());
