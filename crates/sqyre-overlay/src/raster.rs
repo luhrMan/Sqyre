@@ -963,60 +963,60 @@ mod tip_tests {
         );
     }
 
-    #[test]
-    fn busy_s_halves_orbit_with_phase() {
-        let paint = ButtonPaint {
-            w: 48,
-            h: 48,
-            bg: [0, 0, 0, 0],
-            border: [0, 0, 0, 0],
-            border_width: 0.0,
-            corner_radius: 0.0,
+    /// A `size`×`size` face with no icon, not hovered, not busy.
+    fn face(
+        size: u32,
+        bg: [u8; 4],
+        border: [u8; 4],
+        border_width: f32,
+        corner_radius: f32,
+    ) -> ButtonPaint {
+        ButtonPaint {
+            w: size,
+            h: size,
+            bg,
+            border,
+            border_width,
+            corner_radius,
             icon_glyph: '\u{0}',
             icon: [0, 0, 0, 0],
-            icon_hover: [0xdc, 0x9d, 0x2e, 0xff],
+            icon_hover: [0, 0, 0, 0],
             brand: false,
             hovered: false,
-            busy: true,
+            busy: false,
             busy_phase: 0.0,
-        };
-        let split = rasterize_opaque(&paint);
-        let crossed = rasterize_opaque(&ButtonPaint {
-            busy_phase: 0.5,
-            ..paint.clone()
-        });
-        let ink = |rgba: &[u8]| {
-            rgba.as_chunks::<4>()
-                .0
-                .iter()
-                .filter(|p| p[3] >= SHAPE_ALPHA_MIN)
-                .count()
-        };
-        assert!(
-            ink(&split) > 50 && ink(&crossed) > 50,
-            "S strokes must draw"
-        );
-        assert_ne!(split, crossed, "spinner ink should move with phase");
+        }
+    }
+
+    /// Byte index of pixel `(x, y)` in a `size`-wide RGBA buffer.
+    fn px(size: u32, x: u32, y: u32) -> usize {
+        ((y * size + x) * 4) as usize
+    }
+
+    /// Pixels at or above the XFixes shape threshold.
+    fn shaped(rgba: &[u8]) -> usize {
+        rgba.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] >= SHAPE_ALPHA_MIN)
+            .count()
     }
 
     #[test]
     fn busy_replaces_icon_and_shape_covers_orbit() {
         let paint = ButtonPaint {
-            w: 40,
-            h: 40,
-            bg: [0, 0, 0, 0],
-            border: [0xdc, 0x9d, 0x2e, 0xff],
-            border_width: 1.5,
-            corner_radius: 8.0,
             icon_glyph: egui_phosphor::regular::PLAY.chars().next().unwrap(),
             icon: [0xf5, 0xe6, 0xc0, 0xff],
             icon_hover: [0xdc, 0x9d, 0x2e, 0xff],
-            brand: false,
-            hovered: false,
             busy: true,
-            busy_phase: 0.0,
+            ..face(40, [0, 0, 0, 0], [0xdc, 0x9d, 0x2e, 0xff], 1.5, 8.0)
         };
-        let busy = rasterize_opaque(&paint);
+        let frame = |phase: f32| {
+            rasterize_opaque(&ButtonPaint {
+                busy_phase: phase,
+                ..paint.clone()
+            })
+        };
         let idle = rasterize_opaque(&ButtonPaint {
             busy: false,
             ..paint.clone()
@@ -1030,16 +1030,23 @@ mod tip_tests {
                 .count()
         };
         assert!(cream(&idle) > 20, "idle should paint the icon");
-        assert_eq!(cream(&busy), 0, "icon must not ghost under the spinner");
+        assert_eq!(
+            cream(&frame(0.0)),
+            0,
+            "icon must not ghost under the spinner"
+        );
+        let chrome = rasterize_opaque(&face(40, [0, 0, 0, 0], [0xdc, 0x9d, 0x2e, 0xff], 1.5, 8.0));
+        assert!(
+            shaped(&frame(0.0)) > shaped(&chrome) + 50,
+            "S strokes must draw"
+        );
+        assert_ne!(frame(0.0), frame(0.5), "spinner ink should move with phase");
 
         // ShapeBounding is applied once per busy flip; it must cover the ink
         // of every animation frame or strokes clip outside the first frame.
         let union = busy_shape_alpha(&paint);
         for k in 0..16 {
-            let frame = rasterize_opaque(&ButtonPaint {
-                busy_phase: k as f32 / 16.0,
-                ..paint.clone()
-            });
+            let frame = frame(k as f32 / 16.0);
             for (u, f) in union
                 .as_chunks::<4>()
                 .0
@@ -1056,39 +1063,11 @@ mod tip_tests {
         }
     }
 
-    fn argb_paint(
-        bg: [u8; 4],
-        border: [u8; 4],
-        border_width: f32,
-        corner_radius: f32,
-    ) -> ButtonPaint {
-        ButtonPaint {
-            w: 40,
-            h: 40,
-            bg,
-            border,
-            border_width,
-            corner_radius,
-            icon_glyph: '\u{0}',
-            icon: [0, 0, 0, 0],
-            icon_hover: [0, 0, 0, 0],
-            brand: false,
-            hovered: false,
-            busy: false,
-            busy_phase: 0.0,
-        }
-    }
-
-    /// Pixel index helper: row `y`, column `x`, RGBA stride.
-    fn px(y: u32, x: u32) -> usize {
-        ((y * 40 + x) * 4) as usize
-    }
-
     #[test]
     fn argb_bg_alpha_composites_and_corners_stay_clear() {
-        let paint = argb_paint([0x80, 0x40, 0x20, 128], [0, 0, 0, 0], 0.0, 8.0);
+        let paint = face(40, [0x80, 0x40, 0x20, 128], [0, 0, 0, 0], 0.0, 8.0);
         let rgba = rasterize_argb(&paint);
-        let center = px(20, 20);
+        let center = px(40, 20, 20);
         // Premultiplied at ~50%: alpha carries through, RGB is scaled.
         assert_eq!(rgba[center + 3], 128);
         assert_eq!(rgba[center], 64);
@@ -1106,25 +1085,21 @@ mod tip_tests {
 
     #[test]
     fn argb_border_ring_paints_over_translucent_bg() {
-        let paint = argb_paint([0x10, 0x10, 0x10, 128], [0xdc, 0x9d, 0x2e, 255], 3.0, 6.0);
+        let paint = face(
+            40,
+            [0x10, 0x10, 0x10, 128],
+            [0xdc, 0x9d, 0x2e, 255],
+            3.0,
+            6.0,
+        );
         let rgba = rasterize_argb(&paint);
         // Deep inside the border band: opaque gold.
-        let band = px(1, 20);
+        let band = px(40, 20, 1);
         assert_eq!(rgba[band + 3], 255);
         assert_eq!(rgba[band], 0xdc);
         // Interior keeps the translucent bg.
-        let center = px(20, 20);
+        let center = px(40, 20, 20);
         assert_eq!(rgba[center + 3], 128);
-    }
-
-    #[test]
-    fn argb_transparent_bg_leaves_interior_clear() {
-        let paint = argb_paint([0, 0, 0, 0], [0xdc, 0x9d, 0x2e, 255], 2.0, 8.0);
-        let rgba = rasterize_argb(&paint);
-        let center = px(20, 20);
-        assert_eq!(rgba[center + 3], 0, "center must stay clear");
-        let band = px(0, 20);
-        assert!(rgba[band + 3] > 0, "border ring must paint");
     }
 
     #[test]
@@ -1132,44 +1107,27 @@ mod tip_tests {
         let paint = ButtonPaint {
             brand: true,
             icon: [0xff, 0xff, 0xff, 220],
-            ..argb_paint([0, 0, 0, 0], [0, 0, 0, 0], 0.0, 20.0)
+            ..face(40, [0, 0, 0, 0], [0, 0, 0, 0], 0.0, 20.0)
         };
         let rgba = rasterize_argb(&paint);
         let ink = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 8).count();
         assert!(ink > 40, "logo should leave opaque ink on a clear face");
         // Corners of the square face stay clear (logo is inset, shield is not a square).
         assert_eq!(rgba[3], 0);
-        assert_eq!(rgba[px(0, 39) + 3], 0);
+        assert_eq!(rgba[px(40, 39, 0) + 3], 0);
     }
 
+    /// A clear `bg` keeps its alpha through `rasterize_opaque`, so this covers
+    /// the ARGB face and the 24-bit Bounding at once.
     #[test]
     fn transparent_bg_leaves_interior_clear_and_shapes_chrome() {
-        let paint = ButtonPaint {
-            w: 32,
-            h: 32,
-            bg: [0, 0, 0, 0],
-            border: [0xdc, 0x9d, 0x2e, 0xff],
-            border_width: 2.0,
-            corner_radius: 8.0,
-            icon_glyph: '\u{0}',
-            icon: [0, 0, 0, 0],
-            icon_hover: [0, 0, 0, 0],
-            brand: false,
-            hovered: false,
-            busy: false,
-            busy_phase: 0.0,
-        };
+        let paint = face(32, [0, 0, 0, 0], [0xdc, 0x9d, 0x2e, 0xff], 2.0, 8.0);
         let rgba = rasterize_opaque(&paint);
-        let cx = ((16 * 32 + 16) * 4) as usize;
-        assert_eq!(rgba[cx + 3], 0, "center must stay clear");
+        assert_eq!(rgba[px(32, 16, 16) + 3], 0, "center must stay clear");
+        assert!(rgba[px(32, 16, 0) + 3] > 0, "border ring must paint");
         let rects = shape_rects_from_alpha(&rgba, 32, 32);
         assert!(!rects.is_empty(), "border ring must produce a shape");
-        let ink = rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|p| p[3] >= SHAPE_ALPHA_MIN)
-            .count();
+        let ink = shaped(&rgba);
         assert!(ink > 20 && ink < 32 * 32 / 2, "ink={ink}");
     }
 }
