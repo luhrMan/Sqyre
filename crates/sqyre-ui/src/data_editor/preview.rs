@@ -3,6 +3,7 @@ use crate::paint_ctx::VarScope;
 use crate::text::elide::single_line_galley;
 use crate::theme;
 use crate::vars::VarTheme;
+use crate::widgets::cell_grid::CellGrid;
 use crate::widgets::image_view::{self, ImageViewTransform};
 use crate::widgets::pill::{paint_pill_galley, pill_size, PILL_PAD};
 use sqyre_domain::ScalarValue;
@@ -474,18 +475,8 @@ pub(crate) fn paint_grid_overlay_painter(
     if !image_view::preview_marker_blink_on(painter.ctx()) {
         return;
     }
-    let rows = rows.max(1) as f32;
-    let cols = cols.max(1) as f32;
     let stroke = egui::Stroke::new(crate::theme::STROKE_HAIRLINE, theme::tokens().danger);
-    for i in 1..rows as i32 {
-        let y = rect.top() + rect.height() * (i as f32) / rows;
-        painter.hline(rect.x_range(), y, stroke);
-    }
-    for i in 1..cols as i32 {
-        let x = rect.left() + rect.width() * (i as f32) / cols;
-        painter.vline(x, rect.y_range(), stroke);
-    }
-    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Outside);
+    CellGrid::new(rect, rows, cols).paint_lines(painter, stroke);
 }
 
 #[cfg(test)]

@@ -334,19 +334,8 @@ fn paint_blinking_marker(painter: &egui::Painter, content: egui::Rect, marker: P
                 return;
             }
             // Outside the exclusive region so searched pixels stay unpainted.
-            painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Outside);
-            if let Some((rows, cols)) = grid {
-                let rows = rows.max(1);
-                let cols = cols.max(1);
-                for i in 1..rows {
-                    let y = rect.top() + rect.height() * (i as f32) / (rows as f32);
-                    painter.hline(rect.x_range(), y, stroke);
-                }
-                for i in 1..cols {
-                    let x = rect.left() + rect.width() * (i as f32) / (cols as f32);
-                    painter.vline(x, rect.y_range(), stroke);
-                }
-            }
+            let (rows, cols) = grid.unwrap_or((1, 1));
+            crate::widgets::cell_grid::CellGrid::new(rect, rows, cols).paint_lines(painter, stroke);
         }
     }
 }

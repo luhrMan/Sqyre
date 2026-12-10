@@ -3,6 +3,7 @@
 pub(crate) mod autocomplete;
 mod button;
 mod button_rows;
+pub(crate) mod cell_grid;
 mod checkbox;
 pub mod context_menu;
 pub mod controls;

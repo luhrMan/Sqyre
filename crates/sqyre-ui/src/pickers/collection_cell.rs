@@ -3,8 +3,9 @@ use crate::data_editor::preview::paint_grid_overlay_painter;
 use crate::help::chrome as ht;
 use crate::icons::cache::IconCache;
 use crate::theme::tokens;
+use crate::widgets::cell_grid::CellGrid;
 use crate::widgets::image_view::{self};
-use egui::{self, Color32, Pos2, Sense, Vec2};
+use egui::{self, Color32, Sense, Vec2};
 use sqyre_persist::CatalogView;
 
 fn fit_panel(w: f32, h: f32) -> Vec2 {
@@ -138,7 +139,7 @@ fn update_cell_drag(
 ) {
     let cell = resp
         .interact_pointer_pos()
-        .and_then(|pos| cell_at(content, pick.rows, pick.cols, pos));
+        .and_then(|pos| CellGrid::new(content, pick.rows, pick.cols).cell_at(pos));
     if resp.drag_started() {
         if let Some(cell) = cell {
             let remove = ui.input(|i| i.pointer.button_down(egui::PointerButton::Secondary));
@@ -191,37 +192,17 @@ fn paint_cell_selection_painter(
     cols: i32,
     sel: &sqyre_domain::CellSelection,
 ) {
-    let rows_f = rows.max(1) as f32;
-    let cols_f = cols.max(1) as f32;
-    let cw = rect.width() / cols_f;
-    let ch = rect.height() / rows_f;
+    let grid = CellGrid::new(rect, rows, cols);
     for (row, col) in sel.iter() {
-        let sel_rect = egui::Rect::from_min_max(
-            egui::pos2(
-                rect.left() + (col as f32 - 1.0) * cw,
-                rect.top() + (row as f32 - 1.0) * ch,
-            ),
-            egui::pos2(rect.left() + col as f32 * cw, rect.top() + row as f32 * ch),
-        );
-        painter.rect_filled(sel_rect, 0.0, tokens().info_tint);
+        let cell = grid.cell_rect(row, col);
+        painter.rect_filled(cell, 0.0, tokens().info_tint);
         painter.rect_stroke(
-            sel_rect,
+            cell,
             0.0,
             egui::Stroke::new(crate::theme::STROKE_FOCUS, tokens().info_line),
             egui::StrokeKind::Inside,
         );
     }
-}
-
-fn cell_at(rect: egui::Rect, rows: i32, cols: i32, pos: Pos2) -> Option<(i32, i32)> {
-    if !rect.contains(pos) {
-        return None;
-    }
-    let rows = rows.max(1) as f32;
-    let cols = cols.max(1) as f32;
-    let c = (((pos.x - rect.left()) / rect.width()) * cols).floor() as i32 + 1;
-    let r = (((pos.y - rect.top()) / rect.height()) * rows).floor() as i32 + 1;
-    Some((r.clamp(1, rows as i32), c.clamp(1, cols as i32)))
 }
 
 #[cfg(test)]
