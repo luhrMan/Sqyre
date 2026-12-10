@@ -709,7 +709,7 @@ pub(super) fn prompt_questions_editor(
                     FieldLabel::new(egui_phosphor::regular::CUBE, "Ask for", h::PROMPT_KIND),
                     &mut q.kind,
                     sqyre_domain::PromptQuestionKind::ALL,
-                    sqyre_domain::PromptQuestionKind::ui_label,
+                    sqyre_domain::PromptQuestionKind::label,
                 );
             });
             if can_remove && remove_row_menu(ui, &frame.response) {

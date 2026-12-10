@@ -632,7 +632,10 @@ pub fn assert_enum_tables_match_domain() {
     );
     assert_eq!(
         OCR_MATCH_MODE_VALUES,
-        OcrMatchMode::ALL.map(OcrMatchMode::label).as_slice(),
+        OcrMatchMode::ALL
+            .iter()
+            .map(|m| m.as_str())
+            .collect::<Vec<_>>(),
         "OcrMatchMode drift"
     );
     assert_eq!(PRESS_STATE_VALUES, &["up", "down", "tap"]);
@@ -642,7 +645,7 @@ pub fn assert_enum_tables_match_domain() {
     for v in LoopJumpMode::ALL {
         assert!(LOOP_JUMP_VALUES.contains(&v.as_str()));
     }
-    for v in MatchMethod::ALL {
+    for &v in MatchMethod::ALL {
         let wire = match v {
             MatchMethod::SqdiffNormed => "sqdiff_normed",
             MatchMethod::CcorrNormed => "ccorr_normed",

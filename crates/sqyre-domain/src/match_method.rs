@@ -1,40 +1,28 @@
 //! Normalized template-match methods shared by the wire format and the matcher.
 
-use serde::{Deserialize, Serialize};
-
-/// Normalized OpenCV `cv::TemplateMatchModes` (0–1 scores).
-///
-/// Raw (unnormalized) `SQDIFF` / `CCORR` / `CCOEFF` are not part of the model.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MatchMethod {
-    SqdiffNormed,
-    CcorrNormed,
-    #[default]
-    CcoeffNormed,
+crate::string_enum! {
+    /// Normalized OpenCV `cv::TemplateMatchModes` (0–1 scores).
+    ///
+    /// Raw (unnormalized) `SQDIFF` / `CCORR` / `CCOEFF` are not part of the model.
+    #[derive(Default, Hash)]
+    pub enum MatchMethod {
+        SqdiffNormed = "sqdiff_normed" => "Difference (lower is better)",
+        CcorrNormed = "ccorr_normed" => "Correlation",
+        #[default]
+        CcoeffNormed = "ccoeff_normed" => "Default (recommended)",
+    }
 }
 
 impl MatchMethod {
-    pub const ALL: [Self; 3] = [Self::SqdiffNormed, Self::CcorrNormed, Self::CcoeffNormed];
-
     /// Beginner-friendly combo order (recommended first). Wire/`ALL` stay OpenCV order.
     pub const UI_ORDER: [Self; 3] = [Self::CcoeffNormed, Self::CcorrNormed, Self::SqdiffNormed];
 
-    /// OpenCV-style name for wire/debug/engine surfaces.
-    pub fn label(self) -> &'static str {
+    /// OpenCV-style name for debug and engine surfaces.
+    pub fn opencv_name(self) -> &'static str {
         match self {
             Self::SqdiffNormed => "SQDIFF_NORMED",
             Self::CcorrNormed => "CCORR_NORMED",
             Self::CcoeffNormed => "CCOEFF_NORMED",
-        }
-    }
-
-    /// Everyday name for UI combo boxes and beginner-facing labels.
-    pub fn ui_label(self) -> &'static str {
-        match self {
-            Self::CcoeffNormed => "Default (recommended)",
-            Self::CcorrNormed => "Correlation",
-            Self::SqdiffNormed => "Difference (lower is better)",
         }
     }
 
@@ -92,23 +80,20 @@ mod tests {
 
     #[test]
     fn label_keeps_opencv_names() {
-        assert_eq!(MatchMethod::CcoeffNormed.label(), "CCOEFF_NORMED");
-        assert_eq!(MatchMethod::SqdiffNormed.label(), "SQDIFF_NORMED");
-        assert_eq!(MatchMethod::CcorrNormed.label(), "CCORR_NORMED");
+        assert_eq!(MatchMethod::CcoeffNormed.opencv_name(), "CCOEFF_NORMED");
+        assert_eq!(MatchMethod::SqdiffNormed.opencv_name(), "SQDIFF_NORMED");
+        assert_eq!(MatchMethod::CcorrNormed.opencv_name(), "CCORR_NORMED");
     }
 
     #[test]
-    fn ui_label_uses_everyday_names() {
+    fn label_uses_everyday_names() {
+        assert_eq!(MatchMethod::CcoeffNormed.label(), "Default (recommended)");
+        assert_eq!(MatchMethod::CcorrNormed.label(), "Correlation");
         assert_eq!(
-            MatchMethod::CcoeffNormed.ui_label(),
-            "Default (recommended)"
-        );
-        assert_eq!(MatchMethod::CcorrNormed.ui_label(), "Correlation");
-        assert_eq!(
-            MatchMethod::SqdiffNormed.ui_label(),
+            MatchMethod::SqdiffNormed.label(),
             "Difference (lower is better)"
         );
-        for m in MatchMethod::ALL {
+        for &m in MatchMethod::ALL {
             assert!(!m.ui_hint().is_empty());
         }
     }

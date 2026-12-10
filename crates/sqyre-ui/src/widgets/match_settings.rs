@@ -101,14 +101,14 @@ pub(crate) fn paint_match_settings_advanced(
     advanced(ui, match_method);
 }
 
-/// Match method combo only (everyday [`MatchMethod::ui_label`] names).
+/// Match method combo only (everyday [`MatchMethod::label`] names).
 pub(crate) fn paint_match_method(ui: &mut egui::Ui, match_method: &mut MatchMethod) {
     combo_enum(
         ui,
         FieldLabel::new(egui_phosphor::regular::FUNCTION, "Method", h::IS_METHOD),
         match_method,
         &MatchMethod::UI_ORDER,
-        MatchMethod::ui_label,
+        MatchMethod::label,
     );
 }
 
@@ -122,7 +122,7 @@ pub(crate) fn paint_plane_flip(ui: &mut egui::Ui, plane_flip: &mut PlaneFlip) {
             h::IS_PLANE_FLIP,
         ),
         plane_flip,
-        &PlaneFlip::ALL,
-        PlaneFlip::ui_label,
+        PlaneFlip::ALL,
+        PlaneFlip::label,
     );
 }

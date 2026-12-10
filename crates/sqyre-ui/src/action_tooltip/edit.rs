@@ -97,7 +97,7 @@ pub(crate) fn paint_edit_fields(
                     FieldLabel::new(egui_phosphor::regular::TIMER, "Mode", h::WAIT_TIMING),
                     mode,
                     sqyre_domain::WaitMode::ALL,
-                    sqyre_domain::WaitMode::ui_label,
+                    sqyre_domain::WaitMode::label,
                 );
             });
             match *mode {

@@ -1,47 +1,24 @@
 //! OCR target-match mode enum shared by the wire format and the matcher.
 
-use serde::{Deserialize, Serialize};
-
-/// How the OCR action decides whether recognized text satisfies its Text target.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OcrMatchMode {
-    /// Recognized words must equal the target exactly.
-    Exact = 0,
-    /// A recognized word may contain the target as a substring
-    /// ("networks" hits "network"), but never the reverse.
-    #[default]
-    Contains = 1,
-    /// Either side may be a substantial fragment of the other —
-    /// tolerates clipped reads like "networ" for "network".
-    Fragment = 2,
-    /// Target is a regular expression matched against the recognized text.
-    Regex = 3,
+crate::string_enum! {
+    /// How the OCR action decides whether recognized text satisfies its Text target.
+    #[derive(Default, Hash)]
+    pub enum OcrMatchMode {
+        /// Recognized words must equal the target exactly.
+        Exact = "exact" => "Exact",
+        /// A recognized word may contain the target as a substring
+        /// ("networks" hits "network"), but never the reverse.
+        #[default]
+        Contains = "contains" => "Contains",
+        /// Either side may be a substantial fragment of the other —
+        /// tolerates clipped reads like "networ" for "network".
+        Fragment = "fragment" => "Loose fragment",
+        /// Target is a regular expression matched against the recognized text.
+        Regex = "regex" => "Regex",
+    }
 }
 
 impl OcrMatchMode {
-    pub const ALL: [Self; 4] = [Self::Exact, Self::Contains, Self::Fragment, Self::Regex];
-
-    /// Wire/debug name.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Exact => "exact",
-            Self::Contains => "contains",
-            Self::Fragment => "fragment",
-            Self::Regex => "regex",
-        }
-    }
-
-    /// Everyday name for the Match combo.
-    pub fn ui_label(self) -> &'static str {
-        match self {
-            Self::Exact => "Exact",
-            Self::Contains => "Contains",
-            Self::Fragment => "Loose fragment",
-            Self::Regex => "Regex",
-        }
-    }
-
     /// Short hover hint for the combo option.
     pub fn ui_hint(self) -> &'static str {
         match self {
@@ -71,8 +48,8 @@ mod tests {
 
     #[test]
     fn every_mode_has_ui_text() {
-        for m in OcrMatchMode::ALL {
-            assert!(!m.ui_label().is_empty());
+        for &m in OcrMatchMode::ALL {
+            assert!(!m.label().is_empty());
             assert!(!m.ui_hint().is_empty());
         }
     }

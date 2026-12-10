@@ -165,8 +165,8 @@ pub(super) fn paint_ocr_fields(
             ui,
             FieldLabel::new(egui_phosphor::regular::EQUALS, "Match", h::OCR_MATCH),
             match_mode,
-            &OcrMatchMode::ALL,
-            OcrMatchMode::ui_label,
+            OcrMatchMode::ALL,
+            OcrMatchMode::label,
         );
         ui.add(
             crate::widgets::Checkbox::new(case_sensitive, "Case sensitive")

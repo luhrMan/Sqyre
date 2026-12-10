@@ -1360,7 +1360,7 @@ mod tests {
         let mut search = gray(40, 40, 30);
         search.stamp(&tmpl, 5, 5);
         let prep = prepare_search(&search);
-        for method in MatchMethod::ALL {
+        for &method in MatchMethod::ALL {
             let prepared = prepare_template(&tmpl, None, method).unwrap();
             let with =
                 match_template_with_prepared(&search, &tmpl, &prepared, Some(&prep)).unwrap();

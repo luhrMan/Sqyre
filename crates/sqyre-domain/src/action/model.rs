@@ -20,12 +20,42 @@ use uuid::Uuid;
 
 /// Declares a C-like string enum with `ALL`, `as_str`, `try_parse`, `Display`, and serde.
 ///
-/// The first literal for each variant is the canonical wire/UI string. Additional
+/// The first literal for each variant is the canonical wire string. Additional
 /// `| "alias"` literals are accepted by `try_parse` only. Parsing is case-insensitive
 /// after trim; an unknown value is `None` from `try_parse` and an error from serde.
 /// An enum with a default declares `#[derive(Default)]` and marks one variant `#[default]`.
+/// When every variant ends in `=> "Label"`, the enum also gets `label()`, the
+/// name the UI shows.
 #[macro_export]
 macro_rules! string_enum {
+    (
+        $(#[$enum_meta:meta])*
+        $vis:vis enum $Name:ident {
+            $(
+                $(#[$variant_meta:meta])*
+                $Variant:ident = $first:literal $(| $rest:literal)* => $label:literal
+            ),+ $(,)?
+        }
+    ) => {
+        $crate::string_enum! {
+            $(#[$enum_meta])*
+            $vis enum $Name {
+                $(
+                    $(#[$variant_meta])*
+                    $Variant = $first $(| $rest)*
+                ),+
+            }
+        }
+
+        impl $Name {
+            /// The name the UI shows.
+            pub const fn label(self) -> &'static str {
+                match self {
+                    $(Self::$Variant => $label,)+
+                }
+            }
+        }
+    };
     (
         $(#[$enum_meta:meta])*
         $vis:vis enum $Name:ident {
@@ -185,17 +215,8 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum WaitMode {
         #[default]
-        Timed = "timed",
-        ContinueKey = "continuekey",
-    }
-}
-
-impl WaitMode {
-    pub fn ui_label(self) -> &'static str {
-        match self {
-            Self::Timed => "Timed",
-            Self::ContinueKey => "Continue key",
-        }
+        Timed = "timed" => "Timed",
+        ContinueKey = "continuekey" => "Continue key",
     }
 }
 
@@ -221,40 +242,23 @@ crate::string_enum! {
     #[derive(Default, Hash, PartialOrd, Ord)]
     pub enum MouseButton {
         #[default]
-        Left = "left",
-        Right = "right",
-        Middle = "middle",
-    }
-}
-
-impl MouseButton {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Left => "Left",
-            Self::Right => "Right",
-            Self::Middle => "Middle",
-        }
+        Left = "left" => "Left",
+        Right = "right" => "Right",
+        Middle = "middle" => "Middle",
     }
 }
 
 crate::string_enum! {
     /// What a Click action presses: a mouse button, or one scroll-wheel step.
     pub enum ClickButton {
-        Left = "left",
-        Right = "right",
-        Middle = "middle",
-        Scroll = "scroll",
+        Left = "left" => "Left",
+        Right = "right" => "Right",
+        Middle = "middle" => "Middle",
+        Scroll = "scroll" => "Scroll",
     }
 }
 
 impl ClickButton {
-    pub const fn label(self) -> &'static str {
-        match self.mouse_button() {
-            Some(b) => b.label(),
-            None => "Scroll",
-        }
-    }
-
     /// The mouse button this presses; `None` for a scroll step.
     pub const fn mouse_button(self) -> Option<MouseButton> {
         match self {
@@ -286,77 +290,20 @@ crate::string_enum! {
     }
 }
 
-/// Press / release phase for click and key actions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PressState {
-    Up,
-    #[default]
-    Down,
-    Tap,
+crate::string_enum! {
+    /// Press / release phase for click and key actions.
+    #[derive(Default)]
+    pub enum PressState {
+        Up = "up",
+        #[default]
+        Down = "down",
+        Tap = "tap",
+    }
 }
 
 impl PressState {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::Tap => "tap",
-        }
-    }
-
-    pub fn try_parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "up" => Some(Self::Up),
-            "down" => Some(Self::Down),
-            "tap" => Some(Self::Tap),
-            _ => None,
-        }
-    }
-
-    pub fn parse(s: &str) -> Self {
-        Self::try_parse(s).unwrap_or_default()
-    }
-
     pub const fn is_down(self) -> bool {
         matches!(self, Self::Down)
-    }
-}
-
-impl std::fmt::Display for PressState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl std::str::FromStr for PressState {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::try_parse(s).ok_or_else(|| {
-            format!(
-                "unknown PressState {:?}; expected one of: up, down, tap",
-                s.trim()
-            )
-        })
-    }
-}
-
-impl From<&str> for PressState {
-    fn from(s: &str) -> Self {
-        Self::parse(s)
-    }
-}
-
-impl serde::Serialize for PressState {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for PressState {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let s = <String as serde::Deserialize>::deserialize(deserializer)?;
-        s.parse().map_err(serde::de::Error::custom)
     }
 }
 
@@ -376,11 +323,11 @@ crate::string_enum! {
     pub enum MatchGrouping {
         /// ±5px Y band, then horizontal order (historical default).
         #[default]
-        Row = "row",
+        Row = "row" => "Row",
         /// ±5px X band, then vertical order.
-        Column = "column",
+        Column = "column" => "Column",
         /// No banding: vertical then horizontal.
-        None = "none",
+        None = "none" => "None",
     }
 }
 
@@ -390,24 +337,13 @@ crate::string_enum! {
     pub enum ItemSortBy {
         /// Display name (direction from [`ItemSortThen`] name variants).
         #[default]
-        Name = "name",
+        Name = "name" => "Name",
         /// Grid footprint `rows × cols` (direction from footprint then-variants).
-        Footprint = "footprint",
+        Footprint = "footprint" => "Footprint",
         /// [`ActionKind::ImageSearch`] tag priority list.
-        Tags = "tags",
+        Tags = "tags" => "Tags",
         /// Stored `targets` list order (drag-reorderable).
-        Manual = "manual",
-    }
-}
-
-impl ItemSortBy {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Name => "Name",
-            Self::Footprint => "Footprint",
-            Self::Tags => "Tags",
-            Self::Manual => "Manual",
-        }
+        Manual = "manual" => "Manual",
     }
 }
 
@@ -416,33 +352,11 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum ItemSortThen {
         #[default]
-        NameAsc = "name_asc",
-        NameDesc = "name_desc",
-        FootprintLarge = "footprint_large",
-        FootprintSmall = "footprint_small",
-        ListOrder = "list_order",
-    }
-}
-
-impl ItemSortThen {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::NameAsc => "Name A→Z",
-            Self::NameDesc => "Name Z→A",
-            Self::FootprintLarge => "Larger footprint",
-            Self::FootprintSmall => "Smaller footprint",
-            Self::ListOrder => "List order",
-        }
-    }
-}
-
-impl MatchGrouping {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Row => "Row",
-            Self::Column => "Column",
-            Self::None => "None",
-        }
+        NameAsc = "name_asc" => "Name A→Z",
+        NameDesc = "name_desc" => "Name Z→A",
+        FootprintLarge = "footprint_large" => "Larger footprint",
+        FootprintSmall = "footprint_small" => "Smaller footprint",
+        ListOrder = "list_order" => "List order",
     }
 }
 
@@ -451,21 +365,10 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum NavPressMode {
         #[default]
-        Click = "click",
-        Down = "down",
-        Up = "up",
-        Hold = "hold",
-    }
-}
-
-impl NavPressMode {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Click => "Click",
-            Self::Down => "Down",
-            Self::Up => "Up",
-            Self::Hold => "Hold",
-        }
+        Click = "click" => "Click",
+        Down = "down" => "Down",
+        Up = "up" => "Up",
+        Hold = "hold" => "Hold",
     }
 }
 
@@ -474,96 +377,34 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum NavSelectDevice {
         #[default]
-        Mouse = "mouse",
-        Keyboard = "keyboard",
+        Mouse = "mouse" => "Mouse",
+        Keyboard = "keyboard" => "Keyboard",
     }
 }
 
-impl NavSelectDevice {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Mouse => "Mouse",
-            Self::Keyboard => "Keyboard",
-        }
+crate::string_enum! {
+    /// Comparison used by a [`ConditionClause`].
+    ///
+    /// Strict wire decode: an unrecognized operator fails to deserialize rather than
+    /// collapsing into [`Self::Equals`], so a typo cannot silently change branch logic.
+    #[derive(Default)]
+    pub enum ConditionOperator {
+        #[default]
+        Equals = "==",
+        NotEquals = "!=",
+        LessThan = "<",
+        LessOrEqual = "<=",
+        GreaterThan = ">",
+        GreaterOrEqual = ">=",
+        Contains = "contains",
+        StartsWith = "starts with",
+        EndsWith = "ends with",
+        IsSet = "is set",
+        IsEmpty = "is empty",
     }
-}
-
-/// Comparison used by a [`ConditionClause`].
-///
-/// Strict wire decode: an unrecognized operator fails to deserialize rather than
-/// collapsing into [`Self::Equals`], so a typo cannot silently change branch logic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ConditionOperator {
-    #[default]
-    Equals,
-    NotEquals,
-    LessThan,
-    LessOrEqual,
-    GreaterThan,
-    GreaterOrEqual,
-    Contains,
-    StartsWith,
-    EndsWith,
-    IsSet,
-    IsEmpty,
 }
 
 impl ConditionOperator {
-    pub const ALL: &'static [Self] = &[
-        Self::Equals,
-        Self::NotEquals,
-        Self::LessThan,
-        Self::LessOrEqual,
-        Self::GreaterThan,
-        Self::GreaterOrEqual,
-        Self::Contains,
-        Self::StartsWith,
-        Self::EndsWith,
-        Self::IsSet,
-        Self::IsEmpty,
-    ];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Equals => "==",
-            Self::NotEquals => "!=",
-            Self::LessThan => "<",
-            Self::LessOrEqual => "<=",
-            Self::GreaterThan => ">",
-            Self::GreaterOrEqual => ">=",
-            Self::Contains => "contains",
-            Self::StartsWith => "starts with",
-            Self::EndsWith => "ends with",
-            Self::IsSet => "is set",
-            Self::IsEmpty => "is empty",
-        }
-    }
-
-    pub fn try_parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "==" => Some(Self::Equals),
-            "!=" => Some(Self::NotEquals),
-            "<" => Some(Self::LessThan),
-            "<=" => Some(Self::LessOrEqual),
-            ">" => Some(Self::GreaterThan),
-            ">=" => Some(Self::GreaterOrEqual),
-            "contains" => Some(Self::Contains),
-            "starts with" => Some(Self::StartsWith),
-            "ends with" => Some(Self::EndsWith),
-            "is set" => Some(Self::IsSet),
-            "is empty" => Some(Self::IsEmpty),
-            _ => None,
-        }
-    }
-
-    pub fn accepted_values() -> String {
-        Self::ALL
-            .iter()
-            .map(|v| v.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-
     /// True when the operator only looks at the left operand (`is set`, `is empty`).
     pub const fn is_unary(self) -> bool {
         matches!(self, Self::IsSet | Self::IsEmpty)
@@ -572,39 +413,6 @@ impl ConditionOperator {
     /// True when the operator reads the *name* of the left operand rather than its value.
     pub const fn reads_variable_name(self) -> bool {
         matches!(self, Self::IsSet)
-    }
-}
-
-impl std::fmt::Display for ConditionOperator {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl std::str::FromStr for ConditionOperator {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::try_parse(s).ok_or_else(|| {
-            format!(
-                "unknown ConditionOperator {:?}; expected one of: {}",
-                s.trim(),
-                Self::accepted_values()
-            )
-        })
-    }
-}
-
-impl serde::Serialize for ConditionOperator {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for ConditionOperator {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let s = <String as serde::Deserialize>::deserialize(deserializer)?;
-        s.parse().map_err(serde::de::Error::custom)
     }
 }
 
@@ -1174,23 +982,11 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum PromptQuestionKind {
         #[default]
-        Text = "text",
-        Point = "point",
-        SearchArea = "searcharea",
-        Item = "item",
-        Atlas = "atlas",
-    }
-}
-
-impl PromptQuestionKind {
-    pub fn ui_label(self) -> &'static str {
-        match self {
-            Self::Text => "Text",
-            Self::Point => "Point",
-            Self::SearchArea => "Search area",
-            Self::Item => "Items",
-            Self::Atlas => "Atlas",
-        }
+        Text = "text" => "Text",
+        Point = "point" => "Point",
+        SearchArea = "searcharea" => "Search area",
+        Item = "item" => "Items",
+        Atlas = "atlas" => "Atlas",
     }
 }
 
@@ -1745,7 +1541,6 @@ mod tests {
 
     #[test]
     fn condition_operator_strict_rejects_unknown() {
-        use std::str::FromStr;
         assert_eq!(
             ConditionOperator::try_parse("=="),
             Some(ConditionOperator::Equals)
@@ -1754,7 +1549,7 @@ mod tests {
             ConditionOperator::try_parse("CONTAINS"),
             Some(ConditionOperator::Contains)
         );
-        assert!(ConditionOperator::from_str("nope").is_err());
+        assert_eq!(ConditionOperator::try_parse("nope"), None);
     }
 
     #[test]

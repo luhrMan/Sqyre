@@ -360,7 +360,7 @@ impl ActionKindDisplay for ActionKind {
                     "Wait",
                     d.detection.wait.display_wait_mode("instant"),
                 ));
-                params.push(DisplayParam::extra("Method", d.match_method.ui_label()));
+                params.push(DisplayParam::extra("Method", d.match_method.label()));
                 params.push(DisplayParam::extra("Tolerance", format_float(d.tolerance)));
                 params.push(DisplayParam::extra("Blur", d.blur.to_string()));
             }
