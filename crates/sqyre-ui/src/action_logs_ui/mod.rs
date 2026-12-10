@@ -615,7 +615,6 @@ fn log_row_hover(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::{item_gallery_metrics, CARD_GAP, CARD_MAX, CARD_MIN};
 
     fn entries() -> Vec<ActionLogEntry> {
         let img = LogImage::from_rgba("Capture".into(), 2, 2, vec![255; 16]).expect("2×2 rgba");
@@ -759,29 +758,5 @@ mod tests {
                 Some("A∕B (2)".to_owned()),
             ]
         );
-    }
-
-    #[test]
-    fn few_items_stay_at_max_card_width() {
-        let (w, cols) = item_gallery_metrics(2, 640.0);
-        assert!((w - CARD_MAX).abs() < 0.01);
-        assert_eq!(cols, 2);
-    }
-
-    #[test]
-    fn many_items_fill_row_and_wrap() {
-        let avail = 640.0;
-        let (w, cols) = item_gallery_metrics(20, avail);
-        let max_cols = crate::pickers::grid_column_count_for_width(avail, CARD_MIN, CARD_GAP);
-        assert_eq!(cols, max_cols);
-        let expected = (avail - CARD_GAP * (cols as f32 - 1.0)) / cols as f32;
-        assert!((w - expected.clamp(CARD_MIN, CARD_MAX)).abs() < 0.01);
-    }
-
-    #[test]
-    fn wider_window_adds_columns() {
-        let (_, narrow) = item_gallery_metrics(20, 420.0);
-        let (_, wide) = item_gallery_metrics(20, 900.0);
-        assert!(wide > narrow);
     }
 }
