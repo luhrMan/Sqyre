@@ -149,52 +149,6 @@ fn image_search_no_find_runs_branch() {
 }
 
 #[test]
-fn find_template_matches_exact_peak() {
-    // blur=0 means no blur (kernel 0); pattern must still be found unblurred.
-    let tmpl = patterned_imagebuf(10, 10);
-    let mut search = ImageBuf::new(50, 50, 3, 30);
-    search.stamp(&tmpl, 15, 18);
-    let kernel = search_blur_kernel(0);
-    let search_blurred = sqyre_match::blur_image_owned(search, kernel).unwrap();
-    let hits = sqyre_match::find_template_matches(
-        &search_blurred,
-        &tmpl,
-        None,
-        0.7,
-        0,
-        DEFAULT_CLOSE_MATCHES_DISTANCE,
-        sqyre_domain::MatchMethod::CcoeffNormed,
-    )
-    .unwrap();
-    assert!(
-        hits.iter()
-            .any(|p| (p.x - 15).abs() <= 2 && (p.y - 18).abs() <= 2),
-        "expected peak near (15,18), got {hits:?}"
-    );
-}
-
-#[test]
-fn find_template_matches_sqdiff_normed_peak() {
-    let tmpl = patterned_imagebuf(10, 10);
-    let mut search = ImageBuf::new(50, 50, 3, 30);
-    search.stamp(&tmpl, 15, 18);
-    let hits = sqyre_match::find_template_matches_preblurred(
-        &search,
-        &tmpl,
-        None,
-        0.1,
-        DEFAULT_CLOSE_MATCHES_DISTANCE,
-        sqyre_domain::MatchMethod::SqdiffNormed,
-    )
-    .unwrap();
-    assert!(
-        hits.iter()
-            .any(|p| (p.x - 15).abs() <= 1 && (p.y - 18).abs() <= 1),
-        "expected SQDIFF_NORMED peak near (15,18), got {hits:?}"
-    );
-}
-
-#[test]
 fn image_search_wait_until_found_retries_then_succeeds() {
     let tmpl = patterned_rgba(10, 10, 11);
     let miss = RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255]));

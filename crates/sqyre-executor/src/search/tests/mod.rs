@@ -15,7 +15,7 @@ use sqyre_domain::{
     LoopJumpMode, Macro, MatchGrouping, MatchOrder, PressState, RepeatMode, ScalarValue,
     WaitTilFoundConfig,
 };
-use sqyre_match::{search_blur_kernel, ImageBuf, DEFAULT_CLOSE_MATCHES_DISTANCE};
+use sqyre_match::search_blur_kernel;
 use sqyre_vision::get_cached_blurred_template;
 use sqyre_vision::{ocr_text_matches, OcrMatch};
 use std::collections::HashMap;
@@ -322,19 +322,6 @@ fn patterned_rgba(w: u32, h: u32, seed: u8) -> RgbaImage {
 }
 
 /// 3-channel patterned template matching [`patterned_rgba`]'s seed-0 fill.
-fn patterned_imagebuf(w: usize, h: usize) -> ImageBuf {
-    let mut img = ImageBuf::new(w, h, 3, 40);
-    for y in 0..h {
-        for x in 0..w {
-            let o = img.pixel_offset(x, y);
-            img.data[o] = (x * 17 + y * 9) as u8;
-            img.data[o + 1] = (x * 3 + y * 29) as u8;
-            img.data[o + 2] = (255 - x * 11) as u8;
-        }
-    }
-    img
-}
-
 fn bag_2x2_resolver() -> FixedResolver {
     FixedResolver {
         point: (0, 0),

@@ -101,3 +101,67 @@ pub fn find_template_matches_preblurred_with_prepared(
         method,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn patterned_imagebuf(w: usize, h: usize) -> ImageBuf {
+        let mut img = ImageBuf::new(w, h, 3, 40);
+        for y in 0..h {
+            for x in 0..w {
+                let o = img.pixel_offset(x, y);
+                img.data[o] = (x * 17 + y * 9) as u8;
+                img.data[o + 1] = (x * 3 + y * 29) as u8;
+                img.data[o + 2] = (255 - x * 11) as u8;
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn find_template_matches_exact_peak() {
+        // blur=0 means no blur (kernel 0); pattern must still be found unblurred.
+        let tmpl = patterned_imagebuf(10, 10);
+        let mut search = ImageBuf::new(50, 50, 3, 30);
+        search.stamp(&tmpl, 15, 18);
+        let kernel = search_blur_kernel(0);
+        let search_blurred = blur_image_owned(search, kernel).unwrap();
+        let hits = find_template_matches(
+            &search_blurred,
+            &tmpl,
+            None,
+            0.7,
+            0,
+            DEFAULT_CLOSE_MATCHES_DISTANCE,
+            MatchMethod::CcoeffNormed,
+        )
+        .unwrap();
+        assert!(
+            hits.iter()
+                .any(|p| (p.x - 15).abs() <= 2 && (p.y - 18).abs() <= 2),
+            "expected peak near (15,18), got {hits:?}"
+        );
+    }
+
+    #[test]
+    fn find_template_matches_sqdiff_normed_peak() {
+        let tmpl = patterned_imagebuf(10, 10);
+        let mut search = ImageBuf::new(50, 50, 3, 30);
+        search.stamp(&tmpl, 15, 18);
+        let hits = find_template_matches_preblurred(
+            &search,
+            &tmpl,
+            None,
+            0.1,
+            DEFAULT_CLOSE_MATCHES_DISTANCE,
+            MatchMethod::SqdiffNormed,
+        )
+        .unwrap();
+        assert!(
+            hits.iter()
+                .any(|p| (p.x - 15).abs() <= 1 && (p.y - 18).abs() <= 1),
+            "expected SQDIFF_NORMED peak near (15,18), got {hits:?}"
+        );
+    }
+}
