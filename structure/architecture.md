@@ -1,0 +1,191 @@
+# Architecture: as it is, and the target
+
+This is the reference the plans point to. Part 1 describes the code on
+`refactor/sqyre-ui` as of 2026-12-10. Part 2 is the target. Part 3 lists the
+invariants that make the target one cohesive design; each plan names the
+invariants it establishes.
+
+## Part 1 — As it is
+
+### Crates by layer
+
+About 180k lines of Rust in 17 crates, plus about 1.3k lines of Kotlin in
+`android/`.
+
+| Layer | Crate | Lines | Holds |
+|-------|-------|-------|-------|
+| Model | `sqyre-domain` | 12k | Macros, actions, the action field table (`action_fields!`), variables, keys, expressions, entity kinds and names, reference walk. Leaf crate. |
+| Contracts | `sqyre-ports` | 3k | OS-facing traits (`ScreenCapturer`, `AutomationBackend`, `WindowFocuser`, `MonitorLayout`, `WindowDirectory`, `MacroLookup`, `IconStore`, `OcrEngine`), shared errors, geometry, diag façade, action log, highlights, and global hook registries. |
+| Format | `sqyre-validate` | 1.7k | Names, field values, actions, macros. |
+| Format | `sqyre-serialize` | 2.2k | Macro and action YAML codecs, `wire_check`, YAML safety guard. Calls validate. |
+| Store | `sqyre-persist` | 11.7k | `db.yaml` (`Database`), the program catalog (`ProgramCatalog`, hand-parsed YAML), `Library` + `EntityOp` + `commit`, settings, paths, backup/import, icon file cache. |
+| Engine | `sqyre-match` | 3.1k | Template correlation, blur, peaks. |
+| Engine | `sqyre-vision` | 2.9k | Template files, scale, masks, OCR engine, search cache (global). |
+| Engine | `sqyre-executor` | 10.7k | Runs a macro against `ExecDeps`: actions, search (image / pixel / OCR), navigation, sub-macros. |
+| Platform | `sqyre-capture` | 19.4k | Screen frames (X11, Wayland portal + PipeWire, Win32, Android), XTest and portal EIS input providers, window list and focus, process icons, monitor layout, desktop marks, selection grab, click flash, layer-shell primitives, X display ownership. |
+| Platform | `sqyre-input` | 1.6k | `AutomationBackend` per OS over capture's input providers. |
+| Platform | `sqyre-hotkeys` | 4.1k | Global hooks (X11 RECORD, evdev, Win32, portal shortcuts) **and** pure bridges between the hook thread and the UI (chords, macro record, screen click, continue key, stop flag). |
+| Platform | `sqyre-android` | 2.5k | The only JNI crate: frames, picks, insets, overlay input, handlers. |
+| Shell | `sqyre-ui` | 70.3k | Every egui panel, the `Host` trait the shell implements, theme and brand, icons, the Data Editor, macro page, tree, settings, pickers, previews. |
+| Shell | `sqyre-overlay` | 15.3k | Floating macro buttons and hub (X11, Wayland layer shell, Win32, Android), recording overlay, visibility gate polling. |
+| Shell | `sqyre-app` | 16.3k | `SqyreApp`: wiring, frame loop, edit and run commands, native `Host`, tray, sound, update, permissions, Android glue. |
+| Tool | `sqyre-update` | 1.2k | Release check, signed download, apply, restart. |
+| Tool | `sqyre-probe` | 2.2k | Capability probe binary and permission rows. |
+
+### Dependency graph (internal crates only)
+
+```text
+app ─┬─ ui ─────────┬─ persist ─┬─ serialize ─ validate ─┐
+     │              │           └─ ports ───────────────────┤
+     │              ├─ hotkeys ─[feature hooks]─ capture    │
+     │              └─ validate, serialize, ports, domain   │
+     ├─ overlay ─┬─ ui, persist, ports, domain              │
+     │           └─[runtime] capture, hotkeys               ├─ domain
+     ├─ executor ─┬─ vision ─ match ────────────────────────┤
+     │            ├─ hotkeys   (two pure functions only)    │
+     │            └─ ports ─────────────────────────────────┤
+     ├─ capture ─ ports (+ android on Android)              │
+     ├─ input ─ ports (+ android)                           │
+     ├─ update ─ ports ; probe ─ capture, hotkeys, ports    │
+     └─ android ─ domain ───────────────────────────────────┘
+```
+
+No cycles. Domain and ports never point up. The edges that do not match the
+layer table: `executor → hotkeys`, `ui → hotkeys → capture`,
+`overlay → ui`, and `hotkeys / overlay → capture::linux::*` internals.
+
+### Who owns which state
+
+| State | Owner today | Also held or derived in |
+|-------|-------------|-------------------------|
+| Macros (working copy) | `Library.macros` (persist) | `Database.macros` (synced at save); `SnapshotMacros` per run; Android `OVERLAY_KIT` (cloned every frame) |
+| Program catalog | `Library.catalog` | `Database.programs` as raw YAML plus a `RefCell` parse cache |
+| Broken macro entries | `Library.broken` | `Database.broken` |
+| Broken program entries | nobody (parse failure → empty catalog) | — |
+| Selected macro | `Workspace.selected_macro: usize` | `settings.runtime.last_selected_macro` (by name) |
+| Running macro | `MacroOverlay::running_macro_slot` | overlay sync reads the selection instead |
+| Undo history | `TreeState.histories`, keyed by macro name | snapshots include the macro name |
+| Settings | `SettingsUi` (`UserSettings`) | run limits copied into `RunKit`; executor constants |
+| Hotkey tag filters | `Workspace.hotkey_tag_filters` | `DataEditorCtx` borrows them; only the Data Editor's commit passes them as a live holder |
+| Capture session | globals in `sqyre-capture` | read through `CaptureStatusHooks` closures in ports |
+| Native services for UI | `ui::host::HOST` (`OnceLock`) | — |
+| Image caches | vision search cache (global), persist icon fs cache (global), `IconCache`, `PreviewTooltipCache` | invalidated by `ChangeObserver` except for files the UI writes itself |
+
+### The main flows
+
+**Load.** `app/load.rs` reads `db.yaml` into `Database`, parses the catalog
+(`program_catalog().unwrap_or_default()`), builds `Library`, seeds General.
+Settings → Data → reload/import/move does the same in `ui/settings/data.rs`,
+written separately.
+
+**Change (CRUD).** A view builds `EntityOp`s and calls `Library::commit`
+through `Workspace::commit` (app) or `DataEditor::commit` (ui). Commit clones
+the library, applies the ops, follows references, stages file moves, calls
+`save` (`Database::save_working_copy` → whole `db.yaml`), and returns a
+`ChangeReport`. Views implement `ChangeObserver`. Exceptions: macro body edits
+in place (`macros_mut`), undo (which also restores name and meta), runtime
+catalog edits (`library/runtime.rs`), and UI file writes (process icons,
+screen caps).
+
+**Run.** A list button, toolbar, hotkey, chooser, overlay button or Android
+overlay tap ends in `MacroLaunch::start` (`app/run/mod.rs`), which builds
+`ExecDeps` from a `RunKit` and calls `execute_macro_with` on a worker thread.
+Validation happens before launch at two call sites; Run Macro inside the
+executor looks the target up exactly and runs it unvalidated.
+
+**Detect.** Executor Image Search, Match Check (`app/native/match_engine.rs`
+via `ui::host::MatchEngine`) and the overlay gate (`app/overlay/gate_match.rs`)
+each compose blur → scale → prepare → match → peaks from `sqyre-match` and
+`sqyre-vision`.
+
+**UI ↔ OS.** The UI never imports capture. It calls `ui::host::get()` for
+windows, previews, monitors, capture, file picks, sounds and match checks;
+`sqyre-app` installs the implementation once. Capture status reaches the UI
+and probe through `CaptureStatusHooks` closures registered by capture.
+
+### Global state inventory
+
+Counted with `static`, `OnceLock`, `LazyLock` and `thread_local!` outside
+tests: capture 54, overlay 19, hotkeys 16, android 14, app 13, ui 13, ports
+10, vision 9, persist 7, match 6, input 3, domain 1. Most are OS handles and
+caches that must be process-wide. The ones that carry **wiring**, and so hide
+dependencies, are listed in S12 and handled by plan 05.
+
+### Tests and checks
+
+- 324 source files with `#[cfg(test)]`, 22 integration test files.
+- Coverage floors (`scripts/coverage-floors.json`) on domain, serialize,
+  validate, persist, executor and some modules; none on `sqyre-ui` or
+  `sqyre-app` logic.
+- Example Maps (`docs/examples/`) are the behavior source of truth, enforced
+  by `crates/sqyre-app/tests/map_citations.rs`.
+- CI (`.github/workflows/main.yml`): fmt, clippy, deny, machete, doctest,
+  smoke, coverage on Linux; `make android-check` (editor-only and runtime
+  feature sets); Windows build. Triggers: push to `main`, PRs into `main`,
+  nightly, manual.
+
+## Part 2 — Target
+
+The target keeps the crate list almost as it is. The earlier decision in
+`structural-duplication.md` (no new crate just to hold window primitives)
+still stands. Plan 06 asks before adding any crate.
+
+```text
+app (wiring only: builds Services, owns SqyreApp, implements Host)
+ ├─ ui ─────────────┬─ persist ─ serialize ─ validate ─┐
+ │                  ├─ bridges (pure hook↔UI state)    │
+ │                  └─ theme? (see plan 06 question)   │
+ ├─ overlay ─ theme?/ui-free, persist, ports           ├─ domain
+ ├─ executor ─ vision ─ match ─────────────────────────┤
+ │            └─ ports, bridges                        │
+ ├─ capture ─ ports (platform; no `pub mod linux`)     │
+ ├─ input ─ ports ; hotkeys (OS hooks) ─ bridges, capture
+ └─ update, probe, android
+```
+
+What changes:
+
+1. **One store.** `Library` is the only in-memory model; `Database` becomes
+   the load/save codec behind it. Load and reload are one function. Every
+   change, including undo, runtime catalog edits and entity files, goes
+   through `commit` (or through a named, tested runtime API that cannot
+   rename or delete). Broken program entries are kept like broken macros.
+2. **One run door.** `RunRequest` → validated `RunnableMacro` → executor with
+   `RunLimits` + `Services`. Nested runs use the same gate. The running macro
+   has one owner.
+3. **One identity rule per question.** Macro names compare through one domain
+   key; windows match through one function in ports; the session kind is
+   detected once.
+4. **One detection pipeline.** `sqyre_vision::search` serves runs, Match
+   Check and the overlay gate.
+5. **Services passed down.** `sqyre-app` builds one `Services` value and
+   hands it to the UI, executor and overlay. Globals keep OS handles and
+   caches, not wiring.
+6. **Crate edges match the layers.** Pure bridges leave `sqyre-hotkeys`;
+   overlay stops depending on all of `sqyre-ui`; capture's public surface is
+   explicit.
+7. **One wire style.** Program entities are domain types with typed serde and
+   a `wire_check`, like macros.
+8. **Structure is checked.** CI runs on branches; a fitness test fails when
+   a forbidden crate edge or global wiring registry appears.
+
+## Part 3 — Invariants
+
+Each plan names the invariants it makes true. A later change that breaks one
+needs a plan of its own.
+
+| ID | Invariant | Plans |
+|----|-----------|-------|
+| I1 | Every change to a macro's identity (name), to the catalog, or to an entity file goes through `Library::commit`. In-place edits are limited to a macro's body. | 01 |
+| I2 | What is on disk after a save is never less than what was loaded, unless an op deleted it. Unreadable entries survive a save unchanged. | 01, 07 |
+| I3 | There is one way to load, one way to commit and one way to report a save failure. | 01, 05 |
+| I4 | A macro runs only through one gate that validates it, whether it starts from the UI, a hotkey, an overlay, Android, or Run Macro. | 02 |
+| I5 | Each run-time tunable has one definition, one type and one conversion from settings. | 02 |
+| I6 | Two names that the user cannot tell apart cannot both exist, and every lookup uses the same comparison as uniqueness. | 03 |
+| I7 | "Does this window belong to this program/binding?" has one answer on every OS and every caller. | 03 |
+| I8 | Every caller that asks "is this template on screen?" runs the same code from blur to peaks. | 04 |
+| I9 | Services are values passed down from `sqyre-app`; no crate installs wiring into a global another crate reads. | 05 |
+| I10 | A crate edge exists only where the layer table allows it, and no crate imports another's platform modules. | 06 |
+| I11 | Every persisted entity kind has a typed wire format, a schema check, and a round-trip test. | 07 |
+| I12 | Typed error causes are kept (`#[source]`), never flattened to strings across a crate boundary. | 08 |
+| I13 | Every commit on every branch that will merge is built and tested on Linux, Windows and Android before it merges. | 00, 09 |

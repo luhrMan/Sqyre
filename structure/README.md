@@ -1,0 +1,130 @@
+# Structure: whole-codebase review and plans
+
+Status: planned (written 2026-12-10 on `refactor/sqyre-ui`). Scope: every
+crate, the Android shell, build, CI and scripts.
+
+This folder holds a structural review of the whole workspace and one plan per
+workstream that comes out of it. It does not replace
+[`docs/plans/`](../docs/plans/): those plans are the history of the last
+round of structural work (`structural-duplication.md`, `entity-crud.md`,
+`one-field-table.md`, `overlay-host-consolidation.md`, …). Where a finding
+here is something an earlier plan meant to fix but left behind, it says so
+and names the step.
+
+## How to read this folder
+
+1. [`architecture.md`](architecture.md): the whole system as it is (crates,
+   layers, dependencies, who owns which state, the main flows, the global
+   state inventory), then the target and the invariants that make it one
+   cohesive design. Every plan points back to an invariant there.
+2. The plans, in the order below. Each one lists its findings, the evidence
+   (file and line), the decisions, the steps (one step = one commit), the
+   tests, the risks and when it is done.
+
+## Plans
+
+| # | Plan | Findings | Why first / after |
+|---|------|----------|-------------------|
+| 0 | [`00-verify-branch.md`](00-verify-branch.md) | S28 (part), S6 (compile) | The branch has never run CI. Nothing else can be trusted until it builds everywhere. |
+| 1 | [`01-library-integrity.md`](01-library-integrity.md) | S1, S2, S9, S10, S11, S29 | Data loss and CRUD holes. Highest user risk. |
+| 2 | [`02-run-path.md`](02-run-path.md) | S3, S6, S8, S17, S18 | One way to start, configure and validate a run. |
+| 3 | [`03-identity-rules.md`](03-identity-rules.md) | S4, S7, S22 | One rule for "same macro", "same window", "same session". |
+| 4 | [`04-detection-pipeline.md`](04-detection-pipeline.md) | S5 | Match Check, overlay gate and runs answer the same way. |
+| 5 | [`05-services-and-state.md`](05-services-and-state.md) | S12, S20, S21 | Replace hidden global registries with one passed-down bundle. |
+| 6 | [`06-crate-boundaries.md`](06-crate-boundaries.md) | S13, S14, S15, S23, S24, S25, S26 | Make the crate graph say what the architecture says. |
+| 7 | [`07-wire-formats.md`](07-wire-formats.md) | S16 | Programs get the same typed, checked format as macros. |
+| 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
+| 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: CI on branches, fitness tests. |
+
+## Findings index
+
+IDs are `S1`… so they do not collide with `A`–`M` in
+`docs/plans/structural-duplication.md`. "Confirmed" means seen in code (and,
+for S6, reproduced with the compiler). "Suspected" says what would confirm it.
+
+| ID | Sev. | Finding | Plan | Confidence |
+|----|------|---------|------|------------|
+| S1 | High | A `programs:` section that fails to parse becomes an empty catalog at load; the next save writes only what is in memory, deleting every program from `db.yaml`. Broken macros are kept; broken programs are not. | 1 | Confirmed by reading; plan adds the repro test |
+| S2 | High | Undo restores a macro's **name** in place (`MacroMetaSnap::apply_to`). After a YAML-builder Apply that renamed the macro, Undo renames it back without `Library::commit`: no reference walk, no uniqueness check, history keyed under the wrong name. | 1 | Confirmed |
+| S3 | High | Sub-macros run through Run Macro are never validated; top-level runs and hotkey bindings are. | 2 | Confirmed |
+| S4 | High | Macro names are unique case-sensitively, but run-by-name, overlay, cycle check and `uses_screen_capture` compare case-insensitively, and the executor's lookup is exact. | 3 | Confirmed |
+| S5 | High | Three image-search orchestrations: executor Image Search, app Match Check, app overlay gate. Finding H shared only the inner call; the overlay gate was never covered. | 4 | Duplication confirmed; drift suspected (plan adds a parity test) |
+| S6 | High | `RunKit` is built field by field twice; the Android copy no longer compiles (`&[Macro]` into `Vec<Macro>`, reproduced). The Android kit clones the whole library every frame. | 0, 2 | Confirmed |
+| S7 | Medium | Windows Focus Window matches by exact title and path; Linux focus, overlay visibility and hotkey focus tags use `window_matches_binding` (aliases, shared exe). The same macro focuses on Linux and fails on Windows. | 3 | Confirmed |
+| S8 | Medium | The overlay's "running macro" comes from the list selection, which the user can change mid-run; the run keeps its own `running_macro_slot`. | 2 | Confirmed |
+| S9 | Medium | Two commit front doors (`Workspace::commit`, `DataEditor::commit`) with different live holders and error surfaces; two load paths (`app/load.rs`, `settings/data.rs`) built by hand. | 1 | Confirmed |
+| S10 | Medium | The UI writes and deletes entity files outside `commit` (process icons, screen caps); `ProgramCatalog::clear_process_icon(&self)` deletes files from a read borrow. | 1 | Confirmed |
+| S11 | Medium | `Database` and `Library` are two in-memory models; `Database` has public fields and a `RefCell` cache; every commit clones the library and rewrites all of `db.yaml` on the UI thread. | 1 | Confirmed (cost inferred) |
+| S12 | Medium | Platform services reach the UI and executor through at least six global registries (`CaptureStatusHooks`, overlay hide hooks, `ui::host` `OnceLock`, Android handlers, `OVERLAY_KIT`, `PROCESS_INPUT`, overlay omit hook). | 5 | Confirmed |
+| S13 | Medium | `sqyre-hotkeys` mixes pure bridges with OS hooks; the executor depends on it for two pure functions; with `hooks` on, the UI's build pulls in `sqyre-capture`. | 6 | Confirmed |
+| S14 | Medium | `sqyre-capture` exposes `pub mod linux`, reached by overlay and hotkeys; pure window-matching rules live there. | 6 | Confirmed |
+| S15 | Medium | `sqyre-overlay` depends on all of `sqyre-ui` for theme, brand, icons, log and wake. | 6 | Confirmed |
+| S16 | Medium | Program entities are persist types parsed by hand from `serde_yaml::Value`; macros are domain types with typed serde and `wire_check`. Two wire-format styles, and programs have no schema check. | 7 | Confirmed |
+| S17 | Medium | Run limits are defined twice (persist `i32`, executor `usize`); `ExecDeps` mixes six tuning values with fifteen optional services. Leftover of finding D. | 2 | Confirmed |
+| S18 | Medium | `validate_macro` is called from about six places in ui and app; there is no single "runnable" gate. | 2 | Confirmed |
+| S19 | Low | About 130 `map_err(\|e\| X(e.to_string()))` sites (capture 49) and one `pub struct X(pub String)` error, against `crates/AGENTS.md`. | 8 | Confirmed |
+| S20 | Low | Background work: nine bare `thread::spawn` + channel pairs in the UI, a separate `BackgroundTasks` in the app. | 5 | Confirmed |
+| S21 | Low | Three status surfaces (`save_error`, `StatusBanner`, `StatusLine`); the app mirrors a failure into two of them by hand. | 5 | Confirmed |
+| S22 | Low | `sqyre-hotkeys` reads `XDG_SESSION_TYPE` / `WAYLAND_DISPLAY` itself instead of `LinuxSessionInfo`. Leftover of finding M. | 3 | Confirmed |
+| S23 | Low | Linux-only types (`LinuxInput`, `X11Input`, COSMIC detection) sit at the top of the OS-neutral `sqyre-ports`. | 6 | Confirmed |
+| S24 | Low | `sqyre_ui::demo_data` is public and ungated but only tests use it; the demo icon store is checked on the production icon path. | 6 | Confirmed |
+| S25 | Low | Alias wrappers and cross-crate re-exports the rules forbid (`persist::is_safe_fs_entity_name`, persist re-exporting serialize/domain, hotkeys re-exporting domain). | 6 | Confirmed |
+| S26 | Low | `wasm32` cfgs and WASM comments survive PR #195 (WASM editor removed). | 6 | Confirmed |
+| S27 | Low | The Android JNI contract is method names and signatures as strings on the Rust side; nothing checks them against the Kotlin shell. | 9 | Suspected risk (names match today) |
+| S28 | Medium | CI runs only for `main` and PRs into it, so this 921-commit branch has never been built by CI; the desktop editor-only feature set is never checked; `overlay-buttons` is an empty feature gating 28 sites. | 0, 9 | Confirmed |
+| S29 | Low | `Library` runtime edits (recorded points, monitor layout, General seed) change the catalog outside `commit`. Documented, but it is the same kind of exception S2 exploits. | 1 | Confirmed |
+
+## Order and dependencies
+
+```text
+00 verify branch ──► 01 library integrity ──► 02 run path ──► 04 detection pipeline
+                         │                        │
+                         └──► 03 identity rules ◄──┘
+                                    │
+05 services and state ──► 06 crate boundaries ──► 07 wire formats
+                                    │
+08 error causes (rolling, per crate, after its crate's structural plan)
+09 build and verification (CI trigger first, fitness tests after 06)
+```
+
+- **00 before everything.** Without a green branch build on every target,
+  the later commits cannot each be shown correct.
+- **01 before 02 and 03.** 02's validation gate and 03's name rule are both
+  enforced in `Library::commit`; 01 makes it the only door.
+- **02 before 04.** The shared search function takes 02's `RunLimits`.
+- **05 before 06.** Splitting crates is cheap once services are passed down
+  instead of installed into globals.
+- **08** goes crate by crate, each right after the plan that touches that
+  crate most, so a file is churned once.
+- **09:** the CI trigger change ships with 00; the architecture fitness tests
+  ship after 06, when the rules they check are true.
+
+## Rules for every commit (all plans)
+
+From [`AGENTS.md`](../AGENTS.md) and the earlier plans, restated so each plan
+can point here:
+
+- One concern per commit. `make fmt && make check && make test` pass on each.
+  Commit each unit as soon as it is correct.
+- Moves and renames never share a commit with behavior changes.
+- A behavior change cites a rule in the relevant Example Map
+  ([`docs/examples/`](../docs/examples/)) and adds a headless test in the
+  same commit; `map_citations.rs` checks the citation.
+- No backwards compatibility: change APIs, call sites and on-disk schemas
+  directly (update `sqyre-validate` and the serde round-trip tests).
+- Windows-only code is checked by `make windows`; Android code by
+  `make android-check` (Android devcontainer). The Desktop devcontainer has no
+  NDK, so Android steps need the Android container or CI.
+- Each commit gets an explicit pass/issues review verdict
+  (`.agents/skills/commit-quality-review`).
+
+## Not covered
+
+- Algorithms inside `sqyre-match` and `sqyre-vision` (kernels, FFT, OCR
+  preprocessing) were read for structure only, not for correctness or speed.
+- Per-widget egui layout code in `sqyre-ui` (`layout/`, `widgets/`, `tree/`)
+  was checked for patterns (status, confirms, threads, file access), not line
+  by line; `docs/plans/painting-simplification.md` and `list-sort.md` own it.
+- Live behavior on X11, Wayland, Windows and Android was not exercised.
+- `docs/plans/overlay-host-consolidation.md` Phases A–H are open and remain
+  the plan for the overlay button hosts; nothing here repeats them.
