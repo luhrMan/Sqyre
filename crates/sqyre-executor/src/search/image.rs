@@ -7,7 +7,7 @@ use super::common::{
 use crate::backends::{CollectionArea, DesktopRect, ItemMeta};
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result, SearchError};
-use crate::log_draw::{crop_match_preview, draw_rect_rgb};
+use crate::log_draw::{crop_match_preview, draw_rect_rgb, PipelineStep};
 use rayon::prelude::*;
 use sqyre_domain::{
     expand_image_search_targets, grid_item_placements, ordered_item_targets,
@@ -19,7 +19,7 @@ use sqyre_match::{
     blur_image_owned, cluster_points, find_peaks_for_method, prepare_search, search_blur_kernel,
     ImageBuf, MatchError, Point, SearchPrep,
 };
-use sqyre_ports::{highlight_clear, highlight_fill, FindContext, LogFind};
+use sqyre_ports::{highlight_clear, highlight_fill, FindContext, ImageAnnotation, LogFind};
 use sqyre_vision::{
     get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
     load_rgb_image, match_template_file, remap_point_to_source, TemplateMatchError,
@@ -518,17 +518,20 @@ fn capture_and_match(
             Err(e) => {
                 exec.log(action_id, format!("{label} match: {e}"));
                 if want_pipeline {
-                    let mut steps: Vec<(&str, &ImageBuf)> = vec![
-                        ("0. Search area (match input)", &search_blurred),
-                        ("1. Item template", thumbnail),
+                    let mut steps = vec![
+                        PipelineStep::new("0. Search area (match input)", &search_blurred),
+                        PipelineStep::new("1. Item template", thumbnail),
                     ];
                     let blur_label;
                     if blur > 0 {
                         blur_label = format!("2. Preprocess — blur item (amount={blur})");
-                        steps.push((blur_label.as_str(), outcome.template_blurred.as_ref()));
+                        steps.push(PipelineStep::new(
+                            &blur_label,
+                            outcome.template_blurred.as_ref(),
+                        ));
                     }
                     if let Some(mask) = &mask_preview {
-                        steps.push(("3. Mask", mask));
+                        steps.push(PipelineStep::new("3. Mask", mask));
                     }
                     exec.log_item_pipeline(
                         action_id,
@@ -567,7 +570,7 @@ fn capture_and_match(
         // existing, instead of re-deriving that from `want_pipeline`.
         if let Some(search_raw) = search_raw.as_ref() {
             let blur_label = format!("2. Preprocess — blur item (amount={blur})");
-            let mut owned_steps: Vec<(String, ImageBuf)> = Vec::new();
+            let mut owned_steps: Vec<(String, ImageBuf, Vec<ImageAnnotation>)> = Vec::new();
             let mut details = vec![
                 format!(
                     "Template {}×{} · search {}×{} · threshold={threshold:.3} · blur={blur}",
@@ -596,12 +599,23 @@ fn capture_and_match(
                 );
                 local_boxes.push((local_tl_x, local_tl_y, local_tl_x + tw, local_tl_y + th));
                 if mi < MAX_MATCH_PREVIEWS {
-                    if let Some(crop) =
+                    if let Some((crop, rect)) =
                         crop_match_preview(search_raw, local_tl_x, local_tl_y, tw, th, 12)
                     {
+                        let mark = ImageAnnotation {
+                            rect,
+                            label: variant_label.clone(),
+                            screen: (
+                                origin.x + local_tl_x,
+                                origin.y + local_tl_y,
+                                origin.x + local_tl_x + tw,
+                                origin.y + local_tl_y + th,
+                            ),
+                        };
                         owned_steps.push((
                             format!("Find #{} — crop around ({local_tl_x},{local_tl_y})", mi + 1),
                             crop,
+                            vec![mark],
                         ));
                     }
                 }
@@ -621,7 +635,7 @@ fn capture_and_match(
             if find_count == 0 {
                 details.push("No matches found for this item.".into());
             } else {
-                owned_steps.push(("Where found (all matches)".into(), item_overlay));
+                owned_steps.push(("Where found (all matches)".into(), item_overlay, vec![]));
             }
             if find_count > MAX_LOG_FINDS {
                 details.push(format!(
@@ -634,20 +648,27 @@ fn capture_and_match(
                 format!("{find_count} match(es) · {:.0}ms", outcome.match_ms)
             };
 
-            let mut steps: Vec<(&str, &ImageBuf)> = vec![
-                ("0. Search area (match input)", &search_blurred),
-                ("1. Item template", thumbnail),
+            let mut steps = vec![
+                PipelineStep::new("0. Search area (match input)", &search_blurred),
+                PipelineStep::new("1. Item template", thumbnail),
             ];
             if blur > 0 {
-                steps.push((blur_label.as_str(), outcome.template_blurred.as_ref()));
+                steps.push(PipelineStep::new(
+                    &blur_label,
+                    outcome.template_blurred.as_ref(),
+                ));
             }
             if let Some(mask) = &mask_preview {
-                steps.push(("3. Mask", mask));
+                steps.push(PipelineStep::new("3. Mask", mask));
             }
             // "Where found" is the last owned step — its index in the final vec.
             let where_step = steps.len() + owned_steps.len().saturating_sub(1);
-            for (label, img) in &owned_steps {
-                steps.push((label.as_str(), img));
+            for (label, image, marks) in &owned_steps {
+                steps.push(PipelineStep {
+                    label,
+                    image,
+                    marks: marks.clone(),
+                });
             }
 
             let finds: Vec<LogFind> = local_boxes

@@ -1,10 +1,44 @@
 //! RGB drawing helpers for executor debug log overlays.
 
 use sqyre_match::ImageBuf;
-use sqyre_ports::LogImage;
+use sqyre_ports::{ImageAnnotation, LogImage};
 
 /// Default cap on the long edge when storing log images (keeps UI memory bounded).
 pub(crate) const DEFAULT_LOG_IMAGE_MAX_EDGE: usize = 640;
+
+/// One image step of an item-pipeline log entry.
+pub(crate) struct PipelineStep<'a> {
+    pub(crate) label: &'a str,
+    pub(crate) image: &'a ImageBuf,
+    /// Marks with rects in `image` pixels; scaled with the image when it is
+    /// stored downscaled.
+    pub(crate) marks: Vec<ImageAnnotation>,
+}
+
+impl<'a> PipelineStep<'a> {
+    /// An unmarked step.
+    pub(crate) fn new(label: &'a str, image: &'a ImageBuf) -> Self {
+        Self {
+            label,
+            image,
+            marks: Vec::new(),
+        }
+    }
+
+    /// The stored log image, its marks scaled to it.
+    pub(crate) fn to_log_image(&self, max_edge: usize) -> Option<LogImage> {
+        let mut log = image_buf_to_log_image(self.label.to_string(), self.image, max_edge)?;
+        log.annotations = self
+            .marks
+            .iter()
+            .map(|m| ImageAnnotation {
+                rect: scale_rect_for_log(m.rect, self.image.width, self.image.height, max_edge),
+                ..m.clone()
+            })
+            .collect();
+        Some(log)
+    }
+}
 
 /// Convert a match buffer to RGBA log pixels (downscaled if needed).
 pub(crate) fn image_buf_to_log_image(
@@ -146,15 +180,16 @@ fn put_rgb(img: &mut ImageBuf, x: i32, y: i32, rgb: [u8; 3]) {
     img.data[i + 2] = rgb[2];
 }
 
-/// Crop a padded region around a template match and draw the match box (for logs).
-pub fn crop_match_preview(
+/// Crop a padded region around a template match (for logs); returns the crop
+/// and the match rect `(l, t, r, b)` (half-open) in crop pixels.
+pub(crate) fn crop_match_preview(
     search: &ImageBuf,
     x: i32,
     y: i32,
     tw: i32,
     th: i32,
     pad: i32,
-) -> Option<ImageBuf> {
+) -> Option<(ImageBuf, (i32, i32, i32, i32))> {
     if search.channels != 3 || tw <= 0 || th <= 0 {
         return None;
     }
@@ -177,15 +212,7 @@ pub fn crop_match_preview(
             out.data[di..di + 3].copy_from_slice(&search.data[si..si + 3]);
         }
     }
-    draw_rect_rgb(
-        &mut out,
-        x - x0,
-        y - y0,
-        x - x0 + tw - 1,
-        y - y0 + th - 1,
-        [255, 40, 40],
-    );
-    Some(out)
+    Some((out, (x - x0, y - y0, x - x0 + tw, y - y0 + th)))
 }
 
 #[cfg(test)]
@@ -193,10 +220,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn crop_match_preview_draws_box() {
+    fn crop_match_preview_is_unmarked_and_returns_the_match_rect() {
         let search = ImageBuf::new(40, 30, 3, 80);
-        let crop = crop_match_preview(&search, 10, 8, 6, 4, 4).unwrap();
-        assert_eq!(crop.width, 14);
-        assert_eq!(crop.height, 12);
+        let (crop, rect) = crop_match_preview(&search, 10, 8, 6, 4, 4).unwrap();
+        assert_eq!((crop.width, crop.height), (14, 12));
+        assert_eq!(rect, (4, 4, 10, 8));
+        assert!(
+            crop.data.iter().all(|&v| v == 80),
+            "no box drawn into the crop"
+        );
+    }
+
+    #[test]
+    fn pipeline_step_scales_its_marks_with_the_stored_image() {
+        let image = ImageBuf::new(200, 100, 3, 0);
+        let mut step = PipelineStep::new("crop", &image);
+        step.marks.push(ImageAnnotation {
+            rect: (20, 10, 60, 50),
+            label: "hit".into(),
+            screen: (1, 2, 3, 4),
+        });
+        let log = step.to_log_image(100).unwrap();
+        assert_eq!((log.width, log.height), (100, 50));
+        assert_eq!(log.annotations[0].rect, (10, 5, 30, 25));
+        assert_eq!(log.annotations[0].screen, (1, 2, 3, 4));
     }
 }

@@ -72,6 +72,38 @@ fn image_search_expands_target_tags_at_runtime() {
 }
 
 #[test]
+fn image_search_crop_step_carries_its_match_mark() {
+    let sword = patterned_rgba(10, 10, 40);
+    let mut search = RgbaImage::from_pixel(50, 50, Rgba([20, 20, 20, 255]));
+    stamp_rgba(&mut search, &sword, 12, 14);
+    let run = SearchFixture::new(search)
+        .item("Game~Sword", &[&sword], None)
+        .run(vec![image_search(search_data(&["Game~Sword"], 0.7))]);
+    let entries = run.entries();
+    let (steps, finds) = entries
+        .iter()
+        .find_map(|e| match e {
+            crate::ActionLogEntry::ItemPipeline { steps, finds, .. } => Some((steps, finds)),
+            _ => None,
+        })
+        .expect("pipeline logged");
+    let crop = steps
+        .iter()
+        .find(|s| s.label.starts_with("Find #1 — crop"))
+        .expect("crop step");
+    let [mark] = crop.annotations.as_slice() else {
+        panic!("one mark on the crop: {:?}", crop.annotations);
+    };
+    assert_eq!(mark.screen, finds[0].screen, "the crop mark is the find");
+    let (l, t, r, b) = mark.rect;
+    assert_eq!((r - l, b - t), (10, 10), "mark spans the template");
+    assert!(
+        l > 0 && t > 0 && r < crop.width as i32 && b < crop.height as i32,
+        "mark sits inside the padded crop: {mark:?}"
+    );
+}
+
+#[test]
 fn set_coord_outputs_writes_variables() {
     let mut macro_ = Macro::new("t", 0, vec![]);
     let coords = coords_xy("fx", "fy");

@@ -287,13 +287,13 @@ impl<'a> Executor<'a> {
         clippy::too_many_arguments,
         reason = "pipeline payload: title, summary, images, detail lines, and find markers"
     )]
-    pub fn log_item_pipeline(
+    pub(crate) fn log_item_pipeline(
         &self,
         action_id: ActionId,
         title: impl Into<String>,
         summary: impl Into<String>,
         thumbnail: &sqyre_match::ImageBuf,
-        steps: &[(&str, &sqyre_match::ImageBuf)],
+        steps: &[crate::log_draw::PipelineStep<'_>],
         details: Vec<String>,
         finds: Vec<sqyre_ports::LogFind>,
     ) {
@@ -312,9 +312,7 @@ impl<'a> Executor<'a> {
         };
         let steps: Vec<_> = steps
             .iter()
-            .filter_map(|(label, img)| {
-                crate::log_draw::image_buf_to_log_image((*label).to_string(), img, max_edge)
-            })
+            .filter_map(|step| step.to_log_image(max_edge))
             .collect();
         logger.log_item_pipeline(
             action_id,
