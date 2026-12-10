@@ -11,6 +11,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - Right Ctrl is its own key, `rctrl`, like `rshift`, `ralt` and `rcmd`: every hook and the focused-window path report it as `rctrl`, so a recorder saves `rctrl` for it. A chord matches either side of a modifier, so a chord saved with `ctrl` still fires from right Ctrl (and a chord saved with `rctrl` from left Ctrl). The failsafe folds the sides too.
 - Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
 - A chord or color recorded from an action editor goes back to the editor that started it: the tree's edit tip, Add Action's defaults tip, or the record review tip. If two started one, the later one gets it and the other stops waiting. A recording no editor started (the toolbar's macro hotkey record) goes to the selected macro's hotkey, never into an open draft. A failed color sample shows its error on the editor that asked.
+- The search-area outline and the recorded-point markers are gold rectangles drawn by one surface per session: layer-shell surfaces on Wayland (X11 windows when the compositor has no layer-shell), X11 windows on X11, popups on Windows. Both are click-through and topmost, so markers show on Wayland as the outline does.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
 
 ## Examples
@@ -46,6 +47,10 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where the selection grab owns input → hook clicks stay blocked until explicitly allowed  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::grab_owns_input_flag_roundtrip`  
   `Test: crates/sqyre-hotkeys/src/screen_click.rs::allow_hook_clicks_keeps_grab_flag`
+- the one where a search area is dragged and then dropped → the surface shows the outline's four edges once per new rectangle and hides them on clear  
+  `Test: crates/sqyre-capture/src/marks.rs::the_outline_sends_its_four_edges_once`
+- the one where a macro recording holds points → each point gets a square centered on it, long recordings are sampled to the cap, and clearing hides them  
+  `Test: crates/sqyre-capture/src/marks.rs::markers_are_squares_on_the_points`
 - the one where an enabled overlay button exists and screen-click or macro-action capture is armed → the hosted button list is cleared and the quick-access fan closes  
   `Test: crates/sqyre-app/src/shell/shortcuts.rs::armed_recording_clears_overlay_buttons`
 
@@ -64,4 +69,4 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 ## Out of scope
 
 - Wait / move / tap / snap thresholds (Settings → Recording; runtime)
-- Wayland / X11 grab implementation and overlay drawing
+- Wayland / X11 grab implementation and how each surface draws

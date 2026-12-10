@@ -102,7 +102,7 @@ pub struct PointMarkerOverlay<S = OsMarkSurface> {
 
 impl PointMarkerOverlay {
     pub fn open() -> Result<Self, CaptureError> {
-        Ok(Self::over(OsMarkSurface::open_for_markers()?))
+        Ok(Self::over(OsMarkSurface::open(0)?))
     }
 }
 

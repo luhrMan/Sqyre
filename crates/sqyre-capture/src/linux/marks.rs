@@ -30,17 +30,7 @@ impl OsMarkSurface {
                 }
             }
         }
-        Self::open_x11(count)
-    }
-
-    /// X11 windows, whatever the session.
-    pub fn open_x11(count: usize) -> Result<Self, CaptureError> {
         X11MarkSurface::open(count).map(|s| Self::X11(Box::new(s)))
-    }
-
-    /// Point markers stay X11 windows until the layer surface takes them.
-    pub fn open_for_markers() -> Result<Self, CaptureError> {
-        Self::open_x11(0)
     }
 
     pub fn input_passthrough(&self) -> bool {

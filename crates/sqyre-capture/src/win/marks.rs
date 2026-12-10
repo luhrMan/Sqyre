@@ -50,11 +50,6 @@ impl OsMarkSurface {
         Ok(surface)
     }
 
-    /// The same surface: Windows has one kind.
-    pub fn open_for_markers() -> Result<Self, CaptureError> {
-        Self::open(0)
-    }
-
     fn grow(&mut self, count: usize) -> Result<(), CaptureError> {
         while self.windows.len() < count {
             self.windows.push(create_mark()?);
