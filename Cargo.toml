@@ -126,7 +126,6 @@ serde_yaml = "0.9"
 libyaml-safer = "0.3"
 uuid = { version = "1", features = ["v4"] }
 regex = "1"
-dirs = "7"
 tempfile = "3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 proptest = "1"

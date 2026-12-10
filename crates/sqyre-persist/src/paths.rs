@@ -53,7 +53,7 @@ fn home_dir() -> PathBuf {
     HOME_DIR
         .get()
         .cloned()
-        .or_else(dirs::home_dir)
+        .or_else(std::env::home_dir)
         .unwrap_or_else(std::env::temp_dir)
 }
 
@@ -64,9 +64,27 @@ fn home_dir() -> PathBuf {
 pub fn sqyre_config_dir() -> PathBuf {
     let base = match HOME_DIR.get() {
         Some(home) => home.join(".config"),
-        None => dirs::config_dir().unwrap_or_else(|| home_dir().join(".config")),
+        None => os_config_base().unwrap_or_else(|| home_dir().join(".config")),
     };
     base.join(sqyre_ports::APP_ID)
+}
+
+/// `$XDG_CONFIG_HOME` when set to an absolute path (the XDG fallback is `~/.config`).
+#[cfg(unix)]
+fn os_config_base() -> Option<PathBuf> {
+    absolute_env_dir("XDG_CONFIG_HOME")
+}
+
+/// Roaming `%APPDATA%`.
+#[cfg(windows)]
+fn os_config_base() -> Option<PathBuf> {
+    absolute_env_dir("APPDATA")
+}
+
+fn absolute_env_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
 }
 
 /// Run `f` with a temporary Sqyre dir override, serialized against other override users.
