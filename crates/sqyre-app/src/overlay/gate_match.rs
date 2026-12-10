@@ -47,7 +47,7 @@ pub(crate) fn match_gate(
     };
     let threshold = gate.tolerance as f32;
     let method = gate.match_method;
-    let scale_percent = sqyre_domain::clamp_match_scale_percent(gate.match_scale_percent);
+    let scale_percent = sqyre_domain::Bounded::MATCH_SCALE_PERCENT.clamp(gate.match_scale_percent);
     let full_scale = scale_percent >= sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT;
     let search_prep = full_scale.then(|| prepare_search(&search_blurred));
 

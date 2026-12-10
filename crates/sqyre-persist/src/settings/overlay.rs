@@ -1,7 +1,7 @@
 //! Desktop overlay button preferences, hub helpers, and defaults.
 
 use serde::{Deserialize, Serialize};
-use sqyre_domain::{clamp_match_blur, clamp_match_tolerance, MatchMethod, QUICK_ACCESS_HUB_NAME};
+use sqyre_domain::{Bounded, MatchMethod, QUICK_ACCESS_HUB_NAME};
 
 pub const DEFAULT_OVERLAY_PRESS_STOPS_RUN: bool = true;
 /// Image Search, Find Pixel, and OCR captures include overlay buttons.
@@ -332,10 +332,9 @@ impl OverlayVisibilityGate {
     }
 
     pub fn clamp(&mut self) {
-        self.blur = clamp_match_blur(self.blur);
-        self.match_scale_percent =
-            sqyre_domain::clamp_match_scale_percent(self.match_scale_percent);
-        self.tolerance = clamp_match_tolerance(self.tolerance);
+        self.blur = Bounded::BLUR.clamp(self.blur);
+        self.match_scale_percent = Bounded::MATCH_SCALE_PERCENT.clamp(self.match_scale_percent);
+        self.tolerance = Bounded::MATCH_TOLERANCE.clamp(self.tolerance);
         if self.interval_ms == 0 {
             self.interval_ms = DEFAULT_OVERLAY_GATE_INTERVAL_MS;
         }

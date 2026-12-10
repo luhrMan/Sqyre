@@ -22,10 +22,8 @@ use crate::widgets::{
 use crate::widgets::{FieldLabel, TextWidth};
 use egui;
 use sqyre_domain::{
-    clamp_color_tolerance, clamp_ocr_resize, clamp_ocr_threshold, parse_hex_color, CoordinateRef,
-    DetectionBranch, FindPixelData, ImageSearchData, MatchMethod, OcrData, OcrMatchMode,
-    MAX_COLOR_TOLERANCE, MAX_OCR_RESIZE, MAX_OCR_THRESHOLD, MIN_COLOR_TOLERANCE, MIN_OCR_RESIZE,
-    MIN_OCR_THRESHOLD,
+    parse_hex_color, Bounded, CoordinateRef, DetectionBranch, FindPixelData, ImageSearchData,
+    MatchMethod, OcrData, OcrMatchMode,
 };
 use sqyre_hotkeys::ScreenClickBridge;
 
@@ -176,14 +174,14 @@ pub(super) fn paint_ocr_fields(
         );
     });
     wrapped_card(ui, |ui| {
-        *blur = sqyre_domain::clamp_match_blur(*blur);
+        *blur = Bounded::BLUR.clamp(*blur);
         drag_field(
             ui,
             FieldLabel::new(egui_phosphor::regular::DROP, "Blur", h::OCR_BLUR),
             blur,
             configure_match_blur_drag,
         );
-        *min_threshold = clamp_ocr_threshold(*min_threshold);
+        *min_threshold = Bounded::OCR_THRESHOLD.clamp(*min_threshold);
         drag_field(
             ui,
             FieldLabel::new(
@@ -192,18 +190,18 @@ pub(super) fn paint_ocr_fields(
                 h::OCR_MIN_THRESHOLD,
             ),
             min_threshold,
-            |d| d.speed(1).range(MIN_OCR_THRESHOLD..=MAX_OCR_THRESHOLD),
+            |d| d.speed(1).range(Bounded::OCR_THRESHOLD.range::<i32>()),
         );
     });
     detection_common_fields(ui, vars.theme, detection);
     tip_advanced(ui, |ui| {
         wrapped_card(ui, |ui| {
-            *resize = clamp_ocr_resize(*resize);
+            *resize = Bounded::OCR_RESIZE.clamp(*resize);
             drag_field(
                 ui,
                 FieldLabel::new(egui_phosphor::regular::ARROWS_OUT, "Resize", h::OCR_RESIZE),
                 resize,
-                |d| d.speed(0.01).range(MIN_OCR_RESIZE..=MAX_OCR_RESIZE),
+                |d| d.speed(0.01).range(Bounded::OCR_RESIZE.range::<f64>()),
             );
             ui.add(crate::widgets::Checkbox::new(grayscale, "Grayscale").tip(h::OCR_GRAYSCALE));
             ui.add(
@@ -266,7 +264,7 @@ pub(super) fn paint_find_pixel_fields(
                 screen_click.arm_color();
             }
         });
-        *color_tolerance = clamp_color_tolerance(*color_tolerance);
+        *color_tolerance = Bounded::COLOR_TOLERANCE.clamp(*color_tolerance);
         drag_field(
             ui,
             FieldLabel::new(
@@ -275,7 +273,7 @@ pub(super) fn paint_find_pixel_fields(
                 h::PIXEL_TOLERANCE,
             ),
             color_tolerance,
-            |d| d.speed(1).range(MIN_COLOR_TOLERANCE..=MAX_COLOR_TOLERANCE),
+            |d| d.speed(1).range(Bounded::COLOR_TOLERANCE.range::<i32>()),
         );
     });
     detection_common_fields(ui, vars.theme, detection);

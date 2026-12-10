@@ -4,11 +4,7 @@ use crate::help as h;
 use crate::widgets::FieldLabel;
 use crate::widgets::{combo_enum, drag_field, NumEntry};
 use egui;
-use sqyre_domain::{
-    clamp_match_blur, clamp_match_scale_percent, clamp_match_tolerance, MatchMethod, PlaneFlip,
-    MAX_MATCH_BLUR, MAX_MATCH_SCALE_PERCENT, MAX_NORMED_MATCH_TOLERANCE, MIN_MATCH_BLUR,
-    MIN_MATCH_SCALE_PERCENT, MIN_MATCH_TOLERANCE,
-};
+use sqyre_domain::{Bounded, MatchMethod, PlaneFlip};
 
 fn tolerance_help(method: MatchMethod) -> &'static str {
     if method == MatchMethod::SqdiffNormed {
@@ -21,14 +17,14 @@ fn tolerance_help(method: MatchMethod) -> &'static str {
 pub(crate) fn configure_match_blur_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
 ) -> NumEntry<'_, Num> {
-    d.speed(1).range(MIN_MATCH_BLUR..=MAX_MATCH_BLUR)
+    d.speed(1).range(Bounded::BLUR.range::<i32>())
 }
 
 pub(crate) fn configure_match_scale_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
 ) -> NumEntry<'_, Num> {
     d.speed(1)
-        .range(MIN_MATCH_SCALE_PERCENT..=MAX_MATCH_SCALE_PERCENT)
+        .range(Bounded::MATCH_SCALE_PERCENT.range::<i32>())
         .suffix("%")
 }
 
@@ -36,7 +32,7 @@ pub(crate) fn configure_match_tolerance_drag<Num: egui::emath::Numeric>(
     d: NumEntry<'_, Num>,
 ) -> NumEntry<'_, Num> {
     d.speed(0.01)
-        .range(MIN_MATCH_TOLERANCE..=MAX_NORMED_MATCH_TOLERANCE)
+        .range(Bounded::MATCH_TOLERANCE.range::<f64>())
         .max_decimals(3)
 }
 
@@ -49,9 +45,9 @@ pub(crate) fn paint_match_settings(
     match_method: &mut MatchMethod,
     show_method: bool,
 ) {
-    *blur = clamp_match_blur(*blur);
-    *match_scale_percent = clamp_match_scale_percent(*match_scale_percent);
-    *tolerance = clamp_match_tolerance(*tolerance);
+    *blur = Bounded::BLUR.clamp(*blur);
+    *match_scale_percent = Bounded::MATCH_SCALE_PERCENT.clamp(*match_scale_percent);
+    *tolerance = Bounded::MATCH_TOLERANCE.clamp(*tolerance);
 
     let tol_help = tolerance_help(*match_method);
     drag_field(

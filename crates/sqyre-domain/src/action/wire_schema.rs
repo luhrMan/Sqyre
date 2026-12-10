@@ -13,7 +13,7 @@ use crate::variables::VariableType;
 use crate::{Bounded, OcrMatchMode};
 
 /// How a YAML field is typed for schema / autocomplete.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WireFieldKind {
     String,
     Bool,
@@ -240,7 +240,7 @@ macro_rules! detection_fields {
             $($f,)*
             f!("repeatmode", WireFieldKind::Enum(REPEAT_MODE_VALUES)),
             f!("waittilfoundseconds", WireFieldKind::Number),
-            f!("waittilfoundintervalms", WireFieldKind::Bounded(Bounded::WaitInterval)),
+            f!("waittilfoundintervalms", WireFieldKind::Bounded(Bounded::WAIT_INTERVAL)),
             f!("maxiterations", WireFieldKind::Number),
             f!("outputxvariable", WireFieldKind::String),
             f!("outputyvariable", WireFieldKind::String),
@@ -258,11 +258,14 @@ const IMAGE_SEARCH_FIELDS: &[WireField] = detection_fields![
     f!("targets", WireFieldKind::StringList),
     f!("targettags", WireFieldKind::StringList),
     f!("searcharea", WireFieldKind::CoordRef),
-    f!("tolerance", WireFieldKind::Bounded(Bounded::MatchTolerance)),
-    f!("blur", WireFieldKind::Bounded(Bounded::Blur)),
+    f!(
+        "tolerance",
+        WireFieldKind::Bounded(Bounded::MATCH_TOLERANCE)
+    ),
+    f!("blur", WireFieldKind::Bounded(Bounded::BLUR)),
     f!(
         "matchscalepercent",
-        WireFieldKind::Bounded(Bounded::MatchScalePercent)
+        WireFieldKind::Bounded(Bounded::MATCH_SCALE_PERCENT)
     ),
     f!("matchmethod", WireFieldKind::Enum(MATCH_METHOD_VALUES)),
     f!("planeflip", WireFieldKind::Enum(PLANE_FLIP_VALUES)),
@@ -278,12 +281,12 @@ const OCR_FIELDS: &[WireField] = detection_fields![
     f!("outputvariable", WireFieldKind::String),
     f!("matchmode", WireFieldKind::Enum(OCR_MATCH_MODE_VALUES)),
     f!("casesensitive", WireFieldKind::Bool),
-    f!("blur", WireFieldKind::Bounded(Bounded::Blur)),
+    f!("blur", WireFieldKind::Bounded(Bounded::BLUR)),
     f!(
         "minthreshold",
-        WireFieldKind::Bounded(Bounded::OcrThreshold)
+        WireFieldKind::Bounded(Bounded::OCR_THRESHOLD)
     ),
-    f!("resize", WireFieldKind::Bounded(Bounded::OcrResize)),
+    f!("resize", WireFieldKind::Bounded(Bounded::OCR_RESIZE)),
     f!("grayscale", WireFieldKind::Bool),
     f!("thresholdotsu", WireFieldKind::Bool),
     f!("thresholdinvert", WireFieldKind::Bool),
@@ -295,7 +298,7 @@ const FIND_PIXEL_FIELDS: &[WireField] = detection_fields![
     f!("targetcolor", WireFieldKind::String),
     f!(
         "colortolerance",
-        WireFieldKind::Bounded(Bounded::ColorTolerance)
+        WireFieldKind::Bounded(Bounded::COLOR_TOLERANCE)
     ),
 ];
 
@@ -349,7 +352,7 @@ const MOVE_FIELDS: &[WireField] = &[
     f!("smoothhigh", WireFieldKind::Number),
     f!(
         "smoothdelayms",
-        WireFieldKind::Bounded(Bounded::SmoothDelay)
+        WireFieldKind::Bounded(Bounded::SMOOTH_DELAY)
     ),
 ];
 
@@ -365,7 +368,7 @@ const KEY_FIELDS: &[WireField] = &[
 
 const TYPE_FIELDS: &[WireField] = &[
     f!("text", WireFieldKind::String),
-    f!("delayms", WireFieldKind::Bounded(Bounded::TypeDelay)),
+    f!("delayms", WireFieldKind::Bounded(Bounded::TYPE_DELAY)),
 ];
 
 const SET_VARIABLE_FIELDS: &[WireField] = &[f!(

@@ -36,7 +36,7 @@ pub use atlas::{
     AtlasNode, AtlasPos, CoordKind, NavDir,
 };
 pub use bindings::{BindingRole, VariableBinding};
-pub use bounded::Bounded;
+pub use bounded::{Bounded, BoundedNum};
 pub use color::{
     format_hex_color, normalize_hex_rgb, parse_hex_color, ACTION_COLOR_CATEGORIES,
     ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DEFAULT, ACTION_COLOR_KEY_DETECTION,

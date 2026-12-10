@@ -24,10 +24,7 @@ use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
 use sqyre_domain::CoordKind;
-use sqyre_domain::{
-    Action, ActionKind, ItemSortBy, ItemSortThen, MAX_SMOOTH_DELAY_MS, MAX_TYPE_DELAY_MS,
-    MIN_SMOOTH_DELAY_MS, MIN_TYPE_DELAY_MS,
-};
+use sqyre_domain::{Action, ActionKind, Bounded, ItemSortBy, ItemSortThen};
 use sqyre_persist::CatalogView;
 
 /// Why a tooltip-edit draft cannot be applied to live.
@@ -226,7 +223,7 @@ pub(crate) fn paint_edit_fields(
                     ui,
                     FieldLabel::new(egui_phosphor::regular::TIMER, "Delay ms", h::TYPE_DELAY),
                     delay_ms,
-                    |d| d.speed(1).range(MIN_TYPE_DELAY_MS..=MAX_TYPE_DELAY_MS),
+                    |d| d.speed(1).range(Bounded::TYPE_DELAY.range::<i32>()),
                 );
             });
         }
@@ -274,7 +271,7 @@ pub(crate) fn paint_edit_fields(
                             h::MOVE_SMOOTH_DELAY,
                         ),
                         smooth_delay_ms,
-                        |d| d.speed(1).range(MIN_SMOOTH_DELAY_MS..=MAX_SMOOTH_DELAY_MS),
+                        |d| d.speed(1).range(Bounded::SMOOTH_DELAY.range::<i32>()),
                     );
                 });
             });

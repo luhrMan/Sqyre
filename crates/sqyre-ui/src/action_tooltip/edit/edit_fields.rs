@@ -14,9 +14,9 @@ use crate::{help, help as h};
 use egui;
 use sqyre_domain::CoordKind;
 use sqyre_domain::{
-    ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch, ListColumn,
-    MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
-    WaitTilFoundConfig, MAX_DETECTION_INTERVAL_MS, MIN_DETECTION_INTERVAL_MS,
+    Bounded, ConditionBlock, ConditionClause, CoordinateOutputs, CoordinateRef, DetectionBranch,
+    ListColumn, MatchGrouping, MatchMode, MatchOrder, RepeatMode, ScalarValue, VariableAssignment,
+    WaitTilFoundConfig,
 };
 use sqyre_persist::MAX_WHILE_MAX_ITERATIONS;
 use sqyre_validate::{
@@ -456,10 +456,7 @@ pub(super) fn wait_editor_primary(ui: &mut egui::Ui, wait: &mut WaitTilFoundConf
                 h::WAIT_INTERVAL,
             ),
             &mut wait.wait_til_found_interval_ms,
-            |d| {
-                d.speed(1)
-                    .range(MIN_DETECTION_INTERVAL_MS..=MAX_DETECTION_INTERVAL_MS)
-            },
+            |d| d.speed(1).range(Bounded::WAIT_INTERVAL.range::<i32>()),
         )
     });
 }

@@ -955,7 +955,7 @@ fn match_one_variant(
     };
 
     let t0 = Instant::now();
-    let scale_percent = sqyre_domain::clamp_match_scale_percent(ctx.match_scale_percent);
+    let scale_percent = sqyre_domain::Bounded::MATCH_SCALE_PERCENT.clamp(ctx.match_scale_percent);
     let (matches, best_score) = if scale_percent < sqyre_domain::DEFAULT_MATCH_SCALE_PERCENT {
         let scaled = scale_for_match(
             search_img,

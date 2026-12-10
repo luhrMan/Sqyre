@@ -111,9 +111,7 @@ impl Checker {
             WireFieldKind::Number => self.expect(v.is_number(), path, "expected a number"),
             WireFieldKind::Bounded(b) => match v.as_f64() {
                 Some(n) if b.contains(n) => {}
-                Some(_) => {
-                    self.report(path, format!("must be between {} and {}", b.min(), b.max()))
-                }
+                Some(_) => self.report(path, format!("must be between {} and {}", b.min, b.max)),
                 None => self.report(path, "expected a number"),
             },
             WireFieldKind::Scalar => self.expect(

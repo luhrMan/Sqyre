@@ -7,7 +7,7 @@ use sqyre_domain::{
 };
 use thiserror::Error;
 
-#[derive(Debug, Error, PartialEq, Eq)]
+#[derive(Debug, Error, PartialEq)]
 pub enum ValidateError {
     #[error("name cannot be empty")]
     EmptyName,
@@ -20,7 +20,7 @@ pub enum ValidateError {
     #[error(transparent)]
     Key(#[from] sqyre_domain::KeyError),
     /// A bounded number lies outside its [`sqyre_domain`] range.
-    #[error("{}: {} must be between {} and {}", action.label().to_lowercase(), field.name(), field.min(), field.max())]
+    #[error("{}: {} must be between {} and {}", action.label().to_lowercase(), field.label, field.min, field.max)]
     OutOfRange { action: ActionType, field: Bounded },
     #[error("{0}")]
     Message(String),
@@ -680,14 +680,14 @@ fn validate_action_with(
         }
         ActionKind::ImageSearch(d) => {
             validate_wait_config("image search", ActionType::ImageSearch, &d.detection.wait)?;
-            check_bounded(Bounded::Blur, ActionType::ImageSearch, d.blur)?;
+            check_bounded(Bounded::BLUR, ActionType::ImageSearch, d.blur)?;
             check_bounded(
-                Bounded::MatchScalePercent,
+                Bounded::MATCH_SCALE_PERCENT,
                 ActionType::ImageSearch,
                 d.match_scale_percent,
             )?;
             check_bounded(
-                Bounded::MatchTolerance,
+                Bounded::MATCH_TOLERANCE,
                 ActionType::ImageSearch,
                 d.tolerance,
             )?;
@@ -717,15 +717,15 @@ fn validate_action_with(
             if mode == ActionValidationMode::Complete {
                 require_search_area("ocr", &d.search_area)?;
             }
-            check_bounded(Bounded::Blur, ActionType::Ocr, d.blur)?;
-            check_bounded(Bounded::OcrThreshold, ActionType::Ocr, d.min_threshold)?;
-            check_bounded(Bounded::OcrResize, ActionType::Ocr, d.resize)?;
+            check_bounded(Bounded::BLUR, ActionType::Ocr, d.blur)?;
+            check_bounded(Bounded::OCR_THRESHOLD, ActionType::Ocr, d.min_threshold)?;
+            check_bounded(Bounded::OCR_RESIZE, ActionType::Ocr, d.resize)?;
         }
         ActionKind::FindPixel(d) => {
             validate_target_color("find pixel", &d.target_color)?;
             validate_wait_config("find pixel", ActionType::FindPixel, &d.detection.wait)?;
             check_bounded(
-                Bounded::ColorTolerance,
+                Bounded::COLOR_TOLERANCE,
                 ActionType::FindPixel,
                 d.color_tolerance,
             )?;
@@ -800,7 +800,7 @@ fn validate_action_with(
             ..
         } => {
             validate_coordinate_ref("move", "point", point)?;
-            check_bounded(Bounded::SmoothDelay, ActionType::Move, *smooth_delay_ms)?;
+            check_bounded(Bounded::SMOOTH_DELAY, ActionType::Move, *smooth_delay_ms)?;
         }
         ActionKind::Click { .. } => {}
         ActionKind::Key { key, .. } => {
@@ -811,7 +811,7 @@ fn validate_action_with(
             }
         }
         ActionKind::Type { delay_ms, .. } => {
-            check_bounded(Bounded::TypeDelay, ActionType::Type, *delay_ms)?;
+            check_bounded(Bounded::TYPE_DELAY, ActionType::Type, *delay_ms)?;
         }
         ActionKind::SetVariable { assignments } => {
             if assignments.is_empty() {
@@ -899,7 +899,7 @@ fn validate_wait_config(
         )));
     }
     check_bounded(
-        Bounded::WaitInterval,
+        Bounded::WAIT_INTERVAL,
         action,
         wait.wait_til_found_interval_ms,
     )
@@ -973,14 +973,14 @@ mod tests {
     fn bounded_fields_accept_their_range_and_reject_outside_it() {
         type Set = fn(&mut ActionKind, f64);
         let cases: &[(ActionType, Bounded, f64, Set)] = &[
-            (ActionType::ImageSearch, Bounded::Blur, 1.0, |k, v| {
+            (ActionType::ImageSearch, Bounded::BLUR, 1.0, |k, v| {
                 if let ActionKind::ImageSearch(d) = k {
                     d.blur = v as i32
                 }
             }),
             (
                 ActionType::ImageSearch,
-                Bounded::MatchScalePercent,
+                Bounded::MATCH_SCALE_PERCENT,
                 1.0,
                 |k, v| {
                     if let ActionKind::ImageSearch(d) = k {
@@ -990,7 +990,7 @@ mod tests {
             ),
             (
                 ActionType::ImageSearch,
-                Bounded::MatchTolerance,
+                Bounded::MATCH_TOLERANCE,
                 0.01,
                 |k, v| {
                     if let ActionKind::ImageSearch(d) = k {
@@ -1000,7 +1000,7 @@ mod tests {
             ),
             (
                 ActionType::ImageSearch,
-                Bounded::WaitInterval,
+                Bounded::WAIT_INTERVAL,
                 1.0,
                 |k, v| {
                     if let ActionKind::ImageSearch(d) = k {
@@ -1008,24 +1008,24 @@ mod tests {
                     }
                 },
             ),
-            (ActionType::Ocr, Bounded::Blur, 1.0, |k, v| {
+            (ActionType::Ocr, Bounded::BLUR, 1.0, |k, v| {
                 if let ActionKind::Ocr(d) = k {
                     d.blur = v as i32
                 }
             }),
-            (ActionType::Ocr, Bounded::OcrThreshold, 1.0, |k, v| {
+            (ActionType::Ocr, Bounded::OCR_THRESHOLD, 1.0, |k, v| {
                 if let ActionKind::Ocr(d) = k {
                     d.min_threshold = v as i32
                 }
             }),
-            (ActionType::Ocr, Bounded::OcrResize, 0.001, |k, v| {
+            (ActionType::Ocr, Bounded::OCR_RESIZE, 0.001, |k, v| {
                 if let ActionKind::Ocr(d) = k {
                     d.resize = v
                 }
             }),
             (
                 ActionType::FindPixel,
-                Bounded::ColorTolerance,
+                Bounded::COLOR_TOLERANCE,
                 1.0,
                 |k, v| {
                     if let ActionKind::FindPixel(d) = k {
@@ -1033,12 +1033,12 @@ mod tests {
                     }
                 },
             ),
-            (ActionType::Type, Bounded::TypeDelay, 1.0, |k, v| {
+            (ActionType::Type, Bounded::TYPE_DELAY, 1.0, |k, v| {
                 if let ActionKind::Type { delay_ms, .. } = k {
                     *delay_ms = v as i32
                 }
             }),
-            (ActionType::Move, Bounded::SmoothDelay, 1.0, |k, v| {
+            (ActionType::Move, Bounded::SMOOTH_DELAY, 1.0, |k, v| {
                 if let ActionKind::Move {
                     point,
                     smooth_delay_ms,
@@ -1051,14 +1051,14 @@ mod tests {
             }),
         ];
         for &(t, field, step, set) in cases {
-            for ok in [field.min(), field.max()] {
+            for ok in [field.min, field.max] {
                 let a = blank_with(t, |k| set(k, ok));
                 assert!(
                     validate_action_persist(&a, None).is_ok(),
                     "{t:?} {field:?} = {ok}"
                 );
             }
-            for bad in [field.min() - step, field.max() + step] {
+            for bad in [field.min - step, field.max + step] {
                 let a = blank_with(t, |k| set(k, bad));
                 assert_eq!(
                     validate_action_persist(&a, None),
@@ -1073,7 +1073,7 @@ mod tests {
     fn out_of_range_names_action_field_and_bounds() {
         let e = ValidateError::OutOfRange {
             action: ActionType::Ocr,
-            field: Bounded::OcrResize,
+            field: Bounded::OCR_RESIZE,
         };
         assert_eq!(e.to_string(), "ocr: resize must be between 0.01 and 10");
     }
