@@ -2,8 +2,8 @@
 
 use super::heatmap::{closeness_percent, heatmap_hover_allowed, hover_at_image};
 use super::{
-    image_to_content, no_match_box_caption, paint_mouse_follow_tooltip, score_passes,
-    MatchCheckCache, MatchCheckData, MatchCheckHover, Scoring,
+    no_match_box_caption, paint_mouse_follow_tooltip, score_passes, MatchCheckCache,
+    MatchCheckData, MatchCheckHover, Scoring,
 };
 use crate::theme::tokens;
 use crate::widgets::image_view::{self, ImageViewTransform};
@@ -55,19 +55,16 @@ pub(crate) fn paint_tolerance_match_boxes(
     if tmpl_w == 0 || tmpl_h == 0 || !summary.best_score.is_finite() {
         return;
     }
-    let scale_x = content.width() / image_size.x.max(1.0);
-    let scale_y = content.height() / image_size.y.max(1.0);
-    let box_size = egui::vec2(tmpl_w as f32 * scale_x, tmpl_h as f32 * scale_y);
+    let to_screen = crate::widgets::image_view::image_to_screen(image_size, content);
+    let tmpl_size = egui::vec2(tmpl_w as f32, tmpl_h as f32);
+    let match_rect = |x: f32, y: f32| {
+        to_screen.transform_rect(egui::Rect::from_min_size(egui::pos2(x, y), tmpl_size))
+    };
     if tolerance_matches.is_empty() {
         if score_passes(summary.best_score, method, tolerance) {
             return;
         }
-        let top_left = image_to_content(
-            egui::pos2(summary.best_x as f32, summary.best_y as f32),
-            content,
-            image_size,
-        );
-        let rect = egui::Rect::from_min_size(top_left, box_size);
+        let rect = match_rect(summary.best_x as f32, summary.best_y as f32);
         let color = tokens().viz_fail;
         painter.rect_stroke(
             rect,
@@ -84,8 +81,7 @@ pub(crate) fn paint_tolerance_match_boxes(
             continue;
         }
         let is_best = m.x == summary.best_x && m.y == summary.best_y;
-        let top_left = image_to_content(egui::pos2(m.x as f32, m.y as f32), content, image_size);
-        let rect = egui::Rect::from_min_size(top_left, box_size);
+        let rect = match_rect(m.x as f32, m.y as f32);
         let color = if is_best {
             tokens().viz_pass
         } else {
@@ -133,10 +129,8 @@ pub(crate) fn paint_heatmap_overlay(
         .flatten()
         .filter(|p| content.contains(*p));
     if let Some(pos) = hover_pos {
-        let scale_x = image_size.x / content.width().max(1.0);
-        let scale_y = image_size.y / content.height().max(1.0);
-        let ix = ((pos.x - content.min.x) * scale_x).floor() as i32;
-        let iy = ((pos.y - content.min.y) * scale_y).floor() as i32;
+        let at = crate::widgets::image_view::image_to_screen(image_size, content).inverse() * pos;
+        let (ix, iy) = (at.x.floor() as i32, at.y.floor() as i32);
         *hover = hover_at_image(
             &cache.data.match_map,
             (ix, iy),

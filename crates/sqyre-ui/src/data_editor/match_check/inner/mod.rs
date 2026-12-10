@@ -558,15 +558,6 @@ pub(crate) fn finish_cache(ctx: &egui::Context, result: MatchCheckResult) -> Mat
     }
 }
 
-fn image_to_content(pos: egui::Pos2, content: egui::Rect, image_size: egui::Vec2) -> egui::Pos2 {
-    let scale_x = content.width() / image_size.x.max(1.0);
-    let scale_y = content.height() / image_size.y.max(1.0);
-    egui::pos2(
-        content.min.x + pos.x * scale_x,
-        content.min.y + pos.y * scale_y,
-    )
-}
-
 /// Caption for the best-peak box when nothing clears tolerance.
 pub(crate) fn no_match_box_caption(closeness_pct: f32) -> String {
     format!("{closeness_pct:.1}% · no match")
