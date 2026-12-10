@@ -241,7 +241,7 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
 /// desktop coords are used only after [`HostState::portal_aligned`] is learned.
 /// Prefer live X11 while it moves; when X is frozen, aligned portal (then
 /// compositor desktop cursor) tracks the visual pointer over native Wayland.
-/// Button1: X11 QueryPointer **or** evdev/rdev global left-button (X11 alone
+/// Button1: X11 QueryPointer **or** evdev / X11 RECORD global left-button (X11 alone
 /// stays false while a native Wayland surface owns the click).
 pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, bool)> {
     let p = state.query_pointer()?;

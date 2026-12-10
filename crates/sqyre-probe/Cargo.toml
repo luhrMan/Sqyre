@@ -25,7 +25,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 web-time = { workspace = true }
 
-# Android has no global key hooks (rdev does not build there).
+# Android has no global key hooks.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 sqyre-hotkeys = { path = "../sqyre-hotkeys", features = ["hooks"] }
 

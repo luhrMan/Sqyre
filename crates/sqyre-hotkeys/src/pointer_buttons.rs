@@ -1,4 +1,4 @@
-//! Global physical button state from the hotkey hook (evdev / rdev / Win32).
+//! Global physical button state from the hotkey hook (evdev / X11 RECORD / Win32).
 //!
 //! X11 `QueryPointer` only sees buttons while the pointer is in the XWayland
 //! seat. Overlay relocate / click-through over native Wayland surfaces (Cursor,

@@ -1,7 +1,7 @@
 //! Win32 low-level keyboard/mouse hooks for global hotkeys.
 //!
-//! Replaces `rdev` on Windows: keeps the LL hook path fast (VK map only — no
-//! `AttachThreadInput` / `ToUnicodeEx`) so Windows does not silently remove the hook.
+//! Keeps the LL hook path fast (VK map only — no `AttachThreadInput` /
+//! `ToUnicodeEx`) so Windows does not silently remove the hook.
 //!
 //! Injected input (`SendInput` mouse moves / typed keys) is skipped so automation
 //! cannot flood the hook and cause Windows to drop it — that previously broke

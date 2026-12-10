@@ -167,7 +167,7 @@ pub fn screencast_verified_via_capture(caps: &BTreeMap<Capability, CapabilityRes
 
 fn probe_global_shortcuts(session: &SessionReport) -> CapabilityResult {
     if !session.kind.is_wayland() {
-        return CapabilityResult::skip("X11 session — rdev hotkeys preferred");
+        return CapabilityResult::skip("X11 session — X11 RECORD hotkeys preferred");
     }
 
     use ashpd::desktop::global_shortcuts::GlobalShortcuts;

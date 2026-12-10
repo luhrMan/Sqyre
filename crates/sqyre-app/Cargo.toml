@@ -23,7 +23,7 @@ default = ["native-runtime", "hooks", "overlay-buttons"]
 # Wayland portals: ScreenCast + PipeWire (needs libpipewire ≥ 1.0 dev headers) and GlobalShortcuts.
 portal-capture = ["sqyre-capture/portal-capture", "sqyre-probe/portal-capture", "sqyre-hotkeys/portal-shortcuts"]
 native-runtime = ["dep:sqyre-executor", "dep:sqyre-vision", "dep:sqyre-match", "dep:sqyre-capture", "dep:sqyre-probe", "dep:rayon", "dep:sqyre-overlay", "sqyre-overlay/runtime"]
-# OS global hotkeys (rdev). Disabled for editor-only builds (`--no-default-features`).
+# OS global hotkeys (X11 RECORD, evdev, Win32 hooks). Disabled for editor-only builds (`--no-default-features`).
 hooks = ["sqyre-hotkeys/hooks", "sqyre-overlay?/hooks"]
 # Floating macro overlay OS windows (Linux: native X11 host thread).
 overlay-buttons = []

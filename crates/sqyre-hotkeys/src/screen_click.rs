@@ -1,5 +1,5 @@
 //! Global mouse-click capture for Data Editor record buttons.
-//! Armed by the UI; delivered via the hotkey rdev listener when hooks are enabled.
+//! Armed by the UI; delivered via the global hotkey hook when hooks are enabled.
 
 use parking_lot::Mutex;
 use sqyre_ports::DesktopRect;

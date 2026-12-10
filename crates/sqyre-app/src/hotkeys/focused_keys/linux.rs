@@ -31,7 +31,7 @@ pub(super) fn feed_focused_keyboard(app: &mut SqyreApp, ctx: &egui::Context) {
         return;
     }
 
-    // Unfocused macro recording relies on rdev/evdev; do not overwrite with an empty egui snapshot.
+    // Unfocused macro recording relies on the X11 RECORD / evdev hook; do not overwrite with an empty egui snapshot.
     if recording && !focused && !record_ui_open {
         return;
     }
