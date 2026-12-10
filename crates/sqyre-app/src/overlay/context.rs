@@ -64,7 +64,9 @@ impl SqyreApp {
         #[cfg(target_os = "android")]
         {
             let _ = ctx;
-            sqyre_android::bridge::show_shell();
+            if let Err(e) = sqyre_android::bridge::show_shell() {
+                sqyre_ports::note(&format!("overlay: show shell: {e}"));
+            }
         }
         #[cfg(not(target_os = "android"))]
         {
