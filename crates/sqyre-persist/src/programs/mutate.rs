@@ -26,11 +26,6 @@ pub fn merge_fs_warning(dst: &mut FsWarn, warn: FsWarn) {
 }
 
 impl ProgramCatalog {
-    pub fn programs_mut(&mut self) -> &mut BTreeMap<String, ProgramData> {
-        self.bump_generation();
-        &mut self.programs
-    }
-
     /// Encode typed catalog fields, merging `masks` / `collections` / unknown keys from `previous`.
     pub fn to_yaml_value(&self, previous: &Value) -> Value {
         let empty_root = Mapping::new();
@@ -50,7 +45,7 @@ impl ProgramCatalog {
         Value::Mapping(out)
     }
 
-    pub fn create_program(&mut self, name: impl Into<String>) -> Result<()> {
+    pub(crate) fn create_program(&mut self, name: impl Into<String>) -> Result<()> {
         let name = name.into();
         let name = name.trim();
         sqyre_validate::validate_name(EntityKind::Program, name)?;
@@ -80,15 +75,6 @@ impl ProgramCatalog {
         self.programs.insert(name, data);
         self.bump_generation();
         Ok(())
-    }
-
-    pub fn rename_program(&mut self, old: &str, new: &str) -> Result<FsWarn> {
-        let new = new.trim();
-        self.rename_program_record(old, new)?;
-        if old == new {
-            return Ok(None);
-        }
-        Ok(self.rename_program_files(old, new))
     }
 
     /// [`Self::rename_program`] without its files.
@@ -130,11 +116,6 @@ impl ProgramCatalog {
         Ok(())
     }
 
-    pub fn delete_program(&mut self, name: &str) -> Result<FsWarn> {
-        self.delete_program_record(name)?;
-        Ok(self.delete_program_files(name))
-    }
-
     /// [`Self::delete_program`] without its files.
     pub(crate) fn delete_program_record(&mut self, name: &str) -> Result<()> {
         super::entity::check_not_fixed(EntityKind::Program, name)?;
@@ -145,29 +126,6 @@ impl ProgramCatalog {
             });
         }
         self.bump_generation();
-        Ok(())
-    }
-
-    /// Bind a catalog program to a running OS window (`process_path` + `window_title`).
-    ///
-    /// Clearing the path (empty `process_path`) also removes any saved process icon PNG.
-    pub fn set_process_binding(
-        &mut self,
-        program: &str,
-        process_path: impl Into<String>,
-        window_title: impl Into<String>,
-    ) -> Result<()> {
-        let process_path = process_path.into();
-        let window_title = window_title.into();
-        let clear_icon = process_path.trim().is_empty();
-        {
-            let p = self.program_mut(program)?;
-            p.process_path = process_path;
-            p.window_title = window_title;
-        }
-        if clear_icon {
-            self.clear_process_icon(program);
-        }
         Ok(())
     }
 
@@ -183,7 +141,7 @@ impl ProgramCatalog {
     /// Set extra macro tags used for while-focused hotkey selection.
     ///
     /// A tag equal to the program name is dropped; that tag is derived.
-    pub fn set_program_tags(&mut self, program: &str, tags: Vec<String>) -> Result<()> {
+    pub(crate) fn set_program_tags(&mut self, program: &str, tags: Vec<String>) -> Result<()> {
         let p = self.program_mut(program)?;
         p.tags = tags;
         super::name_tag::strip(&mut p.tags, program);
@@ -196,7 +154,7 @@ impl ProgramCatalog {
     /// Empty the recording program ([`TEMPORARY_PROGRAM`]) before a
     /// recording saves its points, creating it when missing. Its name is
     /// reserved, so only this creates it.
-    pub fn reset_recording_program(&mut self) -> Result<()> {
+    pub(crate) fn reset_recording_program(&mut self) -> Result<()> {
         if !self.programs.contains_key(TEMPORARY_PROGRAM) {
             return self.insert_program(TEMPORARY_PROGRAM);
         }

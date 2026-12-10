@@ -66,20 +66,20 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - the one where each kind (macro, program, each program entity, icon variant) is created, renamed onto a taken or reserved name, renamed, and deleted → new names count past taken and reserved ones; taken, reserved and fixed names are refused; a failed save changes nothing; the preview lists what the change does; references and files follow a rename, and no reference remains after a delete  
   `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
-- the one where New is pressed twice with a blank name and once with "Potion" → "New Item", "New Item 2", then "Potion"  
-  `Test: crates/sqyre-persist/src/programs/entity.rs::create_entity_names_blank_new_and_counts_past_collisions`
+- the one where New is pressed twice with a blank name and once with "Elixir" → "New Item", "New Item 2", then "Elixir"  
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_blank_new_name_is_the_kinds_new_name`
 - the one where New Macro is pressed twice → "New Macro", then "New Macro 2"  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::a_new_macro_is_named_new_macro`
 - the one where an item is renamed onto another item's name before a choice is made → nothing changes and both items stay  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::create_program_and_rename_item_reject_conflict`
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
 - the one where a macro is renamed to "Quick Access Hub" → the rename is refused; an imported macro of that name is saved as "Quick Access Hub 2"  
   `Test: crates/sqyre-validate/src/lib.rs::reserved_names_are_refused_for_their_kind_only`  
   `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
 - the one where General, or its Quick Access Hub button, is renamed or deleted → it is refused and both stay  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::general_and_the_hub_cannot_be_renamed_or_deleted`
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
 - the one where a program is created or renamed as "temporary" → it is refused, and the program keeps its name; recording still fills its own "temporary" program  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::no_program_may_be_created_or_renamed_as_the_recording_program`  
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`  
   `Test: crates/sqyre-persist/src/programs/mod.rs::reset_recording_program_wipes_all_resolution_buckets`
 - the one where db.yaml holds a macro that does not load, "b" → saving keeps it as written; a new macro "b" is saved as "b 2" and renaming onto "b" is refused  
   `Test: crates/sqyre-persist/src/lib.rs::one_bad_macro_does_not_block_others`  
@@ -141,15 +141,15 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Files
 
 - the one where an item with icon variants is renamed → every variant file takes the new item name, and another item's files stay  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::rename_item_moves_icon_files`
+  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
 - the one where an item is deleted → its icons move to the screen-cap trash  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::delete_item_moves_icons_to_screencap_trash`
-- the one where an item is saved over another item → only the saved item's icons remain under that name  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::overwrite_rename_item_leaves_only_source_icons`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_deleted_items_icons_move_to_the_trash`
+- the one where an item is saved over another item with Overwrite → only the saved item's icons remain under that name, and the other's go to the screen-cap trash  
+  `Test: crates/sqyre-persist/src/library/tests.rs::an_overwritten_item_leaves_only_the_takers_icons`
 - the one where a search area is renamed and then deleted → its image and its atlas memberships follow, then go  
   `Test: crates/sqyre-persist/src/programs/mod.rs::rename_and_delete_search_area_cascade_png_and_atlas`
 - the one where an item icon can't be moved → the item is still renamed and a warning says the icon rename failed  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::rename_item_reports_fs_warning_when_icon_rename_fails`
+  `Test: crates/sqyre-persist/src/library/tests.rs::an_icon_that_cannot_move_warns_and_the_rename_stands`
 
 ## Questions
 

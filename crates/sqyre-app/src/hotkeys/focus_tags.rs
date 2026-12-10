@@ -154,8 +154,17 @@ mod tests {
     #[test]
     fn focused_editor_program_skips_our_process() {
         let mut cat = ProgramCatalog::default();
-        cat.create_program("Game").unwrap();
-        cat.set_process_binding("Game", "/games/game", "").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::update_program(
+            "Game",
+            sqyre_persist::ProgramFields {
+                process_path: "/games/game".into(),
+                window_title: "".into(),
+                ..Default::default()
+            },
+        )])
+        .unwrap();
         let ours = WindowInfo {
             title: "Sqyre".into(),
             process_name: "sqyre".into(),
@@ -181,13 +190,28 @@ mod tests {
     #[test]
     fn find_prefers_process_binding() {
         let mut cat = ProgramCatalog::default();
-        cat.create_program("Fuzzy").unwrap();
-        cat.create_program("Bound").unwrap();
-        cat.set_process_binding("Bound", "/opt/game/Game", "Game Title")
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Fuzzy")])
             .unwrap();
-        cat.set_program_tags("Bound", vec!["combat".into()])
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Bound")])
             .unwrap();
-        cat.set_program_tags("Fuzzy", vec!["loot".into()]).unwrap();
+        cat.apply(&[
+            sqyre_persist::EntityOp::update_program(
+                "Bound",
+                sqyre_persist::ProgramFields {
+                    process_path: "/opt/game/Game".into(),
+                    window_title: "Game Title".into(),
+                    tags: vec!["combat".into()],
+                },
+            ),
+            sqyre_persist::EntityOp::update_program(
+                "Fuzzy",
+                sqyre_persist::ProgramFields {
+                    tags: vec!["loot".into()],
+                    ..Default::default()
+                },
+            ),
+        ])
+        .unwrap();
 
         let win = WindowInfo {
             title: "Game Title".into(),
@@ -203,9 +227,17 @@ mod tests {
     #[test]
     fn name_tag_is_present_without_extra_tags() {
         let mut cat = ProgramCatalog::default();
-        cat.create_program("Solo").unwrap();
-        cat.set_process_binding("Solo", "/opt/solo/Solo", "Solo")
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Solo")])
             .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::update_program(
+            "Solo",
+            sqyre_persist::ProgramFields {
+                process_path: "/opt/solo/Solo".into(),
+                window_title: "Solo".into(),
+                ..Default::default()
+            },
+        )])
+        .unwrap();
         let win = WindowInfo {
             title: "Solo".into(),
             process_name: "Solo".into(),

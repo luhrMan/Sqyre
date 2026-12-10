@@ -204,16 +204,24 @@ mod overlay_gate_tests {
         screen
             .workspace
             .library
-            .catalog_mut()
-            .create_program(sqyre_domain::GENERAL_PROGRAM)
+            .commit(
+                &[sqyre_persist::EntityOp::create_program(
+                    sqyre_domain::GENERAL_PROGRAM,
+                )],
+                &mut [],
+                |_| Ok(()),
+            )
             .unwrap();
         screen
             .workspace
             .library
-            .catalog_mut()
-            .upsert_entity(
-                sqyre_domain::GENERAL_PROGRAM,
-                sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+            .commit(
+                &[sqyre_persist::EntityOp::create_in(
+                    sqyre_domain::GENERAL_PROGRAM,
+                    sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+                )],
+                &mut [],
+                |_| Ok(()),
             )
             .unwrap();
         screen.hotkey.screen_click.arm_point();
@@ -223,16 +231,24 @@ mod overlay_gate_tests {
         macro_rec
             .workspace
             .library
-            .catalog_mut()
-            .create_program(sqyre_domain::GENERAL_PROGRAM)
+            .commit(
+                &[sqyre_persist::EntityOp::create_program(
+                    sqyre_domain::GENERAL_PROGRAM,
+                )],
+                &mut [],
+                |_| Ok(()),
+            )
             .unwrap();
         macro_rec
             .workspace
             .library
-            .catalog_mut()
-            .upsert_entity(
-                sqyre_domain::GENERAL_PROGRAM,
-                sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+            .commit(
+                &[sqyre_persist::EntityOp::create_in(
+                    sqyre_domain::GENERAL_PROGRAM,
+                    sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+                )],
+                &mut [],
+                |_| Ok(()),
             )
             .unwrap();
         macro_rec.hotkey.macro_record_bridge.arm();

@@ -570,43 +570,37 @@ fn catalog_item_refs(catalog: CatalogView<'_>) -> Vec<sqyre_domain::CatalogItemR
 /// Catalog with one include tag (`consumable`) and one exclude tag (`junk`).
 #[cfg(test)]
 pub(crate) fn inclusion_demo_catalog() -> sqyre_persist::ProgramCatalog {
-    use sqyre_persist::{ProgramCatalog, ProgramData, ProgramItem};
-    use std::collections::BTreeMap;
+    use sqyre_persist::{ProgramCatalog, ProgramItem};
 
     let mut cat = ProgramCatalog::default();
-    cat.programs_mut().insert(
-        "Game".into(),
-        ProgramData {
-            name: "Game".into(),
-            items: BTreeMap::from([
-                (
-                    "Flask".into(),
-                    ProgramItem {
-                        name: "Health Flask".into(),
-                        tags: vec!["healing".into(), "consumable".into()],
-                        ..Default::default()
-                    },
-                ),
-                (
-                    "Mana".into(),
-                    ProgramItem {
-                        name: "Mana Flask".into(),
-                        tags: vec!["mana".into(), "consumable".into()],
-                        ..Default::default()
-                    },
-                ),
-                (
-                    "Junk".into(),
-                    ProgramItem {
-                        name: "Scrap".into(),
-                        tags: vec!["consumable".into(), "junk".into()],
-                        ..Default::default()
-                    },
-                ),
-            ]),
-            ..Default::default()
-        },
-    );
+    cat.apply(&[
+        sqyre_persist::EntityOp::create_program("Game"),
+        sqyre_persist::EntityOp::create_in(
+            "Game",
+            ProgramItem {
+                name: "Health Flask".into(),
+                tags: vec!["healing".into(), "consumable".into()],
+                ..Default::default()
+            },
+        ),
+        sqyre_persist::EntityOp::create_in(
+            "Game",
+            ProgramItem {
+                name: "Mana Flask".into(),
+                tags: vec!["mana".into(), "consumable".into()],
+                ..Default::default()
+            },
+        ),
+        sqyre_persist::EntityOp::create_in(
+            "Game",
+            ProgramItem {
+                name: "Scrap".into(),
+                tags: vec!["consumable".into(), "junk".into()],
+                ..Default::default()
+            },
+        ),
+    ])
+    .unwrap();
     cat
 }
 
@@ -680,43 +674,37 @@ mod tests {
     #[test]
     fn image_search_tip_tag_groups_lists_names_and_members() {
         use sqyre_domain::{ItemSortBy, ItemSortThen};
-        use sqyre_persist::{CatalogView, ProgramCatalog, ProgramData, ProgramItem};
-        use std::collections::BTreeMap;
+        use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem};
 
         let mut cat = ProgramCatalog::default();
-        cat.programs_mut().insert(
-            "Game".into(),
-            ProgramData {
-                name: "Game".into(),
-                items: BTreeMap::from([
-                    (
-                        "Flask".into(),
-                        ProgramItem {
-                            name: "Health Flask".into(),
-                            tags: vec!["healing".into(), "consumable".into()],
-                            ..Default::default()
-                        },
-                    ),
-                    (
-                        "Mana".into(),
-                        ProgramItem {
-                            name: "Mana Flask".into(),
-                            tags: vec!["mana".into(), "consumable".into()],
-                            ..Default::default()
-                        },
-                    ),
-                    (
-                        "Junk".into(),
-                        ProgramItem {
-                            name: "Scrap".into(),
-                            tags: vec!["consumable".into(), "junk".into()],
-                            ..Default::default()
-                        },
-                    ),
-                ]),
-                ..Default::default()
-            },
-        );
+        cat.apply(&[
+            sqyre_persist::EntityOp::create_program("Game"),
+            sqyre_persist::EntityOp::create_in(
+                "Game",
+                ProgramItem {
+                    name: "Health Flask".into(),
+                    tags: vec!["healing".into(), "consumable".into()],
+                    ..Default::default()
+                },
+            ),
+            sqyre_persist::EntityOp::create_in(
+                "Game",
+                ProgramItem {
+                    name: "Mana Flask".into(),
+                    tags: vec!["mana".into(), "consumable".into()],
+                    ..Default::default()
+                },
+            ),
+            sqyre_persist::EntityOp::create_in(
+                "Game",
+                ProgramItem {
+                    name: "Scrap".into(),
+                    tags: vec!["consumable".into(), "junk".into()],
+                    ..Default::default()
+                },
+            ),
+        ])
+        .unwrap();
 
         let groups = image_search_tip_tag_groups(
             CatalogView::from(&cat),
@@ -730,11 +718,14 @@ mod tests {
         assert_eq!(groups[0].name, "consumable");
         assert_eq!(
             groups[0].members,
-            vec!["Game~Flask".to_string(), "Game~Mana".to_string()]
+            vec![
+                "Game~Health Flask".to_string(),
+                "Game~Mana Flask".to_string()
+            ]
         );
         assert!(!groups[1].include);
         assert_eq!(groups[1].name, "junk");
-        assert_eq!(groups[1].members, vec!["Game~Junk".to_string()]);
+        assert_eq!(groups[1].members, vec!["Game~Scrap".to_string()]);
         assert_eq!(groups[0].polarity_label(), "+");
         assert_eq!(groups[1].polarity_label(), "−");
     }
@@ -743,49 +734,43 @@ mod tests {
     #[test]
     fn image_search_view_tip_sort_matches_edit_order() {
         use sqyre_domain::{ItemSortBy, ItemSortThen};
-        use sqyre_persist::{CatalogView, ProgramCatalog, ProgramData, ProgramItem};
-        use std::collections::BTreeMap;
+        use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem};
 
         let mut cat = ProgramCatalog::default();
-        cat.programs_mut().insert(
-            "Demo".into(),
-            ProgramData {
-                name: "Demo".into(),
-                items: BTreeMap::from([
-                    (
-                        "Zebra".into(),
-                        ProgramItem {
-                            name: "Zebra".into(),
-                            tags: vec!["animal".into()],
-                            grid_cols: 1,
-                            grid_rows: 1,
-                            ..Default::default()
-                        },
-                    ),
-                    (
-                        "Ant".into(),
-                        ProgramItem {
-                            name: "Ant".into(),
-                            tags: vec!["animal".into()],
-                            grid_cols: 2,
-                            grid_rows: 2,
-                            ..Default::default()
-                        },
-                    ),
-                    (
-                        "Moose".into(),
-                        ProgramItem {
-                            name: "Moose".into(),
-                            tags: vec!["animal".into()],
-                            grid_cols: 1,
-                            grid_rows: 2,
-                            ..Default::default()
-                        },
-                    ),
-                ]),
-                ..Default::default()
-            },
-        );
+        cat.apply(&[
+            sqyre_persist::EntityOp::create_program("Demo"),
+            sqyre_persist::EntityOp::create_in(
+                "Demo",
+                ProgramItem {
+                    name: "Zebra".into(),
+                    tags: vec!["animal".into()],
+                    grid_cols: 1,
+                    grid_rows: 1,
+                    ..Default::default()
+                },
+            ),
+            sqyre_persist::EntityOp::create_in(
+                "Demo",
+                ProgramItem {
+                    name: "Ant".into(),
+                    tags: vec!["animal".into()],
+                    grid_cols: 2,
+                    grid_rows: 2,
+                    ..Default::default()
+                },
+            ),
+            sqyre_persist::EntityOp::create_in(
+                "Demo",
+                ProgramItem {
+                    name: "Moose".into(),
+                    tags: vec!["animal".into()],
+                    grid_cols: 1,
+                    grid_rows: 2,
+                    ..Default::default()
+                },
+            ),
+        ])
+        .unwrap();
 
         let targets = vec!["Demo~Zebra".into(), "Demo~Ant".into(), "Demo~Moose".into()];
         let tags = vec!["+animal".into()];

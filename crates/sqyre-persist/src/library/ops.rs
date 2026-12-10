@@ -98,6 +98,40 @@ pub enum EntityOp {
     },
 }
 
+impl EntityOp {
+    /// Create program `name`, with nothing bound.
+    pub fn create_program(name: &str) -> Self {
+        Self::Create {
+            kind: EntityKind::Program,
+            owner: None,
+            preferred: name.to_string(),
+            value: None,
+        }
+    }
+
+    /// Create `entity` in `program` under its own name (with a counter
+    /// while that name is taken).
+    pub fn create_in<T: crate::ProgramEntity + Into<EntityValue>>(
+        program: &str,
+        entity: T,
+    ) -> Self {
+        Self::Create {
+            kind: EntityKind::Of(T::KIND),
+            owner: Some(EntityTarget::Program(program.to_string())),
+            preferred: entity.name().to_string(),
+            value: Some(entity.into()),
+        }
+    }
+
+    /// Set program `name`'s binding and tags.
+    pub fn update_program(name: &str, fields: ProgramFields) -> Self {
+        Self::Update {
+            target: EntityTarget::Program(name.to_string()),
+            value: fields.into(),
+        }
+    }
+}
+
 /// How a rename onto a taken name treats the entity holding that name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Replace {

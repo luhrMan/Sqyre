@@ -543,8 +543,9 @@ mod tests {
         cat.set_resolution_key("1920x1080");
         let _ =
             ensure_general_program(&mut cat, &[sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)]);
-        cat.create_program("Demo").unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Demo")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Demo",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -552,9 +553,9 @@ mod tests {
                 x: ScalarValue::Int(10),
                 y: ScalarValue::Int(20),
             },
-        )
+        )])
         .unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Demo",
             ProgramSearchArea {
                 name: "Board".into(),
@@ -566,15 +567,15 @@ mod tests {
                 rows: 1,
                 cols: 1,
             },
-        )
+        )])
         .unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Demo",
             ProgramItem {
                 name: "OK".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         cat
     }

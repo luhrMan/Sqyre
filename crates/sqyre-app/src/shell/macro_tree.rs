@@ -9,13 +9,13 @@ use std::sync::atomic::Ordering;
 /// The selected macro's action tree.
 pub fn show(app: &mut SqyreApp, ui: &mut egui::Ui, force_openness: Option<bool>) {
     let modal_open = tree_modal_open(app);
-    let (macros, catalog) = app.workspace.library.parts_mut();
+    let (macros, catalog) = app.workspace.library.macros_mut_and_catalog();
     let out = sqyre_ui::tree::view::show(
         &mut MacroTreeCtx {
             tree: &mut app.tree,
             macros,
             selected_macro: &mut app.workspace.selected_macro,
-            catalog: sqyre_persist::CatalogView::from(&*catalog),
+            catalog: sqyre_persist::CatalogView::from(catalog),
             icons: &mut app.assets.icon_cache,
             previews: &mut app.assets.preview_tooltips,
             chord_record: &mut app.chord_record,

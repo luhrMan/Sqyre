@@ -472,7 +472,8 @@ mod tests {
     fn catalog_with_program() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
         cat
     }
 
@@ -507,7 +508,8 @@ mod tests {
     #[test]
     fn would_overwrite_program_rename_onto_existing() {
         let mut cat = catalog_with_program();
-        cat.create_program("Other").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Other")])
+            .unwrap();
 
         // Same name — no rename, no overwrite.
         let e = editor(EditorTab::Programs, "Game", "", "Game");
@@ -527,13 +529,13 @@ mod tests {
     fn would_overwrite_item_rename_onto_existing() {
         let mut cat = catalog_with_program();
         for name in ["Potion", "Elixir"] {
-            cat.upsert_entity(
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramItem {
                     name: name.into(),
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
         }
 
@@ -579,13 +581,13 @@ mod tests {
     fn update_point_renames_over_an_existing_point_and_follows_references() {
         let mut cat = catalog_with_program();
         for name in ["Spawn", "Gate"] {
-            cat.upsert_entity(
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramPoint {
                     name: name.into(),
                     ..ProgramPoint::default()
                 },
-            )
+            )])
             .unwrap();
         }
         let mut e = editor(
@@ -692,8 +694,11 @@ mod tests {
     #[test]
     fn new_overlay_button_takes_the_first_macro_without_one() {
         let mut cat = catalog_with_program();
-        cat.upsert_entity("Game", OverlayButtonConfig::new("Farm", ""))
-            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
+            "Game",
+            OverlayButtonConfig::new("Farm", ""),
+        )])
+        .unwrap();
         let mut settings = UserSettings::default();
         let mut macros = [Macro::new("Farm", 0, vec![]), Macro::new("Mine", 0, vec![])];
         let mut e = editor(
@@ -714,17 +719,18 @@ mod tests {
     #[test]
     fn delete_confirm_lists_what_the_delete_clears() {
         let mut cat = catalog_with_program();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
                 ..ProgramPoint::default()
             },
-        )
+        )])
         .unwrap();
         let mut btn = OverlayButtonConfig::new("Farm", "Game");
         btn.point = "Game~Spawn".into();
-        cat.upsert_entity("Game", btn).unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in("Game", btn)])
+            .unwrap();
         let mut farm = Macro::new("Farm", 0, vec![]);
         farm.root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
             sqyre_domain::ActionKind::Move {
@@ -757,18 +763,19 @@ mod tests {
     #[test]
     fn on_delete_point_clears_overlay_refs_and_selection() {
         let mut cat = catalog_with_program();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
                 ..ProgramPoint::default()
             },
-        )
+        )])
         .unwrap();
         let mut settings = UserSettings::default();
         let mut btn = OverlayButtonConfig::new("Farm", "Game");
         btn.point = "Game~Spawn".into();
-        cat.upsert_entity("Game", btn).unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in("Game", btn)])
+            .unwrap();
         let mut macros = [Macro::new("Farm", 0, vec![])];
         macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
             sqyre_domain::ActionKind::Move {
@@ -806,13 +813,13 @@ mod tests {
         let icons = tempfile::tempdir().unwrap();
         let mut cat = catalog_with_program();
         cat.set_images_root(Some(icons.path().to_path_buf()));
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramItem {
                 name: "Potion".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         for variant in ["Original", "Shiny"] {
             let path = crate::icons::variants::variant_path(
@@ -865,13 +872,13 @@ mod tests {
         let icons = tempfile::tempdir().unwrap();
         let mut cat = catalog_with_program();
         cat.set_images_root(Some(icons.path().to_path_buf()));
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramItem {
                 name: "Potion".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let src = icons.path().join("src.jpg");
         image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
@@ -930,13 +937,13 @@ mod tests {
         let icons = tempfile::tempdir().unwrap();
         let mut cat = catalog_with_program();
         cat.set_images_root(Some(icons.path().to_path_buf()));
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramMask {
                 name: "Ring".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let src = icons.path().join("src.jpg");
         image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
@@ -975,13 +982,13 @@ mod tests {
             ("Potion", &["Original", "Shiny"][..]),
             ("Elixir", &["Original"]),
         ] {
-            cat.upsert_entity(
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 sqyre_persist::ProgramItem {
                     name: item.into(),
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
             for v in variants {
                 let path =
@@ -1042,7 +1049,7 @@ mod tests {
     fn would_overwrite_point_checks_active_resolution_bucket() {
         let mut cat = catalog_with_program();
         for name in ["Spawn", "Gate"] {
-            cat.upsert_entity(
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramPoint {
                     name: name.into(),
@@ -1050,7 +1057,7 @@ mod tests {
                     x: ScalarValue::Int(1),
                     y: ScalarValue::Int(2),
                 },
-            )
+            )])
             .unwrap();
         }
 
@@ -1073,21 +1080,21 @@ mod tests {
     #[test]
     fn would_overwrite_mask_and_atlas_tabs() {
         let mut cat = catalog_with_program();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramMask {
                 name: "circle".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramAtlas {
                 name: "inv".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
 
         let e = editor(
@@ -1109,13 +1116,13 @@ mod tests {
     #[test]
     fn would_overwrite_skips_search_area_and_tool_tabs() {
         let mut cat = catalog_with_program();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramSearchArea {
                 name: "zone".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let e = editor(
             EditorTab::Entity(ProgramEntityKind::SearchArea),

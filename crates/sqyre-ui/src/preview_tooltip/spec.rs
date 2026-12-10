@@ -319,14 +319,15 @@ mod tests {
             sqyre_ports::DesktopRect::new(0, 0, 1920, 1080),
             sqyre_ports::DesktopRect::new(1920, 100, 1920, 1080),
         ]);
-        cat.create_program("Game").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
         cat
     }
 
     #[test]
     fn entity_preview_point_uses_monitor_origin() {
         let mut cat = catalog_two_monitors();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Spot".into(),
@@ -334,7 +335,7 @@ mod tests {
                 x: ScalarValue::Int(10),
                 y: ScalarValue::Int(20),
             },
-        )
+        )])
         .unwrap();
         let (_, _, coords) =
             entity_preview_spec(CatalogView::from(&cat), "Game", "Spot", CoordKind::Point).unwrap();
@@ -347,7 +348,7 @@ mod tests {
     #[test]
     fn entity_preview_search_area_uses_monitor_origin() {
         let mut cat = catalog_two_monitors();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramSearchArea {
                 name: "Box".into(),
@@ -359,7 +360,7 @@ mod tests {
                 rows: 1,
                 cols: 1,
             },
-        )
+        )])
         .unwrap();
         let (_, _, coords) = entity_preview_spec(
             CatalogView::from(&cat),
@@ -386,7 +387,7 @@ mod tests {
     #[test]
     fn entity_preview_grid_uses_search_area_rows_cols() {
         let mut cat = catalog_two_monitors();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramSearchArea {
                 name: "Box".into(),
@@ -398,7 +399,7 @@ mod tests {
                 rows: 2,
                 cols: 2,
             },
-        )
+        )])
         .unwrap();
         let (_, _, coords) = entity_preview_spec(
             CatalogView::from(&cat),

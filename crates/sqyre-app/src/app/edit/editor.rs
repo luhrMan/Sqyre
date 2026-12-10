@@ -681,10 +681,22 @@ mod tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
             let mut ws = workspace(vec![macro_with(Vec::new())]);
-            ws.library.catalog_mut().create_program("Game").unwrap();
             ws.library
-                .catalog_mut()
-                .upsert_entity("Game", sqyre_persist::OverlayButtonConfig::new("m", ""))
+                .commit(
+                    &[sqyre_persist::EntityOp::create_program("Game")],
+                    &mut [],
+                    |_| Ok(()),
+                )
+                .unwrap();
+            ws.library
+                .commit(
+                    &[sqyre_persist::EntityOp::create_in(
+                        "Game",
+                        sqyre_persist::OverlayButtonConfig::new("m", ""),
+                    )],
+                    &mut [],
+                    |_| Ok(()),
+                )
                 .unwrap();
             let mut tree = TreeState::default();
             let mut ed = MacroEditor {
@@ -773,10 +785,22 @@ mod tests {
             macro_name: "m".into(),
         })]);
         let mut ws = workspace(vec![macro_with(Vec::new()), caller]);
-        ws.library.catalog_mut().create_program("Game").unwrap();
         ws.library
-            .catalog_mut()
-            .upsert_entity("Game", sqyre_persist::OverlayButtonConfig::new("m", ""))
+            .commit(
+                &[sqyre_persist::EntityOp::create_program("Game")],
+                &mut [],
+                |_| Ok(()),
+            )
+            .unwrap();
+        ws.library
+            .commit(
+                &[sqyre_persist::EntityOp::create_in(
+                    "Game",
+                    sqyre_persist::OverlayButtonConfig::new("m", ""),
+                )],
+                &mut [],
+                |_| Ok(()),
+            )
             .unwrap();
         ws
     }
@@ -854,13 +878,7 @@ mod tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
             let mut ws = workspace(vec![macro_with(Vec::new())]);
-            ws.library.broken_mut().insert(
-                "b".into(),
-                sqyre_persist::BrokenMacro {
-                    yaml: serde_yaml::Value::Null,
-                    error: "bad".into(),
-                },
-            );
+            with_broken(&mut ws, "b");
             let mut tree = TreeState::default();
             let mut ed = MacroEditor {
                 workspace: &mut ws,
@@ -874,12 +892,18 @@ mod tests {
     }
 
     fn with_broken(ws: &mut Workspace, name: &str) {
-        ws.library.broken_mut().insert(
+        let mut broken = ws.library.broken().clone();
+        broken.insert(
             name.into(),
             sqyre_persist::BrokenMacro {
                 yaml: serde_yaml::Value::Null,
                 error: "bad".into(),
             },
+        );
+        ws.library = sqyre_persist::Library::new(
+            ws.library.macros().to_vec(),
+            broken,
+            ws.library.catalog().clone(),
         );
     }
 

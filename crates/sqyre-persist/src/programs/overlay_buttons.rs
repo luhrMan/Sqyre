@@ -239,22 +239,4 @@ mod tests {
             (255, 255, 0)
         );
     }
-
-    #[test]
-    fn the_hub_is_seeded_into_general_and_cannot_be_deleted() {
-        let mut cat = catalog();
-        assert!(cat.ensure_quick_access_hub());
-        assert!(!cat.ensure_quick_access_hub());
-        let hub = cat.quick_access_hub().unwrap();
-        assert!(hub.is_quick_access_hub());
-        assert_eq!(hub.id, crate::settings::QUICK_ACCESS_HUB_ID);
-        assert!(matches!(
-            cat.delete_entity(
-                ProgramEntityKind::OverlayButton,
-                GENERAL_PROGRAM,
-                QUICK_ACCESS_HUB_NAME
-            ),
-            Err(crate::PersistError::Fixed { .. })
-        ));
-    }
 }

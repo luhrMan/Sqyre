@@ -354,9 +354,11 @@ mod tests {
 
     fn probe() -> EditorProbe {
         let mut catalog = ProgramCatalog::default();
-        catalog.create_program("Game").unwrap();
         catalog
-            .upsert_entity(
+            .apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        catalog
+            .apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramSearchArea {
                     name: "Bag".into(),
@@ -364,10 +366,10 @@ mod tests {
                     cols: 1,
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
         catalog
-            .upsert_entity(
+            .apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramPoint {
                     name: "Mark".into(),
@@ -375,7 +377,7 @@ mod tests {
                     y: ScalarValue::Int(2),
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
         let mut editor = DataEditor::default();
         editor.nav.tab = EditorTab::Entity(ProgramEntityKind::Atlas);

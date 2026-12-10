@@ -592,6 +592,11 @@ fn compute_entity_names(catalog: CatalogView<'_>, tab: EditorTab, program: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A catalog loaded from `yaml`, as `db.yaml` holds programs.
+    fn yaml_catalog(yaml: &str) -> ProgramCatalog {
+        ProgramCatalog::from_yaml_value(&serde_yaml::from_str(yaml).unwrap()).unwrap()
+    }
     use crate::data_editor::nav::EditorNav;
     use sqyre_domain::{ScalarValue, TEMPORARY_PROGRAM};
     use sqyre_persist::{CatalogView, ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
@@ -599,7 +604,8 @@ mod tests {
     fn catalog() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
         cat
     }
 
@@ -614,7 +620,7 @@ mod tests {
     fn points_harness(scope: SearchScope) -> egui_kittest::Harness<'static, ListHarness> {
         let mut cat = catalog();
         for name in ["Gate", "Altar"] {
-            cat.upsert_entity(
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramPoint {
                     name: name.into(),
@@ -622,7 +628,7 @@ mod tests {
                     x: ScalarValue::Int(1),
                     y: ScalarValue::Int(2),
                 },
-            )
+            )])
             .unwrap();
         }
         let ed = DataEditor {
@@ -703,18 +709,11 @@ mod tests {
 
     #[test]
     fn compute_entity_names_sorts_by_display_name() {
-        let mut cat = catalog();
-        // Keys chosen so key order differs from display-name order.
-        for (key, display) in [("zz", "Alpha"), ("aa", "Beta")] {
-            let data = cat.programs_mut().get_mut("Game").unwrap();
-            data.items.insert(
-                key.to_string(),
-                ProgramItem {
-                    name: display.into(),
-                    ..Default::default()
-                },
-            );
-        }
+        // Keys chosen so key order differs from display-name order, as a
+        // hand-edited db.yaml can have them.
+        let cat = yaml_catalog(
+            "Game:\n  name: Game\n  items:\n    zz:\n      name: Alpha\n    aa:\n      name: Beta\n",
+        );
         let names = compute_entity_names(
             CatalogView::from(&cat),
             EditorTab::Entity(ProgramEntityKind::Item),
@@ -746,23 +745,17 @@ mod tests {
 
     #[test]
     fn compute_entity_names_falls_back_to_key_when_display_blank() {
-        let mut cat = catalog();
         // Blank display names are impossible via the validate-upsert path, but
         // can exist in catalogs loaded from older/edited YAML.
-        cat.programs_mut().get_mut("Game").unwrap().masks.insert(
-            "maskkey".into(),
-            ProgramMask {
-                name: " ".into(),
-                ..Default::default()
-            },
-        );
-        cat.upsert_entity(
+        let mut cat =
+            yaml_catalog("Game:\n  name: Game\n  masks:\n    maskkey:\n      name: \" \"\n");
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramMask {
                 name: "named".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let names = compute_entity_names(
             CatalogView::from(&cat),
@@ -777,7 +770,7 @@ mod tests {
     #[test]
     fn compute_entity_names_per_tab() {
         let mut cat = catalog();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -785,7 +778,7 @@ mod tests {
                 x: ScalarValue::Int(1),
                 y: ScalarValue::Int(2),
             },
-        )
+        )])
         .unwrap();
         assert_eq!(
             compute_entity_names(
@@ -809,13 +802,13 @@ mod tests {
     #[test]
     fn list_cache_refreshes_on_generation_and_tab() {
         let mut cat = catalog();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
                 name: "Potion".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let mut ed = DataEditor {
             nav: EditorNav {
@@ -832,13 +825,13 @@ mod tests {
         let gen0 = ed.nav.list_cache.catalog_generation;
 
         // Mutating the catalog bumps generation → cache rebuild sees the new item.
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
                 name: "Elixir".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let names = ed.entity_names(CatalogView::from(&cat), "Game");
         assert_eq!(names, vec!["Elixir", "Potion"]);
@@ -855,8 +848,9 @@ mod tests {
 
     #[test]
     fn select_program_and_entity_reject_temporary_program() {
-        let mut cat = catalog();
-        cat.reset_recording_program().unwrap();
+        let mut library = sqyre_persist::Library::new(Vec::new(), Default::default(), catalog());
+        library.reset_recording_program().unwrap();
+        let cat = library.catalog().clone();
         let settings = UserSettings::default();
         let mut ed = DataEditor::default();
 

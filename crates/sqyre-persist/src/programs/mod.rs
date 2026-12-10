@@ -163,7 +163,7 @@ impl ProgramCatalog {
     }
 
     /// `images/ScreenCap/trash/{program}` — deleted item icons land here.
-    fn screen_cap_trash_dir(&self, program: &str) -> PathBuf {
+    pub(crate) fn screen_cap_trash_dir(&self, program: &str) -> PathBuf {
         confined_join_or_invalid(&self.screen_cap_dir().join("trash"), program)
     }
 
@@ -202,33 +202,8 @@ mod tests {
         AtlasMemberId, CoordinateRef, Macro, ProgramEntityKind, ScalarValue, TEMPORARY_PROGRAM,
     };
 
-    /// Tempdir-backed catalog with program "Alpha" and one item.
-    fn alpha_catalog_with_item(
-        item_name: &str,
-    ) -> (tempfile::TempDir, std::path::PathBuf, ProgramCatalog) {
-        let root = tempfile::tempdir().unwrap();
-        let images = root.path().join("images");
-        let mut cat = ProgramCatalog::default();
-        cat.set_images_root(Some(images.clone()));
-        cat.create_program("Alpha").unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramItem {
-                name: item_name.into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        (root, images, cat)
-    }
-
-    fn catalog_yaml(yaml: &str) -> ProgramCatalog {
-        let v: Value = serde_yaml::from_str(yaml).unwrap();
-        ProgramCatalog::from_yaml_value(&v).unwrap()
-    }
-
-    /// Rename an entity and follow the rename inside the catalog, as every
-    /// caller does.
+    /// Rename an entity through a commit, which follows the rename
+    /// through the catalog's own references.
     fn rename_and_follow(
         cat: &mut ProgramCatalog,
         kind: ProgramEntityKind,
@@ -236,46 +211,31 @@ mod tests {
         old: &str,
         new: &str,
     ) {
-        cat.rename_entity(kind, program, old, new).unwrap();
-        sqyre_domain::RefHolder::follow(
-            cat,
-            &sqyre_domain::EntityChange::Renamed {
-                target: sqyre_domain::EntityTarget::of(kind, program, old),
-                new_name: new.into(),
-            },
-        );
+        cat.apply(&[crate::EntityOp::Rename {
+            target: sqyre_domain::EntityTarget::of(kind, program, old),
+            new_name: new.into(),
+            replace: None,
+        }])
+        .unwrap();
     }
 
-    /// Delete an entity and follow the delete inside the catalog.
+    /// Delete an entity through a commit, which clears the catalog's
+    /// references to it.
     fn delete_and_follow(
         cat: &mut ProgramCatalog,
         kind: ProgramEntityKind,
         program: &str,
         name: &str,
     ) {
-        cat.delete_entity(kind, program, name).unwrap();
-        sqyre_domain::RefHolder::follow(
-            cat,
-            &sqyre_domain::EntityChange::Deleted(sqyre_domain::EntityTarget::of(
-                kind, program, name,
-            )),
-        );
+        cat.apply(&[crate::EntityOp::Delete {
+            target: sqyre_domain::EntityTarget::of(kind, program, name),
+        }])
+        .unwrap();
     }
 
-    #[test]
-    fn general_and_the_hub_cannot_be_renamed_or_deleted() {
-        let mut cat = ProgramCatalog::default();
-        crate::ensure_general_program(&mut cat, &[]).unwrap();
-        let general = sqyre_domain::GENERAL_PROGRAM;
-        let fixed = |r: Result<FsWarn>| matches!(r, Err(PersistError::Fixed { .. }));
-        assert!(fixed(cat.rename_program(general, "Main")));
-        assert!(fixed(cat.delete_program(general)));
-        let hub = sqyre_domain::QUICK_ACCESS_HUB_NAME;
-        let button = ProgramEntityKind::OverlayButton;
-        assert!(fixed(cat.rename_entity(button, general, hub, "Farm")));
-        assert!(fixed(cat.delete_entity(button, general, hub)));
-        assert!(cat.get(general).unwrap().overlay_buttons.contains_key(hub));
-        assert!(cat.rename_program(general, general).is_ok(), "not a rename");
+    fn catalog_yaml(yaml: &str) -> ProgramCatalog {
+        let v: Value = serde_yaml::from_str(yaml).unwrap();
+        ProgramCatalog::from_yaml_value(&v).unwrap()
     }
 
     #[test]
@@ -547,6 +507,8 @@ Game:
         - {name: NotAMember, kind: search_area}
 "#;
         let mut cat = catalog_yaml(yaml);
+        let images = tempfile::tempdir().unwrap();
+        cat.set_images_root(Some(images.path().to_path_buf()));
         let atlas = cat.entity::<ProgramAtlas>("Game", "", "Inventory").unwrap();
         assert_eq!(
             atlas.members,
@@ -832,365 +794,6 @@ Game:
     }
 
     #[test]
-    fn create_rename_delete_program() {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("2560x1440");
-        cat.create_program("Alpha").unwrap();
-        assert!(cat.get("Alpha").is_some());
-        cat.rename_program("Alpha", "Beta").unwrap();
-        assert!(cat.get("Alpha").is_none());
-        assert_eq!(cat.get("Beta").unwrap().name, "Beta");
-        cat.delete_program("Beta").unwrap();
-        assert!(cat.get("Beta").is_none());
-    }
-
-    #[test]
-    fn rename_program_moves_asset_dirs() {
-        let (_root, _images, mut cat) = alpha_catalog_with_item("Potion");
-
-        let icons_old = cat.icons_dir("Alpha");
-        let masks_old = cat.masks_dir("Alpha");
-        let cols_old = cat.search_areas_dir("Alpha");
-        std::fs::create_dir_all(&icons_old).unwrap();
-        std::fs::create_dir_all(&masks_old).unwrap();
-        std::fs::create_dir_all(&cols_old).unwrap();
-        std::fs::write(icons_old.join("Potion.png"), b"icon").unwrap();
-        std::fs::write(icons_old.join("Potion~Alt.png"), b"alt").unwrap();
-        std::fs::write(masks_old.join("circle.png"), b"mask").unwrap();
-        std::fs::write(cols_old.join("Bag.png"), b"col").unwrap();
-
-        cat.rename_program("Alpha", "Beta").unwrap();
-
-        assert!(!icons_old.exists());
-        assert!(!masks_old.exists());
-        assert!(!cols_old.exists());
-        let icons_new = cat.icons_dir("Beta");
-        assert_eq!(
-            std::fs::read(icons_new.join("Potion.png")).unwrap(),
-            b"icon"
-        );
-        assert_eq!(
-            std::fs::read(icons_new.join("Potion~Alt.png")).unwrap(),
-            b"alt"
-        );
-        assert_eq!(
-            std::fs::read(cat.masks_dir("Beta").join("circle.png")).unwrap(),
-            b"mask"
-        );
-        assert_eq!(
-            std::fs::read(cat.search_areas_dir("Beta").join("Bag.png")).unwrap(),
-            b"col"
-        );
-        // Items stay under the renamed program entry (names unchanged).
-        assert!(cat.get("Beta").unwrap().items.contains_key("Potion"));
-    }
-
-    #[test]
-    fn delete_item_moves_icons_to_screencap_trash() {
-        let (_root, _images, mut cat) = alpha_catalog_with_item("Potion");
-
-        let icons = cat.icons_dir("Alpha");
-        std::fs::create_dir_all(&icons).unwrap();
-        std::fs::write(icons.join("Potion.png"), b"legacy").unwrap();
-        std::fs::write(icons.join("Potion~Original.png"), b"orig").unwrap();
-        std::fs::write(icons.join("Potion~Alt.png"), b"alt").unwrap();
-        std::fs::write(icons.join("Other~Original.png"), b"keep").unwrap();
-
-        cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Potion")
-            .unwrap();
-
-        assert!(!cat.get("Alpha").unwrap().items.contains_key("Potion"));
-        assert!(!icons.join("Potion.png").exists());
-        assert!(!icons.join("Potion~Original.png").exists());
-        assert!(!icons.join("Potion~Alt.png").exists());
-        assert_eq!(
-            std::fs::read(icons.join("Other~Original.png")).unwrap(),
-            b"keep"
-        );
-        let trash = cat.screen_cap_trash_dir("Alpha");
-        assert_eq!(std::fs::read(trash.join("Potion.png")).unwrap(), b"legacy");
-        assert_eq!(
-            std::fs::read(trash.join("Potion~Original.png")).unwrap(),
-            b"orig"
-        );
-        assert_eq!(std::fs::read(trash.join("Potion~Alt.png")).unwrap(), b"alt");
-    }
-
-    #[test]
-    fn delete_item_trashed_icons_do_not_overwrite() {
-        let (_root, _images, mut cat) = alpha_catalog_with_item("Potion");
-
-        let icons = cat.icons_dir("Alpha");
-        let trash = cat.screen_cap_trash_dir("Alpha");
-        std::fs::create_dir_all(&icons).unwrap();
-        std::fs::create_dir_all(&trash).unwrap();
-        std::fs::write(icons.join("Potion~Original.png"), b"new").unwrap();
-        std::fs::write(trash.join("Potion~Original.png"), b"old").unwrap();
-
-        cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Potion")
-            .unwrap();
-
-        assert_eq!(
-            std::fs::read(trash.join("Potion~Original.png")).unwrap(),
-            b"old"
-        );
-        assert_eq!(
-            std::fs::read(trash.join("Potion~Original_2.png")).unwrap(),
-            b"new"
-        );
-    }
-
-    #[test]
-    fn delete_item_not_found_returns_err() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Alpha").unwrap();
-        let err = cat
-            .delete_entity(ProgramEntityKind::Item, "Alpha", "Missing")
-            .unwrap_err();
-        assert!(
-            matches!(
-                &err,
-                PersistError::EntityNotFound { kind: sqyre_domain::EntityKind::Of(ProgramEntityKind::Item), name } if name == "Missing"
-            ),
-            "{err:?}"
-        );
-        assert_eq!(err.to_string(), "not found: item \"Missing\"");
-        let err = cat
-            .delete_entity(ProgramEntityKind::Item, "NoProg", "Potion")
-            .unwrap_err();
-        assert!(
-            err.to_string().contains("not found"),
-            "expected program not-found, got {err}"
-        );
-    }
-
-    #[test]
-    fn rename_item_moves_icon_files() {
-        let (_root, _images, mut cat) = alpha_catalog_with_item("Potion");
-
-        let icons = cat.icons_dir("Alpha");
-        std::fs::create_dir_all(&icons).unwrap();
-        std::fs::write(icons.join("Potion.png"), b"legacy").unwrap();
-        std::fs::write(icons.join("Potion~Original.png"), b"orig").unwrap();
-        std::fs::write(icons.join("Potion~Alt.png"), b"alt").unwrap();
-        std::fs::write(icons.join("Other~Original.png"), b"keep").unwrap();
-
-        cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "Elixir")
-            .unwrap();
-
-        assert!(!cat.get("Alpha").unwrap().items.contains_key("Potion"));
-        assert!(cat.get("Alpha").unwrap().items.contains_key("Elixir"));
-        assert!(!icons.join("Potion.png").exists());
-        assert!(!icons.join("Potion~Original.png").exists());
-        assert!(!icons.join("Potion~Alt.png").exists());
-        assert_eq!(std::fs::read(icons.join("Elixir.png")).unwrap(), b"legacy");
-        assert_eq!(
-            std::fs::read(icons.join("Elixir~Original.png")).unwrap(),
-            b"orig"
-        );
-        assert_eq!(std::fs::read(icons.join("Elixir~Alt.png")).unwrap(), b"alt");
-        assert_eq!(
-            std::fs::read(icons.join("Other~Original.png")).unwrap(),
-            b"keep"
-        );
-    }
-
-    #[test]
-    fn overwrite_rename_item_leaves_only_source_icons() {
-        // Mirrors Data Editor overwrite-rename: delete target, then rename source.
-        let root = tempfile::tempdir().unwrap();
-        let images = root.path().join("images");
-        let mut cat = ProgramCatalog::default();
-        cat.set_images_root(Some(images.clone()));
-        cat.create_program("Alpha").unwrap();
-        for name in ["Source", "Target"] {
-            cat.upsert_entity(
-                "Alpha",
-                ProgramItem {
-                    name: name.into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        }
-
-        let icons = cat.icons_dir("Alpha");
-        std::fs::create_dir_all(&icons).unwrap();
-        std::fs::write(icons.join("Source.png"), b"src-legacy").unwrap();
-        std::fs::write(icons.join("Source~Original.png"), b"src-orig").unwrap();
-        std::fs::write(icons.join("Target.png"), b"tgt-legacy").unwrap();
-        std::fs::write(icons.join("Target~Alt.png"), b"tgt-alt").unwrap();
-        std::fs::write(icons.join("Other~Keep.png"), b"keep").unwrap();
-
-        cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Target")
-            .unwrap();
-        cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Source", "Target")
-            .unwrap();
-
-        assert!(!cat.get("Alpha").unwrap().items.contains_key("Source"));
-        assert!(cat.get("Alpha").unwrap().items.contains_key("Target"));
-        assert_eq!(
-            std::fs::read(icons.join("Target.png")).unwrap(),
-            b"src-legacy"
-        );
-        assert_eq!(
-            std::fs::read(icons.join("Target~Original.png")).unwrap(),
-            b"src-orig"
-        );
-        assert!(!icons.join("Target~Alt.png").exists());
-        assert!(!icons.join("Source.png").exists());
-        assert!(!icons.join("Source~Original.png").exists());
-        assert_eq!(
-            std::fs::read(icons.join("Other~Keep.png")).unwrap(),
-            b"keep"
-        );
-        let trash = cat.screen_cap_trash_dir("Alpha");
-        assert_eq!(
-            std::fs::read(trash.join("Target.png")).unwrap(),
-            b"tgt-legacy"
-        );
-        assert_eq!(
-            std::fs::read(trash.join("Target~Alt.png")).unwrap(),
-            b"tgt-alt"
-        );
-    }
-
-    #[test]
-    fn rename_item_icon_files_replace_existing_dest() {
-        // Dest PNGs without a map entry (or leftover after a failed clear) must
-        // not block rename — overwrite always leaves the source bytes.
-        let (_root, _images, mut cat) = alpha_catalog_with_item("Source");
-
-        let icons = cat.icons_dir("Alpha");
-        std::fs::create_dir_all(&icons).unwrap();
-        std::fs::write(icons.join("Source~Original.png"), b"from-source").unwrap();
-        std::fs::write(icons.join("Target~Original.png"), b"orphan-dest").unwrap();
-
-        cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Source", "Target")
-            .unwrap();
-
-        assert_eq!(
-            std::fs::read(icons.join("Target~Original.png")).unwrap(),
-            b"from-source"
-        );
-        assert!(!icons.join("Source~Original.png").exists());
-    }
-
-    #[test]
-    fn mutation_rejects_invalid_entity_names() {
-        fn assert_invalid_name(err: crate::PersistError, context: &str) {
-            let msg = err.to_string();
-            assert!(
-                msg.contains("name")
-                    || msg.contains("empty")
-                    || msg.contains("forbidden")
-                    || msg.contains("reserved"),
-                "{context}: expected invalid-name message, got {msg}"
-            );
-        }
-
-        let mut cat = ProgramCatalog::default();
-        for bad in ["", "../escape", "a/b", "con"] {
-            assert_invalid_name(
-                cat.create_program(bad).unwrap_err(),
-                &format!("create_program({bad:?})"),
-            );
-        }
-        cat.create_program("Alpha").unwrap();
-        assert_invalid_name(
-            cat.upsert_entity(
-                "Alpha",
-                ProgramItem {
-                    name: "../bad".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap_err(),
-            "upsert_item",
-        );
-        cat.upsert_entity(
-            "Alpha",
-            ProgramItem {
-                name: "Potion".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_invalid_name(
-            cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "../x")
-                .unwrap_err(),
-            "rename_item",
-        );
-        cat.upsert_entity(
-            "Alpha",
-            ProgramMask {
-                name: "circle".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_invalid_name(
-            cat.rename_entity(ProgramEntityKind::Mask, "Alpha", "circle", "")
-                .unwrap_err(),
-            "rename_mask",
-        );
-        cat.upsert_entity(
-            "Alpha",
-            ProgramSearchArea {
-                name: "Bag".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_invalid_name(
-            cat.rename_entity(ProgramEntityKind::SearchArea, "Alpha", "Bag", "a/b")
-                .unwrap_err(),
-            "rename_search_area",
-        );
-        assert!(cat.get("Alpha").unwrap().items.contains_key("Potion"));
-        assert!(cat.get("Alpha").unwrap().masks.contains_key("circle"));
-        assert!(cat
-            .get("Alpha")
-            .unwrap()
-            .search_areas
-            .values()
-            .any(|bucket| bucket.contains_key("Bag")));
-    }
-
-    #[test]
-    fn create_program_and_rename_item_reject_conflict() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Alpha").unwrap();
-        let err = cat.create_program("Alpha").unwrap_err();
-        assert!(
-            err.to_string().contains("already exists"),
-            "expected conflict, got {err}"
-        );
-        for name in ["Potion", "Elixir"] {
-            cat.upsert_entity(
-                "Alpha",
-                ProgramItem {
-                    name: name.into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        }
-        let err = cat
-            .rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "Elixir")
-            .unwrap_err();
-        assert!(
-            matches!(
-                &err,
-                PersistError::EntityExists { kind: sqyre_domain::EntityKind::Of(ProgramEntityKind::Item), name } if name == "Elixir"
-            ),
-            "{err:?}"
-        );
-        assert!(cat.get("Alpha").unwrap().items.contains_key("Potion"));
-        assert!(cat.get("Alpha").unwrap().items.contains_key("Elixir"));
-    }
-
-    #[test]
     fn delete_preview_reports_what_a_delete_clears_and_changes_nothing() {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
@@ -1234,75 +837,6 @@ Game:
     }
 
     #[test]
-    fn has_entity_tracks_every_kind_through_rename_and_delete() {
-        // Item and mask follow-ups touch `images/`; keep them in a temp data dir.
-        let dir = tempfile::tempdir().unwrap();
-        crate::paths::with_sqyre_dir_override(dir.path().to_path_buf(), || {
-            let mut cat = ProgramCatalog::default();
-            cat.create_program("Alpha").unwrap();
-            cat.upsert_entity(
-                "Alpha",
-                ProgramItem {
-                    name: "a".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            cat.upsert_entity(
-                "Alpha",
-                ProgramPoint {
-                    name: "a".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            cat.upsert_entity(
-                "Alpha",
-                ProgramSearchArea {
-                    name: "a".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            cat.upsert_entity(
-                "Alpha",
-                ProgramMask {
-                    name: "a".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            cat.upsert_entity(
-                "Alpha",
-                ProgramAtlas {
-                    name: "a".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            cat.upsert_entity("Alpha", crate::OverlayButtonConfig::new("a", ""))
-                .unwrap();
-            for kind in ProgramEntityKind::ALL {
-                assert!(cat.has_entity(kind, "Alpha", "a"), "{kind}");
-                assert_eq!(
-                    cat.rename_entity(kind, "Alpha", "a", " b ").unwrap(),
-                    None,
-                    "{kind}"
-                );
-                assert!(!cat.has_entity(kind, "Alpha", "a"), "{kind}");
-                assert!(cat.has_entity(kind, "Alpha", "b"), "{kind}");
-                assert_eq!(
-                    cat.delete_entity(kind, "Alpha", "b").unwrap(),
-                    None,
-                    "{kind}"
-                );
-                assert!(!cat.has_entity(kind, "Alpha", "b"), "{kind}");
-            }
-            assert!(!cat.has_entity(ProgramEntityKind::Item, "NoProg", "a"));
-        });
-    }
-
-    #[test]
     fn upsert_search_area_keeps_at_least_one_row_and_column() {
         let mut cat = ProgramCatalog::default();
         cat.create_program("Alpha").unwrap();
@@ -1317,54 +851,6 @@ Game:
         let res = cat.default_resolution_key();
         let area = &cat.get("Alpha").unwrap().search_areas[&res]["s"];
         assert_eq!((area.rows, area.cols), (1, 1));
-    }
-
-    #[test]
-    fn delete_and_rename_reject_not_found() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Alpha").unwrap();
-        for (label, err) in [
-            (
-                "delete_item",
-                cat.delete_entity(ProgramEntityKind::Item, "Alpha", "Missing")
-                    .unwrap_err(),
-            ),
-            (
-                "delete_mask",
-                cat.delete_entity(ProgramEntityKind::Mask, "Alpha", "Missing")
-                    .unwrap_err(),
-            ),
-            (
-                "delete_search_area",
-                cat.delete_entity(ProgramEntityKind::SearchArea, "Alpha", "Missing")
-                    .unwrap_err(),
-            ),
-            (
-                "rename_item",
-                cat.rename_entity(ProgramEntityKind::Item, "Alpha", "Missing", "X")
-                    .unwrap_err(),
-            ),
-            (
-                "rename_mask",
-                cat.rename_entity(ProgramEntityKind::Mask, "Alpha", "Missing", "X")
-                    .unwrap_err(),
-            ),
-            (
-                "rename_search_area",
-                cat.rename_entity(ProgramEntityKind::SearchArea, "Alpha", "Missing", "X")
-                    .unwrap_err(),
-            ),
-            ("delete_program", cat.delete_program("NoProg").unwrap_err()),
-            (
-                "rename_program",
-                cat.rename_program("NoProg", "X").unwrap_err(),
-            ),
-        ] {
-            assert!(
-                err.to_string().contains("not found"),
-                "{label}: expected not-found, got {err}"
-            );
-        }
     }
 
     #[test]
@@ -1519,116 +1005,6 @@ Game:
     }
 
     #[test]
-    fn rename_program_reports_fs_warning_when_asset_dir_blocked() {
-        let root = tempfile::tempdir().unwrap();
-        let images = root.path().join("images");
-        let mut cat = ProgramCatalog::default();
-        cat.set_images_root(Some(images.clone()));
-        cat.create_program("Alpha").unwrap();
-
-        let icons_old = cat.icons_dir("Alpha");
-        std::fs::create_dir_all(&icons_old).unwrap();
-        std::fs::write(icons_old.join("keep.png"), b"icon").unwrap();
-        // A file where the destination dir should be blocks clear via remove_dir_all;
-        // rename is skipped when clear fails (needed on Windows, where MoveFileEx
-        // REPLACE can otherwise replace that file with the source directory).
-        std::fs::create_dir_all(images.join("icons")).unwrap();
-        std::fs::write(cat.icons_dir("Beta"), b"not-a-dir").unwrap();
-
-        let warn = cat.rename_program("Alpha", "Beta").unwrap();
-        assert!(cat.get("Beta").is_some(), "map rename still succeeds");
-        assert!(cat.get("Alpha").is_none());
-        let warn = warn.expect("expected filesystem warning");
-        assert!(
-            warn.contains("could not rename program icons dir")
-                || warn.contains("could not clear destination icons dir"),
-            "unexpected warning: {warn}"
-        );
-        assert!(icons_old.exists(), "source icons remain when rename fails");
-    }
-
-    #[test]
-    fn rename_item_reports_fs_warning_when_icon_rename_fails() {
-        let (_root, _images, mut cat) = alpha_catalog_with_item("Potion");
-
-        let icons = cat.icons_dir("Alpha");
-        std::fs::create_dir_all(&icons).unwrap();
-        let src = icons.join("Potion.png");
-        std::fs::write(&src, b"icon").unwrap();
-        // Destination path exists as a directory so rename(file→dir path) fails.
-        std::fs::create_dir_all(icons.join("Elixir.png")).unwrap();
-
-        let warn = cat
-            .rename_entity(ProgramEntityKind::Item, "Alpha", "Potion", "Elixir")
-            .unwrap();
-        assert!(cat.get("Alpha").unwrap().items.contains_key("Elixir"));
-        assert!(!cat.get("Alpha").unwrap().items.contains_key("Potion"));
-        let warn = warn.expect("expected filesystem warning");
-        assert!(
-            warn.contains("could not rename item icon"),
-            "unexpected warning: {warn}"
-        );
-        assert!(src.exists());
-    }
-
-    #[test]
-    fn delete_mask_reports_fs_warning_when_remove_fails() {
-        let root = tempfile::tempdir().unwrap();
-        let images = root.path().join("images");
-        let mut cat = ProgramCatalog::default();
-        cat.set_images_root(Some(images.clone()));
-        cat.create_program("Alpha").unwrap();
-        cat.upsert_entity(
-            "Alpha",
-            ProgramMask {
-                name: "circle".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-        let masks = cat.masks_dir("Alpha");
-        std::fs::create_dir_all(&masks).unwrap();
-        let path = masks.join("circle.png");
-        std::fs::write(&path, b"mask").unwrap();
-        // Force remove_file to fail:
-        // - Unix: unlink needs write on the parent directory.
-        // - Windows: Rust 1.95+ File::open shares DELETE (and remove_file ignores
-        //   readonly), so open exclusively (share_mode 0) to force a sharing violation.
-        #[cfg(windows)]
-        let _open = {
-            use std::os::windows::fs::OpenOptionsExt;
-            std::fs::OpenOptions::new()
-                .read(true)
-                .share_mode(0)
-                .open(&path)
-                .unwrap()
-        };
-        #[cfg(not(windows))]
-        let original_perms = {
-            let original = std::fs::metadata(&masks).unwrap().permissions();
-            let mut blocked = original.clone();
-            blocked.set_readonly(true);
-            std::fs::set_permissions(&masks, blocked).unwrap();
-            original
-        };
-
-        let warn = cat
-            .delete_entity(ProgramEntityKind::Mask, "Alpha", "circle")
-            .unwrap();
-        assert!(!cat.get("Alpha").unwrap().masks.contains_key("circle"));
-        let warn = warn.expect("expected filesystem warning");
-        assert!(
-            warn.contains("could not remove mask image"),
-            "unexpected warning: {warn}"
-        );
-        assert!(path.exists());
-
-        #[cfg(not(windows))]
-        std::fs::set_permissions(&masks, original_perms).unwrap();
-    }
-
-    #[test]
     fn merge_fs_warning_accumulates() {
         let mut slot = None;
         crate::merge_fs_warning(&mut slot, None);
@@ -1668,128 +1044,6 @@ Game:
         cat.reset_recording_program().unwrap();
         let p = cat.get(TEMPORARY_PROGRAM).unwrap();
         assert!(p.points.values().all(|b| b.is_empty()));
-    }
-
-    #[test]
-    fn no_program_may_be_created_or_renamed_as_the_recording_program() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Game").unwrap();
-        for result in [
-            cat.create_program(TEMPORARY_PROGRAM),
-            cat.rename_program("Game", TEMPORARY_PROGRAM).map(|_| ()),
-        ] {
-            assert!(matches!(
-                result,
-                Err(PersistError::Validate(
-                    sqyre_validate::ValidateError::Reserved { .. }
-                ))
-            ));
-        }
-        assert!(cat.get("Game").is_some());
-    }
-
-    #[test]
-    fn process_binding_roundtrip() {
-        let yaml = r#"
-Demo:
-  name: Demo
-  processpath: /opt/demo/bin/DemoGame
-  windowtitle: Demo Game
-  tags: [combat, loot]
-  items: {}
-  coordinates: {}
-  masks: {}
-"#;
-        let mut cat = catalog_yaml(yaml);
-        let p = cat.get("Demo").unwrap();
-        assert_eq!(p.process_path, "/opt/demo/bin/DemoGame");
-        assert_eq!(p.window_title, "Demo Game");
-        assert_eq!(p.tags, vec!["combat".to_string(), "loot".to_string()]);
-        cat.set_process_binding("Demo", "/usr/bin/other", "Other")
-            .unwrap();
-        cat.set_program_tags("Demo", vec!["raid".into()]).unwrap();
-        let encoded = cat.to_yaml_value(&Value::Null);
-        let cat2 = ProgramCatalog::from_yaml_value(&encoded).unwrap();
-        let p2 = cat2.get("Demo").unwrap();
-        assert_eq!(p2.process_path, "/usr/bin/other");
-        assert_eq!(p2.window_title, "Other");
-        assert_eq!(p2.tags, vec!["raid".to_string()]);
-        assert_eq!(
-            cat2.program_macro_tags("Demo"),
-            vec!["Demo".to_string(), "raid".to_string()]
-        );
-    }
-
-    #[test]
-    fn program_name_tag_is_derived_and_follows_rename() {
-        let yaml = r#"
-Demo:
-  name: Demo
-  tags: [Demo, loot]
-  items: {}
-  coordinates: {}
-  masks: {}
-Raid:
-  name: Raid
-  tags: [Demo, Demo/night]
-  items: {}
-  coordinates: {}
-  masks: {}
-"#;
-        let mut cat = catalog_yaml(yaml);
-        assert_eq!(cat.get("Demo").unwrap().tags, vec!["loot".to_string()]);
-        assert_eq!(
-            cat.program_macro_tags("Demo"),
-            vec!["Demo".to_string(), "loot".to_string()]
-        );
-        assert_eq!(
-            cat.get("Raid").unwrap().tags,
-            vec!["Demo".to_string(), "Demo/night".to_string()]
-        );
-
-        cat.rename_program("Demo", "Renamed").unwrap();
-        assert_eq!(
-            cat.program_macro_tags("Renamed"),
-            vec!["Renamed".to_string(), "loot".to_string()]
-        );
-        assert_eq!(
-            cat.get("Raid").unwrap().tags,
-            vec!["Renamed".to_string(), "Renamed/night".to_string()]
-        );
-
-        let encoded = cat.to_yaml_value(&Value::Null);
-        let cat2 = ProgramCatalog::from_yaml_value(&encoded).unwrap();
-        assert_eq!(cat2.get("Renamed").unwrap().tags, vec!["loot".to_string()]);
-        assert_eq!(
-            cat2.program_macro_tags("Renamed"),
-            vec!["Renamed".to_string(), "loot".to_string()]
-        );
-    }
-
-    #[test]
-    fn process_icon_file_follows_rename_delete_and_clear() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut cat = ProgramCatalog::default();
-        cat.set_images_root(Some(dir.path().to_path_buf()));
-        cat.create_program("Demo").unwrap();
-        cat.set_process_binding("Demo", "/usr/bin/demo", "Demo")
-            .unwrap();
-
-        let path = cat.process_icon_path("Demo");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, b"png").unwrap();
-        assert!(path.is_file());
-
-        cat.rename_program("Demo", "Renamed").unwrap();
-        assert!(!cat.process_icon_path("Demo").exists());
-        assert!(cat.process_icon_path("Renamed").is_file());
-
-        cat.set_process_binding("Renamed", "", "").unwrap();
-        assert!(!cat.process_icon_path("Renamed").exists());
-
-        std::fs::write(cat.process_icon_path("Renamed"), b"png").unwrap();
-        cat.delete_program("Renamed").unwrap();
-        assert!(!cat.process_icon_path("Renamed").exists());
     }
 
     #[test]

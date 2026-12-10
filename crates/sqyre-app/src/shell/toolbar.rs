@@ -18,14 +18,14 @@ pub(crate) fn app_top_row1_macro(app: &mut SqyreApp, ui: &mut egui::Ui) {
     };
     let enabled = !running(app);
     let ws = &mut app.workspace;
-    let (macros, catalog) = ws.library.parts_mut();
+    let (macros, catalog) = ws.library.macros_mut_and_catalog();
     let out = sqyre_ui::toolbar::paint_macro_identity(
         ui,
         IdentityCtx {
             macros,
             idx,
             meta: &mut ws.macro_meta,
-            catalog: CatalogView::from(&*catalog),
+            catalog: CatalogView::from(catalog),
             icons: &mut app.assets.icon_cache,
             enabled,
         },
@@ -183,11 +183,21 @@ mod tests {
         );
     }
 
+    /// Load the test library again with its first macro called `name`, as a
+    /// db.yaml holding that name would load (even one that fails validation).
+    fn load_first_macro_as(app: &mut crate::app::SqyreApp, name: &str) {
+        let lib = &app.workspace.library;
+        let mut macros = lib.macros().to_vec();
+        macros[0].name = name.into();
+        app.workspace.library =
+            sqyre_persist::Library::new(macros, lib.broken().clone(), lib.catalog().clone());
+    }
+
     /// Shell navigation and panel toggles do not leak back into the top bar.
     #[test]
     fn header_excludes_shell_navigation() {
         let mut app = crate::app::SqyreApp::for_tests();
-        app.workspace.library.macros_mut()[0].name = "Header stack sample".into();
+        load_first_macro_as(&mut app, "Header stack sample");
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);
@@ -230,8 +240,10 @@ mod tests {
     #[test]
     fn narrow_header_shows_the_macro_name() {
         let mut app = crate::app::SqyreApp::for_tests();
-        app.workspace.library.macros_mut()[0].name =
-            "Inventory restock and backup routine for the evening".into();
+        load_first_macro_as(
+            &mut app,
+            "Inventory restock and backup routine for the evening",
+        );
         let ctx = eframe::egui::Context::default();
         // Chrome icons moved off this row, so the name/tag gap is wider than
         // before — keep the window tight enough that the tag field still wraps.
@@ -284,7 +296,7 @@ mod tests {
     fn validation_icon_sits_left_of_name() {
         let mut app = crate::app::SqyreApp::for_tests();
         // Catalog delimiter makes the stored name fail `validate_macro`.
-        app.workspace.library.macros_mut()[0].name = "bad~name".into();
+        load_first_macro_as(&mut app, "bad~name");
         let ctx = eframe::egui::Context::default();
         sqyre_ui::theme::install_fonts(&ctx, Default::default());
         sqyre_ui::theme::apply(&ctx);

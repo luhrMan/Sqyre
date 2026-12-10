@@ -4,7 +4,9 @@ use sqyre_domain::{
     root_loop, ActionKind, CoordinateOutputs, CoordinateRef, Macro, PressState, ScalarValue,
     VariableDecl, VariableType, PROGRAM_DELIMITER,
 };
-use sqyre_persist::{Database, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea};
+use sqyre_persist::{
+    Database, EntityOp, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea,
+};
 
 const DEMO_PROGRAM: &str = "Demo Program";
 
@@ -21,48 +23,43 @@ pub fn demo_catalog() -> ProgramCatalog {
     let mut catalog = ProgramCatalog::default();
     catalog.set_resolution_key("1920x1080");
     catalog
-        .create_program(DEMO_PROGRAM)
-        .expect("create Demo Program");
-    catalog
-        .upsert_entity(
-            DEMO_PROGRAM,
-            ProgramPoint {
-                name: "center".into(),
-                monitor: 1,
-                x: ScalarValue::Int(960),
-                y: ScalarValue::Int(540),
-            },
-        )
-        .expect("upsert center");
-    catalog
-        .upsert_entity(
-            DEMO_PROGRAM,
-            ProgramSearchArea {
-                name: "Main area".into(),
-                monitor: 1,
-                left_x: ScalarValue::Int(100),
-                top_y: ScalarValue::Int(100),
-                right_x: ScalarValue::Int(900),
-                bottom_y: ScalarValue::Int(600),
-                rows: 1,
-                cols: 1,
-            },
-        )
-        .expect("upsert Main area");
-    catalog
-        .upsert_entity(
-            DEMO_PROGRAM,
-            ProgramItem {
-                name: "Find button".into(),
-                mask: String::new(),
-                stack_max: 0,
-                grid_cols: 0,
-                grid_rows: 0,
-                tags: Vec::new(),
-            },
-        )
-        .expect("upsert Find button");
-    catalog
+        .with(&[
+            EntityOp::create_program(DEMO_PROGRAM),
+            EntityOp::create_in(
+                DEMO_PROGRAM,
+                ProgramPoint {
+                    name: "center".into(),
+                    monitor: 1,
+                    x: ScalarValue::Int(960),
+                    y: ScalarValue::Int(540),
+                },
+            ),
+            EntityOp::create_in(
+                DEMO_PROGRAM,
+                ProgramSearchArea {
+                    name: "Main area".into(),
+                    monitor: 1,
+                    left_x: ScalarValue::Int(100),
+                    top_y: ScalarValue::Int(100),
+                    right_x: ScalarValue::Int(900),
+                    bottom_y: ScalarValue::Int(600),
+                    rows: 1,
+                    cols: 1,
+                },
+            ),
+            EntityOp::create_in(
+                DEMO_PROGRAM,
+                ProgramItem {
+                    name: "Find button".into(),
+                    mask: String::new(),
+                    stack_max: 0,
+                    grid_cols: 0,
+                    grid_rows: 0,
+                    tags: Vec::new(),
+                },
+            ),
+        ])
+        .expect("demo catalog")
 }
 
 /// Primary demo macro: focus → move → image search (found/else) → loop.

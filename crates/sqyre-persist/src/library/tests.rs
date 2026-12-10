@@ -127,14 +127,15 @@ fn a_failed_save_leaves_the_entity_its_references_and_the_list_as_they_were() {
 #[test]
 fn an_update_repairs_a_broken_macro_entry() {
     let dir = tempfile::tempdir().unwrap();
-    let mut lib = library(dir.path());
-    lib.broken_mut().insert(
-        "Broken".into(),
+    let lib = library(dir.path());
+    let broken = BTreeMap::from([(
+        "Broken".to_string(),
         crate::BrokenMacro {
             yaml: serde_yaml::Value::Null,
             error: "bad".into(),
         },
-    );
+    )]);
+    let mut lib = Library::new(lib.macros().to_vec(), broken, lib.catalog().clone());
     let ops = [EntityOp::Update {
         target: EntityTarget::Macro("Broken".into()),
         value: EntityValue::Macro(Box::new(Macro::new("ignored", 0, Vec::new()))),
@@ -218,15 +219,14 @@ fn a_variant_file_that_cannot_be_written_stops_the_change() {
 fn an_entity_image_is_set_and_removed_through_commit() {
     let dir = tempfile::tempdir().unwrap();
     let mut lib = library(dir.path());
-    lib.catalog_mut()
-        .upsert_entity(
-            "Game",
-            crate::ProgramMask {
-                name: "Ring".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let mask = EntityOp::create_in(
+        "Game",
+        crate::ProgramMask {
+            name: "Ring".into(),
+            ..Default::default()
+        },
+    );
+    lib.commit(&[mask], &mut [], |_| Ok(())).unwrap();
     let ring = EntityTarget::of(ProgramEntityKind::Mask, "Game", "Ring");
     let file = lib.catalog().mask_image_path("Game", "Ring");
     let set = |png: Option<&[u8]>| EntityOp::SetImage {
@@ -259,6 +259,116 @@ fn an_entity_image_is_set_and_removed_through_commit() {
 
 /// One subject per kind, referenced from macros and the catalog, and a
 /// second entity of that kind holding a taken name.
+fn potion() -> EntityTarget {
+    EntityTarget::of(ProgramEntityKind::Item, "Game", "Potion")
+}
+
+fn create_item(preferred: &str) -> EntityOp {
+    EntityOp::Create {
+        kind: EntityKind::Of(ProgramEntityKind::Item),
+        owner: Some(EntityTarget::Program("Game".into())),
+        preferred: preferred.into(),
+        value: None,
+    }
+}
+
+fn read(path: std::path::PathBuf) -> Option<String> {
+    std::fs::read_to_string(path).ok()
+}
+
+/// New with a blank name takes the kind's "New ‹Kind›", counting past
+/// names taken; a typed name is kept.
+#[test]
+fn a_blank_new_name_is_the_kinds_new_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let mut created = Vec::new();
+    for preferred in [" ", "", "Elixir"] {
+        let report = lib
+            .commit(&[create_item(preferred)], &mut [], |_| Ok(()))
+            .unwrap();
+        created.extend(report.created.iter().map(|t| t.name().to_string()));
+    }
+    assert_eq!(created, ["New Item", "New Item 2", "Elixir"]);
+}
+
+/// A deleted item's icons move to the program's screen-cap trash; another
+/// item's stay.
+#[test]
+fn a_deleted_items_icons_move_to_the_trash() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let icons = lib.catalog().icons_dir("Game");
+    std::fs::write(icons.join("Elixir~Original.png"), "keep").unwrap();
+    let delete = EntityOp::Delete { target: potion() };
+    lib.commit(&[delete], &mut [], |_| Ok(())).unwrap();
+    let trash = lib.catalog().screen_cap_trash_dir("Game");
+    for v in ["Original", "Shiny"] {
+        let file = format!("Potion~{v}.png");
+        assert_eq!(read(icons.join(&file)), None, "{file}");
+        assert_eq!(read(trash.join(&file)).as_deref(), Some(v), "{file}");
+    }
+    assert_eq!(
+        read(icons.join("Elixir~Original.png")).as_deref(),
+        Some("keep")
+    );
+}
+
+/// An item saved over another under Overwrite leaves only its own icons
+/// under that name; the replaced item's go to the trash.
+#[test]
+fn an_overwritten_item_leaves_only_the_takers_icons() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let icons = lib.catalog().icons_dir("Game");
+    lib.commit(&[create_item("Elixir")], &mut [], |_| Ok(()))
+        .unwrap();
+    std::fs::write(icons.join("Elixir~Original.png"), "elixir").unwrap();
+    let overwrite = EntityOp::Rename {
+        target: EntityTarget::of(ProgramEntityKind::Item, "Game", "Elixir"),
+        new_name: "Potion".into(),
+        replace: Some(Replace::Overwrite),
+    };
+    lib.commit(&[overwrite], &mut [], |_| Ok(())).unwrap();
+    assert_eq!(
+        read(icons.join("Potion~Original.png")).as_deref(),
+        Some("elixir")
+    );
+    assert_eq!(read(icons.join("Potion~Shiny.png")), None);
+    assert_eq!(read(icons.join("Elixir~Original.png")), None);
+    let trash = lib.catalog().screen_cap_trash_dir("Game");
+    assert_eq!(
+        read(trash.join("Potion~Shiny.png")).as_deref(),
+        Some("Shiny")
+    );
+}
+
+/// When an icon can't take the new name the item is still renamed, the
+/// report warns, and the icon stays where it was.
+#[test]
+fn an_icon_that_cannot_move_warns_and_the_rename_stands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let icons = lib.catalog().icons_dir("Game");
+    // A directory where the renamed icon would go makes the move fail.
+    std::fs::create_dir_all(icons.join("Elixir~Original.png")).unwrap();
+    let rename = EntityOp::Rename {
+        target: potion(),
+        new_name: "Elixir".into(),
+        replace: None,
+    };
+    let report = lib.commit(&[rename], &mut [], |_| Ok(())).unwrap();
+    assert!(lib
+        .catalog()
+        .has_entity(ProgramEntityKind::Item, "Game", "Elixir"));
+    let warn = report.fs_warn.expect("a warning");
+    assert!(warn.contains("could not rename"), "{warn}");
+    assert_eq!(
+        read(icons.join("Potion~Original.png")).as_deref(),
+        Some("Original")
+    );
+}
+
 mod every_kind {
     use super::*;
     use crate::{OverlayButtonConfig, ProgramAtlas, ProgramMask, ProgramSearchArea};
@@ -680,7 +790,11 @@ fn recorded_points_replace_the_temporary_program_and_general_seeds_once() {
         .collect();
     assert_eq!(names, ["C"]);
     assert!(lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
-    assert!(lib.catalog().get(GENERAL_PROGRAM).is_some());
+    assert!(lib.catalog().has_entity(
+        ProgramEntityKind::OverlayButton,
+        GENERAL_PROGRAM,
+        sqyre_domain::QUICK_ACCESS_HUB_NAME
+    ));
     assert!(!lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
 }
 

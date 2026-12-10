@@ -75,8 +75,9 @@ mod tests {
     fn catalog_with_sa(root: std::path::PathBuf) -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_images_root(Some(root));
-        cat.create_program("Demo").unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Demo")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Demo",
             ProgramSearchArea {
                 name: "Box".into(),
@@ -88,7 +89,7 @@ mod tests {
                 rows: 2,
                 cols: 3,
             },
-        )
+        )])
         .unwrap();
         cat
     }

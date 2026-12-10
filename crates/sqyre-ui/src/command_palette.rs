@@ -655,8 +655,7 @@ fn score_field(query: Query<'_>, haystack: &str) -> Option<u32> {
 mod tests {
     use super::*;
     use sqyre_domain::TEMPORARY_PROGRAM;
-    use sqyre_persist::{ProgramData, ProgramItem};
-    use std::collections::BTreeMap;
+    use sqyre_persist::ProgramItem;
 
     fn sources<'a>(
         macros: &'a [Macro],
@@ -673,21 +672,19 @@ mod tests {
     /// Catalog with program "Game" containing item "Health Flask".
     fn game_catalog(item_tags: &[&str]) -> ProgramCatalog {
         let mut catalog = ProgramCatalog::default();
-        catalog.programs_mut().insert(
-            "Game".into(),
-            ProgramData {
-                name: "Game".into(),
-                items: BTreeMap::from([(
-                    "Flask".into(),
+        catalog
+            .apply(&[
+                sqyre_persist::EntityOp::create_program("Game"),
+                sqyre_persist::EntityOp::create_in(
+                    "Game",
                     ProgramItem {
                         name: "Health Flask".into(),
                         tags: item_tags.iter().map(|t| t.to_string()).collect(),
                         ..Default::default()
                     },
-                )]),
-                ..Default::default()
-            },
-        );
+                ),
+            ])
+            .unwrap();
         catalog
     }
 
@@ -940,8 +937,10 @@ mod tests {
 
     #[test]
     fn temporary_program_is_omitted() {
-        let mut catalog = game_catalog(&[]);
-        catalog.reset_recording_program().unwrap();
+        let mut library =
+            sqyre_persist::Library::new(Vec::new(), Default::default(), game_catalog(&[]));
+        library.reset_recording_program().unwrap();
+        let catalog = library.catalog().clone();
         let items = collect_commands(sources(&[], &catalog, false));
         assert!(!items.iter().any(|i| i.title == TEMPORARY_PROGRAM
             || matches!(&i.kind, CommandKind::OpenProgram { name } if name == TEMPORARY_PROGRAM)

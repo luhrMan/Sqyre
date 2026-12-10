@@ -172,8 +172,9 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Gate".into(),
@@ -181,7 +182,7 @@ mod tests {
                 x: ScalarValue::Int(1),
                 y: ScalarValue::Int(2),
             },
-        )
+        )])
         .unwrap();
         let mut icons = crate::icons::cache::IconCache::new();
         let mut previews = crate::preview_tooltip::PreviewTooltipCache::new();

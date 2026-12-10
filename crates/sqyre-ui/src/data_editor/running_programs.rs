@@ -266,10 +266,18 @@ mod tests {
     #[test]
     fn plan_dedupes_processes_and_skips_existing() {
         let mut cat = ProgramCatalog::default();
-        cat.create_program("firefox").unwrap();
-        cat.create_program("Mail").unwrap();
-        cat.set_process_binding("Mail", "/usr/bin/thunderbird", "")
+        cat.apply(&[sqyre_persist::EntityOp::create_program("firefox")])
             .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Mail")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::update_program(
+            "Mail",
+            sqyre_persist::ProgramFields {
+                process_path: "/usr/bin/thunderbird".into(),
+                ..Default::default()
+            },
+        )])
+        .unwrap();
         let iconless = WindowInfo {
             icon: None,
             ..win("NoIcon", "noicon", "/usr/bin/noicon")

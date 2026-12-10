@@ -155,8 +155,10 @@ mod tests {
     fn left_harness(nav: EditorNav) -> egui_kittest::Harness<'static, LeftHarness> {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
-        cat.create_program("Editor").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Editor")])
+            .unwrap();
         let harness = crate::widgets::test_util::harness_ui(
             egui::vec2(260.0, 500.0),
             |ui, h: &mut LeftHarness| {
@@ -218,18 +220,19 @@ mod tests {
         use sqyre_persist::{OverlayButtonConfig, ProgramItem, ProgramPoint};
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
         for name in ["Potion", "Elixir"] {
-            cat.upsert_entity(
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 ProgramItem {
                     name: name.into(),
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
         }
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -237,9 +240,9 @@ mod tests {
                 x: ScalarValue::Int(1),
                 y: ScalarValue::Int(2),
             },
-        )
+        )])
         .unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramSearchArea {
                 name: "hud".into(),
@@ -251,12 +254,16 @@ mod tests {
                 rows: 1,
                 cols: 1,
             },
-        )
+        )])
         .unwrap();
-        cat.create_program("Other").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Other")])
+            .unwrap();
         for (prog, name) in [("Game", "b1"), ("Game", "b2"), ("Other", "b3")] {
-            cat.upsert_entity(prog, OverlayButtonConfig::new(name, ""))
-                .unwrap();
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
+                prog,
+                OverlayButtonConfig::new(name, ""),
+            )])
+            .unwrap();
         }
         let mut ed = DataEditor::default();
         let view = CatalogView::from(&cat);
@@ -282,7 +289,7 @@ mod tests {
         harness
             .state_mut()
             .cat
-            .upsert_entity(
+            .apply(&[sqyre_persist::EntityOp::create_in(
                 "Game",
                 sqyre_persist::ProgramPoint {
                     name: "Gate".into(),
@@ -290,7 +297,7 @@ mod tests {
                     x: sqyre_domain::ScalarValue::Int(1),
                     y: sqyre_domain::ScalarValue::Int(2),
                 },
-            )
+            )])
             .unwrap();
         harness.run();
         assert!(harness.query_by_label("1").is_some(), "Game has one point");

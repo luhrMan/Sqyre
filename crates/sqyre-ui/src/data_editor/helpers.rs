@@ -221,8 +221,9 @@ mod tests {
     #[test]
     fn collect_program_item_tags_dedups() {
         let mut cat = ProgramCatalog::default();
-        cat.create_program("Game").unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
                 name: "A".into(),
@@ -232,9 +233,9 @@ mod tests {
                 grid_rows: 1,
                 tags: vec!["alpha".into(), "beta".into()],
             },
-        )
+        )])
         .unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
                 name: "B".into(),
@@ -244,7 +245,7 @@ mod tests {
                 grid_rows: 1,
                 tags: vec!["beta".into(), "gamma".into()],
             },
-        )
+        )])
         .unwrap();
         assert_eq!(
             collect_program_item_tags(CatalogView::from(&cat), "Game"),

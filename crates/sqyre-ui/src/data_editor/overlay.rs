@@ -219,9 +219,13 @@ mod tests {
     fn catalog_with_button() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
-        cat.upsert_entity("Game", OverlayButtonConfig::new("Farm", ""))
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
             .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
+            "Game",
+            OverlayButtonConfig::new("Farm", ""),
+        )])
+        .unwrap();
         cat
     }
 

@@ -3,8 +3,7 @@ use super::items_grid::{sort_by_display_name, toggle_select_all_filtered};
 use super::query::query_matches_name_or_tags;
 use super::types::{EDIT_CELL, EDIT_CELL_MAX, EDIT_GAP, GRID_CELL, GRID_GAP};
 use crate::text::Query;
-use sqyre_persist::{CatalogView, ProgramCatalog, ProgramData, ProgramItem};
-use std::collections::BTreeMap;
+use sqyre_persist::{CatalogView, ProgramCatalog};
 
 #[test]
 fn sort_by_display_name_orders_case_insensitive() {
@@ -97,22 +96,10 @@ fn matches_tag_substring() {
 
 #[test]
 fn item_tooltip_parts_resolves_name_and_tags() {
-    let mut cat = ProgramCatalog::default();
-    cat.programs_mut().insert(
-        "Game".into(),
-        ProgramData {
-            name: "Game".into(),
-            items: BTreeMap::from([(
-                "Flask".into(),
-                ProgramItem {
-                    name: "Health Flask".into(),
-                    tags: vec!["healing".into(), "consumable".into()],
-                    ..Default::default()
-                },
-            )]),
-            ..Default::default()
-        },
-    );
+    // Key "Flask" with display name "Health Flask", as a hand-edited
+    // db.yaml can hold it.
+    let yaml = "Game:\n  name: Game\n  items:\n    Flask:\n      name: Health Flask\n      tags: [healing, consumable]\n";
+    let cat = ProgramCatalog::from_yaml_value(&serde_yaml::from_str(yaml).unwrap()).unwrap();
 
     let (name, tags) = item_tooltip_parts(CatalogView::from(&cat), "Game~Flask");
     assert_eq!(name, "Health Flask");

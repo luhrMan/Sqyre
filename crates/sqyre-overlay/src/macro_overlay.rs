@@ -1146,13 +1146,18 @@ mod tests {
     #[test]
     fn program_owns_focus_requires_bound_title() {
         let mut catalog = ProgramCatalog::default();
-        catalog.create_program("Mistfall Hunter").unwrap();
         catalog
-            .set_process_binding(
+            .apply(&[sqyre_persist::EntityOp::create_program("Mistfall Hunter")])
+            .unwrap();
+        catalog
+            .apply(&[sqyre_persist::EntityOp::update_program(
                 "Mistfall Hunter",
-                "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader",
-                "Mistfall Hunter",
-            )
+                sqyre_persist::ProgramFields {
+                    process_path: "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader".into(),
+                    window_title: "Mistfall Hunter".into(),
+                    ..Default::default()
+                },
+            )])
             .unwrap();
         assert!(program_owns_focus(
             &catalog,
@@ -1184,13 +1189,18 @@ mod tests {
         // buttons while `relocate` is true (Overlay editor open) — see gated &&
         // !relocate branch. Callers filter `buttons` to that program first.
         let mut catalog = ProgramCatalog::default();
-        catalog.create_program("Mistfall Hunter").unwrap();
         catalog
-            .set_process_binding(
+            .apply(&[sqyre_persist::EntityOp::create_program("Mistfall Hunter")])
+            .unwrap();
+        catalog
+            .apply(&[sqyre_persist::EntityOp::update_program(
                 "Mistfall Hunter",
-                "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader",
-                "Mistfall Hunter",
-            )
+                sqyre_persist::ProgramFields {
+                    process_path: "/opt/proton/files/lib/wine/x86_64-unix/wine-preloader".into(),
+                    window_title: "Mistfall Hunter".into(),
+                    ..Default::default()
+                },
+            )])
             .unwrap();
         let mut gated = OverlayButtonConfig::new("g", "Mistfall Hunter");
         gated.enabled = true;

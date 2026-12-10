@@ -1031,18 +1031,20 @@ mod tests {
     #[test]
     fn targets_only_suggest_items() {
         let mut catalog = ProgramCatalog::default();
-        catalog.create_program("Shop").unwrap();
         catalog
-            .upsert_entity(
+            .apply(&[sqyre_persist::EntityOp::create_program("Shop")])
+            .unwrap();
+        catalog
+            .apply(&[sqyre_persist::EntityOp::create_in(
                 "Shop",
                 sqyre_persist::ProgramItem {
                     name: "Potion".into(),
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
         catalog
-            .upsert_entity(
+            .apply(&[sqyre_persist::EntityOp::create_in(
                 "Shop",
                 sqyre_persist::ProgramPoint {
                     name: "Door".into(),
@@ -1050,7 +1052,7 @@ mod tests {
                     x: ScalarValue::Int(1),
                     y: ScalarValue::Int(1),
                 },
-            )
+            )])
             .unwrap();
         let runtime = collect_runtime_suggestions(&[], CatalogView::from(&catalog));
         let text = "root:\n  subactions:\n  - type: imagesearch\n    targets:\n    - Sh";
@@ -1065,15 +1067,17 @@ mod tests {
     #[test]
     fn suggestions_match_a_fuzzy_subsequence() {
         let mut catalog = ProgramCatalog::default();
-        catalog.create_program("Shop").unwrap();
         catalog
-            .upsert_entity(
+            .apply(&[sqyre_persist::EntityOp::create_program("Shop")])
+            .unwrap();
+        catalog
+            .apply(&[sqyre_persist::EntityOp::create_in(
                 "Shop",
                 sqyre_persist::ProgramItem {
                     name: "Potion".into(),
                     ..Default::default()
                 },
-            )
+            )])
             .unwrap();
         let runtime = collect_runtime_suggestions(&[], CatalogView::from(&catalog));
         // "spn" is not a substring of "Shop~Potion", only a subsequence.

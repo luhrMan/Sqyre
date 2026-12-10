@@ -537,9 +537,13 @@ mod tests {
     fn delete_confirm_lists_what_the_delete_changes() {
         let mut cat = sqyre_persist::ProgramCatalog::default();
         for prog in ["Game", "General"] {
-            cat.create_program(prog).unwrap();
-            cat.upsert_entity(prog, sqyre_persist::OverlayButtonConfig::new("Farm", ""))
+            cat.apply(&[sqyre_persist::EntityOp::create_program(prog)])
                 .unwrap();
+            cat.apply(&[sqyre_persist::EntityOp::create_in(
+                prog,
+                sqyre_persist::OverlayButtonConfig::new("Farm", ""),
+            )])
+            .unwrap();
         }
         let caller = |name: &str| {
             let mut m = Macro::new(name, 0, Vec::new());

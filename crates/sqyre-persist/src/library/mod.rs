@@ -79,25 +79,34 @@ impl Library {
         std::mem::take(&mut self.reports)
     }
 
-    /// For writers not yet moved onto the change pipeline
-    /// (`docs/plans/entity-crud.md` Phase 4; removed in Phase 7).
-    pub fn macros_mut(&mut self) -> &mut Vec<Macro> {
+    /// The macros, to edit in place: their actions, tags, hotkeys and
+    /// variables. Adding, removing and renaming macros go through
+    /// [`Self::commit`].
+    pub fn macros_mut(&mut self) -> &mut [Macro] {
         &mut self.macros
     }
 
-    /// See [`Self::macros_mut`].
-    pub fn broken_mut(&mut self) -> &mut BTreeMap<String, BrokenMacro> {
-        &mut self.broken
+    /// [`Self::macros_mut`] with the catalog to read beside them.
+    pub fn macros_mut_and_catalog(&mut self) -> (&mut [Macro], &ProgramCatalog) {
+        (&mut self.macros, &self.catalog)
+    }
+}
+
+impl ProgramCatalog {
+    /// This catalog with `ops` applied, committed by a library holding only
+    /// it: how a catalog is built outside this crate. No database is saved,
+    /// but files the ops move (a rename's, a delete's) move under the
+    /// catalog's images root.
+    pub fn with(self, ops: &[EntityOp]) -> crate::Result<Self> {
+        let mut library = Library::new(Vec::new(), BTreeMap::new(), self);
+        library.commit(ops, &mut [], |_| Ok(()))?;
+        Ok(library.catalog)
     }
 
-    /// See [`Self::macros_mut`].
-    pub fn catalog_mut(&mut self) -> &mut ProgramCatalog {
-        &mut self.catalog
-    }
-
-    /// Both halves at once. See [`Self::macros_mut`].
-    pub fn parts_mut(&mut self) -> (&mut Vec<Macro>, &mut ProgramCatalog) {
-        (&mut self.macros, &mut self.catalog)
+    /// [`Self::with`] in place; on an error the catalog is as it was.
+    pub fn apply(&mut self, ops: &[EntityOp]) -> crate::Result<()> {
+        *self = self.clone().with(ops)?;
+        Ok(())
     }
 }
 

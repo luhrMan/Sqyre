@@ -815,16 +815,17 @@ mod tests {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
         cat.set_monitor_rects(vec![sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)]);
-        cat.create_program("Game").unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
                 name: "Potion".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramSearchArea {
                 name: "Bag".into(),
@@ -836,7 +837,7 @@ mod tests {
                 rows: 1,
                 cols: 1,
             },
-        )
+        )])
         .unwrap();
         cat
     }

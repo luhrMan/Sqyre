@@ -1,13 +1,10 @@
 //! The named entities a program holds (items, points, search areas, masks,
-//! atlases) and the catalog operations they share: upsert, rename, delete.
+//! atlases) and the map records they share: upsert, rename, delete.
 //!
-//! Rename and delete take a [`ProgramEntityKind`] so callers that only know which
-//! tab or list they are on can dispatch without naming the entity type; the
-//! kind-specific file follow-ups (image files) run after the map change and
-//! report failures as an [`FsWarn`]. References inside the catalog (atlas
-//! members, item masks) follow through [`sqyre_domain::RefHolder::follow`].
+//! These change only the maps. Files and the references held elsewhere
+//! follow through [`crate::Library::commit`], the one way to change an
+//! entity from outside this crate.
 
-use super::mutate::FsWarn;
 use super::util::ensure_resolution;
 use super::{
     ProgramAtlas, ProgramCatalog, ProgramData, ProgramItem, ProgramMask, ProgramPoint,
@@ -291,25 +288,12 @@ impl ProgramData {
 }
 
 impl ProgramCatalog {
-    /// Store a new `T` in `program`, built by `build` from `preferred` (or
-    /// "New <Kind>" when blank) made unique with a counter. Returns its name.
-    pub fn create_entity<T: ProgramEntity>(
+    /// Insert or replace `entity` under its name in `program`.
+    pub(crate) fn upsert_entity<T: ProgramEntity>(
         &mut self,
         program: &str,
-        preferred: &str,
-        build: impl FnOnce(String) -> T,
-    ) -> Result<String> {
-        let base = match preferred.trim() {
-            "" => format!("New {}", T::KIND.spec().title),
-            name => name.to_string(),
-        };
-        let name = sqyre_validate::unique_name(&base, |n| self.has_entity(T::KIND, program, n));
-        self.upsert_entity(program, build(name.clone()))?;
-        Ok(name)
-    }
-
-    /// Insert or replace `entity` under its name in `program`.
-    pub fn upsert_entity<T: ProgramEntity>(&mut self, program: &str, mut entity: T) -> Result<()> {
+        mut entity: T,
+    ) -> Result<()> {
         T::validate_name(entity.name().trim())?;
         entity.set_program(program);
         entity.normalize();
@@ -348,23 +332,6 @@ impl ProgramCatalog {
             .is_some_and(|m| m.contains_key(name)))
     }
 
-    /// Rename a `kind` entity and its image files under `images/`; what
-    /// refers to it follows through [`sqyre_domain::RefHolder::follow`].
-    pub fn rename_entity(
-        &mut self,
-        kind: ProgramEntityKind,
-        program: &str,
-        old: &str,
-        new: &str,
-    ) -> Result<FsWarn> {
-        let new = new.trim();
-        self.rename_entity_record(kind, program, old, new)?;
-        if old == new {
-            return Ok(None);
-        }
-        Ok(self.rename_entity_files(kind.into(), program, old, new))
-    }
-
     /// [`Self::rename_entity`] without its files.
     pub(crate) fn rename_entity_record(
         &mut self,
@@ -400,18 +367,6 @@ impl ProgramCatalog {
             EntityChange::Renamed { new_name, .. } => p.rename_refs_to(*kind, name, new_name),
             EntityChange::Deleted(_) => p.drop_refs_to(*kind, name),
         }
-    }
-
-    /// Delete a `kind` entity and its image files under `images/`; what
-    /// refers to it follows through [`sqyre_domain::RefHolder::follow`].
-    pub fn delete_entity(
-        &mut self,
-        kind: ProgramEntityKind,
-        program: &str,
-        name: &str,
-    ) -> Result<FsWarn> {
-        self.delete_entity_record(kind, program, name)?;
-        Ok(self.delete_entity_files(kind.into(), program, name))
     }
 
     /// [`Self::delete_entity`] without its files.
@@ -501,23 +456,6 @@ mod tests {
         let new = OverlayButtonConfig::new("Farm", "");
         assert_eq!(named, new);
         assert_ne!((named.x, named.y), (0.0, 0.0));
-    }
-
-    #[test]
-    fn create_entity_names_blank_new_and_counts_past_collisions() {
-        let mut cat = ProgramCatalog::default();
-        cat.create_program("Game").unwrap();
-        let first = cat.create_entity("Game", " ", ProgramItem::named).unwrap();
-        let second = cat.create_entity("Game", "", ProgramItem::named).unwrap();
-        let chosen = cat
-            .create_entity("Game", "Potion", ProgramItem::named)
-            .unwrap();
-        assert_eq!(
-            (first.as_str(), second.as_str()),
-            ("New Item", "New Item 2")
-        );
-        assert_eq!(chosen, "Potion");
-        assert!(cat.has_entity(ProgramEntityKind::Item, "Game", "New Item 2"));
     }
 
     #[test]

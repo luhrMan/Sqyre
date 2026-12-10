@@ -502,7 +502,8 @@ mod tests {
     fn catalog() -> ProgramCatalog {
         let mut cat = ProgramCatalog::default();
         cat.set_resolution_key("1920x1080");
-        cat.create_program("Game").unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
         cat
     }
 
@@ -535,9 +536,15 @@ mod tests {
     fn programs_form_load_and_dirty() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.set_process_binding("Game", "/bin/game", "Game Window")
-            .unwrap();
-        cat.set_program_tags("Game", vec!["farm".into()]).unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::update_program(
+            "Game",
+            sqyre_persist::ProgramFields {
+                process_path: "/bin/game".into(),
+                window_title: "Game Window".into(),
+                tags: vec!["farm".into()],
+            },
+        )])
+        .unwrap();
 
         let mut ed = editor_on(EditorTab::Programs);
         ed.nav.selected_program = Some("Game".into());
@@ -571,7 +578,7 @@ mod tests {
     fn items_form_load_dirty_valid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramItem {
                 name: "Potion".into(),
@@ -581,7 +588,7 @@ mod tests {
                 grid_rows: 3,
                 tags: vec!["heal".into()],
             },
-        )
+        )])
         .unwrap();
 
         let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Item));
@@ -620,7 +627,8 @@ mod tests {
         // would read dirty; set the resolved id to isolate the float checks.
         btn.icon = crate::icons::overlay::DEFAULT_ICON_ID.into();
         btn.border_width = 0.25;
-        cat.upsert_entity("Game", btn).unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in("Game", btn)])
+            .unwrap();
 
         let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::OverlayButton));
         ed.nav.selected_program = Some("Game".into());
@@ -646,7 +654,7 @@ mod tests {
     fn points_form_load_and_valid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramPoint {
                 name: "Spawn".into(),
@@ -654,7 +662,7 @@ mod tests {
                 x: ScalarValue::Int(10),
                 y: ScalarValue::Int(20),
             },
-        )
+        )])
         .unwrap();
 
         let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Point));
@@ -698,7 +706,7 @@ mod tests {
     fn masks_form_load_and_dirty() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramMask {
                 name: "Hole".into(),
@@ -708,7 +716,7 @@ mod tests {
                 radius: "5".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
 
         let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::Mask));
@@ -730,7 +738,7 @@ mod tests {
     fn search_areas_form_load_and_dirty() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramSearchArea {
                 name: "Zone".into(),
@@ -742,7 +750,7 @@ mod tests {
                 rows: 1,
                 cols: 1,
             },
-        )
+        )])
         .unwrap();
 
         let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::SearchArea));
@@ -763,7 +771,7 @@ mod tests {
     fn search_area_form_load_dirty_valid_includes_grid() {
         let mut cat = catalog();
         let settings = UserSettings::default();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             ProgramSearchArea {
                 name: "Bag".into(),
@@ -775,7 +783,7 @@ mod tests {
                 rows: 2,
                 cols: 3,
             },
-        )
+        )])
         .unwrap();
 
         let mut ed = editor_on(EditorTab::Entity(ProgramEntityKind::SearchArea));

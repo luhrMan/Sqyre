@@ -396,14 +396,15 @@ mod tests {
     fn clicking_an_atlas_picks_program_and_name() {
         use egui_kittest::kittest::Queryable;
         let mut cat = sqyre_persist::ProgramCatalog::default();
-        cat.create_program("Game").unwrap();
-        cat.upsert_entity(
+        cat.apply(&[sqyre_persist::EntityOp::create_program("Game")])
+            .unwrap();
+        cat.apply(&[sqyre_persist::EntityOp::create_in(
             "Game",
             sqyre_persist::ProgramAtlas {
                 name: "Town".into(),
                 ..Default::default()
             },
-        )
+        )])
         .unwrap();
         let mut harness = egui_kittest::Harness::new_ui_state(
             |ui, current: &mut String| {
