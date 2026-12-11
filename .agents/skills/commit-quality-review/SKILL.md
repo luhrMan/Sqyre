@@ -24,7 +24,7 @@ Read the full diff. Ignore lockfile-only noise unless inconsistent with the mani
 
 ## Commit sequencing
 
-- Commit during the change, without waiting to be asked. Each independently correct unit, surface, or concern gets its own commit; do not accumulate a multi-topic uncommitted tree.
+- Each concern gets its own commit.
 - A structural hub split is one concern even across many call sites. Do not create broken intermediates or shims merely to make the diff smaller.
 - For each code commit, run `make fmt` plus a compile check for what changed. The full `make check && make test` gate still applies before declaring the batch done; use the verification skill.
 - Match `git log`: `<crate-or-area>: <lowercase what it does>`. Keep one concern per message, with no AI attribution or trailers.

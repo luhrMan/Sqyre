@@ -21,7 +21,7 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 
 - Done means `make fmt && make check && make test` pass on the tip (`.agents/skills/verify-new-code`). Review every commit in scope and give an explicit pass/issues verdict; green checks alone are not a review.
 - Ask before consequential guesses about goals, scope, approach, destructive actions, or missing inputs. Infer trivial choices from project conventions, batch concrete questions early, and treat unanswered Example Map **Questions** as blocking unless explicitly deferred.
-- Commit during the change: when a unit is independently correct, commit it before the next unit starts (`.agents/skills/commit-quality-review`). One concern per commit. Do not wait to be asked, and do not batch a list into one uncommitted diff.
+- One concern per commit (`.agents/skills/commit-quality-review`).
 - No backwards compatibility: change APIs, call sites, schemas, and migrations directly; no shims, aliases, deprecations, dual code paths, or legacy-only defaults. Preserve old behavior only when the user explicitly requests it.
 - No exceptions to a shared rule: when a case doesn't fit a uniform pattern (an excluded type, a skipped test case, a special-case branch, an `#[allow]`), first find why and change the code so it fits, usually by splitting the concept that doesn't fit. Only when that is impossible, stop and ask the user, naming the exception and why it can't fit. Never grant one silently in code, tests, or docs.
 - Platform code uses `#[cfg(...)]` modules, never platform APIs inside `if cfg!(...)`. One OS-neutral public surface (`OsCapturer`, `OsWindowFocuser`); shared OS-neutral logic lives beside platform files (`.agents/skills/cross-platform`).
