@@ -5,7 +5,7 @@ S33. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`ac
 `sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`, `macro_page/prompt_builder.rs`, `macro_page/yaml_builder/`,
 `layout/`, `action_tooltip/`, `data_editor/`, `settings/`,
 `macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
-(layout audit, architecture fitness). Behavior maps:
+(layout audit). Behavior maps:
 [`section-layout.md`](../docs/examples/ui/section-layout.md),
 [`spacing-roles.md`](../docs/examples/ui/spacing-roles.md),
 [`action-tree.md`](../docs/examples/ui/action-tree.md),
@@ -187,14 +187,60 @@ pub enum ActionKind {
   (`visit` / `visit_mut` destructuring without `..`, `ignores`) and the
   `const` `FieldSpec` table. Every consumer (wire check, completions,
   validate, reference walk, bindings, pills, the walk) is unchanged.
-- **Kind from the type.** A domain trait `FieldType` gives each value type
-  its `FieldKind` (`bool` → `Bool`, `Vec<Key>` → `Keys`, `CoordinateRef` →
-  `Coord`, a `WireEnum` → `Enum`, `EntityName<K>` → `Ref(K)`, `VarName` →
-  `Output`, a `Vec<T: Fields>` → `Rows`). A type without `FieldType`, or a
-  `kind =` that does not fit the type, is a compile error from the derive.
-- **Key from serde.** The derive reads `#[serde(rename)]` and
-  `rename_all`; the drift test then checks only what serde writes against
-  the visit, not two hand-written keys.
+- **Kind from the type, where the type says it.** A domain trait
+  `FieldType` gives each value type its kind (`bool` → `Bool`, `String` →
+  `Text`, `Key` → `Key`, `Vec<Key>` → `Keys`, `Vec<String>` → `Strings`, a
+  `WireEnum` → `Enum(T::WIRE)`, `EntityName<K>` → `Ref(K::KIND)`,
+  `ScalarValue` → `Value`, a `Vec<T: Fields>` → `Rows(T::FIELDS)`). The
+  `Vec` impls do not overlap: `Fields` is a domain trait and neither `Key`
+  nor `String` implements it, which coherence can see.
+- **Where the type cannot say it, an attribute does** (owner, 2026-12-10).
+  The same type carries different kinds in different fields, so these are
+  attributes, not inference:
+  - `VarName` (an output variable) → `#[field(output = Row)]` etc.; the
+    `BindingRole` differs per field (`OutputX`, `Row`, `Atlas`, `Ref`, …).
+  - `CoordinateRef` → `#[field(coord = Point)]` / `Area`; the program
+    entity kind differs per field.
+  - `ScalarValue` narrowed to `number_expr`, `number` or
+    `bounded(Bounded::…)`.
+  A field of those types without its attribute is a derive error
+  ("`output_row: VarName` needs `#[field(output = …)]`").
+- **How the compile errors actually arise.** A proc macro sees tokens,
+  not types or trait impls, so it cannot itself tell that a type lacks
+  `FieldType` or that a `kind =` does not fit. The derive makes the
+  compiler say it:
+  - **Missing `FieldType`:** the generated table names
+    `<T as FieldType>::KIND`, emitted with `quote_spanned!` at the field's
+    type, and `FieldType` carries
+    `#[diagnostic::on_unimplemented(message = "`{Self}` has no field kind", label = "add `impl FieldType` or a `#[field(kind = …)]`")]`
+    (stable; toolchain 1.100). The error points at the field.
+  - **A `kind` / `output` / `coord` that does not fit:** per field, the
+    derive emits
+    `const _: () = assert!(FieldKind::fits(<T as FieldType>::KIND, &OVERRIDE), "field `time`: kind number_expr does not fit ScalarValue");`
+    `FieldKind::fits` is a `const fn` (a `match` on the two kinds; no
+    `PartialEq` needed). The message is a literal the derive writes, so it
+    names the field.
+  - **Attribute syntax** (unknown key, wrong form): `syn::Error::new_spanned`
+    from the derive itself.
+- **Domain uses its own derive.** The generated code names
+  `::sqyre_domain::…`; domain adds `extern crate self as sqyre_domain;` so
+  the same expansion works inside domain and in persist and ui.
+- **Key from serde.** The derive reads `#[serde(rename)]`, `rename_all`
+  (`ActionKind` uses `tag = "type", rename_all = "lowercase"`), `skip` and
+  `flatten`, and rejects serde attributes it does not model (`with`,
+  `untagged`, `alias`) with a derive error, so it cannot silently guess a
+  key. It re-implements serde's renaming, so the drift test (what serde
+  writes vs. the visit's keys, for a filled value of every type) is kept
+  permanently, not just for Phase 1D.
+- **Every field is accounted for.** The generated `visit` destructures
+  without `..`, and a struct field that is not a spec field needs
+  `#[field(skip)]`: a new field without either does not compile, which the
+  hand-written `field_list!` row list could not guarantee.
+- **`FieldKey` per type.** The derive also emits one enum per type
+  (`ActionFieldKey::WaitTime`, …) and `FieldSpec.key_id`. The UI's
+  `help(key)` and `icon(key)` are exhaustive `match`es over these enums, so
+  a new editable field without help or an icon does not compile. This
+  replaces the help/icon coverage fitness test (plan 09 check 7).
 - **Ranges** stay `Bounded` constants named in the attribute
   (`kind = bounded(Bounded::MAX_ITERATIONS)`): float bounds cannot be
   const generic parameters.
@@ -267,7 +313,8 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   a new `FieldKind` without a widget does not compile. Labels come from
   `spec.label` (a short name), help from the `help` table by key, shown as
   the tooltip (decision 6), icons from a UI table by
-  key (a fitness test checks every editable key has both).
+  key (exhaustive matches over the derive's `FieldKey` enums, so a missing
+  help or icon does not compile).
 - **Only `widgets/` builds controls.** Leaf controls (`widgets::TextEdit`,
   `Checkbox`, `num_entry`, combos, pickers) become `pub(in crate::widgets)`;
   the layout helpers the walk uses (`card`, `wrapped_card`, `Disclosure`)
@@ -369,13 +416,19 @@ pub(crate) trait ListItem {
 
 3a. **Crate.** `sqyre-fields-derive` with the derive generating `Fields`
    and `Visit` for structs; workspace deps `syn`, `quote`, `proc-macro2`
-   (`cargo deny`, `make machete`); expansion tests (`trybuild` compile-fail
-   cases: unknown attribute, kind that does not fit the type, a missing
-   `FieldType`).
-3b. **`FieldType`** in domain for the value types; `FieldKind` inferred.
+   (`cargo deny`, `make machete`); domain's `extern crate self as
+   sqyre_domain`; expansion tests (`trybuild` compile-fail cases: unknown
+   attribute, unsupported serde attribute, kind that does not fit the type,
+   a missing `FieldType`, an output or coord field without its attribute,
+   a field with neither spec nor `#[field(skip)]`).
+3b. **`FieldType`** in domain for the value types, with
+   `#[diagnostic::on_unimplemented]`; `const fn FieldKind::fits`;
+   `FieldKind` inferred where the type says it, from `output` / `coord` /
+   `kind` attributes where it does not.
 3c. **Newtypes** `EntityName<K>` and `VarName`, `#[serde(transparent)]`,
    one commit per field family (references, then outputs), with the
-   golden round-trip unchanged.
+   golden round-trip unchanged. `VarName` has no role parameter: the role
+   stays on the field (`#[field(output = …)]`).
 3d. **Row and nested structs** (`ConditionClause`, `ConditionBlock`,
    `VariableAssignment`, `PromptQuestion`, `ListColumn`, `WaitTilFoundConfig`,
    `MatchOrder`, detection data structs) move from `field_list!` to the
@@ -393,8 +446,9 @@ pub(crate) trait ListItem {
 
 4. `Place` in `FieldSpec`, set by `#[field(place(...))]` (all `None` / not advanced / editable except
    `root`, `subactions`, `elseactions`; `order` set where today's editor
-   order differs from list order); `field-widgets.md` table test that
-   every editable key has help and an icon.
+   order differs from list order). The derive's `FieldKey` enums land
+   here, with the UI's `help` and `icon` as exhaustive matches over them:
+   a missing help or icon is a compile error (no table test needed).
 5. `widgets::form` and `edit` over `FieldMut`, each kind wrapping today's
    helper; table test: every blank `ActionType` renders through the walk
    with each editable label once.
@@ -486,13 +540,13 @@ pub(crate) trait ListItem {
 20. `ui.label` → `text::*`, one module per commit, then ban `Ui::label`
    (decision 4).
 
-### Phase 7: audit and fitness
+### Phase 7: audit and checks
 
 21. Empty `layout_baseline.txt` scene by scene (one commit per scene); add
    the accessible-name and row-baseline checks.
-22. Fitness checks (plan 09 checks 7 and 8): every `Visit` type used as a
-   form has help and an icon for each editable key; `layout_baseline.txt`
-   is empty. The accessible-name walk is shared with plan 10 step 22.
+22. Checks: help and icons are already compile-time (step 4);
+   `layout_baseline.txt` is empty (test). The accessible-name walk is
+   shared with plan 10 step 22.
 23. **Rules.** `crates/AGENTS.md`: forms are generated from the field spec;
    no hand-written form code; a new field needs its spec, help and icon.
    Update the `egui-layout-gotchas`, `ui-usability` and `crate-boundaries`
@@ -508,7 +562,8 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   ignored fields hidden, rows recursing (steps 5, 11, 12).
 - Table test: every blank `ActionType`, settings group and entity kind
   renders through the walk with each editable label once (steps 5, 14, 16).
-- Help and icon coverage for every editable key (step 4, fitness step 22).
+- Help and icon for every editable key: compile-time, through the
+  `FieldKey` exhaustive matches (step 4).
 - Coverage floor for `widgets::form` (placement, grouping, order and
   hiding are logic, not painting).
 - Kittest accessible-name walk per form (step 21).
@@ -518,8 +573,15 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
 
 - **Proc-macro errors.** Diagnostics from a derive are harder to read than
   from `macro_rules!`. Each attribute error names the field and the
-  expected form (`syn::Error::new_spanned`), and the `trybuild` cases pin
-  the messages.
+  expected form (`syn::Error::new_spanned`); type errors come from
+  `on_unimplemented` and named const asserts (see Design); the `trybuild`
+  cases pin the messages.
+- **`trybuild` output follows the compiler.** Its `.stderr` files record
+  rustc's exact text, so each `rust-toolchain.toml` bump may need them
+  re-blessed (`TRYBUILD=overwrite`). Keep the cases few and the asserted
+  messages ours (the literal strings above), not rustc's.
+- **serde parity.** The derive re-implements serde's key rules; the
+  permanent drift test is what keeps them equal.
 
 - **Visible changes.** A generated layout differs from some hand layouts
   (card grouping, order). Each move runs the layout audit and screenshots
