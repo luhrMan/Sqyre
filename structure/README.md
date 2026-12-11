@@ -63,6 +63,7 @@ and names the step.
 | Name comparison | One `NameKey` for every user name (macros, variables, programs and every entity kind): the `caseless` crate's canonical caseless match (full case folding with normalization), everywhere. Revised 2026-12-10 from simple case folding on macro names only. | 03 |
 | Existing duplicate names at load (same `NameKey`) | The second one makes its smallest keepable unit a broken entry (the macro, or the program that holds the entity); the user renames it. | 03 |
 | Hotkey tag filters | Stay in settings. `LibraryHandle::commit` takes a required `LiveHolders` (the filters included), so no caller can leave them out; the settings owner saves `settings.yaml` when the report says they changed. | 01 |
+| Name of the run tunables | `RunOptions` (limits and run switches), not `RunLimits`. | 02 |
 | Hook-to-UI bridges | New `sqyre-bridges` crate. | 06 |
 | Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
 | Field spec declaration | Derived from the type: `#[derive(Fields)]` in a new `sqyre-fields-derive` proc-macro crate replaces `field_list!` / `action_fields!`; wire key from serde, kind from the type, the rest from `#[field(...)]`. Newtypes for entity references (`EntityName<K>`) and variable outputs (`VarName`). | 11 |
@@ -157,13 +158,13 @@ one-field-table 7–11 ──► 11 generated editors ◄───────�
   `visit_mut` (steps 7–11, done). Each form surface moves once: plan 10
   Phase 2 (`Drafts`, the Update panels) lands first, then the surface becomes a
   generated form over its draft in the same commit as its plan 10 Phase 3
-  step. Settings (Phase 4) waits for 02 step 5 (`RunLimits`); entity forms
+  step. Settings (Phase 4) waits for 02 step 5 (`RunOptions`); entity forms
   (Phase 5) wait for 07 steps 2–3 (domain entity types with
   `#[derive(Fields)]`, which need 11's derive, steps 3a–3b). `FieldCx` comes from 05's `Services` and `Jobs`.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
   `LibraryHandle` and targets macros by 03's `NameKey`. Its Phase 0 (the
   Example Map rules) can start any time.
-- **02 before 04.** The shared search function takes 02's `RunLimits`.
+- **02 before 04.** The shared search function takes 02's `RunOptions`.
 - **05 before 06.** Splitting crates is cheap once services are passed down
   instead of installed into globals.
 - **08** goes crate by crate, each right after the plan that touches that

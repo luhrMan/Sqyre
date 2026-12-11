@@ -34,7 +34,7 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   16, 17).
   Until plan 10 Phase 2 lands, Phase 2–3 work here stays on the walk,
   the widgets and their tests, not on moving a live surface.
-- **Phase 4 after plan 02 step 5.** Settings store `RunLimits` (`Bounded`
+- **Phase 4 after plan 02 step 5.** Settings store `RunOptions` (`Bounded`
   fields) directly; its `#[derive(Fields)]` is written once, on that type.
 - **Phase 5 after plan 07 steps 2–3.** Program entities become domain
   types that `#[derive(Fields)]`; the walk uses them.

@@ -67,12 +67,13 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
     would close a cycle (executor → ports) and the UI would gain an
     executor edge. Validate depends only on domain, so the one new edge is
     `ports → validate`, which points down.
-- **`RunLimits`** (in `sqyre-domain`, beside the other `Bounded` constants
+- **`RunOptions`** (in `sqyre-domain`, beside the other `Bounded` constants
   from finding D): `while_max_iterations`, `run_macro_max_depth`,
   `log_image_max_edge`, `close_matches_distance`, `variant_exit_early`,
   `release_held_inputs`, `restore_cursor`. One definition, one type, `Bounded`
-  ranges. Settings store `RunLimits` directly; executor constants are deleted.
-- **`ExecDeps` → `RunLimits` + `RunServices`.** Services that every run needs
+  ranges. Settings store `RunOptions` directly; executor constants are deleted.
+  Named for what it holds, limits and run switches (owner, 2026-12-10).
+- **`ExecDeps` → `RunOptions` + `RunServices`.** Services that every run needs
   (automation, capturer, macro lookup, icons, resolver, stop flag, logger)
   are not `Option`. Optional ones (OCR, window focuser, prompt, continue
   waiter, click FX, highlighter, runtime vars) stay `Option` with a reason.
@@ -100,10 +101,10 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
    session's slot. Test: select another macro during a run; the overlay keeps
    the running mark on the running macro. Rule in
    `docs/examples/runtime/overlay-buttons.md`.
-5. **`RunLimits` in domain.** Define it with `Bounded` fields; settings use
+5. **`RunOptions` in domain.** Define it with `Bounded` fields; settings use
    it (serde shape unchanged for existing keys, or changed with a validate
    update; no aliases); delete the executor and persist duplicates.
-6. **Split `ExecDeps`.** `RunLimits` + `RunServices`; make required services
+6. **Split `ExecDeps`.** `RunOptions` + `RunServices`; make required services
    non-optional; update `executor/src/test_support.rs` builders.
 7. **`RunnableMacro`.** Introduce the type in `sqyre-validate`; add the
    `sqyre-ports → sqyre-validate` edge (and to the plan 09 allowed-edge
@@ -117,7 +118,7 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
 
 - Step 1: nested invalid macro fails the run with the validation message.
 - Step 3/4: headless app tests with `test_scaffolding`.
-- Step 5: settings round-trip with `RunLimits`; ranges come from `Bounded`.
+- Step 5: settings round-trip with `RunOptions`; ranges come from `Bounded`.
 - Step 7: hotkey binding, toolbar enable state and launch all agree for the
   same invalid macro (one table-driven test).
 - `sqyre-executor` floor stays ≥ 85.
@@ -149,7 +150,7 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
   constructor (step 2), so a second hand-built kit (S6) does not compile.
 - The overlay's running mark takes `&RunSession` (step 4), not a macro
   name, so the list selection cannot be passed in.
-- `RunLimits` is the only type for the tunables (step 5); the executor and
+- `RunOptions` is the only type for the tunables (step 5); the executor and
   persist constants are deleted, so a second definition would be a new
   item, not a silent copy.
 

@@ -7,7 +7,7 @@ Behavior maps: [`docs/examples/runtime/search-detection.md`](../docs/examples/ru
 [`docs/examples/ui/image-search-targets.md`](../docs/examples/ui/image-search-targets.md).
 Skill: `.agents/skills/search-timing-consistency`.
 
-Depends on plan 02 (`RunLimits` carries close-match distance and variant
+Depends on plan 02 (`RunOptions` carries close-match distance and variant
 exit).
 
 ## Why

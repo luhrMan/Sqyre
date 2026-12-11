@@ -164,7 +164,7 @@ What changes:
    history.
 2. **One run door.** `RunRequest` → validated `RunnableMacro` (in
    `sqyre-validate`; ports depends on validate so `MacroLookup` returns it) → executor with
-   `RunLimits` + `Services`. Nested runs use the same gate. The running macro
+   `RunOptions` + `Services`. Nested runs use the same gate. The running macro
    has one owner.
 3. **One identity rule per question.** Every user name (macro, variable,
    program, entity) compares through one domain key; windows match through
@@ -216,7 +216,7 @@ says how.
 | I2 | What is on disk after a save is never less than what was loaded, unless an op deleted it. Unreadable entries survive a save unchanged. | 01, 07 | Test: load → save round-trips, including broken entries |
 | I3 | There is one way to load, one way to commit and one way to report a save failure. | 01, 05 | Type: `Database` is `pub(crate)`; `Library::load` is the only constructor; save failures go only through `LibraryHandle` |
 | I4 | A macro runs only through one gate that validates it, whether it starts from the UI, a hotkey, an overlay, Android, or Run Macro. | 02 | Type: `RunnableMacro` (validate) has a private field; executor entry points and `MacroLookup::get` take or return it |
-| I5 | Each run-time tunable has one definition, one type and one conversion from settings. | 02 | Type: one `RunLimits` in domain; executor and persist constants deleted |
+| I5 | Each run-time tunable has one definition, one type and one conversion from settings. | 02 | Type: one `RunOptions` in domain; executor and persist constants deleted |
 | I6 | Two user names in one scope (macros, a macro's variables, programs, a program's entities of one kind) that differ only by case or Unicode normalization cannot both exist, and every lookup uses the same comparison as uniqueness. | 03 | Type: names private behind `Macro::name`, `EntityName<K>` and `VarName`; `NameKey` built only by `of`; every lookup takes `&NameKey` |
 | I7 | "Does this window belong to this program/binding?" has one answer on every OS and every caller. | 03 | Type: `WindowFocuser` requires only `list` and `activate`; matching is one free function in ports |
 | I8 | Every caller that asks "is this template on screen?" runs the same code from blur to peaks. | 04 | `cargo deny`: only `sqyre-vision` may depend on `sqyre-match`; vision's primitives `pub(crate)` |
