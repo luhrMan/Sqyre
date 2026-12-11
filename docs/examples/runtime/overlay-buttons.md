@@ -2,7 +2,7 @@
 
 ## Story
 
-Floating overlay buttons behave the same on X11, Wayland layer-shell, and Windows: a click lands once, the Quick Access hub fans its satellites on the monitor without overlap and closes on an outside click, the tooltip sits on the right monitor, and macros that share a chord are offered in one chooser.
+Floating overlay buttons: a click lands once, the Quick Access hub fans its satellites on the monitor without overlap and closes on an outside click, the tooltip sits on the right monitor, and macros that share a chord are offered in one chooser.
 
 ## Rules
 

@@ -2,7 +2,7 @@
 
 ## Story
 
-A run presses keys, moves and clicks the mouse and types text the same way on X11, Wayland and Windows, through the OS's own input, on every monitor.
+A run presses keys, moves and clicks the mouse and types text through the OS's own input, on every monitor.
 
 ## Rules
 

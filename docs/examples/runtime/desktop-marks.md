@@ -2,7 +2,7 @@
 
 ## Story
 
-While a recorder runs, Sqyre draws on the desktop itself: the search-area outline being dragged and the points a macro recording holds. Every platform draws them the same way, and they never take a click from the app underneath.
+While a recorder runs, Sqyre draws on the desktop itself: the search-area outline being dragged and the points a macro recording holds. They never take a click from the app underneath.
 
 ## Rules
 

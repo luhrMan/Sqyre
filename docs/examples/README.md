@@ -57,6 +57,8 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 
 ## Runtime maps
 
+Runtime behavior is the same on every platform Sqyre runs it on unless a rule names a platform; a map states only where platforms differ.
+
 | Theme | Map |
 |-------|-----|
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |

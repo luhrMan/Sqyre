@@ -2,7 +2,7 @@
 
 ## Story
 
-While Sqyre is not focused, its global hook still sees every key; each press goes to exactly one taker, in the same order on X11, Wayland and Windows.
+While Sqyre is not focused, its global hook still sees every key; each press goes to exactly one taker, in one fixed order.
 
 ## Rules
 
