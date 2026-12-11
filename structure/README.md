@@ -79,13 +79,13 @@ and names the step.
 | Where raw egui layout may live | Only `layout/` and `widgets/`; surfaces use `layout/` helpers. | 11 |
 | Spacing and sizes | Two theme scales: every pad, gap and margin is a spacing step (the theme installs egui's `Spacing` from it), every fixed size a size step; computed sizes come from `layout/` helpers; only `layout/` and `widgets/` apply them. Reverses "spacing is egui's defaults". | 11 |
 | How the scales are enforced | Typed: `Space` and `Size` are newtypes only the theme constructs, measured sizes a `layout/` type, and every egui size goes through them. Distances in points (gesture distances too) are on the size scale; other tuning numbers have unit types (`Duration`, ratio, rate). No opt-out marker or exception list. | 11 |
-| Surfaces | One `Surface` type; its kind (hover tip, tip, popup, menu, picker, prompt, recorder, floater) decides how it opens, who gets the keys, what closes it, whether it pins and how it sizes. No surface writes its own Esc, outside-press or size-holding code. | 12 |
+| Surfaces | One `Surface` type; its kind (hover tip, tip, popup, menu, picker, prompt, recorder, floater) decides how it opens, who gets the keys, what closes it, whether it pins and how it sizes. No surface writes its own Esc, outside-press or size-holding code. Plain hover tips are a kind too: egui's tooltip calls are banned, and help comes from the registry by key. | 12 |
 | Example Map layout | Two tiers: one general map per building block (surface, block, collection, field, command, problem, entity) with one owning type named in the maps index; screen maps keep only what is specific to a screen. Tables that mirror code are checked against it. | 12 |
 | Field labels | Short names everywhere; a settings row's sentence becomes its tooltip. | 11 |
 | Form field order | An explicit `Place.order` hint; field lists stay in wire order. | 11 |
 | Data Editor tools (atlas grid, mask, area capture) | Field kinds, so every Data Editor form is generated. | 11 |
 
-One question is open: plan 12 Question 1 (whether plain hover tips become a surface kind). It blocks only the hover part of plan 12 steps 10 and 14.
+No questions are open.
 
 ## Findings index
 

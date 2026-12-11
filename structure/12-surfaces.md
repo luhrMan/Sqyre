@@ -56,6 +56,11 @@ one type, whose kind decides what every instance of that kind does.
 4. **Tables that mirror code are checked against it.** `map_citations.rs`
    compares a map's kind table with the enum it describes, so the two
    cannot drift.
+5. **Plain hover tips are a surface kind.** Help text and elided-text tips
+   are the `HoverTip` kind, shown through one helper: help comes from the
+   help registry by key, an elided label passes its full text. egui's own
+   tooltip calls are banned, so every tip, plain or rich, sizes and places
+   by the same rules.
 
 ## Why
 
@@ -108,7 +113,7 @@ rule's home is found by search.
 
 ```rust
 pub(crate) enum SurfaceKind {
-    HoverTip,  // help and elided-text tips (Question 1)
+    HoverTip,  // help and elided-text tips (decision 5)
     Tip,       // action view tip, preview tips, log finds: hover, click pins
     Popup,     // combos, searchable fields, suggestions, button popups
     Menu,      // context menus
@@ -237,8 +242,12 @@ pub(crate) struct Keys<'a> { … }
 7. Popups: combos, searchable fields, suggestion dropdowns, button popups.
 8. Menus: every context menu.
 9. Pickers and Add Action; the shell reads the open picker from `Surfaces`.
-10. Tips: action view tip, preview tips, log finds; hover tips if Question 1
-    says so.
+10. Tips: action view tip, preview tips, log finds.
+10a. Hover tips (decision 5): `Surface::hover_tip(response, tip)`, where the
+    tip is a help-registry key or an elided label's full text. Move the
+    `on_hover_text` / `on_hover_ui` calls (about 64 in 35 files) a few
+    modules per commit; `accessible-names.md` gains the rule that every
+    hover tip goes through it.
 11. Prompts: confirms, the run prompt, the Data Editor dialogs.
 12. Recorders: key / hotkey record, macro-action capture, screen pick, the
     record HUD.
@@ -253,8 +262,11 @@ code, and turns its ratchet test into a row of step 3's table test.
 14. Clippy bans `egui::Window::new`, `egui::Area::new`, `egui::Popup::*`,
     `egui::Modal::new` and `egui::InputState::{consume_key,
     consume_shortcut, key_pressed}` outside `layout::surface` (inner
-    `#![expect]` there); `Response::on_hover_ui` / `on_hover_text` too if
-    Question 1 makes hover tips a kind. Delete `parent_popup`,
+    `#![expect]` there), and egui's tooltip calls
+    (`Response::{on_hover_text, on_hover_text_at_pointer, on_hover_ui,
+    on_hover_ui_at_pointer, on_disabled_hover_text, on_disabled_hover_ui}`,
+    `egui::containers::show_tooltip*`) everywhere but `layout::surface`.
+    Delete `parent_popup`,
     `register_nested_popup`, `edit_tip_clicked_outside` and the public use
     of `is_top_layer` / `focused_in_layer`.
 
@@ -274,13 +286,8 @@ code, and turns its ratchet test into a row of step 3's table test.
 
 ## Questions
 
-1. **Do plain hover tips become a surface kind?** About 64 `on_hover_text`
-   / `on_hover_ui` calls in 35 files show help and elided text through
-   egui's own tooltips. Making them the `HoverTip` kind (one helper keyed by
-   the help registry, raw calls banned) puts their size and placement under
-   the same rules as every other tip; leaving them to egui keeps a second
-   tip path. Recommended: a kind. Blocks the hover part of steps 10 and 14
-   only.
+None open. Whether plain hover tips are a surface kind was answered on
+2026-12-10: they are (decision 5).
 
 ## Tests
 
@@ -311,8 +318,9 @@ code, and turns its ratchet test into a row of step 3's table test.
 
 - Every window, tip, popup, menu, picker, prompt, recorder and floating
   panel in the app is a `Surface` of one kind; no module outside
-  `layout::surface` constructs an egui window, area or popup, or reads
-  Esc / Enter / shortcut keys from input (I18).
+  `layout::surface` constructs an egui window, area, popup or tooltip, or
+  reads Esc / Enter / shortcut keys from input (I18). Every hover tip goes
+  through `Surface::hover_tip`.
 - `surfaces.md` describes each kind in one row, checked against
   `SurfaceKind`; `dismissal.md` is gone.
 - The maps README lists one general map per building block with its owning
