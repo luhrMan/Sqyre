@@ -32,6 +32,12 @@ the plan 11 steps each one carries).
 2. **One library-wide undo/redo.** Each commit is one undo step. Undo commits
    the inverse ops through the same path, so a rename is undone by a rename
    (same checks, references follow). Per-macro `TreeHistory` goes away.
+   **A delete that removes files cannot be undone** (owner, 2026-12-10): a
+   commit whose `Library::preview` deletes any file (an item, mask, atlas
+   or icon variant, or a program that owns one) says so in its confirm,
+   and committing it clears undo and redo, so no later undo reaches past
+   it. Reload, import and move (Settings → Data) replace the library and
+   clear the history too.
 3. **Each operation has one home** (revised twice on 2026-12-10; this
    replaced "all CRUD in the right panel's bottom toolbar" and then "one CRUD
    area per panel"):
@@ -116,7 +122,9 @@ In-place edits through `macros_mut` happen in 16 call sites across
   targets. `Update` of a macro carries a `MacroMeta` value (name, hotkey,
   trigger, tags, delays) that `#[derive(Fields)]`, so plan 11's walk edits
   it; its body changes by action ops.
-- `Library::commit` returns the inverse ops with the report.
+- `Library::commit` returns the inverse ops with the report, or
+  `Irreversible` when it deleted a file (decision 2), which clears the
+  history.
   `Library` keeps `History { undo: Vec<Step>, redo: Vec<Step> }` with a cap;
   a `Step` is the ops and their inverse. `undo()`/`redo()` commit the stored
   ops through the same path (so saves, references, files and observers all
@@ -181,10 +189,12 @@ In-place edits through `macros_mut` happen in 16 call sites across
    `Rename` for variables, `Move` for actions), each validated with
    `validate_action_tree_persist` before save. `MacroMeta` with
    `#[derive(Fields)]` (plan 11 steps 3a–3b).
-4. **Inverse ops** from `commit`; property test: for random op sequences,
-   commit then commit(inverse) restores the library and the files.
+4. **Inverse ops** from `commit`; property test: for random op sequences
+   without file deletes, commit then commit(inverse) restores the library
+   and the files; a file delete returns `Irreversible`.
 5. **`History`** in `Library` with `undo`/`redo`; `LibraryHandle` exposes
-   them.
+   them. An `Irreversible` commit, a reload, an import and a move clear it
+   (a test for each).
 
 ### Phase 2 — Commands
 
@@ -263,8 +273,10 @@ the same commit (the plan 11 steps are named; they do not land separately).
 - Enablement table per kind × command, and focus → panel (step 6).
 - Per-surface tests that the alias (shortcut, palette) produces the same
   ops as the button or menu item.
-- Undo/redo across kinds: rename a macro, edit an action, delete an item,
+- Undo/redo across kinds: rename a macro, edit an action, delete a macro,
   undo three times, library and files equal the start.
+- Deleting an item with icon files: the confirm says it cannot be undone;
+  after it, Undo and Redo are disabled.
 - `sqyre-persist` coverage floor rises; add floors for `ui::crud`.
 
 ## Risks
@@ -284,7 +296,8 @@ the same commit (the plan 11 steps are named; they do not land separately).
 ## Done when
 
 - Every CRUD change goes through `commit` (I1) and can be undone in one
-  library-wide history.
+  library-wide history, except a delete that removes files, which clears
+  it.
 - Every CRUD operation has one home: Create in the list's search row,
   Update in the panel's floating panel (the action edit tip: its header), Delete / Duplicate / Rename in row
   menus, Undo / Redo beside the right panel toggle; shortcuts and the

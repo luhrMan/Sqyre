@@ -51,7 +51,8 @@ and names the step.
 | AI and YAML Macro Builders | Two views, one of everything else: one YAML editor (the AI reply opens in the YAML builder), one suggestion source, prompt schema from the field specs, one save path (Apply), one status. | 11 |
 | Shortcuts and palette | Aliases that run the same command as the button or menu item, on the focused panel's selection. | 10 |
 | Saving form edits | Drafts until Save / Revert (side by side, enabled while dirty) in the floating Update panel of the panel showing the form; macro meta, Variables, the builders and Data Editor forms use the middle one; the action edit tip saves from its own header; one Save = one commit = one undo step. | 10 |
-| Undo / Redo | In the top toolbar row, immediately left of the right panel toggle (Ctrl+Z / Ctrl+Shift+Z aliases); one library-wide history. | 10 |
+| Undo / Redo | In the top toolbar row, immediately left of the right panel toggle (Ctrl+Z / Ctrl+Shift+Z aliases); one library-wide history, cleared when the library is reloaded, imported or moved. | 10 |
+| Undo of a delete that removes files | Not undoable: a commit that deletes any file (an item, mask, atlas or icon variant, or a program that owns one) says so in its confirm and clears undo and redo. | 10 |
 | Adding or removing a row inside a draft | Done in the `Rows` widget itself; an edit of the draft, saved with Save. | 10, 11 |
 | Where `RunnableMacro` lives | `sqyre-validate`; `sqyre-ports` gains a `validate` edge so `MacroLookup` can return it. | 02 |
 | How invariants are enforced | Compile-time first: types, visibility and `cargo deny` crate rules; clippy bans next; tests only for what neither can express. Each plan step that establishes an invariant lands its check in the same commit. No code lands ahead of its plan step. | 09, all |
