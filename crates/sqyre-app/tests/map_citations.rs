@@ -228,6 +228,59 @@ fn code_name_picks_rust_paths_only() {
     }
 }
 
+/// Code names inside a map's `## Story` and `## Rules` sections (up to the next
+/// `## `), as (1-based line, span). Maps hold behavior only; code names belong
+/// in the examples' test citations.
+fn code_names_in_behavior(text: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut in_behavior = false;
+    for (idx, line) in text.lines().enumerate() {
+        if line.starts_with("## ") {
+            let heading = line.trim_end();
+            in_behavior = heading == "## Story" || heading == "## Rules";
+            continue;
+        }
+        if !in_behavior {
+            continue;
+        }
+        for span in line.split('`').skip(1).step_by(2) {
+            if code_name(span).is_some() {
+                out.push((idx + 1, span.to_owned()));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn code_names_in_behavior_reads_story_and_rules_only() {
+    let text = "## Story\n\nUses `ListView`.\n\n## Rules\n\n- Keys `ctrl+a` and `search_row`.\n\n## Examples\n\n- `CommandKind`\n  `Test: a.rs::f`\n";
+    assert_eq!(
+        code_names_in_behavior(text),
+        vec![(3, "ListView".to_owned()), (7, "search_row".to_owned())]
+    );
+}
+
+#[test]
+fn story_and_rules_name_no_code() {
+    let root = repo_root();
+    let mut files = Vec::new();
+    collect_markdown(&root.join("docs/examples"), &mut files);
+    let mut problems = Vec::new();
+    for file in &files {
+        let text = fs::read_to_string(file).expect("read markdown");
+        for (lineno, span) in code_names_in_behavior(&text) {
+            problems.push(format!("{}:{lineno}: `{span}`", file.display()));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "Example Map Story and Rules name code (maps hold behavior only; \
+         name code in an example's `Test:` citation instead):\n{}",
+        problems.join("\n")
+    );
+}
+
 #[test]
 fn every_code_name_in_a_map_exists() {
     let root = repo_root();

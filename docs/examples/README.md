@@ -14,7 +14,7 @@ Behavioral source of truth for Sqyre features (UI and runtime). Agents and human
 
 Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change. `crates/sqyre-app/tests/map_citations.rs` checks that every `Test: path::fn` resolves, that every bullet under `## Examples` carries one, and that every backticked Rust name (`layout::ListView`, `search_row`) still exists under `crates/`; an untested behavior belongs under **Rules**. `Test:` citations go under **Examples** only; a rule backed by a test gets an example that cites it.
 
-Maps hold behavior only. Which helper to call and how a surface is wired live in rustdoc and in skills (`egui-layout-gotchas`, `search-timing-consistency`), not in a map.
+Maps hold behavior only. Which helper to call and how a surface is wired live in rustdoc and in skills (`egui-layout-gotchas`, `search-timing-consistency`), not in a map. `map_citations.rs` fails on a backticked code name in a map's **Story** or **Rules**; name code only in an example's `Test:` citation.
 
 A behavior shared by several surfaces is stated once in its **general map** (table below); surface maps link to it and keep only what is specific to them.
 

@@ -6,9 +6,9 @@ A run presses keys, moves and clicks the mouse and types text the same way on X1
 
 ## Rules
 
-- Keys go out by native code: evdev codes through XTest on X11 and through the portal's EIS session on Wayland, the VK table through `SendInput` on Windows.
+- Keys go out by native code: evdev codes through XTest on X11 and through the portal's EIS session on Wayland, the VK table through Windows' synthetic input (SendInput) on Windows.
 - On X11 every input (keys, buttons, the wheel, the pointer and text) goes through capture's one registered XTest connection; nothing else opens an X connection for input.
-- On Windows every input is a `SendInput` event: keys by the VK table, buttons and the wheel as mouse events, text as Unicode units, so any character types on any layout.
+- On Windows every input is one synthetic input event: keys by the VK table, buttons and the wheel as mouse events, text as Unicode units, so any character types on any layout.
 - One Scroll action turns the wheel three notches.
 - Type sends any character. On X11 a character the keyboard layout lacks is bound to a spare keycode for its one press. On Wayland a letter or digit is pressed through the portal (a capital inside Shift); any other character is typed over XWayland, which only reaches X11 windows.
 - A missing X server is an error from the action that needs it, not from opening the input backend.
