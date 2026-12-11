@@ -154,7 +154,8 @@ In-place edits through `macros_mut` happen in 16 call sites across
   right panels (Macro and Data Editor pages; none on Settings) and the top
   toolbar's Undo / Redo, placed immediately left of the right panel toggle.
   Lists own their search rows, and with them their Create button. Bottom
-  bars carry no CRUD.
+  bars carry no CRUD; the right panel's bottom toolbar holds the app-wide
+  status banner (plan 05).
 
 ## Steps
 
@@ -214,9 +215,11 @@ the same commit (the plan 11 steps are named; they do not land separately).
 12. Variables: add in each Variables list's search row; rename and remove
     in the row menu; the variable editor generated (plan 11 step 18), saved
     from the middle floating panel.
-13. YAML Builder Apply and AI Builder import: produce ops (`Create` for a new
-    macro; `Update` + action ops + `Rename` for Apply) and commit once;
-    Apply is the middle floating panel's Save while a builder is shown.
+13. YAML Builder Apply: produce ops (`Create` for a new macro; `Update` +
+    action ops + `Rename` for Apply) and commit once; Apply is the middle
+    floating panel's Save while a builder is shown. The AI builder has no
+    import of its own: its reply opens in the YAML builder (plan 11 step
+    18c), and this step carries plan 11 step 18d.
 14. Macro recorder: recorded actions inserted with one `Create` batch.
 15. Data Editor programs: New program and Add running in the program
     search row; Delete in the row menu.

@@ -2,7 +2,7 @@
 
 Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings: S31, S32,
 S33. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
-`sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`,
+`sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`, `macro_page/prompt_builder.rs`, `macro_page/yaml_builder/`,
 `layout/`, `action_tooltip/`, `data_editor/`, `settings/`,
 `macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
 (layout audit, architecture fitness). Behavior maps:
@@ -95,6 +95,22 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    (filter, sort from [`list-sort.md`](../docs/plans/list-sort.md), and the
    list's Add), the rows (`ListView`), and each row's menu (Delete,
    Duplicate, Rename, Remove). The list helpers it replaces are deleted.
+13. **The builders share everything but their input.** The AI Macro
+   Builder (plain language with `@` references) and the YAML Macro Builder
+   (YAML text) stay two views; behind them there is one of each:
+   - **One YAML editor.** The AI builder's reply is pasted into a new YAML
+     builder draft ("Open in YAML Builder"); its own import box, Validate
+     and Import buttons and `PromptBuilderOutcome::ImportMacro` go.
+   - **One suggestion source.** `@` tokens and YAML completions read one
+     `ui::suggest` built from the derived field specs, the catalog and the
+     macros.
+   - **One schema.** The AI prompt describes each action type's fields from
+     its derived spec (keys, kinds, required, ranges) beside the
+     `action_type_table` taxonomy, so the AI is told what the wire check
+     accepts.
+   - **One save path.** Apply turns the draft into ops and commits once
+     (plan 10 step 13), as the middle floating panel's Save.
+   - **One status.** Builder reports go to the app-wide banner (plan 05).
 
 ## Why
 
@@ -435,6 +451,25 @@ pub(crate) trait ListItem {
    landing with plan 10 steps 9 and 12. `MACRO_FIELDS` becomes the
    `MacroMeta` table plus `root`, so the wire check reads the same list.
 
+### Phase 5B: builders (decision 13)
+
+18a. **`ui::suggest`**: one suggestion source from the derived specs,
+   catalog and macros; the YAML builder's completions (`context.rs`) and
+   the AI builder's `@` tokens (`collect_suggestions`,
+   `filter_suggestions`, `push_catalog_suggestions`) read it; delete the
+   copies. After Phase 1D.
+18b. **Prompt from the spec.** `build_prompt` lists each type's fields from
+   `ActionType::fields()`; a snapshot test pins the prompt. After Phase 1D.
+18c. **One YAML editor.** "Open in YAML Builder" takes the AI reply into a
+   new YAML draft; delete the AI builder's import box, its Validate /
+   Import buttons and `PromptBuilderOutcome::ImportMacro`. The
+   `app-shell.md` macro-builders rules change in the same commit (import
+   validation becomes the YAML builder's).
+18d. **One save path**, with plan 10 step 13: Apply produces ops and is the
+   middle floating panel's Save.
+18e. **One status**, with plan 05 step 7: both builders report to the
+   app-wide banner; their `StatusBanner`s go.
+
 ### Phase 6: lint raw layout
 
 19. Move each surface's raw layout onto `layout/` helpers, adding a helper
@@ -502,5 +537,7 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   `field_list!`, `action_fields!` and the `f(...)` rows are gone.
 - Every growable list is a `layout::List` with a search row holding its
   Add; the list helpers it replaced are gone.
+- The two builders share one YAML editor, one suggestion source, one
+  prompt schema, one save path and one status.
 - `edit.rs`'s per-kind match, `FormState`, `EntityForm`, `FormDrafts`,
   `SettingsRows`'s field helpers and the ~25 field helpers are gone.

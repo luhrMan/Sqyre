@@ -71,10 +71,16 @@ them by hand (`app/edit/mod.rs`).
 - **Jobs:** `ui::jobs::Jobs` with `spawn(name, f) -> JobId` and a per-frame
   `drain()` that wakes the UI through the existing `DrainWaker`. All nine
   spawn sites and `BackgroundTasks` use it.
-- **Status:** one `Status` sink per surface level: the toolbar
-  `StatusLine` for app-wide events (save failures, run results), the panel
-  `StatusBanner` for panel-local validation. `save_error` folds into the
-  `LibraryHandle` from plan 01 and reports to the `StatusLine`.
+- **Status: one app-wide banner** (owner, 2026-12-10). One `ui::status::Status`
+  sink feeds one banner in the right panel's bottom toolbar, on every page;
+  while the right panel is collapsed it floats at the window's bottom-right
+  instead, so a message is never hidden. Everything app-wide reports there:
+  save failures, run results, builder reports (YAML check, AI import), page
+  status (Settings, Data Editor), load errors. It replaces the top toolbar
+  `StatusLine`, `Workspace.save_error` and every per-panel `StatusBanner`.
+  A problem with one field stays on that field (its error icon and tip,
+  plan 11), not in the banner. `save_error` folds into the `LibraryHandle`
+  from plan 01, which reports to `Status`.
 
 ## Steps
 
@@ -97,8 +103,15 @@ them by hand (`app/edit/mod.rs`).
    `OVERLAY_KIT`, `OVERLAY_STARTED`, `OVERLAY_PROJECTION` in favor of state
    on `RunSession` reachable through it.
 6. **`Jobs`**: add, then move each spawn site (one commit each).
-7. **Status**: move `save_error` into `LibraryHandle`; delete
-   `report_persist_failure`'s copy.
+7. **Status**: Example Map first (`app-shell.md`: the banner in the right
+   panel's bottom toolbar, floating bottom-right while the panel is
+   collapsed; replaces "a page's status line paints in toolbar row 1" and
+   its test). Then `ui::status::Status` and the banner, then move each
+   surface (one commit each): `save_error` into `LibraryHandle` (delete
+   `report_persist_failure`'s copy), the toolbar `StatusLine`, the Data
+   Editor's, Settings', the builders' and the Variables view's
+   `StatusBanner`s. Delete `StatusLine` and the per-panel banners with
+   their last user.
 8. **Remove test locks** that only existed to serialize global wiring.
 
 ## Tests
@@ -119,4 +132,6 @@ them by hand (`app/edit/mod.rs`).
 - No crate installs a service into a global that another crate reads (I9),
   except the named FFI entry points.
 - All background UI work goes through `Jobs`.
-- A save failure appears in one place.
+- Every app-wide message, a save failure included, appears in one banner:
+  the right panel's bottom toolbar, or bottom-right while it is
+  collapsed.

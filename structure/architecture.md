@@ -169,7 +169,8 @@ What changes:
 4. **One detection pipeline.** `sqyre_vision::search` serves runs, Match
    Check and the overlay gate.
 5. **Services passed down.** `sqyre-app` builds one `Services` value and
-   hands it to the UI, executor and overlay. Globals keep OS handles and
+   hands it to the UI, executor and overlay. Every app-wide message goes to one
+   status banner in the right panel's bottom toolbar. Globals keep OS handles and
    caches, not wiring.
 6. **Crate edges match the layers.** Pure bridges leave `sqyre-hotkeys`;
    overlay stops depending on all of `sqyre-ui`; capture's public surface is
