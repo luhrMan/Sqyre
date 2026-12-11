@@ -83,9 +83,21 @@ them by hand (`app/edit/mod.rs`).
 - `Host` stops being a global: panels receive `&Services` (or the narrow
   trait they need) through their existing context structs (`DataEditorCtx`,
   `PaintCtx`, …). `NoHost` becomes `Services::unavailable()` for tests.
-- Android handlers and `LinuxInput` keep a global **only** where an FFI or
-  OS callback has no other way in (JNI entry points, hook procs); the global
-  holds a `Services` clone set once at startup, not a per-service hook.
+- **`Services` never goes below `sqyre-ui`.** `sqyre-android` depends only
+  on domain and `sqyre-input` only on android, domain and ports, so neither
+  can name it. A global stays only where an FFI or OS callback has no other
+  way in; it holds a type of its own crate and is set once at startup:
+  - **Android:** the JNI entry points keep one slot, `ShellEvents` (a trait
+    in `sqyre-android`: stop, continue, overlay run), replacing
+    `STOP_HANDLER`, `CONTINUE_HANDLER` and the overlay-run slot. The app's
+    implementation holds the run session's shared state, so the app's
+    `OVERLAY_KIT`, `OVERLAY_STARTED` and `OVERLAY_PROJECTION` go.
+  - **Linux input:** `PROCESS_INPUT` is not an FFI need. Its only readers
+    are the two failsafe exits in the app (`app/load.rs` hotkey callback,
+    `hotkeys/focused_keys`). `OsAutomation` hands out a `HeldInputs`
+    handle (`Clone + Send`) that those closures capture; the static and
+    the free `sqyre_input::release_held_inputs()` are deleted.
+  - Hook procs (Win32, X11 RECORD) keep their one global each.
 - **Jobs:** `ui::jobs::Jobs` with `spawn(name, f) -> JobId` and a per-frame
   `drain()` that wakes the UI through the existing `DrainWaker`. All nine
   spawn sites and `BackgroundTasks` use it.
@@ -144,9 +156,12 @@ them by hand (`app/edit/mod.rs`).
    step: split it by panel (data editor, settings, previews, pickers,
    permissions), one commit each, with `host::get()` kept only until the last
    panel moves, then deleted.
-5. **Android and input FFI globals** hold the `Services` clone; delete
-   `OVERLAY_KIT`, `OVERLAY_STARTED`, `OVERLAY_PROJECTION` in favor of state
-   on `RunSession` reachable through it.
+5. **FFI globals.** Android: one `ShellEvents` slot; delete `OVERLAY_KIT`,
+   `OVERLAY_STARTED`, `OVERLAY_PROJECTION` in favor of state on
+   `RunSession` that the app's `ShellEvents` holds. Input: the failsafe
+   closures capture `HeldInputs`; delete `PROCESS_INPUT` and
+   `release_held_inputs()`. One commit each; Android checked with
+   `make android-check`.
 6. **`Jobs`**: add, then move each spawn site (one commit each). With the
    last site moved, `crates/sqyre-ui/clippy.toml` bans
    `std::thread::spawn` and `std::thread::Builder::new`, with the inner

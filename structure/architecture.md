@@ -173,8 +173,9 @@ What changes:
    Check and the overlay gate.
 5. **Services passed down.** `sqyre-app` builds one `Services` value and
    hands it to the UI, executor and overlay. Every error and warning is a
-   `Problem` shown as an icon with a tooltip where it belongs (I17). Globals keep OS handles and
-   caches, not wiring.
+   `Problem` shown as an icon with a tooltip where it belongs (I17). Globals keep OS handles,
+   caches and one slot per FFI boundary (a type of that crate's own; `Services`
+   never goes below `sqyre-ui`), not wiring.
 6. **Crate edges match the layers.** Pure bridges leave `sqyre-hotkeys`;
    overlay stops depending on all of `sqyre-ui`; capture's public surface is
    explicit.
