@@ -154,7 +154,8 @@ What changes:
    `Database` becomes the load/save codec behind it. Load and reload are one
    function. Every change, including action-tree edits, variables, macro
    meta, YAML Apply, undo and entity files, goes through `commit` (runtime
-   catalog edits go through a named API that cannot rename or delete).
+   catalog edits go through a named API that cannot create, rename or
+   delete entities outside the macro recorder's temporary program).
    Broken program entries are kept like broken macros. Each CRUD operation
    has one home (Create in list search rows, Update in each panel's
    floating panel or the action edit tip's header, Delete / Duplicate / Rename in row menus, Undo / Redo

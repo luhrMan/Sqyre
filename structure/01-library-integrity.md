@@ -109,13 +109,19 @@ growing into renames or deletes.
   does not compile. The `ChangeReport` says when a holder changed; the
   settings owner then saves `settings.yaml`, as `DataEditor::commit` does
   today. The handle never writes settings.
+- **In-place body edits until plan 10.** `Library::macros_mut` becomes
+  `pub(crate)` and `LibraryHandle::macros_mut()` is its one caller, so the
+  16 call sites keep working through the handle; plan 10 step 20 deletes
+  both.
 - Entity files are written by persist inside `commit`:
   `EntityOp::SetImage` already exists for variants; add
   `EntityOp::SetProcessIcon { program, rgba: Option<RgbaImage> }` and
   a persist function `save_screen_cap` for screen caps, which are plain
   files, not entities (owner's decision, 2026-12-10).
 - Runtime catalog edits move behind a `RuntimeCatalog<'_>` view whose methods
-  cannot create, rename or delete entities.
+  cannot create, rename or delete entities, except inside the macro
+  recorder's temporary program (`reset_recording_program` creates it when
+  missing; `replace_recorded_points` replaces its points).
 - The save stays synchronous for now (atomic write, small files). Measure
   before moving it to a worker: a worker adds an ordering problem the store
   does not have today.
@@ -155,7 +161,7 @@ growing into renames or deletes.
 
 7. **`LibraryHandle`.** In `sqyre-persist`: owns the `Library` and the
    save-failure state; `commit(&mut self, ops, holders: LiveHolders<'_>)
-   -> Result<ChangeReport, CommitError>`;
+   -> Result<ChangeReport, CommitError>`; `macros_mut()` until plan 10;
    `library(&self) -> &Library`. `Library::commit` becomes `pub(crate)` in
    the same commit (the compile check for I1 and I3).
 8. **Route `Workspace::commit` and `DataEditor::commit` through it.** Delete
@@ -213,7 +219,8 @@ deleted). This phase only closes the hole until then.
 - `Library::commit` is `pub(crate)`; `LibraryHandle` is the only caller
   (step 7). Plan 09's grep for `commit` calls is not needed.
 - The catalog's runtime mutators are reachable only through
-  `RuntimeCatalog<'_>` (step 13): renames and deletes are not methods on it.
+  `RuntimeCatalog<'_>` (step 13): renames are not methods on it, and its
+  only deletes are the recording program's points.
 - `LiveHolders` fields are not `Option` (step 7): a commit that leaves out
   the tag filters does not compile.
 - `clear_process_icon(&self)` is deleted and the process-icon writers are
@@ -227,9 +234,10 @@ deleted). This phase only closes the hole until then.
 
 ## Done when
 
-- No crate outside persist names `Database`, writes under the data folder, or
-  calls `Library::commit` except through `LibraryHandle` (all three are
-  compile or clippy errors).
+- No crate outside persist names `Database` or calls `Library::commit`
+  except through `LibraryHandle` (compile errors), and `sqyre-ui` writes no
+  files (clippy). `sqyre-app` writes only its own startup files (instance
+  lock, desktop entry, memory log), never library or entity data.
 - A saved library never loses an entry it loaded (I2), tested for macros and
   programs.
 - Undo cannot change a macro's name without `commit`.
