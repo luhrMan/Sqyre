@@ -37,6 +37,7 @@ and names the step.
 | 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets; each invariant checked at compile time where possible, by `cargo deny` crate rules, clippy, or a test for the rest. |
 | 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one home per CRUD operation. Needs 01 and 03; its form surfaces move with 11. |
 | 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33, S35 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, spacing and sizes from two theme scales, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
+| 12 | [`12-surfaces.md`](12-surfaces.md) | S36, S37 | One `Surface` type whose kind decides opening, keys, dismissal, pinning and size; Example Maps in two tiers, one general map per building block with its owning type. Phases 0–2 any time; each surface moves after plan 11 Phase 6. |
 
 ## Decisions (owner, 2026-12-10)
 
@@ -78,11 +79,13 @@ and names the step.
 | Where raw egui layout may live | Only `layout/` and `widgets/`; surfaces use `layout/` helpers. | 11 |
 | Spacing and sizes | Two theme scales: every pad, gap and margin is a spacing step (the theme installs egui's `Spacing` from it), every fixed size a size step; computed sizes come from `layout/` helpers; only `layout/` and `widgets/` apply them. Reverses "spacing is egui's defaults". | 11 |
 | How the scales are enforced | Typed: `Space` and `Size` are newtypes only the theme constructs, measured sizes a `layout/` type, and every egui size goes through them. Distances in points (gesture distances too) are on the size scale; other tuning numbers have unit types (`Duration`, ratio, rate). No opt-out marker or exception list. | 11 |
+| Surfaces | One `Surface` type; its kind (hover tip, tip, popup, menu, picker, prompt, recorder, floater) decides how it opens, who gets the keys, what closes it, whether it pins and how it sizes. No surface writes its own Esc, outside-press or size-holding code. | 12 |
+| Example Map layout | Two tiers: one general map per building block (surface, block, collection, field, command, problem, entity) with one owning type named in the maps index; screen maps keep only what is specific to a screen. Tables that mirror code are checked against it. | 12 |
 | Field labels | Short names everywhere; a settings row's sentence becomes its tooltip. | 11 |
 | Form field order | An explicit `Place.order` hint; field lists stay in wire order. | 11 |
 | Data Editor tools (atlas grid, mask, area capture) | Field kinds, so every Data Editor form is generated. | 11 |
 
-No questions are open.
+One question is open: plan 12 Question 1 (whether plain hover tips become a surface kind). It blocks only the hover part of plan 12 steps 10 and 14.
 
 ## Findings index
 
@@ -127,6 +130,8 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S33 | Medium | Each Data Editor tab writes its own form lifecycle (nine `FormState`, seven `EntityForm` impls) over a bag of string drafts parsed at Save. | 11, 10 | Confirmed |
 | S34 | Medium | Name rules differ by kind: macros are unique exactly (S4), variables compare ASCII case-insensitively (`domain/src/variables.rs:177`), programs and entities exactly, although entity names are file names (`images/icons/{Item}~{Variant}.png`) that collide on case-insensitive file systems (Windows, macOS). | 3 | Confirmed by reading; collision not reproduced |
 | S35 | Low | Spacing and sizes are picked per call site: spacing is egui's defaults with no scale, 109 literal `f32` / `Vec2` constants in `sqyre-ui` sit outside `theme/` and `layout/`, `FLOATER_MIN_*` and `ICON_SIZE` live in `layout/` though the map says theme, and `HAIRLINE_STROKE` duplicates `STROKE_HAIRLINE`. | 11 | Confirmed |
+| S36 | Medium | Each surface implements dismissal, keys and sizing itself: 12 files construct raw `egui::Window` / `Area` / `Popup`; Esc is handled at 14 sites in 10 files; the shared helpers are opt-in (`is_top_layer` 10 callers, `parent_popup` 4 files, `register_nested_popup` 2); tip width ratchet is guarded per surface by four separate tests. | 12 | Confirmed |
+| S37 | Low | Example Maps are organized by history, not by building block: surface rules span five maps, block rules two; `surface-sizing.md` mixes surface and content sizing; `app-shell.md` restates general rules and describes mechanism; nothing says which map owns which concept. | 12 | Confirmed |
 
 ## Order and dependencies
 
