@@ -22,7 +22,9 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 
 - **Starts now.** Phases 1–3 need only one-field-table steps 7–11. The
   derive (steps 3a–3g) lands before Phase 2, so the walk is built on the
-  final form of the spec.
+  final form of the spec. It also lands before plan 03 step 5a
+  (`EntityName<K>`, `VarName`), plan 07 step 3 and plan 10 step 3, which
+  use it, so Phase 1D runs right after plan 01.
 - **Form surfaces move once, with plan 10.** Plan 10 Phase 2 (`Drafts`,
   the Update panels) lands first. Then each form surface (action tip, Variables,
   macro meta, Data Editor forms) becomes a generated form over its draft in

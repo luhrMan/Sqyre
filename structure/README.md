@@ -132,6 +132,7 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
                                                                    │ Phase 2, then surfaces move with 11
 one-field-table 7–11 ──► 11 generated editors ◄────────────────────┘
                           ▲ Phase 4 after 02 step 5; Phase 5 after 07 steps 2–3
+11 Phase 1D (derive, steps 3a–3g) ──► 03 step 5a, 07 step 3, 10 step 3
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
 08 error causes (rolling, per crate, after its crate's structural plan)
@@ -146,6 +147,9 @@ one-field-table 7–11 ──► 11 generated editors ◄───────�
   builds each PR.
 - **01 before 02 and 03.** 02's validation gate and 03's name rule are both
   enforced in `Library::commit`; 01 makes it the only door.
+- **11 Phase 1D right after 01.** The derive is groundwork for three other
+  plans: 03 step 5a uses `EntityName<K>` and `VarName` (11 step 3c), and
+  07 step 3 and 10 step 3 need 11 steps 3a–3b. Land it before any of them.
 - **11 can start now.** Its walk reads one-field-table's `FieldSpec` and
   `visit_mut` (steps 7–11, done). Each form surface moves once: plan 10
   Phase 2 (`Drafts`, the Update panels) lands first, then the surface becomes a
