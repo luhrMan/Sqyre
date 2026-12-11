@@ -53,6 +53,7 @@ and names the step.
 | Saving form edits | Drafts until Save / Revert (side by side, enabled while dirty) in the floating Update panel of the panel showing the form; macro meta, Variables, the builders and Data Editor forms use the middle one; the action edit tip saves from its own header; one Save = one commit = one undo step. | 10 |
 | Undo / Redo | In the top toolbar row, immediately left of the right panel toggle (Ctrl+Z / Ctrl+Shift+Z aliases); one library-wide history. | 10 |
 | Adding or removing a row inside a draft | Done in the `Rows` widget itself; an edit of the draft, saved with Save. | 10, 11 |
+| Where `RunnableMacro` lives | `sqyre-validate`; `sqyre-ports` gains a `validate` edge so `MacroLookup` can return it. | 02 |
 | Screen caps | Plain files through a persist function, not entities. | 01 |
 | Macro name comparison | Case-insensitive with Unicode simple case folding, everywhere. | 03 |
 | Existing case-duplicate names at load | The second one loads as a broken entry; the user renames it. | 03 |

@@ -160,7 +160,8 @@ What changes:
    floating panel or the action edit tip's header, Delete / Duplicate / Rename in row menus, Undo / Redo
    beside the right panel toggle), and one library-wide history undoes any
    change.
-2. **One run door.** `RunRequest` → validated `RunnableMacro` → executor with
+2. **One run door.** `RunRequest` → validated `RunnableMacro` (in
+   `sqyre-validate`; ports depends on validate so `MacroLookup` returns it) → executor with
    `RunLimits` + `Services`. Nested runs use the same gate. The running macro
    has one owner.
 3. **One identity rule per question.** Macro names compare through one domain

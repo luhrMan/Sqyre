@@ -1,8 +1,9 @@
 # Plan 02: one way to start, configure and validate a run
 
 Status: planned. Findings: S3, S6, S8, S17, S18. Invariants: I4, I5.
-Scope: `sqyre-executor` (`ctx.rs`, `actions/submacro.rs`, `log_draw.rs`),
-`sqyre-ports` (`domain_ports.rs`), `sqyre-persist` (`settings/runtime.rs`),
+Scope: `sqyre-validate` (`RunnableMacro`), `sqyre-executor` (`ctx.rs`,
+`actions/submacro.rs`, `log_draw.rs`), `sqyre-ports` (`domain_ports.rs`,
+`Cargo.toml`), `sqyre-persist` (`settings/runtime.rs`),
 `sqyre-app` (`app/run/`, `app/edit/mod.rs`, `shell/overlay_sync.rs`,
 `shell/toolbar.rs`), `sqyre-ui` (`toolbar.rs`, `macro_page/list.rs`).
 Behavior maps: [`docs/examples/runtime/`](../docs/examples/runtime/).
@@ -53,12 +54,19 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
 
 ## Decisions
 
-- **`RunnableMacro`** (in `sqyre-executor`): a macro that passed
-  `validate_macro`, built only by `RunnableMacro::check(&Macro)`. The
-  executor's entry points take it. `MacroLookup::get` returns
+- **`RunnableMacro`** (in `sqyre-validate`, owner's decision 2026-12-10):
+  a macro that passed `validate_macro`, built only by
+  `RunnableMacro::check(&Macro)`; its field is private, so no other crate
+  can build one unchecked. The executor's entry points take it.
+  `MacroLookup::get` (in `sqyre-ports`) returns
   `Result<RunnableMacro, LookupError>`, so Run Macro validates through the
   same constructor. Callers that only want to grey a button call
   `RunnableMacro::check(m).is_ok()`; there is no second rule.
+  - Why validate and not the executor: `MacroLookup` is a ports trait and
+    the UI greys buttons with `check`. In the executor, ports → executor
+    would close a cycle (executor → ports) and the UI would gain an
+    executor edge. Validate depends only on domain, so the one new edge is
+    `ports → validate`, which points down.
 - **`RunLimits`** (in `sqyre-domain`, beside the other `Bounded` constants
   from finding D): `while_max_iterations`, `run_macro_max_depth`,
   `log_image_max_edge`, `close_matches_distance`, `variant_exit_early`,
@@ -97,11 +105,13 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
    update; no aliases); delete the executor and persist duplicates.
 6. **Split `ExecDeps`.** `RunLimits` + `RunServices`; make required services
    non-optional; update `executor/src/test_support.rs` builders.
-7. **`RunnableMacro`.** Introduce the type; executor entry points and
-   `MacroLookup` use it; replace the six ad-hoc `validate_macro` calls with
-   `RunnableMacro::check`. `SnapshotMacros` stores raw macros and checks on
-   lookup (a macro edited mid-run is not affected: the snapshot is taken at
-   launch).
+7. **`RunnableMacro`.** Introduce the type in `sqyre-validate`; add the
+   `sqyre-ports → sqyre-validate` edge (and to the plan 09 allowed-edge
+   list); executor entry points and `MacroLookup` use it; replace the six ad-hoc `validate_macro` calls with
+   `RunnableMacro::check`. `SnapshotMacros` checks each macro once, on its
+   first lookup, and keeps the result for the run, so a Run Macro inside a
+   loop does not re-validate (a macro edited mid-run is not affected: the
+   snapshot is taken at launch).
 
 ## Tests
 
