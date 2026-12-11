@@ -10,7 +10,7 @@ Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cm
 
 - Copy / cut / paste / undo / redo / add-action / variables open through `CommandKind` + `SqyreApp::run_command`.
 - Palette catalog entries that open panels reuse the same `CommandKind` variants as the toolbar menus. Toolbar / shortcut tree edit ops stay out of the palette catalog, except Add Action.
-- The palette omits commands that change the macro while a macro is running. When any shortcut may fire is in [keyboard-focus.md](keyboard-focus.md).
+- **Changing the macro waits for the run.** While a macro runs, every entry point to a command that changes it is unavailable: its button or menu item is disabled, its shortcut does nothing, and the palette omits it. When any shortcut may fire at all is in [keyboard-focus.md](keyboard-focus.md).
 
 ### Palette
 

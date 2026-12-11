@@ -13,6 +13,8 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
 - Size holds still frame to frame unless the content changed, in both directions: nothing grows every frame toward the screen edge, and tips, popups and menus do not shrink until wrapped text collapses toward one-character rows.
 - A body above a footer, form or status line reserves what that content measured last frame, so the body shrinks to fit it.
 - Fixed media (previews, images) fit the visible budget, not a hard-coded size.
+- A grid of cards keeps a maximum card width: a few cards do not stretch across the pane, many wrap onto more rows at the same size, and a wider pane adds columns before cards grow.
+- A surface that scrolls keeps its scrollbar on its own edge at every UI scale: not in the frame padding, and not across its stroke.
 - A size that is not measured (an icon side, a minimum width, a pane cap) is a step of the theme's size scale, never a number at the call site; measuring, capping and reserving are done by layout helpers (see [spacing-roles.md](spacing-roles.md)).
 
 ### Text that does not fit
@@ -47,6 +49,13 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
   `Test: crates/sqyre-ui/src/widgets/tags.rs::locked_name_tag_tooltip_width_does_not_ratchet`
 - the one where the delay popup is open → width hugs the three delay rows  
   `Test: crates/sqyre-app/src/shell/toolbar.rs::delay_popup_opens_from_timer_icon`
+
+- the one where few action-log item cards are logged → cards stay at max width  
+  `Test: crates/sqyre-ui/src/action_logs_ui/gallery.rs::few_items_stay_at_max_card_width`
+- the one where many action-log item cards are logged → cards fill the row and wrap  
+  `Test: crates/sqyre-ui/src/action_logs_ui/gallery.rs::many_items_fill_row_and_wrap`
+- the one where the action-log window is wider → another column appears  
+  `Test: crates/sqyre-ui/src/action_logs_ui/gallery.rs::wider_window_adds_columns`
 
 ### Text that does not fit
 

@@ -30,9 +30,9 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 
 | Behavior | Map |
 |----------|-----|
-| Pointer gestures: press decides, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
+| Pointer gestures: press decides, click pins a hover preview, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
 | Keys: top layer owns them, Esc steps back, Enter gating, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
-| Size to content, hold still, elide with the full text on hover | [ui/surface-sizing.md](ui/surface-sizing.md) |
+| Size to content, hold still, card grids, scrollbars on the edge, elide with the full text on hover | [ui/surface-sizing.md](ui/surface-sizing.md) |
 | Spacing and sizes come from the theme scales; pills are one role | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | Lists: order, filter and filter reveal, groups, ↑ / ↓ wrap, empty copy, Disable / Enable | [ui/lists.md](ui/lists.md) |
@@ -52,7 +52,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 | Action tree: Else / Disable menu, drag grip, drop below | [ui/action-tree.md](ui/action-tree.md) |
 | Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
-| Commands: one dispatch path, palette ranking / gates | [ui/commands.md](ui/commands.md) |
+| Commands: one dispatch path, what waits for a run, palette ranking | [ui/commands.md](ui/commands.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
 
 ## Runtime maps

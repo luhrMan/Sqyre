@@ -2,7 +2,7 @@
 
 ## Story
 
-Hover an action to read its view tip; click the action to pin that tip on screen until you dismiss it.
+Hover an action to read its view tip; click the action to pin that tip on screen ([dismissal.md](dismissal.md)) until you dismiss it.
 
 ## Rules
 
@@ -12,7 +12,7 @@ Hover an action to read its view tip; click the action to pin that tip on screen
 - Leaving the row does not dismiss a pinned tip.
 - A pinned tip can be dragged to a new screen position.
 - A pinned tip closes on a press outside it ([dismissal.md](dismissal.md)) and also on a right-click press inside it. A press on another action only closes the pinned tip; it does not pin that action.
-- A view tip that scrolls keeps its scrollbar on the tip's edge at every UI scale. The bar does not sit in the frame padding, and it does not cross the stroke.
+- A view tip that scrolls keeps its scrollbar on its edge ([surface-sizing.md](surface-sizing.md)).
 
 ## Examples
 

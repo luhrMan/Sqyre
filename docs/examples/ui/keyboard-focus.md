@@ -11,7 +11,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 - Only the live top surface may handle Esc / Enter / in-panel activation keys.
 - Closed foreground Areas may linger in egui’s layer order; that must not permanently block or steal keys from the surface underneath.
 - Esc closes the topmost layer only — never a raw app-wide Escape consume that skips the stack.
-- A shell shortcut (palette, zoom, clipboard / undo / Add Action chords, Delete on a selection) acts only when its surface is the top layer, no text field holds focus, and no prompt, popup or recorder is open. Shortcuts that change the macro also wait while a macro is running.
+- A shell shortcut (palette, zoom, clipboard / undo / Add Action chords, Delete on a selection) acts only when its surface is the top layer, no text field holds focus, and no prompt, popup or recorder is open. Shortcuts that change the macro also wait while a macro is running ([commands.md](commands.md)).
 
 ### Which field
 
