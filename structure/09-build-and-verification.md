@@ -20,8 +20,10 @@ detection) because nothing fails when it does. Specific gaps:
 ### S28 — what CI does not see
 
 - **Branches.** CI runs on pushes to `main`, PRs into `main`, nightly and
-  manual. A long branch (this one: 921 commits) is never built for Android or
-  Windows until its PR; S6 is the result.
+  manual. A long branch (this one: 937 commits) is never built for Android or
+  Windows until its PR; S6 is the result. This branch merges to `main`
+  after plan 00 (owner, 2026-12-10), so later plans are built by CI on
+  their PRs.
 - **Desktop editor-only build.** `make android-check` builds
   `--no-default-features` for Android, but no job builds the desktop app
   without `native-runtime`. There are about 210 `feature = "native-runtime"`
@@ -50,7 +52,8 @@ not internal arrows.
 ## Decisions
 
 - **No CI trigger change** (owner's decision, 2026-12-10). The owner runs CI
-  on the branch and reports failures.
+  on this branch until plan 00 merges it into `main`; later plans land
+  through PRs into `main`, which CI already builds.
 - **Remove every editor-only build** (owner's decision, 2026-12-10), on
   desktop and Android. `native-runtime` stops being a feature: its optional
   dependencies (`sqyre-executor`, `-vision`, `-match`, `-capture`, `-probe`,

@@ -25,7 +25,7 @@ and names the step.
 
 | # | Plan | Findings | Why first / after |
 |---|------|----------|-------------------|
-| 0 | [`00-verify-branch.md`](00-verify-branch.md) | S28 (part), S6 (compile) | The branch has never run CI. Nothing else can be trusted until it builds everywhere. |
+| 0 | [`00-verify-branch.md`](00-verify-branch.md) | S28 (part), S6 (compile) | The branch has never run CI. Nothing else can be trusted until it builds everywhere; then it merges to `main`. |
 | 1 | [`01-library-integrity.md`](01-library-integrity.md) | S1, S2, S9, S10, S11, S29 | Data loss and CRUD holes. Highest user risk. |
 | 2 | [`02-run-path.md`](02-run-path.md) | S3, S6, S8, S17, S18 | One way to start, configure and validate a run. |
 | 3 | [`03-identity-rules.md`](03-identity-rules.md) | S4, S7, S22 | One rule for "same macro", "same window", "same session". |
@@ -42,7 +42,7 @@ and names the step.
 
 | Question | Decision | Where |
 |----------|----------|-------|
-| How are branches built before merging? | No CI change. Keep committing to the branch; the owner runs CI and reports failures. | 00, 09 |
+| How are branches built before merging? | No CI trigger change. This branch merges to `main` once plan 00 is green on Linux, Windows and Android (revised 2026-12-10); later plans branch from `main` and land through PRs into it, which CI builds. Until that merge the owner runs CI on the branch and reports failures. | 00, 09 |
 | Undo after a YAML Apply that renamed a macro | Superseded by the CRUD decision below: every change, including YAML Apply and tree edits, goes through `commit`, with one library-wide undo that reverses a rename by a rename. | 01, 10 |
 | Scope of CRUD consistency | Everything through `commit`, no exceptions: actions, variables, macro meta, YAML/AI Builder, and every entity kind. | 10 |
 | Where CRUD operations live | One home each (revised on 2026-12-10): Create / Add in the search row of the list it adds to; every growable list has a search row, including the macro tree and lists inside forms; Update (Save / Revert) in a floating panel of each of the left, middle and right panels, except the action edit tip, which keeps Save / Cancel in its own header; Delete / Duplicate / Rename in row menus only; Undo / Redo left of the right panel toggle. Each acts on its own panel's selection. | 10 |
@@ -114,7 +114,7 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S25 | Low | Alias wrappers and cross-crate re-exports the rules forbid (`persist::is_safe_fs_entity_name`, persist re-exporting serialize/domain, hotkeys re-exporting domain). | 6 | Confirmed |
 | S26 | Low | `wasm32` cfgs and WASM comments survive PR #195 (WASM editor removed). | 6 | Confirmed |
 | S27 | Low | The Android JNI contract is method names and signatures as strings on the Rust side; nothing checks them against the Kotlin shell. | 9 | Suspected risk (names match today) |
-| S28 | Medium | CI runs only for `main` and PRs into it, so this 921-commit branch has never been built by CI; the desktop editor-only feature set is never checked; `overlay-buttons` is an empty feature gating 28 sites. | 0, 9 | Confirmed |
+| S28 | Medium | CI runs only for `main` and PRs into it, so this 937-commit branch has never been built by CI; the desktop editor-only feature set is never checked; `overlay-buttons` is an empty feature gating 28 sites. | 0, 9 | Confirmed |
 | S29 | Low | `Library` runtime edits (recorded points, monitor layout, General seed) change the catalog outside `commit`. Documented, but it is the same kind of exception S2 exploits. | 1 | Confirmed |
 | S30 | Medium | CRUD is spread over about a dozen surfaces (list top bars, row menus, form Save buttons, the action edit tip, the Variables view, YAML Apply, tree chrome, dialogs) with different confirms and undo: tree edits have per-macro undo outside `commit`, entity commits have none. | 10 | Confirmed |
 | S31 | Medium | The call site picks the widget for a value: about 25 overlapping field helpers, 34 direct `widgets::TextEdit` and 22 `Checkbox::new` calls outside `widgets/`; raw `DragValue`, `Slider` and `ComboBox` are not linted. | 11 | Confirmed |
@@ -124,13 +124,13 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 ## Order and dependencies
 
 ```text
-00 verify branch ──► 01 library integrity ──► 02 run path ──► 04 detection pipeline
-                         │                        │
-                         ├──► 03 identity rules ◄──┘
-                         │          │
-                         └──────────┴──► 10 one CRUD surface
-                                                 │ Phase 2, then surfaces move with 11
-one-field-table 7–11 ──► 11 generated editors ◄──┘
+00 verify branch ──► merge to main ──► 01 library integrity ──► 02 run path ──► 04 detection pipeline
+                                           │                        │
+                                           ├──► 03 identity rules ◄──┘
+                                           │          │
+                                           └──────────┴──► 10 one CRUD surface
+                                                                   │ Phase 2, then surfaces move with 11
+one-field-table 7–11 ──► 11 generated editors ◄────────────────────┘
                           ▲ Phase 4 after 02 step 5; Phase 5 after 07 steps 2–3
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
@@ -141,7 +141,9 @@ one-field-table 7–11 ──► 11 generated editors ◄──┘
 
 - **00 before everything.** Without a green branch build on every target,
   the later commits cannot each be shown correct. The owner runs CI on the
-  branch and reports failures.
+  branch and reports failures; once 00 is green the branch merges to
+  `main` (owner, 2026-12-10), and later plans branch from `main` so CI
+  builds each PR.
 - **01 before 02 and 03.** 02's validation gate and 03's name rule are both
   enforced in `Library::commit`; 01 makes it the only door.
 - **11 can start now.** Its walk reads one-field-table's `FieldSpec` and

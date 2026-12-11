@@ -6,7 +6,7 @@ Invariants: I13. Scope: `crates/sqyre-app/src/app/run/mod.rs`,
 
 ## Why
 
-`refactor/sqyre-ui` is 921 commits ahead of `main`. CI runs only on pushes to
+`refactor/sqyre-ui` is 937 commits ahead of `main`. CI runs only on pushes to
 `main` and on PRs into it, so none of those commits has been built for
 Android or Windows by CI. At least one Android-only error is already in:
 
@@ -34,9 +34,12 @@ can show that each of its commits is correct.
    In the Desktop devcontainer: `make windows` (or the Windows CI job) and
    `make fmt && make check && make test`. Fix each error in its own commit,
    named after the commit that broke it.
-3. **CI stays as it is** (owner's decision, 2026-12-10). Work keeps landing
-   on this branch; the owner runs CI and reports failures, and each reported
+3. **CI stays as it is** (owner's decision, 2026-12-10). Until step 4 the
+   owner runs CI on this branch and reports failures, and each reported
    failure is fixed in its own commit that names the commit that broke it.
+4. **Merge to `main`** (owner's decision, 2026-12-10) once the tip passes
+   all three targets. Later plans branch from `main` and land through PRs
+   into it, so CI builds every later commit before it merges (I13).
 
 ## Tests
 
@@ -49,3 +52,4 @@ gate passing on the branch tip.
   build.
 - Failures the owner reports from CI are fixed before the next plan's
   commits build on the broken code.
+- The branch is merged into `main`.
