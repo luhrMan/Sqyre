@@ -61,6 +61,7 @@ and names the step.
 | Screen caps | Plain files through a persist function, not entities. | 01 |
 | Name comparison | One `NameKey` for every user name (macros, variables, programs and every entity kind): the `caseless` crate's canonical caseless match (full case folding with normalization), everywhere. Revised 2026-12-10 from simple case folding on macro names only. | 03 |
 | Existing duplicate names at load (same `NameKey`) | The second one makes its smallest keepable unit a broken entry (the macro, or the program that holds the entity); the user renames it. | 03 |
+| Hotkey tag filters | Stay in settings. `LibraryHandle::commit` takes a required `LiveHolders` (the filters included), so no caller can leave them out; the settings owner saves `settings.yaml` when the report says they changed. | 01 |
 | Hook-to-UI bridges | New `sqyre-bridges` crate. | 06 |
 | Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
 | Field spec declaration | Derived from the type: `#[derive(Fields)]` in a new `sqyre-fields-derive` proc-macro crate replaces `field_list!` / `action_fields!`; wire key from serde, kind from the type, the rest from `#[field(...)]`. Newtypes for entity references (`EntityName<K>`) and variable outputs (`VarName`). | 11 |

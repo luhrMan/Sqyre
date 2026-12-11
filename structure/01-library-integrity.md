@@ -96,12 +96,19 @@ growing into renames or deletes.
 - `Library::commit` is called from exactly one place: a `LibraryHandle`
   **in `sqyre-persist`**, so `commit` can be `pub(crate)` and a call that
   bypasses the handle does not compile. The handle owns the `Library`, the
-  live holders' data (the hotkey tag filter list moves out of `Workspace`
-  into it, so no caller can forget to pass it), the save function, and the
-  last save failure, which the UI reports to `Problems` (plan 05). Other
-  crates get `&Library` from it and change it only through
-  `LibraryHandle::commit`. `Workspace` and `DataEditor` hold or borrow the
-  handle.
+  save function, and the last save failure, which the UI reports to
+  `Problems` (plan 05). Other crates get `&Library` from it and change it
+  only through `LibraryHandle::commit`. `Workspace` and `DataEditor` hold
+  or borrow the handle.
+- **Live holders are a required argument** (owner's decision,
+  2026-12-10). The hotkey tag filters stay in settings
+  (`settings.runtime.hotkey_tag_filters`) and `Workspace` drops its copy.
+  `LibraryHandle::commit(&mut self, ops, holders: LiveHolders<'_>)` takes a
+  struct whose fields are not `Option` (today one:
+  `hotkey_tag_filters: &mut Vec<String>`), so a caller that leaves one out
+  does not compile. The `ChangeReport` says when a holder changed; the
+  settings owner then saves `settings.yaml`, as `DataEditor::commit` does
+  today. The handle never writes settings.
 - Entity files are written by persist inside `commit`:
   `EntityOp::SetImage` already exists for variants; add
   `EntityOp::SetProcessIcon { program, rgba: Option<RgbaImage> }` and
@@ -146,13 +153,14 @@ growing into renames or deletes.
 
 ### Phase C — One commit door (S9 commit)
 
-7. **`LibraryHandle`.** In `sqyre-persist`: owns the `Library`, the hotkey
-   tag filters (moved from `Workspace`), and the save-failure state;
-   `commit(&mut self, ops) -> Result<ChangeReport, CommitError>`;
+7. **`LibraryHandle`.** In `sqyre-persist`: owns the `Library` and the
+   save-failure state; `commit(&mut self, ops, holders: LiveHolders<'_>)
+   -> Result<ChangeReport, CommitError>`;
    `library(&self) -> &Library`. `Library::commit` becomes `pub(crate)` in
    the same commit (the compile check for I1 and I3).
 8. **Route `Workspace::commit` and `DataEditor::commit` through it.** Delete
-   both wrappers' bodies. Test: a program rename committed from the macro side
+   both wrappers' bodies and `Workspace.hotkey_tag_filters`; both pass the
+   settings' list in `LiveHolders`. Test: a program rename committed from the macro side
    rewrites hotkey tag filters (fails today through `Workspace::commit`).
 
 ### Phase D — Stopgap: tree undo cannot rename (S2)
@@ -206,6 +214,8 @@ deleted). This phase only closes the hole until then.
   (step 7). Plan 09's grep for `commit` calls is not needed.
 - The catalog's runtime mutators are reachable only through
   `RuntimeCatalog<'_>` (step 13): renames and deletes are not methods on it.
+- `LiveHolders` fields are not `Option` (step 7): a commit that leaves out
+  the tag filters does not compile.
 - `clear_process_icon(&self)` is deleted and the process-icon writers are
   `pub(crate)` in persist (step 11).
 - UI file writes: after step 12, `crates/sqyre-ui/clippy.toml` bans
