@@ -8,7 +8,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 
 ### Which layer
 
-- Only the live top surface may handle Esc / Enter / in-panel activation keys.
+- Only the live top surface may handle Esc / Enter / in-panel activation keys, and it decides what they mean. An open recorder is the top surface, so Esc goes to it: macro-action capture stops on Esc, and the key / hotkey record prompt records Esc as a key ([recording-input.md](recording-input.md)).
 - Closed foreground Areas may linger in egui’s layer order; that must not permanently block or steal keys from the surface underneath.
 - Esc closes the topmost layer only — never a raw app-wide Escape consume that skips the stack.
 - A shell shortcut (palette, zoom, clipboard / undo / Add Action chords, Delete on a selection) acts only when its surface is the top layer, no text field holds focus, and no prompt, popup or recorder is open. Shortcuts that change the macro also wait while a macro is running ([commands.md](commands.md)).
@@ -24,7 +24,7 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 ### Esc and Enter
 
 - Esc goes back one step at a time: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
-- Closing a prompt, tip or picker any way other than its confirm (Esc, ✕ on a tip or picker, Cancel) is the same as Cancel: nothing it was editing is kept. Recorders are the exception: macro-action capture treats Esc as stop, and the key / hotkey record prompt records Esc as a key ([recording-input.md](recording-input.md)).
+- Closing a prompt, tip or picker any way other than its confirm (Esc, ✕ on a tip or picker, Cancel) is the same as Cancel: nothing it was editing is kept.
 - A Save-style or confirm button takes Enter only while it is enabled, its window is on top, and nothing in that window holds the keyboard. The YAML builder's Apply replaces the bound macro and is click-only.
 
 ## Examples
