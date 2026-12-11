@@ -508,7 +508,11 @@ pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
 
 1. **Example Maps.** New general map `field-widgets.md`: the kind → widget
    table; one label per field; help and icon by key; hidden when ignored;
-   group → card; Advanced last and never nested. Because every form is the
+   each field's default. Placement only maps the spec onto
+   `section-layout.md`: a group's fields share a card and advanced fields go
+   in the form's Advanced block; what a card and Advanced are (one card,
+   Advanced last and never nested) stays in `section-layout.md`, linked,
+   not restated. Because every form is the
    walk, the field rules other maps state for one surface become
    field-widgets rules for every form, and move there with their examples:
    - `action-tree.md`'s **Number ranges**, **Field checks** (one label shared
@@ -520,6 +524,13 @@ pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
    - `var-ref-fields.md` folds in as the section for the `{var}` value and
      variable-name kinds (chips when idle, token autocomplete, unknown
      names warn); the map is deleted and the index links the section.
+   - `waiting-actions.md`'s "each mode hides the other's fields" is the
+     ignored-field rule, and Prompt's question pickers (point list,
+     search-area cells, item grid, atlas list, text) are the field kinds'
+     widgets: both link field-widgets. A blank action's defaults (Wait's
+     Timed duration in `waiting-actions.md`, a detection's Center Square
+     region in `search-detection.md`) are its fields' defaults, stated in
+     field-widgets.
    `settings-preferences.md`: rows are a group's fields.
    `data-editor-forms.md`: entity forms are generated.
 
