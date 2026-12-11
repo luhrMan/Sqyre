@@ -13,6 +13,7 @@ Windows, dialogs, tips, popups and panes take the size their content needs, capp
 - Size holds still frame to frame unless the content changed, in both directions: nothing grows every frame toward the screen edge, and tips, popups and menus do not shrink until wrapped text collapses toward one-character rows.
 - A body above a footer, form or status line reserves what that content measured last frame, so the body shrinks to fit it.
 - Fixed media (previews, images) fit the visible budget, not a hard-coded size.
+- A size that is not measured (an icon side, a minimum width, a pane cap) is a step of the theme's size scale, never a number at the call site; measuring, capping and reserving are done by layout helpers (see [spacing-roles.md](spacing-roles.md)).
 
 ### Text that does not fit
 

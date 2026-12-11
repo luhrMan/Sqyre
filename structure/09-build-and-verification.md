@@ -86,9 +86,10 @@ not internal arrows.
   | 6. No blur / prepare / peaks outside search | I8 | `cargo deny` (only vision uses match) + `pub(crate)` primitives | plan 04 step 6a |
   | 7. Help and icon for every editable key | I15 | Type: the derive's `FieldKey` enums; `help` / `icon` are exhaustive matches | plan 11 step 4 |
   | 8. CRUD labels in their homes; empty layout baseline | I14, I16 | Visibility for CRUD homes (`SearchRow`, `RowMenu`, `UpdatePanel`); **test** for the layout baseline and the accessible-name walk (backstop) | plan 10 step 7, plan 11 step 21 |
+  | 9. No literal spacing or size outside the theme | I16 | Clippy for the style setters and `Margin`; **test** (`architecture.rs` source scan) for literal point constants, which types cannot forbid | plan 11 steps 18g, 18i |
 
-  `crates/sqyre-app/tests/architecture.rs` therefore holds only check 3
-  and the JNI contract check if it stays a test (below). It reads source
+  `crates/sqyre-app/tests/architecture.rs` therefore holds only checks 3
+  and 9 and the JNI contract check if it stays a test (below). It reads source
   files only; no `cargo metadata`.
 - **Crate rules that can land early (step 4a).** These edges are already
   what the target allows, so their rules need no exception: `sqyre-overlay`,

@@ -1,13 +1,14 @@
 # Plan 11: editors generated from the field spec
 
 Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings: S31, S32,
-S33. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
+S33, S35. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
 `sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`, `macro_page/prompt_builder.rs`, `macro_page/yaml_builder/`,
-`layout/`, `action_tooltip/`, `data_editor/`, `settings/`,
+`layout/`, `theme/`, `action_tooltip/`, `data_editor/`, `settings/`,
 `macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
 (layout audit). Behavior maps:
 [`section-layout.md`](../docs/examples/ui/section-layout.md),
 [`spacing-roles.md`](../docs/examples/ui/spacing-roles.md),
+[`surface-sizing.md`](../docs/examples/ui/surface-sizing.md),
 [`action-tree.md`](../docs/examples/ui/action-tree.md),
 [`settings-preferences.md`](../docs/examples/ui/settings-preferences.md),
 [`data-editor-forms.md`](../docs/examples/ui/data-editor-forms.md), and a new
@@ -38,6 +39,9 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   fields) directly; its `#[derive(Fields)]` is written once, on that type.
 - **Phase 5 after plan 07 steps 2–3.** Program entities become domain
   types that `#[derive(Fields)]`; the walk uses them.
+- **Scales and plan 06.** Phase 5C needs nothing from the other plans.
+  The scales are written in `theme::tokens`; plan 06 step 6 moves them
+  into `sqyre-theme` with the rest of the tokens, whichever lands first.
 - **Services from plan 05.** `FieldCx` is built from `Services` (plan 05
   step 4); widgets that work in the background (area capture, match
   previews, icon loads) use `Jobs` (step 6). A widget that lands before
@@ -115,6 +119,16 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    - **One problem icon.** A builder's YAML check and import report are
      widget-local problems: they show on the builder's own problem icon
      (plan 05), not in a banner.
+14. **Spacing and sizes are theme scales.** Every pad, gap and margin is a
+   step of one spacing scale, and every fixed size in points (icon and
+   thumbnail sides, control widths, dialog and floater minimums, pane widths
+   and caps) a step of one size scale, both in the theme beside `RADIUS_*`
+   and `STROKE_*`. The theme installs egui's `Spacing` from the spacing
+   scale; spacing other than that is a named role on a step. Sizes that
+   depend on content, egui's style or the viewport are computed by `layout/`
+   helpers from the scales. Only `layout/` and `widgets/` apply either
+   scale. Reverses `spacing-roles.md`'s "spacing is egui's defaults, no
+   spacing token scale" (owner, 2026-12-10).
 
 ## Why
 
@@ -154,6 +168,20 @@ ten window sizes, but its baseline holds 128 accepted findings (113
 Nine `FormState` impls and seven `EntityForm` impls each write `load`,
 `is_dirty`, `is_valid`, `to_value` and `reset`, over a `FormDrafts` bag of
 `String`s (`drafts.rect.top`, `drafts.rows`) that `to_value` parses at Save.
+
+### S35: spacing and sizes are picked per call site
+
+Spacing is egui's defaults with no scale, so a surface that needs other
+spacing writes its own number (`CARD_GAP`, `PILL_ICON_GAP`, `EDGE_PAD`,
+`TARGET_THUMB_GAP`). Fixed sizes are the same: outside `theme/` and
+`layout/`, `sqyre-ui` holds 109 literal `f32`, `Vec2` and `[f32; 2]`
+constants (the palette's `MAX_WIDTH`, the gallery's `CARD_MIN` /
+`CARD_MAX`, `TAG_DRAFT_WIDTH`, `list_choice`'s `PANE_W`,
+`RUNTIME_EMPTY_H`). The map said chrome sizes come from the theme, but
+`FLOATER_MIN_*` lives in `layout/dialogs.rs` and `ICON_SIZE` in
+`layout/metrics.rs`, and `layout/separators.rs` keeps a `HAIRLINE_STROKE`
+beside the theme's `STROKE_HAIRLINE`. Some of the 109 tune behavior
+(loupe zoom, HUD flip hysteresis, swipe thresholds), not placement.
 
 ## Design
 
@@ -397,6 +425,41 @@ pub(crate) trait ListItem {
   every focusable control's accessible name is a spec label or a button
   label, and controls in one card row share a baseline.
 
+### Spacing and sizes (decision 14) — I16
+
+```rust
+// sqyre-ui/src/theme/tokens.rs (sqyre-theme after plan 06)
+pub(crate) const SPACE_*: f32;   // the spacing scale, a few ordered steps
+pub(crate) const SIZE_*: f32;    // the size scale (icons, controls, panes)
+const _: () = assert!(SPACE_XS < SPACE_SM && /* … */);  // like RADIUS_*
+```
+
+- **Two scales, few steps.** Step values come from clustering what the
+  code uses today (Phase 5C inventory), not from a design guess; the
+  const asserts keep each scale ordered, as they do for `RADIUS_*` and
+  `STROKE_*`.
+- **The theme installs spacing.** `theme::apply` sets egui's `Spacing`
+  (item spacing, button padding, window and menu margins, indent, scroll
+  bar spacing) from the spacing scale, so plain egui widgets follow it.
+  Its doc comment ("egui defaults own `item_spacing`…") goes.
+- **Roles are named steps.** `PILL_PAD`, a thumbnail gap, card padding and
+  the pointer gap are roles whose values are scale steps, each with a test.
+- **Sizes split three ways.** A fixed size is a `SIZE_*` step; a size from
+  content, style or viewport is a `layout/` computation (`layout::metrics`,
+  `layout::shell`'s side fractions, the `surface-sizing.md` rules); a
+  number that tunes behavior stays a named constant beside its behavior
+  (Question 1 says how the check tells them apart).
+- **Applied only in `layout/` and `widgets/`.** Surfaces already cannot
+  call `add_space`, `set_width` or the raw frames (Layout, above); they ask a
+  `layout/` helper for a role. Clippy also bans the style setters
+  (`Ui::spacing_mut`, `Ui::style_mut` and `Context`'s style setters) and
+  `egui::Margin::{same, symmetric}` outside `theme/`, so only the theme
+  changes spacing.
+- **Test.** A source scan in `sqyre-app/tests/architecture.rs` fails on a
+  literal point constant (`f32`, `Vec2`, `[f32; 2]`, `Margin`) or a literal
+  passed to `add_space` outside `theme/`; its baseline may only shrink and
+  is empty at the end of Phase 5C.
+
 ## Steps
 
 ### Phase 0: behavior first
@@ -534,6 +597,28 @@ pub(crate) trait ListItem {
    check through `Problems` on the builder's icon; their `StatusBanner`s
    go.
 
+### Phase 5C: spacing and size scales (decision 14)
+
+18f. **Inventory.** Every pad, gap, margin and fixed size in the painting
+   crates: literal constants, `add_space(n)`, `Margin::*`, spacing writes,
+   and the sizes in `layout/`. Classify each as spacing role, fixed size,
+   computed size or tuning; the table goes in the commit that adds the
+   scales. Update `spacing-roles.md` examples for the scales and the
+   installed spacing.
+18g. **Scales.** `SPACE_*` and `SIZE_*` in `theme::tokens` with their
+   ordering asserts; `theme::apply` installs egui's `Spacing` from the
+   spacing scale (map example and test: the installed spacing equals the
+   scale). Move `FLOATER_MIN_*` and `ICON_SIZE` onto the size scale; delete
+   `HAIRLINE_STROKE` for `STROKE_HAIRLINE`. Land the scan test with its
+   baseline.
+18h. **Move.** One module per commit: each spacing number becomes a role on
+   a step, each fixed size a `SIZE_*` step, each computed size a `layout/`
+   helper call; the scan baseline shrinks with each. Each commit runs the
+   layout audit and screenshots its scenes.
+18i. **Lock.** Ban the style setters and `Margin::{same, symmetric}`
+   outside `theme/`, with the inner `#![expect]` in `theme/`; the scan
+   baseline is empty.
+
 ### Phase 6: lint raw layout
 
 19. Move each surface's raw layout onto `layout/` helpers, adding a helper
@@ -558,7 +643,15 @@ pub(crate) trait ListItem {
 
 ## Questions
 
-None open. All six were answered on 2026-12-10 (decisions 3–8).
+1. **How does the scan tell tuning from sizes?** Loupe zoom, HUD flip
+   hysteresis and swipe thresholds are numbers that tune behavior, not
+   place things, so they stay off the scales, but they look like sizes to
+   a scan of literal constants. Recommended: each lives in a `tuning`
+   module beside the behavior it tunes (`record::hud::tuning`), and the
+   scan skips modules of that name, so the rule is where a number lives,
+   not a list of accepted ones. Blocks step 18g's scan; 18f can start.
+
+The six earlier questions were answered on 2026-12-10 (decisions 3–8).
 
 ## Tests
 
@@ -572,6 +665,8 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   hiding are logic, not painting).
 - Kittest accessible-name walk per form (step 21).
 - Geometry audit baseline empty (step 21).
+- Scales ordered (const asserts); installed spacing equals the spacing
+  scale (step 18g); size scan baseline empty (step 18i).
 
 ## Risks
 
@@ -595,6 +690,10 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
 - **Services.** Some widgets need app services (pickers, recording). One
   `FieldCx` per form keeps them in one place; hosts that lack a service get
   a read-only field, not a hidden one.
+- **The whole app moves at once.** Installing spacing from the scale
+  changes every surface's look in one commit (18g). Its screenshots cover
+  every audit scene, and step values that change a scene the map does not
+  already allow get a map rule first.
 - **Churn.** Phases 2–5 replace most editor code. One action family, one
   settings section or one entity kind per commit keeps each reviewable.
 
@@ -613,3 +712,6 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   prompt schema, one save path and one status.
 - `edit.rs`'s per-kind match, `FormState`, `EntityForm`, `FormDrafts`,
   `SettingsRows`'s field helpers and the ~25 field helpers are gone.
+- Every pad, gap, margin and fixed size is a step of the theme's spacing or
+  size scale; only the theme changes egui's spacing; the size scan's
+  baseline is empty (I16).

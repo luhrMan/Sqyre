@@ -36,7 +36,7 @@ and names the step.
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
 | 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets; each invariant checked at compile time where possible, by `cargo deny` crate rules, clippy, or a test for the rest. |
 | 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one home per CRUD operation. Needs 01 and 03; its form surfaces move with 11. |
-| 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
+| 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33, S35 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, spacing and sizes from two theme scales, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
 
 ## Decisions (owner, 2026-12-10)
 
@@ -76,11 +76,12 @@ and names the step.
 | Percent fields | A `Percent` kind whose one widget is a slider; the sound volume is the first. | 11 |
 | Bare `ui.label` | Banned outside `layout/` and `widgets/`; static text uses `text::*`. | 11 |
 | Where raw egui layout may live | Only `layout/` and `widgets/`; surfaces use `layout/` helpers. | 11 |
+| Spacing and sizes | Two theme scales: every pad, gap and margin is a spacing step (the theme installs egui's `Spacing` from it), every fixed size a size step; computed sizes come from `layout/` helpers; only `layout/` and `widgets/` apply them. Reverses "spacing is egui's defaults". | 11 |
 | Field labels | Short names everywhere; a settings row's sentence becomes its tooltip. | 11 |
 | Form field order | An explicit `Place.order` hint; field lists stay in wire order. | 11 |
 | Data Editor tools (atlas grid, mask, area capture) | Field kinds, so every Data Editor form is generated. | 11 |
 
-No questions are open.
+One question is open: plan 11 Question 1 (how the size scan tells tuning numbers from sizes). It blocks only plan 11 step 18g's scan.
 
 ## Findings index
 
@@ -124,6 +125,7 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S32 | Low | Layout rules are conventions: 65 `ui.horizontal`, 10 `allocate_ui*`, 8 `Frame`, 9 `set_width` and 101 bare `ui.label` outside `layout/` and `widgets/`; the geometry audit baseline accepts 128 findings. | 11 | Confirmed |
 | S33 | Medium | Each Data Editor tab writes its own form lifecycle (nine `FormState`, seven `EntityForm` impls) over a bag of string drafts parsed at Save. | 11, 10 | Confirmed |
 | S34 | Medium | Name rules differ by kind: macros are unique exactly (S4), variables compare ASCII case-insensitively (`domain/src/variables.rs:177`), programs and entities exactly, although entity names are file names (`images/icons/{Item}~{Variant}.png`) that collide on case-insensitive file systems (Windows, macOS). | 3 | Confirmed by reading; collision not reproduced |
+| S35 | Low | Spacing and sizes are picked per call site: spacing is egui's defaults with no scale, 109 literal `f32` / `Vec2` constants in `sqyre-ui` sit outside `theme/` and `layout/`, `FLOATER_MIN_*` and `ICON_SIZE` live in `layout/` though the map says theme, and `HAIRLINE_STROKE` duplicates `STROKE_HAIRLINE`. | 11 | Confirmed |
 
 ## Order and dependencies
 

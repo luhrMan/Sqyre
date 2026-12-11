@@ -33,7 +33,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 | Pointer gestures: press decides, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
 | Keys: top layer owns them, Esc steps back, Enter gating, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
 | Size to content, hold still, elide with the full text on hover | [ui/surface-sizing.md](ui/surface-sizing.md) |
-| Spacing is egui's; chrome sizes and pills come from the theme | [ui/spacing-roles.md](ui/spacing-roles.md) |
+| Spacing and sizes come from the theme scales; pills are one role | [ui/spacing-roles.md](ui/spacing-roles.md) |
 | Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
 | Lists: order, filter and filter reveal, groups, ↑ / ↓ wrap, empty copy, Disable / Enable | [ui/lists.md](ui/lists.md) |
 | Prompts: one modal, what asks first, action verbs | [ui/prompts.md](ui/prompts.md) |
