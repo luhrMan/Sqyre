@@ -68,6 +68,17 @@ Every matching fix has to be made in three places.
    gate's settings and calls `search`. Any behavior change from step 1's
    record gets a rule in `overlay-buttons.md` / `search-detection.md`.
 6. **Parity test asserts equality** across all three.
+6a. **Only vision reaches match (compile check for I8).** Move `ImageBuf`
+   (the frame type the executor, OCR and logs pass around) from
+   `sqyre-match` to `sqyre-ports` (move-only); the executor's
+   `MatchError` source becomes vision's search error (`#[from]`, plan 08).
+   Drop `sqyre-match` from the executor's and app's dependencies; make
+   vision's blur, prepare and peak wrappers `pub(crate)` so `search` is its
+   only matching entry point; add the `cargo deny` rule
+   `{ crate = "sqyre-match", wrappers = ["sqyre-vision"] }`. A fourth
+   orchestration then fails `make check` (deny) or does not compile
+   (visibility). This replaces plan 09's grep for `blur_image` /
+   `prepare_search` / `find_peaks_for_method`.
 7. **Bench.** `make bench` for the search path before and after
    (`search-timing-consistency` skill); the overlay gate polls, so its cost
    per tick must not grow.
@@ -87,5 +98,6 @@ Every matching fix has to be made in three places.
 
 ## Done when
 
-- Blur → scale → prepare → match → peaks exists once (I8).
+- Blur → scale → prepare → match → peaks exists once (I8), and only
+  `sqyre-vision` depends on `sqyre-match` (`cargo deny`).
 - The parity test passes and is cited from `search-detection.md`.

@@ -110,14 +110,25 @@ traits with no namespace.
 6. **`sqyre-theme`:** create, move theme/brand/assets/wake (move-only),
    switch overlay; remove `sqyre-ui` from overlay's dependencies. Check the
    overlay sandbox (`make overlay-sandbox`).
-7. **Update `crates/AGENTS.md`'s dependency diagram** and the
-   `crate-boundaries` skill to the new edges.
+7. **Crate rules for the edges this plan fixes.** Add to `deny.toml`
+   `[bans] deny`: `sqyre-ui` (wrappers `sqyre-app`), `sqyre-hotkeys`
+   (`sqyre-app`, `sqyre-probe`), `sqyre-bridges` (`sqyre-app`, `sqyre-ui`,
+   `sqyre-executor`, `sqyre-hotkeys`, `sqyre-overlay`), `sqyre-theme`
+   (`sqyre-app`, `sqyre-ui`, `sqyre-overlay`). These are left out of plan
+   09 step 4a on purpose (owner, 2026-12-10): before this plan they would
+   need an exception list. Adjust each list to the edges that actually
+   remain after steps 3–6; `cargo deny check bans` names any edge left
+   over.
+8. **Update `crates/AGENTS.md`'s dependency diagram** and the
+   `crate-boundaries` skill to the new edges, and say that a new internal
+   edge needs its crate's `wrappers` list changed in the same commit.
 
 ## Tests
 
 - `make check` (machete, deny) at each step.
-- Plan 09's dependency fitness test is written against the end state of this
-  plan and lands with step 7.
+- The crate rules (step 7) are the check for I10; there is no separate
+  `cargo metadata` fitness test. `pub mod linux` becoming private (step 5)
+  makes `sqyre_capture::linux` imports a compile error.
 
 ## Risks
 
@@ -130,7 +141,8 @@ traits with no namespace.
 
 ## Done when
 
-- `executor → hotkeys`, `ui → hotkeys`, `overlay → ui` edges are gone (I10).
+- `executor → hotkeys`, `ui → hotkeys`, `overlay → ui` edges are gone (I10),
+  and `cargo deny` rejects them if they come back.
 - No crate imports `sqyre_capture::linux`.
 - No alias wrappers, cross-crate re-exports, ungated demo code or WASM
   leftovers remain.

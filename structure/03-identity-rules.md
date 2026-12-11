@@ -84,6 +84,15 @@ Run Macro runs the other, or fails to find either.
 5. **Selection by key.** `Workspace.selected_macro: usize` becomes a
    `MacroKey`; `selected_macro_index()` resolves it. Removes the re-select
    after re-sort in `finish_rename`.
+5a. **Make the comparison unwritable elsewhere.** `Macro.name` becomes
+   private with `name() -> &str` and `key() -> &MacroKey` (cached); it is
+   set only by `Macro::new` and by the persist rename op. `MacroKey` has a
+   private field and is built only by `MacroKey::of`. `MacroLookup::get`,
+   the `Library` index and the run-by-name API take `&MacroKey`, never
+   `&str`. A Run Macro target is `EntityName<Macro>` (plan 11 step 3c) with
+   `key()`. After this step a new case-sensitive or ASCII-only comparison of
+   macro names would have to call `name()` and compare strings by hand, and
+   no API accepts the result.
 
 ### Windows (S7)
 
@@ -92,14 +101,21 @@ Run Macro runs the other, or fails to find either.
    them and now run headless on every target).
 7. **Windows focus through `WindowBinding`.** `activate_window` enumerates
    `list_open_windows()` and activates the first match. Delete
-   `titles_equal` / `paths_equal`. Rule in
+   `titles_equal` / `paths_equal`. The `WindowFocuser` port changes shape
+   so this is the only way: platforms implement `list() -> Vec<WindowInfo>`
+   and `activate(WindowId)`; `focus(&WindowBinding)` is a free function in
+   ports over those two, not a trait method a platform could override. Rule in
    `docs/examples/runtime/` (Focus Window matches the same windows as overlay
    visibility). Check with `make windows` and by hand on Windows.
 
 ### Session (S22)
 
 8. **Hotkeys uses `LinuxSessionInfo`.** `linux_uses_evdev_grab` takes the
-   detected kind. Keep the evdev decision itself in hotkeys.
+   detected kind as a parameter, and the hook starter takes it from its
+   caller. Keep the evdev decision itself in hotkeys. The clippy ban on
+   reading the environment directly is plan 09 step 6b; after it, reading
+   `XDG_SESSION_TYPE` outside capture's session module needs an accessor
+   that only exists there.
 
 ## Tests
 
@@ -114,6 +130,14 @@ Run Macro runs the other, or fails to find either.
   macro holds the name.
 - Unicode case folding has edge cases (Turkish dotted i). Simple case fold is
   deterministic and locale-free; document it.
+
+## Compile-time checks this plan lands
+
+- Private `Macro.name` and `MacroKey`, key-only lookup APIs (step 5a). This
+  replaces plan 09's `eq_ignore_ascii_case` grep.
+- `WindowFocuser` without a matching method (step 7).
+- `linux_uses_evdev_grab(kind)` takes the session kind (step 8).
+- The name table test (step 1) stays as the behavior check.
 
 ## Done when
 

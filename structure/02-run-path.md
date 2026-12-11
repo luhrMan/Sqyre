@@ -136,6 +136,23 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
   successful run; nothing is saved across restarts. The control that
   started the run is the origin its tip pops from.
 
+## Compile-time checks this plan lands
+
+- `RunnableMacro` has a private field and one constructor, `check` (step
+  7). `execute_macro_with` and the executor's other entry points take it,
+  and `MacroLookup::get` returns it, so an unvalidated macro cannot reach
+  the executor (I4). The table test in step 7 stays as the behavior check;
+  no fitness test is needed.
+- `RunServices` has no `Option` for a service every run needs (step 6): a
+  launch that forgets one does not compile.
+- `RunKit` fields are private and `RunKit::from_app` is its only
+  constructor (step 2), so a second hand-built kit (S6) does not compile.
+- The overlay's running mark takes `&RunSession` (step 4), not a macro
+  name, so the list selection cannot be passed in.
+- `RunLimits` is the only type for the tunables (step 5); the executor and
+  persist constants are deleted, so a second definition would be a new
+  item, not a silent copy.
+
 ## Done when
 
 - Every path that starts a macro, including Run Macro, goes through

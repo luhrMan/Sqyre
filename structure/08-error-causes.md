@@ -37,6 +37,12 @@ Effects: diagnostics lose the underlying `io::Error`, `zbus::Error`,
 
 - Each crate gets the variants it needs with `#[source]`; `Message` stays
   only where no typed source exists (as the rules allow).
+- **Make flattening hard to write.** When a crate's step lands, its error
+  enums keep no `String`-payload variant except a `Message` whose rustdoc
+  says which failures have no typed source. With nowhere to put
+  `e.to_string()`, `map_err(|e| X(e.to_string()))` stops compiling for
+  every other variant; review of a new `Message` use is the remaining
+  gate, and diff-quality (plan 09) flags new `map_err(… to_string())`.
 - `Clone`/`Eq` is dropped where a source makes it impossible, and the type's
   rustdoc says so (per the rules).
 - Run Macro gets real variants: `NoRoot`, `Cycle { stack }`,
@@ -64,6 +70,9 @@ messages user-readable (`user_error_detail` already walks `source()`).
   finds the original type.
 
 ## Done when
+
+- No error enum outside the reviewed `Message` variants carries a bare
+  `String` payload (compile check: there is no variant to flatten into).
 
 - No `map_err(|e| …e.to_string())` across a crate boundary remains (I12).
 - `grep` for the patterns above returns only reviewed, commented exceptions

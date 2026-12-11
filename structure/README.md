@@ -34,7 +34,7 @@ and names the step.
 | 6 | [`06-crate-boundaries.md`](06-crate-boundaries.md) | S13, S14, S15, S23, S24, S25, S26 | Make the crate graph say what the architecture says. |
 | 7 | [`07-wire-formats.md`](07-wire-formats.md) | S16 | Programs get the same typed, checked format as macros. |
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
-| 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets, fitness tests. |
+| 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets; each invariant checked at compile time where possible, by `cargo deny` crate rules, clippy, or a test for the rest. |
 | 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one home per CRUD operation. Needs 01 and 03; its form surfaces move with 11. |
 | 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
 
@@ -54,6 +54,10 @@ and names the step.
 | Undo / Redo | In the top toolbar row, immediately left of the right panel toggle (Ctrl+Z / Ctrl+Shift+Z aliases); one library-wide history. | 10 |
 | Adding or removing a row inside a draft | Done in the `Rows` widget itself; an edit of the draft, saved with Save. | 10, 11 |
 | Where `RunnableMacro` lives | `sqyre-validate`; `sqyre-ports` gains a `validate` edge so `MacroLookup` can return it. | 02 |
+| How invariants are enforced | Compile-time first: types, visibility and `cargo deny` crate rules; clippy bans next; tests only for what neither can express. Each plan step that establishes an invariant lands its check in the same commit. No code lands ahead of its plan step. | 09, all |
+| Crate edges plan 06 removes (`overlay → ui`, `executor / ui → hotkeys`) | No `cargo deny` rule for `sqyre-ui` or `sqyre-hotkeys` until plan 06 removes those edges; no exception list. | 06, 09 |
+| What the overlay receives from plan 05 | Ports traits (`CaptureSession`, `OverlayDetection`) at construction, and macro problems as data on `OverlayButtonSpec` (like `busy`), pushed by the app's overlay sync. Never `Services` or another `sqyre-ui` type. | 05, 06 |
+| Field kinds the type cannot say | An attribute on the field (`#[field(output = Row)]`, `#[field(coord = Area)]`), checked against the type by a generated const assert. | 11 |
 | Screen caps | Plain files through a persist function, not entities. | 01 |
 | Macro name comparison | Case-insensitive with Unicode simple case folding, everywhere. | 03 |
 | Existing case-duplicate names at load | The second one loads as a broken entry; the user renames it. | 03 |
@@ -131,7 +135,8 @@ one-field-table 7–11 ──► 11 generated editors ◄──┘
 05 services and state ──► 06 crate boundaries ──► 07 wire formats
                                     │
 08 error causes (rolling, per crate, after its crate's structural plan)
-09 build and verification (feature removal early, fitness tests after 06)
+09 build and verification (feature removal and correct-edge crate rules early;
+   each other check lands with the plan step it guards)
 ```
 
 - **00 before everything.** Without a green branch build on every target,
@@ -155,8 +160,10 @@ one-field-table 7–11 ──► 11 generated editors ◄──┘
 - **08** goes crate by crate, each right after the plan that touches that
   crate most, so a file is churned once.
 - **09:** removing the `native-runtime` and `overlay-buttons` features can go
-  early (it shrinks every later diff); the architecture fitness tests ship
-  after the plan whose rule each checks.
+  early (it shrinks every later diff), and so can the `cargo deny` rules
+  for crate edges that are already right. Every other check (a type,
+  visibility, a crate rule, a clippy ban, or the one remaining
+  architecture test) lands in the plan step whose invariant it guards.
 
 ## Rules for every commit (all plans)
 

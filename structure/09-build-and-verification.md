@@ -3,12 +3,13 @@
 Status: planned. Findings: S27, S28. Invariants: I10, I13, and a check for
 each invariant that can be checked mechanically. Scope:
 `.github/workflows/main.yml`, `Makefile`, `scripts/diff-quality.sh`,
-`scripts/coverage-floors.json`, `crates/sqyre-app/Cargo.toml` features,
+`scripts/coverage-floors.json`, `deny.toml`, `clippy.toml` (root and
+`crates/sqyre-ui/`), `crates/sqyre-app/Cargo.toml` features,
 `crates/sqyre-android/src/bridge.rs`, `android/app/src/main/java/com/sqyre/app/`,
 a new test crate or test file for architecture checks.
 
-The feature removals can ship early. The fitness tests ship after the plan
-whose invariant they check.
+The feature removals and the crate rules for already-correct edges can ship
+early. Every other check lands in the plan step whose invariant it guards.
 
 ## Why
 
@@ -67,36 +68,67 @@ not internal arrows.
   are a runtime setting (Settings → Overlay).
 - **Features that stay:** `portal-capture` (needs libpipewire headers),
   `dhat-heap` (profiling), `test-support`, the overlay `sandbox`.
-- **Architecture fitness tests** in `crates/sqyre-app/tests/architecture.rs`
-  (reads `cargo metadata` output and the source tree; no network, headless):
-  1. Allowed internal edges (the layer table in `architecture.md`); any other
-     edge fails with the edge named. (I10)
-  2. No `use sqyre_capture::linux` outside capture. (I10)
-  3. No new global wiring registries: a list of allowed `static … Fn` hook
-     sites (FFI entry points only); any other `static` holding a
-     `dyn Fn`/`dyn Trait` fails. (I9)
-  4. No `Library::commit` call outside `LibraryHandle`; no `Database` outside
-     persist. (I1, I3)
-  5. No `eq_ignore_ascii_case` on macro names outside `MacroKey`. (I6)
-  6. No `blur_image` / `prepare_search` / `find_peaks_for_method` outside
-     `sqyre-vision::search` and `sqyre-match`. (I8)
-  7. Every `Visit` type used as a form has help and an icon for each
-     editable key; outside `widgets/` nothing names a leaf control (the
-     visibility makes it a compile error; the check names the rule). (I15)
-  8. `crates/sqyre-app/tests/layout_baseline.txt` is empty, and the
-     kittest accessible-name walk (plan 10 step 22, plan 11 step 21) passes:
-     each CRUD label only in its home (plan 10 decision 3), every control named by
-     a spec or button label. (I14, I16)
-- **JNI contract test:** a test that parses the Kotlin sources for
-  `external fun` and `@JvmStatic fun` names and compares them with the Rust
-  export list and the method-name strings in `bridge.rs`. Headless; runs on
-  Linux CI.
+- **Checks by mechanism, strongest first** (README decision "How
+  invariants are enforced"). Each lands in the plan step named, in the same
+  commit as the change it guards. What earlier drafts listed as eight
+  fitness tests in `architecture.rs` splits like this:
+
+  | Was | Invariant | Now | Lands in |
+  |-----|-----------|-----|----------|
+  | 1. Allowed internal edges | I10 | `cargo deny` `[bans] deny` with `wrappers` per crate (works on workspace crates; checked by `make deny`) | step 4a below, plan 04 step 6a, plan 06 step 7 |
+  | 2. No `sqyre_capture::linux` outside capture | I10 | Visibility: `linux` is private behind the `desktop` façade | plan 06 step 5 |
+  | 3. No global wiring registries | I9 | **Test** (`architecture.rs`): any `static` holding `dyn Fn` / `dyn Trait` outside a listed FFI entry point fails. Types cannot forbid a new global. | step 4 below, after plan 05 |
+  | 4. `commit` only via `LibraryHandle`; no `Database` outside persist | I1, I3 | Visibility: `Library::commit` and `Database` are `pub(crate)` in persist | plan 01 steps 5, 7 |
+  | 5. No `eq_ignore_ascii_case` on macro names | I6 | Type: private `Macro.name`, `MacroKey` lookups | plan 03 step 5a |
+  | 6. No blur / prepare / peaks outside search | I8 | `cargo deny` (only vision uses match) + `pub(crate)` primitives | plan 04 step 6a |
+  | 7. Help and icon for every editable key | I15 | Type: the derive's `FieldKey` enums; `help` / `icon` are exhaustive matches | plan 11 step 4 |
+  | 8. CRUD labels in their homes; empty layout baseline | I14, I16 | Visibility for CRUD homes (`SearchRow`, `RowMenu`, `UpdatePanel`); **test** for the layout baseline and the accessible-name walk (backstop) | plan 10 step 7, plan 11 step 21 |
+
+  `crates/sqyre-app/tests/architecture.rs` therefore holds only check 3
+  and the JNI contract check if it stays a test (below). It reads source
+  files only; no `cargo metadata`.
+- **Crate rules that can land early (step 4a).** These edges are already
+  what the target allows, so their rules need no exception: `sqyre-overlay`,
+  `sqyre-executor`, `sqyre-input`, `sqyre-probe`, `sqyre-update` (each
+  wrappers `sqyre-app`); `sqyre-vision` (`sqyre-app`, `sqyre-executor`);
+  `sqyre-capture` (`sqyre-app`, `sqyre-hotkeys`, `sqyre-overlay`,
+  `sqyre-probe`); `sqyre-android` (`sqyre-app`, `sqyre-capture`,
+  `sqyre-input`, `sqyre-overlay`); `sqyre-persist` (`sqyre-app`,
+  `sqyre-ui`, `sqyre-overlay`). `sqyre-match` gets its rule with plan 04
+  step 6a. `sqyre-ui` and `sqyre-hotkeys` get theirs only with plan 06 step 7
+  (owner, 2026-12-10: no exception list for edges plan 06 removes). Lower
+  crates (`domain`, `ports`, `validate`, `serialize`) have no rule: any
+  crate may depend on them.
+- **Per-crate clippy configs.** Clippy reads the nearest `clippy.toml` and
+  does not merge it with the root one. `crates/sqyre-ui/clippy.toml` (plan
+  01 step 12, plan 05 step 6) therefore repeats the root bans, and
+  diff-quality fails if any root `disallowed-*` entry is missing from it.
+- **Environment reads (step 6b).** Clippy bans `std::env::var` and
+  `std::env::var_os` workspace-wide. Each crate that reads the environment
+  keeps its reads in one `env` module of named accessors (the only place
+  with the inner `#[expect]`), and build scripts read through
+  `build.rs`-local helpers in the same way. Session variables
+  (`XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`) have accessors only in capture's
+  session module, so another crate cannot read them without adding an
+  accessor in review-visible code (plan 03 S22).
+- **JNI contract, generated rather than parsed.** One contract table in
+  `sqyre-android` (each native method: Kotlin class, name, JNI signature;
+  each Kotlin method Rust calls: name, signature). A `build.rs` step
+  writes the Kotlin `external fun` declarations into the Android shell's
+  generated sources, and the Rust side takes its method-name and signature
+  strings from the same table, so a rename on either side fails the build
+  (`make android-check` or the Gradle build) instead of on a device. If
+  generating Kotlin from the Rust build turns out not to fit the Gradle
+  setup, fall back to a headless test that parses the Kotlin sources and
+  compares them with the table, and record why.
 - **Coverage floors** for the logic plans create: `MacroKey`,
   `WindowBinding`, `RunnableMacro`, `sqyre_vision::search`, `LibraryHandle`,
   `ui::crud`, `widgets::form` (the walk's placement, grouping and hiding).
   No floor on egui painting.
-- **diff-quality** flags new `map_err(|e| …(e.to_string()))` (plan 08) and
-  new `#[cfg(target_arch = "wasm32")]`.
+- **diff-quality** flags new `map_err(|e| …(e.to_string()))` (plan 08), new
+  `#[cfg(target_arch = "wasm32")]`, and a per-crate `clippy.toml` missing a
+  root ban. These stay greps because neither types nor clippy can express
+  them; plan 08's typed variants make the first rare.
 
 ## Steps
 
@@ -106,13 +138,16 @@ not internal arrows.
    feature, the gates and editor-only stubs, the Android editor-only check
    and APK option, docs. One commit per crate (overlay, then app, then
    scripts and docs). Then turn `hooks` into a target `cfg`.
-3. JNI contract test.
-4. Architecture test file with checks 1–2 (after plan 06), then 3 (after
-   plan 05), 4 (after plan 01), 5 (after plan 03), 6 (after plan 04), 7 and
-   8 (after plan 11 Phase 7 and plan 10 Phase 4). Each check is its own
-   commit.
+3. JNI contract table and generated Kotlin declarations.
+4. `architecture.rs` with check 3 (global wiring statics), after plan 05.
+   The other former fitness checks land in their plans as types,
+   visibility or crate rules (table above).
+4a. Crate rules for the edges that are already right (list above), one
+   commit, any time; `make deny` proves them.
 5. Coverage floors added as each plan lands its types.
 6. diff-quality rules.
+6b. Environment reads behind per-crate `env` accessors, then the clippy ban
+   (one commit per crate, the ban last).
 7. Close the owed items from `structural-duplication.md`: Windows CI job for
    `sqyre-app` (install the MinGW C compiler for `ring` in the Windows image),
    and the live checks, recorded in that plan's status line.

@@ -195,7 +195,14 @@ In-place edits through `macros_mut` happen in 16 call sites across
    `UpdatePanel` floating in each panel (shell-owned, none on Settings),
    `row_menu` items, `history_buttons` left of the right panel toggle;
    kittest tests for each panel's selection kinds, a picker takeover, and
-   Settings.
+   Settings. **Homes are enforced by visibility (I14):** `create_button`
+   takes a `&mut SearchRow`, which only `layout::List` constructs;
+   row-menu items take a `&mut RowMenu`, which only `ListView` rows and the
+   tree construct; `UpdatePanel` and `history_buttons` are
+   `pub(in crate::layout::shell)`; the action edit tip's header gets its
+   Save / Cancel from a `TipHeader` that only the tip builds. A CRUD
+   control painted anywhere else does not compile. Command labels come
+   only from `Command::label()`.
 
 ### Phase 3 — Move every surface (one commit each, buttons removed in the same commit)
 
@@ -240,8 +247,10 @@ the same commit (the plan 11 steps are named; they do not land separately).
 21. **Rules.** Update `crates/AGENTS.md` ("Entities … change only through
     `Library::commit`"; drop "Only a macro's body edits in place") and the
     `crate-boundaries` skill.
-22. **Fitness test** (plan 09): no call to `Library::commit` outside
-    `LibraryHandle`. Each CRUD label appears only in its home: `New` /
+22. **Backstop test.** `Library::commit` outside `LibraryHandle` is
+    already a compile error (plan 01 step 7), and the homes are enforced by
+    visibility (step 7). The remaining check is behavioral: each CRUD label
+    appears only in its home: `New` /
     `Add` in a search row, `Save` / `Revert` / `Apply` in a floating Update
     panel (and `Save` / `Cancel` in the action edit tip's header), `Duplicate` / `Rename` / `Delete` /
     `Remove` as menu items, `Undo` / `Redo` beside the right panel toggle;

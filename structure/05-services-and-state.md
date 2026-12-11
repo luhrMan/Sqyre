@@ -51,10 +51,28 @@ them by hand (`app/edit/mod.rs`).
 
 - **`Services`** (in `sqyre-ui::host`, since the UI is the lowest crate that
   needs all of them): a struct of trait objects built once in `sqyre-app` and
-  passed by reference to the UI frame and the overlay. The app derives the
-  executor's `RunServices` (plan 02) from the same values, so the executor
-  never depends on the UI; the probe receives the ports traits it needs
-  directly.
+  passed by reference to the UI frame. Its fields are ports traits (or UI
+  traits for UI-only services); a field is `Option` only for a capability
+  the platform may lack, with the reason in its rustdoc. The app derives
+  the executor's `RunServices` (plan 02) and the overlay's inputs (below)
+  from the same values, so neither the executor nor the overlay depends on
+  the UI; the probe receives the ports traits it needs directly.
+- **The overlay never receives `Services`** (owner, 2026-12-10). Plan 06
+  removes `overlay → ui`, so the overlay may not name any `sqyre-ui` type.
+  It uses none of today's `Host` methods (its `sqyre_ui` imports are theme,
+  brand, icons, `log::warn`, `wake` and `monitor_for_point`, all moved by
+  plan 06). It gets:
+  - `Arc<dyn CaptureSession>` and `Arc<dyn OverlayDetection>` (ports
+    traits) as constructor arguments of `MacroOverlay` and the Android
+    host, replacing `wire_ports_capture_status()` and
+    `set_overlay_omit_hook`. The overlay is the side that hides itself, so
+    it **implements** `OverlayDetection`; the app hands that implementation
+    to capture and the executor, which call it while they capture.
+  - Macro problems as **data**: `OverlayButtonSpec` gains
+    `problem: Option<ButtonProblem { severity, tip }>`, filled by the app's
+    overlay sync from `Problems` the same way it fills `busy` today. The
+    overlay paints the badge and native tip from it and never reads the
+    store.
   - `capture: Arc<dyn CaptureSession>`: a trait in ports replacing the 19
     closures (`is_opening`, `ready`, `granted`, `cursor`, `monitors`,
     `release_cache`, `set_pipewire_suspend`, `overlay_in_detection`, …).
@@ -100,22 +118,27 @@ them by hand (`app/edit/mod.rs`).
     app-wide status icon instead.
   - It replaces the toolbar `StatusLine`, `Workspace.save_error` and every
     per-panel `StatusBanner`. `save_error` folds into the `LibraryHandle`
-    from plan 01, which reports to `Problems`; the run session (plan 02)
-    reports each run's outcome to it by `MacroKey`; the overlay reads the
-    macro problems it paints through `Services`.
+    from plan 01 (in persist), which keeps the last save failure; the UI
+    turns it into an app-wide `Problem`. The run session (plan 02) reports
+    each run's outcome to `Problems` by `MacroKey`; the overlay receives
+    the macro problems it paints as `OverlayButtonSpec` data.
 
 ## Steps
 
-1. **Inventory test.** A test in `sqyre-app/tests` that builds the app with
-   `Services` and asserts every capability the build features promise is
-   present (fails if a service would fall back to "unavailable"). Starts
-   against today's globals.
+1. **Inventory test.** A test in `sqyre-app/tests` that builds the app and
+   asserts every capability the platform promises is present (fails if a
+   service would fall back to "unavailable"). Starts against today's
+   globals. Once step 4 lands, `Services` fields that are not `Option`
+   make most of it a compile check; the test keeps only the `Option`
+   fields (platform capabilities) and shrinks to them in step 4's last
+   commit.
 2. **`CaptureSession` trait** in ports; capture implements it;
    `CaptureStatusHooks` callers move to the trait (one commit per caller
    group: UI, probe, overlay, app). Delete `capture_status.rs`'s globals.
-3. **`OverlayDetection` trait** replacing `detection_span` hooks and
-   `set_overlay_omit_hook`. `OverlayMacroHide` becomes a guard returned by
-   the trait.
+3. **`OverlayDetection` trait** in ports replacing `detection_span` hooks
+   and `set_overlay_omit_hook`; the overlay implements it and receives
+   `CaptureSession` by constructor (no `Services`). `OverlayMacroHide`
+   becomes a guard returned by the trait.
 4. **`Services` struct**; `Host` methods move onto it; the UI receives it
    through its context structs. Delete `HOST` and `install`. This is the big
    step: split it by panel (data editor, settings, previews, pickers,
@@ -124,7 +147,11 @@ them by hand (`app/edit/mod.rs`).
 5. **Android and input FFI globals** hold the `Services` clone; delete
    `OVERLAY_KIT`, `OVERLAY_STARTED`, `OVERLAY_PROJECTION` in favor of state
    on `RunSession` reachable through it.
-6. **`Jobs`**: add, then move each spawn site (one commit each).
+6. **`Jobs`**: add, then move each spawn site (one commit each). With the
+   last site moved, `crates/sqyre-ui/clippy.toml` bans
+   `std::thread::spawn` and `std::thread::Builder::new`, with the inner
+   `#[expect]` only in `ui::jobs` (the one wrapper). Shares the per-crate
+   `clippy.toml` plan 01 step 12 adds.
 7. **Problems.** Example Map first: a new `problems.md` (severity and
    dismissal, icon with tooltip, where each scope shows, the first-
    occurrence popup, session only) and `app-shell.md` (the app-wide status
@@ -138,7 +165,8 @@ them by hand (`app/edit/mod.rs`).
       to it (delete `report_persist_failure`'s copy); delete `StatusLine`.
    3. Run outcomes by `MacroKey` (with plan 02's run session) and the icon
       on each macro reference: list row, play button, hotkey chip, Run
-      Macro actions; then the overlay's buttons (badge and native tip).
+      Macro actions; then the overlay's buttons (`OverlayButtonSpec.problem`,
+      badge and native tip).
    4. Widget-local surfaces move to their widget's icon: the Data Editor,
       Settings, the builders and the Variables view; delete each
       `StatusBanner` with its last user.
@@ -157,10 +185,25 @@ them by hand (`app/edit/mod.rs`).
 - Hook procs (Win32, X11 RECORD) and JNI need `'static` access. Keep exactly
   one global per FFI boundary and document why.
 
+## Compile-time checks this plan lands
+
+- `host::install` and `host::get` are deleted (step 4): a panel cannot
+  reach a global host; it must be handed `Services`.
+- `Services` fields are not `Option` except platform capabilities (step 4).
+- The overlay's constructors take `CaptureSession` / `OverlayDetection`
+  (step 3): an overlay without them does not compile.
+- `StatusBanner`, `StatusLine` and `save_error` are deleted (step 7): there
+  is no second report API to call.
+- `sqyre-ui` cannot spawn a thread outside `ui::jobs` (step 6, clippy).
+- What stays a test: no `static` outside the named FFI entry points holds a
+  `dyn Fn` / `dyn Trait` (plan 09 check 3). Types cannot forbid a new
+  global.
+
 ## Done when
 
 - No crate installs a service into a global that another crate reads (I9),
   except the named FFI entry points.
+- The overlay names no `sqyre-ui` type (it gets ports traits and data).
 - All background UI work goes through `Jobs`.
 - Every problem is a `Problem` shown as an icon with a tooltip where it
   belongs (its widget, every reference to its macro, or the app-wide status

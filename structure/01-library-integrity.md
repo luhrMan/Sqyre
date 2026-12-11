@@ -93,10 +93,15 @@ growing into renames or deletes.
   edits and YAML Apply, goes through `commit` with one library-wide undo
   ([plan 10](10-one-crud-surface.md)). Until plan 10 lands, a stopgap keeps
   today's tree undo from touching the macro's name (Phase D).
-- `Library::commit` is called from exactly one place in each crate's top:
-  a `LibraryHandle` (in `sqyre-ui`) that owns the live holders list
-  (hotkey tag filters, and any later ones), the save function, and the one
-  save-failure status (plan 05 S21). `Workspace` and `DataEditor` call it.
+- `Library::commit` is called from exactly one place: a `LibraryHandle`
+  **in `sqyre-persist`**, so `commit` can be `pub(crate)` and a call that
+  bypasses the handle does not compile. The handle owns the `Library`, the
+  live holders' data (the hotkey tag filter list moves out of `Workspace`
+  into it, so no caller can forget to pass it), the save function, and the
+  last save failure, which the UI reports to `Problems` (plan 05). Other
+  crates get `&Library` from it and change it only through
+  `LibraryHandle::commit`. `Workspace` and `DataEditor` hold or borrow the
+  handle.
 - Entity files are written by persist inside `commit`:
   `EntityOp::SetImage` already exists for variants; add
   `EntityOp::SetProcessIcon { program, rgba: Option<RgbaImage> }` and
@@ -132,7 +137,8 @@ growing into renames or deletes.
 4. **`Library::load` / `Library::save`.** Move `Database` construction,
    catalog parse, broken entries and General seeding behind them; both
    `app/load.rs` and `settings/data.rs` call `Library::load`.
-5. **Make `Database` private to persist.** Delete `replace_macros`,
+5. **Make `Database` `pub(crate)` in persist** (the compile check for I3:
+   no other crate can name it). Delete `replace_macros`,
    `set_programs_from_catalog` from the public API; `demo_data` builds a
    library through `commit` (it becomes test-only in plan 06).
 6. **Drop the `RefCell` cache.** With `Database` internal and parsed once at
@@ -140,8 +146,11 @@ growing into renames or deletes.
 
 ### Phase C — One commit door (S9 commit)
 
-7. **`LibraryHandle`.** In `sqyre-ui`: owns `&mut Library`, the live holders,
-   and the save-failure state; `commit(&mut self, ops) -> Result<ChangeReport, CommitError>`.
+7. **`LibraryHandle`.** In `sqyre-persist`: owns the `Library`, the hotkey
+   tag filters (moved from `Workspace`), and the save-failure state;
+   `commit(&mut self, ops) -> Result<ChangeReport, CommitError>`;
+   `library(&self) -> &Library`. `Library::commit` becomes `pub(crate)` in
+   the same commit (the compile check for I1 and I3).
 8. **Route `Workspace::commit` and `DataEditor::commit` through it.** Delete
    both wrappers' bodies. Test: a program rename committed from the macro side
    rewrites hotkey tag filters (fails today through `Workspace::commit`).
@@ -169,7 +178,7 @@ deleted). This phase only closes the hole until then.
 
 ### Phase F — Fence the runtime edits (S29)
 
-13. **`RuntimeCatalog<'_>`.** `Library::runtime()` returns a view with
+13. **`RuntimeCatalog<'_>`.** `LibraryHandle::runtime()` returns a view with
     `apply_monitor_layout`, `set_monitor_rects`, `seed_general`,
     `reset_recording_program`, `replace_recorded_points` and nothing else.
     `library/runtime.rs` moves behind it.
@@ -189,10 +198,28 @@ deleted). This phase only closes the hole until then.
 - `Library::load` touches the first frame. Keep `make smoke` green and check
   startup time with a large `db.yaml`.
 
+## Compile-time checks this plan lands
+
+- `Database` is `pub(crate)` (step 5): naming it outside persist does not
+  compile.
+- `Library::commit` is `pub(crate)`; `LibraryHandle` is the only caller
+  (step 7). Plan 09's grep for `commit` calls is not needed.
+- The catalog's runtime mutators are reachable only through
+  `RuntimeCatalog<'_>` (step 13): renames and deletes are not methods on it.
+- `clear_process_icon(&self)` is deleted and the process-icon writers are
+  `pub(crate)` in persist (step 11).
+- UI file writes: after step 12, `crates/sqyre-ui/clippy.toml` bans
+  `std::fs::{write, create_dir, create_dir_all, remove_file, remove_dir_all, rename, copy}`
+  and `std::fs::File::create`, with no `#[expect]` in `sqyre-ui`. A
+  per-crate `clippy.toml` replaces the root one rather than merging, so it
+  repeats the root bans; plan 09's diff-quality check fails if it stops
+  containing every root entry.
+
 ## Done when
 
 - No crate outside persist names `Database`, writes under the data folder, or
-  calls `Library::commit` except through `LibraryHandle`.
+  calls `Library::commit` except through `LibraryHandle` (all three are
+  compile or clippy errors).
 - A saved library never loses an entry it loaded (I2), tested for macros and
   programs.
 - Undo cannot change a macro's name without `commit`.
