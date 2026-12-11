@@ -77,7 +77,9 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
   (automation, capturer, macro lookup, icons, resolver, stop flag, logger)
   are not `Option`. Optional ones (OCR, window focuser, prompt, continue
   waiter, click FX, highlighter, runtime vars) stay `Option` with a reason.
-- **`RunKit::from_app(&SqyreApp, &egui::Context)`** is the only constructor.
+- **`RunKit::new`** is the only constructor. It takes the values it copies
+  (the library's macros and catalog, `RunOptions`, the run's services), not
+  `&SqyreApp` (root `AGENTS.md`: no hub when a narrower type works).
   Android refreshes its stashed kit on `ChangeReport`s and on settings
   changes, not per frame.
 - **Running macro** has one owner: the run session's `running_macro` slot.
@@ -90,8 +92,10 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
    `ExecError::InvalidMacro { name, source }` (new variant, `#[source]`
    `ValidateError`). Rule + test in
    `docs/examples/runtime/` (new rule in the map that owns Run Macro).
-   Ships before the type work so the hole closes first.
-2. **One `RunKit` constructor.** `RunKit::from_app`; both sites call it.
+   Adds the `sqyre-executor → sqyre-validate` edge (downward; lower crates
+   have no `cargo deny` rule). Ships before the type work so the hole
+   closes first.
+2. **One `RunKit` constructor.** `RunKit::new`; both sites call it.
    Move-only plus the shared function.
 3. **Android kit refresh on change.** Call `refresh_android_overlay_kit` from
    the `ChangeObserver` fan-out and from settings sync, not from
@@ -146,7 +150,7 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
   no fitness test is needed.
 - `RunServices` has no `Option` for a service every run needs (step 6): a
   launch that forgets one does not compile.
-- `RunKit` fields are private and `RunKit::from_app` is its only
+- `RunKit` fields are private and `RunKit::new` is its only
   constructor (step 2), so a second hand-built kit (S6) does not compile.
 - The overlay's running mark takes `&RunSession` (step 4), not a macro
   name, so the list selection cannot be passed in.
