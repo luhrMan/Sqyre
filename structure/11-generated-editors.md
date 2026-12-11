@@ -110,7 +110,9 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
      accepts.
    - **One save path.** Apply turns the draft into ops and commits once
      (plan 10 step 13), as the middle floating panel's Save.
-   - **One status.** Builder reports go to the app-wide banner (plan 05).
+   - **One problem icon.** A builder's YAML check and import report are
+     widget-local problems: they show on the builder's own problem icon
+     (plan 05), not in a banner.
 
 ## Why
 
@@ -258,6 +260,9 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   `visit_mut`; consecutive fields of one group go in one `wrapped_card`; a
   field with no group gets its own `card`; Advanced fields go in one
   `Disclosure` after the rest, so Advanced is never nested.
+- **Problems at the field.** Each field widget shows its validate result
+  as plan 05's `problem_icon` with the message in its tooltip, popped once
+  when the problem is new.
 - **One widget per kind.** `edit(spec, FieldMut)` is one exhaustive match:
   a new `FieldKind` without a widget does not compile. Labels come from
   `spec.label` (a short name), help from the `help` table by key, shown as
@@ -467,8 +472,9 @@ pub(crate) trait ListItem {
    validation becomes the YAML builder's).
 18d. **One save path**, with plan 10 step 13: Apply produces ops and is the
    middle floating panel's Save.
-18e. **One status**, with plan 05 step 7: both builders report to the
-   app-wide banner; their `StatusBanner`s go.
+18e. **One problem icon**, with plan 05 step 7: both builders report their
+   check through `Problems` on the builder's icon; their `StatusBanner`s
+   go.
 
 ### Phase 6: lint raw layout
 

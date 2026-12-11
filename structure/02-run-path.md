@@ -119,6 +119,13 @@ Depends on plan 00 (Android builds) and plan 01 (one library door).
 - Step 5 touches `settings.yaml`. Follow `crates/AGENTS.md`: change the
   schema directly and update the validate and round-trip tests.
 
+- **Run outcomes are problems.** The run session reports each run's end
+  to plan 05's `Problems` by `MacroKey`: a failure is an `Error` on that
+  macro (shown on its list row, play button, hotkey chip, overlay buttons
+  and the Run Macro actions that call it), cleared by the macro's next
+  successful run; nothing is saved across restarts. The control that
+  started the run is the origin its tip pops from.
+
 ## Done when
 
 - Every path that starts a macro, including Run Macro, goes through

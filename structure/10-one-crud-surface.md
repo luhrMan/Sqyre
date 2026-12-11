@@ -155,7 +155,8 @@ In-place edits through `macros_mut` happen in 16 call sites across
   toolbar's Undo / Redo, placed immediately left of the right panel toggle.
   Lists own their search rows, and with them their Create button. Bottom
   bars carry no CRUD; the right panel's bottom toolbar holds the app-wide
-  status banner (plan 05).
+  status icon (plan 05). A refused or failed command reports as a
+  `Problem` on the control that ran it (plan 05).
 
 ## Steps
 
