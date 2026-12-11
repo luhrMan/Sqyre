@@ -273,7 +273,7 @@ pub struct FieldSpec {
 pub struct Place {
     pub group: Option<&'static str>,   // `None`: the field's own card
     pub advanced: bool,
-    pub editor: bool,                  // false: not edited in a form (`root`)
+    pub editable: bool,                // false: not edited in a form (`root`, `subactions`, `elseactions`)
     pub order: u8,                     // position in the form; ties keep list order
 }
 ```
@@ -591,7 +591,7 @@ None open. All six were answered on 2026-12-10 (decisions 3–8).
   (card grouping, order). Each move runs the layout audit and screenshots
   the scene; a change the map does not already allow gets its rule first.
 - **Domain carries placement.** `Place` is a UI fact in `sqyre-domain`, like
-  `Show`. It holds only group, advanced and editable, never sizes or icons.
+  `Show`. It holds only group, advanced, editable and order, never sizes or icons.
 - **Services.** Some widgets need app services (pickers, recording). One
   `FieldCx` per form keeps them in one place; hosts that lack a service get
   a read-only field, not a hidden one.
