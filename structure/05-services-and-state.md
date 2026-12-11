@@ -167,12 +167,23 @@ them by hand (`app/edit/mod.rs`).
    `std::thread::spawn` and `std::thread::Builder::new`, with the inner
    `#[expect]` only in `ui::jobs` (the one wrapper). Shares the per-crate
    `clippy.toml` plan 01 step 12 adds.
-7. **Problems.** Example Map first: a new `problems.md` (severity and
-   dismissal, icon with tooltip, where each scope shows, the first-
-   occurrence popup, session only) and `app-shell.md` (the app-wide status
-   icon in the right panel's bottom toolbar, floating bottom-right while
-   collapsed; replaces "a page's status line paints in toolbar row 1" and
-   its test). Then, one commit each:
+7. **Problems.** Example Map first: a new general map `problems.md`
+   (severity and dismissal, icon with tooltip, where each scope shows, the
+   first-occurrence popup, session only) and `app-shell.md` (the app-wide
+   status icon in the right panel's bottom toolbar, floating bottom-right
+   while collapsed; replaces "a page's status line paints in toolbar row 1"
+   and its test). `problems.md` also states once the rule four maps state
+   for one case each: bad input is kept as written, never fails a load,
+   is never silently fixed, and shows as a problem where it is until the
+   user fixes it. The cases (a macro that does not load in `app-shell.md`
+   and `entities.md`, an out-of-range number and an empty reference in
+   `action-tree.md`, an unknown panic key in `settings-preferences.md`)
+   keep only what is specific to them and link it. Every "the banner says"
+   and "on its status line" in `entities.md`, `data-editor-forms.md`,
+   `settings-preferences.md` and `app-shell.md`, and the unknown-reference
+   warning in `var-ref-fields.md`, becomes a problem shown where
+   `problems.md` puts its scope. If plan 11 step 1 has already moved the
+   field rules into `field-widgets.md`, edit them there. Then, one commit each:
    1. `ui::problems` (`Problem`, `Problems`, `problem_icon` from
       `vars::pills::validation`), with tests for severity order, Dismiss on
       warnings only, clearing when the cause clears, and the one-time popup.

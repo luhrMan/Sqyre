@@ -506,11 +506,22 @@ pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
 
 ### Phase 0: behavior first
 
-1. **Example Maps.** New `field-widgets.md`: the kind → widget table; one
-   label per field; help and icon by key; hidden when ignored; group →
-   card; Advanced last and never nested. `action-tree.md`: the edit tip is
-   generated (cites the walk's tests). `settings-preferences.md`: rows are
-   a group's fields. `data-editor-forms.md`: entity forms are generated.
+1. **Example Maps.** New general map `field-widgets.md`: the kind → widget
+   table; one label per field; help and icon by key; hidden when ignored;
+   group → card; Advanced last and never nested. Because every form is the
+   walk, the field rules other maps state for one surface become
+   field-widgets rules for every form, and move there with their examples:
+   - `action-tree.md`'s **Number ranges**, **Field checks** (one label shared
+     by the editor, its checks and its pick buttons; "set" / "record" /
+     "add"; fields unused in the current mode are neither checked nor
+     shown) and **Pills and tip** (pills in editor order, units, "Not set").
+     `action-tree.md` keeps the tree: row menu, drag and drop; its edit tip
+     is generated (cites the walk's tests).
+   - `var-ref-fields.md` folds in as the section for the `{var}` value and
+     variable-name kinds (chips when idle, token autocomplete, unknown
+     names warn); the map is deleted and the index links the section.
+   `settings-preferences.md`: rows are a group's fields.
+   `data-editor-forms.md`: entity forms are generated.
 
 ### Phase 1: lint the remaining raw controls
 
@@ -582,7 +593,10 @@ pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
    Add; `ListView` body; row menus from plan 10's `Command`. Tests for
    search, Add, row menu and keyboard nav on a fixture list; the
    `lists.md` map gains the rule "every growable list has a search row
-   with its Add".
+   with its Add" and becomes the one home of the search row: its layout
+   (now in `lists.md`), focus on open (now in `keyboard-focus.md`), the
+   Settings filter (`settings-preferences.md`) and each panel's search row
+   (`app-shell.md`) are stated there once and linked from the others.
 11b. Move the panel lists to it, each in the commit of its plan 10 Phase 3
    step (macro list 8, macro tree 10 with its new search row, Variables 12,
    programs 15, entity lists 16, icon variants 17); delete
