@@ -12,7 +12,7 @@ Status: planned. Findings: S2, S30. Invariants: I1, I14. Scope:
 [`data-editor-forms.md`](../docs/examples/ui/data-editor-forms.md),
 [`commands.md`](../docs/examples/ui/commands.md).
 
-Depends on plan 01 (one library door, `LibraryHandle`) and plan 03 (macro
+Depends on plan 01 (one library door, `LibraryHandle`) and plan 03 (name
 keys). Supersedes plan 01 Phase D (a stopgap for undo), and changes the `crates/AGENTS.md`
 rule "Only a macro's body edits in place (`Library::macros_mut`)".
 

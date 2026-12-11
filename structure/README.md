@@ -28,7 +28,7 @@ and names the step.
 | 0 | [`00-verify-branch.md`](00-verify-branch.md) | S28 (part), S6 (compile) | The branch has never run CI. Nothing else can be trusted until it builds everywhere; then it merges to `main`. |
 | 1 | [`01-library-integrity.md`](01-library-integrity.md) | S1, S2, S9, S10, S11, S29 | Data loss and CRUD holes. Highest user risk. |
 | 2 | [`02-run-path.md`](02-run-path.md) | S3, S6, S8, S17, S18 | One way to start, configure and validate a run. |
-| 3 | [`03-identity-rules.md`](03-identity-rules.md) | S4, S7, S22 | One rule for "same macro", "same window", "same session". |
+| 3 | [`03-identity-rules.md`](03-identity-rules.md) | S4, S7, S22, S34 | One rule for "same name", "same window", "same session". |
 | 4 | [`04-detection-pipeline.md`](04-detection-pipeline.md) | S5 | Match Check, overlay gate and runs answer the same way. |
 | 5 | [`05-services-and-state.md`](05-services-and-state.md) | S12, S20, S21 | Replace hidden global registries with one passed-down bundle. |
 | 6 | [`06-crate-boundaries.md`](06-crate-boundaries.md) | S13, S14, S15, S23, S24, S25, S26 | Make the crate graph say what the architecture says. |
@@ -59,8 +59,8 @@ and names the step.
 | What the overlay receives from plan 05 | Ports traits (`CaptureSession`, `OverlayDetection`) at construction, and macro problems as data on `OverlayButtonSpec` (like `busy`), pushed by the app's overlay sync. Never `Services` or another `sqyre-ui` type. | 05, 06 |
 | Field kinds the type cannot say | An attribute on the field (`#[field(output = Row)]`, `#[field(coord = Area)]`), checked against the type by a generated const assert. | 11 |
 | Screen caps | Plain files through a persist function, not entities. | 01 |
-| Macro name comparison | Case-insensitive with Unicode simple case folding, everywhere. | 03 |
-| Existing case-duplicate names at load | The second one loads as a broken entry; the user renames it. | 03 |
+| Name comparison | One `NameKey` for every user name (macros, variables, programs and every entity kind): the `caseless` crate's canonical caseless match (full case folding with normalization), everywhere. Revised 2026-12-10 from simple case folding on macro names only. | 03 |
+| Existing duplicate names at load (same `NameKey`) | The second one makes its smallest keepable unit a broken entry (the macro, or the program that holds the entity); the user renames it. | 03 |
 | Hook-to-UI bridges | New `sqyre-bridges` crate. | 06 |
 | Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
 | Field spec declaration | Derived from the type: `#[derive(Fields)]` in a new `sqyre-fields-derive` proc-macro crate replaces `field_list!` / `action_fields!`; wire key from serde, kind from the type, the rest from `#[field(...)]`. Newtypes for entity references (`EntityName<K>`) and variable outputs (`VarName`). | 11 |
@@ -120,6 +120,7 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S31 | Medium | The call site picks the widget for a value: about 25 overlapping field helpers, 34 direct `widgets::TextEdit` and 22 `Checkbox::new` calls outside `widgets/`; raw `DragValue`, `Slider` and `ComboBox` are not linted. | 11 | Confirmed |
 | S32 | Low | Layout rules are conventions: 65 `ui.horizontal`, 10 `allocate_ui*`, 8 `Frame`, 9 `set_width` and 101 bare `ui.label` outside `layout/` and `widgets/`; the geometry audit baseline accepts 128 findings. | 11 | Confirmed |
 | S33 | Medium | Each Data Editor tab writes its own form lifecycle (nine `FormState`, seven `EntityForm` impls) over a bag of string drafts parsed at Save. | 11, 10 | Confirmed |
+| S34 | Medium | Name rules differ by kind: macros are unique exactly (S4), variables compare ASCII case-insensitively (`domain/src/variables.rs:177`), programs and entities exactly, although entity names are file names (`images/icons/{Item}~{Variant}.png`) that collide on case-insensitive file systems (Windows, macOS). | 3 | Confirmed by reading; collision not reproduced |
 
 ## Order and dependencies
 
@@ -158,7 +159,7 @@ one-field-table 7–11 ──► 11 generated editors ◄───────�
   (Phase 5) wait for 07 steps 2–3 (domain entity types with
   `#[derive(Fields)]`, which need 11's derive, steps 3a–3b). `FieldCx` comes from 05's `Services` and `Jobs`.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
-  `LibraryHandle` and targets macros by 03's `MacroKey`. Its Phase 0 (the
+  `LibraryHandle` and targets macros by 03's `NameKey`. Its Phase 0 (the
   Example Map rules) can start any time.
 - **02 before 04.** The shared search function takes 02's `RunLimits`.
 - **05 before 06.** Splitting crates is cheap once services are passed down

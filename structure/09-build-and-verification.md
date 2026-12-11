@@ -82,7 +82,7 @@ not internal arrows.
   | 2. No `sqyre_capture::linux` outside capture | I10 | Visibility: `linux` is private behind the `desktop` façade | plan 06 step 5 |
   | 3. No global wiring registries | I9 | **Test** (`architecture.rs`): any `static` holding `dyn Fn` / `dyn Trait` outside a listed FFI entry point fails. Types cannot forbid a new global. | step 4 below, after plan 05 |
   | 4. `commit` only via `LibraryHandle`; no `Database` outside persist | I1, I3 | Visibility: `Library::commit` and `Database` are `pub(crate)` in persist | plan 01 steps 5, 7 |
-  | 5. No `eq_ignore_ascii_case` on macro names | I6 | Type: private `Macro.name`, `MacroKey` lookups | plan 03 step 5a |
+  | 5. No `eq_ignore_ascii_case` on user names | I6 | Type: private names (`Macro::name`, `EntityName<K>`, `VarName`), `NameKey` lookups | plan 03 step 5a |
   | 6. No blur / prepare / peaks outside search | I8 | `cargo deny` (only vision uses match) + `pub(crate)` primitives | plan 04 step 6a |
   | 7. Help and icon for every editable key | I15 | Type: the derive's `FieldKey` enums; `help` / `icon` are exhaustive matches | plan 11 step 4 |
   | 8. CRUD labels in their homes; empty layout baseline | I14, I16 | Visibility for CRUD homes (`SearchRow`, `RowMenu`, `UpdatePanel`); **test** for the layout baseline and the accessible-name walk (backstop) | plan 10 step 7, plan 11 step 21 |
@@ -124,7 +124,7 @@ not internal arrows.
   generating Kotlin from the Rust build turns out not to fit the Gradle
   setup, fall back to a headless test that parses the Kotlin sources and
   compares them with the table, and record why.
-- **Coverage floors** for the logic plans create: `MacroKey`,
+- **Coverage floors** for the logic plans create: `NameKey`,
   `WindowBinding`, `RunnableMacro`, `sqyre_vision::search`, `LibraryHandle`,
   `ui::crud`, `widgets::form` (the walk's placement, grouping and hiding).
   No floor on egui painting.

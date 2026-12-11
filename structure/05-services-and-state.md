@@ -106,7 +106,7 @@ them by hand (`app/edit/mod.rs`).
     problems (a failed run, a load error, an invalid macro) show on every
     reference to that macro: its macro list row, the play button, its
     hotkey chip, its overlay buttons (painted by the overlay; native tip),
-    and Run Macro actions that call it (matched by `MacroKey`, plan 03).
+    and Run Macro actions that call it (matched by `NameKey`, plan 03).
     App-wide problems (save failures, capture or permission loss, update
     failures) show on one status icon in the right panel's bottom toolbar,
     floating at the window's bottom-right while the right panel is
@@ -120,7 +120,7 @@ them by hand (`app/edit/mod.rs`).
     per-panel `StatusBanner`. `save_error` folds into the `LibraryHandle`
     from plan 01 (in persist), which keeps the last save failure; the UI
     turns it into an app-wide `Problem`. The run session (plan 02) reports
-    each run's outcome to `Problems` by `MacroKey`; the overlay receives
+    each run's outcome to `Problems` by `NameKey`; the overlay receives
     the macro problems it paints as `OverlayButtonSpec` data.
 
 ## Steps
@@ -163,7 +163,7 @@ them by hand (`app/edit/mod.rs`).
       warnings only, clearing when the cause clears, and the one-time popup.
    2. The app-wide status icon; `save_error` into `LibraryHandle` reporting
       to it (delete `report_persist_failure`'s copy); delete `StatusLine`.
-   3. Run outcomes by `MacroKey` (with plan 02's run session) and the icon
+   3. Run outcomes by `NameKey` (with plan 02's run session) and the icon
       on each macro reference: list row, play button, hotkey chip, Run
       Macro actions; then the overlay's buttons (`OverlayButtonSpec.problem`,
       badge and native tip).

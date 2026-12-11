@@ -164,9 +164,9 @@ What changes:
    `sqyre-validate`; ports depends on validate so `MacroLookup` returns it) → executor with
    `RunLimits` + `Services`. Nested runs use the same gate. The running macro
    has one owner.
-3. **One identity rule per question.** Macro names compare through one domain
-   key; windows match through one function in ports; the session kind is
-   detected once.
+3. **One identity rule per question.** Every user name (macro, variable,
+   program, entity) compares through one domain key; windows match through
+   one function in ports; the session kind is detected once.
 4. **One detection pipeline.** `sqyre_vision::search` serves runs, Match
    Check and the overlay gate.
 5. **Services passed down.** `sqyre-app` builds one `Services` value and
@@ -214,7 +214,7 @@ says how.
 | I3 | There is one way to load, one way to commit and one way to report a save failure. | 01, 05 | Type: `Database` is `pub(crate)`; `Library::load` is the only constructor; save failures go only through `LibraryHandle` |
 | I4 | A macro runs only through one gate that validates it, whether it starts from the UI, a hotkey, an overlay, Android, or Run Macro. | 02 | Type: `RunnableMacro` (validate) has a private field; executor entry points and `MacroLookup::get` take or return it |
 | I5 | Each run-time tunable has one definition, one type and one conversion from settings. | 02 | Type: one `RunLimits` in domain; executor and persist constants deleted |
-| I6 | Two names that the user cannot tell apart cannot both exist, and every lookup uses the same comparison as uniqueness. | 03 | Type: `Macro.name` private; `MacroKey` built only by `of`; every lookup takes `&MacroKey` |
+| I6 | Two user names in one scope (macros, a macro's variables, programs, a program's entities of one kind) that differ only by case or Unicode normalization cannot both exist, and every lookup uses the same comparison as uniqueness. | 03 | Type: names private behind `Macro::name`, `EntityName<K>` and `VarName`; `NameKey` built only by `of`; every lookup takes `&NameKey` |
 | I7 | "Does this window belong to this program/binding?" has one answer on every OS and every caller. | 03 | Type: `WindowFocuser` requires only `list` and `activate`; matching is one free function in ports |
 | I8 | Every caller that asks "is this template on screen?" runs the same code from blur to peaks. | 04 | `cargo deny`: only `sqyre-vision` may depend on `sqyre-match`; vision's primitives `pub(crate)` |
 | I9 | Services are values passed down from `sqyre-app`; no crate installs wiring into a global another crate reads. | 05 | Type: `Services` fields are not `Option`; `host::install` deleted. Test: no `static` holding `dyn Fn`/`dyn Trait` outside named FFI entry points |

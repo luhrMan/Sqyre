@@ -428,6 +428,7 @@ pub(crate) trait ListItem {
    `FieldKind` inferred where the type says it, from `output` / `coord` /
    `kind` attributes where it does not.
 3c. **Newtypes** `EntityName<K>` and `VarName`, `#[serde(transparent)]`,
+   each with a private field and `key() -> &NameKey` (plan 03),
    one commit per field family (references, then outputs), with the
    golden round-trip unchanged. `VarName` has no role parameter: the role
    stays on the field (`#[field(output = …)]`).
