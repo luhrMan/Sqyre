@@ -50,8 +50,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Asking first
 
-- A delete, and a rename onto a taken name, ask first ([prompts.md](prompts.md)); any other rename does not.
-- The prompt lists every reference that will change, one line per reference as "holder — field" (the field as the editor labels it), before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
+- Which changes ask first is in [prompts.md](prompts.md). The prompt lists every reference that will change, one line per reference as "holder — field" (the field as the editor labels it), before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
 - A rename onto a taken name offers **Overwrite**, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
 
 ### Files
@@ -84,6 +83,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where db.yaml holds a macro that does not load, "b" → saving keeps it as written; a new macro "b" is saved as "b 2" and renaming onto "b" is refused  
   `Test: crates/sqyre-persist/src/lib.rs::one_bad_macro_does_not_block_others`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::broken_entry_names_are_taken`
+
+### Belonging
+
+- the one where a macro with overlay buttons in two programs is renamed and then deleted → both buttons are renamed, then both are deleted  
+  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_delete_carry_the_macros_overlay_buttons`
 
 ### References
 

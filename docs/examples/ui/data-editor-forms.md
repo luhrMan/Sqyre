@@ -6,7 +6,7 @@ The program form identifies a bound app with one icon, and the folder opens that
 
 A collection picks out parts of the catalog: an atlas collects search areas and points from the active resolution bucket, and a search-area cell pick collects cells of one search area's grid. Editing a collection changes only the collection; what it refers to stays in the catalog.
 
-An overlay button belongs to a program and starts one macro. It is named after that macro, so a program has at most one button per macro, and it follows the macro when the macro is renamed or deleted ([entities.md](entities.md)).
+An overlay button belongs to a program and starts one macro; how it is named after that macro and follows it is in [entities.md](entities.md).
 
 ## Rules
 
@@ -19,7 +19,6 @@ An overlay button belongs to a program and starts one macro. It is named after t
 
 ### Atlas members
 
-- A point and a search area may share a name; their kind keeps them apart.
 - The add list includes every search area and every point in the active bucket that is not already a member, including 1×1 areas.
 - Edit opens Search Areas for a search-area member and Points for a point.
 - A disabled member ([lists.md](lists.md)) is skipped by neighbor arrows.
@@ -34,11 +33,10 @@ An overlay button belongs to a program and starts one macro. It is named after t
 
 ### Overlay buttons
 
-- Overlay buttons are stored in their program. A button's name is the macro it starts.
-- A program has at most one button per macro. New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
+- Overlay buttons are stored in their program.
+- New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
 - Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
-- Renaming a macro (in its name field or the YAML Macro Builder) renames its buttons in every program, and deleting it deletes them ([entities.md](entities.md)).
-- The Quick Access Hub is a button in the General program. It is created with General and can be disabled; neither it nor General can be renamed or deleted, and no macro may take its name ([entities.md](entities.md)).
+- The Quick Access Hub is a button in the General program. It is created with General and can be disabled.
 
 ## Examples
 
@@ -84,14 +82,8 @@ An overlay button belongs to a program and starts one macro. It is named after t
   `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::buttons_take_their_program_and_id_from_where_they_are_stored`
 - the one where a program already has a button for its first macro → New Overlay Button uses the next macro; once every macro has a button, New adds nothing  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::new_overlay_button_takes_the_first_macro_without_one`
-- the one where a macro with buttons in two programs is renamed and then deleted → both buttons are renamed, then both are deleted  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_delete_carry_the_macros_overlay_buttons`
-- the one where a macro with buttons in two programs is about to be deleted → the confirm lists both buttons ([entities.md](entities.md#asking-first))  
-  `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_what_the_delete_changes`
-- the one where General is seeded → it has the Quick Access Hub, and deleting the hub fails  
-  `Test: crates/sqyre-persist/src/library/tests.rs::recorded_points_replace_the_temporary_program_and_general_seeds_once`  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
+- the one where General is seeded → it has the Quick Access Hub  
+  `Test: crates/sqyre-persist/src/library/tests.rs::recorded_points_replace_the_temporary_program_and_general_seeds_once`
 
 ## Out of scope
 
