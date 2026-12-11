@@ -82,11 +82,14 @@ traits with no namespace.
   primitive for overlay/hotkeys". Everything else is `pub(crate)`.
 - **Overlay off the UI.** Move `theme::tokens`, `theme::brand_s`,
   `theme::fonts`, `assets` and `icons::overlay` (paint style only) into a
-  small `sqyre-theme` crate with no egui panel code (egui types only where
-  tokens need them). `host::wake::DrainWaker` (an egui `Context` waker the
-  app, overlay and UI all use) goes there too, as the one egui-runtime helper
-  the crate holds; its rustdoc says nothing else of that kind belongs there. The UI and overlay
-  both depend on it. `host::log::warn` becomes `sqyre_ports` diag (it already
+  small `sqyre-theme` crate that holds **the look as plain data, with no
+  egui dependency** (owner, 2026-12-10): colours as RGBA, the scales as
+  their newtypes, text roles, font bytes, the brand. `sqyre-ui` (plan 11's
+  renderer) turns them into egui visuals, spacing and fonts; the overlay's
+  rasterizer paints from them directly. `host::wake::DrainWaker` stays in
+  `sqyre-ui` as plan 11's `Waker`; the overlay gets its wake-up from the
+  app as a callback, so it needs no egui runtime helper. The UI and overlay
+  both depend on `sqyre-theme`. `host::log::warn` becomes `sqyre_ports` diag (it already
   is the façade). `record::hud` and `desktop::monitor_for_point` move with
   their only overlay caller or to ports geometry. New crate approved by the
   owner (2026-12-10).
@@ -107,8 +110,10 @@ traits with no namespace.
    executor deps. `cargo machete` and `cargo deny` pass.
 5. **Capture `desktop` façade:** add it, switch overlay/hotkeys/app/probe
    imports, then make `linux` private.
-6. **`sqyre-theme`:** create, move theme/brand/assets/wake (move-only),
-   switch overlay; remove `sqyre-ui` from overlay's dependencies. Check the
+6. **`sqyre-theme`:** create, move theme/brand/assets (move-only) with
+   their egui conversions left in `sqyre-ui`; the overlay takes its wake-up
+   as a callback from the app instead of `DrainWaker`; switch overlay;
+   remove `sqyre-ui` from overlay's dependencies. Check the
    overlay sandbox (`make overlay-sandbox`).
 7. **Crate rules for the edges this plan fixes.** Add to `deny.toml`
    `[bans] deny`: `sqyre-ui` (wrappers `sqyre-app`), `sqyre-hotkeys`
@@ -136,8 +141,9 @@ traits with no namespace.
   sake" decision in `structural-duplication.md`; the owner approved both on
   2026-12-10 because each removes a wrong edge rather than adding a layer.
   Note the change in that plan's review section when step 7 lands.
-- `sqyre-theme` must not grow into a second UI crate; its rustdoc says what
-  belongs there.
+- `sqyre-theme` must not grow into a second UI crate. It has no egui
+  dependency, which `cargo deny` keeps (plan 11 step 46), and its rustdoc
+  says what belongs there.
 
 ## Done when
 

@@ -104,6 +104,11 @@ them by hand (`app/edit/mod.rs`).
 - **Problems, not banners** (owner, 2026-12-10). Every error or warning
   is a `ui::problems::Problem { severity, scope, message, since }` in one
   session-only `Problems` store (nothing is saved; a restart starts clean):
+  - **Scope is a path** in plan 11's tree (decision 20): a field's path,
+    a macro's path, or the root for app-wide problems. The renderer shows
+    a problem's icon beside the node at its path and beside every node
+    that refers to it (a Run Macro action, a hotkey chip, an overlay
+    button), so where a problem shows is decided once, by the path.
   - **Severity.** `Warning` is dismissable (Dismiss in its tip); `Error` is
     not, and stays while its cause holds: a field error until the value is
     fixed, a failed run until that macro's next run succeeds, a save

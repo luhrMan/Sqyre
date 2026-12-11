@@ -16,10 +16,12 @@ Depends on plan 01 (one library door, `LibraryHandle`) and plan 03 (name
 keys). Supersedes plan 01 Phase D (a stopgap for undo), and changes the `crates/AGENTS.md`
 rule "Only a macro's body edits in place (`Library::macros_mut`)".
 
-Shares its form surfaces with [plan 11](11-generated-editors.md): after
-Phase 2 here, each form surface moves once, to a generated form over its
-draft with Save / Revert in its panel's floating panel (Phase 3 below names
-the plan 11 steps each one carries).
+[Plan 11](11-ui-from-types.md) renders it: the whole UI is one recursion
+over the app's tree, so this plan owns the model (commit, history), the
+commands and their rules, and plan 11 owns how they are shown. After Phase
+2 here, each surface moves once, as a node of plan 11's tree, with its
+commands in their homes (Phase 3 below names the plan 11 steps each one
+carries).
 
 ## Decisions (owner, 2026-12-10)
 
@@ -133,29 +135,30 @@ In-place edits through `macros_mut` happen in 16 call sites across
   copies (`init_runtime_variables`, monitor sizes) happen on the run's own
   clone, never on the library.
 
-### Commands and selection (UI)
+### Commands and selection (app; shown by plan 11)
 
-- `ui::crud::Panel`: `Left`, `Middle`, `Right`. `ui::crud::Selections`:
-  one current CRUD target per panel, set when the user selects something in
-  that panel; cleared when its target is deleted (a `ChangeObserver`).
-  Focus says which panel's selection the shortcuts and palette act on.
-- `ui::crud::Command`: `New(kind)`, `Duplicate`, `Rename`, `Delete`, `Save`,
+- **Selection is view state** (plan 11 decision 19): one selected path per
+  collection, set by a `Select` intent and cleared when its target is
+  deleted (a `ChangeObserver`). The panel a selection is in follows from
+  its depth (plan 11 decision 22); focus says which panel's selection the
+  shortcuts and palette act on.
+- `app::crud::Command`: `New(kind)`, `Duplicate`, `Rename`, `Delete`, `Save`,
   `Revert`, `Undo`, `Redo` (plus `Move` for drag and keyboard reorder, which
   has no button). Each command has `enabled(&Selection, &Library, &Drafts)` (false for
   every change while the library is read-only, plan 01 step 3),
   `label`, `icon`, and `run(...) -> Vec<EntityOp>` (or a confirm first,
   using `Library::preview`).
-- `ui::crud::Drafts`: the open draft per target (`model::Draft<T>`, which
-  already exists); forms read and write it; Save turns it into an `Update`,
+- **Drafts are view state** by path (`model::Draft<T>`, which already
+  exists); plan 11's walk edits a form's draft in place; Save turns it into an `Update`,
   Revert drops it. A draft on a target that a commit changed underneath is
   rebased or, if it conflicts, shown as stale with Revert.
-- Each command has one painter by its home (decision 3):
-  `crud::create_button` in a list's search row, `crud::UpdatePanel`
-  (Save / Revert) as each panel's floating panel, `crud::row_menu` items
-  for Delete / Duplicate / Rename, and `crud::history_buttons` (Undo /
-  Redo) in the top toolbar. A `Rows` widget and the icon variant list paint
-  Add and their row menus through the same `Command` type. Shortcuts and
-  the palette call `Command::run` through the same dispatcher.
+- **Each node lists its commands** (label, icon, enabled, confirm), and
+  plan 11's renderer places each in its home (decision 3): Add in a list's
+  search row, Save / Revert in each panel's floating Update panel,
+  Delete / Duplicate / Rename in the row menu, Undo / Redo in the top
+  toolbar. A `Rows` widget and the icon variant list get theirs the same
+  way. A button, a menu item, a shortcut and the palette all emit plan 11's
+  `Run` intent, which the app's dispatcher turns into `Command::run`.
 
 ### Shell
 
@@ -199,14 +202,15 @@ In-place edits through `macros_mut` happen in 16 call sites across
 
 ### Phase 2 — Commands
 
-6. **`Selections`, `Command`, `Drafts`, dispatcher**, headless-tested per
-   kind (enablement table: kind × command; focus picks the panel).
-   `Drafts` is typed per kind (`Draft<T>`), which plan 11's walk edits.
-7. **Painters by home** (decision 3): `create_button` for search rows,
-   `UpdatePanel` floating in each panel (shell-owned, none on Settings),
-   `row_menu` items, `history_buttons` left of the right panel toggle;
-   kittest tests for each panel's selection kinds, a picker takeover, and
-   Settings. **Homes are enforced by visibility (I14):** `create_button`
+6. **`Command` and its dispatch**, on plan 11's intents and view state
+   (plan 11 steps 3h–3j): headless-tested per kind (enablement table:
+   kind × command; focus picks the panel). Drafts are typed per kind
+   (`Draft<T>`), which plan 11's walk edits.
+7. **Homes in the renderer** (decision 3): Add in search rows, the
+   floating Update panel in each panel (shell-owned, none on Settings),
+   row-menu items, Undo / Redo left of the right panel toggle; kittest
+   tests for each panel's selection kinds, a picker takeover, and
+   Settings. **Homes are enforced by visibility (I14):** a search row's Add
    takes a `&mut SearchRow`, which only `layout::List` constructs;
    row-menu items take a `&mut RowMenu`, which only `ListView` rows and the
    tree construct; `UpdatePanel` and `history_buttons` are
@@ -217,8 +221,9 @@ In-place edits through `macros_mut` happen in 16 call sites across
 
 ### Phase 3 — Move every surface (one commit each, buttons removed in the same commit)
 
-Surfaces with a form move to plan 11's generated form over their draft in
-the same commit (the plan 11 steps are named; they do not land separately).
+Each surface becomes a node of plan 11's tree in the same commit (plan 11
+steps 39–43), and a form is the walk over its draft (the plan 11 steps are
+named; they do not land separately).
 
 8. Macro list: New in its search row; Duplicate, Rename, Delete in the row
    menu.
@@ -278,7 +283,7 @@ the same commit (the plan 11 steps are named; they do not land separately).
   undo three times, library and files equal the start.
 - Deleting an item with icon files: the confirm says it cannot be undone;
   after it, Undo and Redo are disabled.
-- `sqyre-persist` coverage floor rises; add floors for `ui::crud`.
+- `sqyre-persist` coverage floor rises; add floors for `app::crud`.
 
 ## Risks
 

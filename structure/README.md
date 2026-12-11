@@ -36,9 +36,7 @@ and names the step.
 | 8 | [`08-error-causes.md`](08-error-causes.md) | S19 | Mechanical sweep; do it crate by crate behind the others. |
 | 9 | [`09-build-and-verification.md`](09-build-and-verification.md) | S27, S28 | Keep the structure from drifting back: fewer feature sets; each invariant checked at compile time where possible, by `cargo deny` crate rules, clippy, or a test for the rest. |
 | 10 | [`10-one-crud-surface.md`](10-one-crud-surface.md) | S2, S30 | Every CRUD change through `commit`, one undo, one home per CRUD operation. Needs 01 and 03; its form surfaces move with 11. |
-| 11 | [`11-generated-editors.md`](11-generated-editors.md) | S31, S32, S33, S35, S38 | Every form is generated from its value's field spec: one widget per field kind, placement from the spec, spacing and sizes from two theme scales, every colour, stroke and corner from the theme, all text through text roles, self-painted widgets through one constructor, raw layout linted, geometry audit emptied. Phase 5 lands with 10. |
-| 12 | [`12-surfaces.md`](12-surfaces.md) | S36, S37 | One `Surface` type whose kind decides opening, keys, dismissal, pinning and size; Example Maps in two tiers, one general map per building block with its owning type. Phases 0–2 any time; each surface moves after plan 11 Phase 6. |
-| 13 | [`13-ui-kit.md`](13-ui-kit.md) | S39, S40 | egui behind one crate: `sqyre-kit` alone (with `sqyre-theme` and the overlay) depends on egui, so screens and the app compile against kit types and every UI rule is a compile error there. One repaint API, typed widget state, one texture store. Phases 1–3 any time; Phase 4 follows plans 11 and 12 module by module; Phase 5 after plan 06 step 6. |
+| 11 | [`11-ui-from-types.md`](11-ui-from-types.md) | S31, S32, S33, S35, S36, S37, S38, S39, S40 | UI from types: the whole UI is one recursion over the app's root value. Each node's type picks its widget from a closed set, depth picks its panel, its path is its identity, and every interaction is an intent the app's dispatcher applies. Spacing, sizes, colours, strokes and text come from the theme; every surface is one type of one kind; egui is a dependency only of `sqyre-ui`; the Example Maps are in two tiers. Absorbs the former plans 12 and 13. Pages land with plan 10 Phase 3. |
 
 ## Decisions (owner, 2026-12-10)
 
@@ -67,7 +65,7 @@ and names the step.
 | Hotkey tag filters | Stay in settings. `LibraryHandle::commit` takes a required `LiveHolders` (the filters included), so no caller can leave them out; the settings owner saves `settings.yaml` when the report says they changed. | 01 |
 | Name of the run tunables | `RunOptions` (limits and run switches), not `RunLimits`. | 02 |
 | Hook-to-UI bridges | New `sqyre-bridges` crate. | 06 |
-| Overlay's theme dependency | New `sqyre-theme` crate. | 06 |
+| Overlay's theme dependency | New `sqyre-theme` crate: the look as plain data, no egui. | 06 |
 | Field spec declaration | Derived from the type: `#[derive(Fields)]` in a new `sqyre-fields-derive` proc-macro crate replaces `field_list!` / `action_fields!`; wire key from serde, kind from the type, the rest from `#[field(...)]`. Newtypes for entity references (`EntityName<K>`) and variable outputs (`VarName`). | 11 |
 | Editor-only builds | Removed everywhere (desktop and Android): `native-runtime` stops being a feature. | 09 |
 | `overlay-buttons` feature | Deleted. | 09 |
@@ -80,15 +78,16 @@ and names the step.
 | Where raw egui layout may live | Only `layout/` and `widgets/`; surfaces use `layout/` helpers. | 11 |
 | Spacing and sizes | Two theme scales: every pad, gap and margin is a spacing step (the theme installs egui's `Spacing` from it), every fixed size a size step; computed sizes come from `layout/` helpers; only `layout/` and `widgets/` apply them. Reverses "spacing is egui's defaults". | 11 |
 | How the scales are enforced | Typed: `Space` and `Size` are newtypes only the theme constructs, measured sizes a `layout/` type, and every egui size goes through them. Distances in points (gesture distances too) are on the size scale; other tuning numbers have unit types (`Duration`, ratio, rate). No opt-out marker or exception list. | 11 |
-| Surfaces | One `Surface` type; its kind (hover tip, tip, popup, menu, picker, prompt, recorder, floater) decides how it opens, who gets the keys, what closes it, whether it pins and how it sizes. No surface writes its own Esc, outside-press or size-holding code. Plain hover tips are a kind too: egui's tooltip calls are banned, and help comes from the registry by key. | 12 |
-| Example Map layout | Two tiers: one general map per building block (surface, block, look, collection, field, command, problem, entity, live updates) with one owning type named in the maps index; screen maps keep only what is specific to a screen. Tables that mirror code are checked against it. | 12 |
+| UI from types | The whole UI is one recursion over one root value: every element is the view of a node chosen by its type (struct → block, enum → choice, `Vec` → list, reference → picker), depth decides the panel, a node's path is its identity, interactions are intents applied by one dispatcher, and attributes are a closed set. Four kinds of state: library, settings, session, view. | 11 |
+| Surfaces | One `Surface` type; its kind (hover tip, tip, popup, menu, picker, prompt, recorder, floater) decides how it opens, who gets the keys, what closes it, whether it pins and how it sizes. No surface writes its own Esc, outside-press or size-holding code. Plain hover tips are a kind too: egui's tooltip calls are banned, and help comes from the registry by key. | 11 |
+| Example Map layout | Two tiers: one general map per building block (node, surface, block, look, collection, field, command, problem, entity, live updates) with one owning type named in the maps index; screen maps keep only what is specific to a screen. Tables that mirror code are checked against it. | 11 |
 | One look | Every colour is a palette role, every stroke and corner a step, all text a text role and tint, all types only the theme constructs; the theme alone sets egui's visuals; self-painted widgets go through one constructor that sets their accessible role, name and cursor. | 11 |
-| UI enforced by compilation | egui and its add-on crates are dependencies only of `sqyre-kit`, `sqyre-theme` and the overlay; screens and the app see only kit types. Repaints name their reason; widget state is keyed by type. | 13 |
+| UI enforced by compilation | Three crates by concern: `sqyre-theme` (the look as data, no egui), `sqyre-ui` (the renderer, the only crate with egui besides the overlay), `sqyre-app` (root tree, view state, dispatcher, wiring; no UI code). No screens crate. Repaints name their reason; renderer state is keyed by path and type. | 11 |
 | Field labels | Short names everywhere; a settings row's sentence becomes its tooltip. | 11 |
 | Form field order | An explicit `Place.order` hint; field lists stay in wire order. | 11 |
 | Data Editor tools (atlas grid, mask, area capture) | Field kinds, so every Data Editor form is generated. | 11 |
 
-One question is open: plan 13 Question 1 (approve the new crate `sqyre-kit`). It blocks only plan 13 Phase 5.
+No questions are open.
 
 ## Findings index
 
@@ -133,11 +132,11 @@ for S6, reproduced with the compiler). "Suspected" says what would confirm it.
 | S33 | Medium | Each Data Editor tab writes its own form lifecycle (nine `FormState`, seven `EntityForm` impls) over a bag of string drafts parsed at Save. | 11, 10 | Confirmed |
 | S34 | Medium | Name rules differ by kind: macros are unique exactly (S4), variables compare ASCII case-insensitively (`domain/src/variables.rs:177`), programs and entities exactly, although entity names are file names (`images/icons/{Item}~{Variant}.png`) that collide on case-insensitive file systems (Windows, macOS). | 3 | Confirmed by reading; collision not reproduced |
 | S35 | Low | Spacing and sizes are picked per call site: spacing is egui's defaults with no scale, 109 literal `f32` / `Vec2` constants in `sqyre-ui` sit outside `theme/` and `layout/`, `FLOATER_MIN_*` and `ICON_SIZE` live in `layout/` though the map says theme, and `HAIRLINE_STROKE` duplicates `STROKE_HAIRLINE`. | 11 | Confirmed |
-| S36 | Medium | Each surface implements dismissal, keys and sizing itself: 12 files construct raw `egui::Window` / `Area` / `Popup`; Esc is handled at 14 sites in 10 files; the shared helpers are opt-in (`is_top_layer` 10 callers, `parent_popup` 4 files, `register_nested_popup` 2); tip width ratchet is guarded per surface by four separate tests. | 12 | Confirmed |
-| S37 | Low | Example Maps are organized by history, not by building block: surface rules span five maps, block rules two; `surface-sizing.md` mixes surface and content sizing; `app-shell.md` restates general rules and describes mechanism; nothing says which map owns which concept. | 12 | Confirmed |
+| S36 | Medium | Each surface implements dismissal, keys and sizing itself: 12 files construct raw `egui::Window` / `Area` / `Popup`; Esc is handled at 14 sites in 10 files; the shared helpers are opt-in (`is_top_layer` 10 callers, `parent_popup` 4 files, `register_nested_popup` 2); tip width ratchet is guarded per surface by four separate tests. | 11 | Confirmed |
+| S37 | Low | Example Maps are organized by history, not by building block: surface rules span five maps, block rules two; `surface-sizing.md` mixes surface and content sizing; `app-shell.md` restates general rules and describes mechanism; nothing says which map owns which concept. | 11 | Confirmed |
 | S38 | Medium | Colours, strokes, text and drawn widgets are styled per call site: 37 `Color32` uses in 22 files, 25 `Stroke::new` in 12, 31 text-colour overrides; text styles mixed per call (32 `RichText`, 89 font and galley calls in 31 files); 152 painter and 74 allocate / interact calls in about 30 files, each setting its own accessibility info and cursor or not. | 11 | Confirmed |
-| S39 | Medium | Repaint and widget state are picked per call site: about 120 repaint calls in 40 files (78 plain, which can be dropped on an idle Wayland window and freeze an animation); 33 egui-memory reads and writes in 11 files keyed by hand-made ids (75 from string literals); 10 files load their own textures. | 13 | Confirmed |
-| S40 | Medium | egui is a dependency of every UI crate (`sqyre-app` alone has 300 `egui::` uses in 38 files), so every UI rule is a clippy ban, a scan or a map rule that an `#[expect]` can lift and a new egui API escapes. | 13 | Confirmed |
+| S39 | Medium | Repaint and widget state are picked per call site: about 120 repaint calls in 40 files (78 plain, which can be dropped on an idle Wayland window and freeze an animation); 33 egui-memory reads and writes in 11 files keyed by hand-made ids (75 from string literals); 10 files load their own textures. | 11 | Confirmed |
+| S40 | Medium | egui is a dependency of every UI crate (`sqyre-app` alone has 300 `egui::` uses in 38 files), so every UI rule is a clippy ban, a scan or a map rule that an `#[expect]` can lift and a new egui API escapes. | 11 | Confirmed |
 
 ## Order and dependencies
 
@@ -169,12 +168,14 @@ one-field-table 7–11 ──► 11 generated editors ◄───────�
   plans: 03 step 5a uses `EntityName<K>` and `VarName` (11 step 3c), and
   07 step 3 and 10 step 3 need 11 steps 3a–3b. Land it before any of them.
 - **11 can start now.** Its walk reads one-field-table's `FieldSpec` and
-  `visit_mut` (steps 7–11, done). Each form surface moves once: plan 10
-  Phase 2 (`Drafts`, the Update panels) lands first, then the surface becomes a
-  generated form over its draft in the same commit as its plan 10 Phase 3
-  step. Settings (Phase 4) waits for 02 step 5 (`RunOptions`); entity forms
+  `visit_mut` (steps 7–11, done), and its tree model (Phase 1E: paths,
+  intents, view state) lands before the walk. Each surface moves once:
+  plan 10 Phase 2 (commands, the Update panels) lands first, then the
+  surface becomes a node of the tree in the same commit as its plan 10
+  Phase 3 step. Taking egui out of the app (Phase 11) waits for every page
+  and for 06 step 6 (the theme as data). Settings (Phase 4) waits for 02 step 5 (`RunOptions`); entity forms
   (Phase 5) wait for 07 steps 2–3 (domain entity types with
-  `#[derive(Fields)]`, which need 11's derive, steps 3a–3b). `FieldCx` comes from 05's `Services` and `Jobs`.
+  `#[derive(Fields)]`, which need 11's derive, steps 3a–3b). `ViewCx` comes from 05's `Services` and `Jobs`.
 - **10 after 01 and 03.** It routes every CRUD change through 01's
   `LibraryHandle` and targets macros by 03's `NameKey`. Its Phase 0 (the
   Example Map rules) can start any time.
@@ -214,7 +215,7 @@ can point here:
   preprocessing) were read for structure only, not for correctness or speed.
 - Per-widget egui layout code in `sqyre-ui` (`layout/`, `widgets/`, `tree/`)
   was checked for patterns (status, confirms, threads, file access), not line
-  by line. Plan 11 now owns forms, field widgets and the layout rules;
+  by line. Plan 11 now owns the whole UI: the tree, widgets, surfaces and layout;
   `docs/plans/painting-simplification.md` (done) and `list-sort.md` own
   painting and list sorting.
 - Live behavior on X11, Wayland, Windows and Android was not exercised.

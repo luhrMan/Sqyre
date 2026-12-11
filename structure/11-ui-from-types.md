@@ -1,23 +1,41 @@
-# Plan 11: editors generated from the field spec
+# Plan 11: UI from types
 
-Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings: S31, S32,
-S33, S35, S38. Invariants: I15, I16, I19. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
-`sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`, `macro_page/prompt_builder.rs`, `macro_page/yaml_builder/`,
-`layout/`, `theme/`, `text/`, `icons/`, `action_tooltip/`, `data_editor/`, `settings/`,
-`macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
-(layout audit). Behavior maps:
+Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings:
+S31, S32, S33, S35, S36, S37, S38, S39, S40. Invariants: I15, I16, I18,
+I19, I20. Scope: new `sqyre-fields-derive`; `sqyre-domain`
+(`action/fields.rs`, `action/model.rs`); `sqyre-persist` (settings and
+entity field structs); all of `sqyre-ui`, which becomes the renderer;
+`sqyre-app` (the root tree, view state and the intent dispatcher; every
+egui use leaves it); `sqyre-theme` (plan 06); `Cargo.toml`, `deny.toml`,
+`clippy.toml`; `sqyre-app/tests/` (layout audit, `architecture.rs`,
+`map_citations.rs`); `docs/examples/`. Behavior maps:
 [`section-layout.md`](../docs/examples/ui/section-layout.md),
 [`spacing-roles.md`](../docs/examples/ui/spacing-roles.md),
 [`surface-sizing.md`](../docs/examples/ui/surface-sizing.md),
+[`dismissal.md`](../docs/examples/ui/dismissal.md),
+[`keyboard-focus.md`](../docs/examples/ui/keyboard-focus.md),
+[`action-view-tip.md`](../docs/examples/ui/action-view-tip.md),
+[`prompts.md`](../docs/examples/ui/prompts.md),
 [`action-tree.md`](../docs/examples/ui/action-tree.md),
 [`settings-preferences.md`](../docs/examples/ui/settings-preferences.md),
-[`data-editor-forms.md`](../docs/examples/ui/data-editor-forms.md), and a new
-`field-widgets.md`.
+[`data-editor-forms.md`](../docs/examples/ui/data-editor-forms.md),
+[`app-shell.md`](../docs/examples/ui/app-shell.md), and new
+`field-widgets.md`, `views.md`, `surfaces.md` and `live-updates.md`.
 
 Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 7–11 (done: the `FieldSpec` table, `visit_mut`, `ActionKind::ignores`),
 **reverses its decision that the editor keeps hand-written layout** (owner,
-2026-12-10), and supersedes its step 12.
+2026-12-10), and supersedes its step 12. It absorbs the former plans 12
+(one surface type, maps in two tiers) and 13 (egui behind one crate)
+(owner, 2026-12-10).
+
+**The model.** The whole UI is one recursion over one tree (decision 18).
+The app's state is one root value. Every element on screen is the view of
+a node, chosen by the node's type; every node is named by its path; every
+interaction is an intent that one dispatcher applies after the frame. The
+renderer (`sqyre-ui`) is the only code that draws, and the only crate that
+calls egui. The app writes types, a dispatcher and the data widgets ask
+for; it has no UI code.
 
 ## Order with the other plans
 
@@ -26,10 +44,29 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   final form of the spec. It also lands before plan 03 step 5a
   (`EntityName<K>`, `VarName`), plan 07 step 3 and plan 10 step 3, which
   use it, so Phase 1D runs right after plan 01.
+- **Phase 1E before Phase 2.** Paths, intents and view state land before
+  the walk, so the walk is built on them.
 - **Phase 5D after Phase 5C.** The palette, strokes, radii, text roles and
-  drawn widgets take `Points`, so they follow the scales. Plan 13 then
-  takes egui out of the screens, which turns this phase's clippy bans
-  into compile errors.
+  drawn widgets take `Points`, so they follow the scales. Phase 11 then
+  takes egui out of the app, which turns the bans outside `sqyre-ui` into
+  compile errors.
+- **Phases 8 and 9 start after Phase 1E.** The surface type, keys,
+  repaint and renderer state are independent of the pages. A surface
+  family moves (step 29) after Phase 6 has moved its module's layout, so
+  each module is rewritten once per concern. The problem tooltip's popup
+  (plan 05 step 7) and the floating Update panels (plan 10 Phase 2) are
+  built as surface kinds if step 26 has landed, and move in step 29
+  otherwise.
+- **Every surface moves once (Phase 10).** A page step lands with its plan
+  10 Phase 3 steps and the form steps named in the next bullet.
+- **Phase 11 after Phase 10 and plan 06 step 6.** It needs every page on
+  the tree and the theme as data.
+- **Phase 12 after the maps of plans 05 and 10 and step 1.** It reorganizes
+  the maps once `problems.md`, plan 10 step 1's changes and
+  `field-widgets.md` exist.
+- **Phase 13 after Phase 11,** with
+  [`overlay-host-consolidation.md`](../docs/plans/overlay-host-consolidation.md),
+  which owns the overlay process.
 - **Form surfaces move once, with plan 10.** Plan 10 Phase 2 (`Drafts`,
   the Update panels) lands first. Then each form surface (action tip, Variables,
   macro meta, Data Editor forms) becomes a generated form over its draft in
@@ -46,7 +83,7 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 - **Scales and plan 06.** Phase 5C needs nothing from the other plans.
   The scales are written in `theme/scale.rs`; plan 06 step 6 moves them
   into `sqyre-theme` with the tokens, whichever lands first.
-- **Services from plan 05.** `FieldCx` is built from `Services` (plan 05
+- **Services from plan 05.** `ViewCx` is built from `Services` (plan 05
   step 4); widgets that work in the background (area capture, match
   previews, icon loads) use `Jobs` (step 6). A widget that lands before
   them uses today's `host::get()` and moves with plan 05's panel commit.
@@ -165,8 +202,80 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    inventory fixes the role list.
 
    Decisions 14–17 are **enforced by compilation** (owner, 2026-12-10):
-   by types first, then clippy on raw egui calls until plan 13 removes
-   egui from the screens, after which those calls do not compile there.
+   by types first, then clippy on raw egui calls until Phase 11 removes
+   egui from the app, after which those calls do not compile there.
+18. **The whole UI is one recursion over one tree** (owner, 2026-12-10).
+   The app's state is one root value, and every element on screen is the
+   view of a node, chosen by the node's type: a struct is a block of its
+   fields, an enum a choice and its variant's view, a `Vec` a list, a tree
+   a tree, an `Option` a toggle and its value, a reference a picker, a
+   primitive its one widget. Pages, panels, toolbars, tips, prompts, the
+   palette, logs, the recorder, permissions and startup are nodes too.
+   Decision 1 is the form case of this rule.
+19. **Four kinds of state, each changed one way.** Library data through
+   `Library::commit` (plan 10), undoable; settings through their
+   write-back; session data (run state, problems, logs, previews), written
+   by services and read-only to the UI; view state (selection, drafts, the
+   open prompt and surfaces, queries, what is expanded). Drafts are edited
+   in place; every other change is an intent.
+20. **A node's identity is its path** (`programs › "Fishing" › items ›
+   "Rod"`). Widget ids, renderer state, selection, open surfaces and
+   problem scopes (plan 05) key on paths. There are no hand-written ids.
+21. **Interactions are intents.** The widgets emit a few intents: select,
+   open or close a surface, run a command, move a node, save or revert a
+   draft. The app's one dispatcher applies them after the frame; changes
+   to the library go through plan 10's commands. Rendering only reads.
+22. **Placement comes from the tree.** Depth decides the panel: a page's
+   first level in the left panel, the selected node in the middle, its
+   selected child in the right; deeper levels open as surfaces. Root
+   fields name a shell slot (`place = Toolbar`, `Status`, `Pages`). The
+   attributes are a closed set (group, advanced, order, editable,
+   summary, place): a special case becomes a new type mapped onto an
+   existing widget, never a new attribute or a hand-drawn view.
+23. **Three presentations of a type.** Row (one line in a list), summary
+   (tips, the view tip, pills) and form (editing) come from the same
+   fields; `#[field(summary)]` (today's `Show`) picks the row and summary
+   fields.
+24. **A closed widget set.** `FieldType` maps each value type onto one of
+   the renderer's widgets (decision 10's kinds); domain types never add a
+   widget. The data a widget needs (the names of a kind, images, a
+   capture) comes from the app through `ViewCx`. The image tools are
+   widgets of the set (image, image with rectangles, mask paint, screen
+   pick), which covers the atlas, search areas, previews and the logs
+   gallery.
+25. **One surface type** (owner, 2026-12-10). Every window, tip, popup,
+   menu, picker, prompt, recorder and floating panel is a `Surface` of one
+   kind (hover tip, tip, popup, menu, picker, prompt, recorder, floater),
+   which decides how it opens, who gets the keys, what closes it, whether
+   it pins and how it sizes. No surface writes its own Esc, outside-press
+   or size-holding code. Plain hover tips are a kind: help comes from the
+   help registry by key, an elided label passes its full text, and egui's
+   tooltip calls are banned.
+26. **Maps in two tiers** (owner, 2026-12-10). A general map per building
+   block (node, surface, block, look, collection, field, command,
+   problem, entity, live updates), each with one owning type named in the
+   maps README index. Screen maps keep only what is specific to one
+   screen and link the general maps. A map table that mirrors code (the
+   surface kinds, the field kinds, the entity kinds) is checked against it
+   by `map_citations.rs`.
+27. **egui only in the renderer** (owner, 2026-12-10). `sqyre-theme` is the
+   look as plain data (plan 06), `sqyre-ui` the renderer (widget set,
+   surfaces, shell, the walk) and the only crate besides the overlay that
+   depends on egui, `sqyre-app` the root tree, view state, dispatcher,
+   `ViewCx` data and wiring. A raw egui call outside `sqyre-ui` does not
+   compile; `cargo deny` keeps the egui crates (`egui`, `eframe`,
+   `egui-phosphor`, `egui_ltreeview`, `egui_kittest`) to `sqyre-ui` and
+   `sqyre-overlay`. No screens crate: screens are not code.
+28. **Repaint names its reason; renderer state is typed** (owner,
+   2026-12-10). A repaint is an animation tick, a deadline or a `Waker` for
+   a queue another thread fills, always paced; nothing calls egui's repaint
+   directly. State only the renderer keeps (scroll, hover, open popups,
+   query text) is keyed by path and a type that names its value; nothing
+   persists through egui's memory.
+29. **The overlay renders the same types, later.** Once the theme is data
+   and the walk is in `sqyre-ui`, the overlay's button faces and hub menu
+   become a second renderer of the same view types through its
+   rasterizer (Phase 13).
 
 ## Why
 
@@ -221,6 +330,49 @@ constants (the palette's `MAX_WIDTH`, the gallery's `CARD_MIN` /
 beside the theme's `STROKE_HAIRLINE`. Some of the 109 tune behavior
 (loupe zoom, HUD flip hysteresis, swipe thresholds), not placement.
 
+### S36: each surface implements dismissal, keys and sizing itself
+
+The maps state one set of rules for every surface (dismissal, keyboard
+focus, surface sizing), but the code has no surface type that applies
+them. Twelve files construct raw `egui::Window`, `egui::Area` or
+`egui::Popup` (`command_palette.rs`, `layout/dialogs.rs`, `widgets/popups.rs`,
+`widgets/fields/{combo,searchable}.rs`, `widgets/button_rows.rs`,
+`layout/pair.rs`, `layout/scroll.rs`, `screen_pick.rs`, `record/hud.rs`,
+`action_tooltip/view.rs`, `action_tooltip/test_harness.rs`), and each
+decides for itself:
+
+- **Esc.** `Key::Escape` is handled at 14 sites in 10 files, each checking
+  the top layer its own way.
+- **Top layer and keys.** `focus_nav::is_top_layer` exists, but is opt-in:
+  10 callers. Key consumption (`consume_key` / `consume_shortcut`) happens at
+  37 sites in 18 files. Shell shortcuts check prompts, popups and recorders
+  one by one.
+- **Outside press.** `widgets::popups::parent_popup` and
+  `register_nested_popup` keep a popup family together, but only 4 and 2
+  files use them; the edit tip has its own `edit_tip_clicked_outside`.
+- **Holding size.** Tip width ratchet is fixed surface by surface; four
+  separate tests guard it (`icon_grid`, `preview_tooltip`,
+  `data_editor/preview`, `widgets/tags`).
+- **Closing with the page and picker takeover.** The shell asks each host
+  every frame whether it has a picker open, and closes each page's popups
+  by name.
+
+A new surface gets these rules right only if its author knows every map
+and helper. The bugs the maps record (a parent closing on a click in its
+own menu, a closed surface keeping the keys) are this kind of miss.
+
+### S37: maps are organized by history, not by building block
+
+The surface rules alone span five maps (`dismissal.md`,
+`keyboard-focus.md`, `surface-sizing.md`, `action-view-tip.md`,
+`prompts.md`); block rules span two (`section-layout.md`,
+`spacing-roles.md`); `surface-sizing.md` mixes surface rules with content
+sizing (fill rows, card grids, elided text). `app-shell.md` (161 lines) is
+mostly links and restated general rules, and still describes mechanism
+("pages keep no open flag", "each frame the shell asks which host has a
+picker open"). Nothing says which general map owns which concept, so a
+rule's home is found by search.
+
 ### S38: colours, strokes, text and drawn widgets are styled per call site
 
 Counted outside `theme/`, `layout/` and `widgets/`:
@@ -239,11 +391,92 @@ Counted outside `theme/`, `layout/` and `widgets/`:
   accessibility info (13 `widget_info` calls) and cursor (17
   `set_cursor_icon` calls), or leaves them out.
 
+### S39: repaint and widget state are picked per call site
+
+- **Repaint.** About 120 repaint calls in 40 files outside `layout/`,
+  `widgets/` and `theme/`: 78 plain `request_repaint()` and 42
+  `request_repaint_after`. Comments in `toolbar.rs:95` and
+  `widgets/spinner.rs:10` record that a plain repaint can be dropped on an
+  idle Wayland window and freeze an animation, and `host/wake.rs`'s
+  `DrainWaker` exists because one repaint does not drain a queue there.
+  Each caller decides again which of the three it needs.
+- **Widget state.** 33 temp reads and writes of egui's memory in 11 files
+  outside the wrappers, keyed by 146 hand-made `Id::new` calls (75 from
+  string literals). `vars/num_or_var.rs` keeps a `bool` under `mode_id`
+  and another under `mode_id.with("focus_var")`; the value's type is
+  checked only at run time, and two widgets can share a key by accident.
+  Three call sites persist through egui's memory instead of settings.
+- **Textures.** `load_texture` is called in 10 files; `icons/cache.rs`
+  owns most textures, the others load and free their own.
+
+### S40: egui is a dependency of every UI crate
+
+`sqyre-ui` and `sqyre-app` both depend on egui; `sqyre-app` alone has 300
+`egui::` uses in 38 files (`shell/`, `app/`, `hotkeys/`, `permissions/`,
+`startup/`, `android/`, `overlay/`, `services/tray/`). So every rule
+about how the UI is built is a clippy ban (13 today, about 40 once this plan's bans land), a source scan or a map rule. Each new rule grows the ban list,
+an `#[expect]` can lift any ban, and a new egui API is allowed until
+someone bans it.
+
 ## Design
 
 Each rule is enforced in three layers: **lint** (clippy bans the raw egui
 call), **type** (visibility makes the wrong call impossible to write), and
 **test** (a headless walk checks what types cannot).
+
+### The tree (decisions 18–24) — I15
+
+```rust
+// sqyre-app: the root (sketch)
+#[derive(Fields)]
+struct Sqyre<'a> {
+    #[field(place = Toolbar)] run: &'a RunState,
+    #[field(place = Toolbar)] history: History,
+    #[field(place = Status)]  problems: &'a Problems,
+    #[field(place = Pages)]   page: Page<'a>,
+}
+#[derive(Fields)]
+enum Page<'a> { Macros(MacroPage<'a>), Data(DataPage<'a>), Settings(&'a mut Settings) }
+
+// sqyre-ui: the renderer's public surface
+pub fn run(options: RunOptions, app: impl App) -> Result<(), RunError>;
+pub trait App {
+    fn root(&mut self) -> Root<'_>;              // this frame's tree, drafts included
+    fn apply(&mut self, intents: Vec<Intent>);    // the dispatcher
+    fn cx(&self) -> &dyn ViewCx;                  // names, images, capture
+}
+pub struct Path(Vec<Segment>);                    // field key, name key, row id
+pub enum Intent {
+    Select(Path), Open(Path, SurfaceKind), Close(Path),
+    Run(Path, CommandId), Move { from: Path, to: Path, index: usize },
+    Save(Path), Revert(Path),
+}
+```
+
+- **The walk renders the tree.** From the root, each node's type picks its
+  presentation and widget; depth and `place` pick where it goes. Only the
+  selected path and the visible rows of each list render, so a frame costs
+  what is on screen.
+- **Drafts are view state.** A form's value is the draft at its path,
+  edited in place by the walk; Save and Revert are intents. Everything
+  else that changes state is an intent too, applied after the frame, so
+  nothing borrows the library mutably while it paints.
+- **Commands come from the node.** Each node lists its commands: the
+  entity kind's (plan 10: New, Duplicate, Rename, Delete) and its type's
+  own (Run, Stop and Record on a macro). The renderer places each in its
+  home (plan 10 decision 3: search row, row menu, Update panel, toolbar);
+  the palette is the list of commands reachable from the selection.
+- **Paths outlive frames.** A rename changes a path; the dispatcher
+  rewrites the view state and renderer state under it in the same apply.
+- **Problems at paths.** A problem's scope is a path (plan 05); its icon
+  shows beside every node at or referring to that path.
+- **What the app writes.** The root types, the dispatcher and `ViewCx`.
+  `help(key)` and `icon(key)` stay in `sqyre-ui` as exhaustive matches over
+  the derive's `FieldKey` enums (step 4).
+- **Pages move one at a time.** Until its page step lands, a page is a
+  hand-drawn leaf node; each page step deletes its leaf, and step 44
+  deletes the leaf type. This is the plan's one transitional path and has
+  no other user.
 
 ### The spec is derived from the type (decisions 10, 11)
 
@@ -386,7 +619,7 @@ pub struct Place {
 
 ```rust
 // sqyre-ui/src/widgets/form.rs
-pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_>) -> FormResponse;
+pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &dyn ViewCx) -> FormResponse;
 ```
 
 - **The walk is the only form.** It reads `ignores` first, then
@@ -411,7 +644,7 @@ pub(crate) fn form(ui: &mut egui::Ui, value: &mut dyn Visit, cx: &mut FieldCx<'_
   in a macro whose visits destructure without `..`, so there is no call site
   where a spec meets the wrong value.
 - **Services the widgets need** (catalog, icons, previews, pickers,
-  recording targets, `Jobs`) travel in one `FieldCx`, built once per form
+  recording targets, `Jobs`) travel in one `ViewCx`, built once per form
   by the host from plan 05's `Services`. A widget that needs a service the host did not give shows the field
   read-only with a reason, and a test covers each host.
 - **Settings and entity forms are values too.** The settings structs and the
@@ -443,7 +676,7 @@ pub(crate) trait ListItem {
 ```
 
 - **One search row.** Filter, the list's sort menu (`list-sort.md`), and
-  its Add (plan 10's `create_button`). A list with one Add kind shows one
+  its Add (plan 10's `New` command). A list with one Add kind shows one
   button; the macro tree shows Add Action and Add else.
 - **One row.** `ListView` stays the body (keyboard nav, stable row ids,
   selection); each row's menu comes from `ListItem::menu`, run through plan
@@ -590,13 +823,146 @@ pub(crate) struct Pen<'a> { … }  // rect, circle, line, path, text(TextRole, T
   the theme's `Look` for the widget's state, so drawn widgets react the
   same way egui's do. `Pen` takes only `Color`, `Line`, `Radius`,
   `TextRole`, `Tint` and `Points`.
-- **Lint until plan 13.** Clippy bans `Color32`'s constructors and
+- **Lint until Phase 11.** Clippy bans `Color32`'s constructors and
   constants, `Stroke::new`, `CornerRadius`'s constructors, the
   `RichText`, `FontId`, `TextStyle` and `LayoutJob` types, `Ui::painter`,
   `Ui::allocate_*`, `Ui::interact`, `Response::widget_info` and
   `Context::set_cursor_icon` outside `theme/`, `text/` and
-  `widgets/drawn.rs`. Plan 13 turns each ban into a compile error in the
-  screens.
+  `widgets/drawn.rs`. Phase 11 turns each ban into a compile error outside
+  `sqyre-ui`.
+
+### Surfaces (decision 25) — I18
+
+In `sqyre-ui/src/layout/surface/`.
+
+```rust
+pub(crate) enum SurfaceKind {
+    HoverTip,  // help and elided-text tips (decision 25)
+    Tip,       // action view tip, preview tips, log finds: hover, click pins
+    Popup,     // combos, searchable fields, suggestions, button popups
+    Menu,      // context menus
+    Picker,    // takes over the page's right panel
+    Prompt,    // the one modal
+    Recorder,  // key / hotkey record, macro-action and screen-click capture
+    Floater,   // palette, edit tip, logs window, floating strips
+}
+
+pub(crate) struct Surface<'a> { kind: SurfaceKind, id: egui::Id, parent: Option<SurfaceId>, … }
+impl Surface<'_> {
+    pub(crate) fn show<R>(self, ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui, &mut Keys) -> R) -> SurfaceResponse<R>;
+}
+
+/// This frame's surfaces in layer order: families, the key owner, the page each belongs to.
+pub(crate) struct Surfaces { … }
+
+/// The keys a surface may read this frame; empty unless it owns them.
+pub(crate) struct Keys<'a> { … }
+```
+
+- **The kind decides, in one match per question.** Opens on, takes the
+  keys, closes on, pins, sizes to: each is one exhaustive match over
+  `SurfaceKind`, so a new kind does not compile until it answers all five.
+- **Families.** A surface opened from another names it as `parent`.
+  Children keep their parent open and close with it, and an outside press
+  is outside the whole family. This replaces `parent_popup`,
+  `register_nested_popup` and `edit_tip_clicked_outside`.
+- **Keys through `Surfaces`.** Each frame `Surfaces` knows the top surface
+  in layer order (today's `is_top_layer` rule, applied once). Only that
+  surface's `Keys` carries Esc, Enter and activation keys; the others get an
+  empty `Keys`. A `Recorder` owns every key. Shell shortcuts read the
+  shell's `Keys`, which is empty whenever any surface owns the keys, so
+  "no prompt, popup or recorder is open" is one check, not a list. A focused
+  text field keeps egui's own text editing.
+- **Esc steps back once.** Esc goes to the top surface's kind: a surface
+  with a query clears it first, then closes; a `Recorder` decides itself
+  (it stops or records the key). Closing other than by a confirm is Cancel.
+- **Size.** The kind's sizing (hug the content, cap at the viewport, hold
+  still frame to frame, reserve a footer) is applied by `Surface` from
+  `surface-sizing.md`'s rules and the size scale (decision 14). Per-surface ratchet
+  guards go.
+- **Pages and pickers.** A surface belongs to the page it opened on;
+  showing another page closes that page's surfaces in `Surfaces`, before
+  anything paints. A `Picker` takes over its page's right panel while open;
+  the shell reads that from `Surfaces` instead of asking each host.
+
+### The kind table (draft; step 24 confirms it)
+
+| Kind | Opens on | Takes the keys | Closes on | Pins | Sizes to |
+|------|----------|----------------|-----------|------|----------|
+| Hover tip | hover | no | pointer leaves | no | content, held |
+| Tip | hover | when pinned | pointer leaves; when pinned: outside press, Esc | click | content, held |
+| Popup | press on its anchor | while open (↑ / ↓, Enter, Esc) | outside press of the family, Esc, a pick | no | content, capped by the viewport |
+| Menu | right press, Shift+F10 | while open | outside press, Esc, a pick | no | content |
+| Picker | its parent asks | while on top (search focus on open) | Esc, ✕, its parent closing, leaving the page | no | the right panel |
+| Prompt | a command asks | always (blocks the window) | its buttons, Esc as Cancel | no | content, capped by the window |
+| Recorder | a record button | every key | its own Save / Cancel / stop | no | content |
+| Floater | a command or click | while on top | Esc, ✕ | no | content, capped by the window |
+
+### Maps in two tiers (decision 26)
+
+| General map | Building block | Owning type | From |
+|-------------|----------------|-------------|------|
+| `views.md` | Node | `sqyre_ui::App` and the walk | new: type shape → presentation, depth → panel, place slots, paths, intents |
+| `surfaces.md` | Surface | `layout::surface::Surface` | `dismissal.md`; `keyboard-focus.md` (layer, Esc and Enter); `surface-sizing.md` (surface size); `action-view-tip.md` (hover and pin); `prompts.md` (the modal) |
+| `blocks.md` | Block | `layout::Section`, cards | `section-layout.md`, `surface-sizing.md` (fill rows, fixed media, elided text) |
+| `theme.md` | Look | `sqyre-theme` (scales, palette, text roles) | `spacing-roles.md`, with step 18k's palette, stroke, radius and text-role rules |
+| `lists.md` | Collection | `layout::List` | itself, `surface-sizing.md` (card grids), the search row (step 11a) |
+| `field-widgets.md` | Field | `widgets::form` | step 1 |
+| `commands.md` | Command | plan 10's `Command` | itself, `prompts.md` (when to ask, verbs) |
+| `problems.md` | Problem | `ui::problems::Problems` (plan 05) | plan 05 step 7 |
+| `entities.md` | Entity | `Library::commit` | itself |
+| `accessible-names.md` | Names and help | the help registry | itself |
+| `live-updates.md` | Repaint | `layout::repaint::Repaint` | step 32 |
+
+- **Screen maps** (`app-shell.md`, `data-editor-forms.md`,
+  `action-tree.md`, `action-logs.md`, `action-view-tip.md`,
+  `image-search-targets.md`, `settings-preferences.md`,
+  `recording-input.md`) say which kind each surface is and keep only what
+  is specific to the screen. `app-shell.md` drops its mechanism lines.
+- **The README index** lists general maps with their building block and
+  owning type, then the screen maps, then the runtime maps.
+- **Checks.** `map_citations.rs` already fails on a backticked name that is
+  not in `crates/`, so the index's owning types must exist. It also reads
+  `surfaces.md`'s kind table and compares its first column with
+  `SurfaceKind`'s variants (words joined: "Hover tip" ↔ `HoverTip`). The
+  same check later covers `field-widgets.md` against `FieldKind` and
+  `entities.md`'s Kinds table against the entity kinds.
+
+### egui only in the renderer (decision 27) — I20
+
+| Crate | Concern | egui |
+|---|---|---|
+| `sqyre-theme` | the look as data: palette, scales, text roles, fonts, brand | no |
+| `sqyre-ui` | the renderer: the walk, the widget set, surfaces, the shell, repaint, renderer state, the texture store | yes |
+| `sqyre-app` | the root tree, view state, the dispatcher, `ViewCx` data, wiring | no |
+
+- **The public surface names no egui type.** `sqyre-ui` exports `run`,
+  `App`, `Path`, `Intent`, `ViewCx`, `SurfaceKind` and the theme's types;
+  the app never holds a `Ui`. Stable Rust cannot mark a dependency private
+  (Cargo's `public-dependency` is unstable), so one scan in
+  `architecture.rs` fails on an egui type in `sqyre-ui`'s public items;
+  the denied `exported_private_dependencies` lint replaces it once that
+  is stable.
+- **Tests.** `sqyre_ui::test::Harness` (feature `test-support`) wraps
+  `egui_kittest` and finds widgets by accessible name and role, so the
+  app's tests need no egui.
+
+### Repaint and renderer state (decision 28)
+
+- **Repaint.** `Repaint::{Tick(Duration), At(Instant)}` and a `Waker`
+  (today's `DrainWaker`, which keeps nudging until its queue drains). A
+  `Tick` repaints at its pace while the animated widget shows and stops
+  when it does not; `At` serves deadlines; services get a `Waker` from
+  `App`. There is no plain repaint, so the idle-window freeze is fixed
+  once. The overlay gets its wake-up from the app as a callback (plan 06).
+- **Renderer state.** `trait State { type Value }`, keyed by path and type:
+  two kinds of state cannot collide, and a value's type is checked when it
+  compiles. The three uses of egui's persisted memory move to settings.
+- **Texture store.** `icons/cache.rs` becomes the one store: handles by
+  key, freed after they go unused. The other nine loaders use it.
+- **Clipboard and window.** `copy(text)`, which never logs what it copies,
+  and a typed subset of window commands (focus, minimize, title, close).
+  The cursor is set only from a drawn widget's role (decision 15).
 
 ## Steps
 
@@ -668,6 +1034,24 @@ pub(crate) struct Pen<'a> { … }  // rect, circle, line, path, text(TextRole, T
    `FieldRef` / `FieldMut`, `Bounded` and `FieldType`.
 3g. **Rules.** `crates/AGENTS.md` and the `crate-boundaries` skill: a
    field is added once, on its type, with `#[field(...)]`.
+
+### Phase 1E: the tree's model (before Phase 2)
+
+3h. **`Path`.** Segments (field key, entity name key, row id), built by the
+   walk; tests: a node keeps its path across frames, and a rename intent
+   moves the state under the old path to the new one.
+3i. **`Intent` and the dispatcher.** The intent enum in `sqyre-ui`; the
+   app's dispatcher applies a frame's intents in order after the frame
+   (headless table test: each intent's effect on the view state and the
+   library).
+3j. **View state.** The app's `ViewState` (selection per collection path,
+   drafts by path, the open prompt and surfaces) and the renderer's typed
+   state keyed by path (decision 28).
+3k. **Presentations.** `Show` becomes row / summary / form, set by
+   `#[field(summary)]`; the walk takes a presentation (decision 23).
+3l. **`ViewCx`** replaces `FieldCx`: the names of a kind, images, capture
+   and the services widgets need, built by the app from plan 05's
+   `Services`.
 
 ### Phase 2: the walk, on flat action types
 
@@ -799,7 +1183,7 @@ pub(crate) struct Pen<'a> { … }  // rect, circle, line, path, text(TextRole, T
    self-painted widget. Classify colours into palette roles, text into
    roles and tints, and painted widgets by accessible role; the table goes
    in the commit that adds the types. `spacing-roles.md` gains the palette,
-   stroke, radius and text-role rules (plan 12 moves them to `theme.md`);
+   stroke, radius and text-role rules (step 48 moves them to `theme.md`);
    `accessible-names.md` gains "every drawn widget has a role and a name".
 18l. **Palette, `Line`, `Radius`.** The types, with ordering asserts;
    `theme::apply` installs the visuals; `trybuild` cases for construction
@@ -838,10 +1222,118 @@ pub(crate) struct Pen<'a> { … }  // rect, circle, line, path, text(TextRole, T
    Update the `egui-layout-gotchas`, `ui-usability` and `crate-boundaries`
    skills to point at `widgets::form` and the layout bans.
 
+### Phase 8: surfaces (decision 25)
+
+24. **Inventory.** Every surface in `sqyre-ui` and `sqyre-app` (raw
+    `Window` / `Area` / `Popup`, every hover tip, every Esc, outside-press,
+    key-consume and size-holding site), classified by kind; the table goes
+    in the commit message. The owner reviews the kind table before step 26.
+25. **`surfaces.md`.** The kind table and the general rules (the top layer
+    owns the keys, families, Esc steps back once, closing other than by
+    confirm is Cancel, size and hold still, pages close their surfaces),
+    with their examples, moved from `dismissal.md`, `keyboard-focus.md`,
+    `surface-sizing.md`, `action-view-tip.md` and `prompts.md`. Behavior
+    only; `dismissal.md` is deleted and the others link `surfaces.md`.
+26. **`layout::surface`.** `SurfaceKind`, `Surface`, `Surfaces`, `Keys`,
+    with the five matches; a headless table test drives one fixture
+    surface of each kind through open, keys, outside press, Esc, pin and
+    resize.
+27. **Kind-table check.** `map_citations.rs` compares `surfaces.md`'s
+    table with `SurfaceKind`.
+28. **Keys through surfaces.** Shell shortcuts and focused keys read the
+    shell's `Keys`; lists, autocomplete and field widgets take `&mut Keys`.
+29. **Move every surface family**, one commit each, after Phase 6 for its
+    modules: popups; menus; pickers and Add Action (the shell reads the
+    open picker from `Surfaces`); tips; prompts; recorders; floaters. Each
+    deletes its own Esc, outside-press and size-holding code and turns its
+    ratchet test into a row of step 26's table test.
+30. **Hover tips** through `Surface::hover_tip` (about 64 calls in 35
+    files), a few modules per commit; `accessible-names.md` gains "every
+    hover tip goes through it".
+31. **Lock.** Clippy bans `egui::Window::new`, `egui::Area::new`,
+    `egui::Popup::*`, `egui::Modal::new`, `InputState::{consume_key,
+    consume_shortcut, key_pressed}` and egui's tooltip calls
+    (`Response::on_hover_*`, `on_disabled_hover_*`, `show_tooltip*`)
+    outside `layout::surface`. Delete `parent_popup`,
+    `register_nested_popup`, `edit_tip_clicked_outside` and the public use
+    of `is_top_layer` / `focused_in_layer`.
+
+### Phase 9: repaint, renderer state, textures (decision 28)
+
+32. **`live-updates.md`.** An animation keeps moving on an idle, unfocused
+    window; work queued by a hotkey or an overlay click runs without input
+    to the window; an animation stops repainting when it is no longer
+    shown. The examples move in from the code comments that state these
+    rules today.
+33. **Repaint.** `Repaint` and `Waker` in `layout/repaint.rs` with a test
+    per variant; move about 120 calls, one directory per commit; clippy
+    bans `Context::request_repaint*` outside it.
+34. **Renderer state.** `State` keyed by path in `layout/state.rs`
+    (`trybuild`: a read with the wrong value type does not compile); move
+    the 33 sites; the three persisted uses go to settings; clippy bans
+    egui's memory data access and `Id::new` outside `layout/`.
+35. **Texture store** in `widgets/texture.rs` from `icons/cache.rs`; move
+    the nine other loaders.
+36. **Clipboard and window commands**; move the callers.
+37. **`widgets::tree`** over `egui_ltreeview`; the action tree uses only
+    its types.
+
+### Phase 10: everything is a node (decisions 18–22)
+
+38. **The root.** `Sqyre`, `Page` and the shell's placement by depth and
+    `place`; every page starts as a hand-drawn leaf. `views.md` (new
+    general map: type shape → presentation, depth → panel, place slots,
+    paths, intents) with its examples citing the walk's placement tests.
+39. **Settings** is the `Settings` tree (with Phase 4).
+40. **Data Editor** is programs → kinds → entities, with plan 10 steps
+    15–17 and Phase 5.
+41. **Macro page** is macros → macro (meta, tree, variables), with the
+    action tip as the tree's surface, with plan 10 steps 8–14.
+42. **Toolbars and status.** Run state, history and the problems icon are
+    root fields with their `place`.
+43. **The rest.** The palette (the reachable commands), logs, the run
+    prompt, the recorder, permissions and startup become nodes, one commit
+    each.
+44. **Delete the leaf type.** Test: every widget id is a path.
+
+### Phase 11: egui only in the renderer (decision 27)
+
+45. **`sqyre_ui::run`.** The app implements `App`; its `eframe::App` impl
+    and the egui uses left in `shell/`, `permissions/`, `startup/`,
+    `android/`, `services/tray/` and `hotkeys/focused_keys/` go.
+46. **Lock.** Remove the egui crates from `sqyre-app`, dev-dependencies
+    included; `deny.toml` `[bans] deny` entries for them with
+    `wrappers = ["sqyre-ui", "sqyre-overlay"]`; delete the clippy bans that
+    only guarded the app (the bans between `sqyre-ui`'s own modules stay);
+    add the boundary scan. `trybuild`: app code cannot name egui.
+47. **Rules.** `crates/AGENTS.md`, `docs/DEVELOPING.md`, and the
+    `crate-boundaries`, `egui-layout-gotchas`, `ui-usability` and
+    `egui-interaction-testing` skills describe the tree, the renderer and
+    the boundary.
+
+### Phase 12: maps in two tiers (decision 26)
+
+48. `blocks.md` from `section-layout.md` plus `surface-sizing.md`'s
+    content rules; `theme.md` from `spacing-roles.md`; card grids into
+    `lists.md`; `prompts.md`'s when-to-ask and verbs into `commands.md`.
+    Delete the emptied maps.
+49. Screen maps keep only what is specific to them; `app-shell.md` loses
+    its mechanism lines and restated general rules.
+50. README index: general maps with building block and owning type, then
+    screen maps, then runtime maps. The kind-table check covers
+    `field-widgets.md` and `entities.md`.
+
+### Phase 13: the overlay renders the same types (decision 29)
+
+51. With `overlay-host-consolidation.md`: the overlay's button faces and
+    hub menu are walked from the same view types and painted by its
+    rasterizer from `sqyre-theme`.
+
 ## Questions
 
 None open. The six earlier questions were answered on 2026-12-10
-(decisions 3–8). How the size check tells tuning from sizes was answered
+(decisions 3–8); whether plain hover tips are a surface kind (decision 25)
+and the crate layout (decision 27) were answered the same day. How the size check tells tuning from sizes was answered
 the same day by typed scales (decision 14): every number is typed by its
 unit, so nothing needs an opt-out.
 
@@ -866,6 +1358,22 @@ unit, so nothing needs an opt-out.
   text role renders at its installed size; every accessible role gets its
   info, cursor and looks through `drawn` (steps 18l–18n).
 
+- The tree: placement by depth and `place`; paths stable across frames
+  and moved by a rename; the dispatcher's intent table; every widget id
+  is a path (steps 3h–3j, 38, 44).
+- Surfaces: the kind table test; with each kind on top, shell shortcuts
+  get no keys; a press inside a child keeps the parent open and a press
+  outside the family closes all of it once; showing another page closes
+  the last page's surfaces before anything paints; `surfaces.md`'s table
+  matches `SurfaceKind` (steps 26–28).
+- Repaint and state: each repaint variant asks for a paced repaint and
+  stops when hidden; a queue filled off the UI thread drains without
+  input; two widgets with the same state type keep separate values
+  (steps 33, 34).
+- Boundary: `cargo deny check bans` rejects egui in `sqyre-app`; the scan
+  finds no egui type in `sqyre-ui`'s public items; app code naming egui
+  does not compile (`trybuild`, step 46).
+
 ## Risks
 
 - **Proc-macro errors.** Diagnostics from a derive are harder to read than
@@ -886,7 +1394,7 @@ unit, so nothing needs an opt-out.
 - **Domain carries placement.** `Place` is a UI fact in `sqyre-domain`, like
   `Show`. It holds only group, advanced, editable and order, never sizes or icons.
 - **Services.** Some widgets need app services (pickers, recording). One
-  `FieldCx` per form keeps them in one place; hosts that lack a service get
+  `ViewCx` per form keeps them in one place; hosts that lack a service get
   a read-only field, not a hidden one.
 - **Arithmetic friction.** Newtypes make size math wordier. Only the
   operations that keep a value on the scale are defined; the rest is a
@@ -902,6 +1410,18 @@ unit, so nothing needs an opt-out.
   and the text overrides into roles changes some shades, and text roles
   can move some sizes by a point. Screenshots per module (18o); a change
   the maps do not already allow gets its rule first.
+- **The attribute set grows.** Every special case will ask for an
+  attribute. Decision 22 keeps the set closed: a special case is a new
+  type mapped onto an existing widget. A review that adds an attribute
+  changes decision 22 first.
+- **Generated UI can feel generic.** Consistency is the aim; polish comes
+  from the widgets and the theme, which every screen then shares.
+- **Behavior changes at the edges.** Surfaces that handled Esc or outside
+  presses their own way follow their kind; step 24's inventory lists each
+  difference, and one the maps do not allow gets a rule (or a kind) first.
+- **The transitional leaf.** Hand-drawn pages coexist with generated ones
+  until Phase 10 ends. The leaf has no other user and step 44 deletes it.
+- **egui upgrades** land in one crate; the app never sees them.
 - **Churn.** Phases 2–5 replace most editor code. One action family, one
   settings section or one entity kind per commit keeps each reviewable.
 
@@ -924,6 +1444,20 @@ unit, so nothing needs an opt-out.
   only the theme constructs; measured sizes are `Measured`; every egui size
   goes through `Points`; every tuning number has a unit type; only the
   theme changes egui's spacing; the size scan's baseline is empty (I16).
+- The whole UI is one recursion over the app's root value: every element
+  is the view of a node, every widget id is a path, and every interaction
+  is an intent applied by the app's dispatcher (I15).
+- Every window, tip, popup, menu, picker, prompt, recorder and floating
+  panel is a `Surface` of one kind; no module outside `layout::surface`
+  builds an egui window, area, popup or tooltip or reads Esc, Enter or
+  shortcut keys from input; `surfaces.md` is checked against
+  `SurfaceKind` (I18).
+- egui and its add-on crates are dependencies only of `sqyre-ui` and
+  `sqyre-overlay`; `sqyre-app` has no UI code; every repaint names its
+  reason; renderer state is typed and keyed by path; one texture store
+  (I20).
+- The maps README lists one general map per building block with its
+  owning type; screen maps keep only what is specific to them.
 - Every colour, stroke width and corner radius is a theme type that only
   the theme constructs, and the theme alone sets egui's visuals; every
   piece of text is drawn with a text role and a tint; every self-painted
