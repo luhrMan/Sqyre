@@ -40,8 +40,8 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
 - **Phase 5 after plan 07 steps 2–3.** Program entities become domain
   types that `#[derive(Fields)]`; the walk uses them.
 - **Scales and plan 06.** Phase 5C needs nothing from the other plans.
-  The scales are written in `theme::tokens`; plan 06 step 6 moves them
-  into `sqyre-theme` with the rest of the tokens, whichever lands first.
+  The scales are written in `theme/scale.rs`; plan 06 step 6 moves them
+  into `sqyre-theme` with the tokens, whichever lands first.
 - **Services from plan 05.** `FieldCx` is built from `Services` (plan 05
   step 4); widgets that work in the background (area capture, match
   previews, icon loads) use `Jobs` (step 6). A widget that lands before
@@ -129,6 +129,13 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    helpers from the scales. Only `layout/` and `widgets/` apply either
    scale. Reverses `spacing-roles.md`'s "spacing is egui's defaults, no
    spacing token scale" (owner, 2026-12-10).
+   **The scales are types** (owner, 2026-12-10): `Space` and `Size` are
+   newtypes only the theme can construct, measured sizes are a `layout/`
+   type, and every egui call that takes a size or a space takes one of
+   them. Every distance in points is on the size scale, gesture distances
+   included; a number that is not in points has a unit type (`Duration`,
+   a ratio, a rate). No bare float names a size, a space or a tuning
+   value, so no check needs an opt-out.
 
 ## Why
 
@@ -428,37 +435,72 @@ pub(crate) trait ListItem {
 ### Spacing and sizes (decision 14) — I16
 
 ```rust
-// sqyre-ui/src/theme/tokens.rs (sqyre-theme after plan 06)
-pub(crate) const SPACE_*: f32;   // the spacing scale, a few ordered steps
-pub(crate) const SIZE_*: f32;    // the size scale (icons, controls, panes)
-const _: () = assert!(SPACE_XS < SPACE_SM && /* … */);  // like RADIUS_*
+// sqyre-ui/src/theme/scale.rs (sqyre-theme after plan 06)
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+pub struct Space(f32);            // pads, gaps, margins
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+pub struct Size(f32);             // sides, widths, minimums, point distances
+impl Space { const fn new(pt: f32) -> Self; pub const fn pt(self) -> f32; }
+impl Size  { const fn new(pt: f32) -> Self; pub const fn pt(self) -> f32; }
+pub const SPACE_SM: Space = Space::new(/* from the inventory */);
+pub const SIZE_ICON: Size = Size::new(/* … */);
+const _: () = assert!(SPACE_XS.pt() < SPACE_SM.pt() /* && … */);  // like RADIUS_*
+
+// sqyre-ui/src/layout/measured.rs
+pub(crate) struct Measured(f32);  // built only in `layout/`, from egui and the scales
+pub(crate) trait Points: sealed::Sealed { fn pt(self) -> f32; }  // Space, Size, Measured
+
+// sqyre-ui/src/units.rs: one type per unit the inventory finds
+pub(crate) struct Ratio(f32);     // zoom, gains, hysteresis, viewport fractions
+pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
+// times are `std::time::Duration`
 ```
 
 - **Two scales, few steps.** Step values come from clustering what the
   code uses today (Phase 5C inventory), not from a design guess; the
   const asserts keep each scale ordered, as they do for `RADIUS_*` and
   `STROKE_*`.
+- **Only the theme constructs a step.** `Space::new` and `Size::new` are
+  private to the theme module (to the `sqyre-theme` crate after plan 06),
+  so a surface cannot write a size; it can only name a step. Reading a
+  step's points (`pt`) is public: extracting a number is harmless,
+  constructing one is not.
+- **Measured sizes are their own type.** A size from content, egui's style
+  or the viewport is a `Measured`, built only inside `layout/`
+  (`layout::metrics`, `layout::shell`'s side fractions, the
+  `surface-sizing.md` rules). Scale values keep their type under the
+  operations that stay on the scale (sum, a whole-number multiple,
+  `min` / `max`); any other arithmetic is a `layout/` helper that returns a
+  `Measured`.
+- **Every egui size goes through `Points`.** The `layout/` and `widgets/`
+  helpers that take a size (25 take an `f32` or `Vec2` today) take
+  `impl Points`, and each egui call that takes a size or a space
+  (allocation, min / desired / exact sizes, image sizes, painter shapes
+  with a radius or stroke) gets a wrapper in `layout/` or `widgets/` that
+  takes `impl Points`. A `Ratio`, `PerSec` or `Duration` is not `Points`,
+  so a tuning value cannot become a size.
 - **The theme installs spacing.** `theme::apply` sets egui's `Spacing`
   (item spacing, button padding, window and menu margins, indent, scroll
   bar spacing) from the spacing scale, so plain egui widgets follow it.
   Its doc comment ("egui defaults own `item_spacing`…") goes.
 - **Roles are named steps.** `PILL_PAD`, a thumbnail gap, card padding and
-  the pointer gap are roles whose values are scale steps, each with a test.
-- **Sizes split three ways.** A fixed size is a `SIZE_*` step; a size from
-  content, style or viewport is a `layout/` computation (`layout::metrics`,
-  `layout::shell`'s side fractions, the `surface-sizing.md` rules); a
-  number that tunes behavior stays a named constant beside its behavior
-  (Question 1 says how the check tells them apart).
-- **Applied only in `layout/` and `widgets/`.** Surfaces already cannot
-  call `add_space`, `set_width` or the raw frames (Layout, above); they ask a
-  `layout/` helper for a role. Clippy also bans the style setters
-  (`Ui::spacing_mut`, `Ui::style_mut` and `Context`'s style setters) and
-  `egui::Margin::{same, symmetric}` outside `theme/`, so only the theme
-  changes spacing.
-- **Test.** A source scan in `sqyre-app/tests/architecture.rs` fails on a
-  literal point constant (`f32`, `Vec2`, `[f32; 2]`, `Margin`) or a literal
-  passed to `add_space` outside `theme/`; its baseline may only shrink and
-  is empty at the end of Phase 5C.
+  the pointer gap are roles whose values are `Space` steps, each with a
+  test.
+- **Gesture distances are sizes.** Swipe's commit and resistance
+  distances, the image view's pan edge and scroll notch are distances in
+  points, so they are `Size` steps, compared against the measured drag.
+- **Lint.** Clippy bans the raw egui sizing calls outside `layout/` and
+  `widgets/`, and the style setters (`Ui::spacing_mut`, `Ui::style_mut`,
+  `Context`'s style setters) and `egui::Margin::{same, symmetric}` outside
+  `theme/`.
+- **Test.** Types cannot stop `layout/` and `widgets/` from handing egui a
+  literal, since they call it raw. A source scan in
+  `sqyre-app/tests/architecture.rs` fails on a bare float constant (`f32`,
+  `Vec2`, `[f32; 2]`, `Margin`) anywhere in `sqyre-ui` outside `theme/`,
+  and on a float literal passed as the size or space of an egui call in
+  `layout/` or `widgets/`. Every tuning number is typed by its unit, so
+  the scan has no opt-out. Its baseline may only shrink and is empty at
+  the end of Phase 5C.
 
 ## Steps
 
@@ -599,25 +641,36 @@ const _: () = assert!(SPACE_XS < SPACE_SM && /* … */);  // like RADIUS_*
 
 ### Phase 5C: spacing and size scales (decision 14)
 
-18f. **Inventory.** Every pad, gap, margin and fixed size in the painting
-   crates: literal constants, `add_space(n)`, `Margin::*`, spacing writes,
-   and the sizes in `layout/`. Classify each as spacing role, fixed size,
-   computed size or tuning; the table goes in the commit that adds the
-   scales. Update `spacing-roles.md` examples for the scales and the
-   installed spacing.
-18g. **Scales.** `SPACE_*` and `SIZE_*` in `theme::tokens` with their
-   ordering asserts; `theme::apply` installs egui's `Spacing` from the
-   spacing scale (map example and test: the installed spacing equals the
-   scale). Move `FLOATER_MIN_*` and `ICON_SIZE` onto the size scale; delete
-   `HAIRLINE_STROKE` for `STROKE_HAIRLINE`. Land the scan test with its
-   baseline.
-18h. **Move.** One module per commit: each spacing number becomes a role on
-   a step, each fixed size a `SIZE_*` step, each computed size a `layout/`
-   helper call; the scan baseline shrinks with each. Each commit runs the
-   layout audit and screenshots its scenes.
-18i. **Lock.** Ban the style setters and `Margin::{same, symmetric}`
-   outside `theme/`, with the inner `#![expect]` in `theme/`; the scan
-   baseline is empty.
+18f. **Inventory.** Every number in `sqyre-ui` that places or tunes
+   something: literal constants, `add_space(n)`, `Margin::*`, spacing
+   writes, the sizes in `layout/`, and literals passed to egui sizing and
+   painter calls. Classify each as spacing role, fixed size (gesture
+   distances included), measured size, or tuning by unit (time, ratio,
+   rate); the table goes in the commit that adds the types. Update
+   `spacing-roles.md` examples for the scales and the installed spacing.
+18g. **Types and scales.** `Space` and `Size` with their steps and ordering
+   asserts in `theme/scale.rs`; `Measured` and the sealed `Points` in
+   `layout/`; `Ratio`, `PerSec` (and any other unit the inventory finds) in
+   `units.rs`. `theme::apply` installs egui's `Spacing` from the spacing
+   scale (map example and test: the installed spacing equals the scale).
+   Move `FLOATER_MIN_*` and `ICON_SIZE` onto the size scale; delete
+   `HAIRLINE_STROKE` for `STROKE_HAIRLINE`. `trybuild` cases: `Size::new`
+   and `Measured` construction outside their modules do not compile. Land
+   the scan test with its baseline.
+18h. **Wrappers.** The `layout/` and `widgets/` helpers that take an `f32`
+   or `Vec2` size take `impl Points`; each egui sizing or painter call the
+   inventory found used outside `layout/` and `widgets/` gets a wrapper
+   that takes `impl Points`.
+18i. **Move.** One module per commit: each spacing number becomes a role on
+   a `Space` step, each fixed size a `Size` step, each measured size a
+   `layout/` helper returning `Measured`, each tuning number its unit
+   type; the scan baseline shrinks with each. Each commit runs the layout
+   audit and screenshots its scenes; swipe and image-view tests pin the
+   gesture behavior at the new steps.
+18j. **Lock.** Clippy bans the raw egui sizing calls outside `layout/` and
+   `widgets/`, and the style setters and `Margin::{same, symmetric}`
+   outside `theme/`, each with the inner `#![expect]` in its wrapper
+   module; the scan baseline is empty.
 
 ### Phase 6: lint raw layout
 
@@ -643,15 +696,10 @@ const _: () = assert!(SPACE_XS < SPACE_SM && /* … */);  // like RADIUS_*
 
 ## Questions
 
-1. **How does the scan tell tuning from sizes?** Loupe zoom, HUD flip
-   hysteresis and swipe thresholds are numbers that tune behavior, not
-   place things, so they stay off the scales, but they look like sizes to
-   a scan of literal constants. Recommended: each lives in a `tuning`
-   module beside the behavior it tunes (`record::hud::tuning`), and the
-   scan skips modules of that name, so the rule is where a number lives,
-   not a list of accepted ones. Blocks step 18g's scan; 18f can start.
-
-The six earlier questions were answered on 2026-12-10 (decisions 3–8).
+None open. The six earlier questions were answered on 2026-12-10
+(decisions 3–8). How the size check tells tuning from sizes was answered
+the same day by typed scales (decision 14): every number is typed by its
+unit, so nothing needs an opt-out.
 
 ## Tests
 
@@ -665,8 +713,10 @@ The six earlier questions were answered on 2026-12-10 (decisions 3–8).
   hiding are logic, not painting).
 - Kittest accessible-name walk per form (step 21).
 - Geometry audit baseline empty (step 21).
-- Scales ordered (const asserts); installed spacing equals the spacing
-  scale (step 18g); size scan baseline empty (step 18i).
+- Scales ordered (const asserts); `Size` / `Space` / `Measured` built
+  outside their modules do not compile (`trybuild`); installed spacing
+  equals the spacing scale (step 18g); size scan baseline empty
+  (step 18j).
 
 ## Risks
 
@@ -690,6 +740,12 @@ The six earlier questions were answered on 2026-12-10 (decisions 3–8).
 - **Services.** Some widgets need app services (pickers, recording). One
   `FieldCx` per form keeps them in one place; hosts that lack a service get
   a read-only field, not a hidden one.
+- **Arithmetic friction.** Newtypes make size math wordier. Only the
+  operations that keep a value on the scale are defined; the rest is a
+  `layout/` helper, which is where measured math belongs anyway.
+- **Gesture feel.** Moving swipe and pan distances onto `Size` steps can
+  change them by a few points; their tests pin the behavior, and a step
+  that changes it is a map change first.
 - **The whole app moves at once.** Installing spacing from the scale
   changes every surface's look in one commit (18g). Its screenshots cover
   every audit scene, and step values that change a scene the map does not
@@ -712,6 +768,7 @@ The six earlier questions were answered on 2026-12-10 (decisions 3–8).
   prompt schema, one save path and one status.
 - `edit.rs`'s per-kind match, `FormState`, `EntityForm`, `FormDrafts`,
   `SettingsRows`'s field helpers and the ~25 field helpers are gone.
-- Every pad, gap, margin and fixed size is a step of the theme's spacing or
-  size scale; only the theme changes egui's spacing; the size scan's
-  baseline is empty (I16).
+- Every pad, gap, margin and fixed size is a `Space` or `Size` step that
+  only the theme constructs; measured sizes are `Measured`; every egui size
+  goes through `Points`; every tuning number has a unit type; only the
+  theme changes egui's spacing; the size scan's baseline is empty (I16).

@@ -86,7 +86,7 @@ not internal arrows.
   | 6. No blur / prepare / peaks outside search | I8 | `cargo deny` (only vision uses match) + `pub(crate)` primitives | plan 04 step 6a |
   | 7. Help and icon for every editable key | I15 | Type: the derive's `FieldKey` enums; `help` / `icon` are exhaustive matches | plan 11 step 4 |
   | 8. CRUD labels in their homes; empty layout baseline | I14, I16 | Visibility for CRUD homes (`SearchRow`, `RowMenu`, `UpdatePanel`); **test** for the layout baseline and the accessible-name walk (backstop) | plan 10 step 7, plan 11 step 21 |
-  | 9. No literal spacing or size outside the theme | I16 | Clippy for the style setters and `Margin`; **test** (`architecture.rs` source scan) for literal point constants, which types cannot forbid | plan 11 steps 18g, 18i |
+  | 9. No literal spacing or size outside the theme | I16 | Type: `Space` / `Size` built only in the theme, `Measured` only in `layout/`, egui sizes only as `Points`, tuning numbers in unit types; clippy for raw sizing calls, the style setters and `Margin`; **test** (`architecture.rs` source scan) for bare float constants and literals that `layout/` and `widgets/` hand egui, which types cannot forbid | plan 11 steps 18g, 18j |
 
   `crates/sqyre-app/tests/architecture.rs` therefore holds only checks 3
   and 9 and the JNI contract check if it stays a test (below). It reads source
