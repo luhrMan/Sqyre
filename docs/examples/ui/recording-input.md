@@ -6,11 +6,11 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 ## Rules
 
-- Macro-action (`MacroRecordBridge` / `MacroRecordUi`): Esc **stops** capture. Esc is absent from the event list and from the review actions. Hotkeys stay suspended while capture is armed; Esc finish and Cancel both resume.
-- Key and hotkey record are one prompt (`ChordRecordUi`; `ChordRecordTarget::Key` records one key). It shows the chord last pressed — the keys down when a key last went down; for `Key`, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released (`WaitingRelease`).
-- Screen-click (`ScreenClickBridge`): Esc cancels the armed session (point, color, or search area) and yields no result. With `hide_app_during_recording`, the main window may hide while screen-click or macro-action capture is armed; `recording_suppresses_shell` then skips normal shell input. The overlay/grab owns the click (`set_grab_owns_input` also blocks hook clicks).
+- Macro-action capture: Esc **stops** capture. Esc is absent from the event list and from the review actions. Hotkeys stay suspended while capture is armed; Esc finish and Cancel both resume.
+- Key and hotkey record are one prompt; single-key record records one key. It shows the chord last pressed — the keys down when a key last went down; for single-key record, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released.
+- Screen-click capture: Esc cancels the armed session (point, color, or search area) and yields no result. With Hide app during recording on, the main window may hide while screen-click or macro-action capture is armed, and the shell then skips normal input. The overlay or grab owns the click, and the global hook's clicks are blocked too.
 - A chord or color recorded from an action editor goes back to the editor that started it: the tree's edit tip, Add Action's defaults tip, or the record review tip. If two started one, the later one gets it and the other stops waiting. A recording no editor started (the toolbar's macro hotkey record) goes to the selected macro's hotkey, never into an open draft. A failed color sample shows its error on the editor that asked.
-- Overlay macro buttons are cleared and the quick-access fan snaps shut while `screen_click` or `macro_record_bridge` is armed.
+- Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
 ## Examples
 

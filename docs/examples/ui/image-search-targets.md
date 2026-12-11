@@ -6,7 +6,7 @@ The action edit tip and the action view tip show which items Image Search will l
 
 ## Rules
 
-- Include (`+`) and exclude (`−`) tag filters list their items in color-coded blocks: include uses `run_start_tint`, exclude uses `run_stop_tint`.
+- Include (`+`) and exclude (`−`) tag filters list their items in color-coded blocks: include uses the run-start tint, exclude the run-stop tint.
 - On the edit tip and the view tip, the Items grid is the resolved search set (explicit targets plus tag expansion) in the action's search sort order.
 - Pick items does not repeat that search set. Explicit picks are already in the catalog grid. Tag filters sit in the footer as one row of tree-sized thumbs.
 - Exclude filters do not drop explicit targets.

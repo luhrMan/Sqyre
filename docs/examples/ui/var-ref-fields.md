@@ -2,18 +2,18 @@
 
 ## Story
 
-Authors edit and read `{var}` through one helper path: chip overlays when idle, autocomplete for an open `{…`, unknown names warn without blocking; display pills share the same nested-chip language.
+Authors edit and read `{var}` the same way in every field: chip overlays when idle, autocomplete for an open `{…`, unknown names warn without blocking; display pills share the same nested-chip language.
 
 ## Rules
 
-- Value fields that accept variable refs use `validated_var_ref_edit` / `validated_var_ref_multiline_edit` / `paint_validated_var_ref` (or place a TextEdit and call `show_var_ref_autocomplete`) — do not invent a parallel editor.
-- Var-name fields use `var_name_text_edit`.
+- Every value field that accepts variable references, single- or multi-line, edits, autocompletes and warns the same way; there is no second editor for them.
+- Every variable-name field is the same name editor.
 - Unfocused non-empty **value** with a ref paints a chip overlay; click focuses the real editor.
 - Unfocused non-empty **var-name** paints a name chip the same way.
 - **Token autocomplete** (`{var}` in value fields, `@` in the AI / YAML builders) opens only while the caret is in an incomplete token, including in non-ASCII text, and applying replaces just that token. While it is open it consumes ↑↓ (wrapping, as in [lists.md](lists.md)), Enter|Tab and Esc. `{` after `$` and `{{` do not open it.
 - Unknown refs are a **warning** (visual + tip), not a submit blocker.
 - Neighbor chip click focuses that field only.
-- Tree / tip / summary pills that show values with refs use the shared nested-chip paint (`paint_value_pill` / `paint_summary_pill_*` / `paint_var_ref_content`) — same unknown-warning color language as editors.
+- Tree, tip and summary pills that show values with references paint the same nested chips as the editors, with the same unknown-warning color.
 
 ## Examples
 

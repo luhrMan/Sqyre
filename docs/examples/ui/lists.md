@@ -2,7 +2,7 @@
 
 ## Story
 
-Every selectable list in Sqyre is built from one `sqyre_ui::layout::ListView`
+Every selectable list in Sqyre is built from one list
 constructor, so filtering, grouping,
 selection, keyboard navigation, scroll-into-view, row chrome, context menus and
 empty states look and behave the same everywhere. The same constructor renders
@@ -37,7 +37,7 @@ grouped trees (tag folders, program groups).
   button summons or hides a search field.
 - Filters trim the query and match it as a case-folding subsequence everywhere
   (label plus caller keywords: names, tags, keywords).
-- Empty and no-match bodies show plain copy via `list_vacancy`, with the
+- Empty and no-match bodies show plain copy with the
   caller's noun: "none yet" vs "no match for …" — never a blank void.
 
 ### Groups

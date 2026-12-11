@@ -9,19 +9,19 @@ Editor, the recorder or the logs, and the common path always comes first.
 ## Rules
 
 - **Two header levels, both bold.** A section of a panel or page has a
-  body-size bold title (`layout::Section::new`). A group inside a section has a
-  small bold title (`layout::Section::sub`). No other heading sizes title a
-  section; `text::title` is only for what a prompt asks.
+  body-size bold title. A group inside a section has a small bold title. No
+  other heading sizes title a section; the large title is only for what a
+  prompt asks.
 - **Separators come from the layout.** A section header draws a separator
   above itself when something precedes it in the same container; the first
   section in a container has none. Subsections never draw one. Call sites do
-  not put a `section_separator` next to a header.
+  not put a separator next to a header.
 - **One header row.** A count shows as a weak `(n)` right after the title;
   hover help sits on the title; actions sit at the right edge of the title row
   and drop to their own right-aligned row when the pane is too narrow.
-- **One card.** A framed group uses `layout::card` (full-width content) or
-  `layout::wrapped_card` (compact fields that wrap); a card restyled per item
-  starts from `layout::card_frame`. No plain `Frame::group` / `ui.group`.
+- **One card.** A framed group is one card, holding full-width content or
+  compact fields that wrap; a card restyled per item starts from the same card
+  frame. No surface frames a group any other way.
 - **Common path first.** Beginner / common controls come first. Expert or
   rarely needed knobs live under `Advanced` (or a named feature group),
   collapsed by default. An Advanced group is never nested inside another

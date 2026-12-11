@@ -9,7 +9,7 @@ Every control that shows a glyph instead of words, and every custom-painted row 
 - Icon-only controls (buttons, page tabs, Data Editor tabs, drag grips) expose an AccessKit / hover name: the wording the glyph replaces. Icon buttons show chrome only on hover.
 - Custom-painted interactive rows expose an accessible type / name label and their selected state, not glyph-only silence.
 - A text field with a hint exposes that hint as its AccessKit name.
-- Static tip strings live in registries (`h::` / `ht::`); call sites do not hand-write static hover prose.
+- Static tip strings come from one registry, so a control reads the same wherever it appears; call sites do not hand-write static hover prose.
 
 ## Examples
 

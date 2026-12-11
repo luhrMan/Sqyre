@@ -2,14 +2,14 @@
 
 ## Story
 
-Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cmd+K) invoke the same `CommandKind` / `run_command` path, so tree edits and panel opens stay in parity; the palette jumps to macros, catalog entities, and shell panels.
+Toolbar buttons, keyboard shortcuts, view tabs, and the command palette (Ctrl/Cmd+K) invoke the same command path, so tree edits and panel opens stay in parity; the palette jumps to macros, catalog entities, and shell panels.
 
 ## Rules
 
 ### Dispatch
 
-- Copy / cut / paste / undo / redo / add-action / variables open through `CommandKind` + `SqyreApp::run_command`.
-- Palette catalog entries that open panels reuse the same `CommandKind` variants as the toolbar menus. Toolbar / shortcut tree edit ops stay out of the palette catalog, except Add Action.
+- Copy / cut / paste / undo / redo / add-action / variables run the same command from every entry point.
+- Palette entries that open panels are the same commands as the toolbar menus'. Toolbar / shortcut tree edit ops stay out of the palette catalog, except Add Action.
 - **Changing the macro waits for the run.** While a macro runs, every entry point to a command that changes it is unavailable: its button or menu item is disabled, its shortcut does nothing, and the palette omits it. When any shortcut may fire at all is in [keyboard-focus.md](keyboard-focus.md).
 
 ### Palette

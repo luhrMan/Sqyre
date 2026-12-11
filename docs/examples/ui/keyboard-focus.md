@@ -15,8 +15,8 @@ Keys go to the live top surface, and inside it to the field the user expects: a 
 
 ### Which field
 
-- Every search field is `widgets::search_row`. When a surface’s main job is type-to-filter (picker, palette, panel list, searchable combo), its search field takes focus once when it appears — its first paint after a frame without it — not every frame. Surfaces do not re-arm this on open or close.
-- A surface that stays open while its content is replaced (the next run prompt, Add Action after a pick) re-arms explicitly with `refocus_search`.
+- Every search field is the one shared search row ([lists.md](lists.md)). When a surface’s main job is type-to-filter (picker, palette, panel list, searchable combo), its search field takes focus once when it appears — its first paint after a frame without it — not every frame. Surfaces do not re-arm this on open or close.
+- A surface that stays open while its content is replaced (the next run prompt, Add Action after a pick) re-arms that focus explicitly.
 - `/` focuses the search of a window whose search takes shortcuts, unless another field there already has focus.
 - The search field keeps focus while the query changes, including when the clear control appears or disappears.
 - Mouse / click paths still work if focus moved away; type-to-filter is the default on open.

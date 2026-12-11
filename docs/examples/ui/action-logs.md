@@ -6,7 +6,7 @@ Per-action log window shows text / image / item entries, with item cards in a ca
 
 ## Rules
 
-- Text, image and finds entries are `ListView` rows in log order; item cards
+- Text, image and finds entries are list rows ([lists.md](lists.md)) in log order; item cards
   stay in the card grid below them.
 - Each attempt section is a group; the lead-in before the first attempt is
   "Start". Only Start and the latest attempt open by default; clearing the log
