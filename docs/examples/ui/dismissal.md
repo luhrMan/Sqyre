@@ -6,7 +6,7 @@ A press decides what a gesture does, a release completes it, and a press outside
 
 ## Rules
 
-- **Press decides.** A pointer gesture is decided by where it was pressed: the target under the press acts, drags or picks; the release completes it. A drag works on the state from when the pointer went down.
+- **Press decides.** A pointer gesture is decided by where it was pressed: the target under the press acts, drags or picks; the release completes it. A click acts only when released over the target it was pressed on; a release anywhere else cancels it. A drag works on the state from when the pointer went down.
 - **Outside press dismisses.** A press outside a surface and every child it registered closes it, once per press. A release never closes anything, and neither does the press that opened the surface.
 - **Children keep their parent open.** A surface that opens nested layers (context menus, suggestion lists, pickers) stays open while the user works inside them.
 - **Hover previews, click pins.** Where hovering a target previews something (an action's view tip, a log find's outline), a click on the target pins it: the pin stays when the pointer leaves. Each surface says what else ends its pin.
