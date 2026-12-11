@@ -197,6 +197,11 @@ What changes:
    it opens, who gets the keys, what closes it, whether it pins and how it
    sizes. The Example Maps have one general map per building block, each
    with one owning type.
+11. **One look, behind one crate.** Every colour, stroke and corner comes
+   from the theme, all text from text roles, and every self-painted widget
+   from one constructor. egui is a dependency only of `sqyre-kit` (with
+   `sqyre-theme` and the overlay), so the screens and the app cannot build
+   UI any other way.
 
 ## Part 3 — Invariants
 
@@ -236,3 +241,5 @@ says how.
 | I16 | Forms have no layout code (placement comes from the spec); raw egui layout and bare labels are used only in `layout/` and `widgets/`; every pad, gap, margin and fixed size is a step of the theme's spacing or size scale, and only the theme changes egui's spacing; the geometry audit has no accepted findings. | 11 | Type: `Space` / `Size` constructed only in the theme, `Measured` only in `layout/`, egui sizes taken only as `Points`; tuning numbers have unit types. Clippy: raw layout, raw sizing calls and `Ui::label` banned outside `layout/` and `widgets/`; style setters and `Margin::{same, symmetric}` banned outside `theme/`. Test: geometry audit baseline empty; size scan baseline empty |
 | I17 | Every error and warning is one `Problem` shown as an icon with a tooltip where it belongs: on its widget, on every reference to its macro, or on the app-wide status icon. Warnings can be dismissed; errors stay while their cause holds; a new problem pops its tooltip once from its origin; nothing is shown as banner text. | 05, 02 | Type: `StatusBanner`, `StatusLine` and `save_error` deleted; `Problems` is the only report API |
 | I18 | Every surface is a `Surface` of one kind, and the kind alone decides how it opens, who gets the keys, what closes it, whether it pins and how it sizes; no module outside `layout::surface` constructs an egui window, area or popup or reads Esc, Enter or shortcut keys from input. | 12 | Type: one exhaustive match per question over `SurfaceKind`; `Keys` given only to the key owner. Clippy: raw window / area / popup constructors, egui's tooltip calls and key-consume calls banned outside `layout::surface`. Test: kind table test; map kind table matches `SurfaceKind` |
+| I19 | Every colour, stroke width and corner radius is a theme type only the theme constructs, and the theme alone sets egui's visuals; all text is drawn with a text role and a tint; every self-painted widget is `widgets::drawn` with an accessible role and name. | 11 | Type: `Color`, `Line`, `Radius` private constructors; `Pen` takes only theme types. Clippy until plan 13, then compile errors in screens. Test: tint contrast, role table |
+| I20 | egui and its add-on crates are dependencies only of `sqyre-kit`, `sqyre-theme` and `sqyre-overlay`; `sqyre-ui` and `sqyre-app` compile against kit types only. Repaints go through `Repaint` / `Waker`; widget state is a typed `State`. | 13 | `cargo deny` wrappers on the egui crates; type: `kit::Ui` with no `Deref`; test: no egui type in the kit's public items (until `public-dependency` is stable) |

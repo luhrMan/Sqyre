@@ -1,9 +1,9 @@
 # Plan 11: editors generated from the field spec
 
 Status: in progress. Step 2 is done (2026-12-10, `841af1e2`). Findings: S31, S32,
-S33, S35. Invariants: I15, I16. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
+S33, S35, S38. Invariants: I15, I16, I19. Scope: new `sqyre-fields-derive`, `sqyre-domain` (`action/fields.rs`, `action/model.rs`),
 `sqyre-persist` (settings and entity field structs), `sqyre-ui` (`widgets/`, `layout/list*`, `layout/search_list.rs`, `macro_page/prompt_builder.rs`, `macro_page/yaml_builder/`,
-`layout/`, `theme/`, `action_tooltip/`, `data_editor/`, `settings/`,
+`layout/`, `theme/`, `text/`, `icons/`, `action_tooltip/`, `data_editor/`, `settings/`,
 `macro_page/meta.rs`, `variables_panel.rs`), `clippy.toml`, `sqyre-app/tests/`
 (layout audit). Behavior maps:
 [`section-layout.md`](../docs/examples/ui/section-layout.md),
@@ -26,6 +26,10 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
   final form of the spec. It also lands before plan 03 step 5a
   (`EntityName<K>`, `VarName`), plan 07 step 3 and plan 10 step 3, which
   use it, so Phase 1D runs right after plan 01.
+- **Phase 5D after Phase 5C.** The palette, strokes, radii, text roles and
+  drawn widgets take `Points`, so they follow the scales. Plan 13 then
+  takes egui out of the screens, which turns this phase's clippy bans
+  into compile errors.
 - **Form surfaces move once, with plan 10.** Plan 10 Phase 2 (`Drafts`,
   the Update panels) lands first. Then each form surface (action tip, Variables,
   macro meta, Data Editor forms) becomes a generated form over its draft in
@@ -136,6 +140,33 @@ Builds on [`one-field-table.md`](../docs/plans/one-field-table.md) steps
    included; a number that is not in points has a unit type (`Duration`,
    a ratio, a rate). No bare float names a size, a space or a tuning
    value, so no check needs an opt-out.
+15. **Hand-drawn widgets have one constructor** (owner, 2026-12-10). A
+   widget that paints itself (pills, tree rows, icon grid cells, previews,
+   the atlas view, screen pick, action icons) is `widgets::drawn`. It
+   takes its size, accessible role and name, and what it senses, and
+   paints through a `Pen`. The constructor sets the accessibility info,
+   the cursor and the hover and press looks from the role and the theme,
+   so no drawn widget can leave them out. The `Pen` draws only with
+   palette colours, stroke and radius steps, text roles and `Points`.
+16. **One theme decides every colour, stroke and corner** (owner,
+   2026-12-10). Colours are named palette roles; stroke widths and corner
+   radii are steps of two scales. All three are types only the theme can
+   construct, like `Space` and `Size`. The theme installs egui's visuals
+   from the palette for every widget state, so egui's own widgets and
+   drawn widgets look alike, and the overlay's rasterizer reads the same
+   palette. No surface sets a colour, a stroke or visuals of its own.
+17. **All text has one styling: text roles** (owner, 2026-12-10). Every
+   string the app shows (labels, buttons, field values, list rows, tips,
+   painted and elided text) is drawn with a `TextRole` (size, weight,
+   family) and a `Tint` (a palette colour valid for text). The theme
+   installs the fonts and the role table. `RichText`, `FontId`,
+   `TextStyle` and `LayoutJob` are used only in `text/`. Today's `text::*`
+   helpers (`caption`, `title`, `blurb`) become roles. Step 18k's
+   inventory fixes the role list.
+
+   Decisions 14–17 are **enforced by compilation** (owner, 2026-12-10):
+   by types first, then clippy on raw egui calls until plan 13 removes
+   egui from the screens, after which those calls do not compile there.
 
 ## Why
 
@@ -189,6 +220,24 @@ constants (the palette's `MAX_WIDTH`, the gallery's `CARD_MIN` /
 `layout/metrics.rs`, and `layout/separators.rs` keeps a `HAIRLINE_STROKE`
 beside the theme's `STROKE_HAIRLINE`. Some of the 109 tune behavior
 (loupe zoom, HUD flip hysteresis, swipe thresholds), not placement.
+
+### S38: colours, strokes, text and drawn widgets are styled per call site
+
+Counted outside `theme/`, `layout/` and `widgets/`:
+
+- **Colours and strokes.** 37 `Color32` uses in 22 files, 25 `Stroke::new`
+  in 12 files, and 31 text-colour overrides outside `theme/`. The theme has
+  31 colour constants in `tokens.rs` but nothing requires them.
+- **Text.** Styles are picked per call: `TextStyle::{Body, Small,
+  Monospace, Button, Heading}` and `.strong()`, `.small()`, `.weak()`,
+  `.monospace()`, `.italics()`, `.heading()` are mixed freely. There are
+  32 `RichText` calls and 89 font, galley and layout-job calls in 31 files.
+  `text/` has helpers, but they are optional.
+- **Drawn widgets.** 152 painter calls and 74 allocate / interact calls
+  in about 30 files (`icons/action.rs` 21, `screen_pick.rs` 11,
+  `data_editor/preview/atlas.rs` 10, …). Each one sets its own
+  accessibility info (13 `widget_info` calls) and cursor (17
+  `set_cursor_icon` calls), or leaves them out.
 
 ## Design
 
@@ -502,6 +551,53 @@ pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
   the scan has no opt-out. Its baseline may only shrink and is empty at
   the end of Phase 5C.
 
+### One look: palette, strokes, text roles, drawn widgets (decisions 15–17) — I19
+
+```rust
+// theme (sqyre-theme after plan 06): built only here, like Space and Size
+pub struct Color(Color32);   // a palette role
+pub struct Line(f32);        // stroke widths (today's STROKE_*)
+pub struct Radius(f32);      // corner radii (today's RADIUS_*)
+pub enum Tint { Text, Weak, Accent, Ok, Warn, Danger /* … */ }   // text colours
+pub enum TextRole { Title, Heading, Body, Field, Caption, Mono /* … */ }
+
+// sqyre-ui/src/widgets/drawn.rs
+pub(crate) struct Drawn<P: Points> { size: P, role: A11yRole, name: Name, sense: Sense }
+pub(crate) fn drawn<P: Points>(ui: &mut egui::Ui, spec: Drawn<P>,
+    paint: impl FnOnce(&mut Pen, Look)) -> Response;
+pub(crate) struct Pen<'a> { … }  // rect, circle, line, path, text(TextRole, Tint), image(Texture)
+```
+
+- **Palette.** Roles replace `tokens.rs`'s colour constants and
+  `action_colors.rs`. `RADIUS_*` and `STROKE_*` become the `Radius` and
+  `Line` scales with their ordering asserts. `Color::rgba()` is public so
+  the overlay's rasterizer paints from the same palette.
+- **Visuals installed once.** `theme::apply` sets egui's visuals for every
+  widget state (inactive, hovered, active, open, selection, window, popup,
+  tooltip) from the palette. Decision 14 already bans the style setters
+  outside `theme/`.
+- **Text roles.** `text::styled(role, tint, s)` is the one way to make
+  styled text. Every widget that shows text takes a role and a tint;
+  painted text goes through `Pen::text`; elision and centering take a
+  role. Italics, underline and other variants exist only as roles the
+  inventory finds.
+- **Contrast once.** A tint is a palette colour valid for text, so one
+  test checks every tint against every surface fill (WCAG AA, 4.5:1).
+- **Drawn widgets.** `drawn` sets the accessibility info from the role
+  and the `Name` (from the help registry or a label, per
+  `accessible-names.md`), sets the cursor from the role (a button gets a
+  pointing hand, a splitter a resize cursor), and gives the paint closure
+  the theme's `Look` for the widget's state, so drawn widgets react the
+  same way egui's do. `Pen` takes only `Color`, `Line`, `Radius`,
+  `TextRole`, `Tint` and `Points`.
+- **Lint until plan 13.** Clippy bans `Color32`'s constructors and
+  constants, `Stroke::new`, `CornerRadius`'s constructors, the
+  `RichText`, `FontId`, `TextStyle` and `LayoutJob` types, `Ui::painter`,
+  `Ui::allocate_*`, `Ui::interact`, `Response::widget_info` and
+  `Context::set_cursor_icon` outside `theme/`, `text/` and
+  `widgets/drawn.rs`. Plan 13 turns each ban into a compile error in the
+  screens.
+
 ## Steps
 
 ### Phase 0: behavior first
@@ -697,6 +793,29 @@ pub(crate) struct PerSec(f32);    // settle rates, scroll speeds and friction
    outside `theme/`, each with the inner `#![expect]` in its wrapper
    module; the scan baseline is empty.
 
+### Phase 5D: one look (decisions 15–17)
+
+18k. **Inventory.** Every colour, stroke, radius, text style and
+   self-painted widget. Classify colours into palette roles, text into
+   roles and tints, and painted widgets by accessible role; the table goes
+   in the commit that adds the types. `spacing-roles.md` gains the palette,
+   stroke, radius and text-role rules (plan 12 moves them to `theme.md`);
+   `accessible-names.md` gains "every drawn widget has a role and a name".
+18l. **Palette, `Line`, `Radius`.** The types, with ordering asserts;
+   `theme::apply` installs the visuals; `trybuild` cases for construction
+   outside the theme; the contrast test. The overlay reads the palette
+   (through `sqyre-theme` if plan 06 step 6 has landed).
+18m. **Text roles and tints.** Fonts and the role table installed by the
+   theme; `text::*` helpers become roles. Test: each role renders at its
+   installed size and family.
+18n. **`widgets::drawn` and `Pen`.** Table test: every accessible role gets
+   its accessibility info, cursor and state looks.
+18o. **Move.** One module per commit: colours to roles, strokes and radii
+   to steps, text to roles and tints, each self-painted widget to `drawn`.
+   Each commit screenshots its scenes.
+18p. **Lock.** The clippy bans above, with the inner `#![expect]` in
+   `theme/`, `text/` and `widgets/drawn.rs`.
+
 ### Phase 6: lint raw layout
 
 19. Move each surface's raw layout onto `layout/` helpers, adding a helper
@@ -742,6 +861,10 @@ unit, so nothing needs an opt-out.
   outside their modules do not compile (`trybuild`); installed spacing
   equals the spacing scale (step 18g); size scan baseline empty
   (step 18j).
+- `Color`, `Line`, `Radius` built outside the theme do not compile
+  (`trybuild`); every tint meets contrast on every surface fill; every
+  text role renders at its installed size; every accessible role gets its
+  info, cursor and looks through `drawn` (steps 18l–18n).
 
 ## Risks
 
@@ -775,6 +898,10 @@ unit, so nothing needs an opt-out.
   changes every surface's look in one commit (18g). Its screenshots cover
   every audit scene, and step values that change a scene the map does not
   already allow get a map rule first.
+- **The palette merges near-duplicates.** Folding 37 call-site colours
+  and the text overrides into roles changes some shades, and text roles
+  can move some sizes by a point. Screenshots per module (18o); a change
+  the maps do not already allow gets its rule first.
 - **Churn.** Phases 2–5 replace most editor code. One action family, one
   settings section or one entity kind per commit keeps each reviewable.
 
@@ -797,3 +924,7 @@ unit, so nothing needs an opt-out.
   only the theme constructs; measured sizes are `Measured`; every egui size
   goes through `Points`; every tuning number has a unit type; only the
   theme changes egui's spacing; the size scan's baseline is empty (I16).
+- Every colour, stroke width and corner radius is a theme type that only
+  the theme constructs, and the theme alone sets egui's visuals; every
+  piece of text is drawn with a text role and a tint; every self-painted
+  widget is `widgets::drawn` with an accessible role and name (I19).

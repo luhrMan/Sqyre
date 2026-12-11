@@ -34,6 +34,9 @@ one type, whose kind decides what every instance of that kind does.
 - **Phase 5 after the maps of plans 05, 10 and 11.** It reorganizes the
   maps once `problems.md` (plan 05 step 7), plan 10 step 1's map changes
   and `field-widgets.md` (plan 11 step 1) exist.
+- **Plan 13 moves `layout::surface` into `sqyre-kit`.** Once screens no
+  longer depend on egui, step 14's bans become compile errors there and
+  only the bans inside the kit remain.
 - **Out of scope: the overlay process.** Overlay buttons, the hub fan and
   their menus are native windows in `sqyre-overlay`, owned by
   [`overlay-host-consolidation.md`](../docs/plans/overlay-host-consolidation.md).
@@ -50,7 +53,7 @@ one type, whose kind decides what every instance of that kind does.
    row, as `field-widgets.md` does for field kinds. A surface map says only
    which kind a surface is and what is specific to it.
 3. **Maps in two tiers.** A general map per building block (surface, block,
-   collection, field, command, problem, entity), each with one owning type
+   look, collection, field, command, problem, entity, live updates), each with one owning type
    in code, named in the maps README index. Screen maps keep only what is
    specific to one screen and link the general maps for the rest.
 4. **Tables that mirror code are checked against it.** `map_citations.rs`
@@ -179,13 +182,15 @@ pub(crate) struct Keys<'a> { … }
 | General map | Building block | Owning type | From |
 |-------------|----------------|-------------|------|
 | `surfaces.md` | Surface | `layout::surface::Surface` | `dismissal.md`; `keyboard-focus.md` (layer, Esc and Enter); `surface-sizing.md` (surface size); `action-view-tip.md` (hover and pin); `prompts.md` (the modal) |
-| `blocks.md` | Block | `layout::Section`, cards, the theme scales | `section-layout.md`, `spacing-roles.md`, `surface-sizing.md` (fill rows, fixed media, elided text) |
+| `blocks.md` | Block | `layout::Section`, cards | `section-layout.md`, `surface-sizing.md` (fill rows, fixed media, elided text) |
+| `theme.md` | Look | `sqyre-theme` (scales, palette, text roles) | `spacing-roles.md`, with plan 11 step 18k's palette, stroke, radius and text-role rules |
 | `lists.md` | Collection | `layout::List` (plan 11) | itself, `surface-sizing.md` (card grids), the search row (plan 11 step 11a) |
 | `field-widgets.md` | Field | `widgets::form` (plan 11) | plan 11 step 1 |
 | `commands.md` | Command | plan 10's `Command` | itself, `prompts.md` (when to ask, verbs) |
 | `problems.md` | Problem | `ui::problems::Problems` (plan 05) | plan 05 step 7 |
 | `entities.md` | Entity | `Library::commit` | itself |
 | `accessible-names.md` | Names and help | the help registry | itself |
+| `live-updates.md` | Repaint | `kit::Repaint` (plan 13) | plan 13 step 1 |
 
 - **Screen maps** (`app-shell.md`, `data-editor-forms.md`,
   `action-tree.md`, `action-logs.md`, `action-view-tip.md`,
@@ -268,12 +273,13 @@ code, and turns its ratchet test into a row of step 3's table test.
     `egui::containers::show_tooltip*`) everywhere but `layout::surface`.
     Delete `parent_popup`,
     `register_nested_popup`, `edit_tip_clicked_outside` and the public use
-    of `is_top_layer` / `focused_in_layer`.
+    of `is_top_layer` / `focused_in_layer`. Plan 13 step 13 removes the
+    bans that only guarded screens.
 
 ### Phase 5: maps in two tiers (after plans 05, 10 and 11 wrote theirs)
 
-15. `blocks.md` from `section-layout.md` and `spacing-roles.md` plus
-    `surface-sizing.md`'s content rules; card grids into `lists.md`;
+15. `blocks.md` from `section-layout.md` plus `surface-sizing.md`'s
+    content rules; `theme.md` from `spacing-roles.md`; card grids into `lists.md`;
     `prompts.md`'s when-to-ask and verbs into `commands.md`. Delete the
     emptied maps.
 16. Screen maps keep only what is specific to them; `app-shell.md` loses its
