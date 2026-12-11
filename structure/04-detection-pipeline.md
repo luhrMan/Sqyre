@@ -70,7 +70,8 @@ Every matching fix has to be made in three places.
 6. **Parity test asserts equality** across all three.
 6a. **Only vision reaches match (compile check for I8).** Move `ImageBuf`
    (the frame type the executor, OCR and logs pass around) from
-   `sqyre-match` to `sqyre-ports` (move-only); the executor's
+   `sqyre-match` to `sqyre-ports` (move-only; `sqyre-match` gains its first
+   `sqyre-ports` edge, which points down); the executor's
    `MatchError` source becomes vision's search error (`#[from]`, plan 08).
    Drop `sqyre-match` from the executor's and app's dependencies; make
    vision's blur, prepare and peak wrappers `pub(crate)` so `search` is its

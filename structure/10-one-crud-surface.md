@@ -141,7 +141,8 @@ In-place edits through `macros_mut` happen in 16 call sites across
   Focus says which panel's selection the shortcuts and palette act on.
 - `ui::crud::Command`: `New(kind)`, `Duplicate`, `Rename`, `Delete`, `Save`,
   `Revert`, `Undo`, `Redo` (plus `Move` for drag and keyboard reorder, which
-  has no button). Each command has `enabled(&Selection, &Library, &Drafts)`,
+  has no button). Each command has `enabled(&Selection, &Library, &Drafts)` (false for
+  every change while the library is read-only, plan 01 step 3),
   `label`, `icon`, and `run(...) -> Vec<EntityOp>` (or a confirm first,
   using `Library::preview`).
 - `ui::crud::Drafts`: the open draft per target (`model::Draft<T>`, which

@@ -130,8 +130,9 @@ labeled, num_row}`, `chord_hotkey_field`, `yaml_value_field`, and five
 times and `Checkbox::new` 22 times. A `String` that is a process path, a
 variable name or a window title is edited however that call site chose.
 `clippy.toml` banned raw egui `Button` / `TextEdit` / `Checkbox`, but not
-`DragValue`, `Slider` or `ComboBox` (step 2 adds the first two;
-`settings/sound.rs` still uses a raw `Slider`).
+`DragValue`, `Slider` or `ComboBox` (step 2 banned `DragValue` and
+`ComboBox`; `Slider` waits for step 3 because `settings/sound.rs` still
+uses a raw one).
 
 Each editor also restates facts the spec already holds: `edit.rs` hides
 Move's smooth fields with `if *smooth`, which `ActionKind::ignores` already
