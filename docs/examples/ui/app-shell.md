@@ -40,7 +40,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 - The AI Macro Builder's import validates its roots and rejects db.yaml dumps.
 - The YAML Macro Builder's stub expand keeps list structure (`-` dashes) and emits type lines.
-- Macros enter the library one way and are renamed one way. AI and YAML imports are added like a new macro, under a free, unreserved name. A YAML Apply with a new name is a rename like the name field's: the same name checks, Run Macro refs and overlay buttons follow, and the apply is one save and one undo step.
+- An AI or YAML import is a new macro, and a YAML Apply under a new name renames the macro ([entities.md](entities.md#names)); the apply is one save and one undo step.
 - A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once the YAML loads and validates, under a free name, and selects it; Run Macro actions that called it follow that name; until then nothing changes. Selecting a macro in the list meanwhile shows that macro's tree (the draft is kept).
 
 ### Data Editor
@@ -127,10 +127,6 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where a YAML stub expands → type line produced and list dashes kept  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_produces_type_line`  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::stub_expand_keeps_list_dash`
-- the one where YAML is applied under a new name → Run Macro refs and overlay buttons follow it, as with the name field  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::yaml_apply_renames_like_the_name_field`
-- the one where a rename or YAML Apply asks for a taken or reserved name → it is rejected and nothing changes  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_yaml_apply_reject_a_taken_or_reserved_name`
 - the one where a macro that does not load is opened → the builder edits its YAML as written; Apply replaces it with the macro and selects it, and Delete removes it  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::broken_session_edits_the_raw_yaml_until_applied`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::repair_replaces_a_broken_entry_and_delete_removes_one`

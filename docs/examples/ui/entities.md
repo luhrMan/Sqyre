@@ -23,8 +23,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Names
 
 - A name is unique within its kind and owner. Different kinds may share a name: a point and a search area can both be "Bag".
-- New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from a builder gets a counter the same way.
+- New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
 - Renaming onto a reserved name is refused.
+- Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
 - An icon variant is renamed from its row menu (Rename), and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([app-shell.md](app-shell.md#macro-page)).
 
@@ -80,6 +81,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a program is created or renamed as "temporary" → it is refused, and the program keeps its name; recording still fills its own "temporary" program  
   `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`  
   `Test: crates/sqyre-persist/src/programs/mod.rs::reset_recording_program_wipes_all_resolution_buckets`
+- the one where YAML is applied under a new name → Run Macro refs and overlay buttons follow it, as with the name field  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::yaml_apply_renames_like_the_name_field`
+- the one where a rename or YAML Apply asks for a taken or reserved name → it is rejected and nothing changes  
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_yaml_apply_reject_a_taken_or_reserved_name`
 - the one where db.yaml holds a macro that does not load, "b" → saving keeps it as written; a new macro "b" is saved as "b 2" and renaming onto "b" is refused  
   `Test: crates/sqyre-persist/src/lib.rs::one_bad_macro_does_not_block_others`  
   `Test: crates/sqyre-app/src/app/edit/editor.rs::broken_entry_names_are_taken`
