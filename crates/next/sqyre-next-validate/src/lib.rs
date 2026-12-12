@@ -12,6 +12,9 @@ use sqyre_next_domain::{
 use sqyre_next_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
 
+mod runnable;
+pub use runnable::RunnableMacro;
+
 #[derive(Debug, Error, PartialEq)]
 pub enum ValidateError {
     #[error("name cannot be empty")]
