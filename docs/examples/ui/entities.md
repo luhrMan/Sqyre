@@ -75,6 +75,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-domain/src/names.rs::name_key_table`
 - the one where a Run Macro naming " inner" follows the macro "Inner" when it is renamed to "Core", then deleted as "CORE" → the reference is renamed, then cleared  
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::run_macro_follows_its_macro_spelled_in_another_case`
+- the one where a Navigate Select names program "game" and atlas "grid", and the atlas "Grid" in "Game" is renamed to "Map" → the atlas reference is renamed  
+  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::navigate_select_follows_its_atlas_spelled_in_another_case`
 - the one where a Run Macro names "STRASSE" and the macro "Straße" reads the screen → the caller needs screen capture too  
   `Test: crates/next/sqyre-next-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
 - the one where a macro named "demo" is imported while "DEMO" exists → it is saved as "demo 2"  

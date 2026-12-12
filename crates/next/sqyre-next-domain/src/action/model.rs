@@ -1272,13 +1272,17 @@ impl NavOutputs {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct NavigateSelect {
     /// The program whose atlas is navigated.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    #[field(kind = Ref(EntityKind::Program), summary = tree)]
-    pub program: String,
+    #[serde(default, skip_serializing_if = "EntityName::is_empty")]
+    #[field(summary = tree)]
+    pub program: EntityName<kind::Program>,
     /// The atlas navigated, within the program.
-    #[serde(rename = "atlas", default, skip_serializing_if = "String::is_empty")]
-    #[field(kind = Ref(EntityKind::Of(ProgramEntityKind::Atlas)), summary = tree)]
-    pub atlas: String,
+    #[serde(
+        rename = "atlas",
+        default,
+        skip_serializing_if = "EntityName::is_empty"
+    )]
+    #[field(summary = tree)]
+    pub atlas: EntityName<kind::Atlas>,
     #[serde(flatten)]
     pub chords: NavChords,
     #[serde(flatten)]

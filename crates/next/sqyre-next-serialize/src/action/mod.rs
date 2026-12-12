@@ -220,7 +220,7 @@ mod tests {
         assert!(restored.is_branch());
         match &restored.kind {
             ActionKind::NavigateSelect(data) => {
-                assert_eq!(data.program, "P");
+                assert_eq!(data.program.as_str(), "P");
                 assert!(data.options.wrap_edges);
                 assert!(data.options.hold_repeat);
                 assert_eq!(data.subactions.len(), 1);

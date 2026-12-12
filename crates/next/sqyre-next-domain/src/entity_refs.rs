@@ -123,23 +123,25 @@ impl fmt::Display for RefEdit {
     }
 }
 
-/// What a plain entity name of `kind` becomes under `change`; `Some("")`
-/// clears it. A program entity's name is scoped by `program`, the program
-/// its action names, and is cleared when that program is deleted.
+/// What an entity name of `kind` whose key is `key` becomes under
+/// `change`; `Some("")` clears it. Names compare by key. A program entity's
+/// name is scoped by `program`, the key of the program its action names,
+/// and is cleared when that program is deleted.
 fn name_change(
     kind: EntityKind,
-    program: Option<&str>,
-    name: &str,
+    program: Option<&NameKey>,
+    key: &NameKey,
     change: &EntityChange,
 ) -> Option<String> {
-    if name.is_empty() {
+    if key.is_empty() {
         return None;
     }
     let target = change.target();
+    let in_program = |p: &str| program == Some(&NameKey::of(p));
     let named = target.kind() == kind
-        && target.name() == name
+        && &NameKey::of(target.name()) == key
         && match target {
-            EntityTarget::Of { program: p, .. } => program == Some(p.as_str()),
+            EntityTarget::Of { program: p, .. } => in_program(p),
             EntityTarget::Variant { .. } => false,
             EntityTarget::Macro(_) | EntityTarget::Program(_) => true,
         };
@@ -147,27 +149,11 @@ fn name_change(
         EntityChange::Renamed { new_name, .. } if named => Some(new_name.clone()),
         EntityChange::Deleted(_) if named => Some(String::new()),
         EntityChange::Deleted(EntityTarget::Program(p))
-            if matches!(kind, EntityKind::Of(_)) && program == Some(p.as_str()) =>
+            if matches!(kind, EntityKind::Of(_)) && in_program(p) =>
         {
             Some(String::new())
         }
         _ => None,
-    }
-}
-
-/// What a Run Macro reference whose key is `key` becomes under `change`:
-/// the new name on a rename of that macro, empty on its delete. A reference
-/// names the macro whose name has its key.
-fn macro_ref_change(key: &NameKey, change: &EntityChange) -> Option<String> {
-    let EntityTarget::Macro(target) = change.target() else {
-        return None;
-    };
-    if key.is_empty() || target.key() != key {
-        return None;
-    }
-    match change {
-        EntityChange::Renamed { new_name, .. } => Some(new_name.clone()),
-        EntityChange::Deleted(_) => Some(String::new()),
     }
 }
 
@@ -360,10 +346,10 @@ impl ActionKind {
         let mut program = None;
         self.visit(&mut |spec, value| {
             if let (FieldKind::Ref(EntityKind::Program), FieldRef::Text(p)) = (spec.kind, value) {
-                program = Some(p.to_string());
+                program = Some(NameKey::of(p));
             }
         });
-        let program = program.as_deref().filter(|p| !p.is_empty());
+        let program = program.as_ref().filter(|p| !p.is_empty());
         let mut sites = Vec::new();
         self.visit_mut(&mut |spec, value| match (spec.kind, value) {
             (FieldKind::Coord(_), FieldMut::Point(r)) => {
@@ -376,15 +362,9 @@ impl ActionKind {
                     sites.push(spec.label.to_string());
                 }
             }
-            (FieldKind::Ref(_), FieldMut::Name(mut name)) => {
-                if let Some(next) = macro_ref_change(name.key(), change) {
+            (FieldKind::Ref(kind), FieldMut::Name(mut name)) => {
+                if let Some(next) = name_change(kind, program, name.key(), change) {
                     name.set(next);
-                    sites.push(spec.label.to_string());
-                }
-            }
-            (FieldKind::Ref(kind), FieldMut::Text(name)) => {
-                if let Some(next) = name_change(kind, program, name, change) {
-                    *name = next;
                     sites.push(spec.label.to_string());
                 }
             }
@@ -583,8 +563,8 @@ mod tests {
         m.root.walk(&mut |a| {
             if let ActionKind::NavigateSelect(d) = &a.kind {
                 out = (
-                    d.program.clone(),
-                    d.atlas.clone(),
+                    d.program.to_string(),
+                    d.atlas.to_string(),
                     d.inputs.atlas.to_string(),
                     d.inputs.collection.to_string(),
                 );
@@ -595,6 +575,17 @@ mod tests {
 
     fn sites(edits: &[RefEdit]) -> Vec<&str> {
         edits.iter().map(|e| e.site.as_str()).collect()
+    }
+
+    /// A program and an atlas name follow a rename whatever their case, as
+    /// every name compares by key.
+    #[test]
+    fn navigate_select_follows_its_atlas_spelled_in_another_case() {
+        let mut m = Macro::new("Nav", 0, vec![]);
+        m.root = root_loop(vec![navigate("game", "grid")]);
+        let edits = m.follow(&rename(ProgramEntityKind::Atlas, "Grid", "Map"));
+        assert_eq!(sites(&edits), ["Navigate Select: Atlas"]);
+        assert_eq!(navigate_fields(&m).1, "Map");
     }
 
     #[test]
@@ -664,8 +655,8 @@ mod tests {
                         *r = CoordRef::area("Game", "X");
                         target = Some(EntityTarget::of(k, "Game", "X"));
                     }
-                    (FieldKind::Ref(EntityKind::Program), FieldMut::Text(p)) => {
-                        *p = "Game".into();
+                    (FieldKind::Ref(EntityKind::Program), FieldMut::Name(mut p)) => {
+                        p.set("Game");
                         if spec == field {
                             target = Some(EntityTarget::Program("Game".into()));
                         }
@@ -674,8 +665,8 @@ mod tests {
                         m.set("M");
                         target = Some(EntityTarget::Macro(EntityName::new("M")));
                     }
-                    (FieldKind::Ref(EntityKind::Of(k)), FieldMut::Text(n)) if spec == field => {
-                        *n = "X".into();
+                    (FieldKind::Ref(EntityKind::Of(k)), FieldMut::Name(mut n)) if spec == field => {
+                        n.set("X");
                         target = Some(EntityTarget::of(k, "Game", "X"));
                     }
                     (FieldKind::Refs(EntityKind::Of(k)), FieldMut::Strings(names))
