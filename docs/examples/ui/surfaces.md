@@ -16,7 +16,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 | Window | a node deeper than the right panel | Esc, ✕ |
 
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
-- Pickers and editors are not surfaces: a reference field's picker and an action's form show in the page's panels ([app-shell.md](app-shell.md)).
+- Pickers and editors are not surfaces: a reference field's picker and an action's form show in the page's panels ([shell.md](shell.md)).
 - When another page shows, every surface of the page it leaves closes first, and coming back does not reopen them.
 
 ### Keys
@@ -24,7 +24,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - Only the top surface handles Esc, Enter and its own keys. A recorder is the top surface while it is open, so every key, Esc included, is its to record ([recording-input.md](recording-input.md)).
 - Esc goes back one step: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
 - Closing a prompt or window any way but its confirm is Cancel: nothing it was editing is kept.
-- A shell shortcut (palette, zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. A shortcut that changes the macro also waits while a macro runs ([commands.md](commands.md)).
+- A shell shortcut (palette, zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. A shortcut that changes the macro also waits while a macro runs ([shell.md](shell.md)).
 - A surface whose job is type-to-filter (a picker, the palette, a searchable choice) focuses its search when it appears; one that stays open while its content is replaced (the next run prompt, Add Action after a pick) focuses it again.
 - `/` focuses the search of a page whose search takes shortcuts, unless another field there has focus.
 - A Save or confirm button takes Enter only while it is enabled, its surface is on top, and no widget in it holds the keyboard. The YAML builder's Apply is click-only.

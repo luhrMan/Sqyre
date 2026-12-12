@@ -9,7 +9,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Rows
 
 - A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem badge and a tooltip. A label that does not fit is cut short ([surfaces.md](surfaces.md)).
-- A row may have a row menu of its commands ([commands.md](commands.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
+- A row may have a row menu of its commands ([shell.md](shell.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, actions), Disable keeps it in place, shows it disabled, and skips it wherever it would be used; its menu entry becomes **Enable**, which puts it back.
 - A row may be tinted by what it is (Image Search targets: included items in the run-start tint, excluded in the run-stop tint).
 

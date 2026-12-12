@@ -67,7 +67,7 @@ A preference the user changes is saved once it settles and comes back next time,
 
 - First-run permissions intro wizard chrome (shell lifecycle)
 - Android permission row paint (platform-specific)
-- Which shell layout state persists (see [app-shell.md](app-shell.md))
+- Which shell layout state persists (see [shell.md](shell.md))
 - Catalog / program data persistence
 - Advanced placement (see [layout.md](layout.md))
 - Brand / theme redesigns

@@ -32,7 +32,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - Renaming onto a reserved name is refused.
 - Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
 - An icon variant is renamed from its row menu (Rename), and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
-- A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([app-shell.md](app-shell.md#macro-page)).
+- A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([shell.md](shell.md)).
 - Macros and programs are saved in `db.yaml` under their names only, as their keys, each name once: a macro entry that also writes `name:` inside does not load, and an entry whose name is another spelling of one written before it does not load, so the name stays the first one's.
 - A program's entities are saved under their names only, each name once, in name order. A program that holds one name twice, spelled the same way, does not load; one that holds two spellings of one name ("Bag" and "bag") loads both, for the library to report.
 
@@ -73,8 +73,6 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Names
 
-- the one where each kind (macro, program, each program entity, icon variant) is created, renamed onto a taken or reserved name, renamed, and deleted → new names count past taken and reserved ones; taken, reserved and fixed names are refused; a failed save changes nothing; the preview lists what the change does; references and files follow a rename, and no reference remains after a delete  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
 - the one where names that differ only in case, in spaces around them, in how an accent is typed, or as "ß" and "ss" are compared → each pair is one name; "İ" and "i" are two, and so are "my farm" and "myfarm"  
   `Test: crates/next/sqyre-next-domain/src/names.rs::name_key_table`
 - the one where a Run Macro naming " inner" follows the macro "Inner" when it is renamed to "Core", then deleted as "CORE" → the reference is renamed, then cleared  
@@ -102,34 +100,6 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_tag_follows_its_program_spelled_in_another_case`
 - the one where Image Search includes "rare" and excludes "-HOLY" → items tagged "RARE" are searched, and one also tagged "holy" is not  
   `Test: crates/next/sqyre-next-domain/src/item_sort.rs::tag_filters_match_tags_by_key`
-- the one where New is pressed twice with a blank name and once with "Elixir" → "New Item", "New Item 2", then "Elixir"  
-  `Test: crates/sqyre-persist/src/library/tests.rs::a_blank_new_name_is_the_kinds_new_name`
-- the one where New Macro is pressed twice → "New Macro", then "New Macro 2"  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::a_new_macro_is_named_new_macro`
-- the one where an item is renamed onto another item's name before a choice is made → nothing changes and both items stay  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
-- the one where a macro is renamed to "Quick Access Hub" → the rename is refused; an imported macro of that name is saved as "Quick Access Hub 2"  
-  `Test: crates/sqyre-validate/src/lib.rs::reserved_names_are_refused_for_their_kind_only`  
-  `Test: crates/sqyre-ui/src/macro_page/meta.rs::rename_rejects_empty_and_duplicate`  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::added_macros_skip_the_hub_name`
-- the one where General, or its Quick Access Hub button, is renamed or deleted → it is refused and both stay  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
-- the one where a program is created or renamed as "temporary" → it is refused, and the program keeps its name; recording still fills its own "temporary" program  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::reset_recording_program_wipes_all_resolution_buckets`
-- the one where YAML is applied under a new name → Run Macro refs and overlay buttons follow it, as with the name field  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::yaml_apply_renames_like_the_name_field`
-- the one where a rename or YAML Apply asks for a taken or reserved name → it is rejected and nothing changes  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_yaml_apply_reject_a_taken_or_reserved_name`
-- the one where db.yaml holds a macro that does not load, "b" → saving keeps it as written; a new macro "b" is saved as "b 2" and renaming onto "b" is refused  
-  `Test: crates/sqyre-persist/src/lib.rs::one_bad_macro_does_not_block_others`  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::broken_entry_names_are_taken`
-
-### Belonging
-
-- the one where a macro with overlay buttons in two programs is renamed and then deleted → both buttons are renamed, then both are deleted  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::rename_and_delete_carry_the_macros_overlay_buttons`
 
 ### References
 
@@ -137,75 +107,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-domain/src/item_ref.rs::an_item_target_is_an_item_a_variant_or_one_variable`  
   `Test: crates/next/sqyre-next-domain/src/item_ref.rs::a_target_follows_its_program_item_and_variant_by_key`  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::tests::a_malformed_item_target_is_reported_on_save`
-- the one where a point, an item and a search area are renamed → each macro reference to them is rewritten, Image Search targets keep their variant, and an item in another program is left alone  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::renames_point_item_and_search_area_refs`
-- the one where a point and an icon variant are renamed in one change and the save fails → the point, the macro reference to it, the variant's file and the lists stay as they were  
-  `Test: crates/sqyre-persist/src/library/tests.rs::a_failed_save_leaves_the_entity_its_references_and_the_list_as_they_were`  
-  `Test: crates/sqyre-persist/src/library/tests.rs::a_variant_file_that_cannot_be_written_stops_the_change`
-- the one where a point is renamed and a search area has the same name → only the point's references change  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::a_kind_only_matches_its_own_refs`
-- the one where each action's reference field names an entity that is deleted → every one of them is cleared and reported, from the field table with no per-action code  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_a_target_clears_every_reference_field`
-- the one where an item is deleted → its Image Search targets, with and without a variant, are removed and each is reported  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_an_entity_clears_its_refs_and_reports_each`
-- the one where a program is renamed → references to its entities and its tags follow the new name  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::renaming_a_program_moves_refs_and_tags`
-- the one where a program is deleted → references to its entities are cleared and its tags are dropped  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::deleting_a_program_clears_its_refs_and_drops_its_tags`
-- the one where an icon variant is renamed, then deleted → Image Search targets naming it follow the new name, then are removed; targets naming the item's other variants stay  
-  `Test: crates/sqyre-domain/src/entity_refs.rs::image_search_targets_follow_their_variant`  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::deleting_a_variant_removes_the_image_search_targets_that_name_it`
-- the one where a macro that another macro runs, and that has an overlay button, is deleted → the Run Macro action is left empty and the button goes  
-  `Test: crates/sqyre-app/src/app/edit/editor.rs::deleting_a_macro_clears_the_run_macro_actions_that_call_it`  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::macro_rename_and_delete_follow_to_every_program`
-- the one where a point a button sits on is deleted → the button's point is cleared and the change is reported  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::deleting_a_point_clears_button_refs_and_reports_them`  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
-- the one where an item gets its first image, then "Shiny" twice, then Shiny is renamed "Glow" → Original, then Shiny; the second Shiny asks to overwrite; the file and an Image Search target naming Shiny follow to Glow  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::variants_are_added_and_renamed_through_the_library`
 - the one where a reference is saved as "Spot" (no program) or "Game~{name}" → validation reports the field, saving included; "{Target}" and "Game~Grid@1,1-1,1" pass  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_reference_must_name_its_program_or_be_one_variable`
 - the one where text that is not a reference ("Spot", "Game~Grid@0,1-1,1") is read → it is kept as written and saved back unchanged  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::text_that_is_not_a_reference_is_kept_as_written`
 - the one where "game~spot" is followed through a rename of point Spot to Mark, then of program GAME to Farm, then a delete of program farm → "game~Mark", then "Farm~Mark", then cleared; a cell of search area "grid" follows its search area, not a point of that name  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
-- the one where a point is saved over another point's name → one point keeps that name, with the saved values  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_point_renames_over_an_existing_point_and_follows_references`
-
-### Renaming onto a taken name
-
-- the one where each kind is renamed onto a name its kind already uses, with Overwrite and then with Clear → with Overwrite, references to both name the one taking over; with Clear, only its own do; its file takes the name either way  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
-- the one where item "Elixir" (variant Original) overwrites "Potion" (Original and Shiny) → an Image Search target "Potion" is kept and "Potion~Shiny" is removed; Potion's icons are Elixir's  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::overwrite_keeps_references_into_what_the_taker_has`
-
-### Asking first
-
-- the one where a point used by a macro and an overlay button is about to be deleted → the confirm lists both, and nothing changes until Delete  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::delete_confirm_lists_what_the_delete_clears`  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::delete_preview_reports_what_a_delete_clears_and_changes_nothing`
-- the one where a macro that two others run, and that has overlay buttons in two programs, is about to be deleted → the confirm lists both Run Macro actions and both buttons, and nothing changes until Delete  
-  `Test: crates/sqyre-ui/src/macro_page/list.rs::delete_confirm_lists_what_the_delete_changes`
-- the one where item Elixir is saved under the name Potion, which has an Image Search target on Potion's Original and one on its Shiny → the prompt offers Overwrite, Clear and Cancel and lists both targets, marking Shiny's as cleared by Overwrite too; Enter chooses Overwrite  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_onto_a_taken_name_marks_what_overwrite_clears`  
-  `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_enter_confirms_overwrite`
-- the one where a macro is renamed onto another macro's name → the same prompt opens and nothing changes until it is answered; Overwrite leaves one macro of that name  
-  `Test: crates/sqyre-app/src/app/edit/mod.rs::a_macro_renamed_onto_a_taken_name_asks_then_overwrites`
-- the one where the confirm is shown → it paints its reference lines  
-  `Test: crates/sqyre-ui/src/data_editor/dialogs.rs::draw_confirm_paints_without_data_editor`
-
-### Files
-
-- the one where an item with icon variants is renamed → every variant file takes the new item name, and another item's files stay  
-  `Test: crates/sqyre-persist/src/library/tests.rs::every_kind::every_kind_follows_the_same_rules`
-- the one where an item is deleted → its icons move to the screen-cap trash  
-  `Test: crates/sqyre-persist/src/library/tests.rs::a_deleted_items_icons_move_to_the_trash`
-- the one where an item is saved over another item with Overwrite → only the saved item's icons remain under that name, and the other's go to the screen-cap trash  
-  `Test: crates/sqyre-persist/src/library/tests.rs::an_overwritten_item_leaves_only_the_takers_icons`
-- the one where a search area is renamed and then deleted → its image and its atlas memberships follow, then go  
-  `Test: crates/sqyre-persist/src/programs/mod.rs::rename_and_delete_search_area_cascade_png_and_atlas`
-- the one where an item icon can't be moved → the item is still renamed and a warning says the icon rename failed  
-  `Test: crates/sqyre-persist/src/library/tests.rs::an_icon_that_cannot_move_warns_and_the_rename_stands`
 
 ## Questions
 
@@ -213,6 +120,5 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ## Out of scope
 
-- Macro-tree actions and macro variables: they are parts of a macro, edited with undo ([action-tree.md](action-tree.md))
 - Settings fields and backups: they are not named entities
 - How a prompt looks and which keys answer it ([surfaces.md](surfaces.md))

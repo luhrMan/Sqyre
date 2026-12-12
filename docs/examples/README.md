@@ -46,13 +46,13 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 
 | Surface | Map |
 |---------|-----|
-| App shell: side panels, pages, pickers; Macro page views (Variables, AI / YAML builders); Data Editor and Settings layout | [ui/app-shell.md](ui/app-shell.md) |
+| App shell: side panels, pages, pickers; Macro page views (Variables, AI / YAML builders); Data Editor and Settings layout | [ui/shell.md](ui/shell.md) |
 | Settings: preferences saved and searchable; Permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below, where actions go; every action field's ranges, checks, unused fields, saved values, pills | [ui/action-tree.md](ui/action-tree.md) |
 | Action view tip hover / stick | [ui/surfaces.md](ui/surfaces.md) |
 | Image Search include / exclude items | [ui/action-tree.md](ui/action-tree.md) |
-| Commands: one dispatch path, what waits for a run, palette ranking | [ui/commands.md](ui/commands.md) |
+| Commands: one dispatch path, what waits for a run, palette ranking | [ui/shell.md](ui/shell.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
 
 ## Runtime maps

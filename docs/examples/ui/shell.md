@@ -1,0 +1,58 @@
+# Shell: pages, panels and commands
+
+## Story
+
+One window holds three pages (Macros, Data Editor, Settings), each laid out in the same three panels: a list on the left, the selected thing in the middle, and its selected part on the right. Every command is one command, whether it comes from a button, a row menu, a shortcut or the command palette.
+
+## Rules
+
+### Panels
+
+- A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, a field's picker, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
+- A reference field's picker is the field's selected part: it shows in the right panel, and picking or closing it shows what the right panel showed before.
+- The left and right panels are resizable and can be closed; whether each is open is saved, nothing else about them.
+- The toolbar holds the page tabs (icon buttons in the order Macros, Data Editor, Settings), the page's commands, and the page's status line.
+
+### Pages
+
+- The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
+- **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's foot: its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
+- **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`.
+- **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
+- **Settings:** the left panel lists the sections with the settings search; the middle is the selected section.
+
+### Loading
+
+- A macro or program in `db.yaml` that does not load stays as written and its name stays taken ([entities.md](entities.md)). The macro list shows a macro that does not load under Untagged, with its problem and why on hover; its only command is Delete, and selecting it opens its YAML in the YAML Macro Builder.
+- When `db.yaml` itself does not load, the macro list says why, and nothing is saved until it loads: every change says it was not saved, and the file stays as written. Settings → Data reload reads it again.
+
+### Builders
+
+- The AI Macro Builder's import checks its macro and refuses a whole `db.yaml`.
+- An AI or YAML import is a new macro ([entities.md](entities.md#names)), and a YAML Apply under a new name renames the macro; each is one save and one undo step.
+- A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once its YAML loads and checks out, under a free name, and selects it; Run Macro actions that called it follow that name.
+
+### Commands
+
+- Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
+- While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. When a shortcut may act at all is in [surfaces.md](surfaces.md).
+- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z.
+
+## Examples
+
+- the one where db.yaml holds a macro that does not load → it stays in the library and is saved back as written  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_does_not_load_survives_a_save_as_written`
+- the one where db.yaml is not a db.yaml (not YAML, a list, `programs:` a list, an unknown section, aliases, too large) → the load fails  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_db_that_is_not_a_db_does_not_load`
+- the one where db.yaml holds a program that does not load beside one that does → both are kept, the broken one as written, and its name stays taken  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_program_that_does_not_load_survives_and_holds_its_name`
+
+## Questions
+
+- **Settings right panel content.** Every page keeps a right panel (decided). What does Settings show there? (Owner: decide later; probably advanced settings for the basic ones.)
+- **Number variables with text.** A declared Number variable whose initial value is not a number starts as text. Should the Variables view refuse that value instead?
+
+## Out of scope
+
+- Runtime Prompt questions (see [waiting-actions.md](../runtime/waiting-actions.md))
+- When preferences are saved (see [settings-preferences.md](settings-preferences.md))
