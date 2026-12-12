@@ -144,56 +144,6 @@ pub enum Show {
 }
 
 impl FieldSpec {
-    /// An optional field that shows nowhere.
-    pub const fn new(key: &'static str, label: &'static str, kind: FieldKind) -> Self {
-        Self {
-            key,
-            label,
-            help: "",
-            kind,
-            required: false,
-            needed: false,
-            show: Show::Never,
-            advanced: false,
-            unit: None,
-        }
-    }
-
-    pub const fn unit(self, unit: &'static str) -> Self {
-        Self {
-            unit: Some(unit),
-            ..self
-        }
-    }
-
-    pub const fn required(self) -> Self {
-        Self {
-            required: true,
-            ..self
-        }
-    }
-
-    pub const fn needed(self) -> Self {
-        Self {
-            needed: true,
-            ..self
-        }
-    }
-
-    pub const fn tree(self) -> Self {
-        Self {
-            show: Show::Tree,
-            ..self
-        }
-    }
-
-    pub const fn tip(self) -> Self {
-        Self {
-            show: Show::Tip,
-            ..self
-        }
-    }
-
     /// The keys this field is written under: its own, or for a
     /// [`FieldKind::OneOf`] each of its alternatives'.
     pub fn wire_keys(&self) -> Vec<&'static str> {
@@ -202,14 +152,6 @@ impl FieldSpec {
                 fields.iter().flat_map(FieldSpec::wire_keys).collect()
             }
             _ => vec![self.key],
-        }
-    }
-
-    /// Rows nested under this field, if it holds rows.
-    pub const fn rows(&self) -> &'static [FieldSpec] {
-        match self.kind {
-            FieldKind::Rows(rows) => rows,
-            _ => &[],
         }
     }
 }
@@ -630,7 +572,18 @@ enum_field_values!(
 
 /// `parts`, one after another, as an array of `N` (their total length).
 pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
-    let mut out = [FieldSpec::new("", "", FieldKind::Text); N];
+    const PLACEHOLDER: FieldSpec = FieldSpec {
+        key: "",
+        label: "",
+        help: "",
+        kind: FieldKind::Text,
+        required: false,
+        needed: false,
+        show: Show::Never,
+        advanced: false,
+        unit: None,
+    };
+    let mut out = [PLACEHOLDER; N];
     let mut i = 0;
     let mut p = 0;
     while p < parts.len() {
