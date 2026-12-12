@@ -4,8 +4,9 @@ use crate::backends::{DesktopRect, ItemMeta};
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result};
 use sqyre_domain::{
-    Action, ActionId, CellSelection, CoordinateOutputs, CoordinateRef, DetectionBranch, Macro,
-    MatchGrouping, MatchOrder, ScalarValue, WaitTilFoundConfig,
+    Action, ActionId, CellSelection, CoordinateOutputs, CoordinateRef, DetectionBranch,
+    HorizontalOrder, Macro, MatchGrouping, MatchOrder, ScalarValue, VerticalOrder,
+    WaitTilFoundConfig,
 };
 use sqyre_match::{ImageBuf, DEFAULT_CLOSE_MATCHES_DISTANCE};
 use sqyre_ports::{highlight_clear, highlight_fill};
@@ -313,8 +314,8 @@ fn band_axis(v: i32) -> i32 {
 /// Sort hits using [`MatchOrder`]. Default grouping is row banding
 /// (±5px Y band), left-to-right, top-to-bottom.
 pub(super) fn sort_hits(hits: &mut [DetectionHit], order: &MatchOrder) {
-    let h_rev = order.horizontal.eq_ignore_ascii_case("right_to_left");
-    let v_rev = order.vertical.eq_ignore_ascii_case("bottom_to_top");
+    let h_rev = order.horizontal == HorizontalOrder::RightToLeft;
+    let v_rev = order.vertical == VerticalOrder::BottomToTop;
 
     hits.sort_by(|a, b| {
         let cmp_x = if h_rev {

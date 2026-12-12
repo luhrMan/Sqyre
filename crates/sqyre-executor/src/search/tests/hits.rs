@@ -25,8 +25,8 @@ fn sort_hits_respects_match_order() {
         &mut pts,
         &MatchOrder {
             grouping: MatchGrouping::Row,
-            horizontal: "right_to_left".into(),
-            vertical: "top_to_bottom".into(),
+            horizontal: sqyre_domain::HorizontalOrder::RightToLeft,
+            vertical: sqyre_domain::VerticalOrder::TopToBottom,
         },
     );
     assert_eq!(
@@ -43,8 +43,8 @@ fn sort_hits_respects_match_order() {
         &mut pts,
         &MatchOrder {
             grouping: MatchGrouping::Column,
-            horizontal: "left_to_right".into(),
-            vertical: "top_to_bottom".into(),
+            horizontal: sqyre_domain::HorizontalOrder::LeftToRight,
+            vertical: sqyre_domain::VerticalOrder::TopToBottom,
         },
     );
     assert_eq!(

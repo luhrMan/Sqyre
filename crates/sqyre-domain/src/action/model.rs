@@ -610,15 +610,35 @@ impl Default for CoordinateOutputs {
     }
 }
 
-/// Optional match-order fields present in newer `~/.sqyre` data.
+crate::string_enum! {
+    /// Which way matches in one band are taken across.
+    #[derive(Default)]
+    pub enum HorizontalOrder {
+        #[default]
+        LeftToRight = "left_to_right" => "Left → Right",
+        RightToLeft = "right_to_left" => "Right → Left",
+    }
+}
+
+crate::string_enum! {
+    /// Which way matches in one band are taken down.
+    #[derive(Default)]
+    pub enum VerticalOrder {
+        #[default]
+        TopToBottom = "top_to_bottom" => "Top → Bottom",
+        BottomToTop = "bottom_to_top" => "Bottom → Top",
+    }
+}
+
+/// The order a detection takes its matches in.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MatchOrder {
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub grouping: MatchGrouping,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub horizontal: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub vertical: String,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub horizontal: HorizontalOrder,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub vertical: VerticalOrder,
 }
 
 /// Boxed payload for [`ActionKind::ImageSearch`].

@@ -4,11 +4,11 @@ use super::edit_pickers::{paint_coord_preview, search_area_picker_row};
 use crate::layout::{card, wrapped_card};
 use crate::layout::{pair_labeled, Disclosure};
 use crate::paint_ctx::{CatalogPaint, VarScope};
-use crate::pickers::{options, ActivePicker};
+use crate::pickers::ActivePicker;
 use crate::vars::num_or_var::{num_or_var_field, NumOrVarOpts};
 use crate::vars::pills::VarFieldOpts;
 use crate::vars::VarTheme;
-use crate::widgets::{bounded_field, combo_enum, combo_str, text_field, W_TEXT, W_VAR};
+use crate::widgets::{bounded_field, combo_enum, text_field, W_TEXT, W_VAR};
 use crate::widgets::{FieldLabel, TextWidth};
 use crate::{help, help as h};
 use egui;
@@ -506,7 +506,7 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
         MatchGrouping::ALL,
         MatchGrouping::label,
     );
-    combo_str(
+    combo_enum(
         ui,
         FieldLabel::of(
             egui_phosphor::regular::ARROWS_LEFT_RIGHT,
@@ -514,10 +514,10 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
             h::ORDER_HORIZONTAL,
         ),
         &mut order.horizontal,
-        options::ORDER_HORIZONTAL,
-        "left_to_right",
+        sqyre_domain::HorizontalOrder::ALL,
+        sqyre_domain::HorizontalOrder::label,
     );
-    combo_str(
+    combo_enum(
         ui,
         FieldLabel::of(
             egui_phosphor::regular::ARROWS_DOWN_UP,
@@ -525,8 +525,8 @@ pub(super) fn order_editor(ui: &mut egui::Ui, order: &mut MatchOrder) {
             h::ORDER_VERTICAL,
         ),
         &mut order.vertical,
-        options::ORDER_VERTICAL,
-        "top_to_bottom",
+        sqyre_domain::VerticalOrder::ALL,
+        sqyre_domain::VerticalOrder::label,
     );
 }
 

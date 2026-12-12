@@ -15,11 +15,12 @@ use std::fmt::Debug;
 
 use super::model::{
     Action, ActionKind, ClickButton, ConditionBlock, ConditionClause, ConditionOperator,
-    CoordinateOutputs, DetectionBranch, FindPixelData, ImageSearchData, ItemSortBy, ItemSortThen,
-    ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MatchOrder, MouseButton,
-    NavChords, NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
-    NavigateSelectData, OcrData, PressState, PromptQuestion, PromptQuestionKind, RepeatMode,
-    VariableAssignment, WaitMode, WaitTilFoundConfig,
+    CoordinateOutputs, DetectionBranch, FindPixelData, HorizontalOrder, ImageSearchData,
+    ItemSortBy, ItemSortThen, ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode,
+    MatchOrder, MouseButton, NavChords, NavInputs, NavOptions, NavOutputs, NavPressMode,
+    NavSelectAction, NavSelectDevice, NavigateSelectData, OcrData, PressState, PromptQuestion,
+    PromptQuestionKind, RepeatMode, VariableAssignment, VerticalOrder, WaitMode,
+    WaitTilFoundConfig,
 };
 use crate::variables::VariableType;
 use crate::{
@@ -377,6 +378,7 @@ macro_rules! enum_field_values {
 
 enum_field_values!(
     ClickButton,
+    HorizontalOrder,
     ConditionOperator,
     ItemSortBy,
     ItemSortThen,
@@ -392,6 +394,7 @@ enum_field_values!(
     PressState,
     PromptQuestionKind,
     RepeatMode,
+    VerticalOrder,
     WaitMode,
 );
 
@@ -625,8 +628,8 @@ field_list! {
 field_list! {
     impl MatchOrder {
         grouping: (f("grouping", "Grouping", Enum(MatchGrouping::KEYS))),
-        horizontal: (f("horizontal", "Horizontal", Text)),
-        vertical: (f("vertical", "Vertical", Text)),
+        horizontal: (f("horizontal", "Horizontal", Enum(HorizontalOrder::KEYS))),
+        vertical: (f("vertical", "Vertical", Enum(VerticalOrder::KEYS))),
     }
 }
 

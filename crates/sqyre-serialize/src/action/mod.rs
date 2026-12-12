@@ -352,8 +352,8 @@ mod tests {
                     },
                     order: MatchOrder {
                         grouping: MatchGrouping::Row,
-                        horizontal: "ltr".into(),
-                        vertical: "ttb".into(),
+                        horizontal: sqyre_domain::HorizontalOrder::RightToLeft,
+                        vertical: sqyre_domain::VerticalOrder::BottomToTop,
                     },
                     subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
                     else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(2)))],

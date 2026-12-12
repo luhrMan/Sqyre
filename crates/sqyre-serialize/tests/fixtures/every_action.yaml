@@ -66,8 +66,8 @@ root:
     outputxvariable: ix
     outputyvariable: iy
     grouping: column
-    horizontal: right
-    vertical: bottom
+    horizontal: right_to_left
+    vertical: bottom_to_top
     subactions:
     - type: move
       point: ${ix},${iy}
@@ -94,8 +94,8 @@ root:
     outputxvariable: ox
     outputyvariable: oy
     grouping: column
-    horizontal: right
-    vertical: bottom
+    horizontal: right_to_left
+    vertical: bottom_to_top
     subactions:
     - type: type
       text: ${txt}
@@ -115,8 +115,8 @@ root:
     outputxvariable: px
     outputyvariable: py
     grouping: column
-    horizontal: right
-    vertical: bottom
+    horizontal: right_to_left
+    vertical: bottom_to_top
     subactions:
     - type: click
       button: right
