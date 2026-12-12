@@ -1,11 +1,9 @@
 //! Single source of truth for action type metadata (label, description, categories,
-//! icon, color key, delay class).
+//! icon, delay class).
 //!
 //! Keyed by [`ActionType`]; the lookups are methods on it. Labels are used by
-//! the executor (action logs) as well as the UI. Category labels
-//! (`color_category`) drive both the Add Action picker and Appearance color
-//! buckets; column order lives in `sqyre_ui::model`
-//! ([`sqyre_ui::model::ACTION_PICKER_CATEGORIES`]). Keep wire keys stable.
+//! the executor (action logs) as well as the UI. [`ActionCategory`] drives
+//! both the Add Action picker columns and the Appearance colors.
 //!
 //! # Adding a kind
 //!
@@ -19,15 +17,26 @@
 //!    `children` (and optional validate / rename / bindings)
 
 use crate::action::ActionType;
-use crate::color::{
-    ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DETECTION, ACTION_COLOR_KEY_MISCELLANEOUS,
-    ACTION_COLOR_KEY_MOUSE_KEYBOARD, ACTION_COLOR_KEY_VARIABLES, ACTION_COLOR_KEY_WAIT,
-};
 
 /// Number of addable [`crate::ActionKind`] variants / taxonomy rows.
 ///
 /// Derived from [`ACTION_TYPE_TABLE`].
 pub const ACTION_KIND_COUNT: usize = ACTION_TYPE_TABLE.len();
+
+crate::string_enum! {
+    /// An action type's group: its Add Action picker column and its macro
+    /// tree color (Settings → Appearance). Wire keys name the color
+    /// preferences; [`Self::ALL`] is picker and Appearance order.
+    #[derive(PartialOrd, Ord, Hash)]
+    pub enum ActionCategory {
+        MouseKeyboard = "mouse_keyboard" => "Mouse & Keyboard",
+        Detection = "detection" => "Detection",
+        Variables = "variables" => "Variables",
+        ControlFlow = "control_flow" => "Control flow",
+        Wait = "wait" => "Wait",
+        Miscellaneous = "miscellaneous" => "Miscellaneous",
+    }
+}
 
 /// Post-action delay bucket for macro mouse/keyboard delay settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,11 +52,7 @@ pub struct ActionTypeMeta {
     pub action_type: ActionType,
     pub label: &'static str,
     pub description: &'static str,
-    /// Picker column and Appearance color-bucket label (same IA as
-    /// `ACTION_PICKER_CATEGORIES` / [`ACTION_COLOR_CATEGORIES`](crate::color::ACTION_COLOR_CATEGORIES)).
-    pub color_category: &'static str,
-    /// Settings pastel override key ([`ACTION_COLOR_KEY_*`](crate::color)).
-    pub color_key: &'static str,
+    pub category: ActionCategory,
     /// Static tree-pill glyph (Click/Key may override by press state in UI).
     pub icon: &'static str,
     pub delay_class: DelayClass,
@@ -58,8 +63,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Move,
         label: "Mouse Move",
         description: "Moves the mouse cursor to a target position.",
-        color_category: "Mouse & Keyboard",
-        color_key: ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+        category: ActionCategory::MouseKeyboard,
         icon: "➔",
         delay_class: DelayClass::Mouse,
     },
@@ -67,8 +71,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Click,
         label: "Click",
         description: "Clicks a mouse button at the current cursor position.",
-        color_category: "Mouse & Keyboard",
-        color_key: ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+        category: ActionCategory::MouseKeyboard,
         icon: "⬇",
         delay_class: DelayClass::Mouse,
     },
@@ -76,8 +79,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Key,
         label: "Key",
         description: "Presses or releases a single keyboard key.",
-        color_category: "Mouse & Keyboard",
-        color_key: ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+        category: ActionCategory::MouseKeyboard,
         icon: "⬇",
         delay_class: DelayClass::Keyboard,
     },
@@ -85,8 +87,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Type,
         label: "Type",
         description: "Types out a string of text, one character at a time.",
-        color_category: "Mouse & Keyboard",
-        color_key: ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+        category: ActionCategory::MouseKeyboard,
         icon: "⌨",
         delay_class: DelayClass::Keyboard,
     },
@@ -94,8 +95,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::ImageSearch,
         label: "Image Search",
         description: "Searches a screen region for images and saves match coordinates.",
-        color_category: "Detection",
-        color_key: ACTION_COLOR_KEY_DETECTION,
+        category: ActionCategory::Detection,
         icon: "🔍",
         delay_class: DelayClass::None,
     },
@@ -104,8 +104,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         label: "OCR",
         description:
             "Reads text from a screen region; runs nested actions when the target is found.",
-        color_category: "Detection",
-        color_key: ACTION_COLOR_KEY_DETECTION,
+        category: ActionCategory::Detection,
         icon: "🔤",
         delay_class: DelayClass::None,
     },
@@ -113,8 +112,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::FindPixel,
         label: "Find pixel",
         description: "Scans a region for a pixel color; runs nested actions when found.",
-        color_category: "Detection",
-        color_key: ACTION_COLOR_KEY_DETECTION,
+        category: ActionCategory::Detection,
         icon: "🎨",
         delay_class: DelayClass::None,
     },
@@ -123,8 +121,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         label: "Set",
         description:
             "Assigns a value to a variable; arithmetic expressions and {refs} are evaluated.",
-        color_category: "Variables",
-        color_key: ACTION_COLOR_KEY_VARIABLES,
+        category: ActionCategory::Variables,
         icon: "x",
         delay_class: DelayClass::None,
     },
@@ -132,8 +129,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::SaveVariable,
         label: "Save to",
         description: "Writes a variable's value out to a file or the clipboard.",
-        color_category: "Variables",
-        color_key: ACTION_COLOR_KEY_VARIABLES,
+        category: ActionCategory::Variables,
         icon: "💾",
         delay_class: DelayClass::None,
     },
@@ -141,8 +137,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Loop,
         label: "Loop",
         description: "Repeats its sub-actions a set number of times.",
-        color_category: "Control flow",
-        color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
+        category: ActionCategory::ControlFlow,
         icon: "↻",
         delay_class: DelayClass::None,
     },
@@ -150,8 +145,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::While,
         label: "While",
         description: "Repeats its sub-actions while conditions remain true.",
-        color_category: "Control flow",
-        color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
+        category: ActionCategory::ControlFlow,
         icon: "↻",
         delay_class: DelayClass::None,
     },
@@ -159,8 +153,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::LoopJump,
         label: "Break / Continue",
         description: "Break exits the innermost loop; Continue skips to its next iteration.",
-        color_category: "Control flow",
-        color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
+        category: ActionCategory::ControlFlow,
         icon: "⏹",
         delay_class: DelayClass::None,
     },
@@ -168,8 +161,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::ForEachRow,
         label: "For each row",
         description: "Runs its sub-actions once per row of a list source.",
-        color_category: "Control flow",
-        color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
+        category: ActionCategory::ControlFlow,
         icon: "☰",
         delay_class: DelayClass::None,
     },
@@ -177,8 +169,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::ForEachCell,
         label: "For each cell",
         description: "Runs its sub-actions once per selected search-area cell (no Image Search).",
-        color_category: "Control flow",
-        color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
+        category: ActionCategory::ControlFlow,
         icon: "▦",
         delay_class: DelayClass::None,
     },
@@ -186,8 +177,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Conditional,
         label: "If",
         description: "Runs its sub-actions only when the conditions are true.",
-        color_category: "Control flow",
-        color_key: ACTION_COLOR_KEY_CONTROL_FLOW,
+        category: ActionCategory::ControlFlow,
         icon: "?",
         delay_class: DelayClass::None,
     },
@@ -195,8 +185,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Wait,
         label: "Wait",
         description: "Sleeps for a duration or until you press the continue key.",
-        color_category: "Wait",
-        color_key: ACTION_COLOR_KEY_WAIT,
+        category: ActionCategory::Wait,
         icon: "⏱",
         delay_class: DelayClass::None,
     },
@@ -204,8 +193,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::Prompt,
         label: "Prompt",
         description: "Asks for items, areas, text, or other catalog picks and stores the answers in variables.",
-        color_category: "Wait",
-        color_key: ACTION_COLOR_KEY_WAIT,
+        category: ActionCategory::Wait,
         icon: "💬",
         delay_class: DelayClass::None,
     },
@@ -213,8 +201,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::FocusWindow,
         label: "Focus window",
         description: "Brings a window to the front, matched by program and title.",
-        color_category: "Miscellaneous",
-        color_key: ACTION_COLOR_KEY_MISCELLANEOUS,
+        category: ActionCategory::Miscellaneous,
         icon: "👁",
         delay_class: DelayClass::None,
     },
@@ -222,8 +209,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::RunMacro,
         label: "Run macro",
         description: "Runs another macro inline as a sub-routine.",
-        color_category: "Miscellaneous",
-        color_key: ACTION_COLOR_KEY_MISCELLANEOUS,
+        category: ActionCategory::Miscellaneous,
         icon: "▶",
         delay_class: DelayClass::None,
     },
@@ -232,8 +218,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         label: "Navigate Select",
         description:
             "Navigates an atlas of search areas and points with chords; Nav Key children branch on custom keys.",
-        color_category: "Miscellaneous",
-        color_key: ACTION_COLOR_KEY_MISCELLANEOUS,
+        category: ActionCategory::Miscellaneous,
         icon: "⌖",
         delay_class: DelayClass::None,
     },
@@ -241,8 +226,7 @@ const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
         action_type: ActionType::NavigateKey,
         label: "Nav Key",
         description: "Under Navigate Select: when this chord is pressed, runs nested actions.",
-        color_category: "Miscellaneous",
-        color_key: ACTION_COLOR_KEY_MISCELLANEOUS,
+        category: ActionCategory::Miscellaneous,
         // ⌨-family / Misc Technical glyphs (⎇) often tofu in egui fonts.
         icon: "🔑",
         delay_class: DelayClass::None,
@@ -271,14 +255,9 @@ impl ActionType {
         self.meta().description
     }
 
-    /// Picker column and Appearance color-bucket label.
-    pub fn color_category(self) -> &'static str {
-        self.meta().color_category
-    }
-
-    /// Settings pastel override key ([`ACTION_COLOR_KEY_*`](crate::color)).
-    pub fn color_key(self) -> &'static str {
-        self.meta().color_key
+    /// Picker column and macro tree color.
+    pub fn category(self) -> ActionCategory {
+        self.meta().category
     }
 
     /// Static tree-pill glyph.
@@ -295,7 +274,6 @@ impl ActionType {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::color::ACTION_COLOR_KEY_DEFAULT;
 
     #[test]
     fn every_type_has_one_row() {
@@ -312,11 +290,9 @@ mod tests {
     }
 
     #[test]
-    fn every_row_has_a_color_bucket_and_label() {
+    fn every_row_has_a_label() {
         for m in ACTION_TYPE_TABLE {
             assert!(!m.label.is_empty(), "{:?}", m.action_type);
-            assert!(!m.color_category.is_empty(), "{:?}", m.action_type);
-            assert_ne!(m.color_key, ACTION_COLOR_KEY_DEFAULT, "{:?}", m.action_type);
         }
     }
 
@@ -328,21 +304,18 @@ mod tests {
             ActionType::ForEachCell,
             ActionType::Conditional,
         ] {
-            assert_eq!(t.color_category(), "Control flow");
-            assert_eq!(t.color_key(), ACTION_COLOR_KEY_CONTROL_FLOW);
+            assert_eq!(t.category(), ActionCategory::ControlFlow);
         }
-        assert_eq!(ActionType::NavigateSelect.color_category(), "Miscellaneous");
         assert_eq!(
-            ActionType::NavigateSelect.color_key(),
-            ACTION_COLOR_KEY_MISCELLANEOUS
+            ActionType::NavigateSelect.category(),
+            ActionCategory::Miscellaneous
         );
         assert_eq!(ActionType::NavigateKey.icon(), "🔑");
     }
 
     #[test]
     fn wait_uses_wait_bucket() {
-        assert_eq!(ActionType::Wait.color_category(), "Wait");
-        assert_eq!(ActionType::Wait.color_key(), ACTION_COLOR_KEY_WAIT);
+        assert_eq!(ActionType::Wait.category(), ActionCategory::Wait);
     }
 
     #[test]

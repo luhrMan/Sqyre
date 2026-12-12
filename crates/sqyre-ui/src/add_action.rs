@@ -262,7 +262,7 @@ impl AddActionPicker {
                 .iter()
                 .map(|t| {
                     ListRow::new(t.action_type, t.label)
-                        .group(t.action_type.color_category())
+                        .group(t.action_type.category().label())
                         .keywords([t.action_type.key()])
                         .hover(format!("Add {}", t.label))
                 })
@@ -725,10 +725,11 @@ mod tests {
         harness.run();
         // "Wait" names both a category and an action; check the others.
         let table = action_type_table();
-        let headers: Vec<(&str, f32)> = crate::model::ACTION_PICKER_CATEGORIES
+        let headers: Vec<(&str, f32)> = sqyre_domain::ActionCategory::ALL
             .iter()
-            .filter(|c| !table.iter().any(|t| t.label == **c))
-            .map(|c| (*c, harness.get_by_label(c).rect().top()))
+            .map(|c| c.label())
+            .filter(|c| !table.iter().any(|t| t.label == *c))
+            .map(|c| (c, harness.get_by_label(c).rect().top()))
             .collect();
         assert!(
             headers.windows(2).all(|w| w[0].1 < w[1].1),
@@ -737,7 +738,7 @@ mod tests {
         for t in table {
             let Some(at) = headers
                 .iter()
-                .position(|(c, _)| *c == t.action_type.color_category())
+                .position(|(c, _)| *c == t.action_type.category().label())
             else {
                 continue;
             };

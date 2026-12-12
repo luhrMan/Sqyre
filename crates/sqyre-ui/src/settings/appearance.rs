@@ -3,7 +3,6 @@
 use super::common::*;
 use super::*;
 use sqyre_domain::format_hex_color;
-use sqyre_domain::ACTION_COLOR_CATEGORIES;
 
 settings_section! {
     APPEARANCE_SECTION "Appearance" ["appearance", "theme", "display"] {
@@ -166,7 +165,8 @@ impl SettingsUi {
             crate::layout::Section::sub("Macro tree action colors").header(ui);
 
             let is_dark = ui.visuals().dark_mode;
-            for &(key, label) in ACTION_COLOR_CATEGORIES {
+            for &category in sqyre_domain::ActionCategory::ALL {
+                let label = category.label();
                 if !all_colors && !action_color_label_matches(q, label) {
                     continue;
                 }
@@ -175,18 +175,18 @@ impl SettingsUi {
                     // Keep right-aligned controls clear of the floating V-bar overlay.
                     crate::widgets::right_button_row(ui, |ui| {
                         if settings_reset_btn(ui, "Reset to default").clicked() {
-                            self.settings.ui.action_colors.set(key, String::new());
+                            self.settings.ui.action_colors.set(category, String::new());
                             crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
                             rows.mark_dirty();
                         }
 
-                        let mut color = crate::theme::category_color(ctx, key, is_dark);
+                        let mut color = crate::theme::category_color(ctx, category, is_dark);
                         if ui.color_edit_button_srgba(&mut color).changed() {
                             let rgba = [color.r(), color.g(), color.b(), 255];
                             self.settings
                                 .ui
                                 .action_colors
-                                .set(key, format_hex_color(rgba));
+                                .set(category, format_hex_color(rgba));
                             crate::theme::set_action_colors(ctx, &self.settings.ui.action_colors);
                             rows.mark_dirty();
                         }
@@ -207,9 +207,9 @@ impl SettingsUi {
 
 /// A query names an action-color category ("Detection", …).
 fn action_color_labels_match(q: crate::text::Query<'_>) -> bool {
-    ACTION_COLOR_CATEGORIES
+    sqyre_domain::ActionCategory::ALL
         .iter()
-        .any(|&(_, label)| action_color_label_matches(q, label))
+        .any(|c| action_color_label_matches(q, c.label()))
 }
 
 /// Square color preview, one control row tall, with a hairline rim.

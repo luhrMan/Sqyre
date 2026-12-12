@@ -3,7 +3,7 @@
 
 use crate::model::{default_category_pastel, warning_pastel, ActionColorOverrides};
 use egui::Color32;
-use sqyre_domain::ActionType;
+use sqyre_domain::{ActionCategory, ActionType};
 use sqyre_persist::ActionColorPrefs;
 use std::sync::Arc;
 
@@ -17,18 +17,22 @@ pub(crate) fn set_action_colors(ctx: &egui::Context, prefs: &ActionColorPrefs) {
     ctx.data_mut(|d| d.insert_temp(overrides_id(), overrides));
 }
 
-/// Pastel of color category `color_key` on `ctx`, with the installed overrides.
-pub(crate) fn category_color(ctx: &egui::Context, color_key: &str, is_dark: bool) -> Color32 {
+/// Pastel of `category` on `ctx`, with the installed overrides.
+pub(crate) fn category_color(
+    ctx: &egui::Context,
+    category: ActionCategory,
+    is_dark: bool,
+) -> Color32 {
     let rgba = match ctx.data(|d| d.get_temp::<Arc<ActionColorOverrides>>(overrides_id())) {
-        Some(overrides) => overrides.pastel(color_key, is_dark),
-        None => default_category_pastel(color_key, is_dark),
+        Some(overrides) => overrides.pastel(category, is_dark),
+        None => default_category_pastel(category, is_dark),
     };
     super::rgba(rgba)
 }
 
 /// Pastel of `action_type`'s color category on `ctx`.
 pub(crate) fn action_color(ctx: &egui::Context, action_type: ActionType, is_dark: bool) -> Color32 {
-    category_color(ctx, action_type.color_key(), is_dark)
+    category_color(ctx, action_type.category(), is_dark)
 }
 
 /// Fill for unset/unknown values (never overridden).
@@ -39,12 +43,11 @@ pub(crate) fn warning_color(is_dark: bool) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD;
 
     #[test]
     fn overrides_apply_only_to_the_context_they_were_set_on() {
         let mut prefs = ActionColorPrefs::default();
-        prefs.set(ACTION_COLOR_KEY_MOUSE_KEYBOARD, "#112233".to_string());
+        prefs.set(ActionCategory::MouseKeyboard, "#112233".to_string());
         let styled = egui::Context::default();
         let plain = egui::Context::default();
         set_action_colors(&styled, &prefs);
@@ -55,7 +58,7 @@ mod tests {
         assert_eq!(
             action_color(&plain, ActionType::Click, false),
             super::super::rgba(default_category_pastel(
-                ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+                ActionCategory::MouseKeyboard,
                 false
             ))
         );

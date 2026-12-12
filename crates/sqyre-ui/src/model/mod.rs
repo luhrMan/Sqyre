@@ -115,11 +115,11 @@ mod tests {
     #[test]
     fn every_color_category_has_its_own_pastel() {
         for is_dark in [false, true] {
-            let pastels: std::collections::HashSet<_> = sqyre_domain::ACTION_COLOR_CATEGORIES
+            let pastels: std::collections::HashSet<_> = sqyre_domain::ActionCategory::ALL
                 .iter()
-                .map(|&(key, _)| default_category_pastel(key, is_dark))
+                .map(|&c| default_category_pastel(c, is_dark))
                 .collect();
-            assert_eq!(pastels.len(), sqyre_domain::ACTION_COLOR_CATEGORIES.len());
+            assert_eq!(pastels.len(), sqyre_domain::ActionCategory::ALL.len());
             assert!(!pastels.contains(&warning_pastel(is_dark)));
         }
     }
@@ -128,10 +128,10 @@ mod tests {
     fn custom_action_color_overrides_builtin() {
         let mut prefs = sqyre_persist::ActionColorPrefs::default();
         prefs.set(
-            sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD,
+            sqyre_domain::ActionCategory::MouseKeyboard,
             "#112233".to_string(),
         );
-        use sqyre_domain::{ACTION_COLOR_KEY_MOUSE_KEYBOARD as MK, ACTION_COLOR_KEY_WAIT as WAIT};
+        use sqyre_domain::ActionCategory::{MouseKeyboard as MK, Wait as WAIT};
         let custom = ActionColorOverrides::from_prefs(&prefs);
         assert_eq!(custom.pastel(MK, false), [0x11, 0x22, 0x33, 0xFF]);
         assert_eq!(
@@ -402,8 +402,8 @@ mod tests {
     #[test]
     fn pastel_dark_differs_from_light() {
         assert_ne!(
-            default_category_pastel(sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD, false),
-            default_category_pastel(sqyre_domain::ACTION_COLOR_KEY_MOUSE_KEYBOARD, true)
+            default_category_pastel(sqyre_domain::ActionCategory::MouseKeyboard, false),
+            default_category_pastel(sqyre_domain::ActionCategory::MouseKeyboard, true)
         );
         assert_ne!(nested_var_ref_color(false), nested_var_ref_color(true));
     }

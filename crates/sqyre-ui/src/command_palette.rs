@@ -423,7 +423,7 @@ fn push_new_entities(out: &mut Vec<CommandItem>) {
 fn push_actions(out: &mut Vec<CommandItem>) {
     for meta in action_type_table() {
         let action_type = meta.action_type;
-        let category = action_type.color_category();
+        let category = action_type.category().label();
         out.push(CommandItem {
             title: format!("Add {}", meta.label),
             hint: "Action".into(),

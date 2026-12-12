@@ -1,40 +1,19 @@
-//! Add Action picker row order.
-//!
-//! Category labels come from taxonomy [`sqyre_domain::ActionType::color_category`]
-//! so the picker and Appearance color buckets share one IA (no divergent lookup
-//! table).
+//! Add Action picker row order: [`ActionCategory::ALL`] columns, table
+//! order within each.
 
 use sqyre_domain::ActionTypeMeta;
 
-/// Picker category order (labels match taxonomy `color_category` / Appearance).
-pub(crate) const ACTION_PICKER_CATEGORIES: &[&str] = &[
-    "Mouse & Keyboard",
-    "Detection",
-    "Variables",
-    "Control flow",
-    "Wait",
-    "Miscellaneous",
-];
-
-/// Taxonomy rows grouped by [`ACTION_PICKER_CATEGORIES`], table order within each.
+/// Taxonomy rows grouped by category, table order within each.
 pub(crate) fn types_by_category(table: &[ActionTypeMeta]) -> Vec<&ActionTypeMeta> {
     let mut ordered: Vec<&ActionTypeMeta> = table.iter().collect();
-    ordered.sort_by_key(|t| {
-        ACTION_PICKER_CATEGORIES
-            .iter()
-            .position(|c| *c == t.action_type.color_category())
-            .unwrap_or(ACTION_PICKER_CATEGORIES.len())
-    });
+    ordered.sort_by_key(|t| t.category);
     ordered
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{
-        action_type_table, ActionType, ACTION_COLOR_CATEGORIES, ACTION_COLOR_KEY_DEFAULT,
-        ACTION_COLOR_KEY_WAIT,
-    };
+    use sqyre_domain::{action_type_table, ActionCategory, ActionType};
 
     #[test]
     fn control_flow_picker_buckets() {
@@ -45,33 +24,17 @@ mod tests {
             ActionType::Conditional,
             ActionType::LoopJump,
         ] {
-            assert_eq!(t.color_category(), "Control flow", "{t:?}");
+            assert_eq!(t.category(), ActionCategory::ControlFlow, "{t:?}");
         }
-        assert_eq!(ActionType::NavigateSelect.color_category(), "Miscellaneous");
-        assert_eq!(ActionType::NavigateKey.color_category(), "Miscellaneous");
-    }
-
-    #[test]
-    fn wait_pause_picker_bucket_matches_appearance() {
-        assert_eq!(ActionType::Wait.color_category(), "Wait");
-        assert!(ACTION_PICKER_CATEGORIES.contains(&"Wait"));
-        assert!(
-            ACTION_COLOR_CATEGORIES
-                .iter()
-                .any(|&(key, label)| key == ACTION_COLOR_KEY_WAIT && label == "Wait"),
-            "Appearance must keep a Wait color row"
+        assert_eq!(
+            ActionType::NavigateSelect.category(),
+            ActionCategory::Miscellaneous
         );
-    }
-
-    #[test]
-    fn every_type_has_a_picker_column() {
-        for &t in ActionType::ALL {
-            let cat = t.color_category();
-            assert!(
-                ACTION_PICKER_CATEGORIES.contains(&cat),
-                "picker category {cat:?} for {t:?} missing from ACTION_PICKER_CATEGORIES"
-            );
-        }
+        assert_eq!(
+            ActionType::NavigateKey.category(),
+            ActionCategory::Miscellaneous
+        );
+        assert_eq!(ActionType::Wait.category(), ActionCategory::Wait);
     }
 
     #[test]
@@ -79,32 +42,18 @@ mod tests {
         let table = action_type_table();
         let ordered = types_by_category(table);
         assert_eq!(ordered.len(), table.len());
-        let mut last = 0usize;
-        for t in &ordered {
-            let pos = ACTION_PICKER_CATEGORIES
-                .iter()
-                .position(|c| *c == t.action_type.color_category())
-                .unwrap_or(usize::MAX);
+        for pair in ordered.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
             assert!(
-                pos >= last,
-                "category order regressed at {:?}",
-                t.action_type
+                a.category <= b.category,
+                "{:?} before {:?}",
+                a.action_type,
+                b.action_type
             );
-            last = pos;
+            if a.category == b.category {
+                let pos = |t: ActionType| table.iter().position(|m| m.action_type == t);
+                assert!(pos(a.action_type) < pos(b.action_type));
+            }
         }
-    }
-
-    #[test]
-    fn picker_columns_match_appearance_labels() {
-        let appearance: Vec<&str> = ACTION_COLOR_CATEGORIES
-            .iter()
-            .filter(|(key, _)| *key != ACTION_COLOR_KEY_DEFAULT)
-            .map(|(_, label)| *label)
-            .collect();
-        assert_eq!(
-            ACTION_PICKER_CATEGORIES,
-            appearance.as_slice(),
-            "picker columns must match Appearance category labels (minus Default)"
-        );
     }
 }

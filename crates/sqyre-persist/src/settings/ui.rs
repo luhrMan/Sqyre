@@ -2,11 +2,7 @@
 
 use super::bounds;
 use serde::{Deserialize, Serialize};
-use sqyre_domain::{
-    CatalogItemSort, ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DEFAULT,
-    ACTION_COLOR_KEY_DETECTION, ACTION_COLOR_KEY_MISCELLANEOUS, ACTION_COLOR_KEY_MOUSE_KEYBOARD,
-    ACTION_COLOR_KEY_VARIABLES, ACTION_COLOR_KEY_WAIT,
-};
+use sqyre_domain::{ActionCategory, CatalogItemSort};
 
 pub const DEFAULT_HIDE_APP_DURING_RECORDING: bool = true;
 pub const DEFAULT_UI_FONT_SIZE: i32 = 12;
@@ -33,34 +29,29 @@ pub struct ActionColorPrefs {
     pub miscellaneous: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub wait: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub default: String,
 }
 
 impl ActionColorPrefs {
-    pub fn get(&self, key: &str) -> &str {
-        match key {
-            ACTION_COLOR_KEY_MOUSE_KEYBOARD => &self.mouse_keyboard,
-            ACTION_COLOR_KEY_DETECTION => &self.detection,
-            ACTION_COLOR_KEY_VARIABLES => &self.variables,
-            ACTION_COLOR_KEY_CONTROL_FLOW => &self.control_flow,
-            ACTION_COLOR_KEY_MISCELLANEOUS => &self.miscellaneous,
-            ACTION_COLOR_KEY_WAIT => &self.wait,
-            ACTION_COLOR_KEY_DEFAULT => &self.default,
-            _ => "",
+    /// The hex override for `category` (empty when unset).
+    pub fn get(&self, category: ActionCategory) -> &str {
+        match category {
+            ActionCategory::MouseKeyboard => &self.mouse_keyboard,
+            ActionCategory::Detection => &self.detection,
+            ActionCategory::Variables => &self.variables,
+            ActionCategory::ControlFlow => &self.control_flow,
+            ActionCategory::Miscellaneous => &self.miscellaneous,
+            ActionCategory::Wait => &self.wait,
         }
     }
 
-    pub fn set(&mut self, key: &str, hex: String) {
-        match key {
-            ACTION_COLOR_KEY_MOUSE_KEYBOARD => self.mouse_keyboard = hex,
-            ACTION_COLOR_KEY_DETECTION => self.detection = hex,
-            ACTION_COLOR_KEY_VARIABLES => self.variables = hex,
-            ACTION_COLOR_KEY_CONTROL_FLOW => self.control_flow = hex,
-            ACTION_COLOR_KEY_MISCELLANEOUS => self.miscellaneous = hex,
-            ACTION_COLOR_KEY_WAIT => self.wait = hex,
-            ACTION_COLOR_KEY_DEFAULT => self.default = hex,
-            _ => {}
+    pub fn set(&mut self, category: ActionCategory, hex: String) {
+        match category {
+            ActionCategory::MouseKeyboard => self.mouse_keyboard = hex,
+            ActionCategory::Detection => self.detection = hex,
+            ActionCategory::Variables => self.variables = hex,
+            ActionCategory::ControlFlow => self.control_flow = hex,
+            ActionCategory::Miscellaneous => self.miscellaneous = hex,
+            ActionCategory::Wait => self.wait = hex,
         }
     }
 

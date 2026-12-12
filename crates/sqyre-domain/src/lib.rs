@@ -41,12 +41,7 @@ pub use atlas::{
 };
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
-pub use color::{
-    format_hex_color, normalize_hex_rgb, parse_hex_color, ACTION_COLOR_CATEGORIES,
-    ACTION_COLOR_KEY_CONTROL_FLOW, ACTION_COLOR_KEY_DEFAULT, ACTION_COLOR_KEY_DETECTION,
-    ACTION_COLOR_KEY_MISCELLANEOUS, ACTION_COLOR_KEY_MOUSE_KEYBOARD, ACTION_COLOR_KEY_VARIABLES,
-    ACTION_COLOR_KEY_WAIT,
-};
+pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
 pub use entity_refs::{
     apply_tag_change, coordinate_ref_change, tag_change, EntityChange, EntityTarget,
@@ -84,6 +79,8 @@ pub use set_value::{
     expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,
     resolve_variables_in_text, text_has_var_ref,
 };
-pub use taxonomy::{action_type_table, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT};
+pub use taxonomy::{
+    action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
+};
 pub use variables::*;
 pub use wire_default::is_default;
