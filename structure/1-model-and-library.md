@@ -150,7 +150,9 @@ Hand-drawn screens change only as far as a type change forces.
 
 **Any time**
 
-20. Enums, one commit each.
+20. ~~Enums, one commit each~~ (done: `182f6eea` order, `b8b8d0f8`
+    trigger; `HotkeyWhileRunning` and `CoordKind` already were;
+    `ActionCategory` goes with step 21).
 21. `has_field`, branch facts, `ActionCategory`, `meta`, placement.
 22. `EntryCheck`; bounded macro delays.
 
