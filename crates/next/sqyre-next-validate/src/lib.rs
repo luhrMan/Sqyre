@@ -4,8 +4,8 @@
 
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ActionType, Bounded, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameRule, ResolveError,
-    ScalarValue, VariableStore, WaitMode,
+    ActionType, Bounded, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey, NameRule,
+    ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -327,7 +327,7 @@ pub fn validate_variable_name(name: &str) -> Result<()> {
             "must not contain control characters".into(),
         ));
     }
-    if sqyre_next_domain::is_reserved_runtime_variable_name(name) {
+    if sqyre_next_domain::is_reserved_runtime_variable_name(&VarName::new(name)) {
         return Err(ValidateError::InvalidVariable(format!(
             "{name:?} is a reserved runtime builtin name"
         )));
@@ -371,7 +371,7 @@ pub fn unknown_variable_warning(text: &str, macro_: Option<&Macro>) -> String {
         if name.is_empty() {
             continue;
         }
-        if !sqyre_next_domain::is_known_variable(&known, name) {
+        if !sqyre_next_domain::is_known_variable(&known, &NameKey::of(name)) {
             unknown.push(name.to_string());
         }
     }
@@ -406,7 +406,7 @@ fn validate_expression_structure(expr: &str, macro_: Option<&Macro>) -> Result<(
         if name.is_empty() {
             continue;
         }
-        if vars.get(name).is_none() {
+        if vars.get(&NameKey::of(name)).is_none() {
             vars.set(name, ScalarValue::Int(0));
         }
     }
@@ -419,14 +419,13 @@ fn validate_expression_structure(expr: &str, macro_: Option<&Macro>) -> Result<(
 fn scratch_variables(macro_: &Macro) -> VariableStore {
     let mut vars = VariableStore::new();
     for d in &macro_.variable_decls {
-        let name = d.name.trim();
-        if name.is_empty() || d.initial_value.trim().is_empty() {
+        if d.name.key().is_empty() || d.initial_value.trim().is_empty() {
             continue;
         }
-        vars.set(name, d.initial_stored_value());
+        vars.set(d.name.as_str().trim(), d.initial_stored_value());
     }
     for (name, val) in macro_.variables.iter() {
-        vars.set(name, val.clone());
+        vars.set(name.clone(), val.clone());
     }
     vars
 }
@@ -449,7 +448,7 @@ pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<Stri
         if name.is_empty() {
             continue;
         }
-        if vars.get(name).is_none() {
+        if vars.get(&NameKey::of(name)).is_none() {
             vars.set(name, ScalarValue::Int(0));
             runtime_dependent = true;
         }
@@ -710,7 +709,8 @@ impl FieldCheck<'_> {
                 ..
             } => sqyre_next_domain::validate_continue_key(continue_key)?,
             ActionKind::SaveVariable { variable_name, .. } => {
-                validate_variable_assignment_name(variable_name).map_err(|e| self.message(e))?;
+                validate_variable_assignment_name(variable_name.as_str())
+                    .map_err(|e| self.message(e))?;
             }
             _ => {}
         }

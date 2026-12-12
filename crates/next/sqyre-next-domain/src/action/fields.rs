@@ -25,7 +25,7 @@ use super::model::{
 use crate::variables::VariableType;
 use crate::{
     ActionType, BindingRole, Bounded, CoordinateRef, EntityKind, EntityName, Key, Kind, NameMut,
-    OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue,
+    OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue, VarName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -285,8 +285,8 @@ pub enum FieldRef<'a> {
 #[derive(Debug)]
 pub enum FieldMut<'a> {
     Text(&'a mut String),
-    /// A name; edits keep its key in step. Its kind is the spec's
-    /// [`FieldKind::Ref`].
+    /// An entity or variable name; edits keep its key in step. What it
+    /// names is the spec's [`FieldKind`] (`Ref` or `Output`).
     Name(NameMut<'a>),
     Bool(&'a mut bool),
     Int(&'a mut i32),
@@ -338,6 +338,16 @@ field_value! {
 
 /// A name reads as its spelling and edits through [`NameMut`].
 impl<K: Kind> FieldValue for EntityName<K> {
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Text(self.as_str())
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Name(self.as_mut())
+    }
+}
+
+/// A variable name reads as its spelling and edits through [`NameMut`].
+impl FieldValue for VarName {
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Text(self.as_str())
     }

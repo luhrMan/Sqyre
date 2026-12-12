@@ -130,7 +130,7 @@ impl ActionKind {
                 subactions: move_children(general_entity_ref(CELL_COORDINATES)),
             },
             ActionType::SaveVariable => ActionKind::SaveVariable {
-                variable_name: String::new(),
+                variable_name: VarName::default(),
                 destination: String::new(),
                 append: false,
                 append_newline: false,
@@ -299,15 +299,15 @@ mod tests {
         let a = Action::blank(ActionType::NavigateSelect);
         match a.kind {
             ActionKind::NavigateSelect(data) => {
-                assert_eq!(data.inputs.atlas, NAV_VAR_ATLAS);
-                assert_eq!(data.inputs.row, NAV_VAR_ROW);
-                assert_eq!(data.inputs.col, NAV_VAR_COL);
-                assert_eq!(data.inputs.collection, NAV_VAR_COLLECTION);
-                assert_eq!(data.outputs.output_ref, NAV_VAR_REF);
-                assert_eq!(data.outputs.output_atlas, NAV_VAR_ATLAS);
-                assert_eq!(data.outputs.output_row, NAV_VAR_ROW);
-                assert_eq!(data.outputs.output_col, NAV_VAR_COL);
-                assert_eq!(data.outputs.output_collection, NAV_VAR_COLLECTION);
+                assert_eq!(data.inputs.atlas.as_str(), NAV_VAR_ATLAS);
+                assert_eq!(data.inputs.row.as_str(), NAV_VAR_ROW);
+                assert_eq!(data.inputs.col.as_str(), NAV_VAR_COL);
+                assert_eq!(data.inputs.collection.as_str(), NAV_VAR_COLLECTION);
+                assert_eq!(data.outputs.output_ref.as_str(), NAV_VAR_REF);
+                assert_eq!(data.outputs.output_atlas.as_str(), NAV_VAR_ATLAS);
+                assert_eq!(data.outputs.output_row.as_str(), NAV_VAR_ROW);
+                assert_eq!(data.outputs.output_col.as_str(), NAV_VAR_COL);
+                assert_eq!(data.outputs.output_collection.as_str(), NAV_VAR_COLLECTION);
                 assert_eq!(data.chords.back, vec![crate::Key::Backspace]);
                 // Empty Default still binds nothing (blank helpers are opt-in).
                 let empty = ActionKind::NavigateSelect(Box::new(NavigateSelectData {

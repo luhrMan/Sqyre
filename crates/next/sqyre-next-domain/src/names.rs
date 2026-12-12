@@ -204,6 +204,18 @@ macro_rules! spelled_name {
             }
         }
 
+        impl$(<$K: $Bound>)? From<&str> for $Name$(<$K>)? {
+            fn from(spelling: &str) -> Self {
+                Self::new(spelling)
+            }
+        }
+
+        impl$(<$K: $Bound>)? From<String> for $Name$(<$K>)? {
+            fn from(spelling: String) -> Self {
+                Self::new(spelling)
+            }
+        }
+
         impl$(<$K: $Bound>)? Clone for $Name$(<$K>)? {
             fn clone(&self) -> Self {
                 Self::from_spelled(self.spelled.clone())

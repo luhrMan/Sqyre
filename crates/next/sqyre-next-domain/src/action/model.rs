@@ -14,7 +14,7 @@ mod wire_keys;
 pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
-use crate::{kind, CoordinateRef, EntityName, Key, ScalarValue};
+use crate::{kind, CoordinateRef, EntityName, Key, ScalarValue, VarName};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -437,10 +437,10 @@ crate::wire_default!(pub(crate) ImageBlur: i32 = 5);
 crate::wire_default!(pub(crate) MatchScalePercent: i32 = DEFAULT_MATCH_SCALE_PERCENT);
 crate::wire_default!(pub(crate) OcrBlur: i32 = 1);
 crate::wire_default!(pub(crate) Resize: f64 = 1.0);
-crate::wire_default!(pub(crate) OcrText: String = "ocrText".into());
+crate::wire_default!(pub(crate) OcrText: VarName = VarName::new("ocrText"));
 crate::wire_default!(pub(crate) TargetColor: String = "ffffff".into());
-crate::wire_default!(pub(crate) FoundX: String = "foundX".into());
-crate::wire_default!(pub(crate) FoundY: String = "foundY".into());
+crate::wire_default!(pub(crate) FoundX: VarName = VarName::new("foundX"));
+crate::wire_default!(pub(crate) FoundY: VarName = VarName::new("foundY"));
 crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
 crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
 crate::wire_default!(pub(crate) SmoothDelay: i32 = DEFAULT_SMOOTH_DELAY_MS);
@@ -592,13 +592,13 @@ pub struct CoordinateOutputs {
         default = "FoundX::value",
         skip_serializing_if = "FoundX::is"
     )]
-    pub output_x_variable: String,
+    pub output_x_variable: VarName,
     #[serde(
         rename = "outputyvariable",
         default = "FoundY::value",
         skip_serializing_if = "FoundY::is"
     )]
-    pub output_y_variable: String,
+    pub output_y_variable: VarName,
 }
 
 impl Default for CoordinateOutputs {
@@ -728,7 +728,7 @@ pub struct OcrData {
         default = "OcrText::value",
         skip_serializing_if = "OcrText::is"
     )]
-    pub output_variable: String,
+    pub output_variable: VarName,
     /// How recognized text must relate to [`Self::target`].
     #[serde(
         rename = "matchmode",
@@ -861,9 +861,9 @@ pub struct ListColumn {
     #[serde(
         rename = "outputvar",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub output_var: String,
+    pub output_var: VarName,
     #[serde(rename = "isfile", default, skip_serializing_if = "crate::is_default")]
     pub is_file: bool,
     #[serde(
@@ -880,9 +880,9 @@ pub struct VariableAssignment {
     #[serde(
         rename = "variablename",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub variable_name: String,
+    pub variable_name: VarName,
     #[serde(default)]
     pub value: ScalarValue,
 }
@@ -890,7 +890,7 @@ pub struct VariableAssignment {
 impl VariableAssignment {
     pub fn new(name: impl Into<String>, value: ScalarValue) -> Self {
         Self {
-            variable_name: name.into(),
+            variable_name: VarName::new(name),
             value,
         }
     }
@@ -917,9 +917,9 @@ pub struct PromptQuestion {
     #[serde(
         rename = "variablename",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub variable_name: String,
+    pub variable_name: VarName,
     #[serde(default)]
     pub kind: PromptQuestionKind,
 }
@@ -1032,19 +1032,19 @@ pub const NAV_VAR_REF: &str = "NavSelRef";
 /// Optional start / override sources for Navigate Select.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct NavInputs {
-    #[serde(rename = "inatlas", default, skip_serializing_if = "String::is_empty")]
-    pub atlas: String,
-    #[serde(rename = "inrow", default, skip_serializing_if = "String::is_empty")]
-    pub row: String,
-    #[serde(rename = "incol", default, skip_serializing_if = "String::is_empty")]
-    pub col: String,
+    #[serde(rename = "inatlas", default, skip_serializing_if = "VarName::is_empty")]
+    pub atlas: VarName,
+    #[serde(rename = "inrow", default, skip_serializing_if = "VarName::is_empty")]
+    pub row: VarName,
+    #[serde(rename = "incol", default, skip_serializing_if = "VarName::is_empty")]
+    pub col: VarName,
     /// Starting Collection within the atlas (optional).
     #[serde(
         rename = "incollection",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub collection: String,
+    pub collection: VarName,
 }
 
 impl NavInputs {
@@ -1065,34 +1065,34 @@ pub struct NavOutputs {
     #[serde(
         rename = "outputref",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub output_ref: String,
+    pub output_ref: VarName,
     #[serde(
         rename = "outputatlas",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub output_atlas: String,
+    pub output_atlas: VarName,
     #[serde(
         rename = "outputrow",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub output_row: String,
+    pub output_row: VarName,
     #[serde(
         rename = "outputcol",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub output_col: String,
+    pub output_col: VarName,
     /// Current Collection within the atlas.
     #[serde(
         rename = "outputcollection",
         default,
-        skip_serializing_if = "String::is_empty"
+        skip_serializing_if = "VarName::is_empty"
     )]
-    pub output_collection: String,
+    pub output_collection: VarName,
 }
 
 impl NavOutputs {
@@ -1306,7 +1306,7 @@ pub enum ActionKind {
     },
     SaveVariable {
         #[serde(rename = "variablename")]
-        variable_name: String,
+        variable_name: VarName,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         destination: String,
         #[serde(default, skip_serializing_if = "crate::is_default")]

@@ -68,9 +68,9 @@ fn every_default_writes_only_the_keys_without_one() {
 #[test]
 fn emptied_values_round_trip() {
     let mut ocr = OcrData::default();
-    ocr.output_variable.clear();
-    ocr.detection.coords.output_x_variable.clear();
-    ocr.detection.coords.output_y_variable.clear();
+    ocr.output_variable.as_mut().set("");
+    ocr.detection.coords.output_x_variable.as_mut().set("");
+    ocr.detection.coords.output_y_variable.as_mut().set("");
     assert_eq!(round_trip(&ocr), ocr);
 
     let pixel = FindPixelData {
@@ -103,4 +103,20 @@ fn every_blank_round_trips() {
             t.key()
         );
     }
+}
+
+/// A name that differs from its default only in case is not the default on
+/// the wire: it is written and read back as spelled.
+#[test]
+fn a_default_name_respelled_round_trips_as_spelled() {
+    let mut ocr = OcrData::default();
+    ocr.output_variable.as_mut().set("OCRTEXT");
+    ocr.detection
+        .coords
+        .output_x_variable
+        .as_mut()
+        .set("FoundX");
+    let back = round_trip(&ocr);
+    assert_eq!(back.output_variable.as_str(), "OCRTEXT");
+    assert_eq!(back.detection.coords.output_x_variable.as_str(), "FoundX");
 }

@@ -1,7 +1,7 @@
 //! Produced variable bindings (semantic output/value roles), independent of
 //! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec};
+use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec, VarName};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +33,7 @@ impl BindingRole {
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VariableBinding {
-    pub name: String,
+    pub name: VarName,
     pub role: BindingRole,
 }
 
@@ -62,7 +62,7 @@ fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBin
     match (spec.kind, value) {
         (FieldKind::Output(role), FieldRef::Text(name)) if !name.is_empty() => {
             out.push(VariableBinding {
-                name: name.to_string(),
+                name: VarName::new(name),
                 role,
             })
         }

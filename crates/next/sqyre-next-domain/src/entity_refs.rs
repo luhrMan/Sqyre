@@ -631,8 +631,8 @@ mod tests {
                 out = (
                     d.program.clone(),
                     d.atlas.clone(),
-                    d.inputs.atlas.clone(),
-                    d.inputs.collection.clone(),
+                    d.inputs.atlas.to_string(),
+                    d.inputs.collection.to_string(),
                 );
             }
         });

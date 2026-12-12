@@ -1,7 +1,8 @@
 //! Macro aggregate.
 
 use crate::{
-    kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, VariableDecl, VariableStore,
+    kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, VarName, VariableDecl,
+    VariableStore,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,41 +72,36 @@ impl Macro {
     pub fn init_runtime_variables(&mut self) {
         let mut vs = VariableStore::new();
         for d in &self.variable_decls {
-            let name = d.name.trim();
-            if name.is_empty() || d.initial_value.trim().is_empty() {
+            if d.name.key().is_empty() || d.initial_value.trim().is_empty() {
                 continue;
             }
-            vs.set(name, d.initial_stored_value());
+            vs.set(
+                VarName::new(d.name.as_str().trim()),
+                d.initial_stored_value(),
+            );
         }
         self.variables = vs;
     }
 
-    /// Insert or replace a declaration by name (case-insensitive).
+    /// Insert or replace a declaration by name ([`NameKey`]).
     pub fn upsert_variable(&mut self, decl: VariableDecl) {
-        let name = decl.name.trim();
-        if name.is_empty() {
+        if decl.name.key().is_empty() {
             return;
         }
-        if let Some(existing) = self
-            .variable_decls
-            .iter_mut()
-            .find(|d| d.name.eq_ignore_ascii_case(name))
-        {
+        if let Some(existing) = self.variable_decls.iter_mut().find(|d| d.name == decl.name) {
             *existing = decl;
         } else {
             self.variable_decls.push(decl);
         }
     }
 
-    /// Remove a declaration by name (case-insensitive). Returns true if removed.
-    pub fn remove_variable_decl(&mut self, name: &str) -> bool {
-        let key = name.trim();
+    /// Remove the declaration whose name has `key`. Returns true if removed.
+    pub fn remove_variable_decl(&mut self, key: &NameKey) -> bool {
         if key.is_empty() {
             return false;
         }
         let before = self.variable_decls.len();
-        self.variable_decls
-            .retain(|d| !d.name.eq_ignore_ascii_case(key));
+        self.variable_decls.retain(|d| d.name.key() != key);
         self.variable_decls.len() != before
     }
 
@@ -181,7 +177,7 @@ mod tests {
         });
         assert_eq!(m.variable_decls.len(), 1);
         assert_eq!(m.variable_decls[0].initial_value, "2");
-        assert!(m.remove_variable_decl("COUNT"));
+        assert!(m.remove_variable_decl(&NameKey::of("COUNT")));
         assert!(m.variable_decls.is_empty());
     }
 

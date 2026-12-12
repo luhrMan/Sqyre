@@ -205,10 +205,10 @@ mod tests {
             inputs: sqyre_next_domain::NavInputs::default(),
             outputs: sqyre_next_domain::NavOutputs {
                 output_ref: "ref".into(),
-                output_atlas: String::new(),
+                output_atlas: Default::default(),
                 output_row: "r".into(),
                 output_col: "c".into(),
-                output_collection: String::new(),
+                output_collection: Default::default(),
             },
             subactions: vec![branch],
         })));

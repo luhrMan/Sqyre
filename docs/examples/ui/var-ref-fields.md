@@ -8,6 +8,7 @@ Authors edit and read `{var}` the same way in every field: chip overlays when id
 
 - Every value field that accepts variable references, single- or multi-line, edits, autocompletes and warns the same way; there is no second editor for them.
 - Every variable-name field is the same name editor.
+- Variable names compare as entity names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` refer to one variable, and a runtime builtin's name is reserved in any case.
 - Unfocused non-empty **value** with a ref paints a chip overlay; click focuses the real editor.
 - Unfocused non-empty **var-name** paints a name chip the same way.
 - **Token autocomplete** (`{var}` in value fields, `@` in the AI / YAML builders) opens only while the caret is in an incomplete token, including in non-ASCII text, and applying replaces just that token. While it is open it consumes ↑↓ (wrapping, as in [lists.md](lists.md)), Enter|Tab and Esc. `{` after `$` and `{{` do not open it.
@@ -32,6 +33,13 @@ Authors edit and read `{var}` the same way in every field: chip overlays when id
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::popup_opens_only_while_typing`
 - the one where a builder's prompt text has non-ASCII → completion still replaces the span  
   `Test: crates/sqyre-ui/src/macro_page/yaml_builder/mod.rs::completion_handles_non_ascii_text`
+
+### Names
+
+- the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
+  `Test: crates/next/sqyre-next-domain/src/variables.rs::a_variable_is_one_name_per_key`
+- the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved builtin name; "monitorxwidth" is not  
+  `Test: crates/next/sqyre-next-domain/src/variables.rs::builtin_names_are_reserved_in_any_case`
 
 ### Display pills
 

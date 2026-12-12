@@ -89,4 +89,4 @@ pub use taxonomy::{
     action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
 };
 pub use variables::*;
-pub use wire_default::is_default;
+pub use wire_default::{is_default, SameAsWritten};
