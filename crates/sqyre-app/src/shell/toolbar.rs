@@ -189,8 +189,10 @@ mod tests {
         let lib = &app.workspace.library;
         let mut macros = lib.macros().to_vec();
         macros[0].name = name.into();
-        app.workspace.library =
-            sqyre_persist::Library::new(macros, lib.broken().clone(), lib.catalog().clone());
+        app.workspace.library = sqyre_persist::LibraryHandle::writable(
+            sqyre_persist::Library::new(macros, lib.broken().clone(), lib.catalog().clone()),
+            sqyre_persist::Saves::Never,
+        );
     }
 
     /// Shell navigation and panel toggles do not leak back into the top bar.

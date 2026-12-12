@@ -1,21 +1,16 @@
-//! Persistent working copy: database, macros, catalog, and selection.
+//! Persistent working copy: the library handle and the macro selection.
 
-use sqyre_persist::{ChangeReport, EntityOp, Library};
+use sqyre_persist::{ChangeReport, EntityOp, LibraryHandle, LiveHolders};
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 
 pub(crate) struct Workspace {
-    /// The working macros and catalog, saved to `db.yaml` by each commit.
-    pub(crate) library: Library,
+    /// The working macros and catalog; a writable handle saves `db.yaml` on
+    /// each commit and keeps the last save failure.
+    pub(crate) library: LibraryHandle,
     pub(crate) selected_macro: usize,
-    pub(crate) load_error: Option<String>,
     /// Non-fatal platform/session advisory (e.g. Wayland without X11).
     pub(crate) platform_warning: Option<String>,
-    /// Last failed macro/db save; shown in the macro list until a save succeeds.
-    pub(crate) save_error: Option<String>,
     pub(crate) macro_meta: MacroMetaUi,
-    /// When set, macros matching any of these tags (empty string = untagged) have hotkeys enabled.
-    /// Empty = hotkeys off. Persisted in [`sqyre_persist::RuntimePrefs::hotkey_tag_filters`].
-    pub(crate) hotkey_tag_filters: Vec<String>,
 }
 
 impl Workspace {
@@ -25,32 +20,30 @@ impl Workspace {
         (n > 0).then(|| self.selected_macro.min(n - 1))
     }
 
-    /// Apply `ops` to the library through [`Library::commit`], saving to
-    /// `db.yaml`. A failed save is kept in `save_error`; a refused op is
-    /// not a save failure.
+    /// Apply `ops` through the library's writer, saving `db.yaml`; `live`
+    /// follows the renames and deletes.
     pub(crate) fn commit(
         &mut self,
         ops: &[EntityOp],
+        live: LiveHolders<'_>,
     ) -> Result<ChangeReport, sqyre_persist::PersistError> {
-        let save_error = &mut self.save_error;
-        self.library.commit(ops, &mut [], |lib| {
-            let saved = lib.save_default();
-            *save_error = saved.as_ref().err().map(ToString::to_string);
-            saved
-        })
+        self.library.writer()?.commit(ops, live)
+    }
+
+    /// Commit `ops` with no live holders; panics when refused.
+    #[cfg(test)]
+    pub(crate) fn commit_for_tests(&mut self, ops: &[EntityOp]) -> ChangeReport {
+        self.commit(
+            ops,
+            LiveHolders {
+                hotkey_tag_filters: &mut Vec::new(),
+            },
+        )
+        .expect("the test ops commit")
     }
 
     /// Write the library to `db.yaml`.
     pub(crate) fn persist_database(&mut self) -> Result<(), sqyre_persist::PersistError> {
-        match self.library.save_default() {
-            Ok(()) => {
-                self.save_error = None;
-                Ok(())
-            }
-            Err(msg) => {
-                self.save_error = Some(msg.to_string());
-                Err(msg)
-            }
-        }
+        self.library.writer()?.save()
     }
 }

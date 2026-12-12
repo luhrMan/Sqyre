@@ -70,7 +70,7 @@ pub(crate) fn live_monitor_rects(catalog: CatalogView<'_>) -> Vec<sqyre_ports::D
 
 /// Prefer live rects, then persist them on the catalog when they are at least as rich.
 pub(crate) fn sync_live_monitor_rects(
-    library: &mut sqyre_persist::Library,
+    library: &mut sqyre_persist::LibraryHandle,
 ) -> Vec<sqyre_ports::DesktopRect> {
     let live = live_monitor_rects(CatalogView::new(library.catalog()));
     if !live.is_empty() {

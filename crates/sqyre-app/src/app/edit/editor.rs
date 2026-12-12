@@ -13,16 +13,29 @@ use crate::app::status_line::OpError;
 use crate::app::workspace::Workspace;
 use eframe::egui;
 use sqyre_domain::{Action, ActionId, EntityKind, EntityTarget, InsertSlot, Macro};
-use sqyre_persist::{EntityOp, EntityValue};
+use sqyre_persist::{ChangeReport, EntityOp, EntityValue, LiveHolders};
 use sqyre_ui::tree::history::{TreeHistory, TreeHistoryError};
 use sqyre_ui::tree::state::TreeState;
 
 pub(crate) struct MacroEditor<'a> {
     pub(crate) workspace: &'a mut Workspace,
     pub(crate) tree: &'a mut TreeState,
+    /// `RuntimePrefs::hotkey_tag_filters`; program and macro renames follow
+    /// into it.
+    pub(crate) hotkey_tag_filters: &'a mut Vec<String>,
 }
 
 impl MacroEditor<'_> {
+    /// Commit `ops` through the workspace, the hotkey tag filters following.
+    fn commit(&mut self, ops: &[EntityOp]) -> Result<ChangeReport, sqyre_persist::PersistError> {
+        self.workspace.commit(
+            ops,
+            LiveHolders {
+                hotkey_tag_filters: self.hotkey_tag_filters,
+            },
+        )
+    }
+
     pub(crate) fn selected_action_id(&self) -> Option<ActionId> {
         self.tree.selected_actions.last().copied()
     }
@@ -294,7 +307,6 @@ impl MacroEditor<'_> {
     /// blank), save, and select it. Returns the name it was saved under.
     pub(crate) fn add_macro(&mut self, op: &'static str, m: Macro) -> Result<String, OpError> {
         let report = self
-            .workspace
             .commit(&[EntityOp::Create {
                 kind: EntityKind::Macro,
                 owner: None,
@@ -325,19 +337,18 @@ impl MacroEditor<'_> {
             n != broken && self.workspace.library.macro_name_taken(n, None)
         });
         let target = EntityTarget::Macro(broken.to_string());
-        self.workspace
-            .commit(&[
-                EntityOp::Update {
-                    target: target.clone(),
-                    value: EntityValue::Macro(Box::new(m)),
-                },
-                EntityOp::Rename {
-                    target,
-                    new_name: name.clone(),
-                    replace: None,
-                },
-            ])
-            .map_err(|e| OpError::new(OP, e))?;
+        self.commit(&[
+            EntityOp::Update {
+                target: target.clone(),
+                value: EntityValue::Macro(Box::new(m)),
+            },
+            EntityOp::Rename {
+                target,
+                new_name: name.clone(),
+                replace: None,
+            },
+        ])
+        .map_err(|e| OpError::new(OP, e))?;
         self.select_macro_by_name(&name);
         Ok(name)
     }
@@ -363,11 +374,10 @@ impl MacroEditor<'_> {
             return Ok(false);
         }
         let was_broken = self.workspace.library.broken().contains_key(name);
-        self.workspace
-            .commit(&[EntityOp::Delete {
-                target: EntityTarget::Macro(name.to_string()),
-            }])
-            .map_err(|e| OpError::new("Delete macro", e))?;
+        self.commit(&[EntityOp::Delete {
+            target: EntityTarget::Macro(name.to_string()),
+        }])
+        .map_err(|e| OpError::new("Delete macro", e))?;
         if was_broken {
             return Ok(true);
         }
@@ -403,13 +413,12 @@ impl MacroEditor<'_> {
         if old_name == new_name {
             return Ok(None);
         }
-        self.workspace
-            .commit(&[EntityOp::Rename {
-                target: EntityTarget::Macro(old_name.clone()),
-                new_name: new_name.to_string(),
-                replace,
-            }])
-            .map_err(|e| OpError::new("Rename macro", e))?;
+        self.commit(&[EntityOp::Rename {
+            target: EntityTarget::Macro(old_name.clone()),
+            new_name: new_name.to_string(),
+            replace,
+        }])
+        .map_err(|e| OpError::new("Rename macro", e))?;
         self.finish_rename(&old_name, new_name);
         Ok(Some(old_name))
     }
@@ -448,7 +457,7 @@ impl MacroEditor<'_> {
             });
         }
         self.record_tree_mutation();
-        if let Err(e) = self.workspace.commit(&ops) {
+        if let Err(e) = self.commit(&ops) {
             if let Some(h) = self.tree.histories.get_mut(&old_name) {
                 h.pop_last_undo();
             }
@@ -503,17 +512,17 @@ impl MacroEditor<'_> {
 mod tests {
     use super::*;
     use sqyre_domain::{root_loop, Action, ActionType, Macro};
-    use sqyre_persist::{Library, ProgramCatalog};
+    use sqyre_persist::{Library, LibraryHandle, ProgramCatalog, Saves};
 
     fn workspace(macros: Vec<Macro>) -> Workspace {
         Workspace {
-            library: Library::new(macros, Default::default(), ProgramCatalog::default()),
+            library: LibraryHandle::writable(
+                Library::new(macros, Default::default(), ProgramCatalog::default()),
+                Saves::Never,
+            ),
             selected_macro: 0,
-            load_error: None,
             platform_warning: None,
-            save_error: None,
             macro_meta: Default::default(),
-            hotkey_tag_filters: Vec::new(),
         }
     }
 
@@ -543,6 +552,7 @@ mod tests {
         let mut ed = MacroEditor {
             workspace: &mut ws,
             tree: &mut tree,
+            hotkey_tag_filters: &mut Vec::new(),
         };
         ed.select_one_action(wait_id);
         assert_eq!(ed.cut_selection(&ctx).unwrap(), Some(wait_id));
@@ -568,6 +578,7 @@ mod tests {
         let mut ed = MacroEditor {
             workspace: &mut ws,
             tree: &mut tree,
+            hotkey_tag_filters: &mut Vec::new(),
         };
         ed.select_one_action(click_id);
         assert!(ed.nudge_selection(true));
@@ -586,6 +597,7 @@ mod tests {
         let mut ed = MacroEditor {
             workspace: &mut ws,
             tree: &mut tree,
+            hotkey_tag_filters: &mut Vec::new(),
         };
         assert!(!ed.copy_selection(&ctx).unwrap());
         assert!(!ed.paste_clipboard().unwrap());
@@ -601,10 +613,12 @@ mod tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
             let mut ws = workspace(vec![Macro::new("a", 0, Vec::new()), macro_with(Vec::new())]);
+            ws.library.writer().unwrap().set_saves(Saves::ToDataFolder);
             let mut tree = TreeState::default();
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             ed.workspace.persist_database().expect("initial save");
             ed.select_macro_by_name("m");
@@ -646,7 +660,7 @@ mod tests {
             assert_eq!(names, ["a", "m"]);
             assert_eq!(ed.workspace.selected_macro, 1);
             assert!(ed.can_undo(), "history stays under the old name");
-            assert!(ed.workspace.save_error.is_some());
+            assert!(ed.workspace.library.save_error().is_some());
         });
     }
 
@@ -660,6 +674,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             ed.record_tree_mutation();
             assert_eq!(
@@ -680,27 +695,16 @@ mod tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
             let mut ws = workspace(vec![macro_with(Vec::new())]);
-            ws.library
-                .commit(
-                    &[sqyre_persist::EntityOp::create_program("Game")],
-                    &mut [],
-                    |_| Ok(()),
-                )
-                .unwrap();
-            ws.library
-                .commit(
-                    &[sqyre_persist::EntityOp::create_in(
-                        "Game",
-                        sqyre_persist::OverlayButtonConfig::new("m", ""),
-                    )],
-                    &mut [],
-                    |_| Ok(()),
-                )
-                .unwrap();
+            ws.commit_for_tests(&[sqyre_persist::EntityOp::create_program("Game")]);
+            ws.commit_for_tests(&[sqyre_persist::EntityOp::create_in(
+                "Game",
+                sqyre_persist::OverlayButtonConfig::new("m", ""),
+            )]);
             let mut tree = TreeState::default();
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             ed.rename_selected_macro("z", None).unwrap();
             assert!(ed
@@ -730,6 +734,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             assert!(ed.delete_macro_named("m").unwrap());
             assert_eq!(run_target(ed.workspace, "x"), "", "Run Macro is cleared");
@@ -747,6 +752,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             let hub = sqyre_domain::QUICK_ACCESS_HUB_NAME;
             let name = ed
@@ -766,6 +772,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             let mut add = || {
                 ed.add_macro("Create macro", Macro::new("", 0, Vec::new()))
@@ -784,23 +791,11 @@ mod tests {
             macro_name: "m".into(),
         })]);
         let mut ws = workspace(vec![macro_with(Vec::new()), caller]);
-        ws.library
-            .commit(
-                &[sqyre_persist::EntityOp::create_program("Game")],
-                &mut [],
-                |_| Ok(()),
-            )
-            .unwrap();
-        ws.library
-            .commit(
-                &[sqyre_persist::EntityOp::create_in(
-                    "Game",
-                    sqyre_persist::OverlayButtonConfig::new("m", ""),
-                )],
-                &mut [],
-                |_| Ok(()),
-            )
-            .unwrap();
+        ws.commit_for_tests(&[sqyre_persist::EntityOp::create_program("Game")]);
+        ws.commit_for_tests(&[sqyre_persist::EntityOp::create_in(
+            "Game",
+            sqyre_persist::OverlayButtonConfig::new("m", ""),
+        )]);
         ws
     }
 
@@ -822,6 +817,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             let mut incoming = macro_with(Vec::new());
             incoming.name = "z".into();
@@ -857,6 +853,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             for name in ["x", sqyre_domain::QUICK_ACCESS_HUB_NAME] {
                 assert!(ed.rename_selected_macro(name, None).is_err(), "{name}");
@@ -882,6 +879,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             assert!(ed.rename_selected_macro("b", None).is_err());
             let saved = ed.add_macro("Create macro", Macro::new("b", 0, Vec::new()));
@@ -890,6 +888,8 @@ mod tests {
         });
     }
 
+    /// Add a broken entry `name`; the library then saves to the data folder
+    /// (callers run under a temporary one).
     fn with_broken(ws: &mut Workspace, name: &str) {
         let mut broken = ws.library.broken().clone();
         broken.insert(
@@ -900,10 +900,13 @@ mod tests {
                 error: "bad".into(),
             },
         );
-        ws.library = sqyre_persist::Library::new(
-            ws.library.macros().to_vec(),
-            broken,
-            ws.library.catalog().clone(),
+        ws.library = LibraryHandle::writable(
+            sqyre_persist::Library::new(
+                ws.library.macros().to_vec(),
+                broken,
+                ws.library.catalog().clone(),
+            ),
+            Saves::ToDataFolder,
         );
     }
 
@@ -925,6 +928,7 @@ mod tests {
             let mut ed = MacroEditor {
                 workspace: &mut ws,
                 tree: &mut tree,
+                hotkey_tag_filters: &mut Vec::new(),
             };
             let saved = ed.repair_broken_macro("b", Macro::new("b", 0, Vec::new()));
             assert_eq!(saved.unwrap(), "b");

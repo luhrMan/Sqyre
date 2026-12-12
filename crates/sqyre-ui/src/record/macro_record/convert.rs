@@ -7,7 +7,7 @@ use sqyre_domain::{
     GENERAL_PROGRAM, PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
 use sqyre_hotkeys::MacroRecordEvent;
-use sqyre_persist::{Library, ProgramCatalog, ProgramPoint};
+use sqyre_persist::{ProgramCatalog, ProgramPoint};
 use std::collections::HashSet;
 use std::time::Instant;
 use thiserror::Error;
@@ -22,7 +22,7 @@ pub(super) enum ReplaceTemporaryPointsError {
 
 /// Make the checked points the [`TEMPORARY_PROGRAM`]'s points (full replace).
 pub(super) fn replace_temporary_points(
-    library: &mut Library,
+    library: &mut sqyre_persist::LibraryHandle,
     points: &[TempPoint],
 ) -> Result<usize, ReplaceTemporaryPointsError> {
     let live = crate::data_editor::helpers::sync_live_monitor_rects(library);

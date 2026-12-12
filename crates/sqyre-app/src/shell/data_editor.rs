@@ -69,7 +69,6 @@ macro_rules! data_editor_ctx {
                 icons: &mut $app.assets.icon_cache,
                 screen_click: &$app.hotkey.screen_click,
                 settings: $app.settings_ui.settings_mut(),
-                hotkey_tag_filters: &mut $app.workspace.hotkey_tag_filters,
             }
         }
     };

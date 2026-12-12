@@ -11,8 +11,8 @@ use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
 };
 use sqyre_persist::{
-    move_dir, set_sqyre_dir_override, sqyre_dir, HotkeyWhileRunning, ImportMode, Library,
-    UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
+    move_dir, set_sqyre_dir_override, sqyre_dir, HotkeyWhileRunning, ImportMode, UiFontFamily,
+    UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
 };
 
 use sqyre_persist::{DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP};
@@ -42,7 +42,7 @@ fn settings_window_id() -> egui::Id {
 /// Borrowed workspace data the Settings window edits (backups, restores,
 /// data-dir moves, overlay buttons).
 pub struct SettingsData<'a> {
-    pub library: &'a mut sqyre_persist::Library,
+    pub library: &'a mut sqyre_persist::LibraryHandle,
 }
 
 #[derive(Debug, Clone)]
@@ -546,10 +546,13 @@ mod tests {
                     error: "old".into(),
                 },
             );
-            let mut library = sqyre_persist::Library::new(
-                vec![sqyre_domain::Macro::new("Old", 0, Vec::new())],
-                stale,
-                Default::default(),
+            let mut library = sqyre_persist::LibraryHandle::writable(
+                sqyre_persist::Library::new(
+                    vec![sqyre_domain::Macro::new("Old", 0, Vec::new())],
+                    stale,
+                    Default::default(),
+                ),
+                sqyre_persist::Saves::Never,
             );
             let mut ui = SettingsUi::default();
             ui.reload_data_from_disk(&mut library, "reload", "ok");
@@ -560,7 +563,7 @@ mod tests {
 
     /// Owned stand-ins for everything the Settings page borrows.
     struct Fixture {
-        library: sqyre_persist::Library,
+        library: sqyre_persist::LibraryHandle,
         updater: NoUpdater,
         macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
         permissions: Option<NoPermissions>,
@@ -569,7 +572,10 @@ mod tests {
     impl Fixture {
         fn new(permissions: bool) -> Self {
             Self {
-                library: sqyre_persist::Library::default(),
+                library: sqyre_persist::LibraryHandle::writable(
+                    Default::default(),
+                    sqyre_persist::Saves::Never,
+                ),
                 updater: NoUpdater,
                 macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
                 permissions: permissions.then_some(NoPermissions),

@@ -1084,7 +1084,7 @@ General:
             .unwrap();
 
             crate::Library::new(Vec::new(), Default::default(), cat)
-                .save_default()
+                .save_to(crate::db_path())
                 .unwrap();
 
             let loaded = crate::database::Database::load_default().unwrap();

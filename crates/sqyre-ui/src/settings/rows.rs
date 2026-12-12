@@ -102,7 +102,7 @@ impl SettingSection {
 pub(crate) struct SectionCx<'a, 'q> {
     pub(crate) ui: &'a mut egui::Ui,
     pub(crate) rows: &'a mut SettingsRows<'q>,
-    pub(crate) library: &'a mut sqyre_persist::Library,
+    pub(crate) library: &'a mut sqyre_persist::LibraryHandle,
     pub(crate) updater: &'a mut dyn Updater,
     pub(crate) macro_hotkeys: &'a sqyre_hotkeys::MacroHotkeyBridge,
     pub(crate) permissions: Option<&'a mut dyn PermissionsSection>,

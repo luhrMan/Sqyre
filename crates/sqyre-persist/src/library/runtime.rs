@@ -13,8 +13,9 @@ use sqyre_ports::{DesktopRect, MonitorLayout};
 pub struct RuntimeCatalog<'a>(pub(super) &'a mut Library);
 
 impl Library {
-    /// The library's runtime edits.
-    pub fn runtime(&mut self) -> RuntimeCatalog<'_> {
+    /// The library's runtime edits ([`crate::LibraryHandle::runtime`]
+    /// outside this crate).
+    pub(crate) fn runtime(&mut self) -> RuntimeCatalog<'_> {
         RuntimeCatalog(self)
     }
 }

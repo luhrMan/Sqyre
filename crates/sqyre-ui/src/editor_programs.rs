@@ -40,7 +40,10 @@ mod tests {
     #[test]
     fn editor_lists_omit_temporary_program() {
         let cat = sqyre_persist::test_support::game_catalog(&[]);
-        let mut library = sqyre_persist::Library::new(Vec::new(), Default::default(), cat);
+        let mut library = sqyre_persist::LibraryHandle::writable(
+            sqyre_persist::Library::new(Vec::new(), Default::default(), cat),
+            sqyre_persist::Saves::Never,
+        );
         library.runtime().reset_recording_program().unwrap();
         let cat = library.catalog().clone();
         let names: Vec<_> = editor_program_names(CatalogView::from(&cat))

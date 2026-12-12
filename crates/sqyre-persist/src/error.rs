@@ -52,8 +52,8 @@ pub enum PersistError {
     /// `db.yaml` has wrong shape.
     #[error("{0}")]
     InvalidShape(String),
-    /// `db.yaml` did not load, so it is not saved over (see
-    /// [`crate::Library::not_loaded`]).
+    /// `db.yaml` did not load, so the library is read-only and never saved
+    /// over (see [`crate::LibraryHandle::ReadOnly`]).
     #[error("db.yaml did not load, so changes are not saved; fix the file and reload")]
     NotLoaded,
     #[error("{0}")]

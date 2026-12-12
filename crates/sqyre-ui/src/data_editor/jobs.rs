@@ -18,8 +18,6 @@ pub(super) struct CollectionCapturePending {
 pub(crate) struct BackgroundJobs {
     /// After New Point/Search Area: auto-arm record and persist on capture.
     pub(crate) save_after_record: bool,
-    /// Program rename changed macro or hotkey tags; refresh bindings after paint.
-    pub(crate) hotkey_refresh: bool,
     /// Background ScreenCap capture+save; polled each frame.
     pub(crate) screen_cap_pending:
         Option<mpsc::Receiver<Result<String, crate::data_editor::variants::ScreenCapSaveError>>>,
@@ -31,27 +29,9 @@ pub(crate) struct BackgroundJobs {
     pub(crate) running_programs_pending: Option<RunningProgramsRx>,
 }
 
-impl BackgroundJobs {
-    /// Take the one-shot flag set when a program rename rewrote name tags.
-    pub fn take_hotkey_refresh(&mut self) -> bool {
-        std::mem::take(&mut self.hotkey_refresh)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn take_hotkey_refresh_is_one_shot() {
-        let mut jobs = BackgroundJobs {
-            hotkey_refresh: true,
-            ..Default::default()
-        };
-        assert!(jobs.take_hotkey_refresh());
-        assert!(!jobs.take_hotkey_refresh());
-        assert!(!jobs.hotkey_refresh);
-    }
 
     #[test]
     fn default_has_no_pending_jobs() {

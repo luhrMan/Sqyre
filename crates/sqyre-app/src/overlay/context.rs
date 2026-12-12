@@ -51,7 +51,7 @@ impl SqyreApp {
                     &button_id,
                     false,
                 ) {
-                    if let Err(e) = self.workspace.commit(&[op]) {
+                    if let Err(e) = self.commit_library(&[op]) {
                         sqyre_ui::host::log::warn(format_args!("disable overlay button: {e}"));
                     }
                 }

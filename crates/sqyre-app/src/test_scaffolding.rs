@@ -96,12 +96,9 @@ impl SqyreApp {
         let mut app = Self {
             workspace: Workspace {
                 library: sqyre_ui::demo_data::demo_library(),
-                load_error: None,
                 platform_warning: None,
-                save_error: None,
                 selected_macro: 0,
                 macro_meta: MacroMetaUi::default(),
-                hotkey_tag_filters: settings_ui.settings().runtime.hotkey_tag_filters.clone(),
             },
             run_session: RunSession {
                 state: run,

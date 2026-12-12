@@ -3,10 +3,12 @@
 
 pub(crate) mod entity;
 mod file;
+mod handle;
 mod ops;
 mod runtime;
 mod staged;
 
+pub use handle::{LibraryHandle, LiveHolders, Saves, Writer};
 pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields, Replace};
 pub use runtime::RuntimeCatalog;
 
@@ -81,19 +83,19 @@ impl Library {
 
     /// The reports of the commits since the last call, oldest first, for
     /// the views that follow changes.
-    pub fn take_reports(&mut self) -> Vec<ChangeReport> {
+    pub(crate) fn take_reports(&mut self) -> Vec<ChangeReport> {
         std::mem::take(&mut self.reports)
     }
 
     /// The macros, to edit in place: their actions, tags, hotkeys and
     /// variables. Adding, removing and renaming macros go through
     /// [`Self::commit`].
-    pub fn macros_mut(&mut self) -> &mut [Macro] {
+    pub(crate) fn macros_mut(&mut self) -> &mut [Macro] {
         &mut self.macros
     }
 
     /// [`Self::macros_mut`] with the catalog to read beside them.
-    pub fn macros_mut_and_catalog(&mut self) -> (&mut [Macro], &ProgramCatalog) {
+    pub(crate) fn macros_mut_and_catalog(&mut self) -> (&mut [Macro], &ProgramCatalog) {
         (&mut self.macros, &self.catalog)
     }
 }

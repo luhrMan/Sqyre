@@ -87,15 +87,6 @@ pub(crate) fn overlay_button_from_form(
 }
 
 impl DataEditor {
-    /// Save settings, reporting a failure on the banner.
-    pub(crate) fn persist_settings(&mut self, settings: &mut UserSettings) -> bool {
-        let saved = crate::settings::save_to_banner(settings, &mut self.status_banner, "settings");
-        if saved {
-            self.status_banner.clear();
-        }
-        saved
-    }
-
     /// The change setting `enabled` on the overlay button with viewport id
     /// `id`, for the caller to commit; syncs the open form when it is
     /// selected. `None` when there is no such button.

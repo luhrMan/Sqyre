@@ -18,7 +18,7 @@ use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::command_palette::CommandPaletteUi;
 use sqyre_ui::data_editor::DataEditor;
-use sqyre_ui::host::catalog_seed::{prepare_library, seed_fresh_library};
+use sqyre_ui::host::catalog_seed::prepare_library;
 use sqyre_ui::icons::cache::IconCache;
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 use sqyre_ui::macro_page::prompt_builder::MacroPromptBuilderUi;
@@ -153,17 +153,8 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let (library, load_error) = match sqyre_persist::Library::load_default() {
-            Ok(mut library) => {
-                prepare_library(&mut library);
-                (library, None)
-            }
-            Err(e) => {
-                let mut library = sqyre_persist::Library::not_loaded();
-                seed_fresh_library(&mut library);
-                (library, Some(e.to_string()))
-            }
-        };
+        let mut library = sqyre_persist::LibraryHandle::load_default();
+        prepare_library(&mut library);
 
         let platform_warning = {
             #[cfg(feature = "native-runtime")]
@@ -205,12 +196,9 @@ impl SqyreApp {
         let mut app = Self {
             workspace: Workspace {
                 library,
-                load_error,
                 platform_warning,
-                save_error: None,
                 selected_macro: 0,
                 macro_meta: MacroMetaUi::default(),
-                hotkey_tag_filters: settings_ui.settings().runtime.hotkey_tag_filters.clone(),
             },
             run_session: RunSession {
                 state: run,

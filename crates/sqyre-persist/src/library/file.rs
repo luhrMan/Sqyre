@@ -2,28 +2,15 @@
 
 use super::Library;
 use crate::database::Database;
-use crate::{db_path, PersistError, ProgramCatalog, Result};
+use crate::{db_path, ProgramCatalog, Result};
 use serde_yaml::Value;
-use sqyre_ports::MonitorLayout;
 use std::path::Path;
 
-/// What `db.yaml` held when the library loaded.
-#[derive(Debug, Clone)]
-pub(super) enum Loaded {
-    /// It loaded; its `programs:` as read, so a save keeps the program keys
-    /// the catalog does not know.
-    File { programs: Value },
-    /// It did not load: the library refuses every save, so the file is never
-    /// written over with less than it holds.
-    NotLoaded,
-}
-
-impl Default for Loaded {
-    fn default() -> Self {
-        Self::File {
-            programs: Value::Null,
-        }
-    }
+/// The `programs:` `db.yaml` held when the library loaded, so a save keeps
+/// the program keys the catalog does not know.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Loaded {
+    programs: Value,
 }
 
 impl Library {
@@ -47,28 +34,14 @@ impl Library {
     fn from_database(db: Database) -> Result<Self> {
         let catalog = ProgramCatalog::from_yaml_value(&db.programs)?;
         let mut library = Self::new(db.macros.into_values().collect(), db.broken, catalog);
-        library.loaded = Loaded::File {
+        library.loaded = Loaded {
             programs: db.programs,
         };
         Ok(library)
     }
 
-    /// Stands in for a `db.yaml` that did not load: empty, and every save
-    /// is refused. Loading again replaces it.
-    pub fn not_loaded() -> Self {
-        Self {
-            loaded: Loaded::NotLoaded,
-            ..Self::default()
-        }
-    }
-
-    /// Write the library to `db.yaml` in the data folder.
-    pub fn save_default(&self) -> Result<()> {
-        self.save_to(db_path())
-    }
-
     /// Write the library to `path`, atomically.
-    pub fn save_to(&self, path: impl AsRef<Path>) -> Result<()> {
+    pub(crate) fn save_to(&self, path: impl AsRef<Path>) -> Result<()> {
         self.to_database()?.save_to_path(path)
     }
 
@@ -78,9 +51,7 @@ impl Library {
     }
 
     fn to_database(&self) -> Result<Database> {
-        let Loaded::File { programs } = &self.loaded else {
-            return Err(PersistError::NotLoaded);
-        };
+        let programs = &self.loaded.programs;
         Ok(Database {
             macros: self
                 .macros
@@ -90,15 +61,5 @@ impl Library {
             broken: self.broken.clone(),
             programs: self.catalog.to_yaml_value(programs),
         })
-    }
-
-    /// Seed the General program from the live monitor layout and save when
-    /// it changed; `true` when it saved.
-    pub fn prepare(&mut self, layout: &dyn MonitorLayout) -> Result<bool> {
-        if !self.runtime().seed_general(layout)? {
-            return Ok(false);
-        }
-        self.save_default()?;
-        Ok(true)
     }
 }

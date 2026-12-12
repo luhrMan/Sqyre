@@ -5,7 +5,7 @@ use super::{DataEditor, DataEditorCtx, EditorTab, PendingConfirm};
 use crate::icons::cache::IconCache;
 use sqyre_domain::{EntityKind, EntityTarget, HotkeyTagFilters};
 use sqyre_persist::{
-    CatalogView, ChangeReport, EntityOp, FsWarn, ProgramCatalog, Replace, UserSettings,
+    CatalogView, ChangeReport, EntityOp, FsWarn, LiveHolders, ProgramCatalog, Replace, UserSettings,
 };
 use sqyre_ports::ProcessIcon;
 use sqyre_validate::validate_name;
@@ -123,34 +123,27 @@ fn save_process_icon_png(
         .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
 }
 
-/// A change that went through, and whether the settings it touched saved.
+/// A change that went through.
 pub(super) struct Committed {
     pub(super) report: ChangeReport,
-    pub(super) settings_ok: bool,
 }
 
 impl DataEditor {
-    /// Apply `ops` through [`Library::commit`], saving `db.yaml`. The live
-    /// hotkey tag filters follow the change; when they change, settings
-    /// keep them and hotkeys refresh. `None` once the failure is on the
-    /// banner.
+    /// Apply `ops` through the library's writer, saving `db.yaml`. The
+    /// hotkey tag filters in settings follow the change (the app saves them
+    /// from the report). `None` once the failure is on the banner.
     pub(super) fn commit(
         &mut self,
         env: &mut DataEditorCtx<'_>,
         ops: &[EntityOp],
     ) -> Option<Committed> {
         let DataEditorCtx {
-            library,
-            settings,
-            hotkey_tag_filters,
-            ..
+            library, settings, ..
         } = env;
-        let before = hotkey_tag_filters.clone();
-        let committed = library.commit(
-            ops,
-            &mut [&mut HotkeyTagFilters(hotkey_tag_filters)],
-            sqyre_persist::Library::save_default,
-        );
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut settings.runtime.hotkey_tag_filters,
+        };
+        let committed = library.writer().and_then(|writer| writer.commit(ops, live));
         let report = match committed {
             Ok(report) => report,
             Err(e) => {
@@ -159,27 +152,11 @@ impl DataEditor {
             }
         };
         self.rebuild_list_cache(CatalogView::new(library.catalog()));
-        let mut settings_ok = true;
-        if **hotkey_tag_filters != before {
-            settings
-                .runtime
-                .hotkey_tag_filters
-                .clone_from(hotkey_tag_filters);
-            self.jobs.hotkey_refresh = true;
-            settings_ok = self.persist_settings(settings);
-        }
-        Some(Committed {
-            report,
-            settings_ok,
-        })
+        Some(Committed { report })
     }
 
-    /// Say `ok` on the banner, with any file warning, unless saving
-    /// settings already put an error there.
+    /// Say `ok` on the banner, with any file warning.
     pub(super) fn say_saved(&mut self, ok: &str, committed: Committed) {
-        if !committed.settings_ok {
-            return;
-        }
         let (msg, is_err) = status_with_fs_warn(ok, committed.report.fs_warn);
         if is_err {
             self.status_banner.set_err(msg);
@@ -258,7 +235,7 @@ impl DataEditor {
             self.would_overwrite(env.library.catalog()),
             self.selected_target(),
         ) {
-            let mut filters = env.hotkey_tag_filters.clone();
+            let mut filters = env.settings.runtime.hotkey_tag_filters.clone();
             let holder = HotkeyTagFilters(&mut filters);
             let replace =
                 crate::layout::ReplaceConfirm::new(env.library, selected, new_name, &[&holder]);
@@ -660,16 +637,16 @@ mod tests {
             let mut icons = IconCache::new();
             let ctx = egui::Context::default();
             let bridge = sqyre_hotkeys::ScreenClickBridge::default();
-            let mut filters = Vec::new();
-            let mut library =
-                Library::new(macros.to_vec(), Default::default(), std::mem::take(cat));
+            let mut library = sqyre_persist::LibraryHandle::writable(
+                Library::new(macros.to_vec(), Default::default(), std::mem::take(cat)),
+                sqyre_persist::Saves::Never,
+            );
             f(&mut DataEditorCtx {
                 ctx: &ctx,
                 library: &mut library,
                 icons: &mut icons,
                 screen_click: &bridge,
                 settings,
-                hotkey_tag_filters: &mut filters,
             });
             // Hand the results back in the caller's macro order.
             for m in macros.iter_mut() {

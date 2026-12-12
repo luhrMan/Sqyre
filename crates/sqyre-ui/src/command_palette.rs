@@ -900,8 +900,10 @@ mod tests {
 
     #[test]
     fn temporary_program_is_omitted() {
-        let mut library =
-            sqyre_persist::Library::new(Vec::new(), Default::default(), flask_catalog(&[]));
+        let mut library = sqyre_persist::LibraryHandle::writable(
+            sqyre_persist::Library::new(Vec::new(), Default::default(), flask_catalog(&[])),
+            sqyre_persist::Saves::Never,
+        );
         library.runtime().reset_recording_program().unwrap();
         let catalog = library.catalog().clone();
         let items = collect_commands(sources(&[], &catalog, false));

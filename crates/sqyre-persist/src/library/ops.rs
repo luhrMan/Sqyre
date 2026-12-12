@@ -162,6 +162,9 @@ pub struct ChangeReport {
     pub cleared: Vec<RefEdit>,
     /// Files that could not be moved or removed; the change still stands.
     pub fs_warn: FsWarn,
+    /// Whether a [`super::LiveHolders`] holder changed, so its owner saves
+    /// it.
+    pub live_changed: bool,
 }
 
 impl ChangeReport {
@@ -193,7 +196,7 @@ impl Library {
     /// and follow `extra` (the caller's own holders). When a check, a
     /// variant file or the save fails, nothing changes. Other files follow
     /// afterwards; failures there are reported, not undone.
-    pub fn commit(
+    pub(crate) fn commit(
         &mut self,
         ops: &[EntityOp],
         extra: &mut [&mut dyn RefHolder],

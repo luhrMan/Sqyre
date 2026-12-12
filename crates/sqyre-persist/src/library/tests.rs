@@ -827,7 +827,8 @@ fn a_broken_program_survives_a_macro_commit_and_reload() {
     let dir = tempfile::tempdir().unwrap();
     crate::with_sqyre_dir_override(dir.path().to_path_buf(), || {
         let yaml = "macros: {}\nprograms:\n  Good:\n    windowtitle: Game\n  Bad: [x]\n  1: {}\n";
-        let mut lib = Library::from_yaml(yaml).unwrap();
+        std::fs::write(crate::db_path(), yaml).unwrap();
+        let mut handle = LibraryHandle::load_default();
         let ops = [EntityOp::Create {
             kind: EntityKind::Macro,
             owner: None,
@@ -835,7 +836,16 @@ fn a_broken_program_survives_a_macro_commit_and_reload() {
             value: None,
         }];
 
-        lib.commit(&ops, &mut [], Library::save_default).unwrap();
+        handle
+            .writer()
+            .unwrap()
+            .commit(
+                &ops,
+                LiveHolders {
+                    hotkey_tag_filters: &mut Vec::new(),
+                },
+            )
+            .unwrap();
 
         let reloaded = crate::database::Database::load_default().unwrap();
         let programs = reloaded.programs.as_mapping().unwrap();
@@ -881,23 +891,72 @@ fn a_broken_program_name_is_taken_until_deleted() {
     assert!(lib.catalog().broken().is_empty());
 }
 
-/// A library that did not load refuses every save, so the file stays as
-/// written.
+/// A library that did not load is read-only: it has no writer, so the file
+/// stays as written, and its runtime edits are never saved.
 #[test]
 fn a_library_that_did_not_load_never_saves() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("db.yaml");
-    let on_disk = "macros: {}\nprograms: [Game]\n";
-    std::fs::write(&path, on_disk).unwrap();
-    assert!(Library::load(&path).is_err());
+    crate::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+        let on_disk = "macros: {}\nprograms: [Game]\n";
+        std::fs::write(crate::db_path(), on_disk).unwrap();
 
-    let refused = Library::not_loaded().save_to(&path);
+        let mut handle = LibraryHandle::load_default();
 
-    assert!(
-        matches!(refused, Err(PersistError::NotLoaded)),
-        "{refused:?}"
+        assert!(handle.load_error().is_some());
+        assert!(handle.writer().is_err());
+        assert!(handle.prepare(&sqyre_ports::NoMonitors).unwrap());
+        assert_eq!(std::fs::read_to_string(crate::db_path()).unwrap(), on_disk);
+    });
+}
+
+/// A program rename through the writer rewrites the live hotkey tag
+/// filters, and the report says so.
+#[test]
+fn a_program_rename_rewrites_the_hotkey_tag_filters() {
+    let mut handle = LibraryHandle::writable(
+        Library::from_yaml("programs:\n  Game: {}\n").unwrap(),
+        Saves::Never,
     );
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), on_disk);
+    let mut filters = vec!["Game".to_string(), "farm".to_string()];
+    let ops = [EntityOp::Rename {
+        target: EntityTarget::Program("Game".into()),
+        new_name: "Quest".into(),
+        replace: None,
+    }];
+
+    let report = handle
+        .writer()
+        .unwrap()
+        .commit(
+            &ops,
+            LiveHolders {
+                hotkey_tag_filters: &mut filters,
+            },
+        )
+        .unwrap();
+
+    assert_eq!(filters, ["Quest", "farm"]);
+    assert!(report.live_changed);
+}
+
+/// A failed save is kept on the writer until a save succeeds; saves go to
+/// the data folder as it is when they run.
+#[test]
+fn a_failed_save_is_kept_until_one_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocker = dir.path().join("file");
+    std::fs::write(&blocker, "").unwrap();
+    let mut handle = LibraryHandle::writable(Library::default(), Saves::ToDataFolder);
+
+    crate::with_sqyre_dir_override(blocker, || {
+        assert!(handle.writer().unwrap().save().is_err());
+    });
+    assert!(handle.save_error().is_some());
+
+    crate::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+        handle.writer().unwrap().save().unwrap();
+    });
+    assert!(handle.save_error().is_none());
 }
 
 /// A save keeps the program keys the catalog does not know.

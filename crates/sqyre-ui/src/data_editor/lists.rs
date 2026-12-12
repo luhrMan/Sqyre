@@ -841,8 +841,10 @@ mod tests {
 
     #[test]
     fn select_program_and_entity_reject_temporary_program() {
-        let mut library =
-            sqyre_persist::Library::new(Vec::new(), Default::default(), game_catalog(&[]));
+        let mut library = sqyre_persist::LibraryHandle::writable(
+            sqyre_persist::Library::new(Vec::new(), Default::default(), game_catalog(&[])),
+            sqyre_persist::Saves::Never,
+        );
         library.runtime().reset_recording_program().unwrap();
         let cat = library.catalog().clone();
         let settings = UserSettings::default();

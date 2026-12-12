@@ -49,9 +49,6 @@ pub fn show_floating_windows(app: &mut SqyreApp, ctx: &egui::Context) {
         crate::data_editor_ctx!(app, ctx),
         &mut app.assets.preview_tooltips,
     );
-    if app.data_editor.take_hotkey_refresh() {
-        app.refresh_macro_hotkey_bindings();
-    }
     app.observe_changes();
 
     {

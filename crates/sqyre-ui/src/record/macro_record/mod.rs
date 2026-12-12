@@ -22,7 +22,7 @@ use sqyre_domain::{
     collect_known_variable_names, root_loop, Action, ActionId, Macro, TEMPORARY_PROGRAM,
 };
 use sqyre_hotkeys::{MacroHotkeyBridge, MacroRecordBridge, ScreenClickBridge};
-use sqyre_persist::{CatalogView, Library};
+use sqyre_persist::CatalogView;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -83,7 +83,7 @@ pub struct MacroRecordShow<'a> {
     pub ctx: &'a egui::Context,
     pub macro_hotkeys: &'a MacroHotkeyBridge,
     pub bridge: &'a MacroRecordBridge,
-    pub library: &'a mut Library,
+    pub library: &'a mut sqyre_persist::LibraryHandle,
     pub icons: &'a mut IconCache,
     pub previews: &'a mut PreviewTooltipCache,
     pub chord_record: &'a mut ChordRecordUi,
@@ -131,7 +131,7 @@ impl MacroRecordUi {
         &mut self,
         macro_hotkeys: &MacroHotkeyBridge,
         bridge: &MacroRecordBridge,
-        library: &mut Library,
+        library: &mut sqyre_persist::LibraryHandle,
     ) -> bool {
         if !matches!(self, Self::Closed) {
             return false;
@@ -801,7 +801,7 @@ mod tests {
         ui: &mut MacroRecordUi,
         hotkeys: &MacroHotkeyBridge,
         bridge: &MacroRecordBridge,
-        library: &mut Library,
+        library: &mut sqyre_persist::LibraryHandle,
     ) {
         let ctx = egui::Context::default();
         let paint = ctx.clone();
@@ -836,7 +836,8 @@ mod tests {
     fn macro_record_esc_finishes_resumes_and_omits_esc() {
         let hotkeys = MacroHotkeyBridge::new();
         let bridge = MacroRecordBridge::new();
-        let mut library = Library::default();
+        let mut library =
+            sqyre_persist::LibraryHandle::writable(Default::default(), sqyre_persist::Saves::Never);
         let mut ui = MacroRecordUi::default();
         assert!(ui.open(&hotkeys, &bridge, &mut library));
         assert!(hotkeys.is_suspended());
@@ -867,7 +868,8 @@ mod tests {
     fn macro_record_cancel_resumes_hotkeys() {
         let hotkeys = MacroHotkeyBridge::new();
         let bridge = MacroRecordBridge::new();
-        let mut library = Library::default();
+        let mut library =
+            sqyre_persist::LibraryHandle::writable(Default::default(), sqyre_persist::Saves::Never);
         let mut ui = MacroRecordUi::default();
         assert!(ui.open(&hotkeys, &bridge, &mut library));
         assert!(hotkeys.is_suspended());

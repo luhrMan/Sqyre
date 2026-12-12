@@ -282,7 +282,7 @@ impl SettingsUi {
     }
 
     /// Clear a custom data path and reload from the default Flatpak/native location.
-    pub(super) fn reset_sqyre_to_sandbox(&mut self, library: &mut Library) {
+    pub(super) fn reset_sqyre_to_sandbox(&mut self, library: &mut sqyre_persist::LibraryHandle) {
         if self.settings.data.sqyre_dir.trim().is_empty() {
             return;
         }
@@ -362,7 +362,7 @@ impl SettingsUi {
         &mut self,
         path: PathBuf,
         mode: ImportMode,
-        library: &mut Library,
+        library: &mut sqyre_persist::LibraryHandle,
     ) {
         if let Err(e) = import_backup(&path, mode) {
             self.status_banner.set_err(format!(
@@ -407,7 +407,7 @@ impl SettingsUi {
         old_dir: PathBuf,
         new_dir: PathBuf,
         move_data: bool,
-        library: &mut Library,
+        library: &mut sqyre_persist::LibraryHandle,
     ) {
         if move_data && old_dir.exists() {
             if let Err(e) = move_dir(&old_dir, &new_dir) {
@@ -431,26 +431,19 @@ impl SettingsUi {
 
     pub(super) fn reload_data_from_disk(
         &mut self,
-        library: &mut Library,
+        library: &mut sqyre_persist::LibraryHandle,
         err_context: &str,
         ok_msg: &str,
     ) {
-        match Library::load_default() {
-            Ok(loaded) => {
-                *library = loaded;
-                crate::host::catalog_seed::prepare_library(library);
-                self.reload_requested = true;
-                self.status_banner.set_ok(ok_msg.to_string());
-            }
-            Err(e) => {
-                *library = Library::not_loaded();
-                crate::host::catalog_seed::seed_fresh_library(library);
-                self.reload_requested = true;
-                self.status_banner.set_err(format!(
-                    "{err_context} but failed to load db.yaml: {}",
-                    crate::widgets::status_banner::user_error_detail(&e)
-                ));
-            }
+        *library = sqyre_persist::LibraryHandle::load_default();
+        crate::host::catalog_seed::prepare_library(library);
+        self.reload_requested = true;
+        match library.load_error() {
+            None => self.status_banner.set_ok(ok_msg.to_string()),
+            Some(e) => self.status_banner.set_err(format!(
+                "{err_context} but failed to load db.yaml: {}",
+                crate::widgets::status_banner::user_error_detail(e)
+            )),
         }
     }
 }

@@ -203,54 +203,30 @@ mod overlay_gate_tests {
         let mut screen = SqyreApp::for_tests();
         screen
             .workspace
-            .library
-            .commit(
-                &[sqyre_persist::EntityOp::create_program(
-                    sqyre_domain::GENERAL_PROGRAM,
-                )],
-                &mut [],
-                |_| Ok(()),
-            )
-            .unwrap();
+            .commit_for_tests(&[sqyre_persist::EntityOp::create_program(
+                sqyre_domain::GENERAL_PROGRAM,
+            )]);
         screen
             .workspace
-            .library
-            .commit(
-                &[sqyre_persist::EntityOp::create_in(
-                    sqyre_domain::GENERAL_PROGRAM,
-                    sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
-                )],
-                &mut [],
-                |_| Ok(()),
-            )
-            .unwrap();
+            .commit_for_tests(&[sqyre_persist::EntityOp::create_in(
+                sqyre_domain::GENERAL_PROGRAM,
+                sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+            )]);
         screen.hotkey.screen_click.arm_point();
         arm_and_sync(&mut screen);
 
         let mut macro_rec = SqyreApp::for_tests();
         macro_rec
             .workspace
-            .library
-            .commit(
-                &[sqyre_persist::EntityOp::create_program(
-                    sqyre_domain::GENERAL_PROGRAM,
-                )],
-                &mut [],
-                |_| Ok(()),
-            )
-            .unwrap();
+            .commit_for_tests(&[sqyre_persist::EntityOp::create_program(
+                sqyre_domain::GENERAL_PROGRAM,
+            )]);
         macro_rec
             .workspace
-            .library
-            .commit(
-                &[sqyre_persist::EntityOp::create_in(
-                    sqyre_domain::GENERAL_PROGRAM,
-                    sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
-                )],
-                &mut [],
-                |_| Ok(()),
-            )
-            .unwrap();
+            .commit_for_tests(&[sqyre_persist::EntityOp::create_in(
+                sqyre_domain::GENERAL_PROGRAM,
+                sqyre_persist::OverlayButtonConfig::new("Demo Macro", ""),
+            )]);
         macro_rec.hotkey.macro_record_bridge.arm();
         arm_and_sync(&mut macro_rec);
     }

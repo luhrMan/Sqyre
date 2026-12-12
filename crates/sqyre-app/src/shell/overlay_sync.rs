@@ -212,7 +212,7 @@ fn apply_overlay_and_hub_moves(
         .data_editor
         .apply_overlay_relocations(app.workspace.library.catalog(), relocated);
     if !ops.is_empty() {
-        if let Err(e) = app.workspace.commit(&ops) {
+        if let Err(e) = app.commit_library(&ops) {
             sqyre_ui::host::log::warn(format_args!("save overlay relocation: {e}"));
         }
     }

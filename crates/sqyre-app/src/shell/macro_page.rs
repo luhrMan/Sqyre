@@ -98,7 +98,7 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
                     open_broken: (app.shell.macro_center == MacroCenter::YamlBuilder)
                         .then(|| app.macro_yaml_builder.open_broken())
                         .flatten(),
-                    hotkey_tag_filters: &app.workspace.hotkey_tag_filters,
+                    hotkey_tag_filters: &app.settings_ui.settings().runtime.hotkey_tag_filters,
                     icons: &mut app.assets.icon_cache,
                     compact_program_headers: app.settings_ui.settings().ui.compact_program_headers,
                 },
@@ -109,14 +109,15 @@ pub fn right_panel() -> sqyre_ui::layout::PanelSlots<'static, SqyreApp> {
         }),
         add_bottom: Some(Box::new(|ui, app| {
             let ws = &app.workspace;
+            let load_error = ws.library.load_error().map(ToString::to_string);
             let intent = MacroListPanel::paint_bottom(
                 ui,
                 MacroListStatus {
-                    load_error: ws.load_error.as_deref(),
+                    load_error: load_error.as_deref(),
                     platform_warning: ws.platform_warning.as_deref(),
-                    save_error: ws.save_error.as_deref(),
+                    save_error: ws.library.save_error(),
                 },
-                &ws.hotkey_tag_filters,
+                &app.settings_ui.settings().runtime.hotkey_tag_filters,
                 CatalogView::from(ws.library.catalog()),
                 &mut app.assets.icon_cache,
             );

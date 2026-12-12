@@ -45,12 +45,11 @@ pub use tabs::EditorTab;
 pub struct DataEditorCtx<'a> {
     pub ctx: &'a egui::Context,
     /// The macros and program catalog.
-    pub library: &'a mut Library,
+    pub library: &'a mut sqyre_persist::LibraryHandle,
     pub icons: &'a mut IconCache,
     pub screen_click: &'a ScreenClickBridge,
+    /// Settings; their hotkey tag filters follow program renames.
     pub settings: &'a mut UserSettings,
-    /// Live hotkey tag selection. A program rename rewrites name tags here too.
-    pub hotkey_tag_filters: &'a mut Vec<String>,
 }
 
 #[derive(Default)]
@@ -70,11 +69,6 @@ pub struct DataEditor {
 }
 
 impl DataEditor {
-    /// Take the one-shot flag set when a program rename rewrote name tags.
-    pub fn take_hotkey_refresh(&mut self) -> bool {
-        self.jobs.take_hotkey_refresh()
-    }
-
     /// Live Overlay-tab form as an on-screen button preview (position, size, icon, style).
     ///
     /// The overlay button selected on the Overlay tab, as stored.
@@ -376,7 +370,8 @@ impl DataEditor {
             self.prompts.confirm.subject(),
             Some(PendingConfirm::Delete { refs: None, .. })
         ) {
-            let lines = self.delete_ref_lines(env.library, env.hotkey_tag_filters);
+            let lines =
+                self.delete_ref_lines(env.library, &env.settings.runtime.hotkey_tag_filters);
             if let Some(PendingConfirm::Delete { refs, .. }) = self.prompts.confirm.subject_mut() {
                 *refs = Some(lines);
             }

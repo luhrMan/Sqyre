@@ -6,7 +6,8 @@ use sqyre_domain::{
     VariableDecl, VariableType, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{
-    EntityOp, EntityValue, Library, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea,
+    EntityOp, EntityValue, Library, LibraryHandle, LiveHolders, ProgramCatalog, ProgramItem,
+    ProgramPoint, ProgramSearchArea, Saves,
 };
 
 const DEMO_PROGRAM: &str = "Demo Program";
@@ -172,9 +173,13 @@ pub fn demo_macros() -> Vec<Macro> {
     vec![demo_macro(), demo_utility_macro()]
 }
 
-/// The demo catalog with the demo macros, each added by a commit.
-pub fn demo_library() -> Library {
-    let mut library = Library::new(Vec::new(), Default::default(), demo_catalog());
+/// The demo catalog with the demo macros, each added by a commit; it never
+/// saves.
+pub fn demo_library() -> LibraryHandle {
+    let mut library = LibraryHandle::writable(
+        Library::new(Vec::new(), Default::default(), demo_catalog()),
+        Saves::Never,
+    );
     let ops: Vec<_> = demo_macros()
         .into_iter()
         .map(|m| EntityOp::Create {
@@ -185,7 +190,15 @@ pub fn demo_library() -> Library {
         })
         .collect();
     library
-        .commit(&ops, &mut [], |_| Ok(()))
+        .writer()
+        .and_then(|w| {
+            w.commit(
+                &ops,
+                LiveHolders {
+                    hotkey_tag_filters: &mut Vec::new(),
+                },
+            )
+        })
         .expect("the demo macros are valid");
     library
 }

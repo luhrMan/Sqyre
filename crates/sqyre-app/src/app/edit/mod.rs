@@ -46,36 +46,31 @@ impl SqyreApp {
         sqyre_ui::host::play_cue(&s.sound, sqyre_ui::host::SoundCue::Delete);
     }
 
+    /// The hotkey tag filters, kept in settings: when set, macros matching
+    /// any of these tags (empty string = untagged) have hotkeys enabled;
+    /// empty = hotkeys off.
+    pub(crate) fn hotkey_tag_filters(&self) -> &[String] {
+        &self.settings_ui.settings().runtime.hotkey_tag_filters
+    }
+
     /// Drop stale filter entries when no macro still carries that tag (or a nested path under it).
     /// Returns `true` when the filter set changed.
     pub(crate) fn sanitize_hotkey_tag_filter(&mut self) -> bool {
-        let before = self.workspace.hotkey_tag_filters.len();
-        self.workspace.hotkey_tag_filters.retain(|tag| {
+        let macros = self.workspace.library.macros();
+        let filters = &mut self.settings_ui.settings_mut().runtime.hotkey_tag_filters;
+        let before = filters.len();
+        filters.retain(|tag| {
             if tag.is_empty() {
-                self.workspace
-                    .library
-                    .macros()
-                    .iter()
-                    .any(|m| m.tags.is_empty())
+                macros.iter().any(|m| m.tags.is_empty())
             } else {
-                self.workspace.library.macros().iter().any(|m| {
+                macros.iter().any(|m| {
                     m.tags
                         .iter()
                         .any(|t| tag_is_under_or_eq(&normalize_tag_path(t), tag))
                 })
             }
         });
-        self.workspace.hotkey_tag_filters.len() != before
-    }
-
-    /// Write [`Workspace::hotkey_tag_filters`] into settings when it drifted.
-    pub(crate) fn persist_hotkey_tag_filter(&mut self) {
-        let filter = self.workspace.hotkey_tag_filters.clone();
-        if self.settings_ui.settings().runtime.hotkey_tag_filters == filter {
-            return;
-        }
-        self.settings_ui.settings_mut().runtime.hotkey_tag_filters = filter;
-        self.settings_ui.save_or_warn("hotkey tag filter");
+        filters.len() != before
     }
 
     /// Set the hotkey tag selection (sorted, deduped). Persists and refreshes bindings.
@@ -93,11 +88,11 @@ impl SqyreApp {
             .collect();
         tags.sort();
         tags.dedup();
-        if self.workspace.hotkey_tag_filters == tags {
+        if self.hotkey_tag_filters() == tags {
             return;
         }
-        self.workspace.hotkey_tag_filters = tags;
-        self.persist_hotkey_tag_filter();
+        self.settings_ui.settings_mut().runtime.hotkey_tag_filters = tags;
+        self.settings_ui.save_or_warn("hotkey tag filter");
         self.refresh_macro_hotkey_bindings();
     }
 
@@ -110,17 +105,11 @@ impl SqyreApp {
         } else {
             normalize_tag_path(&tag)
         };
-        if let Some(i) = self
-            .workspace
-            .hotkey_tag_filters
-            .iter()
-            .position(|t| t == &tag)
-        {
-            self.workspace.hotkey_tag_filters.remove(i);
+        let filters = &mut self.settings_ui.settings_mut().runtime.hotkey_tag_filters;
+        if let Some(i) = filters.iter().position(|t| t == &tag) {
+            filters.remove(i);
         } else if !tag.is_empty()
-            && self
-                .workspace
-                .hotkey_tag_filters
+            && filters
                 .iter()
                 .any(|f| !f.is_empty() && tag_is_under_or_eq(&tag, f) && f != &tag)
         {
@@ -129,23 +118,21 @@ impl SqyreApp {
         } else {
             // Drop filters nested under the newly selected path (now redundant).
             if !tag.is_empty() {
-                self.workspace
-                    .hotkey_tag_filters
-                    .retain(|t| t.is_empty() || !tag_is_under_or_eq(t, &tag));
+                filters.retain(|t| t.is_empty() || !tag_is_under_or_eq(t, &tag));
             }
-            self.workspace.hotkey_tag_filters.push(tag);
-            self.workspace.hotkey_tag_filters.sort();
-            self.workspace.hotkey_tag_filters.dedup();
+            filters.push(tag);
+            filters.sort();
+            filters.dedup();
         }
-        self.persist_hotkey_tag_filter();
+        self.settings_ui.save_or_warn("hotkey tag filter");
         self.refresh_macro_hotkey_bindings();
     }
 
     pub(crate) fn refresh_macro_hotkey_bindings(&mut self) {
         if self.sanitize_hotkey_tag_filter() {
-            self.persist_hotkey_tag_filter();
+            self.settings_ui.save_or_warn("hotkey tag filter");
         }
-        let filters = self.workspace.hotkey_tag_filters.as_slice();
+        let filters = self.hotkey_tag_filters();
         let bindings = self
             .workspace
             .library
@@ -167,8 +154,8 @@ impl SqyreApp {
 
     /// Surface a failed `persist_database` to the toolbar status line.
     ///
-    /// [`Workspace::persist_database`] already sets [`Workspace::save_error`] (macro-list banner);
-    /// this also pushes the same failure into the always-visible run status.
+    /// The library handle already keeps the failure (macro-list banner);
+    /// this also pushes it into the always-visible run status.
     pub(crate) fn report_persist_failure(
         &self,
         op: &'static str,
@@ -402,11 +389,30 @@ impl SqyreApp {
         self.finish_library_edit(result);
     }
 
+    /// Commit `ops` to the library, the hotkey tag filters in settings
+    /// following; [`Self::observe_changes`] saves them when they changed.
+    pub(crate) fn commit_library(
+        &mut self,
+        ops: &[sqyre_persist::EntityOp],
+    ) -> Result<sqyre_persist::ChangeReport, sqyre_persist::PersistError> {
+        self.workspace.commit(
+            ops,
+            sqyre_persist::LiveHolders {
+                hotkey_tag_filters: &mut self.settings_ui.settings_mut().runtime.hotkey_tag_filters,
+            },
+        )
+    }
+
     /// Hand the library's changes since the last call to every view that
-    /// follows them; leave the YAML Builder when its macro was deleted.
+    /// follows them; leave the YAML Builder when its macro was deleted. When
+    /// a change rewrote the hotkey tag filters, save settings and rebind.
     pub(crate) fn observe_changes(&mut self) {
         use sqyre_ui::change_observer::{ChangeObserver, SearchTemplates};
         let reports = self.workspace.library.take_reports();
+        if reports.iter().any(|r| r.live_changed) {
+            self.settings_ui.save_or_warn("hotkey tag filter");
+            self.refresh_macro_hotkey_bindings();
+        }
         let catalog = sqyre_persist::CatalogView::from(self.workspace.library.catalog());
         for report in &reports {
             let observers: [&mut dyn ChangeObserver; 5] = [
@@ -453,6 +459,7 @@ impl SqyreApp {
         MacroEditor {
             workspace: &mut self.workspace,
             tree: &mut self.tree,
+            hotkey_tag_filters: &mut self.settings_ui.settings_mut().runtime.hotkey_tag_filters,
         }
     }
 
@@ -616,6 +623,11 @@ mod tests {
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
             let mut app = SqyreApp::for_tests();
+            app.workspace
+                .library
+                .writer()
+                .unwrap()
+                .set_saves(sqyre_persist::Saves::ToDataFolder);
             app.workspace.persist_database().expect("initial save");
             make_unwritable(dir.path());
             f(&mut app);
@@ -749,7 +761,7 @@ mod tests {
                     .collect::<Vec<_>>(),
                 names_before
             );
-            assert!(app.workspace.save_error.is_some());
+            assert!(app.workspace.library.save_error().is_some());
             assert!(
                 status_text(app).starts_with("Create macro failed:"),
                 "status={}",
