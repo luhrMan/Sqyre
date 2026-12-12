@@ -389,20 +389,6 @@ impl SqyreApp {
         self.finish_library_edit(result);
     }
 
-    /// Commit `ops` to the library, the hotkey tag filters in settings
-    /// following; [`Self::observe_changes`] saves them when they changed.
-    pub(crate) fn commit_library(
-        &mut self,
-        ops: &[sqyre_persist::EntityOp],
-    ) -> Result<sqyre_persist::ChangeReport, sqyre_persist::PersistError> {
-        self.workspace.commit(
-            ops,
-            sqyre_persist::LiveHolders {
-                hotkey_tag_filters: &mut self.settings_ui.settings_mut().runtime.hotkey_tag_filters,
-            },
-        )
-    }
-
     /// Hand the library's changes since the last call to every view that
     /// follows them; leave the YAML Builder when its macro was deleted. When
     /// a change rewrote the hotkey tag filters, save settings and rebind.

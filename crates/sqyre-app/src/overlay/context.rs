@@ -6,6 +6,20 @@ use sqyre_overlay::OverlayButtonContextAction;
 use sqyre_ui::data_editor::EditorTab;
 
 impl SqyreApp {
+    /// Commit `ops` to the library (overlay-button edits), the hotkey tag
+    /// filters in settings following; [`Self::observe_changes`] saves them when they changed.
+    pub(crate) fn commit_library(
+        &mut self,
+        ops: &[sqyre_persist::EntityOp],
+    ) -> Result<sqyre_persist::ChangeReport, sqyre_persist::PersistError> {
+        self.workspace.commit(
+            ops,
+            sqyre_persist::LiveHolders {
+                hotkey_tag_filters: &mut self.settings_ui.settings_mut().runtime.hotkey_tag_filters,
+            },
+        )
+    }
+
     /// Apply Open settings / Disable picks from overlay hosts.
     #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
     pub(crate) fn drain_overlay_context_actions(&mut self, ctx: &egui::Context) {
