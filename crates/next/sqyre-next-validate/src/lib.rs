@@ -269,6 +269,8 @@ pub fn validate_name(kind: EntityKind, name: &str) -> Result<()> {
                 return Err(ValidateError::EmptyName);
             }
         }
+        NameRule::Variable => validate_variable_name(name)?,
+        NameRule::Optional => {}
     }
     if let Some(reserved) = spec.reservation(name) {
         return Err(ValidateError::Reserved {
@@ -1058,12 +1060,21 @@ mod tests {
     #[test]
     fn every_kind_checks_names_by_its_rule() {
         for kind in EntityKind::ALL {
+            let rule = kind.spec().name_rule;
             assert!(validate_name(kind, "Farm").is_ok(), "{kind}");
-            assert!(validate_name(kind, "").is_err(), "{kind}");
-            let file_name = validate_name(kind, "bad~name").is_err();
             assert_eq!(
-                file_name,
-                kind.spec().name_rule == NameRule::FileName,
+                validate_name(kind, "").is_err(),
+                rule != NameRule::Optional,
+                "{kind}"
+            );
+            assert_eq!(
+                validate_name(kind, "bad~name").is_err(),
+                rule == NameRule::FileName,
+                "{kind}"
+            );
+            assert_eq!(
+                validate_name(kind, "a{b}").is_err(),
+                rule == NameRule::Variable,
                 "{kind}"
             );
         }

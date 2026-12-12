@@ -11,6 +11,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 | Kind | Belongs to | Named | Fixed |
 |------|------------|-------|-------|
 | Macro | — | freely, except "Quick Access Hub" | — |
+| Action | a macro | optionally, and two may share a name: an action is known by its place in the tree | the root loop can't be moved or deleted |
+| Variable | a macro | without `$`, `{`, `}` or control characters, and not as a variable Sqyre sets while a macro runs | — |
 | Program | — | freely, except "temporary" | General can't be renamed or deleted |
 | Item | a program | freely | — |
 | Point | a program, per screen resolution | freely | — |
@@ -22,7 +24,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Names
 
-- A name is unique within its kind and owner. Different kinds may share a name: a point and a search area can both be "Bag".
+- A name is unique within its kind and owner. An action is the one kind known by its place rather than its name, so its name is a label two actions may share. Different kinds may share a name: a point and a search area can both be "Bag".
 - Two names are the same name when they differ only in letter case or in spaces around them: "Farm", "farm" and " FARM " are one name. Case compares alike in every language, with no language's own rules: "Straße" and "STRASSE" are one name, as is an "é" typed as one character or two, but the Turkish "İ" is not "i". A name keeps the spelling it was given.
 - A reference names the entity whose name is the same name, however the reference spells it, and follows that entity's rename and delete.
 - Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".

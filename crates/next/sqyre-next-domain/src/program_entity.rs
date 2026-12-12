@@ -13,6 +13,12 @@ pub enum NameRule {
     /// Any non-empty name: the entity is named after another (an overlay
     /// button after its macro).
     NamedAfterAnother,
+    /// A variable's name: no `$`, `{`, `}` or control characters, and not
+    /// one Sqyre sets while a macro runs.
+    Variable,
+    /// Any name, or none: the entity is known by its place, not its name
+    /// (an action), so two may share one.
+    Optional,
 }
 
 /// A name no user may give an entity of a kind: Sqyre creates the entity
@@ -132,10 +138,11 @@ impl KindSpec {
     }
 
     const fn named_after_another(self) -> Self {
-        Self {
-            name_rule: NameRule::NamedAfterAnother,
-            ..self
-        }
+        self.naming(NameRule::NamedAfterAnother)
+    }
+
+    const fn naming(self, name_rule: NameRule) -> Self {
+        Self { name_rule, ..self }
     }
 
     /// The reservation holding `name`, if any.
@@ -168,6 +175,13 @@ const MACRO: KindSpec =
         name: QUICK_ACCESS_HUB_NAME,
         held_by: "the Quick Access hub",
     }]);
+/// An action is known by its place in its macro's tree; its name is a label.
+const ACTION: KindSpec = KindSpec::named("action", "actions", "Action", "Actions")
+    .of(EntityKind::Macro)
+    .naming(NameRule::Optional);
+const VARIABLE: KindSpec = KindSpec::named("variable", "variables", "Variable", "Variables")
+    .of(EntityKind::Macro)
+    .naming(NameRule::Variable);
 /// A program's own file is the icon of the process it is bound to.
 const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Programs")
     .reserving(&[ReservedName {
@@ -262,11 +276,15 @@ impl std::fmt::Display for ProgramEntityKind {
     }
 }
 
-/// Anything Sqyre stores under a name: a macro, a program, one of a
-/// program's entities, or an item's icon variant.
+/// Anything Sqyre stores: a macro, one of its actions or variables, a
+/// program, one of a program's entities, or an item's icon variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EntityKind {
     Macro,
+    /// One action of a macro's tree.
+    Action,
+    /// One variable a macro declares.
+    Variable,
     Program,
     Of(ProgramEntityKind),
     /// One image of an item; the item's files are its variants.
@@ -275,8 +293,10 @@ pub enum EntityKind {
 
 impl EntityKind {
     /// Every kind, in the order the Example Map's Kinds table lists them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Macro,
+        Self::Action,
+        Self::Variable,
         Self::Program,
         Self::Of(ProgramEntityKind::Item),
         Self::Of(ProgramEntityKind::Point),
@@ -291,6 +311,8 @@ impl EntityKind {
     pub const fn spec(self) -> &'static KindSpec {
         match self {
             Self::Macro => &MACRO,
+            Self::Action => &ACTION,
+            Self::Variable => &VARIABLE,
             Self::Program => &PROGRAM,
             Self::Of(kind) => kind.spec(),
             Self::Variant => &VARIANT,

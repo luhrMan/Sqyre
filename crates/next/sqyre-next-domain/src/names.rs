@@ -83,6 +83,10 @@ pub mod kind {
     kinds! {
         /// A macro.
         Macro => EntityKind::Macro;
+        /// An action of a macro.
+        Action => EntityKind::Action;
+        /// A variable of a macro.
+        Variable => EntityKind::Variable;
         /// A program.
         Program => EntityKind::Program;
         /// An item of a program.
