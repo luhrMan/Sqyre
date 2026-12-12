@@ -1324,34 +1324,81 @@ pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
     FOREACH_CELL_BUILTIN_BOTTOM,
 ];
 
+/// Repeats its actions up to its count and, when its condition is on,
+/// while that condition holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
+pub struct Loop {
+    /// Passes to make; empty (written as null) sets no count limit. First,
+    /// so its pill leads the row.
+    #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
+    #[field(summary = tree)]
+    pub count: Option<Count>,
+    /// A name for this loop, shown in the tree.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub name: String,
+    /// When on, the loop also repeats only while this holds, checked before
+    /// each pass; off, it repeats on its count alone.
+    #[serde(flatten, default, with = "loop_condition")]
+    #[field(label = "While", summary = tip)]
+    pub condition: Option<Condition>,
+    /// The actions repeated.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
+    pub subactions: Vec<Action>,
+}
+
+impl Default for Loop {
+    fn default() -> Self {
+        Self {
+            count: LoopCount::value(),
+            name: String::new(),
+            condition: None,
+            subactions: Vec::new(),
+        }
+    }
+}
+
+impl Unused for Loop {}
+
+/// Runs its actions when its condition holds, and its else actions when it
+/// does not.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct Conditional {
+    /// A name for this test, shown in the tree.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub name: String,
+    #[serde(flatten)]
+    pub condition: Condition,
+    /// The actions run when the condition holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
+    pub subactions: Vec<Action>,
+    /// The actions run when it does not.
+    #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
+    pub else_actions: Vec<Action>,
+}
+
+impl Unused for Conditional {}
+
+/// Leaves the loop it is in, or skips to its next pass.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct LoopJump {
+    /// Break out of the loop, or continue with its next pass.
+    #[field(summary = tree)]
+    pub mode: LoopJumpMode,
+}
+
+impl Unused for LoopJump {}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ActionKind {
-    Loop {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        name: String,
-        /// Passes to make; `None` (written as null) sets no count limit.
-        #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
-        count: Option<Count>,
-        /// When on, the loop also repeats only while this holds, checked
-        /// before each pass; `None` repeats on the count alone.
-        #[serde(flatten, with = "loop_condition")]
-        condition: Option<Condition>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        subactions: Vec<Action>,
-    },
-    Conditional {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        name: String,
-        #[serde(flatten)]
-        condition: Condition,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        subactions: Vec<Action>,
-        #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
-        else_actions: Vec<Action>,
-    },
+    Loop(Loop),
+    Conditional(Conditional),
     ImageSearch(Box<ImageSearchData>),
     Ocr(Box<OcrData>),
     FindPixel(Box<FindPixelData>),
@@ -1508,9 +1555,7 @@ pub enum ActionKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
-    LoopJump {
-        mode: LoopJumpMode,
-    },
+    LoopJump(LoopJump),
 }
 
 #[cfg(test)]
@@ -1574,7 +1619,7 @@ mod tests {
     #[test]
     fn a_loop_condition_is_on_when_its_clauses_or_match_are_written() {
         let read = |yaml: &str| match serde_yaml::from_str::<ActionKind>(yaml).unwrap() {
-            ActionKind::Loop { condition, .. } => condition,
+            ActionKind::Loop(Loop { condition, .. }) => condition,
             other => panic!("not a loop: {other:?}"),
         };
         assert_eq!(read("type: loop\nname: l"), None);
@@ -1586,12 +1631,12 @@ mod tests {
         assert!(serde_yaml::from_str::<ActionKind>("type: while\nname: w").is_err());
 
         let write = |condition| {
-            let kind = ActionKind::Loop {
+            let kind = ActionKind::Loop(Loop {
                 name: "l".into(),
                 count: None,
                 condition,
                 subactions: Vec::new(),
-            };
+            });
             let yaml = serde_yaml::to_string(&kind).unwrap();
             assert_eq!(serde_yaml::from_str::<ActionKind>(&yaml).unwrap(), kind);
             yaml
@@ -1783,7 +1828,7 @@ time: 1
     fn root_loop_is_named_root() {
         let root = root_loop(vec![]);
         match &root.kind {
-            ActionKind::Loop { name, .. } => assert_eq!(name, "root"),
+            ActionKind::Loop(Loop { name, .. }) => assert_eq!(name, "root"),
             _ => panic!("expected loop"),
         }
         assert!(root.id.is_root());
@@ -2024,11 +2069,11 @@ pub fn root_loop(subactions: Vec<Action>) -> Action {
         id: ActionId::root(),
         disabled: false,
         else_enabled: None,
-        kind: ActionKind::Loop {
+        kind: ActionKind::Loop(Loop {
             name: "root".into(),
             count: Some(crate::Count::Times(1)),
             condition: None,
             subactions,
-        },
+        }),
     }
 }

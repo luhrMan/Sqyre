@@ -6,8 +6,8 @@ impl ActionKind {
     pub fn display_name(&self) -> String {
         let label = self.action_type().label();
         match self {
-            Self::Loop { name, .. }
-            | Self::Conditional { name, .. }
+            Self::Loop(Loop { name, .. })
+            | Self::Conditional(Conditional { name, .. })
             | Self::ForEachRow { name, .. }
             | Self::ForEachCell { name, .. } => named_branch_label(label, name),
             Self::ImageSearch(d) => named_branch_label(label, &d.name),
@@ -86,7 +86,7 @@ impl ActionKind {
                     format!("{label}: {} · {}", data.program, data.atlas)
                 }
             }
-            Self::LoopJump { mode } => match mode {
+            Self::LoopJump(LoopJump { mode }) => match mode {
                 LoopJumpMode::Break => "Break".into(),
                 LoopJumpMode::Continue => "Continue".into(),
             },
@@ -176,16 +176,16 @@ mod tests {
         let run = kind("runmacro").display_name();
         assert!(run.starts_with("Run "), "{run}");
         assert_eq!(
-            ActionKind::LoopJump {
+            ActionKind::LoopJump(LoopJump {
                 mode: LoopJumpMode::Break
-            }
+            })
             .display_name(),
             "Break"
         );
         assert_eq!(
-            ActionKind::LoopJump {
+            ActionKind::LoopJump(LoopJump {
                 mode: LoopJumpMode::Continue
-            }
+            })
             .display_name(),
             "Continue"
         );
@@ -217,21 +217,21 @@ mod tests {
         // Empty name → bare label; named → "Label: name".
         let bare = kind("loop").display_name();
         assert!(!bare.contains(':'), "{bare}");
-        let named = ActionKind::Loop {
+        let named = ActionKind::Loop(Loop {
             name: "farm".into(),
             count: Some(crate::Count::Times(3)),
             condition: None,
             subactions: Vec::new(),
-        }
+        })
         .display_name();
         assert!(named.ends_with(": farm"), "{named}");
 
-        let cond = ActionKind::Conditional {
+        let cond = ActionKind::Conditional(Conditional {
             name: "hp low".into(),
             condition: Condition::default(),
             subactions: Vec::new(),
             else_actions: Vec::new(),
-        }
+        })
         .display_name();
         assert!(cond.ends_with(": hp low"), "{cond}");
 

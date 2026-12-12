@@ -22,7 +22,7 @@ impl ActionKind {
 
     pub fn else_actions(&self) -> Option<&[Action]> {
         match self {
-            Self::Conditional { else_actions, .. } => Some(else_actions),
+            Self::Conditional(Conditional { else_actions, .. }) => Some(else_actions),
             Self::ImageSearch(d) => Some(&d.detection.else_actions),
             Self::Ocr(d) => Some(&d.detection.else_actions),
             Self::FindPixel(d) => Some(&d.detection.else_actions),
@@ -32,7 +32,7 @@ impl ActionKind {
 
     pub fn else_actions_mut(&mut self) -> Option<&mut Vec<Action>> {
         match self {
-            Self::Conditional { else_actions, .. } => Some(else_actions),
+            Self::Conditional(Conditional { else_actions, .. }) => Some(else_actions),
             Self::ImageSearch(d) => Some(&mut d.detection.else_actions),
             Self::Ocr(d) => Some(&mut d.detection.else_actions),
             Self::FindPixel(d) => Some(&mut d.detection.else_actions),
@@ -60,8 +60,8 @@ impl ActionKind {
 
     pub fn children(&self) -> &[Action] {
         match self {
-            Self::Loop { subactions, .. }
-            | Self::Conditional { subactions, .. }
+            Self::Loop(Loop { subactions, .. })
+            | Self::Conditional(Conditional { subactions, .. })
             | Self::ForEachRow { subactions, .. }
             | Self::ForEachCell { subactions, .. }
             | Self::NavigateKey { subactions, .. } => subactions,
@@ -75,8 +75,8 @@ impl ActionKind {
 
     pub fn children_mut(&mut self) -> Option<&mut Vec<Action>> {
         match self {
-            Self::Loop { subactions, .. }
-            | Self::Conditional { subactions, .. }
+            Self::Loop(Loop { subactions, .. })
+            | Self::Conditional(Conditional { subactions, .. })
             | Self::ForEachRow { subactions, .. }
             | Self::ForEachCell { subactions, .. }
             | Self::NavigateKey { subactions, .. } => Some(subactions),

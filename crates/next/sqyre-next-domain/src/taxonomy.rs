@@ -255,8 +255,8 @@ impl crate::ActionKind {
             Press(press) => press.input.delay_class(),
             Move { .. } | Scroll { .. } => DelayClass::Mouse,
             Type { .. } => DelayClass::Keyboard,
-            Loop { .. }
-            | Conditional { .. }
+            Loop(_)
+            | Conditional(_)
             | ImageSearch(_)
             | Ocr(_)
             | FindPixel(_)
@@ -270,7 +270,7 @@ impl crate::ActionKind {
             | RunMacro { .. }
             | NavigateSelect(_)
             | NavigateKey { .. }
-            | LoopJump { .. } => DelayClass::None,
+            | LoopJump(_) => DelayClass::None,
         }
     }
 }

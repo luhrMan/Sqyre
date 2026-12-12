@@ -902,6 +902,7 @@ mod message_snapshot;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_next_domain::{Conditional, Loop};
 
     #[test]
     fn unique_name_appends_the_first_free_counter() {
@@ -1255,12 +1256,12 @@ mod tests {
 
     #[test]
     fn validate_action_tree_walks_children() {
-        let root = Action::new(ActionKind::Loop {
+        let root = Action::new(ActionKind::Loop(Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
             condition: None,
             subactions: vec![key(Key::A), continue_key_wait(&[])],
-        });
+        }));
         assert!(validate_action(&root, None).is_ok());
         let err = validate_action_tree(&root, None).unwrap_err();
         assert_eq!(err.to_string(), "Wait: record Continue keys");
@@ -1272,12 +1273,12 @@ mod tests {
         if let ActionKind::NavigateKey { chord, .. } = &mut key.kind {
             *chord = vec![Key::F1];
         }
-        let root = Action::new(ActionKind::Loop {
+        let root = Action::new(ActionKind::Loop(Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
             condition: None,
             subactions: vec![key],
-        });
+        }));
         let err = validate_action_tree(&root, None).unwrap_err();
         assert_eq!(
             err,
@@ -1295,12 +1296,12 @@ mod tests {
             .children_mut()
             .expect("navigate select children")
             .push(Action::blank(ActionType::Wait));
-        let root = Action::new(ActionKind::Loop {
+        let root = Action::new(ActionKind::Loop(Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
             condition: None,
             subactions: vec![select],
-        });
+        }));
         let err = validate_action_tree(&root, None).unwrap_err();
         assert_eq!(
             err,
@@ -1322,12 +1323,12 @@ mod tests {
             .children_mut()
             .expect("navigate select children")
             .push(wait);
-        let root = Action::new(ActionKind::Loop {
+        let root = Action::new(ActionKind::Loop(Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
             condition: None,
             subactions: vec![key, select],
-        });
+        }));
         let ids: Vec<_> = misplaced_actions(&root)
             .into_iter()
             .map(|(id, _)| id)
@@ -1558,12 +1559,12 @@ mod tests {
     #[test]
     fn a_loop_count_is_a_whole_number_from_zero_or_an_expression() {
         let looped = |count: Option<&str>| {
-            Action::new(ActionKind::Loop {
+            Action::new(ActionKind::Loop(Loop {
                 name: "l".into(),
                 count: count.map(sqyre_next_domain::Count::parse),
                 condition: None,
                 subactions: vec![],
-            })
+            }))
         };
         for count in [None, Some("0"), Some("3"), Some("{n}*2")] {
             assert!(
@@ -1778,7 +1779,7 @@ mod tests {
 
     #[test]
     fn validate_conditional_requires_clause_operands() {
-        let a = Action::new(ActionKind::Conditional {
+        let a = Action::new(ActionKind::Conditional(Conditional {
             name: "c".into(),
             condition: sqyre_next_domain::Condition {
                 match_mode: sqyre_next_domain::MatchMode::All,
@@ -1790,7 +1791,7 @@ mod tests {
             },
             subactions: vec![],
             else_actions: vec![],
-        });
+        }));
         assert_eq!(
             validate_action(&a, None).unwrap_err().to_string(),
             "If: set Left in Clauses 1"
@@ -1798,7 +1799,7 @@ mod tests {
     }
 
     fn condition_on(operator: sqyre_next_domain::ConditionOperator, right: &str) -> Action {
-        Action::new(ActionKind::Loop {
+        Action::new(ActionKind::Loop(Loop {
             name: "w".into(),
             count: None,
             condition: Some(sqyre_next_domain::Condition {
@@ -1810,7 +1811,7 @@ mod tests {
                 }],
             }),
             subactions: vec![],
-        })
+        }))
     }
 
     /// action-tree.md: a Loop repeats while its condition holds when it has
@@ -1818,12 +1819,12 @@ mod tests {
     #[test]
     fn a_loop_needs_a_clause_only_while_its_condition_is_on() {
         let looping = |condition| {
-            Action::new(ActionKind::Loop {
+            Action::new(ActionKind::Loop(Loop {
                 name: "l".into(),
                 count: None,
                 condition,
                 subactions: vec![],
-            })
+            }))
         };
         assert!(validate_action(&looping(None), None).is_ok());
         assert_eq!(
@@ -1889,7 +1890,7 @@ mod tests {
 
     #[test]
     fn validate_conditional_allows_spaced_string_literals() {
-        let a = Action::new(ActionKind::Conditional {
+        let a = Action::new(ActionKind::Conditional(Conditional {
             name: "c".into(),
             condition: sqyre_next_domain::Condition {
                 match_mode: sqyre_next_domain::MatchMode::All,
@@ -1901,7 +1902,7 @@ mod tests {
             },
             subactions: vec![],
             else_actions: vec![],
-        });
+        }));
         assert!(validate_action(&a, None).is_ok());
     }
 
@@ -1970,7 +1971,7 @@ mod tests {
         };
         let condition = |operator: ConditionOperator| {
             blank_with(ActionType::Conditional, |k| {
-                if let ActionKind::Conditional { condition, .. } = k {
+                if let ActionKind::Conditional(Conditional { condition, .. }) = k {
                     condition.clauses = vec![clause(operator)];
                 }
             })

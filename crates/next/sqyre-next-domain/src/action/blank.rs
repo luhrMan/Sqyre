@@ -76,21 +76,21 @@ impl ActionKind {
             ActionType::RunMacro => ActionKind::RunMacro {
                 macro_name: EntityName::default(),
             },
-            ActionType::Conditional => ActionKind::Conditional {
+            ActionType::Conditional => ActionKind::Conditional(Conditional {
                 name: String::new(),
                 condition: Condition::default(),
                 subactions: Vec::new(),
                 else_actions: Vec::new(),
-            },
-            ActionType::Loop => ActionKind::Loop {
+            }),
+            ActionType::Loop => ActionKind::Loop(Loop {
                 name: String::new(),
                 count: Some(crate::Count::Times(1)),
                 condition: None,
                 subactions: Vec::new(),
-            },
-            ActionType::LoopJump => ActionKind::LoopJump {
+            }),
+            ActionType::LoopJump => ActionKind::LoopJump(LoopJump {
                 mode: LoopJumpMode::Break,
-            },
+            }),
             ActionType::ImageSearch => ActionKind::ImageSearch(Box::new(ImageSearchData {
                 tolerance: 0.95,
                 blur: 5,

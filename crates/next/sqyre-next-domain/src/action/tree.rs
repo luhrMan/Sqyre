@@ -717,6 +717,8 @@ fn resolve_slot_around_moving_sources(
 
 #[cfg(test)]
 mod tests {
+    use crate::Conditional;
+    use crate::Loop;
     use crate::{
         root_loop, Action, ActionId, ActionKind, ActionType, Condition, DetectionBranch,
         InsertSlot, ScalarValue, TreeError, TreeNodeRef,
@@ -782,12 +784,12 @@ mod tests {
             id: cond_id,
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::Conditional {
+            kind: ActionKind::Conditional(Conditional {
                 name: String::new(),
                 condition: Condition::default(),
                 subactions: Vec::new(),
                 else_actions: Vec::new(),
-            },
+            }),
         }]);
         root.insert_at(
             ActionId::else_folder(cond_id),
@@ -796,7 +798,7 @@ mod tests {
         )
         .unwrap();
         match &root.children()[0].kind {
-            ActionKind::Conditional { else_actions, .. } => {
+            ActionKind::Conditional(Conditional { else_actions, .. }) => {
                 assert_eq!(else_actions.len(), 1);
                 assert_eq!(else_actions[0].id, else_id);
             }
@@ -972,12 +974,12 @@ mod tests {
             id: branch_id,
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::Loop {
+            kind: ActionKind::Loop(Loop {
                 name: "inner".into(),
                 count: Some(crate::Count::Times(1)),
                 condition: None,
                 subactions: vec![wait(child_id)],
-            },
+            }),
         }]);
         assert!(root
             .move_action(branch_id, branch_id, InsertSlot::Last)

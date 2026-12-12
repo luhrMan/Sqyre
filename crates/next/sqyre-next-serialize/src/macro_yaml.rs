@@ -246,6 +246,7 @@ fn looks_like_db_yaml(yaml: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_next_domain::Loop;
     use sqyre_next_domain::{Action, ActionKind, ActionType, Macro};
 
     // Local helper: encode blank actions via domain + serialize.
@@ -253,10 +254,10 @@ mod tests {
         let action = Action::blank(ActionType::from_key(type_key).expect(type_key));
         let mut m = Macro::new("stub", 0, vec![]);
         // Root must stay a loop; nest blank under root for non-loop types.
-        if matches!(action.kind, ActionKind::Loop { .. }) && type_key == "loop" {
+        if matches!(action.kind, ActionKind::Loop(_)) && type_key == "loop" {
             m.root = action;
             // Ensure root loop name for decode.
-            if let ActionKind::Loop { name, .. } = &mut m.root.kind {
+            if let ActionKind::Loop(Loop { name, .. }) = &mut m.root.kind {
                 *name = "root".into();
             }
         } else {

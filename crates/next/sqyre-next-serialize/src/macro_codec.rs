@@ -2,6 +2,7 @@
 
 use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
+use sqyre_next_domain::Loop;
 use sqyre_next_domain::{ActionId, ActionKind, EntityName, Macro};
 
 /// Decode a macro from a YAML mapping.
@@ -20,13 +21,13 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
         macro_.name = EntityName::new(name_hint);
     }
     // The macro root loop runs its children once, whatever the file says.
-    if let ActionKind::Loop { name, count, .. } = &mut macro_.root.kind {
+    if let ActionKind::Loop(Loop { name, count, .. }) = &mut macro_.root.kind {
         if name == "root" {
             macro_.root.id = ActionId::root();
             *count = Some(sqyre_next_domain::Count::Times(1));
         }
     }
-    if !matches!(macro_.root.kind, ActionKind::Loop { .. }) {
+    if !matches!(macro_.root.kind, ActionKind::Loop(_)) {
         return Err(SerializeError::msg(format!(
             "macro \"{}\": root must be a loop",
             macro_.name
@@ -155,10 +156,10 @@ root:
         assert!(m.root.id.is_root());
         assert!(matches!(
             m.root.kind,
-            ActionKind::Loop {
+            ActionKind::Loop(Loop {
                 count: Some(sqyre_next_domain::Count::Times(1)),
                 ..
-            }
+            })
         ));
     }
 
@@ -306,12 +307,12 @@ root:
             prop_assume!(!m.name.is_empty());
             m.root = sqyre_next_domain::root_loop(vec![
                 Action::new( ActionKind::timed_wait(ScalarValue::Int(wait_ms))),
-                Action::new( ActionKind::Loop {
+                Action::new( ActionKind::Loop(Loop {
                         name: "inner".into(),
                         count: Some(sqyre_next_domain::Count::Times(loop_count)),
                         condition: None,
                         subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
-                    }),
+                    })),
             ]);
             let yaml = encode_macro_to_yaml(&m).expect("encode yaml");
             let restored = decode_macro_from_yaml(&yaml).expect("decode yaml");
@@ -322,18 +323,18 @@ root:
                 &m.root.children()[1].kind,
             ) {
                 (
-                    ActionKind::Loop {
+                    ActionKind::Loop(Loop {
                         name: n1,
                         count: c1,
                         condition: k1,
                         subactions: s1,
-                    },
-                    ActionKind::Loop {
+                    }),
+                    ActionKind::Loop(Loop {
                         name: n2,
                         count: c2,
                         condition: k2,
                         subactions: s2,
-                    },
+                    }),
                 ) => {
                     prop_assert_eq!(n1, n2);
                     prop_assert_eq!(c1, c2);

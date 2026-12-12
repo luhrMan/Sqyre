@@ -158,6 +158,7 @@ fn detection_needs_fast_capture(kind: &ActionKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Loop;
     use crate::{VariableDecl, VariableType};
 
     #[test]
@@ -330,12 +331,12 @@ mod tests {
                 id: crate::ActionId::new(),
                 disabled: false,
                 else_enabled: None,
-                kind: ActionKind::Loop {
+                kind: ActionKind::Loop(Loop {
                     name: "n".into(),
                     count: Some(crate::Count::Times(3)),
                     condition: None,
                     subactions: vec![find_pixel("p")],
-                },
+                }),
             },
         );
         assert!(looped.uses_screen_capture(&[]));

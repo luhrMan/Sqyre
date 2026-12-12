@@ -5,14 +5,14 @@ root:
   subactions:
   - disabled: true
     type: loop
-    name: outer
     count: ${n}
+    name: outer
     subactions:
     - type: loopjump
       mode: continue
   - type: loop
-    name: w
     count: 7
+    name: w
     match: any
     clauses:
     - left: ${a}

@@ -13,6 +13,9 @@
 //! destructure the value without `..`: a field missing from its list does
 //! not compile.
 
+use crate::Conditional;
+use crate::Loop;
+use crate::LoopJump;
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -688,23 +691,17 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
 }
 
 /// An inline action variant's field list, for `action_fields!`: `field:
-/// (spec)` is one field, `field: [Type]` a flattened struct with its own
-/// list, in wire order.
+/// (spec)`, one per field, in wire order.
 macro_rules! field_list {
     (@member_ignores $field:ident, ($spec:expr), $key:ident) => {{
         let _ = $field;
         false
     }};
-    (@member_ignores $field:ident, [$T:ty], $key:ident) => {
-        <$T as Visit>::ignores($field, $key)
-    };
     (@rows $($row:tt)+) => {
         &concat::<{ 0 $(+ field_list!(@len $row))+ }>(&[$(field_list!(@part $row)),+])
     };
     (@len ($spec:expr)) => { 1 };
-    (@len [$T:ty]) => { <$T as Fields>::FIELDS.len() };
     (@part ($spec:expr)) => { &[$spec] };
-    (@part [$T:ty]) => { <$T as Fields>::FIELDS };
     (@visit $v:ident, $field:ident, ($spec:expr)) => {
         $v(
             {
@@ -714,7 +711,6 @@ macro_rules! field_list {
             FieldValue::field_ref($field),
         )
     };
-    (@visit $v:ident, $field:ident, [$T:ty]) => { <$T as Visit>::visit($field, $v) };
     (@visit_mut $v:ident, $field:ident, ($spec:expr)) => {
         $v(
             {
@@ -724,7 +720,6 @@ macro_rules! field_list {
             FieldValue::field_mut($field),
         )
     };
-    (@visit_mut $v:ident, $field:ident, [$T:ty]) => { <$T as Visit>::visit_mut($field, $v) };
 }
 
 /// [`ActionType::fields`], [`ActionKind::visit`] and [`ActionKind::visit_mut`]:
@@ -856,19 +851,8 @@ const PRESS_INPUTS: [FieldSpec; 2] = [
 ];
 
 action_fields! {
-    Loop {
-        // Count first: its pill leads the row.
-        count: (f("count", "Count", Count).tree()),
-        name: (NAME),
-        condition: (f("condition", "While", Toggle(<Condition as Fields>::FIELDS)).tip()),
-        subactions: (SUBACTIONS),
-    },
-    Conditional {
-        name: (NAME),
-        condition: [Condition],
-        subactions: (SUBACTIONS),
-        else_actions: (ELSE_ACTIONS),
-    },
+    Loop(Loop),
+    Conditional(Conditional),
     ImageSearch(ImageSearchData),
     Ocr(OcrData),
     FindPixel(FindPixelData),
@@ -939,9 +923,7 @@ action_fields! {
         exit: (f("exit", "Exit", Bool).tree()),
         subactions: (SUBACTIONS),
     },
-    LoopJump {
-        mode: (f("mode", "Mode", Enum(LoopJumpMode::KEYS)).required().tree()),
-    },
+    LoopJump(LoopJump),
     NavigateSelect(NavigateSelectData),
 }
 

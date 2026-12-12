@@ -2,6 +2,7 @@
 
 use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
+use sqyre_next_domain::Loop;
 use sqyre_next_domain::{Action, ActionId, ActionKind};
 use uuid::Uuid;
 
@@ -69,7 +70,7 @@ fn restore_uid(raw: &Mapping, type_name: &str, kind: &ActionKind) -> ActionId {
         }
     }
     if type_name == "loop" {
-        if let ActionKind::Loop { name, .. } = kind {
+        if let ActionKind::Loop(Loop { name, .. }) = kind {
             if name == "root" {
                 return ActionId::root();
             }
@@ -92,6 +93,7 @@ fn value_as_mapping(v: Value) -> Result<Mapping> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use sqyre_next_domain::Conditional;
     use sqyre_next_domain::{
         root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelectData, ScalarValue,
     };
@@ -112,12 +114,12 @@ mod tests {
 
     #[test]
     fn disabled_and_hidden_else_roundtrip() {
-        let mut action = Action::new(ActionKind::Conditional {
+        let mut action = Action::new(ActionKind::Conditional(Conditional {
             name: String::new(),
             condition: sqyre_next_domain::Condition::default(),
             subactions: Vec::new(),
             else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(5)))],
-        });
+        }));
         action.disabled = true;
         action.else_enabled = Some(false);
         let encoded = action_to_map(&action).unwrap();
@@ -155,12 +157,12 @@ mod tests {
     fn action_to_map_with_uid_preserves_nested_uids() {
         let child = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let child_id = child.id;
-        let nested = Action::new(ActionKind::Loop {
+        let nested = Action::new(ActionKind::Loop(Loop {
             name: "inner".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
             condition: None,
             subactions: vec![child],
-        });
+        }));
         let nested_id = nested.id;
         let root = root_loop(vec![nested]);
         let m = action_to_map_with_uid(&root).unwrap();

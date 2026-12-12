@@ -6,6 +6,7 @@
 
 use crate::{validate_action, validate_action_persist};
 use sqyre_next_domain::test_support::blank_with;
+use sqyre_next_domain::Loop;
 use sqyre_next_domain::{
     Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, RepeatMode,
     ScalarValue, VariableAssignment,
@@ -108,7 +109,7 @@ fn render() -> String {
         (
             "loop count bad expression",
             blank_with(ActionType::Loop, |k| {
-                if let ActionKind::Loop { count, .. } = k {
+                if let ActionKind::Loop(Loop { count, .. }) = k {
                     *count = Some(sqyre_next_domain::Count::parse("1+${"));
                 }
             }),

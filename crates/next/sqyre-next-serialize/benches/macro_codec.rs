@@ -3,6 +3,7 @@
 //! Run: `cargo bench -p sqyre-next-serialize` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
+use sqyre_next_domain::Loop;
 use sqyre_next_domain::{
     Action, ActionKind, Macro, MouseButton, Press, PressInput, PressState, ScalarValue,
 };
@@ -14,7 +15,7 @@ fn sample_macro() -> Macro {
     let mut m = Macro::new("bench", 0, vec![]);
     m.root = sqyre_next_domain::root_loop(vec![
         Action::new(ActionKind::timed_wait(ScalarValue::Int(25))),
-        Action::new(ActionKind::Loop {
+        Action::new(ActionKind::Loop(Loop {
             name: "inner".into(),
             count: Some(sqyre_next_domain::Count::Times(3)),
             condition: None,
@@ -22,7 +23,7 @@ fn sample_macro() -> Macro {
                 PressInput::Button(MouseButton::Left),
                 PressState::Tap,
             )))],
-        }),
+        })),
     ]);
     m
 }
