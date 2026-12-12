@@ -74,7 +74,7 @@ fn emptied_values_round_trip() {
     assert_eq!(round_trip(&ocr), ocr);
 
     let pixel = FindPixelData {
-        target_color: String::new(),
+        target_color: sqyre_next_domain::ColorSource::Unset,
         ..Default::default()
     };
     assert_eq!(round_trip(&pixel), pixel);

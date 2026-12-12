@@ -232,10 +232,8 @@ impl<K: CoordEntity> CoordRef<K> {
         if text.trim().is_empty() {
             return Self::Unset;
         }
-        if let [segment] = varref::segments(text).as_slice() {
-            if segment.is_ref && segment.text == text {
-                return Self::Var(VarName::new(segment.name.clone()));
-            }
+        if let Some(name) = varref::whole(text) {
+            return Self::Var(VarName::new(name));
         }
         if varref::contains(text) {
             return Self::Malformed(text.to_string());

@@ -113,7 +113,7 @@ impl ActionKind {
                 ..Default::default()
             })),
             ActionType::FindPixel => ActionKind::FindPixel(Box::new(FindPixelData {
-                target_color: "ffffff".into(),
+                target_color: crate::Rgb::WHITE.into(),
                 search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()

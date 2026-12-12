@@ -8,13 +8,13 @@ error[E0277]: `Duration` is not a field type
   = note: implement `FieldType` for it, or mark the field `#[field(skip)]` if it is not saved
   = help: the following other types implement trait `FieldType`:
             ClickButton
+            ColorSource
             ConditionOperator
             CoordRef<K>
             EntityName<K>
             HorizontalOrder
             ItemSortBy
             ItemSortThen
-            LoopJumpMode
           and $N others
 
 error[E0277]: the trait bound `Duration: FieldValue` is not satisfied
@@ -28,11 +28,11 @@ error[E0277]: the trait bound `Duration: FieldValue` is not satisfied
   |
   = help: the following other types implement trait `FieldValue`:
             ClickButton
+            ColorSource
             ConditionOperator
             CoordRef<sqyre_next_domain::kind::Point>
             CoordRef<sqyre_next_domain::kind::SearchArea>
             EntityName<K>
             HorizontalOrder
             ItemSortBy
-            ItemSortThen
           and $N others

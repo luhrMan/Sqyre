@@ -188,7 +188,7 @@ mod tests {
             else_enabled: None,
             kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
                 name: name.into(),
-                target_color: "#fff".into(),
+                target_color: crate::Rgb::WHITE.into(),
                 ..Default::default()
             })),
         }
@@ -260,7 +260,7 @@ mod tests {
             else_enabled: None,
             kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
                 name: "p".into(),
-                target_color: "#fff".into(),
+                target_color: crate::Rgb::WHITE.into(),
                 detection: crate::DetectionBranch {
                     wait: crate::WaitTilFoundConfig {
                         repeat_mode: mode,

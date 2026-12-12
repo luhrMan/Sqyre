@@ -58,7 +58,7 @@ pub use atlas::{
 };
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
-pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color};
+pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color, ColorSource, Rgb};
 pub use coord_ref::{AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
 pub use entity_refs::{

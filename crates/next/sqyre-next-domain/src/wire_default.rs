@@ -41,7 +41,14 @@ macro_rules! same_as_written_by_eq {
     )+};
 }
 
-same_as_written_by_eq!(bool, i32, f64, String, crate::ScalarValue);
+same_as_written_by_eq!(
+    bool,
+    i32,
+    f64,
+    String,
+    crate::ScalarValue,
+    crate::ColorSource
+);
 
 impl SameAsWritten for crate::VarName {
     fn same_as_written(&self, other: &Self) -> bool {

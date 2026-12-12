@@ -118,6 +118,7 @@ impl Checker {
                 path,
                 "expected a number, text, true/false or nothing",
             ),
+            FieldKind::Color => self.expect(v.is_string(), path, "expected a colour"),
             FieldKind::Coord(_) => {
                 self.expect(v.is_string() || v.is_null(), path, "expected a reference")
             }

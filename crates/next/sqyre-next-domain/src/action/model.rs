@@ -14,7 +14,9 @@ mod wire_keys;
 pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
-use crate::{kind, CoordRef, EntityName, Key, ScalarValue, TagFilter, TagName, VarName};
+use crate::{
+    kind, ColorSource, CoordRef, EntityName, Key, ScalarValue, TagFilter, TagName, VarName,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -438,7 +440,7 @@ crate::wire_default!(pub(crate) MatchScalePercent: i32 = DEFAULT_MATCH_SCALE_PER
 crate::wire_default!(pub(crate) OcrBlur: i32 = 1);
 crate::wire_default!(pub(crate) Resize: f64 = 1.0);
 crate::wire_default!(pub(crate) OcrText: VarName = VarName::new("ocrText"));
-crate::wire_default!(pub(crate) TargetColor: String = "ffffff".into());
+crate::wire_default!(pub(crate) TargetColor: ColorSource = ColorSource::Rgb(crate::Rgb::WHITE));
 crate::wire_default!(pub(crate) FoundX: VarName = VarName::new("foundX"));
 crate::wire_default!(pub(crate) FoundY: VarName = VarName::new("foundY"));
 crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
@@ -803,7 +805,7 @@ pub struct FindPixelData {
         default = "TargetColor::value",
         skip_serializing_if = "TargetColor::is"
     )]
-    pub target_color: String,
+    pub target_color: ColorSource,
     #[serde(
         rename = "colortolerance",
         default,

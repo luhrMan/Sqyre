@@ -3,9 +3,9 @@
 #![forbid(unsafe_code)]
 
 use sqyre_next_domain::{
-    collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ActionType, AreaTarget, Bounded, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro,
-    NameKey, NameRule, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
+    collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
+    Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey,
+    NameRule, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -648,6 +648,9 @@ impl FieldCheck<'_> {
                     "{at}: {text:?} is not a {noun} reference (Program~Name, or one {{variable}})"
                 )))
             }
+            (FieldKind::Color, FieldRef::Color(ColorSource::Malformed(text))) => Err(self.message(
+                format!("{at}: {text:?} is not a colour (#RRGGBB, or one {{variable}})"),
+            )),
             (FieldKind::Output(_), FieldRef::Text(name)) if !name.trim().is_empty() => {
                 validate_variable_assignment_name(name)
                     .map_err(|e| self.message(format!("{at} {name:?}: {e}")))
@@ -698,14 +701,6 @@ impl FieldCheck<'_> {
                     return Err(self.message("add at least one target item or include (+ ) tag"));
                 }
             }
-            ActionKind::FindPixel(d) => {
-                let color = &d.target_color;
-                if !sqyre_next_domain::varref::contains(color) && parse_hex_color(color).is_none() {
-                    return Err(self.message(format!(
-                        "invalid color {color:?} (use #RRGGBB or variable ref)"
-                    )));
-                }
-            }
             ActionKind::ForEachRow { sources, .. } => {
                 if sources.iter().all(|s| s.source.trim().is_empty()) {
                     return Err(self.message("add at least one source column"));
@@ -753,6 +748,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Scalar(v) => v.as_display().trim().is_empty(),
         FieldRef::Point(c) => c.is_unset(),
         FieldRef::Area(c) => c.is_unset(),
+        FieldRef::Color(c) => c.is_unset(),
         FieldRef::Strings(v) => v.is_empty(),
         FieldRef::Tags(v) => v.is_empty(),
         FieldRef::TagFilters(v) => v.is_empty(),
@@ -1497,7 +1493,7 @@ mod tests {
     fn validate_find_pixel_requires_color() {
         let a = Action::new(ActionKind::FindPixel(Box::new(
             sqyre_next_domain::FindPixelData {
-                target_color: String::new(),
+                target_color: ColorSource::Unset,
                 ..Default::default()
             },
         )));
@@ -1506,6 +1502,32 @@ mod tests {
             validate_action_persist(&a, None).unwrap_err().to_string(),
             "Find pixel: set Target color"
         );
+    }
+
+    #[test]
+    fn a_colour_is_a_literal_or_one_variable() {
+        let pixel = |text: &str| {
+            Action::new(ActionKind::FindPixel(Box::new(
+                sqyre_next_domain::FindPixelData {
+                    target_color: ColorSource::parse(text),
+                    ..Default::default()
+                },
+            )))
+        };
+        for text in ["#00FF00", "0f0", "{Shade}"] {
+            assert!(
+                validate_action_persist(&pixel(text), None).is_ok(),
+                "{text}"
+            );
+        }
+        for text in ["green", "#{Shade}"] {
+            assert_eq!(
+                validate_action_persist(&pixel(text), None).unwrap_err().to_string(),
+                format!(
+                    "Find pixel: Target color: {text:?} is not a colour (#RRGGBB, or one {{variable}})"
+                )
+            );
+        }
     }
 
     #[test]
@@ -1653,7 +1675,7 @@ mod tests {
 
         let pixel = Action::new(ActionKind::FindPixel(Box::new(
             sqyre_next_domain::FindPixelData {
-                target_color: "ffffff".into(),
+                target_color: sqyre_next_domain::Rgb::WHITE.into(),
                 ..Default::default()
             },
         )));

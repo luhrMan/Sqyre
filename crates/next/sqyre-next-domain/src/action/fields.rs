@@ -24,9 +24,9 @@ use super::model::{
 };
 use crate::variables::VariableType;
 use crate::{
-    kind, ActionType, BindingRole, Bounded, CoordEntity, CoordRef, EntityKind, EntityName, Key,
-    Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue, TagFilter, TagName,
-    VarName,
+    kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, EntityKind,
+    EntityName, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue,
+    TagFilter, TagName, VarName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -69,6 +69,8 @@ pub enum FieldKind {
     Bounded(Bounded),
     /// Name of one entity of this kind.
     Ref(EntityKind),
+    /// A colour, or one variable holding one.
+    Color,
     /// `program~name` (with an optional `@cells` suffix) of one program
     /// entity, written as null when unset.
     Coord(ProgramEntityKind),
@@ -301,6 +303,7 @@ field_types! {
     Vec<Action> => FieldKind::Actions;
     Vec<TagName> => FieldKind::Tags;
     Vec<TagFilter> => FieldKind::TagFilters;
+    ColorSource => FieldKind::Color;
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
@@ -337,6 +340,7 @@ pub enum FieldRef<'a> {
     Scalar(&'a ScalarValue),
     Point(&'a CoordRef<kind::Point>),
     Area(&'a CoordRef<kind::SearchArea>),
+    Color(&'a ColorSource),
     Strings(&'a [String]),
     Tags(&'a [TagName]),
     TagFilters(&'a [TagFilter]),
@@ -360,6 +364,7 @@ pub enum FieldMut<'a> {
     Scalar(&'a mut ScalarValue),
     Point(&'a mut CoordRef<kind::Point>),
     Area(&'a mut CoordRef<kind::SearchArea>),
+    Color(&'a mut ColorSource),
     Strings(&'a mut Vec<String>),
     Tags(&'a mut Vec<TagName>),
     TagFilters(&'a mut Vec<TagFilter>),
@@ -399,6 +404,7 @@ field_value! {
     ScalarValue => Scalar(v => v), Scalar;
     CoordRef<kind::Point> => Point(v => v), Point;
     CoordRef<kind::SearchArea> => Area(v => v), Area;
+    ColorSource => Color(v => v), Color;
     Vec<String> => Strings(v => v), Strings;
     Vec<TagName> => Tags(v => v), Tags;
     Vec<TagFilter> => TagFilters(v => v), TagFilters;
@@ -832,7 +838,7 @@ field_list! {
     impl FindPixelData {
         name: (NAME),
         search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
-        target_color: (f("targetcolor", "Target color", Text).needed().tree()),
+        target_color: (f("targetcolor", "Target color", Color).needed().tree()),
         color_tolerance: (f(
             "colortolerance",
             "Color tolerance",
