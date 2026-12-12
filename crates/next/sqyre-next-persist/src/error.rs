@@ -15,6 +15,12 @@ pub enum PersistError {
         #[source]
         source: std::io::Error,
     },
+    /// `db.yaml` as a whole did not load.
+    #[error(transparent)]
+    Db(#[from] crate::DbError),
+    /// The library could not be written as `db.yaml`.
+    #[error(transparent)]
+    Encode(#[from] crate::EncodeError),
     /// The data-folder pointer names a folder by a relative path.
     #[error("{}: the data folder it names, {}, is not an absolute path", pointer.display(), named.display())]
     RelativePointer { pointer: PathBuf, named: PathBuf },

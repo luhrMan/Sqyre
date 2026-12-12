@@ -121,8 +121,9 @@ impl YamlValidateReport {
     }
 }
 
-/// Schema-only check on a parsed macro document.
-fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
+/// Schema-only check on a parsed macro document: the keys, value shapes
+/// and ranges the macro and action types allow.
+pub fn report_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
     schema_report(value, crate::wire_check::check_macro_document)
 }
 
@@ -166,7 +167,7 @@ fn validate_macro_yaml(yaml: &str) -> Result<Macro, MacroYamlError> {
     }
     check_macro_yaml_text(trimmed)?;
     let value: YamlValue = serde_yaml::from_str(trimmed).map_err(MacroYamlError::Parse)?;
-    let report = validate_macro_yaml_schema(&value);
+    let report = report_macro_yaml_schema(&value);
     if !report.is_ok() {
         return Err(MacroYamlError::Schema(report));
     }
@@ -190,7 +191,7 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
             return YamlValidateReport::one(YamlProblem::Refused(MacroYamlError::Parse(e)));
         }
     };
-    let schema_report = validate_macro_yaml_schema(&value);
+    let schema_report = report_macro_yaml_schema(&value);
     if !schema_report.is_ok() {
         return schema_report;
     }
@@ -288,7 +289,7 @@ mod tests {
         for _ in 0..MAX_YAML_NESTING_DEPTH + 10 {
             v = YamlValue::Sequence(vec![v]);
         }
-        let report = validate_macro_yaml_schema(&v);
+        let report = report_macro_yaml_schema(&v);
         assert!(!report.is_ok());
         assert!(
             report.errors[0].problem.to_string().contains("nesting"),
@@ -404,7 +405,7 @@ root:
             let key = t.key();
             let yaml = encode_blank(key);
             let value: YamlValue = serde_yaml::from_str(&yaml).unwrap();
-            let report = validate_macro_yaml_schema(&value);
+            let report = report_macro_yaml_schema(&value);
             assert!(
                 report.is_ok(),
                 "blank {key} schema failed: {}",

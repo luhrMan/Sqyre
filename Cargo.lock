@@ -4963,6 +4963,9 @@ dependencies = [
 name = "sqyre-next-persist"
 version = "0.1.0"
 dependencies = [
+ "serde_yaml",
+ "sqyre-next-domain",
+ "sqyre-next-serialize",
  "tempfile",
  "thiserror 2.0.21",
 ]

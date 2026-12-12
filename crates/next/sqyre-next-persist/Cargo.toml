@@ -11,7 +11,10 @@ description = "The Sqyre library: its data folder, db.yaml, and every change to 
 workspace = true
 
 [dependencies]
+serde_yaml = { workspace = true }
 thiserror = { workspace = true }
+sqyre-next-domain = { path = "../sqyre-next-domain" }
+sqyre-next-serialize = { path = "../sqyre-next-serialize" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

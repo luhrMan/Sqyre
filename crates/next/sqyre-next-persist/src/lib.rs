@@ -1,4 +1,5 @@
-//! The Sqyre library: where its data folder is, and what it stores there.
+//! The Sqyre library: where its data folder is, and the macros and programs
+//! it stores there.
 //!
 //! Paths are values. A [`Home`] gives the [`ConfigDir`] that holds the
 //! data-folder pointer and the default [`DataDir`]; whatever reads or
@@ -7,10 +8,16 @@
 
 #![forbid(unsafe_code)]
 
+mod broken;
+mod db;
 mod dirs;
 mod env;
 mod error;
 mod fs;
+mod library;
 
+pub use broken::{BrokenEntry, EntryError};
+pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
 pub use dirs::{ConfigDir, DataDir, Home, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE};
 pub use error::{PersistError, Result};
+pub use library::Library;

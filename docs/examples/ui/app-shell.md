@@ -110,9 +110,11 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where Add Action opens → it takes over the right panel until closed  
   `Test: crates/sqyre-app/src/shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
 - the one where db.yaml holds a macro that does not load → its row is Untagged with the Error badge and its load error on hover  
-  `Test: crates/sqyre-ui/src/macro_page/list.rs::broken_entries_list_untagged_with_their_error`
+  `Test: crates/sqyre-ui/src/macro_page/list.rs::broken_entries_list_untagged_with_their_error`  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_does_not_load_survives_a_save_as_written`
 - the one where db.yaml's `programs:` is a list → the load fails  
-  `Test: crates/sqyre-persist/src/database.rs::programs_that_are_not_a_mapping_fail_the_load`
+  `Test: crates/sqyre-persist/src/database.rs::programs_that_are_not_a_mapping_fail_the_load`  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_db_that_is_not_a_db_does_not_load`
 - the one where db.yaml did not load and a change is saved → the save is refused and the file stays as written  
   `Test: crates/sqyre-persist/src/library/tests.rs::a_library_that_did_not_load_never_saves`
 
@@ -148,7 +150,8 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where the Programs tab is active → the right panel paints no entity list  
   `Test: crates/sqyre-ui/src/data_editor/lists.rs::programs_tab_paints_no_entity_list`
 - the one where db.yaml holds a program that does not load beside one that does, and a macro is added → both programs are in db.yaml after the save, the broken one as written  
-  `Test: crates/sqyre-persist/src/library/tests.rs::a_broken_program_survives_a_macro_commit_and_reload`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_broken_program_survives_a_macro_commit_and_reload`  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_program_that_does_not_load_survives_and_holds_its_name`
 - the one where a program is created under a broken program's name → it takes the next free name; deleting the broken program removes it  
   `Test: crates/sqyre-persist/src/library/tests.rs::a_broken_program_name_is_taken_until_deleted`
 - the one where an import's archive holds a program name the live library holds → the archive's entry wins, loaded or not  

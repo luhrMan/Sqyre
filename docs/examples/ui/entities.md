@@ -31,6 +31,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
 - An icon variant is renamed from its row menu (Rename), and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([app-shell.md](app-shell.md#macro-page)).
+- Macros and programs are saved in `db.yaml` under their names only, as their keys, each name once: a macro entry that also writes `name:` inside does not load, and an entry whose name is another spelling of one written before it does not load, so the name stays the first one's.
 - A program's entities are saved under their names only, each name once, in name order. A program that holds one name twice, spelled the same way, does not load; one that holds two spellings of one name ("Bag" and "bag") loads both, for the library to report.
 
 ### Belonging
@@ -85,6 +86,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a program holds items "bag", "Apple" and "Bag" → they load in the order Apple, Bag, bag, and Bag and bag are reported as one name twice; an item written as "Bag" twice does not load  
   `Test: crates/next/sqyre-next-domain/src/program.rs::entities_keep_name_order_and_report_twins`  
   `Test: crates/next/sqyre-next-domain/src/program.rs::a_name_is_read_once_and_written_only_as_the_key`
+- the one where db.yaml holds macros "Farm", "farm" and " FARM" → Farm loads; the other two stay in db.yaml as written and do not load, and "farm" finds Farm  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_second_spelling_of_a_taken_name_does_not_load`  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::names_are_looked_up_by_key`
+- the one where a macro is saved to db.yaml → it is written under its name, with no `name:` inside; an entry that writes one does not load  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_is_written_under_its_name_only_and_saves_byte_stable`  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_name_written_inside_a_macro_entry_does_not_load`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
   `Test: crates/next/sqyre-next-domain/src/names.rs::tag_paths_key_segment_by_segment`
 - the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  
