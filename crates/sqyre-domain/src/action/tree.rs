@@ -53,9 +53,9 @@ impl Action {
         }
         let owner = ActionId::else_folder_owner(id);
         let owner_has_else = if owner == self.id {
-            self.has_else_folder()
+            self.has_else()
         } else {
-            self.find_by_id(owner).is_some_and(Action::has_else_folder)
+            self.find_by_id(owner).is_some_and(Action::has_else)
         };
         if owner_has_else && ActionId::else_folder(owner) == id {
             return Some(TreeNodeRef::ElseFolder { parent_id: owner });

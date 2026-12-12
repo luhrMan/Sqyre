@@ -1813,9 +1813,9 @@ impl Action {
         self.for_each_child_mut(|kid| kid.reassign_uids());
     }
 
-    /// True when this kind can own an Else folder (Conditional or detection).
-    pub fn has_else_folder(&self) -> bool {
-        self.kind.has_else_folder()
+    /// [`ActionType::has_else`].
+    pub fn has_else(&self) -> bool {
+        self.kind.has_else()
     }
 
     /// Else folder is painted and its children may run.
@@ -1823,7 +1823,7 @@ impl Action {
     /// Off until the user adds it, except a saved action that already has else
     /// children and never stored [`Self::else_enabled`].
     pub fn else_folder_visible(&self) -> bool {
-        if !self.has_else_folder() {
+        if !self.has_else() {
             return false;
         }
         match self.else_enabled {
@@ -1834,7 +1834,7 @@ impl Action {
 
     /// Show the Else folder. No-op when this kind has no else list or it is already shown.
     pub fn enable_else_folder(&mut self) -> bool {
-        if !self.has_else_folder() || self.else_folder_visible() {
+        if !self.has_else() || self.else_folder_visible() {
             return false;
         }
         self.else_enabled = Some(true);

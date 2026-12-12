@@ -560,7 +560,7 @@ pub(crate) fn paint_action_row(
             if show_logs && crate::widgets::menu_item(ui, "Logs", true) {
                 return RowAction::Logs;
             }
-            if action.has_else_folder()
+            if action.has_else()
                 && !action.else_folder_visible()
                 && crate::widgets::menu_item(ui, MENU_ADD_ELSE, true)
             {

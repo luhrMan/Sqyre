@@ -574,6 +574,46 @@ const fn f(key: &'static str, label: &'static str, kind: FieldKind) -> FieldSpec
 const NAME: FieldSpec = f("name", "Name", Text).tree();
 const SUBACTIONS: FieldSpec = f("subactions", "Actions", Actions);
 const ELSE_ACTIONS: FieldSpec = f("elseactions", "Else actions", Actions);
+
+const fn same_key(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+impl ActionType {
+    /// This type's actions have the field with wire key `key`.
+    pub const fn has_field(self, key: &str) -> bool {
+        let fields = self.fields();
+        let mut i = 0;
+        while i < fields.len() {
+            if same_key(fields[i].key, key) {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// This type's actions hold child actions.
+    pub const fn is_branch(self) -> bool {
+        self.has_field(SUBACTIONS.key)
+    }
+
+    /// This type's actions can hold an Else branch.
+    pub const fn has_else(self) -> bool {
+        self.has_field(ELSE_ACTIONS.key)
+    }
+}
 const POINT: ProgramEntityKind = ProgramEntityKind::Point;
 const SEARCH_AREA: ProgramEntityKind = ProgramEntityKind::SearchArea;
 

@@ -35,7 +35,7 @@ pub(crate) fn insert_location_below_selection(
     // Else-branch leaves: parent insert target is the Else folder sentinel.
     if let Some(parent_id) = root.find_parent_id(sel) {
         if let Some(parent) = root.find_by_id(parent_id) {
-            if parent.has_else_folder()
+            if parent.has_else()
                 && parent
                     .else_children()
                     .is_some_and(|kids| kids.iter().any(|c| c.id == sel))

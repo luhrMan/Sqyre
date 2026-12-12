@@ -3,20 +3,9 @@
 use super::*;
 
 impl ActionKind {
+    /// [`ActionType::is_branch`].
     pub fn is_branch(&self) -> bool {
-        matches!(
-            self,
-            Self::Loop { .. }
-                | Self::While { .. }
-                | Self::Conditional { .. }
-                | Self::ImageSearch(_)
-                | Self::Ocr(_)
-                | Self::FindPixel(_)
-                | Self::ForEachRow { .. }
-                | Self::ForEachCell { .. }
-                | Self::NavigateSelect(_)
-                | Self::NavigateKey { .. }
-        )
+        self.action_type().is_branch()
     }
 
     pub fn is_detection(&self) -> bool {
@@ -26,11 +15,9 @@ impl ActionKind {
         )
     }
 
-    pub fn has_else_folder(&self) -> bool {
-        matches!(
-            self,
-            Self::Conditional { .. } | Self::ImageSearch(_) | Self::Ocr(_) | Self::FindPixel(_)
-        )
+    /// [`ActionType::has_else`].
+    pub fn has_else(&self) -> bool {
+        self.action_type().has_else()
     }
 
     pub fn else_actions(&self) -> Option<&[Action]> {
@@ -152,7 +139,7 @@ mod tests {
         for key in ["imagesearch", "ocr", "findpixel"] {
             let mut k = kind(key);
             assert!(k.is_detection(), "{key}");
-            assert!(k.has_else_folder(), "{key}");
+            assert!(k.has_else(), "{key}");
             assert!(k.detection().is_some(), "{key}");
             assert!(k.detection_mut().is_some(), "{key}");
             assert!(k.else_actions().is_some(), "{key}");
@@ -167,9 +154,9 @@ mod tests {
         // Conditional is not a detection but still exposes an else folder.
         let conditional = kind("conditional");
         assert!(!conditional.is_detection());
-        assert!(conditional.has_else_folder());
+        assert!(conditional.has_else());
         assert!(conditional.else_actions().is_some());
-        assert!(!kind("loop").has_else_folder());
+        assert!(!kind("loop").has_else());
         assert!(kind("loop").else_actions().is_none());
         assert!(kind("wait").else_actions_mut().is_none());
     }
