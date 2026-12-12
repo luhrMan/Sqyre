@@ -56,6 +56,9 @@ else
 		-p sqyre-vision \
 		-p sqyre-input \
 		-p sqyre-capture \
+		-p sqyre-next-domain \
+		-p sqyre-next-serialize \
+		-p sqyre-next-validate \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 
