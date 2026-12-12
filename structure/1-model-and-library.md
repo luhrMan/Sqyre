@@ -116,8 +116,9 @@ Hand-drawn screens change only as far as a type change forces.
    `aad76e89`).
 3. ~~`LibraryHandle` with `LiveHolders`; `Workspace.hotkey_tag_filters`
    goes~~ (done: `aba9b397`).
-4. `SetProcessIcon` op, `save_screen_cap`; clippy bans `std::fs` writers
-   in `sqyre-ui`.
+4. ~~`SetProcessIcon` op, `save_screen_cap`; clippy bans `std::fs`
+   writers in `sqyre-ui`~~ (done: `d2bd97b6`, `9d5ea681`, `4ce68a7f`; the
+   process icon is `SetImage` on the program).
 5. ~~`RuntimeCatalog<'_>`~~ (done: `d2a16a84`).
 
 **Rules on types** (any time; before the derive)
