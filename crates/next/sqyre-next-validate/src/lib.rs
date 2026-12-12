@@ -648,6 +648,18 @@ impl FieldCheck<'_> {
                     "{at}: {text:?} is not a {noun} reference (Program~Name, or one {{variable}})"
                 )))
             }
+            (FieldKind::Count, FieldRef::Count(Some(sqyre_next_domain::Count::Expr(text)))) => {
+                match validate_numeric_expression(text, self.macro_) {
+                    EntryCheck::Error(error) => Err(self.message(format!("{at}: {error}"))),
+                    EntryCheck::Ok | EntryCheck::Warn(_) => Ok(()),
+                }
+            }
+            (
+                FieldKind::Count,
+                FieldRef::Count(Some(sqyre_next_domain::Count::Malformed(text))),
+            ) => Err(self.message(format!(
+                "{at}: {text:?} is not a count (a whole number from 0, or an expression)"
+            ))),
             (FieldKind::Color, FieldRef::Color(ColorSource::Malformed(text))) => Err(self.message(
                 format!("{at}: {text:?} is not a colour (#RRGGBB, or one {{variable}})"),
             )),
@@ -749,6 +761,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Point(c) => c.is_unset(),
         FieldRef::Area(c) => c.is_unset(),
         FieldRef::Color(c) => c.is_unset(),
+        FieldRef::Count(c) => c.is_none(),
         FieldRef::Strings(v) => v.is_empty(),
         FieldRef::Tags(v) => v.is_empty(),
         FieldRef::TagFilters(v) => v.is_empty(),
@@ -1217,7 +1230,7 @@ mod tests {
     fn validate_action_tree_walks_children() {
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
-            count: ScalarValue::Int(1),
+            count: Some(sqyre_next_domain::Count::Times(1)),
             subactions: vec![key(Key::A), continue_key_wait(&[])],
         });
         assert!(validate_action(&root, None).is_ok());
@@ -1233,7 +1246,7 @@ mod tests {
         }
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
-            count: ScalarValue::Int(1),
+            count: Some(sqyre_next_domain::Count::Times(1)),
             subactions: vec![key],
         });
         let err = validate_action_tree(&root, None).unwrap_err();
@@ -1255,7 +1268,7 @@ mod tests {
             .push(Action::blank(ActionType::Wait));
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
-            count: ScalarValue::Int(1),
+            count: Some(sqyre_next_domain::Count::Times(1)),
             subactions: vec![select],
         });
         let err = validate_action_tree(&root, None).unwrap_err();
@@ -1281,7 +1294,7 @@ mod tests {
             .push(wait);
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
-            count: ScalarValue::Int(1),
+            count: Some(sqyre_next_domain::Count::Times(1)),
             subactions: vec![key, select],
         });
         let ids: Vec<_> = misplaced_actions(&root)
@@ -1502,6 +1515,33 @@ mod tests {
             validate_action_persist(&a, None).unwrap_err().to_string(),
             "Find pixel: set Target color"
         );
+    }
+
+    #[test]
+    fn a_loop_count_is_a_whole_number_from_zero_or_an_expression() {
+        let looped = |count: Option<&str>| {
+            Action::new(ActionKind::Loop {
+                name: "l".into(),
+                count: count.map(sqyre_next_domain::Count::parse),
+                subactions: vec![],
+            })
+        };
+        for count in [None, Some("0"), Some("3"), Some("{n}*2")] {
+            assert!(
+                validate_action_persist(&looped(count), None).is_ok(),
+                "{count:?}"
+            );
+        }
+        for text in ["-1", "many"] {
+            assert_eq!(
+                validate_action_persist(&looped(Some(text)), None)
+                    .unwrap_err()
+                    .to_string(),
+                format!(
+                    "Loop: Count: {text:?} is not a count (a whole number from 0, or an expression)"
+                )
+            );
+        }
     }
 
     #[test]

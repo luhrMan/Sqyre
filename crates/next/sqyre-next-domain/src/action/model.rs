@@ -15,7 +15,7 @@ pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
 use crate::{
-    kind, ColorSource, CoordRef, EntityName, Key, ScalarValue, TagFilter, TagName, VarName,
+    kind, ColorSource, CoordRef, Count, EntityName, Key, ScalarValue, TagFilter, TagName, VarName,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -446,7 +446,7 @@ crate::wire_default!(pub(crate) FoundY: VarName = VarName::new("foundY"));
 crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
 crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
 crate::wire_default!(pub(crate) SmoothDelay: i32 = DEFAULT_SMOOTH_DELAY_MS);
-crate::wire_default!(pub(crate) LoopCount: ScalarValue = ScalarValue::Int(1));
+crate::wire_default!(pub(crate) LoopCount: Option<Count> = Some(Count::Times(1)));
 crate::wire_default!(pub(crate) WaitTime: ScalarValue = ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
 
 impl Default for ConditionClause {
@@ -1185,8 +1185,9 @@ pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
 pub enum ActionKind {
     Loop {
         name: String,
+        /// Passes to make; `None` (written as null) sets no count limit.
         #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
-        count: ScalarValue,
+        count: Option<Count>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
@@ -1922,7 +1923,7 @@ pub fn root_loop(subactions: Vec<Action>) -> Action {
         else_enabled: None,
         kind: ActionKind::Loop {
             name: "root".into(),
-            count: ScalarValue::Int(1),
+            count: Some(crate::Count::Times(1)),
             subactions,
         },
     }

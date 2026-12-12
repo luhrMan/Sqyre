@@ -228,7 +228,7 @@ mod tests {
         assert!(!bare.contains(':'), "{bare}");
         let named = ActionKind::Loop {
             name: "farm".into(),
-            count: ScalarValue::Int(3),
+            count: Some(crate::Count::Times(3)),
             subactions: Vec::new(),
         }
         .display_name();

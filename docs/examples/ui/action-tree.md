@@ -53,7 +53,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 ### Action types
 
 - Each behaviour has one action type. A press of a key or a mouse button is one Press action, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll action.
-- Loop repeats its actions up to its count, and while its condition holds when it has clauses; the condition is checked before each pass. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. There is no separate While.
+- Loop repeats its actions up to its count, and while its condition holds when it has clauses; the condition is checked before each pass. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error, and anything else is reported by validation. There is no separate While.
 - A name is optional on every action that has one.
 
 ### Pills and tip
@@ -133,6 +133,15 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-executor/src/actions/mod.rs::run_macro_refuses_an_invalid_target_before_running_it`
 - the one where every action type opens in the editor, filled, blank, as a Continue Key Wait and as a Focus Window on the previous window, and each point, search area and cell range is picked by a button named "Pick ‹field›…"  
   `Test: crates/sqyre-ui/src/action_tooltip/edit/every_type_test.rs::every_type_opens_its_editor`
+
+### Loop counts
+
+- the one where a Loop count is "3", " 0 ", "{n}*2", "-1" or "many" → 3 and 0 passes; an expression; the last two are kept as written  
+  `Test: crates/next/sqyre-next-domain/src/count.rs::a_count_is_a_whole_number_or_an_expression`
+- the one where counts evaluate with n = 4, none = 0 and debt = -2 → "{n}*2" makes 8 passes, "{none}" makes none, "{debt}" is a run error saying the count must be 0 or more  
+  `Test: crates/next/sqyre-next-domain/src/count.rs::evaluating_gives_passes_or_says_why_not`
+- the one where a Loop count is empty, 0, 3 or "{n}*2" → it saves; "-1" or "many" → validation reports Count  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_count_is_a_whole_number_from_zero_or_an_expression`
 
 ### Unused fields
 

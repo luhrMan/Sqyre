@@ -156,7 +156,7 @@ mod tests {
         let child_id = child.id;
         let nested = Action::new(ActionKind::Loop {
             name: "inner".into(),
-            count: ScalarValue::Int(1),
+            count: Some(sqyre_next_domain::Count::Times(1)),
             subactions: vec![child],
         });
         let nested_id = nested.id;

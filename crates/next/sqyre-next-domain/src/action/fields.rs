@@ -24,7 +24,7 @@ use super::model::{
 };
 use crate::variables::VariableType;
 use crate::{
-    kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, EntityKind,
+    kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
     EntityName, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue,
     TagFilter, TagName, VarName,
 };
@@ -71,6 +71,9 @@ pub enum FieldKind {
     Ref(EntityKind),
     /// A colour, or one variable holding one.
     Color,
+    /// A loop count: a whole number from 0, or a number expression; empty
+    /// for no count limit.
+    Count,
     /// `program~name` (with an optional `@cells` suffix) of one program
     /// entity, written as null when unset.
     Coord(ProgramEntityKind),
@@ -304,6 +307,7 @@ field_types! {
     Vec<TagName> => FieldKind::Tags;
     Vec<TagFilter> => FieldKind::TagFilters;
     ColorSource => FieldKind::Color;
+    Option<Count> => FieldKind::Count;
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
@@ -341,6 +345,7 @@ pub enum FieldRef<'a> {
     Point(&'a CoordRef<kind::Point>),
     Area(&'a CoordRef<kind::SearchArea>),
     Color(&'a ColorSource),
+    Count(Option<&'a Count>),
     Strings(&'a [String]),
     Tags(&'a [TagName]),
     TagFilters(&'a [TagFilter]),
@@ -365,6 +370,7 @@ pub enum FieldMut<'a> {
     Point(&'a mut CoordRef<kind::Point>),
     Area(&'a mut CoordRef<kind::SearchArea>),
     Color(&'a mut ColorSource),
+    Count(&'a mut Option<Count>),
     Strings(&'a mut Vec<String>),
     Tags(&'a mut Vec<TagName>),
     TagFilters(&'a mut Vec<TagFilter>),
@@ -405,6 +411,7 @@ field_value! {
     CoordRef<kind::Point> => Point(v => v), Point;
     CoordRef<kind::SearchArea> => Area(v => v), Area;
     ColorSource => Color(v => v), Color;
+    Option<Count> => Count(v => v.as_ref()), Count;
     Vec<String> => Strings(v => v), Strings;
     Vec<TagName> => Tags(v => v), Tags;
     Vec<TagFilter> => TagFilters(v => v), TagFilters;
@@ -935,7 +942,7 @@ field_list! {
 action_fields! {
     Loop {
         // Count first: its pill leads the row.
-        count: (f("count", "Count", NumberExpr).tree()),
+        count: (f("count", "Count", Count).tree()),
         name: (NAME.required()),
         subactions: (SUBACTIONS),
     },

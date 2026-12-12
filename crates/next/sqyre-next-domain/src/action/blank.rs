@@ -85,7 +85,7 @@ impl ActionKind {
             },
             ActionType::Loop => ActionKind::Loop {
                 name: String::new(),
-                count: ScalarValue::Int(1),
+                count: Some(crate::Count::Times(1)),
                 subactions: Vec::new(),
             },
             ActionType::While => ActionKind::While {

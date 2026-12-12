@@ -973,7 +973,7 @@ mod tests {
             else_enabled: None,
             kind: ActionKind::Loop {
                 name: "inner".into(),
-                count: ScalarValue::Int(1),
+                count: Some(crate::Count::Times(1)),
                 subactions: vec![wait(child_id)],
             },
         }]);

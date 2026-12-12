@@ -245,9 +245,10 @@ Copies of today's domain, serialize and validate, then:
 2. **`sqyre-next-fields-derive`**, with `trybuild` (a workspace
    dev-dependency later milestones reuse), tried on one settings group.
 3. **Field newtypes**, each a `FieldType`: `CoordRef<K>`, `Rgb` /
-   `ColorSource`, and `Count`, a literal `NonZeroU32` or a number
-   expression (a variable such as `{n}`, or arithmetic over variables, as
-   loop counts take today); one that evaluates below 1 is a run error.
+   `ColorSource`, and `Count`, a literal `u32` or a number expression (a
+   variable such as `{n}`, or arithmetic over variables, as loop counts
+   take today); 0 runs nothing, as the action-tree map says (decided
+   2026-12-12), and one that evaluates below 0 is a run error.
    `CoordRef<K>` (`K` a `CoordEntity`: point or search area) is unset, an
    entity in a named program (a point field may name a search-area cell;
    a search-area field may add cells), one whole `{variable}` read as a

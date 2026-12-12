@@ -14,7 +14,7 @@ fn sample_macro() -> Macro {
         Action::new(ActionKind::timed_wait(ScalarValue::Int(25))),
         Action::new(ActionKind::Loop {
             name: "inner".into(),
-            count: ScalarValue::Int(3),
+            count: Some(sqyre_next_domain::Count::Times(3)),
             subactions: vec![Action::new(ActionKind::Click {
                 button: ClickButton::Left,
                 state: PressState::Tap,

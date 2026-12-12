@@ -109,7 +109,7 @@ fn render() -> String {
             "loop count bad expression",
             blank_with(ActionType::Loop, |k| {
                 if let ActionKind::Loop { count, .. } = k {
-                    *count = expression.clone();
+                    *count = Some(sqyre_next_domain::Count::parse("1+${"));
                 }
             }),
         ),

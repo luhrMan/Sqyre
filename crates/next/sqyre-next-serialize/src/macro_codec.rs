@@ -2,7 +2,7 @@
 
 use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
-use sqyre_next_domain::{ActionId, ActionKind, EntityName, Macro, ScalarValue};
+use sqyre_next_domain::{ActionId, ActionKind, EntityName, Macro};
 
 /// Decode a macro from a YAML mapping.
 pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
@@ -23,7 +23,7 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
     if let ActionKind::Loop { name, count, .. } = &mut macro_.root.kind {
         if name == "root" {
             macro_.root.id = ActionId::root();
-            *count = ScalarValue::Int(1);
+            *count = Some(sqyre_next_domain::Count::Times(1));
         }
     }
     if !matches!(macro_.root.kind, ActionKind::Loop { .. }) {
@@ -154,7 +154,7 @@ root:
         assert!(matches!(
             m.root.kind,
             ActionKind::Loop {
-                count: ScalarValue::Int(1),
+                count: Some(sqyre_next_domain::Count::Times(1)),
                 ..
             }
         ));
@@ -296,7 +296,7 @@ root:
         fn yaml_roundtrip_preserves_wait_and_loop_kinds(
             name in "[a-zA-Z][a-zA-Z0-9_ ]{0,24}",
             wait_ms in 0i64..10_000,
-            loop_count in 1i64..20,
+            loop_count in 1u32..20,
         ) {
             let mut m = Macro::new(name.trim(), 0, vec![]);
             prop_assume!(!m.name.is_empty());
@@ -304,7 +304,7 @@ root:
                 Action::new( ActionKind::timed_wait(ScalarValue::Int(wait_ms))),
                 Action::new( ActionKind::Loop {
                         name: "inner".into(),
-                        count: ScalarValue::Int(loop_count),
+                        count: Some(sqyre_next_domain::Count::Times(loop_count)),
                         subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
                     }),
             ]);

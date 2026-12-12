@@ -28,6 +28,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Point(c) => yaml!(c),
         FieldRef::Area(c) => yaml!(c),
         FieldRef::Color(c) => yaml!(c),
+        FieldRef::Count(c) => yaml!(c),
         FieldRef::Strings(s) => yaml!(&s),
         FieldRef::Tags(t) => yaml!(&t),
         FieldRef::TagFilters(t) => yaml!(&t),
