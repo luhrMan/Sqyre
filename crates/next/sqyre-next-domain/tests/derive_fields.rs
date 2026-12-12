@@ -71,7 +71,26 @@ fn visits_hand_out_the_table_entries_in_order() {
     let keys: Vec<_> = seen.iter().map(|(k, _)| *k).collect();
     assert_eq!(keys, ["label", "variablename", "kind"]);
     assert_eq!(seen[0].1, "Where?");
-    assert!(!question.ignores("label"));
+    assert!(!question.ignores(&PromptQuestion::LABEL));
+}
+
+#[test]
+fn ids_name_their_fields_and_rules_reach_through_flattened_members() {
+    use sqyre_next_domain::{ImageSearchData, ItemSortBy, RepeatMode, WaitTilFoundConfig};
+    assert_eq!(WaitTilFoundConfig::MAX_ITERATIONS.key, "maxiterations");
+    assert_eq!(ImageSearchData::SORT_THEN.label, "Then");
+    assert_ne!(ImageSearchData::SORT_THEN, ImageSearchData::TAG_PRIORITY);
+
+    let mut search = ImageSearchData {
+        sort_by: ItemSortBy::Manual,
+        ..Default::default()
+    };
+    search.detection.wait.repeat_mode = RepeatMode::Once;
+    assert!(search.ignores(&ImageSearchData::SORT_THEN));
+    assert!(search.ignores(&WaitTilFoundConfig::MAX_ITERATIONS));
+    search.detection.wait.repeat_mode = RepeatMode::RepeatUntilFound;
+    assert!(!search.ignores(&WaitTilFoundConfig::MAX_ITERATIONS));
+    assert!(!search.ignores(&ImageSearchData::BLUR));
 }
 
 #[test]

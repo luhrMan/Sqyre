@@ -6,8 +6,8 @@ mod press;
 mod tree;
 
 pub use fields::{
-    find_field, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, RowList,
-    Show, Toggled, Visit, WireEnum, ACTION_COMMON_FIELDS, MACRO_FIELDS,
+    find_field, FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields,
+    RowList, Show, Toggled, Unused, Visit, WireEnum, ACTION_COMMON_FIELDS, MACRO_FIELDS,
 };
 pub use model::*;
 pub use press::{Press, PressError, PressInput};

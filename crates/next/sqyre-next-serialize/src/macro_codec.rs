@@ -184,9 +184,11 @@ root:
 "#;
         let m = decode_macro_from_yaml(yaml).unwrap();
         let kids = m.root.children();
-        assert!(matches!(&kids[0].kind, ActionKind::ImageSearch(d) if d.match_scale_percent == 5));
+        assert!(
+            matches!(&kids[0].kind, ActionKind::ImageSearch(d) if d.match_scale_percent.0 == 5)
+        );
         assert!(matches!(&kids[1].kind, ActionKind::Ocr(d) if d.blur == 0));
-        assert!(matches!(&kids[2].kind, ActionKind::FindPixel(d) if d.color_tolerance == 150));
+        assert!(matches!(&kids[2].kind, ActionKind::FindPixel(d) if d.color_tolerance.0 == 150));
         assert!(matches!(
             &kids[3].kind,
             ActionKind::Move { smooth: false, smooth_low, .. } if (*smooth_low - 0.4).abs() < f64::EPSILON

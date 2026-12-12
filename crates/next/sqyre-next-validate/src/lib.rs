@@ -565,7 +565,7 @@ fn validate_action_with(
     // A value out of range is reported before anything else.
     let (mut out_of_range, mut first) = (None, None);
     action.kind.visit(|spec, value| {
-        if action.kind.ignores(spec.key) {
+        if action.kind.ignores(spec) {
             return;
         }
         match check.field(spec, value, None) {
@@ -674,7 +674,7 @@ impl FieldCheck<'_> {
                     let row_value = rows.row(i);
                     let mut first = Ok(());
                     row_value.visit(&mut |s, v| {
-                        if first.is_ok() && !row_value.ignores(s.key) {
+                        if first.is_ok() && !row_value.ignores(s) {
                             first = self.field(s, v, Some((spec, Some(i + 1))));
                         }
                     });
@@ -685,7 +685,7 @@ impl FieldCheck<'_> {
             (FieldKind::Toggle(_), FieldRef::Toggle(Some(fields))) => {
                 let mut first = Ok(());
                 fields.visit(&mut |s, v| {
-                    if first.is_ok() && !fields.ignores(s.key) {
+                    if first.is_ok() && !fields.ignores(s) {
                         first = self.field(s, v, None);
                     }
                 });
@@ -694,7 +694,7 @@ impl FieldCheck<'_> {
             (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
                 let mut first = Ok(());
                 fields.visit(&mut |s, v| {
-                    if first.is_ok() && !fields.ignores(s.key) {
+                    if first.is_ok() && !fields.ignores(s) {
                         first = self.field(s, v, Some((spec, None)));
                     }
                 });
@@ -1046,8 +1046,8 @@ mod tests {
         sqyre_next_domain::DetectionBranch {
             wait: sqyre_next_domain::WaitTilFoundConfig {
                 repeat_mode: sqyre_next_domain::RepeatMode::WaitUntilFound,
-                wait_til_found_seconds: 0.0,
-                wait_til_found_interval_ms: 0,
+                wait_til_found_seconds: sqyre_next_domain::Seconds(0.0),
+                wait_til_found_interval_ms: sqyre_next_domain::Millis(0),
                 max_iterations: 0,
             },
             ..Default::default()
@@ -1922,7 +1922,7 @@ mod tests {
                     d.name = "x".into();
                     d.targets = vec!["Game~Potion".into()];
                     d.detection.wait.repeat_mode = repeat;
-                    d.detection.wait.wait_til_found_seconds = -1.0;
+                    d.detection.wait.wait_til_found_seconds = sqyre_next_domain::Seconds(-1.0);
                     d.detection.wait.max_iterations = -1;
                 }
             })
@@ -1976,65 +1976,125 @@ mod tests {
             })
         };
 
-        // (action, wire key, ignored, whether validate passes)
-        let cases: [(Action, &str, bool, Option<bool>); 18] = [
+        // (action, field, ignored, whether validate passes)
+        let cases: [(Action, &FieldSpec, bool, Option<bool>); 18] = [
             (
                 detection(RepeatMode::Once),
-                "waittilfoundseconds",
+                sqyre_next_domain::WaitTilFoundConfig::WAIT_TIL_FOUND_SECONDS.spec(),
                 true,
                 Some(true),
             ),
             (
                 detection(RepeatMode::WaitUntilFound),
-                "waittilfoundseconds",
+                sqyre_next_domain::WaitTilFoundConfig::WAIT_TIL_FOUND_SECONDS.spec(),
                 false,
                 Some(false),
             ),
             (
                 detection(RepeatMode::Once),
-                "waittilfoundintervalms",
+                sqyre_next_domain::WaitTilFoundConfig::WAIT_TIL_FOUND_INTERVAL_MS.spec(),
                 true,
                 None,
             ),
             (
                 detection(RepeatMode::WaitUntilFound),
-                "maxiterations",
+                sqyre_next_domain::WaitTilFoundConfig::MAX_ITERATIONS.spec(),
                 true,
                 None,
             ),
             (
                 detection(RepeatMode::RepeatUntilFound),
-                "maxiterations",
+                sqyre_next_domain::WaitTilFoundConfig::MAX_ITERATIONS.spec(),
                 false,
                 None,
             ),
-            (sorted(ItemSortBy::Manual), "sortthen", true, None),
-            (sorted(ItemSortBy::Name), "sortthen", false, None),
-            (sorted(ItemSortBy::Name), "tagpriority", true, None),
-            (sorted(ItemSortBy::Tags), "tagpriority", false, None),
-            (moved(false), "smoothlow", true, Some(true)),
-            (moved(true), "smoothlow", false, Some(false)),
-            (waited(WaitMode::Timed), "continuekey", true, None),
-            (waited(WaitMode::ContinueKey), "time", true, None),
-            (waited(WaitMode::ContinueKey), "continuekey", false, None),
-            (focused(true), "windowtitle", true, None),
-            (focused(false), "windowtitle", false, None),
+            (
+                sorted(ItemSortBy::Manual),
+                sqyre_next_domain::ImageSearchData::SORT_THEN.spec(),
+                true,
+                None,
+            ),
+            (
+                sorted(ItemSortBy::Name),
+                sqyre_next_domain::ImageSearchData::SORT_THEN.spec(),
+                false,
+                None,
+            ),
+            (
+                sorted(ItemSortBy::Name),
+                sqyre_next_domain::ImageSearchData::TAG_PRIORITY.spec(),
+                true,
+                None,
+            ),
+            (
+                sorted(ItemSortBy::Tags),
+                sqyre_next_domain::ImageSearchData::TAG_PRIORITY.spec(),
+                false,
+                None,
+            ),
+            (
+                moved(false),
+                sqyre_next_domain::field_spec!(Move, "smoothlow"),
+                true,
+                Some(true),
+            ),
+            (
+                moved(true),
+                sqyre_next_domain::field_spec!(Move, "smoothlow"),
+                false,
+                Some(false),
+            ),
+            (
+                waited(WaitMode::Timed),
+                sqyre_next_domain::field_spec!(Wait, "continuekey"),
+                true,
+                None,
+            ),
+            (
+                waited(WaitMode::ContinueKey),
+                sqyre_next_domain::field_spec!(Wait, "time"),
+                true,
+                None,
+            ),
+            (
+                waited(WaitMode::ContinueKey),
+                sqyre_next_domain::field_spec!(Wait, "continuekey"),
+                false,
+                None,
+            ),
+            (
+                focused(true),
+                sqyre_next_domain::field_spec!(FocusWindow, "windowtitle"),
+                true,
+                None,
+            ),
+            (
+                focused(false),
+                sqyre_next_domain::field_spec!(FocusWindow, "windowtitle"),
+                false,
+                None,
+            ),
             (
                 condition(ConditionOperator::IsSet),
-                "clauses",
+                sqyre_next_domain::Condition::CLAUSES.spec(),
                 false,
                 Some(true),
             ),
             (
                 condition(ConditionOperator::Equals),
-                "clauses",
+                sqyre_next_domain::Condition::CLAUSES.spec(),
                 false,
                 Some(false),
             ),
         ];
-        for (action, key, ignored, passes) in cases {
-            let what = format!("{} {key} ({:?})", action.action_type().key(), action.kind);
-            assert_eq!(action.kind.ignores(key), ignored, "{what}");
+        for (action, field, ignored, passes) in cases {
+            let what = format!(
+                "{} {} ({:?})",
+                action.action_type().key(),
+                field.key,
+                action.kind
+            );
+            assert_eq!(action.kind.ignores(field), ignored, "{what}");
             if let Some(passes) = passes {
                 let checked = validate_action(&action, None);
                 assert_eq!(checked.is_ok(), passes, "{what}: {checked:?}");
@@ -2042,7 +2102,7 @@ mod tests {
         }
 
         // A unary clause leaves its right side unchecked.
-        assert!(clause(ConditionOperator::IsEmpty).ignores("right"));
-        assert!(!clause(ConditionOperator::Equals).ignores("right"));
+        assert!(clause(ConditionOperator::IsEmpty).ignores(&ConditionClause::RIGHT));
+        assert!(!clause(ConditionOperator::Equals).ignores(&ConditionClause::RIGHT));
     }
 }

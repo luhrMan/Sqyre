@@ -36,6 +36,7 @@ mod set_value;
 mod taxonomy;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+mod units;
 mod variables;
 pub mod varref;
 mod wire_default;
@@ -49,8 +50,8 @@ pub use sqyre_next_fields_derive::Fields;
 pub mod __private {
     pub use crate::action::fields::concat;
     pub use crate::{
-        BindingRole, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, Show,
-        Visit,
+        BindingRole, Bounded, FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType,
+        FieldValue, Fields, Show, Unused, Visit,
     };
 }
 pub use atlas::{
@@ -102,5 +103,6 @@ pub use set_value::{
 pub use taxonomy::{
     action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
 };
+pub use units::{Millis, Percent, Seconds};
 pub use variables::*;
 pub use wire_default::{is_default, SameAsWritten};

@@ -6,6 +6,8 @@ struct Store {
     target: VarName,
 }
 
+impl sqyre_next_domain::Unused for Store {}
+
 fn main() {
     let _ = <Store as Fields>::FIELDS;
 }

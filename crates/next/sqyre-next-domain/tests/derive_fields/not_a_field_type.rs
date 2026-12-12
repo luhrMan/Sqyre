@@ -6,4 +6,6 @@ struct Timer {
     wait: std::time::Duration,
 }
 
+impl sqyre_next_domain::Unused for Timer {}
+
 fn main() {}

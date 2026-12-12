@@ -270,8 +270,13 @@ Copies of today's domain, serialize and validate, then:
    - `delay_class` from the value; `search_area` in `DetectionBranch`;
      `name` optional on each action that has one, Loop and Image Search
      included.
-5. **Rows, nested structs and settings** derive `Fields`; `ignores` takes
-   `FieldId`.
+5. **Rows, nested structs and actions** derive `Fields`; `ignores` takes
+   `FieldId`. Each action variant becomes its own struct
+   (`ActionKind::Wait(Wait)`), one family per commit, so ids read
+   `Wait::MESSAGE`. A type's own unused-field rule is `impl Unused`, which
+   every derived type writes (empty when it has none); the derive or-s in
+   its flattened members' rules. Settings derive `Fields` when they are
+   copied into the new tree (step 7, `next-library`) (decided 2026-12-12).
 6. **Program entities:** serde domain types with the derive and
    `wire_check`; `MonitorSlot`, `GridSize` (`NonZeroU32`), one atlas
    member list with `enabled`, coordinates as `Resolution → { scale,

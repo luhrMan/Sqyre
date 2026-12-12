@@ -14,6 +14,11 @@
 //! `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
 //! not a wire field and is skipped too.
 //!
+//! Each saved field also gets an id, a `FieldId<Self>` constant named after
+//! it in capitals (`WaitTilFoundConfig::MAX_ITERATIONS`). `Visit::ignores`
+//! asks the type's `Unused` rule about its own fields and or-s in the rules
+//! of its flattened members.
+//!
 //! Generated code names the domain only through
 //! `::sqyre_next_domain::__private`.
 
@@ -105,6 +110,8 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut visits = Vec::new();
     let mut visits_mut = Vec::new();
     let mut member_ignores = Vec::new();
+    let mut ids = Vec::new();
+    let mut own_unused = Vec::new();
     for f in &wire {
         let ident = &f.ident;
         let ty = &f.ty;
@@ -113,7 +120,7 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             parts.push(quote!(<#ty as #p::Fields>::FIELDS));
             visits.push(quote!(<#ty as #p::Visit>::visit(#ident, visitor);));
             visits_mut.push(quote!(<#ty as #p::Visit>::visit_mut(#ident, visitor);));
-            member_ignores.push(quote!(<#ty as #p::Visit>::ignores(#ident, key)));
+            member_ignores.push(quote!(<#ty as #p::Visit>::ignores(#ident, field)));
             offset = quote!(#offset + #len);
             lens.push(len);
         } else {
@@ -127,6 +134,17 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }};
             visits.push(quote!(visitor(#spec_ref, #p::FieldValue::field_ref(#ident));));
             visits_mut.push(quote!(visitor(#spec_ref, #p::FieldValue::field_mut(#ident));));
+            let id = id_of(&f.ident);
+            let doc = &f.help;
+            ids.push(quote! {
+                #[doc = #doc]
+                pub const #id: #p::FieldId<Self> = #p::FieldId::new(#spec_ref);
+            });
+            own_unused.push(quote! {
+                if field.key == Self::#id.key {
+                    return <Self as #p::Unused>::unused(self, Self::#id);
+                }
+            });
             offset = quote!(#offset + 1usize);
             lens.push(quote!(1usize));
         }
@@ -140,6 +158,11 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let unused: Vec<&Ident> = fields.iter().filter(|f| f.skip).map(|f| &f.ident).collect();
 
     Ok(quote! {
+        /// One id per field, named after it.
+        impl #name {
+            #(#ids)*
+        }
+
         impl #p::Fields for #name {
             const FIELDS: &'static [#p::FieldSpec] =
                 &#p::concat::<{ 0usize #(+ #lens)* }>(&[#(#parts),*]);
@@ -164,9 +187,9 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 #(#visits_mut)*
             }
 
-            fn ignores(&self, key: &str) -> bool {
+            fn ignores(&self, field: &#p::FieldSpec) -> bool {
+                #(#own_unused)*
                 let #name { #(#flattened,)* .. } = self;
-                let _ = key;
                 false #(|| #member_ignores)*
             }
         }
@@ -196,6 +219,9 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         (Some(kind), _) => quote!({
             #[allow(unused_imports, reason = "a kind names FieldKind variants bare")]
             use #p::FieldKind::*;
+            // Named, so `Bounded::BLUR` is the range type, not the variant.
+            #[allow(unused_imports, reason = "a kind may name no range")]
+            use #p::Bounded;
             #kind
         }),
         (None, Some(role)) => quote!(#p::FieldKind::Output(#p::BindingRole::#role)),
@@ -373,6 +399,13 @@ fn help_of(attrs: &[Attribute]) -> String {
         .join(" ")
 }
 
+/// `variable_name` → `VARIABLE_NAME`, the field's id constant.
+fn id_of(ident: &Ident) -> Ident {
+    let name = ident.to_string();
+    let name = name.strip_prefix("r#").unwrap_or(&name);
+    Ident::new(&name.to_uppercase(), ident.span())
+}
+
 /// `variable_name` → "Variable name".
 fn label_of(ident: &Ident) -> String {
     let words = ident.to_string().replace('_', " ");
@@ -392,5 +425,11 @@ mod tests {
     fn labels_come_from_field_names() {
         assert_eq!(label_of(&format_ident!("variable_name")), "Variable name");
         assert_eq!(label_of(&format_ident!("kind")), "Kind");
+    }
+
+    #[test]
+    fn ids_are_field_names_in_capitals() {
+        assert_eq!(id_of(&format_ident!("max_iterations")), "MAX_ITERATIONS");
+        assert_eq!(id_of(&format_ident!("r#type")), "TYPE");
     }
 }

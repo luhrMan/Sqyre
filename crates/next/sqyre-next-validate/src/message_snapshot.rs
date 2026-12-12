@@ -62,7 +62,7 @@ pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
         })
     });
     assert!(
-        !action.kind.ignores(case.field.key),
+        !action.kind.ignores(case.field),
         "{:?} ignores {}",
         case.action,
         case.field.key

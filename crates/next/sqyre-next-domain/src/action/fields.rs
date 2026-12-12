@@ -6,20 +6,22 @@
 //! editor) reads [`ActionType::fields`] instead of matching on kinds, and
 //! reaches the values through [`ActionKind::visit`] / [`ActionKind::visit_mut`].
 //!
-//! Each struct's list is written once, in a `field_list!` or `action_fields!`
-//! block. That block generates the static spec list and the visits, which
-//! destructure the struct without `..`: a field missing from its list does
-//! not compile.
+//! A saved struct's list is read from the struct by `#[derive(Fields)]`,
+//! which also gives each field a [`FieldId`] and asks the struct's
+//! [`Unused`] rule which fields go unused. Inline action variants are still
+//! listed in `action_fields!`, and [`Press`], which converts on the wire, in
+//! `field_list!`. Every list's visits destructure the value without `..`: a
+//! field missing from its list does not compile.
 
 use std::fmt::Debug;
+use std::marker::PhantomData;
+use std::ops::Deref;
 
 use super::model::{
-    Action, ActionKind, Condition, ConditionClause, ConditionOperator, CoordinateOutputs,
-    DetectionBranch, FindPixelData, HorizontalOrder, ImageSearchData, ItemSortBy, ItemSortThen,
-    ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MatchOrder, MouseButton,
-    NavChords, NavInputs, NavOptions, NavOutputs, NavigateSelectData, OcrData, PressState,
-    PromptQuestion, PromptQuestionKind, RepeatMode, ScrollDirection, VariableAssignment,
-    VerticalOrder, WaitMode, WaitTilFoundConfig,
+    Action, ActionKind, Condition, ConditionOperator, FindPixelData, HorizontalOrder,
+    ImageSearchData, ItemSortBy, ItemSortThen, ListColumn, LoopJumpMode, MatchGrouping,
+    MatchMethod, MatchMode, MouseButton, NavigateSelectData, OcrData, PressState, PromptQuestion,
+    PromptQuestionKind, RepeatMode, ScrollDirection, VariableAssignment, VerticalOrder, WaitMode,
 };
 use super::press::{Press, PressInput};
 use crate::variables::VariableType;
@@ -258,13 +260,84 @@ pub trait Fields {
     const FIELDS: &'static [FieldSpec];
 }
 
+/// One field of `T`: the constant `#[derive(Fields)]` emits for it, named
+/// after the field in capitals (`WaitTilFoundConfig::MAX_ITERATIONS`), so a
+/// misspelled field does not compile. It derefs to the field's spec, so it
+/// passes wherever a spec does (`action.kind.ignores(&Wait::MESSAGE)`).
+pub struct FieldId<T> {
+    spec: &'static FieldSpec,
+    owner: PhantomData<fn() -> T>,
+}
+
+impl<T> FieldId<T> {
+    /// The id of `spec`, one of `T`'s fields. Only the derive calls this.
+    #[doc(hidden)]
+    pub const fn new(spec: &'static FieldSpec) -> Self {
+        Self {
+            spec,
+            owner: PhantomData,
+        }
+    }
+
+    pub const fn spec(self) -> &'static FieldSpec {
+        self.spec
+    }
+}
+
+impl<T> Clone for FieldId<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for FieldId<T> {}
+
+/// Two ids of one type's fields are the same field when their keys are.
+impl<T> PartialEq for FieldId<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.spec.key == other.spec.key
+    }
+}
+
+impl<T> Eq for FieldId<T> {}
+
+impl<T> Debug for FieldId<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "FieldId({})", self.spec.key)
+    }
+}
+
+impl<T> Deref for FieldId<T> {
+    type Target = FieldSpec;
+    fn deref(&self) -> &FieldSpec {
+        self.spec
+    }
+}
+
+/// A type's own rule for which of its fields its other fields make unused:
+/// the executor never reads one, the editor hides it, and validate skips
+/// it. Every `#[derive(Fields)]` type implements it; one with no rule
+/// writes `impl Unused for T {}`. Rules of flattened members are theirs,
+/// not this type's.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no `Unused` rule",
+    label = "`#[derive(Fields)]` asks this type which of its fields are unused",
+    note = "write `impl Unused for {Self} {{}}` when none of its fields ever is"
+)]
+pub trait Unused: Sized {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        let _ = field;
+        false
+    }
+}
+
 /// Pairs each field's spec with its value, in wire order.
 pub trait Visit: Debug {
     fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>));
     fn visit_mut<'a>(&'a mut self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>));
-    /// The field with wire key `key` is one this value's other fields make
-    /// unused: the executor never reads it, and validate skips it.
-    fn ignores(&self, key: &str) -> bool;
+    /// `field` is unused in this value: its own [`Unused`] rule, or one of
+    /// its flattened members'.
+    fn ignores(&self, field: &FieldSpec) -> bool;
 }
 
 /// The rows of a [`FieldKind::Rows`] field.
@@ -603,13 +676,11 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
 
 /// A struct's field list: `field: (spec)` is one field, `field: [Type]` a
 /// flattened struct with its own list, in wire order. Generates [`Fields`]
-/// and [`Visit`] for the struct. Its [`Visit::ignores`] is the optional
-/// `ignores |value, key| expr` (the struct's own rule), or-ed with the
-/// rules of its flattened members.
+/// and [`Visit`] for the struct; its [`Visit::ignores`] is its flattened
+/// members' rules. Only for a type the derive cannot read (see [`Press`]).
 macro_rules! field_list {
     (
         impl $Struct:ident { $($field:ident: $row:tt),+ $(,)? }
-        $(ignores |$value:ident, $key:ident| $ignores:expr)?
     ) => {
         impl Fields for $Struct {
             const FIELDS: &'static [FieldSpec] = field_list!(@rows $($row)+);
@@ -629,10 +700,10 @@ macro_rules! field_list {
                 $(field_list!(@visit_mut visitor, $field, $row);)+
             }
 
-            fn ignores(&self, key: &str) -> bool {
+            fn ignores(&self, field: &FieldSpec) -> bool {
                 let Self { $($field),+ } = self;
-                $(field_list!(@member_ignores $field, $row, key) ||)+
-                    field_list!(@ignores self, key $(, |$value, $key| $ignores)?)
+                let _ = field;
+                $(field_list!(@member_ignores $field, $row, field) ||)+ false
             }
         }
     };
@@ -643,14 +714,6 @@ macro_rules! field_list {
     (@member_ignores $field:ident, [$T:ty], $key:ident) => {
         <$T as Visit>::ignores($field, $key)
     };
-    (@ignores $self_:ident, $key_:ident) => {{
-        let _ = ($self_, $key_);
-        false
-    }};
-    (@ignores $self_:ident, $key_:ident, |$value:ident, $key:ident| $ignores:expr) => {{
-        let ($value, $key) = ($self_, $key_);
-        $ignores
-    }};
     (@rows $($row:tt)+) => {
         &concat::<{ 0 $(+ field_list!(@len $row))+ }>(&[$(field_list!(@part $row)),+])
     };
@@ -719,10 +782,10 @@ macro_rules! action_fields {
             }
 
             /// The rules of this action's boxed data and flattened members.
-            fn members_ignore(&self, key: &str) -> bool {
+            fn members_ignore(&self, field: &FieldSpec) -> bool {
                 match self {
                     $(action_fields!(@pat $Variant $body data) => {
-                        action_fields!(@ignores $body, data, key)
+                        action_fields!(@ignores $body, data, field)
                     })+
                 }
             }
@@ -802,168 +865,6 @@ impl ActionType {
 const POINT: ProgramEntityKind = ProgramEntityKind::Point;
 const SEARCH_AREA: ProgramEntityKind = ProgramEntityKind::SearchArea;
 
-field_list! {
-    impl ConditionClause {
-        left: (f("left", "Left", Value).needed()),
-        operator: (f("operator", "Operator", Enum(ConditionOperator::KEYS))),
-        right: (f("right", "Right", Value).needed()),
-    }
-    ignores |clause, key| key == "right" && clause.operator.is_unary()
-}
-
-field_list! {
-    impl Condition {
-        match_mode: (f("match", "Match", Enum(MatchMode::KEYS)).tree()),
-        clauses: (f("clauses", "Clauses", Rows(ConditionClause::FIELDS)).needed().tip()),
-    }
-}
-
-field_list! {
-    impl WaitTilFoundConfig {
-        repeat_mode: (f("repeatmode", "Wait mode", Enum(RepeatMode::KEYS)).tip()),
-        wait_til_found_seconds: (f(
-            "waittilfoundseconds",
-            "Wait seconds",
-            Bounded(Bounded::WAIT_SECONDS),
-        )
-        .unit("s")),
-        wait_til_found_interval_ms: (f(
-            "waittilfoundintervalms",
-            "Interval ms",
-            Bounded(Bounded::WAIT_INTERVAL),
-        )
-        .unit("ms")),
-        max_iterations: (f("maxiterations", "Max iterations", Bounded(Bounded::MAX_ITERATIONS))),
-    }
-    ignores |wait, key| match key {
-        "waittilfoundseconds" | "waittilfoundintervalms" => !wait.uses_timing(),
-        "maxiterations" => !wait.uses_max_iterations(),
-        _ => false,
-    }
-}
-
-field_list! {
-    impl CoordinateOutputs {
-        output_x_variable: (f("outputxvariable", "Output X", Output(BindingRole::OutputX))),
-        output_y_variable: (f("outputyvariable", "Output Y", Output(BindingRole::OutputY))),
-    }
-}
-
-field_list! {
-    impl MatchOrder {
-        grouping: (f("grouping", "Grouping", Enum(MatchGrouping::KEYS))),
-        horizontal: (f("horizontal", "Horizontal", Enum(HorizontalOrder::KEYS))),
-        vertical: (f("vertical", "Vertical", Enum(VerticalOrder::KEYS))),
-    }
-}
-
-field_list! {
-    impl DetectionBranch {
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
-        wait: [WaitTilFoundConfig],
-        coords: [CoordinateOutputs],
-        order: [MatchOrder],
-        subactions: (SUBACTIONS),
-        else_actions: (ELSE_ACTIONS),
-    }
-}
-
-field_list! {
-    impl ImageSearchData {
-        name: (NAME),
-        targets: (f("targets", "Items", Refs(EntityKind::Of(ProgramEntityKind::Item))).tree()),
-        target_tags: (f("targettags", "Tags", TagFilters).tree()),
-        tolerance: (f("tolerance", "Tolerance", Bounded(Bounded::MATCH_TOLERANCE)).tip()),
-        blur: (f("blur", "Blur", Bounded(Bounded::BLUR)).tip()),
-        match_scale_percent: (f(
-            "matchscalepercent",
-            "Match scale",
-            Bounded(Bounded::MATCH_SCALE_PERCENT),
-        )
-        .unit("%")),
-        match_method: (f("matchmethod", "Method", Enum(MatchMethod::KEYS)).tip()),
-        plane_flip: (f("planeflip", "Plane flip", Enum(PlaneFlip::KEYS))),
-        sort_by: (f("sortby", "Sort by", Enum(ItemSortBy::KEYS))),
-        sort_then: (f("sortthen", "Then", Enum(ItemSortThen::KEYS))),
-        tag_priority: (f("tagpriority", "Tag priority", Tags)),
-        detection: [DetectionBranch],
-    }
-    ignores |search, key| match key {
-        "sortthen" => search.sort_by == ItemSortBy::Manual,
-        "tagpriority" => search.sort_by != ItemSortBy::Tags,
-        _ => false,
-    }
-}
-
-field_list! {
-    impl OcrData {
-        name: (NAME),
-        target: (f("target", "Target", Text).tree()),
-        output_variable: (f("outputvariable", "Output variable", Output(BindingRole::Output))),
-        match_mode: (f("matchmode", "Match", Enum(OcrMatchMode::KEYS))),
-        case_sensitive: (f("casesensitive", "Case sensitive", Bool)),
-        blur: (f("blur", "Blur", Bounded(Bounded::BLUR))),
-        min_threshold: (f("minthreshold", "Min threshold", Bounded(Bounded::OCR_THRESHOLD))),
-        resize: (f("resize", "Resize", Bounded(Bounded::OCR_RESIZE))),
-        grayscale: (f("grayscale", "Grayscale", Bool)),
-        threshold_otsu: (f("thresholdotsu", "Auto black/white cutoff", Bool)),
-        threshold_invert: (f("thresholdinvert", "Invert light/dark", Bool)),
-        detection: [DetectionBranch],
-    }
-}
-
-field_list! {
-    impl FindPixelData {
-        name: (NAME),
-        target_color: (f("targetcolor", "Target color", Color).needed().tree()),
-        color_tolerance: (f(
-            "colortolerance",
-            "Color tolerance",
-            Bounded(Bounded::COLOR_TOLERANCE),
-        )
-        .unit("%")
-        .tip()),
-        detection: [DetectionBranch],
-    }
-}
-
-field_list! {
-    impl ListColumn {
-        source: (f("source", "Source", Text)),
-        output_var: (f("outputvar", "Output var", Output(BindingRole::Output))),
-        is_file: (f("isfile", "Is file", Bool)),
-        skip_blank_lines: (f("skipblanklines", "Skip blank lines", Bool)),
-    }
-}
-
-field_list! {
-    impl VariableAssignment {
-        variable_name: (f("variablename", "Variable", Output(BindingRole::Value)).needed().tree()),
-        value: (f("value", "Value", Value).tree()),
-    }
-}
-
-field_list! {
-    impl NavChords {
-        up: (f("chordup", "Chord up", Keys).needed()),
-        down: (f("chorddown", "Chord down", Keys).needed()),
-        left: (f("chordleft", "Chord left", Keys).needed()),
-        right: (f("chordright", "Chord right", Keys).needed()),
-        select: (f("chordselect", "Chord select", Keys).needed()),
-        back: (f("chordback", "Chord back", Keys)),
-    }
-}
-
-field_list! {
-    impl NavOptions {
-        wrap_edges: (f("wrapedges", "Wrap edges", Bool)),
-        move_cursor_with_nav: (f("movecursorwithnav", "Move cursor with nav", Bool)),
-        smooth: (f("smooth", "Smooth", Bool)),
-        pass_through: (f("passthrough", "Pass through", Bool)),
-        hold_repeat: (f("holdrepeat", "Hold repeat", Bool)),
-    }
-}
-
 /// The keys a [`PressInput`] is written under.
 const PRESS_INPUTS: [FieldSpec; 2] = [
     f("key", "Key", Key),
@@ -974,42 +875,6 @@ field_list! {
     impl Press {
         input: (f("input", "Input", OneOf(&PRESS_INPUTS)).required().tree()),
         state: (f("state", "State", Enum(PressState::KEYS)).tree()),
-    }
-}
-
-field_list! {
-    impl NavInputs {
-        atlas: (f("inatlas", "In atlas", Text)),
-        row: (f("inrow", "In row", Text)),
-        col: (f("incol", "In col", Text)),
-        collection: (f("incollection", "In collection", Text)),
-    }
-}
-
-field_list! {
-    impl NavOutputs {
-        output_ref: (f("outputref", "Output ref", Output(BindingRole::Ref))),
-        output_atlas: (f("outputatlas", "Output atlas", Output(BindingRole::Atlas))),
-        output_row: (f("outputrow", "Output row", Output(BindingRole::Row))),
-        output_col: (f("outputcol", "Output col", Output(BindingRole::Col))),
-        output_collection: (f(
-            "outputcollection",
-            "Output collection",
-            Output(BindingRole::Collection),
-        )),
-    }
-}
-
-field_list! {
-    impl NavigateSelectData {
-        program: (f("program", "Program", Ref(EntityKind::Program)).tree()),
-        atlas: (f("atlas", "Atlas", Ref(EntityKind::Of(ProgramEntityKind::Atlas))).tree()),
-        chords: [NavChords],
-        options: [NavOptions],
-        select: (f("select", "Select", Nested(<Press as Fields>::FIELDS))),
-        inputs: [NavInputs],
-        outputs: [NavOutputs],
-        subactions: (SUBACTIONS),
     }
 }
 
@@ -1108,8 +973,8 @@ impl ActionKind {
     /// the executor never reads it, the editor hides it, and validate skips
     /// it. The action's own rules, then those of its data and flattened
     /// members.
-    pub fn ignores(&self, key: &str) -> bool {
-        self.own_ignores(key) || self.members_ignore(key)
+    pub fn ignores(&self, field: &FieldSpec) -> bool {
+        self.own_ignores(field.key) || self.members_ignore(field)
     }
 
     fn own_ignores(&self, key: &str) -> bool {
@@ -1226,7 +1091,7 @@ mod tests {
             "Variable"
         );
         assert_eq!(
-            crate::field_spec!(bounded in WaitTilFoundConfig, "maxiterations").label,
+            crate::field_spec!(bounded in crate::WaitTilFoundConfig, "maxiterations").label,
             "Max iterations"
         );
     }

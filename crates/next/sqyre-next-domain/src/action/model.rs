@@ -13,9 +13,11 @@ mod wire_keys;
 
 pub use wire_keys::ActionType;
 
+use super::fields::{FieldId, Unused};
 pub use crate::match_method::MatchMethod;
 use crate::{
-    kind, ColorSource, CoordRef, Count, EntityName, Key, ScalarValue, TagFilter, TagName, VarName,
+    kind, ColorSource, CoordRef, Count, EntityKind, EntityName, Key, Millis, Percent,
+    ProgramEntityKind, ScalarValue, Seconds, TagFilter, TagName, VarName,
 };
 use serde::{Deserialize, Serialize};
 
@@ -381,14 +383,28 @@ impl ConditionOperator {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One comparison of a condition.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct ConditionClause {
+    /// The value compared: text, a number or a variable.
     #[serde(default)]
+    #[field(needed)]
     pub left: ScalarValue,
+    /// How the left side is compared with the right.
     #[serde(default)]
     pub operator: ConditionOperator,
+    /// What the left side is compared with; an operator that reads only
+    /// the left side leaves it unused.
     #[serde(default)]
+    #[field(needed)]
     pub right: ScalarValue,
+}
+
+/// A unary operator reads only the left side.
+impl Unused for ConditionClause {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        field == Self::RIGHT && self.operator.is_unary()
+    }
 }
 
 crate::wire_default!(
@@ -396,7 +412,7 @@ crate::wire_default!(
     pub(crate) On: bool = true
 );
 crate::wire_default!(pub(crate) ImageBlur: i32 = 5);
-crate::wire_default!(pub(crate) MatchScalePercent: i32 = DEFAULT_MATCH_SCALE_PERCENT);
+crate::wire_default!(pub(crate) MatchScalePercent: Percent<i32> = Percent(DEFAULT_MATCH_SCALE_PERCENT));
 crate::wire_default!(pub(crate) OcrBlur: i32 = 1);
 crate::wire_default!(pub(crate) Resize: f64 = 1.0);
 crate::wire_default!(pub(crate) OcrText: VarName = VarName::new("ocrText"));
@@ -428,36 +444,58 @@ pub const SCREENSHOT_MIN_GAP_MS: i32 = 333;
 /// so a default wait or repeat loop can use screenshots.
 pub const ANDROID_POLL_INTERVAL_MS: i32 = 500;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// How long, and how often, a detection looks before it gives up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct WaitTilFoundConfig {
+    /// Look once, wait until a match is found, or repeat while one is.
     #[serde(rename = "repeatmode", default)]
+    #[field(label = "Wait mode", summary = tip)]
     pub repeat_mode: RepeatMode,
+    /// How long to keep looking; 0 has no time limit.
     #[serde(
         rename = "waittilfoundseconds",
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    pub wait_til_found_seconds: f64,
+    #[field(label = "Wait seconds", kind = Bounded(Bounded::WAIT_SECONDS))]
+    pub wait_til_found_seconds: Seconds<f64>,
+    /// The pause between looks.
     #[serde(
         rename = "waittilfoundintervalms",
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    pub wait_til_found_interval_ms: i32,
+    #[field(label = "Interval ms", kind = Bounded(Bounded::WAIT_INTERVAL))]
+    pub wait_til_found_interval_ms: Millis<i32>,
+    /// How many times to look; 0 uses the run's loop limit.
     #[serde(
         rename = "maxiterations",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(kind = Bounded(Bounded::MAX_ITERATIONS))]
     pub max_iterations: i32,
+}
+
+/// Looking once has no timing; only repeating looks count iterations.
+impl Unused for WaitTilFoundConfig {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        if field == Self::WAIT_TIL_FOUND_SECONDS || field == Self::WAIT_TIL_FOUND_INTERVAL_MS {
+            !self.uses_timing()
+        } else if field == Self::MAX_ITERATIONS {
+            !self.uses_max_iterations()
+        } else {
+            false
+        }
+    }
 }
 
 impl Default for WaitTilFoundConfig {
     fn default() -> Self {
         Self {
             repeat_mode: RepeatMode::Once,
-            wait_til_found_seconds: 0.0,
-            wait_til_found_interval_ms: 0,
+            wait_til_found_seconds: Seconds(0.0),
+            wait_til_found_interval_ms: Millis(0),
             max_iterations: 0,
         }
     }
@@ -466,7 +504,7 @@ impl Default for WaitTilFoundConfig {
 impl WaitTilFoundConfig {
     /// Wall-clock timeout when `wait_til_found_seconds` is a positive finite value.
     pub fn timeout(&self) -> Option<std::time::Duration> {
-        std::time::Duration::try_from_secs_f64(self.wait_til_found_seconds)
+        std::time::Duration::try_from_secs_f64(self.wait_til_found_seconds.0)
             .ok()
             .filter(|d| !d.is_zero())
     }
@@ -500,8 +538,8 @@ impl WaitTilFoundConfig {
     }
 
     pub fn effective_interval_ms(&self, default_ms: i32) -> i32 {
-        if self.wait_til_found_interval_ms > 0 {
-            self.wait_til_found_interval_ms
+        if self.wait_til_found_interval_ms.0 > 0 {
+            self.wait_til_found_interval_ms.0
         } else {
             default_ms
         }
@@ -547,21 +585,28 @@ impl WaitTilFoundConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// The variables a detection writes each match's position to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct CoordinateOutputs {
+    /// The variable each match's X position is written to.
     #[serde(
         rename = "outputxvariable",
         default = "FoundX::value",
         skip_serializing_if = "FoundX::is"
     )]
+    #[field(label = "Output X", output = OutputX)]
     pub output_x_variable: VarName,
+    /// The variable each match's Y position is written to.
     #[serde(
         rename = "outputyvariable",
         default = "FoundY::value",
         skip_serializing_if = "FoundY::is"
     )]
+    #[field(label = "Output Y", output = OutputY)]
     pub output_y_variable: VarName,
 }
+
+impl Unused for CoordinateOutputs {}
 
 impl Default for CoordinateOutputs {
     fn default() -> Self {
@@ -593,66 +638,102 @@ crate::string_enum! {
 }
 
 /// The order a detection takes its matches in.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct MatchOrder {
+    /// Whether matches are taken in rows or in columns.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub grouping: MatchGrouping,
+    /// Which way matches in one band are taken across.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub horizontal: HorizontalOrder,
+    /// Which way matches in one band are taken down.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub vertical: VerticalOrder,
 }
 
+impl Unused for MatchOrder {}
+
 /// Boxed payload for [`ActionKind::ImageSearch`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct ImageSearchData {
+    /// A name for this search, shown in the tree.
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
     pub name: String,
+    /// The items searched for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(
+        label = "Items",
+        kind = Refs(EntityKind::Of(ProgramEntityKind::Item)),
+        summary = tree
+    )]
     pub targets: Vec<String>,
     /// Catalog item tags: every item with any of these tags is searched
-    /// (union with [`Self::targets`], resolved at run time).
+    /// too, resolved at run time.
     #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Tags", summary = tree)]
     pub target_tags: Vec<TagFilter>,
+    /// How closely the screen must match an item to count.
     #[serde(default)]
+    #[field(kind = Bounded(Bounded::MATCH_TOLERANCE), summary = tip)]
     pub tolerance: f64,
+    /// How much the screen and items are blurred before matching.
     #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
+    #[field(kind = Bounded(Bounded::BLUR), summary = tip)]
     pub blur: i32,
-    /// Percent of the search crop used for matching (`100` = full resolution).
+    /// How much of the search crop's resolution is used for matching.
     #[serde(
         rename = "matchscalepercent",
         default = "MatchScalePercent::value",
         skip_serializing_if = "MatchScalePercent::is"
     )]
-    pub match_scale_percent: i32,
+    #[field(label = "Match scale", kind = Bounded(Bounded::MATCH_SCALE_PERCENT))]
+    pub match_scale_percent: Percent<i32>,
+    /// The comparison used to score a match.
     #[serde(
         rename = "matchmethod",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(label = "Method", summary = tip)]
     pub match_method: MatchMethod,
-    /// Mirror the template before matching (`None` = upright as stored).
+    /// Mirror the items before matching.
     #[serde(
         rename = "planeflip",
         default,
         skip_serializing_if = "crate::is_default"
     )]
     pub plane_flip: crate::PlaneFlip,
-    /// Primary order for matching items and for the Items grid display.
+    /// The order matching items are taken in, and shown in the Items grid.
     #[serde(rename = "sortby", default, skip_serializing_if = "crate::is_default")]
     pub sort_by: ItemSortBy,
-    /// Within-group order after [`Self::sort_by`].
+    /// The order within a group after Sort by; unused when sorting by hand.
     #[serde(
         rename = "sortthen",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(label = "Then")]
     pub sort_then: ItemSortThen,
-    /// Tag priority when sort_by is Tags.
+    /// Which tags come first when sorting by tags.
     #[serde(rename = "tagpriority", default, skip_serializing_if = "Vec::is_empty")]
     pub tag_priority: Vec<TagName>,
     #[serde(flatten)]
     pub detection: DetectionBranch,
+}
+
+/// Sorting by hand has no second order; only sorting by tags reads the tag
+/// priority.
+impl Unused for ImageSearchData {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        if field == Self::SORT_THEN {
+            self.sort_by == ItemSortBy::Manual
+        } else if field == Self::TAG_PRIORITY {
+            self.sort_by != ItemSortBy::Tags
+        } else {
+            false
+        }
+    }
 }
 
 impl Default for ImageSearchData {
@@ -675,24 +756,31 @@ impl Default for ImageSearchData {
 }
 
 /// Boxed payload for [`ActionKind::Ocr`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct OcrData {
+    /// A name for this read, shown in the tree.
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
     pub name: String,
+    /// The text looked for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
     pub target: String,
+    /// The variable the recognized text is written to.
     #[serde(
         rename = "outputvariable",
         default = "OcrText::value",
         skip_serializing_if = "OcrText::is"
     )]
+    #[field(output = Output)]
     pub output_variable: VarName,
-    /// How recognized text must relate to [`Self::target`].
+    /// How recognized text must relate to the target.
     #[serde(
         rename = "matchmode",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(label = "Match")]
     pub match_mode: crate::OcrMatchMode,
     /// Match letter-for-letter casing instead of folding to lowercase.
     #[serde(
@@ -701,33 +789,46 @@ pub struct OcrData {
         skip_serializing_if = "crate::is_default"
     )]
     pub case_sensitive: bool,
+    /// How much the screen is blurred before reading.
     #[serde(default = "OcrBlur::value", skip_serializing_if = "OcrBlur::is")]
+    #[field(kind = Bounded(Bounded::BLUR))]
     pub blur: i32,
+    /// The brightness below which a pixel reads as dark.
     #[serde(
         rename = "minthreshold",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(kind = Bounded(Bounded::OCR_THRESHOLD))]
     pub min_threshold: i32,
+    /// How much the screen is scaled before reading.
     #[serde(default = "Resize::value", skip_serializing_if = "Resize::is")]
+    #[field(kind = Bounded(Bounded::OCR_RESIZE))]
     pub resize: f64,
+    /// Read the screen in shades of gray.
     #[serde(default = "On::value", skip_serializing_if = "On::is")]
     pub grayscale: bool,
+    /// Pick the dark/light cutoff from the screen itself.
     #[serde(
         rename = "thresholdotsu",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(label = "Auto black/white cutoff")]
     pub threshold_otsu: bool,
+    /// Swap light and dark before reading.
     #[serde(
         rename = "thresholdinvert",
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(label = "Invert light/dark")]
     pub threshold_invert: bool,
     #[serde(flatten)]
     pub detection: DetectionBranch,
 }
+
+impl Unused for OcrData {}
 
 impl Default for OcrData {
     fn default() -> Self {
@@ -749,32 +850,40 @@ impl Default for OcrData {
 }
 
 /// Boxed payload for [`ActionKind::FindPixel`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct FindPixelData {
+    /// A name for this search, shown in the tree.
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
     pub name: String,
+    /// The colour looked for.
     #[serde(
         rename = "targetcolor",
         default = "TargetColor::value",
         skip_serializing_if = "TargetColor::is"
     )]
+    #[field(needed, summary = tree)]
     pub target_color: ColorSource,
+    /// How far a pixel's colour may be from the target and still match.
     #[serde(
         rename = "colortolerance",
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    pub color_tolerance: i32,
+    #[field(kind = Bounded(Bounded::COLOR_TOLERANCE), summary = tip)]
+    pub color_tolerance: Percent<i32>,
     #[serde(flatten)]
     pub detection: DetectionBranch,
 }
+
+impl Unused for FindPixelData {}
 
 impl Default for FindPixelData {
     fn default() -> Self {
         Self {
             name: String::new(),
             target_color: TargetColor::value(),
-            color_tolerance: 0,
+            color_tolerance: Percent(0),
             detection: DetectionBranch::default(),
         }
     }
@@ -782,10 +891,11 @@ impl Default for FindPixelData {
 
 /// Shared search area / wait / coords / branch fields for ImageSearch, OCR,
 /// and FindPixel.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct DetectionBranch {
     /// Where on screen the action looks.
     #[serde(rename = "searcharea", default)]
+    #[field(needed, summary = tip)]
     pub search_area: CoordRef<kind::SearchArea>,
     #[serde(flatten)]
     pub wait: WaitTilFoundConfig,
@@ -795,21 +905,30 @@ pub struct DetectionBranch {
     pub order: MatchOrder,
     /// Children run once per match (the "then" branch).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
     pub subactions: Vec<Action>,
     /// Children run when nothing matched (the "else" branch).
     #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
     pub else_actions: Vec<Action>,
 }
 
+impl Unused for DetectionBranch {}
+
 /// Clauses and how they combine: an If's test, and a Loop's while it is on.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct Condition {
+    /// Whether every clause must hold, or any one.
     #[serde(rename = "match", default, skip_serializing_if = "crate::is_default")]
+    #[field(label = "Match", summary = tree)]
     pub match_mode: MatchMode,
-    /// Always written, even empty, so a Loop's condition reads back on.
+    /// The comparisons tested. Always written, even empty, so a Loop's
+    /// condition reads back on.
     #[serde(default)]
+    #[field(needed, summary = tip)]
     pub clauses: Vec<ConditionClause>,
 }
+
+impl Unused for Condition {}
 
 /// A Loop's optional condition, flattened beside its other fields: on
 /// exactly when `match` or `clauses` is written.
@@ -840,18 +959,24 @@ mod loop_condition {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// One source a For Each Row reads lines from.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct ListColumn {
+    /// The lines themselves, or the file they are read from.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// The variable each row's line is written to.
     #[serde(
         rename = "outputvar",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(output = Output)]
     pub output_var: VarName,
+    /// The source names a file to read rather than holding the lines.
     #[serde(rename = "isfile", default, skip_serializing_if = "crate::is_default")]
     pub is_file: bool,
+    /// Blank lines are not rows.
     #[serde(
         rename = "skipblanklines",
         default,
@@ -860,18 +985,26 @@ pub struct ListColumn {
     pub skip_blank_lines: bool,
 }
 
+impl Unused for ListColumn {}
+
 /// One name/value pair inside [`ActionKind::SetVariable`].
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct VariableAssignment {
+    /// The variable set.
     #[serde(
         rename = "variablename",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(label = "Variable", output = Value, needed, summary = tree)]
     pub variable_name: VarName,
+    /// What it is set to: text, a number, or arithmetic over variables.
     #[serde(default)]
+    #[field(summary = tree)]
     pub value: ScalarValue,
 }
+
+impl Unused for VariableAssignment {}
 
 impl VariableAssignment {
     pub fn new(name: impl Into<String>, value: ScalarValue) -> Self {
@@ -918,22 +1051,38 @@ pub struct PromptQuestion {
     pub kind: PromptQuestionKind,
 }
 
+impl Unused for PromptQuestion {}
+
 /// Built-in navigation chords for [`ActionKind::NavigateSelect`].
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct NavChords {
+    /// The keys that move up a cell.
     #[serde(rename = "chordup", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Chord up", needed)]
     pub up: Vec<Key>,
+    /// The keys that move down a cell.
     #[serde(rename = "chorddown", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Chord down", needed)]
     pub down: Vec<Key>,
+    /// The keys that move left a cell.
     #[serde(rename = "chordleft", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Chord left", needed)]
     pub left: Vec<Key>,
+    /// The keys that move right a cell.
     #[serde(rename = "chordright", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Chord right", needed)]
     pub right: Vec<Key>,
+    /// The keys that select the current cell.
     #[serde(rename = "chordselect", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Chord select", needed)]
     pub select: Vec<Key>,
+    /// The keys that leave the navigation.
     #[serde(rename = "chordback", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Chord back")]
     pub back: Vec<Key>,
 }
+
+impl Unused for NavChords {}
 
 impl NavChords {
     pub fn blank_defaults() -> Self {
@@ -949,28 +1098,33 @@ impl NavChords {
 }
 
 /// Behavior flags for Navigate Select.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, crate::Fields)]
 pub struct NavOptions {
+    /// Moving past an edge comes back in on the other side.
     #[serde(
         rename = "wrapedges",
         default = "On::value",
         skip_serializing_if = "On::is"
     )]
     pub wrap_edges: bool,
+    /// The mouse follows the current cell.
     #[serde(
         rename = "movecursorwithnav",
         default = "On::value",
         skip_serializing_if = "On::is"
     )]
     pub move_cursor_with_nav: bool,
+    /// The mouse glides to each cell rather than jumping.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub smooth: bool,
+    /// The navigation keys also reach the focused app.
     #[serde(
         rename = "passthrough",
         default,
         skip_serializing_if = "crate::is_default"
     )]
     pub pass_through: bool,
+    /// Holding a navigation key keeps moving.
     #[serde(
         rename = "holdrepeat",
         default,
@@ -978,6 +1132,8 @@ pub struct NavOptions {
     )]
     pub hold_repeat: bool,
 }
+
+impl Unused for NavOptions {}
 
 impl Default for NavOptions {
     fn default() -> Self {
@@ -1003,22 +1159,31 @@ pub const NAV_VAR_COLLECTION: &str = "NavSelCollection";
 pub const NAV_VAR_REF: &str = "NavSelRef";
 
 /// Optional start / override sources for Navigate Select.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct NavInputs {
+    /// The variable holding the atlas to start in.
     #[serde(rename = "inatlas", default, skip_serializing_if = "VarName::is_empty")]
+    #[field(label = "In atlas", kind = Text)]
     pub atlas: VarName,
+    /// The variable holding the row to start on.
     #[serde(rename = "inrow", default, skip_serializing_if = "VarName::is_empty")]
+    #[field(label = "In row", kind = Text)]
     pub row: VarName,
+    /// The variable holding the column to start on.
     #[serde(rename = "incol", default, skip_serializing_if = "VarName::is_empty")]
+    #[field(label = "In col", kind = Text)]
     pub col: VarName,
-    /// Starting Collection within the atlas (optional).
+    /// The variable holding the collection within the atlas to start in.
     #[serde(
         rename = "incollection",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(label = "In collection", kind = Text)]
     pub collection: VarName,
 }
+
+impl Unused for NavInputs {}
 
 impl NavInputs {
     /// Blank-action seeds: bare names matching [`NavOutputs::blank_defaults`] for passthrough.
@@ -1033,40 +1198,51 @@ impl NavInputs {
 }
 
 /// Output variables written by Navigate Select.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct NavOutputs {
+    /// The variable the selected cell's reference is written to.
     #[serde(
         rename = "outputref",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(output = Ref)]
     pub output_ref: VarName,
+    /// The variable the current atlas is written to.
     #[serde(
         rename = "outputatlas",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(output = Atlas)]
     pub output_atlas: VarName,
+    /// The variable the current row is written to.
     #[serde(
         rename = "outputrow",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(output = Row)]
     pub output_row: VarName,
+    /// The variable the current column is written to.
     #[serde(
         rename = "outputcol",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(output = Col)]
     pub output_col: VarName,
-    /// Current Collection within the atlas.
+    /// The variable the current collection within the atlas is written to.
     #[serde(
         rename = "outputcollection",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(output = Collection)]
     pub output_collection: VarName,
 }
+
+impl Unused for NavOutputs {}
 
 impl NavOutputs {
     /// Blank-action seeds: same role names as [`NavInputs::blank_defaults`] for passthrough.
@@ -1082,12 +1258,15 @@ impl NavOutputs {
 }
 
 /// Boxed payload for [`ActionKind::NavigateSelect`].
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct NavigateSelectData {
+    /// The program whose atlas is navigated.
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(kind = Ref(EntityKind::Program), summary = tree)]
     pub program: String,
-    /// Atlas name within the program.
+    /// The atlas navigated, within the program.
     #[serde(rename = "atlas", default, skip_serializing_if = "String::is_empty")]
+    #[field(kind = Ref(EntityKind::Of(ProgramEntityKind::Atlas)), summary = tree)]
     pub atlas: String,
     #[serde(flatten)]
     pub chords: NavChords,
@@ -1100,10 +1279,13 @@ pub struct NavigateSelectData {
     pub inputs: NavInputs,
     #[serde(flatten)]
     pub outputs: NavOutputs,
-    /// Direct children should be [`ActionKind::NavigateKey`] branches.
+    /// The Navigate Keys this navigation listens for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
     pub subactions: Vec<Action>,
 }
+
+impl Unused for NavigateSelectData {}
 
 /// Runtime builtins set inside ForEachRow sub-actions (1-based row index).
 pub const FOREACH_ROW_BUILTIN_ROW: &str = "Row";
@@ -1611,12 +1793,12 @@ time: 1
     fn wait_timeout_accepts_fractional_seconds() {
         let mut wait = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: 0.5,
+            wait_til_found_seconds: Seconds(0.5),
             ..Default::default()
         };
         assert_eq!(wait.timeout(), Some(std::time::Duration::from_millis(500)));
         assert!(wait.wait_until_found_active());
-        wait.wait_til_found_seconds = 0.0;
+        wait.wait_til_found_seconds = Seconds(0.0);
         assert!(wait.timeout().is_none());
         assert!(!wait.wait_until_found_active());
         assert!(wait.capture_gap_ms(ANDROID_POLL_INTERVAL_MS).is_none());
@@ -1627,7 +1809,7 @@ time: 1
     fn capture_gap_matches_the_shell_sleep() {
         let unset = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: 2.0,
+            wait_til_found_seconds: Seconds(2.0),
             ..Default::default()
         };
         assert_eq!(
@@ -1638,7 +1820,7 @@ time: 1
 
         let fast_interval = WaitTilFoundConfig {
             repeat_mode: RepeatMode::RepeatUntilFound,
-            wait_til_found_interval_ms: 200,
+            wait_til_found_interval_ms: Millis(200),
             ..Default::default()
         };
         assert_eq!(
@@ -1649,7 +1831,7 @@ time: 1
 
         let capped = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitWhileFound,
-            wait_til_found_seconds: 0.2,
+            wait_til_found_seconds: Seconds(0.2),
             ..Default::default()
         };
         assert_eq!(capped.capture_gap_ms(ANDROID_POLL_INTERVAL_MS), Some(200));
@@ -1657,7 +1839,7 @@ time: 1
 
         let slow_timeout = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: 0.4,
+            wait_til_found_seconds: Seconds(0.4),
             ..Default::default()
         };
         assert_eq!(
@@ -1668,7 +1850,7 @@ time: 1
 
         let at_floor = WaitTilFoundConfig {
             repeat_mode: RepeatMode::RepeatWhileFound,
-            wait_til_found_interval_ms: SCREENSHOT_MIN_GAP_MS,
+            wait_til_found_interval_ms: Millis(SCREENSHOT_MIN_GAP_MS),
             ..Default::default()
         };
         assert!(!at_floor.needs_fast_capture());

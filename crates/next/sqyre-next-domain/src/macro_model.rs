@@ -264,8 +264,8 @@ mod tests {
                 detection: crate::DetectionBranch {
                     wait: crate::WaitTilFoundConfig {
                         repeat_mode: mode,
-                        wait_til_found_seconds: seconds,
-                        wait_til_found_interval_ms: interval_ms,
+                        wait_til_found_seconds: crate::Seconds(seconds),
+                        wait_til_found_interval_ms: crate::Millis(interval_ms),
                         max_iterations: 0,
                     },
                     ..Default::default()

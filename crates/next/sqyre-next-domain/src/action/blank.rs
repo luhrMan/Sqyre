@@ -94,7 +94,7 @@ impl ActionKind {
             ActionType::ImageSearch => ActionKind::ImageSearch(Box::new(ImageSearchData {
                 tolerance: 0.95,
                 blur: 5,
-                match_scale_percent: DEFAULT_MATCH_SCALE_PERCENT,
+                match_scale_percent: crate::Percent(DEFAULT_MATCH_SCALE_PERCENT),
                 match_method: MatchMethod::CcoeffNormed,
                 detection: detection_with_move(),
                 ..Default::default()

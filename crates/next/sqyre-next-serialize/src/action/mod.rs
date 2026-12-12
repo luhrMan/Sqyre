@@ -338,8 +338,8 @@ mod tests {
                     search_area: CoordRef::area("Game", "Arena"),
                     wait: WaitTilFoundConfig {
                         repeat_mode: RepeatMode::WaitUntilFound,
-                        wait_til_found_seconds: 1.5,
-                        wait_til_found_interval_ms: 100,
+                        wait_til_found_seconds: sqyre_next_domain::Seconds(1.5),
+                        wait_til_found_interval_ms: sqyre_next_domain::Millis(100),
                         max_iterations: 0,
                     },
                     coords: CoordinateOutputs {
@@ -382,8 +382,8 @@ mod tests {
                 detection: DetectionBranch {
                     wait: WaitTilFoundConfig {
                         repeat_mode: RepeatMode::RepeatWhileFound,
-                        wait_til_found_seconds: 0.0,
-                        wait_til_found_interval_ms: 0,
+                        wait_til_found_seconds: sqyre_next_domain::Seconds(0.0),
+                        wait_til_found_interval_ms: sqyre_next_domain::Millis(0),
                         max_iterations: 42,
                     },
                     coords: CoordinateOutputs::default(),
@@ -549,7 +549,7 @@ waittilfoundseconds: 0.25
         let action = action_from_map(map).unwrap();
         match action.kind {
             ActionKind::ImageSearch(d) => {
-                assert_eq!(d.detection.wait.wait_til_found_seconds, 0.25);
+                assert_eq!(d.detection.wait.wait_til_found_seconds.0, 0.25);
             }
             other => panic!("expected ImageSearch, got {other:?}"),
         }
