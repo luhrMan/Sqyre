@@ -311,9 +311,7 @@ group from a flattened nested struct, required from serde (a field with no
 serde default), unit from the field type's `FieldType` (newtypes `Millis`,
 `Seconds`, `Percent`). Closed attribute set: `kind`, `output`, `label`,
 `advanced`, `summary`, `needed`, `skip`. It is for saved types
-only. View types with no wire format (the root `Sqyre<'a>`, `Page<'a>`) use
-`#[derive(View)]`, whose only attribute is `place`; each derive rejects the
-other's attributes.
+only; view types use `next-ui`'s `#[derive(View)]` (step 3).
 
 - **Typed field ids:** one `FieldId<T>` constant per field
   (`Wait::MESSAGE`); `ignores`, validate, the executor and the walk take
@@ -322,11 +320,14 @@ other's attributes.
   the one visit trait. Today `ActionKind` has inherent `visit_mut` /
   `ignores` and rows implement `Visit`, so a walk needs two entry points
   (spike).
-- **Values carry their kind:** one `FieldMut` whose variant carries the
-  kind (`Bounded(&mut i32, Bounded)`, `Ref(&mut EntityName<K>)`) replaces
-  today's `FieldKind` × `FieldMut` pair, whose 17 × 13 combinations hold 19
-  real ones (spike), so `edit` is one exhaustive match with no impossible
-  arm.
+- **Values carry their kind:** `FieldRef` and `FieldMut` variants carry
+  the kind (`Bounded(&mut i32, Bounded)`, `Ref(name, EntityKind)`),
+  replacing today's `FieldKind` × value pair, so `edit`, validate and the
+  reference walks are each one exhaustive match over the value with no
+  impossible arm; the derive builds the variant from the field's kind.
+  First, the entity references still held as text (Navigate Select's
+  `program` and `atlas`, Image Search's `targets`, the overlay button's
+  `showwhenfound`) become `EntityName<K>` (owner, 2026-12-12).
 - **Enum options:** an enum field reaches its enum's `ALL` (wire word and
   label), so a choice lists labels; today's table holds wire words only.
 - **Diagnostics:** a missing doc comment is a `compile_error!` at the
@@ -350,7 +351,7 @@ other's attributes.
   `action/meta`.
 
 **Enforced by** type; `trybuild` cases with our messages (the derive's own
-messages only, for both derives); golden fixtures of the new format,
+messages only); golden fixtures of the new format,
 byte-stable; omitted-default and round-trip tests; `NameKey` table test
 (ASCII, `ß`/`ss`, composed `é`, Turkish `İ`, whitespace, a case-only
 rename) and coverage floor; one test per crate walks `source()`.
@@ -524,7 +525,11 @@ it.
    `drain`, wakes the UI) is the only way the UI starts background work.
 3. **Intents.** `Path`, `Intent`, the `App` trait the app implements
    (its dispatcher and view state are `next-app`'s), presentations,
-   `ViewCx` from `Services`.
+   `ViewCx` from `Services`. The `View` trait, `Place` and
+   `#[derive(View)]` (in `sqyre-next-fields-derive`) arrive together:
+   view types with no wire format (the root `Sqyre<'a>`, `Page<'a>`)
+   derive it, its only attribute is `place`, and each derive rejects the
+   other's attributes, with `trybuild` cases (owner, 2026-12-12).
 
    ```rust
    #[derive(View)]
