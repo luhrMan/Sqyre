@@ -87,8 +87,7 @@ mod tests {
     use crate::Millis;
     use crate::SetVariable;
     use crate::{
-        DetectionBranch, ListColumn, NavOutputs, NavigateSelectData, ScalarValue,
-        VariableAssignment,
+        DetectionBranch, ListColumn, NavOutputs, NavigateSelect, ScalarValue, VariableAssignment,
     };
 
     #[test]
@@ -108,7 +107,7 @@ mod tests {
 
     #[test]
     fn nav_outputs_bind_all_fields_in_wire_order() {
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             outputs: NavOutputs {
                 output_ref: "ref".into(),
                 output_atlas: "a".into(),
@@ -151,7 +150,7 @@ mod tests {
         let mut detection = DetectionBranch::default();
         detection.coords.output_x_variable = "x".into();
         detection.coords.output_y_variable = "y".into();
-        let search = ActionKind::ImageSearch(Box::new(crate::ImageSearchData {
+        let search = ActionKind::ImageSearch(Box::new(crate::ImageSearch {
             tolerance: 0.95,
             match_method: crate::MatchMethod::CcoeffNormed,
             detection,
@@ -195,7 +194,7 @@ mod tests {
         );
 
         // NavigateSelect delegates to NavOutputs.
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             outputs: NavOutputs {
                 output_row: "r".into(),
                 ..Default::default()

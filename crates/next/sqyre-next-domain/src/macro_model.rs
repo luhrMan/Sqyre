@@ -191,7 +191,7 @@ mod tests {
             id: crate::ActionId::new(),
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
+            kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 name: name.into(),
                 target_color: crate::Rgb::WHITE.into(),
                 ..Default::default()
@@ -263,7 +263,7 @@ mod tests {
             id: crate::ActionId::new(),
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
+            kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 name: "p".into(),
                 target_color: crate::Rgb::WHITE.into(),
                 detection: crate::DetectionBranch {

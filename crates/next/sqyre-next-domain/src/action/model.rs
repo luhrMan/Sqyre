@@ -653,9 +653,9 @@ pub struct MatchOrder {
 
 impl Unused for MatchOrder {}
 
-/// Boxed payload for [`ActionKind::ImageSearch`].
+/// Looks for items on screen and runs its actions once per match.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
-pub struct ImageSearchData {
+pub struct ImageSearch {
     /// A name for this search, shown in the tree.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[field(summary = tree)]
@@ -724,7 +724,7 @@ pub struct ImageSearchData {
 
 /// Sorting by hand has no second order; only sorting by tags reads the tag
 /// priority.
-impl Unused for ImageSearchData {
+impl Unused for ImageSearch {
     fn unused(&self, field: FieldId<Self>) -> bool {
         if field == Self::SORT_THEN {
             self.sort_by == ItemSortBy::Manual
@@ -736,7 +736,7 @@ impl Unused for ImageSearchData {
     }
 }
 
-impl Default for ImageSearchData {
+impl Default for ImageSearch {
     fn default() -> Self {
         Self {
             name: String::new(),
@@ -755,9 +755,9 @@ impl Default for ImageSearchData {
     }
 }
 
-/// Boxed payload for [`ActionKind::Ocr`].
+/// Reads text on screen and runs its actions once per match.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
-pub struct OcrData {
+pub struct Ocr {
     /// A name for this read, shown in the tree.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[field(summary = tree)]
@@ -828,9 +828,9 @@ pub struct OcrData {
     pub detection: DetectionBranch,
 }
 
-impl Unused for OcrData {}
+impl Unused for Ocr {}
 
-impl Default for OcrData {
+impl Default for Ocr {
     fn default() -> Self {
         Self {
             name: String::new(),
@@ -849,9 +849,9 @@ impl Default for OcrData {
     }
 }
 
-/// Boxed payload for [`ActionKind::FindPixel`].
+/// Looks for a colour on screen and runs its actions once per match.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
-pub struct FindPixelData {
+pub struct FindPixel {
     /// A name for this search, shown in the tree.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[field(summary = tree)]
@@ -876,9 +876,9 @@ pub struct FindPixelData {
     pub detection: DetectionBranch,
 }
 
-impl Unused for FindPixelData {}
+impl Unused for FindPixel {}
 
-impl Default for FindPixelData {
+impl Default for FindPixel {
     fn default() -> Self {
         Self {
             name: String::new(),
@@ -1257,9 +1257,9 @@ impl NavOutputs {
     }
 }
 
-/// Boxed payload for [`ActionKind::NavigateSelect`].
+/// Moves through an atlas's cells by keys until one is selected.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
-pub struct NavigateSelectData {
+pub struct NavigateSelect {
     /// The program whose atlas is navigated.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[field(kind = Ref(EntityKind::Program), summary = tree)]
@@ -1285,7 +1285,7 @@ pub struct NavigateSelectData {
     pub subactions: Vec<Action>,
 }
 
-impl Unused for NavigateSelectData {}
+impl Unused for NavigateSelect {}
 
 /// Runtime builtins set inside ForEachRow sub-actions (1-based row index).
 pub const FOREACH_ROW_BUILTIN_ROW: &str = "Row";
@@ -1725,9 +1725,9 @@ impl Unused for NavigateKey {}
 pub enum ActionKind {
     Loop(Loop),
     Conditional(Conditional),
-    ImageSearch(Box<ImageSearchData>),
-    Ocr(Box<OcrData>),
-    FindPixel(Box<FindPixelData>),
+    ImageSearch(Box<ImageSearch>),
+    Ocr(Box<Ocr>),
+    FindPixel(Box<FindPixel>),
     ForEachRow(ForEachRow),
     ForEachCell(ForEachCell),
     Wait(Wait),
@@ -1743,7 +1743,7 @@ pub enum ActionKind {
     RunMacro(RunMacro),
     /// Interactive grid navigator. Built-in chords move / select / back; each
     /// [`NavigateKey`] child is a user-defined chord that runs its branch.
-    NavigateSelect(Box<NavigateSelectData>),
+    NavigateSelect(Box<NavigateSelect>),
     NavigateKey(NavigateKey),
     LoopJump(LoopJump),
 }
@@ -1791,8 +1791,8 @@ mod tests {
     /// action-tree.md: Navigate Select's select is a press.
     #[test]
     fn a_navigate_select_saves_its_select_as_a_press() {
-        let mut data = NavigateSelectData::default();
-        let yaml = |d: &NavigateSelectData| serde_yaml::to_string(d).unwrap();
+        let mut data = NavigateSelect::default();
+        let yaml = |d: &NavigateSelect| serde_yaml::to_string(d).unwrap();
         assert!(!yaml(&data).contains("select:"), "{}", yaml(&data));
         data.select = Press::new(PressInput::Key(crate::Key::E), PressState::Down);
         let written = yaml(&data);
@@ -1800,7 +1800,7 @@ mod tests {
             written.contains("select:\n  key: e\n  state: down\n"),
             "{written}"
         );
-        let read: NavigateSelectData = serde_yaml::from_str(&written).unwrap();
+        let read: NavigateSelect = serde_yaml::from_str(&written).unwrap();
         assert_eq!(read.select, data.select);
     }
 

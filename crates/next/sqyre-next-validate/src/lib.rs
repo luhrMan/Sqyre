@@ -1483,7 +1483,7 @@ mod tests {
     #[test]
     fn validate_image_search_requires_target_and_wait_timeout() {
         let empty = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 tolerance: 0.95,
                 blur: 5,
                 detection: DetectionBranch {
@@ -1501,7 +1501,7 @@ mod tests {
         assert!(validate_action_persist(&empty, None).is_ok());
 
         let tags_only = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 target_tags: vec!["+weapon".into()],
                 tolerance: 0.95,
                 blur: 5,
@@ -1515,7 +1515,7 @@ mod tests {
         assert!(validate_action(&tags_only, None).is_ok());
 
         let bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 targets: vec!["Game~Item".into()],
                 tolerance: 0.95,
                 blur: 5,
@@ -1537,7 +1537,7 @@ mod tests {
 
         // Empty targets must not mask a bad wait on persist.
         let empty_bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 tolerance: 0.95,
                 blur: 5,
                 detection: bad_wait_detection(),
@@ -1553,7 +1553,7 @@ mod tests {
     #[test]
     fn validate_find_pixel_requires_color() {
         let a = Action::new(ActionKind::FindPixel(Box::new(
-            sqyre_next_domain::FindPixelData {
+            sqyre_next_domain::FindPixel {
                 target_color: ColorSource::Unset,
                 ..Default::default()
             },
@@ -1597,7 +1597,7 @@ mod tests {
     fn a_colour_is_a_literal_or_one_variable() {
         let pixel = |text: &str| {
             Action::new(ActionKind::FindPixel(Box::new(
-                sqyre_next_domain::FindPixelData {
+                sqyre_next_domain::FindPixel {
                     target_color: ColorSource::parse(text),
                     ..Default::default()
                 },
@@ -1737,7 +1737,7 @@ mod tests {
     #[test]
     fn validate_detection_requires_search_area_on_complete() {
         let image = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 targets: vec!["Game~Item".into()],
                 tolerance: 0.95,
                 blur: 5,
@@ -1750,7 +1750,7 @@ mod tests {
             .to_string()
             .contains("set Search area"));
 
-        let ocr = Action::new(ActionKind::Ocr(Box::new(sqyre_next_domain::OcrData {
+        let ocr = Action::new(ActionKind::Ocr(Box::new(sqyre_next_domain::Ocr {
             target: "ok".into(),
             resize: 1.0,
             ..Default::default()
@@ -1762,7 +1762,7 @@ mod tests {
             .contains("set Search area"));
 
         let pixel = Action::new(ActionKind::FindPixel(Box::new(
-            sqyre_next_domain::FindPixelData {
+            sqyre_next_domain::FindPixel {
                 target_color: sqyre_next_domain::Rgb::WHITE.into(),
                 ..Default::default()
             },
@@ -2020,25 +2020,25 @@ mod tests {
             ),
             (
                 sorted(ItemSortBy::Manual),
-                sqyre_next_domain::ImageSearchData::SORT_THEN.spec(),
+                sqyre_next_domain::ImageSearch::SORT_THEN.spec(),
                 true,
                 None,
             ),
             (
                 sorted(ItemSortBy::Name),
-                sqyre_next_domain::ImageSearchData::SORT_THEN.spec(),
+                sqyre_next_domain::ImageSearch::SORT_THEN.spec(),
                 false,
                 None,
             ),
             (
                 sorted(ItemSortBy::Name),
-                sqyre_next_domain::ImageSearchData::TAG_PRIORITY.spec(),
+                sqyre_next_domain::ImageSearch::TAG_PRIORITY.spec(),
                 true,
                 None,
             ),
             (
                 sorted(ItemSortBy::Tags),
-                sqyre_next_domain::ImageSearchData::TAG_PRIORITY.spec(),
+                sqyre_next_domain::ImageSearch::TAG_PRIORITY.spec(),
                 false,
                 None,
             ),

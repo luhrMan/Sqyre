@@ -426,7 +426,7 @@ mod tests {
     }
 
     fn image_search(targets: Vec<&str>, area: &str) -> Action {
-        Action::new(ActionKind::ImageSearch(Box::new(crate::ImageSearchData {
+        Action::new(ActionKind::ImageSearch(Box::new(crate::ImageSearch {
             targets: targets.into_iter().map(str::to_string).collect(),
             tolerance: 0.9,
             detection: crate::DetectionBranch {
@@ -565,7 +565,7 @@ mod tests {
 
     fn navigate(program: &str, atlas: &str) -> Action {
         Action::new(ActionKind::NavigateSelect(Box::new(
-            crate::NavigateSelectData {
+            crate::NavigateSelect {
                 program: program.into(),
                 atlas: atlas.into(),
                 inputs: crate::NavInputs {

@@ -236,7 +236,7 @@ mod tests {
         assert!(cond.ends_with(": hp low"), "{cond}");
 
         // NavigateSelect shows program · atlas when set.
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             program: "Game".into(),
             atlas: "inv".into(),
             ..Default::default()

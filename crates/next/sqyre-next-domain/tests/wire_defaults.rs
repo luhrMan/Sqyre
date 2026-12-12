@@ -46,9 +46,9 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<CoordinateOutputs>(&[]);
     check_default::<MatchOrder>(&[]);
     check_default::<DetectionBranch>(&["searcharea", "repeatmode"]);
-    check_default::<ImageSearchData>(&["tolerance", "searcharea", "repeatmode"]);
-    check_default::<OcrData>(&["searcharea", "repeatmode"]);
-    check_default::<FindPixelData>(&["searcharea", "repeatmode"]);
+    check_default::<ImageSearch>(&["tolerance", "searcharea", "repeatmode"]);
+    check_default::<Ocr>(&["searcharea", "repeatmode"]);
+    check_default::<FindPixel>(&["searcharea", "repeatmode"]);
     check_default::<Condition>(&["clauses"]);
     check_default::<ConditionClause>(&["left", "operator", "right"]);
     check_default::<ListColumn>(&[]);
@@ -59,7 +59,7 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<Press>(&["button"]);
     check_default::<NavInputs>(&[]);
     check_default::<NavOutputs>(&[]);
-    check_default::<NavigateSelectData>(&[]);
+    check_default::<NavigateSelect>(&[]);
     check_default::<VariableDecl>(&["type"]);
 }
 
@@ -67,19 +67,19 @@ fn every_default_writes_only_the_keys_without_one() {
 /// back empty.
 #[test]
 fn emptied_values_round_trip() {
-    let mut ocr = OcrData::default();
+    let mut ocr = Ocr::default();
     ocr.output_variable.as_mut().set("");
     ocr.detection.coords.output_x_variable.as_mut().set("");
     ocr.detection.coords.output_y_variable.as_mut().set("");
     assert_eq!(round_trip(&ocr), ocr);
 
-    let pixel = FindPixelData {
+    let pixel = FindPixel {
         target_color: sqyre_next_domain::ColorSource::Unset,
         ..Default::default()
     };
     assert_eq!(round_trip(&pixel), pixel);
 
-    let mut nav = NavigateSelectData::default();
+    let mut nav = NavigateSelect::default();
     nav.options.wrap_edges = false;
     nav.options.move_cursor_with_nav = false;
     assert_eq!(round_trip(&nav), nav);
@@ -109,7 +109,7 @@ fn every_blank_round_trips() {
 /// the wire: it is written and read back as spelled.
 #[test]
 fn a_default_name_respelled_round_trips_as_spelled() {
-    let mut ocr = OcrData::default();
+    let mut ocr = Ocr::default();
     ocr.output_variable.as_mut().set("OCRTEXT");
     ocr.detection
         .coords

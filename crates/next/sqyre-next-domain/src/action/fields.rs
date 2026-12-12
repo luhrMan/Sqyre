@@ -33,10 +33,10 @@ use std::marker::PhantomData;
 use std::ops::Deref;
 
 use super::model::{
-    Action, ActionKind, Condition, ConditionOperator, FindPixelData, HorizontalOrder,
-    ImageSearchData, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode,
-    MouseButton, NavigateSelectData, OcrData, PressState, PromptQuestionKind, RepeatMode,
-    ScrollDirection, VerticalOrder, WaitMode,
+    Action, ActionKind, Condition, ConditionOperator, FindPixel, HorizontalOrder, ImageSearch,
+    ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MouseButton,
+    NavigateSelect, Ocr, PressState, PromptQuestionKind, RepeatMode, ScrollDirection,
+    VerticalOrder, WaitMode,
 };
 use super::press::{Press, PressInput};
 use crate::variables::VariableType;
@@ -805,9 +805,9 @@ const PRESS_INPUTS: [FieldSpec; 2] = [
 action_fields! {
     Loop(Loop),
     Conditional(Conditional),
-    ImageSearch(ImageSearchData),
-    Ocr(OcrData),
-    FindPixel(FindPixelData),
+    ImageSearch(ImageSearch),
+    Ocr(Ocr),
+    FindPixel(FindPixel),
     ForEachRow(ForEachRow),
     ForEachCell(ForEachCell),
     Wait(Wait),
@@ -822,7 +822,7 @@ action_fields! {
     RunMacro(RunMacro),
     NavigateKey(NavigateKey),
     LoopJump(LoopJump),
-    NavigateSelect(NavigateSelectData),
+    NavigateSelect(NavigateSelect),
 }
 
 const VARIABLE_DECL_FIELDS: &[FieldSpec] = &[

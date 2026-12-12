@@ -98,7 +98,7 @@ mod tests {
     use sqyre_next_domain::Millis;
     use sqyre_next_domain::NavigateKey;
     use sqyre_next_domain::{
-        root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelectData, ScalarValue,
+        root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelect, ScalarValue,
     };
 
     #[test]
@@ -186,7 +186,7 @@ mod tests {
             subactions: vec![kid],
         }));
         let branch_id = branch.id;
-        let nav = Action::new(ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = Action::new(ActionKind::NavigateSelect(Box::new(NavigateSelect {
             program: "P".into(),
             atlas: "inventory".into(),
             chords: sqyre_next_domain::NavChords {
@@ -336,7 +336,7 @@ mod tests {
     fn image_search_populated_fields_roundtrip() {
         use sqyre_next_domain::{MatchGrouping, MatchOrder, RepeatMode, WaitTilFoundConfig};
         let action = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 name: "find sword".into(),
                 targets: vec!["Game~Sword".into(), "Game~Shield".into()],
                 tolerance: 0.87,
@@ -386,7 +386,7 @@ mod tests {
     fn while_found_preserves_max_iterations() {
         use sqyre_next_domain::{RepeatMode, WaitTilFoundConfig};
         let action = Action::new(ActionKind::ImageSearch(Box::new(
-            sqyre_next_domain::ImageSearchData {
+            sqyre_next_domain::ImageSearch {
                 name: "x".into(),
                 targets: vec!["t".into()],
                 blur: 5,

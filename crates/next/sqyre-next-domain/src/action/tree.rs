@@ -730,7 +730,7 @@ mod tests {
             id,
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
+            kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 target_color: crate::Rgb::WHITE.into(),
                 detection: DetectionBranch {
                     subactions: vec![wait(then_id)],

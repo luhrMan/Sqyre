@@ -93,7 +93,7 @@ impl ActionKind {
             ActionType::LoopJump => ActionKind::LoopJump(LoopJump {
                 mode: LoopJumpMode::Break,
             }),
-            ActionType::ImageSearch => ActionKind::ImageSearch(Box::new(ImageSearchData {
+            ActionType::ImageSearch => ActionKind::ImageSearch(Box::new(ImageSearch {
                 tolerance: 0.95,
                 blur: 5,
                 match_scale_percent: crate::Percent(DEFAULT_MATCH_SCALE_PERCENT),
@@ -101,13 +101,13 @@ impl ActionKind {
                 detection: detection_with_move(),
                 ..Default::default()
             })),
-            ActionType::Ocr => ActionKind::Ocr(Box::new(OcrData {
+            ActionType::Ocr => ActionKind::Ocr(Box::new(Ocr {
                 target: "template".into(),
                 resize: 1.0,
                 detection: detection_with_move(),
                 ..Default::default()
             })),
-            ActionType::FindPixel => ActionKind::FindPixel(Box::new(FindPixelData {
+            ActionType::FindPixel => ActionKind::FindPixel(Box::new(FindPixel {
                 target_color: crate::Rgb::WHITE.into(),
                 detection: detection_with_move(),
                 ..Default::default()
@@ -133,14 +133,12 @@ impl ActionKind {
                 append: false,
                 append_newline: false,
             }),
-            ActionType::NavigateSelect => {
-                ActionKind::NavigateSelect(Box::new(NavigateSelectData {
-                    chords: NavChords::blank_defaults(),
-                    inputs: NavInputs::blank_defaults(),
-                    outputs: NavOutputs::blank_defaults(),
-                    ..Default::default()
-                }))
-            }
+            ActionType::NavigateSelect => ActionKind::NavigateSelect(Box::new(NavigateSelect {
+                chords: NavChords::blank_defaults(),
+                inputs: NavInputs::blank_defaults(),
+                outputs: NavOutputs::blank_defaults(),
+                ..Default::default()
+            })),
             ActionType::NavigateKey => ActionKind::NavigateKey(NavigateKey {
                 name: String::new(),
                 chord: Vec::new(),
@@ -335,7 +333,7 @@ mod tests {
                 assert_eq!(data.outputs.output_collection.as_str(), NAV_VAR_COLLECTION);
                 assert_eq!(data.chords.back, vec![crate::Key::Backspace]);
                 // Empty Default still binds nothing (blank helpers are opt-in).
-                let empty = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+                let empty = ActionKind::NavigateSelect(Box::new(NavigateSelect {
                     outputs: NavOutputs::default(),
                     ..Default::default()
                 }));

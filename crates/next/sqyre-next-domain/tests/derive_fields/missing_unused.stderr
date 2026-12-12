@@ -15,9 +15,9 @@ help: the trait `Unused` is not implemented for `Store`
             ConditionClause
             CoordinateOutputs
             DetectionBranch
-            FindPixelData
-            ImageSearchData
             ListColumn
             MatchOrder
+            NavChords
+            NavInputs
           and $N others
   = note: this error originates in the derive macro `Fields` (in Nightly builds, run with -Z macro-backtrace for more info)
