@@ -3,8 +3,7 @@
 Status: planned; Phase I done (2026-12-10). Scope: `crates/sqyre-overlay` (X11, Wayland layer-shell, and
 Windows button hosts, the Linux façade, and `MacroOverlay`), plus the
 capture-side marks windows in `crates/sqyre-capture` (Phase I, added
-2026-12-09 from finding F of
-[`structural-duplication.md`](structural-duplication.md)). Android keeps its
+2026-12-09 from the structural-duplication review). Android keeps its
 own host.
 
 ## Why
@@ -171,8 +170,8 @@ handling, its tooltip, and its menu. Several copies have drifted apart:
 **Done (2026-12-10)**, steps 21–25, headless; the hand checks on X11,
 Wayland and Windows below are still owed.
 
-Needs `DesktopRect` as the only rectangle type (finding E of
-`structural-duplication.md`) to land first.
+Needs `DesktopRect` as the only rectangle type (landed 2026-12-09)
+first.
 
 21. Add a per-platform `MarkSurface`: a pool of solid-color, click-through,
     topmost rectangles set with `set_rects(&[DesktopRect])`. X11 and Win32
