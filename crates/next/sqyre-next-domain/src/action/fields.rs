@@ -43,9 +43,9 @@ use super::model::{
 use super::press::Press;
 use crate::variables::VariableType;
 use crate::{
-    kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
-    EntityName, ItemRef, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb,
-    ScalarValue, TagFilter, TagName, VarName,
+    kind, ActionType, BindingRole, Bounded, ColorSource, CoordRef, Count, EntityKind, EntityName,
+    ItemRef, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb, ScalarValue,
+    TagFilter, TagName, VarName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -374,74 +374,102 @@ pub trait Chosen: Debug {
 }
 
 /// A field's type: the kind a `#[derive(Fields)]` field of it has unless it
-/// says otherwise, and the unit its value shows with. A type that holds
-/// several kinds (a coordinate, a list of references, a variable name) has
-/// a `KIND` that fails to build, naming the attribute the field must give.
+/// gives its own, the unit its value shows with, and how [`Visit`] hands
+/// out its value. A type that is no one kind (a variable name, which is
+/// set or read) is no field type: its fields give `kind` or `output`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a field type",
     label = "this field's type has no `FieldType`",
-    note = "implement `FieldType` for it, or mark the field `#[field(skip)]` if it is not saved"
+    note = "implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved"
 )]
 pub trait FieldType {
     /// The field's kind.
     const KIND: FieldKind;
     /// The unit the value shows with outside the editor (`ms`, `%`).
     const UNIT: Option<&'static str> = None;
+    fn field_ref(&self) -> FieldRef<'_>;
+    fn field_mut(&mut self) -> FieldMut<'_>;
 }
 
 macro_rules! field_types {
-    ($($T:ty => $kind:expr;)+) => {
+    ($($T:ty => $kind:expr, $Ref:ident($r:pat => $read:expr), $Mut:ident($m:pat => $write:expr);)+) => {
         $(impl FieldType for $T {
             const KIND: FieldKind = $kind;
+            fn field_ref(&self) -> FieldRef<'_> {
+                let $r = self;
+                FieldRef::$Ref($read)
+            }
+            fn field_mut(&mut self) -> FieldMut<'_> {
+                let $m = self;
+                FieldMut::$Mut($write)
+            }
         })+
     };
 }
 
 field_types! {
-    String => FieldKind::Text;
-    bool => FieldKind::Bool;
-    i32 => FieldKind::Number;
-    u8 => FieldKind::Number;
-    NonZeroU32 => FieldKind::Positive;
-    Option<NonZeroU32> => FieldKind::Positive;
-    Option<f64> => FieldKind::Number;
-    f64 => FieldKind::Number;
-    ScalarValue => FieldKind::Value;
-    Key => FieldKind::Key;
-    Option<Key> => FieldKind::Key;
-    Vec<Key> => FieldKind::Keys;
-    Option<bool> => FieldKind::Bool;
-    Action => FieldKind::Action;
-    Vec<Action> => FieldKind::Actions;
-    Vec<TagName> => FieldKind::Tags;
-    Vec<TagFilter> => FieldKind::TagFilters;
-    ColorSource => FieldKind::Color;
-    Option<Count> => FieldKind::Count;
-    Press => FieldKind::Nested(<Press as Fields>::FIELDS);
-    Option<Rgb> => FieldKind::FixedColor;
-    Vec<ItemRef> => FieldKind::Refs(EntityKind::Of(ProgramEntityKind::Item));
-    VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
+    String => FieldKind::Text, Text(v => v), Text(v => v);
+    bool => FieldKind::Bool, Bool(v => *v), Bool(v => v);
+    Option<bool> => FieldKind::Bool, OptionalBool(v => *v), OptionalBool(v => v);
+    i32 => FieldKind::Number, Number(v => v.number_ref()), Number(v => v.number_mut());
+    u8 => FieldKind::Number, Number(v => v.number_ref()), Number(v => v.number_mut());
+    f64 => FieldKind::Number, Number(v => v.number_ref()), Number(v => v.number_mut());
+    Option<f64> => FieldKind::Number, Number(v => v.number_ref()), Number(v => v.number_mut());
+    NonZeroU32 => FieldKind::Positive, Positive(v => v.get()), Positive(v => v);
+    Option<NonZeroU32> => FieldKind::Positive,
+        OptionalPositive(v => v.map(NonZeroU32::get)), OptionalPositive(v => v);
+    ScalarValue => FieldKind::Value, Value(v => v), Value(v => v);
+    CoordRef<kind::Point> => FieldKind::Coord(ProgramEntityKind::Point), Point(v => v), Point(v => v);
+    CoordRef<kind::SearchArea> => FieldKind::Coord(ProgramEntityKind::SearchArea),
+        Area(v => v), Area(v => v);
+    ColorSource => FieldKind::Color, Color(v => v), Color(v => v);
+    Option<Count> => FieldKind::Count, Count(v => v.as_ref()), Count(v => v);
+    Vec<ItemRef> => FieldKind::Refs(EntityKind::Of(ProgramEntityKind::Item)),
+        ItemRefs(v => v), ItemRefs(v => v);
+    Vec<TagName> => FieldKind::Tags, Tags(v => v), Tags(v => v);
+    Vec<TagFilter> => FieldKind::TagFilters, TagFilters(v => v), TagFilters(v => v);
+    Key => FieldKind::Key, Key(v => *v), Key(v => v);
+    Option<Key> => FieldKind::Key, OptionalKey(v => *v), OptionalKey(v => v);
+    Vec<Key> => FieldKind::Keys, Keys(v => v), Keys(v => v);
+    Option<Rgb> => FieldKind::FixedColor, FixedColor(v => *v), FixedColor(v => v);
+    Press => FieldKind::Nested(<Press as Fields>::FIELDS), Nested(v => v), Nested(v => v);
+    Action => FieldKind::Action, Action(v => v), Action(v => v);
+    Vec<Action> => FieldKind::Actions, Actions(v => v), Actions(v => v);
 }
 
-#[diagnostic::do_not_recommend]
-impl<K: CoordEntity> FieldType for CoordRef<K> {
-    const KIND: FieldKind = FieldKind::Coord(K::ENTITY);
-}
-
+/// An entity name is a reference to its kind.
 #[diagnostic::do_not_recommend]
 impl<K: Kind> FieldType for EntityName<K> {
     const KIND: FieldKind = FieldKind::Ref(K::KIND);
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Ref(self.as_str(), K::KIND)
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Ref(self.as_mut(), K::KIND)
+    }
 }
 
 #[diagnostic::do_not_recommend]
 impl<T: Fields + Visit> FieldType for Vec<T> {
     const KIND: FieldKind = FieldKind::Rows(T::FIELDS);
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Rows(self)
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Rows(self)
+    }
 }
 
 /// Fields on or off together.
 #[diagnostic::do_not_recommend]
 impl<T: Fields + Visit + Default> FieldType for Option<T> {
     const KIND: FieldKind = FieldKind::Toggle(T::FIELDS);
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Toggle(Toggled::on(self))
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Toggle(self)
+    }
 }
 
 /// A string enum field's value, read and set by its wire string.
@@ -491,7 +519,9 @@ pub enum FieldRef<'a> {
     TagFilters(&'a [TagFilter]),
     /// One of its enum's [`WireEnum::choices`].
     Enum(&'a dyn WireEnum),
-    Key(Option<Key>),
+    Key(Key),
+    /// A key that may be unrecorded.
+    OptionalKey(Option<Key>),
     Keys(&'a [Key]),
     FixedColor(Option<Rgb>),
     /// A [`FieldKind::OneOf`]: the alternative it holds.
@@ -580,18 +610,13 @@ pub enum NumberMut<'a> {
     OptionalFloat(&'a mut Option<f64>),
 }
 
-/// A field value type: how [`Visit`] hands out a field of it that gives no
-/// `kind` of its own (the kind is its [`FieldType::KIND`]).
-pub trait FieldValue {
-    fn field_ref(&self) -> FieldRef<'_>;
-    fn field_mut(&mut self) -> FieldMut<'_>;
-}
-
 /// A type a `kind = Bounded(..)` field may have: a number.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a number, so it cannot be `kind = Bounded(..)`"
 )]
 pub trait AsNumber {
+    /// The unit the number shows with.
+    const UNIT: Option<&'static str> = None;
     fn number_ref(&self) -> NumberRef;
     fn number_mut(&mut self) -> NumberMut<'_>;
 }
@@ -601,6 +626,8 @@ pub trait AsNumber {
     message = "`{Self}` is not a ScalarValue, so it cannot be `kind = NumberExpr` or `kind = Value`"
 )]
 pub trait AsScalar {
+    /// The unit the value shows with.
+    const UNIT: Option<&'static str> = None;
     fn scalar_ref(&self) -> &ScalarValue;
     fn scalar_mut(&mut self) -> &mut ScalarValue;
 }
@@ -620,47 +647,6 @@ pub trait AsName {
 pub trait AsText {
     fn text_ref(&self) -> FieldRef<'_>;
     fn text_mut(&mut self) -> FieldMut<'_>;
-}
-
-macro_rules! field_value {
-    ($($T:ty => $Ref:ident($r:pat => $read:expr), $Mut:ident($m:pat => $write:expr);)+) => {
-        $(impl FieldValue for $T {
-            fn field_ref(&self) -> FieldRef<'_> {
-                let $r = self;
-                FieldRef::$Ref($read)
-            }
-            fn field_mut(&mut self) -> FieldMut<'_> {
-                let $m = self;
-                FieldMut::$Mut($write)
-            }
-        })+
-    };
-}
-
-field_value! {
-    String => Text(v => v), Text(v => v);
-    bool => Bool(v => *v), Bool(v => v);
-    i32 => Number(v => v.number_ref()), Number(v => v.number_mut());
-    f64 => Number(v => v.number_ref()), Number(v => v.number_mut());
-    u8 => Number(v => v.number_ref()), Number(v => v.number_mut());
-    Option<f64> => Number(v => v.number_ref()), Number(v => v.number_mut());
-    ScalarValue => Value(v => v), Value(v => v);
-    CoordRef<kind::Point> => Point(v => v), Point(v => v);
-    CoordRef<kind::SearchArea> => Area(v => v), Area(v => v);
-    ColorSource => Color(v => v), Color(v => v);
-    Option<Count> => Count(v => v.as_ref()), Count(v => v);
-    Vec<ItemRef> => ItemRefs(v => v), ItemRefs(v => v);
-    Vec<TagName> => Tags(v => v), Tags(v => v);
-    Vec<TagFilter> => TagFilters(v => v), TagFilters(v => v);
-    Key => Key(v => Some(*v)), Key(v => v);
-    Option<Key> => Key(v => *v), OptionalKey(v => v);
-    Vec<Key> => Keys(v => v), Keys(v => v);
-    Option<Rgb> => FixedColor(v => *v), FixedColor(v => v);
-    NonZeroU32 => Positive(v => v.get()), Positive(v => v);
-    Option<NonZeroU32> => OptionalPositive(v => v.map(NonZeroU32::get)), OptionalPositive(v => v);
-    Option<bool> => OptionalBool(v => *v), OptionalBool(v => v);
-    Action => Action(v => v), Action(v => v);
-    Vec<Action> => Actions(v => v), Actions(v => v);
 }
 
 macro_rules! as_number {
@@ -765,50 +751,18 @@ impl<T: Visit + Default> Toggled for Option<T> {
     }
 }
 
-impl<T: Fields + Visit + Default> FieldValue for Option<T> {
-    fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Toggle(Toggled::on(self))
-    }
-    fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Toggle(self)
-    }
-}
-
-/// A press is a mapping of its own fields.
-impl FieldValue for Press {
-    fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Nested(self)
-    }
-    fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Nested(self)
-    }
-}
-
-/// An entity name reads as a reference to its kind.
-impl<K: Kind> FieldValue for EntityName<K> {
-    fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Ref(self.as_str(), K::KIND)
-    }
-    fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Ref(self.as_mut(), K::KIND)
-    }
-}
-
-impl<T: Visit> FieldValue for Vec<T> {
-    fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Rows(self)
-    }
-    fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Rows(self)
-    }
-}
-
 /// String enums that are field values.
 macro_rules! enum_field_values {
     ($($T:ty),+ $(,)?) => {
         $(
             impl FieldType for $T {
                 const KIND: FieldKind = FieldKind::Enum(<$T>::CHOICES);
+                fn field_ref(&self) -> FieldRef<'_> {
+                    FieldRef::Enum(self)
+                }
+                fn field_mut(&mut self) -> FieldMut<'_> {
+                    FieldMut::Enum(self)
+                }
             }
 
             impl WireEnum for $T {
@@ -829,15 +783,6 @@ macro_rules! enum_field_values {
                         }
                         None => false,
                     }
-                }
-            }
-
-            impl FieldValue for $T {
-                fn field_ref(&self) -> FieldRef<'_> {
-                    FieldRef::Enum(self)
-                }
-                fn field_mut(&mut self) -> FieldMut<'_> {
-                    FieldMut::Enum(self)
                 }
             }
         )+

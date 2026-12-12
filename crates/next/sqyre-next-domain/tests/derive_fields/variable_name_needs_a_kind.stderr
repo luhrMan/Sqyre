@@ -1,43 +1,40 @@
-error[E0080]: evaluation panicked: a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it
- --> $RUST/core/src/panic.rs
-  |
-  = note: evaluation of `<sqyre_next_domain::VarName as sqyre_next_domain::FieldType>::KIND` failed here
-  |
- ::: src/action/fields.rs
-  |
-  | ...=> panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
-  |       -------------------------------------------------------------------------------------------------------------------------------------- in this macro invocation
-
-note: erroneous constant encountered
+error[E0277]: `VarName` is not a field type
  --> tests/derive_fields/variable_name_needs_a_kind.rs:6:13
   |
 6 |     target: VarName,
-  |             ^^^^^^^
-
-note: erroneous constant encountered
- --> tests/derive_fields/variable_name_needs_a_kind.rs:3:17
+  |             ^^^^^^^ this field's type has no `FieldType`
   |
-3 | #[derive(Debug, Fields)]
-  |                 ^^^^^^
-  |
-  = note: this note originates in the derive macro `Fields` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = help: the trait `FieldType` is not implemented for `VarName`
+  = note: implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved
+  = help: the following other types implement trait `FieldType`:
+            AtlasTarget
+            ColorSource
+            ConditionOperator
+            CoordRef<sqyre_next_domain::kind::Point>
+            CoordRef<sqyre_next_domain::kind::SearchArea>
+            GridSize
+            HorizontalOrder
+            HotkeyTrigger
+          and $N others
 
-error[E0277]: the trait bound `VarName: FieldValue` is not satisfied
+error[E0277]: `VarName` is not a field type
  --> tests/derive_fields/variable_name_needs_a_kind.rs:6:5
   |
 3 | #[derive(Debug, Fields)]
   |                 ------ required by a bound introduced by this call
 ...
 6 |     target: VarName,
-  |     ^^^^^^ the trait `FieldValue` is not implemented for `VarName`
+  |     ^^^^^^ this field's type has no `FieldType`
   |
-  = help: the following other types implement trait `FieldValue`:
+  = help: the trait `FieldType` is not implemented for `VarName`
+  = note: implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved
+  = help: the following other types implement trait `FieldType`:
             AtlasTarget
-            BTreeMap<sqyre_next_domain::Resolution, T>
             ColorSource
             ConditionOperator
             CoordRef<sqyre_next_domain::kind::Point>
             CoordRef<sqyre_next_domain::kind::SearchArea>
-            Entities<K, T>
-            EntityName<K>
+            GridSize
+            HorizontalOrder
+            HotkeyTrigger
           and $N others

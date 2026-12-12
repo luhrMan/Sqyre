@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::action::fields::{
-    AsNumber, AsScalar, FieldKind, FieldMut, FieldRef, FieldType, FieldValue, NumberMut, NumberRef,
+    AsNumber, AsScalar, FieldKind, FieldMut, FieldRef, FieldType, NumberMut, NumberRef,
 };
 use crate::SameAsWritten;
 use crate::ScalarValue;
@@ -21,9 +21,6 @@ macro_rules! units {
         impl<T: FieldType> FieldType for $Unit<T> {
             const KIND: FieldKind = T::KIND;
             const UNIT: Option<&'static str> = Some($suffix);
-        }
-
-        impl<T: FieldValue> FieldValue for $Unit<T> {
             fn field_ref(&self) -> FieldRef<'_> {
                 self.0.field_ref()
             }
@@ -33,6 +30,7 @@ macro_rules! units {
         }
 
         impl<T: AsNumber> AsNumber for $Unit<T> {
+            const UNIT: Option<&'static str> = Some($suffix);
             fn number_ref(&self) -> NumberRef {
                 self.0.number_ref()
             }
@@ -42,6 +40,7 @@ macro_rules! units {
         }
 
         impl<T: AsScalar> AsScalar for $Unit<T> {
+            const UNIT: Option<&'static str> = Some($suffix);
             fn scalar_ref(&self) -> &ScalarValue {
                 self.0.scalar_ref()
             }

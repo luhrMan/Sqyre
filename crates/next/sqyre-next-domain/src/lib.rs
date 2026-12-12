@@ -54,7 +54,7 @@ pub mod __private {
     pub use crate::action::fields::concat;
     pub use crate::{
         AsName, AsNumber, AsScalar, AsText, BindingRole, Bounded, Chosen, FieldId, FieldKind,
-        FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, Show, Unused, Visit,
+        FieldMut, FieldRef, FieldSpec, FieldType, Fields, Show, Unused, Visit,
     };
 }
 pub use action::meta::{

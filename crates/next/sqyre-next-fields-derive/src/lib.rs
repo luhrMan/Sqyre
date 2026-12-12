@@ -219,8 +219,8 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 /// alternative's key is serde's `rename` or its variant's name in
 /// lowercase, its kind and unit its value's `FieldType`, its label the
 /// variant's name (or `label`), its help the variant's doc comment. The
-/// enum is one `OneOf` field of whatever holds it: `FieldType`,
-/// `FieldValue` and `Chosen` say which alternative it holds.
+/// enum is one `OneOf` field of whatever holds it: `FieldType` and
+/// `Chosen` say which alternative it holds.
 fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result<TokenStream2> {
     container(&input.attrs)?;
     let p = quote!(::sqyre_next_domain::__private);
@@ -289,9 +289,6 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
         impl #p::FieldType for #name {
             const KIND: #p::FieldKind =
                 #p::FieldKind::OneOf(<Self as #p::Fields>::FIELDS);
-        }
-
-        impl #p::FieldValue for #name {
             fn field_ref(&self) -> #p::FieldRef<'_> {
                 #p::FieldRef::OneOf(self)
             }
@@ -304,13 +301,13 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
             fn chosen(&self) -> (&'static #p::FieldSpec, #p::FieldRef<'_>) {
                 let fields = <Self as #p::Fields>::FIELDS;
                 match self {
-                    #(Self::#variants(value) => (&fields[#index], #p::FieldValue::field_ref(value)),)*
+                    #(Self::#variants(value) => (&fields[#index], #p::FieldType::field_ref(value)),)*
                 }
             }
             fn chosen_mut(&mut self) -> (&'static #p::FieldSpec, #p::FieldMut<'_>) {
                 let fields = <Self as #p::Fields>::FIELDS;
                 match self {
-                    #(Self::#variants(value) => (&fields[#index_mut], #p::FieldValue::field_mut(value)),)*
+                    #(Self::#variants(value) => (&fields[#index_mut], #p::FieldType::field_mut(value)),)*
                 }
             }
         }
@@ -353,7 +350,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         Summary::Tree => quote!(#p::Show::Tree),
         Summary::Tip => quote!(#p::Show::Tip),
     };
-    let unit = quote_spanned!(*span=> <#ty as #p::FieldType>::UNIT);
+    let unit = unit(f, p);
     let kind = if f.unwritten_key {
         quote_spanned!(*span=> #p::FieldKind::written_under_other_keys(#kind))
     } else {
@@ -374,13 +371,34 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
     }
 }
 
+/// `f`'s unit, from the trait its value is handed out through: names
+/// have none.
+fn unit(f: &Field, p: &TokenStream2) -> TokenStream2 {
+    let ty = &f.ty;
+    let span = f.span;
+    let head = f.kind.as_ref().and_then(|kind| match kind {
+        Expr::Path(path) => path.path.get_ident().map(Ident::to_string),
+        Expr::Call(call) => match &*call.func {
+            Expr::Path(path) => path.path.get_ident().map(Ident::to_string),
+            _ => None,
+        },
+        _ => None,
+    });
+    match (head.as_deref(), &f.output) {
+        (_, Some(_)) | (Some("Ref" | "Text"), _) => quote!(::core::option::Option::None),
+        (Some("Bounded"), _) => quote_spanned!(span=> <#ty as #p::AsNumber>::UNIT),
+        (Some("NumberExpr" | "Value"), _) => quote_spanned!(span=> <#ty as #p::AsScalar>::UNIT),
+        _ => quote_spanned!(span=> <#ty as #p::FieldType>::UNIT),
+    }
+}
+
 /// The kinds a field may give itself with `kind = ..`; every other kind
 /// comes from its type.
 const GIVEN_KINDS: &str = "Bounded(..), Ref(..), Text, NumberExpr, Value";
 
 /// How a visit hands out `f`'s value, borrowed and mutably: from its
 /// `output` or `kind` when it gives one, through the trait that kind asks
-/// its type for, else from its type's `FieldValue`.
+/// its type for, else from its type's `FieldType`.
 fn values(f: &Field, p: &TokenStream2) -> syn::Result<(TokenStream2, TokenStream2)> {
     let v = &f.ident;
     let span = f.span;
@@ -392,8 +410,8 @@ fn values(f: &Field, p: &TokenStream2) -> syn::Result<(TokenStream2, TokenStream
     }
     let Some(kind) = &f.kind else {
         return Ok((
-            quote_spanned!(span=> #p::FieldValue::field_ref(#v)),
-            quote_spanned!(span=> #p::FieldValue::field_mut(#v)),
+            quote_spanned!(span=> #p::FieldType::field_ref(#v)),
+            quote_spanned!(span=> #p::FieldType::field_mut(#v)),
         ));
     };
     let (head, arg) = match kind {

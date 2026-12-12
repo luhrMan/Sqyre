@@ -78,6 +78,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::TagFilters(t) => yaml!(&t),
         FieldRef::Enum(e) => Value::from(e.wire()),
         FieldRef::Key(k) => yaml!(&k),
+        FieldRef::OptionalKey(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
         FieldRef::Positive(n) => Value::from(n),
         FieldRef::OptionalPositive(n) => yaml!(n),

@@ -677,7 +677,7 @@ impl FieldCheck<'_> {
             );
             if !reference || self.mode == ActionValidationMode::Complete {
                 let verb = match value {
-                    FieldRef::Key(_) | FieldRef::Keys(_) => "record",
+                    FieldRef::Key(_) | FieldRef::OptionalKey(_) | FieldRef::Keys(_) => "record",
                     FieldRef::Rows(_)
                     | FieldRef::Keyed(_)
                     | FieldRef::ItemRefs(_)
@@ -787,6 +787,7 @@ impl FieldCheck<'_> {
             | FieldRef::TagFilters(_)
             | FieldRef::Enum(_)
             | FieldRef::Key(_)
+            | FieldRef::OptionalKey(_)
             | FieldRef::Keys(_)
             | FieldRef::FixedColor(_)
             | FieldRef::OneOf(_)
@@ -863,7 +864,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::ItemRefs(v) => v.is_empty(),
         FieldRef::Tags(v) => v.is_empty(),
         FieldRef::TagFilters(v) => v.is_empty(),
-        FieldRef::Key(k) => k.is_none(),
+        FieldRef::OptionalKey(k) => k.is_none(),
         FieldRef::Keys(k) => k.is_empty(),
         FieldRef::Rows(rows) => rows.is_empty(),
         FieldRef::Actions(a) => a.is_empty(),
@@ -872,6 +873,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         | FieldRef::Enum(_)
         | FieldRef::Nested(_)
         | FieldRef::Positive(_)
+        | FieldRef::Key(_)
         | FieldRef::Action(_) => false,
         FieldRef::Toggle(fields) => fields.is_none(),
         FieldRef::OptionalBool(b) => b.is_none(),

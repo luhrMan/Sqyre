@@ -3,7 +3,7 @@
 //! type with `#[derive(Fields)]`; an entity is written only under its name,
 //! as the key of its kind's mapping ([`Entities`]).
 
-use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, FieldValue, KeyedRows};
+use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, KeyedRows};
 use crate::{
     kind, AtlasMemberId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, OverlayButton,
     Percent, ScalarValue, TagName, Unused, Visit,
@@ -170,11 +170,8 @@ impl<'de, K: Kind, T: Deserialize<'de>> Deserialize<'de> for Entities<K, T> {
 }
 
 #[diagnostic::do_not_recommend]
-impl<K: Kind, T: Fields + Visit> FieldType for Entities<K, T> {
+impl<K: Kind, T: Fields + Visit + fmt::Debug> FieldType for Entities<K, T> {
     const KIND: FieldKind = FieldKind::Keyed(MapKey::Name(K::KIND), T::FIELDS);
-}
-
-impl<K: Kind, T: Fields + Visit + fmt::Debug> FieldValue for Entities<K, T> {
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Keyed(self)
     }
@@ -256,11 +253,8 @@ impl<'de> Deserialize<'de> for Resolution {
 }
 
 #[diagnostic::do_not_recommend]
-impl<T: Fields + Visit> FieldType for BTreeMap<Resolution, T> {
+impl<T: Fields + Visit + fmt::Debug> FieldType for BTreeMap<Resolution, T> {
     const KIND: FieldKind = FieldKind::Keyed(MapKey::Resolution, T::FIELDS);
-}
-
-impl<T: Fields + Visit + fmt::Debug> FieldValue for BTreeMap<Resolution, T> {
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Keyed(self)
     }
@@ -317,9 +311,6 @@ macro_rules! positive {
 
         impl FieldType for $Name {
             const KIND: FieldKind = FieldKind::Positive;
-        }
-
-        impl FieldValue for $Name {
             fn field_ref(&self) -> FieldRef<'_> {
                 FieldRef::Positive(self.get())
             }
