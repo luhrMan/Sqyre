@@ -38,7 +38,9 @@ For work in the new tree:
 
 1. **Final form only.** No interim code. A crate that starts from old code
    copies it verbatim in one commit (naming the source commit), then
-   reshapes it within its milestone.
+   reshapes it within its milestone. A crate whose copy would not build
+   against the new crates it sits on is written fresh instead, the old
+   code only a reference (`sqyre-next-persist`).
 2. **Locks arrive with the code.** A ban, `cargo deny` row or lint is on
    from the first commit of the code it guards: no ratchets, no migration
    `#[expect]`s.
@@ -363,10 +365,17 @@ macro's name in place, outside `commit`), S16 (program entities
 hand-parsed with no schema check), S30 (CRUD over a dozen surfaces with
 different rules), S47 (about 40 `.max(1)` calls)
 
-A copy of today's persist (the library door carried), then:
+Written fresh in final form, with today's persist only as a reference: a
+copy does not build against the new domain (owner, 2026-12-12). The
+library door is carried as a design, not as code. Persist depends on no
+ports (the Target): monitor rectangles come in as values, `DesktopRect`
+moves into domain, and point and search-area resolution leaves persist for
+the executor (`next-run`); the data-dir names are persist's own (owner,
+2026-12-12). Then:
 
 1. **Data dir** `~/.sqyre-next` and its pointer under
-   `~/.config/sqyre-next/`.
+   `~/.config/sqyre-next/`, held as values (`DataDir`, `ConfigDir`)
+   passed to whatever reads or writes them: no process-wide override.
 2. **Unique names:** uniqueness by key in `commit` and at load; a taken
    key is refused naming its holder, an entity's own key is free (a
    case-only rename is allowed), and a duplicate on load is a broken
