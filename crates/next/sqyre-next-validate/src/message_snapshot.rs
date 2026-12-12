@@ -10,8 +10,8 @@ use sqyre_next_domain::Loop;
 use sqyre_next_domain::SetVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
-    Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, RepeatMode,
-    ScalarValue, VariableAssignment, Visit,
+    Action, ActionKind, ActionType, Bounded, FieldMut, FieldRef, FieldSpec, NumberMut, NumberRef,
+    RepeatMode, ScalarValue, VariableAssignment, Visit,
 };
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
@@ -31,10 +31,13 @@ pub(crate) fn bounded_cases() -> Vec<BoundedCase> {
     let mut cases = Vec::new();
     for &action in ActionType::ALL {
         ActionKind::blank(action).visit(&mut |field, value| {
-            if let FieldKind::Bounded(range) = field.kind {
-                let step = match value {
-                    FieldRef::Int(_) | FieldRef::Positive(_) | FieldRef::OptionalPositive(_) => 1.0,
-                    _ => 0.01,
+            if let FieldRef::Bounded(number, range) = value {
+                let step = match number {
+                    NumberRef::Int(_)
+                    | NumberRef::Byte(_)
+                    | NumberRef::Positive(_)
+                    | NumberRef::OptionalPositive(_) => 1.0,
+                    NumberRef::Float(_) | NumberRef::OptionalFloat(_) => 0.01,
                 };
                 cases.push(BoundedCase {
                     action,
@@ -60,19 +63,25 @@ pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Option<Action> {
         }
         kind.visit_mut(&mut |field, slot| {
             if field.key == case.field.key {
-                match slot {
-                    FieldMut::Int(n) => *n = value as i32,
-                    FieldMut::Float(n) => *n = value,
-                    FieldMut::OptionalFloat(n) => *n = Some(value),
-                    FieldMut::Positive(n) => match NonZeroU32::new(value as u32) {
+                let FieldMut::Bounded(number, _) = slot else {
+                    panic!("{} is bounded but holds {slot:?}", field.key);
+                };
+                match number {
+                    NumberMut::Int(n) => *n = value as i32,
+                    NumberMut::Float(n) => *n = value,
+                    NumberMut::OptionalFloat(n) => *n = Some(value),
+                    NumberMut::Byte(n) => match u8::try_from(value as i64) {
+                        Ok(v) => *n = v,
+                        Err(_) => held = false,
+                    },
+                    NumberMut::Positive(n) => match NonZeroU32::new(value as u32) {
                         Some(v) => *n = v,
                         None => held = false,
                     },
-                    FieldMut::OptionalPositive(n) => match NonZeroU32::new(value as u32) {
+                    NumberMut::OptionalPositive(n) => match NonZeroU32::new(value as u32) {
                         Some(v) => *n = Some(v),
                         None => held = false,
                     },
-                    other => panic!("{} is bounded but holds {other:?}", field.key),
                 }
             }
         })

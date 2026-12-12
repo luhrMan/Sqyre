@@ -9,8 +9,8 @@
 //! the delete does.
 
 use crate::{
-    kind, ActionKind, EntityKind, EntityName, FieldKind, FieldMut, FieldRef, Follow, Macro,
-    NameKey, ProgramEntityKind, TagName, Visit,
+    kind, ActionKind, EntityKind, EntityName, FieldMut, FieldRef, Follow, Macro, NameKey,
+    ProgramEntityKind, TagName, Visit,
 };
 use std::fmt;
 
@@ -274,31 +274,31 @@ impl ActionKind {
     /// one site (the field's label) per edit.
     fn follow_fields(&mut self, change: &EntityChange) -> Vec<String> {
         let mut program = None;
-        self.visit(&mut |spec, value| {
-            if let (FieldKind::Ref(EntityKind::Program), FieldRef::Text(p)) = (spec.kind, value) {
+        self.visit(&mut |_, value| {
+            if let FieldRef::Ref(p, EntityKind::Program) = value {
                 program = Some(NameKey::of(p));
             }
         });
         let program = program.as_ref().filter(|p| !p.is_empty());
         let mut sites = Vec::new();
-        self.visit_mut(&mut |spec, value| match (spec.kind, value) {
-            (FieldKind::Coord(_), FieldMut::Point(r)) => {
+        self.visit_mut(&mut |spec, value| match value {
+            FieldMut::Point(r) => {
                 if r.follow(change) != Follow::Untouched {
                     sites.push(spec.label.to_string());
                 }
             }
-            (FieldKind::Coord(_), FieldMut::Area(r)) => {
+            FieldMut::Area(r) => {
                 if r.follow(change) != Follow::Untouched {
                     sites.push(spec.label.to_string());
                 }
             }
-            (FieldKind::Ref(kind), FieldMut::Name(mut name)) => {
+            FieldMut::Ref(mut name, kind) => {
                 if let Some(next) = name_change(kind, program, name.key(), change) {
                     name.set(next);
                     sites.push(spec.label.to_string());
                 }
             }
-            (FieldKind::Refs(_), FieldMut::ItemRefs(targets)) => {
+            FieldMut::ItemRefs(targets) => {
                 targets.retain_mut(|target| {
                     let was = target.to_wire();
                     let follow = target.follow(change);
@@ -556,54 +556,53 @@ mod tests {
     /// reported. A new reference field is covered once it is in the table.
     #[test]
     fn deleting_a_target_clears_every_reference_field() {
-        let is_ref = |kind: FieldKind| {
+        let is_ref = |value: FieldRef<'_>| {
             matches!(
-                kind,
-                FieldKind::Ref(_) | FieldKind::Refs(_) | FieldKind::Coord(_)
+                value,
+                FieldRef::Ref(..) | FieldRef::ItemRefs(_) | FieldRef::Point(_) | FieldRef::Area(_)
             )
         };
         let mut checked = 0;
         for &ty in crate::ActionType::ALL {
             let mut refs = Vec::new();
-            Action::blank(ty).kind.visit(&mut |spec, _| {
-                if is_ref(spec.kind) {
+            Action::blank(ty).kind.visit(&mut |spec, value| {
+                if is_ref(value) {
                     refs.push(spec);
                 }
             });
             for field in refs {
                 let mut kind = Action::blank(ty).kind;
                 let mut target = None;
-                kind.visit_mut(&mut |spec, value| match (spec.kind, value) {
-                    (FieldKind::Coord(k), FieldMut::Point(r)) if spec == field => {
+                kind.visit_mut(&mut |spec, value| match value {
+                    FieldMut::Point(r) if spec == field => {
                         *r = CoordRef::point("Game", "X");
-                        target = Some(EntityTarget::of(k, "Game", "X"));
+                        target = Some(EntityTarget::of(ProgramEntityKind::Point, "Game", "X"));
                     }
-                    (FieldKind::Coord(k), FieldMut::Area(r)) if spec == field => {
+                    FieldMut::Area(r) if spec == field => {
                         *r = CoordRef::area("Game", "X");
-                        target = Some(EntityTarget::of(k, "Game", "X"));
+                        let area = ProgramEntityKind::SearchArea;
+                        target = Some(EntityTarget::of(area, "Game", "X"));
                     }
-                    (FieldKind::Ref(EntityKind::Program), FieldMut::Name(mut p)) => {
+                    FieldMut::Ref(mut p, EntityKind::Program) => {
                         p.set("Game");
                         if spec == field {
                             target = Some(EntityTarget::Program("Game".into()));
                         }
                     }
-                    (FieldKind::Ref(EntityKind::Macro), FieldMut::Name(mut m)) if spec == field => {
+                    FieldMut::Ref(mut m, EntityKind::Macro) if spec == field => {
                         m.set("M");
                         target = Some(EntityTarget::Macro(EntityName::new("M")));
                     }
-                    (FieldKind::Ref(EntityKind::Of(k)), FieldMut::Name(mut n)) if spec == field => {
+                    FieldMut::Ref(mut n, EntityKind::Of(k)) if spec == field => {
                         n.set("X");
                         target = Some(EntityTarget::of(k, "Game", "X"));
                     }
-                    (FieldKind::Refs(EntityKind::Of(k)), FieldMut::ItemRefs(targets))
-                        if spec == field =>
-                    {
+                    FieldMut::ItemRefs(targets) if spec == field => {
                         *targets = vec![crate::ItemRef::item("Game", "X")];
-                        target = Some(EntityTarget::of(k, "Game", "X"));
+                        target = Some(EntityTarget::of(ProgramEntityKind::Item, "Game", "X"));
                     }
-                    (kind, _) if spec == field => {
-                        panic!("{ty:?} {}: no test target for {kind:?}", spec.key)
+                    value if spec == field => {
+                        panic!("{ty:?} {}: no test target for {value:?}", spec.key)
                     }
                     _ => {}
                 });
@@ -616,7 +615,7 @@ mod tests {
                         return;
                     }
                     let empty = match value {
-                        FieldRef::Text(t) => t.is_empty(),
+                        FieldRef::Ref(name, _) => name.is_empty(),
                         FieldRef::Point(r) => r.is_unset(),
                         FieldRef::Area(r) => r.is_unset(),
                         FieldRef::ItemRefs(t) => t.is_empty(),

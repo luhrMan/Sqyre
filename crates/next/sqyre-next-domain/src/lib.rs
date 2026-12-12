@@ -53,8 +53,8 @@ pub use sqyre_next_fields_derive::Fields;
 pub mod __private {
     pub use crate::action::fields::concat;
     pub use crate::{
-        BindingRole, Bounded, Chosen, FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType,
-        FieldValue, Fields, Show, Unused, Visit,
+        AsName, AsNumber, AsScalar, AsText, BindingRole, Bounded, Chosen, FieldId, FieldKind,
+        FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, Show, Unused, Visit,
     };
 }
 pub use action::meta::{

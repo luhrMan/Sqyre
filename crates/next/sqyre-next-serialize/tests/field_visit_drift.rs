@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_yaml::{Mapping, Value};
 use sqyre_next_domain::{
-    Action, ActionType, FieldKind, FieldRef, FieldSpec, Fields, Program, Visit,
+    Action, ActionType, FieldRef, FieldSpec, Fields, NumberRef, Program, Visit,
 };
 use sqyre_next_serialize::{decode_macro_from_yaml, decode_program_from_yaml};
 
@@ -49,13 +49,26 @@ fn insert_visited(map: &mut Mapping, spec: &FieldSpec, v: FieldRef<'_>) {
     );
 }
 
+/// A number as its wire value.
+fn number(n: NumberRef) -> Value {
+    match n {
+        NumberRef::Int(n) => Value::from(n),
+        NumberRef::Float(n) => Value::from(n),
+        NumberRef::Byte(n) => Value::from(n),
+        NumberRef::Positive(n) => Value::from(n),
+        NumberRef::OptionalPositive(n) => yaml!(n),
+        NumberRef::OptionalFloat(n) => yaml!(n),
+    }
+}
+
 fn visited_value(v: FieldRef<'_>) -> Value {
     match v {
-        FieldRef::Text(s) => Value::from(s),
+        FieldRef::Text(s) | FieldRef::Name(s) | FieldRef::Ref(s, _) | FieldRef::Output(s, _) => {
+            Value::from(s)
+        }
         FieldRef::Bool(b) => Value::from(b),
-        FieldRef::Int(n) => Value::from(n),
-        FieldRef::Float(n) => Value::from(n),
-        FieldRef::Scalar(s) => yaml!(s),
+        FieldRef::Number(n) | FieldRef::Bounded(n, _) => number(n),
+        FieldRef::Value(s) | FieldRef::NumberExpr(s) => yaml!(s),
         FieldRef::Point(c) => yaml!(c),
         FieldRef::Area(c) => yaml!(c),
         FieldRef::Color(c) => yaml!(c),
@@ -68,7 +81,6 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Keys(k) => yaml!(&k),
         FieldRef::Positive(n) => Value::from(n),
         FieldRef::OptionalPositive(n) => yaml!(n),
-        FieldRef::OptionalFloat(n) => yaml!(n),
         FieldRef::FixedColor(c) => yaml!(&c),
         FieldRef::Keyed(rows) => Value::Mapping(
             (0..rows.len())
@@ -202,13 +214,8 @@ fn keys_in(v: &Value, out: &mut BTreeSet<String>) {
 fn spec_keys(fields: &[FieldSpec], out: &mut BTreeSet<&'static str>) {
     for f in fields {
         out.extend(f.wire_keys());
-        match f.kind {
-            FieldKind::Rows(inner)
-            | FieldKind::Keyed(_, inner)
-            | FieldKind::Nested(inner)
-            | FieldKind::OneOf(inner)
-            | FieldKind::Toggle(inner) => spec_keys(inner, out),
-            _ => {}
+        if let Some(inner) = f.kind.inner() {
+            spec_keys(inner, out);
         }
     }
 }

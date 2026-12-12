@@ -1,7 +1,7 @@
 //! Produced variable bindings (semantic output/value roles), independent of
 //! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec, VarName, Visit};
+use crate::{Action, ActionKind, FieldRef, VarName, Visit};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,28 +53,24 @@ impl ActionKind {
     /// Every named output field (rows included), in wire order.
     pub fn variable_bindings(&self) -> Vec<VariableBinding> {
         let mut out = Vec::new();
-        self.visit(&mut |spec, value| push_outputs(spec, value, &mut out));
+        self.visit(&mut |_, value| push_outputs(value, &mut out));
         out
     }
 }
 
-fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
-    match (spec.kind, value) {
-        (FieldKind::Output(role), FieldRef::Text(name)) if !name.is_empty() => {
-            out.push(VariableBinding {
-                name: VarName::new(name),
-                role,
-            })
-        }
-        (FieldKind::Rows(_), FieldRef::Rows(rows)) => {
+fn push_outputs(value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
+    match value {
+        FieldRef::Output(name, role) if !name.is_empty() => out.push(VariableBinding {
+            name: VarName::new(name),
+            role,
+        }),
+        FieldRef::Rows(rows) => {
             for i in 0..rows.len() {
-                rows.row(i)
-                    .visit(&mut |spec, value| push_outputs(spec, value, out));
+                rows.row(i).visit(&mut |_, value| push_outputs(value, out));
             }
         }
-        (FieldKind::Toggle(_), FieldRef::Toggle(Some(fields)))
-        | (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
-            fields.visit(&mut |spec, value| push_outputs(spec, value, out));
+        FieldRef::Toggle(Some(fields)) | FieldRef::Nested(fields) => {
+            fields.visit(&mut |_, value| push_outputs(value, out));
         }
         _ => {}
     }

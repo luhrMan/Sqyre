@@ -4,8 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, FieldValue};
+use crate::action::fields::{
+    AsNumber, AsScalar, FieldKind, FieldMut, FieldRef, FieldType, FieldValue, NumberMut, NumberRef,
+};
 use crate::SameAsWritten;
+use crate::ScalarValue;
 
 macro_rules! units {
     ($($(#[$doc:meta])* $Unit:ident = $suffix:literal;)+) => {$(
@@ -26,6 +29,24 @@ macro_rules! units {
             }
             fn field_mut(&mut self) -> FieldMut<'_> {
                 self.0.field_mut()
+            }
+        }
+
+        impl<T: AsNumber> AsNumber for $Unit<T> {
+            fn number_ref(&self) -> NumberRef {
+                self.0.number_ref()
+            }
+            fn number_mut(&mut self) -> NumberMut<'_> {
+                self.0.number_mut()
+            }
+        }
+
+        impl<T: AsScalar> AsScalar for $Unit<T> {
+            fn scalar_ref(&self) -> &ScalarValue {
+                self.0.scalar_ref()
+            }
+            fn scalar_mut(&mut self) -> &mut ScalarValue {
+                self.0.scalar_mut()
             }
         }
 
@@ -59,6 +80,9 @@ mod tests {
         );
         assert_eq!(<Percent<i32> as FieldType>::KIND, FieldKind::Number);
         assert_eq!(<Percent<i32> as FieldType>::UNIT, Some("%"));
-        assert!(matches!(Millis(7).field_ref(), FieldRef::Int(7)));
+        assert!(matches!(
+            Millis(7).field_ref(),
+            FieldRef::Number(crate::NumberRef::Int(7))
+        ));
     }
 }

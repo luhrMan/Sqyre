@@ -149,8 +149,9 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     &<#name as #p::Fields>::FIELDS[#at];
                 SPEC
             }};
-            visits.push(quote!(visitor(#spec_ref, #p::FieldValue::field_ref(#ident));));
-            visits_mut.push(quote!(visitor(#spec_ref, #p::FieldValue::field_mut(#ident));));
+            let (value_ref, value_mut) = values(f, &p)?;
+            visits.push(quote!(visitor(#spec_ref, #value_ref);));
+            visits_mut.push(quote!(visitor(#spec_ref, #value_mut);));
             let id = id_of(&f.ident);
             let doc = &f.help;
             ids.push(quote! {
@@ -371,6 +372,77 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
             unit: #unit,
         }
     }
+}
+
+/// The kinds a field may give itself with `kind = ..`; every other kind
+/// comes from its type.
+const GIVEN_KINDS: &str = "Bounded(..), Ref(..), Text, NumberExpr, Value";
+
+/// How a visit hands out `f`'s value, borrowed and mutably: from its
+/// `output` or `kind` when it gives one, through the trait that kind asks
+/// its type for, else from its type's `FieldValue`.
+fn values(f: &Field, p: &TokenStream2) -> syn::Result<(TokenStream2, TokenStream2)> {
+    let v = &f.ident;
+    let span = f.span;
+    if let Some(role) = &f.output {
+        return Ok((
+            quote_spanned!(span=> #p::FieldRef::Output(#p::AsName::name_ref(#v), #p::BindingRole::#role)),
+            quote_spanned!(span=> #p::FieldMut::Output(#p::AsName::name_mut(#v), #p::BindingRole::#role)),
+        ));
+    }
+    let Some(kind) = &f.kind else {
+        return Ok((
+            quote_spanned!(span=> #p::FieldValue::field_ref(#v)),
+            quote_spanned!(span=> #p::FieldValue::field_mut(#v)),
+        ));
+    };
+    let (head, arg) = match kind {
+        Expr::Path(path) => (path.path.get_ident().cloned(), None),
+        Expr::Call(call) if call.args.len() == 1 => match &*call.func {
+            Expr::Path(path) => (path.path.get_ident().cloned(), call.args.first()),
+            _ => (None, None),
+        },
+        _ => (None, None),
+    };
+    let arg = arg.map(|arg| {
+        quote!({
+            #[allow(unused_imports, reason = "a range is named by its type")]
+            use #p::Bounded;
+            #arg
+        })
+    });
+    let given = |what: &str| {
+        syn::Error::new(
+            kind.span(),
+            format!(
+                "`kind = {what}` comes from the field's type; a field gives one of: {GIVEN_KINDS}"
+            ),
+        )
+    };
+    let head = head.ok_or_else(|| given("this"))?;
+    Ok(match (head.to_string().as_str(), arg) {
+        ("Bounded", Some(range)) => (
+            quote_spanned!(span=> #p::FieldRef::Bounded(#p::AsNumber::number_ref(#v), #range)),
+            quote_spanned!(span=> #p::FieldMut::Bounded(#p::AsNumber::number_mut(#v), #range)),
+        ),
+        ("Ref", Some(entity)) => (
+            quote_spanned!(span=> #p::FieldRef::Ref(#p::AsName::name_ref(#v), #entity)),
+            quote_spanned!(span=> #p::FieldMut::Ref(#p::AsName::name_mut(#v), #entity)),
+        ),
+        ("Text", None) => (
+            quote_spanned!(span=> #p::AsText::text_ref(#v)),
+            quote_spanned!(span=> #p::AsText::text_mut(#v)),
+        ),
+        ("NumberExpr", None) => (
+            quote_spanned!(span=> #p::FieldRef::NumberExpr(#p::AsScalar::scalar_ref(#v))),
+            quote_spanned!(span=> #p::FieldMut::NumberExpr(#p::AsScalar::scalar_mut(#v))),
+        ),
+        ("Value", None) => (
+            quote_spanned!(span=> #p::FieldRef::Value(#p::AsScalar::scalar_ref(#v))),
+            quote_spanned!(span=> #p::FieldMut::Value(#p::AsScalar::scalar_mut(#v))),
+        ),
+        (other, _) => return Err(given(other)),
+    })
 }
 
 fn container(attrs: &[Attribute]) -> syn::Result<Container> {

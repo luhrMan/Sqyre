@@ -21,3 +21,23 @@ note: erroneous constant encountered
   |                 ^^^^^^
   |
   = note: this note originates in the derive macro `Fields` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `VarName: FieldValue` is not satisfied
+ --> tests/derive_fields/variable_name_needs_a_kind.rs:6:5
+  |
+3 | #[derive(Debug, Fields)]
+  |                 ------ required by a bound introduced by this call
+...
+6 |     target: VarName,
+  |     ^^^^^^ the trait `FieldValue` is not implemented for `VarName`
+  |
+  = help: the following other types implement trait `FieldValue`:
+            AtlasTarget
+            BTreeMap<sqyre_next_domain::Resolution, T>
+            ColorSource
+            ConditionOperator
+            CoordRef<sqyre_next_domain::kind::Point>
+            CoordRef<sqyre_next_domain::kind::SearchArea>
+            Entities<K, T>
+            EntityName<K>
+          and $N others

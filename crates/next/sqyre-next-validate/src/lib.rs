@@ -6,8 +6,8 @@ use sqyre_next_domain::SaveVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
-    Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, ItemRef, Macro,
-    NameKey, NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, Visit,
+    Bounded, ColorSource, CoordRef, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, NameKey,
+    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, Visit,
     WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
@@ -672,8 +672,8 @@ impl FieldCheck<'_> {
         let at = FieldAt { field: spec, outer };
         if spec.needed && is_empty(value) {
             let reference = matches!(
-                spec.kind,
-                FieldKind::Ref(_) | FieldKind::Coord(_) | FieldKind::Refs(_)
+                value,
+                FieldRef::Ref(..) | FieldRef::Point(_) | FieldRef::Area(_) | FieldRef::ItemRefs(_)
             );
             if !reference || self.mode == ActionValidationMode::Complete {
                 let verb = match value {
@@ -689,63 +689,68 @@ impl FieldCheck<'_> {
                 return Err(self.problem(ActionProblem::Missing { verb, at }));
             }
         }
-        match (spec.kind, value) {
-            (FieldKind::Bounded(range), FieldRef::Int(n)) => self.bounded(spec, range, n.into()),
-            (FieldKind::Bounded(range), FieldRef::Float(n) | FieldRef::OptionalFloat(Some(n))) => {
-                self.bounded(spec, range, n)
-            }
-            (
-                FieldKind::Bounded(range),
-                FieldRef::Positive(n) | FieldRef::OptionalPositive(Some(n)),
-            ) => self.bounded(spec, range, n.into()),
-            (FieldKind::NumberExpr, FieldRef::Scalar(ScalarValue::String(text))) => {
+        let malformed_coord = |text: &String, kind| {
+            Err(self.problem(ActionProblem::NotAReference {
+                at,
+                text: text.clone(),
+                kind,
+            }))
+        };
+        let each = |fields: &dyn Visit, outer| {
+            let mut first = Ok(());
+            fields.visit(&mut |s, v| {
+                if first.is_ok() && !fields.ignores(s) {
+                    first = self.field(s, v, outer);
+                }
+            });
+            first
+        };
+        match value {
+            FieldRef::Bounded(number, range) => match number.get() {
+                Some(n) => self.bounded(spec, range, n),
+                None => Ok(()),
+            },
+            FieldRef::NumberExpr(ScalarValue::String(text)) => {
                 self.in_field(at, validate_numeric_expression(text, self.macro_))
             }
-            (FieldKind::Value, FieldRef::Scalar(v)) => match yaml_string_value(v) {
+            FieldRef::Value(v) => match yaml_string_value(v) {
                 Some(text) if looks_like_arithmetic(text) => {
                     self.in_field(at, validate_expression_structure(text, self.macro_).into())
                 }
                 _ => Ok(()),
             },
-            (FieldKind::Coord(kind), FieldRef::Point(CoordRef::Malformed(text)))
-            | (FieldKind::Coord(kind), FieldRef::Area(CoordRef::Malformed(text))) => Err(self
-                .problem(ActionProblem::NotAReference {
+            FieldRef::Point(CoordRef::Malformed(text)) => {
+                malformed_coord(text, ProgramEntityKind::Point)
+            }
+            FieldRef::Area(CoordRef::Malformed(text)) => {
+                malformed_coord(text, ProgramEntityKind::SearchArea)
+            }
+            FieldRef::ItemRefs(targets) => match targets.iter().find_map(|t| match t {
+                ItemRef::Malformed(text) => Some(text),
+                ItemRef::Item(_) | ItemRef::Var(_) => None,
+            }) {
+                Some(text) => Err(self.problem(ActionProblem::NotAnItem {
                     at,
                     text: text.clone(),
-                    kind,
                 })),
-            (FieldKind::Refs(_), FieldRef::ItemRefs(targets)) => {
-                match targets.iter().find_map(|t| {
-                    if let ItemRef::Malformed(text) = t {
-                        Some(text)
-                    } else {
-                        None
-                    }
-                }) {
-                    Some(text) => Err(self.problem(ActionProblem::NotAnItem {
-                        at,
-                        text: text.clone(),
-                    })),
-                    None => Ok(()),
-                }
-            }
-            (FieldKind::Count, FieldRef::Count(Some(sqyre_next_domain::Count::Expr(text)))) => {
+                None => Ok(()),
+            },
+            FieldRef::Count(Some(sqyre_next_domain::Count::Expr(text))) => {
                 self.in_field(at, validate_numeric_expression(text, self.macro_))
             }
-            (
-                FieldKind::Count,
-                FieldRef::Count(Some(sqyre_next_domain::Count::Malformed(text))),
-            ) => Err(self.problem(ActionProblem::NotACount {
-                at,
-                text: text.clone(),
-            })),
-            (FieldKind::Color, FieldRef::Color(ColorSource::Malformed(text))) => {
+            FieldRef::Count(Some(sqyre_next_domain::Count::Malformed(text))) => {
+                Err(self.problem(ActionProblem::NotACount {
+                    at,
+                    text: text.clone(),
+                }))
+            }
+            FieldRef::Color(ColorSource::Malformed(text)) => {
                 Err(self.problem(ActionProblem::NotAColour {
                     at,
                     text: text.clone(),
                 }))
             }
-            (FieldKind::Output(_), FieldRef::Text(name)) if !name.trim().is_empty() => {
+            FieldRef::Output(name, _) if !name.trim().is_empty() => {
                 validate_variable_assignment_name(name).map_err(|e| {
                     self.problem(ActionProblem::OutputName {
                         at,
@@ -754,38 +759,41 @@ impl FieldCheck<'_> {
                     })
                 })
             }
-            (FieldKind::Rows(_), FieldRef::Rows(rows)) => {
+            FieldRef::Rows(rows) => {
                 for i in 0..rows.len() {
-                    let row_value = rows.row(i);
-                    let mut first = Ok(());
-                    row_value.visit(&mut |s, v| {
-                        if first.is_ok() && !row_value.ignores(s) {
-                            first = self.field(s, v, Some((spec, Some(i + 1))));
-                        }
-                    });
-                    first?;
+                    each(rows.row(i), Some((spec, Some(i + 1))))?;
                 }
                 Ok(())
             }
-            (FieldKind::Toggle(_), FieldRef::Toggle(Some(fields))) => {
-                let mut first = Ok(());
-                fields.visit(&mut |s, v| {
-                    if first.is_ok() && !fields.ignores(s) {
-                        first = self.field(s, v, None);
-                    }
-                });
-                first
-            }
-            (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
-                let mut first = Ok(());
-                fields.visit(&mut |s, v| {
-                    if first.is_ok() && !fields.ignores(s) {
-                        first = self.field(s, v, Some((spec, None)));
-                    }
-                });
-                first
-            }
-            _ => Ok(()),
+            FieldRef::Toggle(Some(fields)) => each(fields, None),
+            FieldRef::Nested(fields) => each(fields, Some((spec, None))),
+            // Nothing to check beyond being set: the type holds only good
+            // values, or the field is checked where it is used.
+            FieldRef::Text(_)
+            | FieldRef::Name(_)
+            | FieldRef::Ref(..)
+            | FieldRef::Output(..)
+            | FieldRef::Bool(_)
+            | FieldRef::OptionalBool(_)
+            | FieldRef::Number(_)
+            | FieldRef::Positive(_)
+            | FieldRef::OptionalPositive(_)
+            | FieldRef::NumberExpr(_)
+            | FieldRef::Point(_)
+            | FieldRef::Area(_)
+            | FieldRef::Color(_)
+            | FieldRef::Count(_)
+            | FieldRef::Tags(_)
+            | FieldRef::TagFilters(_)
+            | FieldRef::Enum(_)
+            | FieldRef::Key(_)
+            | FieldRef::Keys(_)
+            | FieldRef::FixedColor(_)
+            | FieldRef::OneOf(_)
+            | FieldRef::Keyed(_)
+            | FieldRef::Toggle(None)
+            | FieldRef::Action(_)
+            | FieldRef::Actions(_) => Ok(()),
         }
     }
 
@@ -844,8 +852,10 @@ impl FieldCheck<'_> {
 /// The value holds nothing: no text, no reference, no entries.
 fn is_empty(value: FieldRef<'_>) -> bool {
     match value {
-        FieldRef::Text(s) => s.trim().is_empty(),
-        FieldRef::Scalar(v) => v.as_display().trim().is_empty(),
+        FieldRef::Text(s) | FieldRef::Name(s) | FieldRef::Ref(s, _) | FieldRef::Output(s, _) => {
+            s.trim().is_empty()
+        }
+        FieldRef::Value(v) | FieldRef::NumberExpr(v) => v.as_display().trim().is_empty(),
         FieldRef::Point(c) => c.is_unset(),
         FieldRef::Area(c) => c.is_unset(),
         FieldRef::Color(c) => c.is_unset(),
@@ -857,20 +867,18 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Keys(k) => k.is_empty(),
         FieldRef::Rows(rows) => rows.is_empty(),
         FieldRef::Actions(a) => a.is_empty(),
+        FieldRef::Number(n) | FieldRef::Bounded(n, _) => n.get().is_none(),
         FieldRef::Bool(_)
-        | FieldRef::Int(_)
-        | FieldRef::Float(_)
         | FieldRef::Enum(_)
-        | FieldRef::Nested(_) => false,
+        | FieldRef::Nested(_)
+        | FieldRef::Positive(_)
+        | FieldRef::Action(_) => false,
         FieldRef::Toggle(fields) => fields.is_none(),
         FieldRef::OptionalBool(b) => b.is_none(),
         FieldRef::OneOf(chosen) => is_empty(chosen.chosen().1),
         FieldRef::Keyed(rows) => rows.is_empty(),
         FieldRef::FixedColor(c) => c.is_none(),
-        FieldRef::Positive(_) => false,
         FieldRef::OptionalPositive(n) => n.is_none(),
-        FieldRef::OptionalFloat(n) => n.is_none(),
-        FieldRef::Action(_) => false,
     }
 }
 

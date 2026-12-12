@@ -449,18 +449,39 @@ pub trait WireEnum: Debug {
     fn wire(&self) -> &'static str;
     /// The name the UI shows.
     fn label(&self) -> &'static str;
+    /// Every value it may hold, in its enum's order.
+    fn choices(&self) -> &'static [Choice];
     /// Sets the value named `wire`; `false` (and no change) when no value has it.
     fn set_wire(&mut self, wire: &str) -> bool;
 }
 
-/// One field's value, borrowed.
+/// One field's value, borrowed, with what its kind says about it. Each
+/// variant is one [`FieldKind`] over one way of holding it, so a match over
+/// the value alone is the match over the kind.
 #[derive(Debug, Clone, Copy)]
 pub enum FieldRef<'a> {
     Text(&'a str),
+    /// A name that is no reference: an entity's own, or a variable the
+    /// action reads.
+    Name(&'a str),
+    /// The name of an entity of this kind.
+    Ref(&'a str, EntityKind),
+    /// The name of a variable the action sets, in this role.
+    Output(&'a str, BindingRole),
     Bool(bool),
-    Int(i32),
-    Float(f64),
-    Scalar(&'a ScalarValue),
+    /// A yes/no that may be unset.
+    OptionalBool(Option<bool>),
+    Number(NumberRef),
+    /// A number limited to the range.
+    Bounded(NumberRef, Bounded),
+    /// A whole number from 1.
+    Positive(u32),
+    /// A whole number from 1, or unset.
+    OptionalPositive(Option<u32>),
+    /// Number, text, true/false or nothing.
+    Value(&'a ScalarValue),
+    /// A number, or text that evaluates to one.
+    NumberExpr(&'a ScalarValue),
     Point(&'a CoordRef<kind::Point>),
     Area(&'a CoordRef<kind::SearchArea>),
     Color(&'a ColorSource),
@@ -468,40 +489,40 @@ pub enum FieldRef<'a> {
     ItemRefs(&'a [ItemRef]),
     Tags(&'a [TagName]),
     TagFilters(&'a [TagFilter]),
+    /// One of its enum's [`WireEnum::choices`].
     Enum(&'a dyn WireEnum),
     Key(Option<Key>),
     Keys(&'a [Key]),
+    FixedColor(Option<Rgb>),
     /// A [`FieldKind::OneOf`]: the alternative it holds.
     OneOf(&'a dyn Chosen),
-    Positive(u32),
-    /// A whole number from 1, or unset.
-    OptionalPositive(Option<u32>),
-    /// A number, or unset.
-    OptionalFloat(Option<f64>),
-    FixedColor(Option<Rgb>),
     Rows(&'a dyn RowList),
     Keyed(&'a dyn KeyedRows),
     Nested(&'a dyn Visit),
     /// A [`FieldKind::Toggle`]'s fields when on.
     Toggle(Option<&'a dyn Visit>),
-    /// A yes/no that may be unset.
-    OptionalBool(Option<bool>),
     /// One action (the macro's `root`).
     Action(&'a Action),
     Actions(&'a [Action]),
 }
 
-/// One field's value, mutably borrowed.
+/// One field's value, mutably borrowed: [`FieldRef`]'s variants, each
+/// holding its value mutably.
 #[derive(Debug)]
 pub enum FieldMut<'a> {
     Text(&'a mut String),
-    /// An entity or variable name; edits keep its key in step. What it
-    /// names is the spec's [`FieldKind`] (`Ref` or `Output`).
+    /// Edits keep the name's key in step, as for every name below.
     Name(NameMut<'a>),
+    Ref(NameMut<'a>, EntityKind),
+    Output(NameMut<'a>, BindingRole),
     Bool(&'a mut bool),
-    Int(&'a mut i32),
-    Float(&'a mut f64),
-    Scalar(&'a mut ScalarValue),
+    OptionalBool(&'a mut Option<bool>),
+    Number(NumberMut<'a>),
+    Bounded(NumberMut<'a>, Bounded),
+    Positive(&'a mut NonZeroU32),
+    OptionalPositive(&'a mut Option<NonZeroU32>),
+    Value(&'a mut ScalarValue),
+    NumberExpr(&'a mut ScalarValue),
     Point(&'a mut CoordRef<kind::Point>),
     Area(&'a mut CoordRef<kind::SearchArea>),
     Color(&'a mut ColorSource),
@@ -513,64 +534,210 @@ pub enum FieldMut<'a> {
     Key(&'a mut Key),
     OptionalKey(&'a mut Option<Key>),
     Keys(&'a mut Vec<Key>),
-    OneOf(&'a mut dyn Chosen),
-    Positive(&'a mut NonZeroU32),
-    OptionalPositive(&'a mut Option<NonZeroU32>),
-    OptionalFloat(&'a mut Option<f64>),
     FixedColor(&'a mut Option<Rgb>),
-    Byte(&'a mut u8),
+    OneOf(&'a mut dyn Chosen),
     Rows(&'a mut dyn RowList),
     Keyed(&'a mut dyn KeyedRows),
     Nested(&'a mut dyn Visit),
     Toggle(&'a mut dyn Toggled),
-    OptionalBool(&'a mut Option<bool>),
     Action(&'a mut Action),
     Actions(&'a mut Vec<Action>),
 }
 
-/// A field value type: how [`Visit`] hands it out.
+/// A number field's value, by how it is held.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NumberRef {
+    Int(i32),
+    Float(f64),
+    Byte(u8),
+    /// A whole number from 1.
+    Positive(u32),
+    OptionalPositive(Option<u32>),
+    OptionalFloat(Option<f64>),
+}
+
+impl NumberRef {
+    /// The number; `None` when unset.
+    pub fn get(self) -> Option<f64> {
+        match self {
+            Self::Int(n) => Some(f64::from(n)),
+            Self::Float(n) | Self::OptionalFloat(Some(n)) => Some(n),
+            Self::Byte(n) => Some(f64::from(n)),
+            Self::Positive(n) | Self::OptionalPositive(Some(n)) => Some(f64::from(n)),
+            Self::OptionalPositive(None) | Self::OptionalFloat(None) => None,
+        }
+    }
+}
+
+/// [`NumberRef`]'s shapes, held mutably.
+#[derive(Debug)]
+pub enum NumberMut<'a> {
+    Int(&'a mut i32),
+    Float(&'a mut f64),
+    Byte(&'a mut u8),
+    Positive(&'a mut NonZeroU32),
+    OptionalPositive(&'a mut Option<NonZeroU32>),
+    OptionalFloat(&'a mut Option<f64>),
+}
+
+/// A field value type: how [`Visit`] hands out a field of it that gives no
+/// `kind` of its own (the kind is its [`FieldType::KIND`]).
 pub trait FieldValue {
     fn field_ref(&self) -> FieldRef<'_>;
     fn field_mut(&mut self) -> FieldMut<'_>;
 }
 
+/// A type a `kind = Bounded(..)` field may have: a number.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a number, so it cannot be `kind = Bounded(..)`"
+)]
+pub trait AsNumber {
+    fn number_ref(&self) -> NumberRef;
+    fn number_mut(&mut self) -> NumberMut<'_>;
+}
+
+/// A type a `kind = NumberExpr` or `kind = Value` field may have.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a ScalarValue, so it cannot be `kind = NumberExpr` or `kind = Value`"
+)]
+pub trait AsScalar {
+    fn scalar_ref(&self) -> &ScalarValue;
+    fn scalar_mut(&mut self) -> &mut ScalarValue;
+}
+
+/// A type a `kind = Ref(..)` or `output = ..` field may have: a name.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a name, so it cannot be `kind = Ref(..)` or `output = ..`"
+)]
+pub trait AsName {
+    fn name_ref(&self) -> &str;
+    fn name_mut(&mut self) -> NameMut<'_>;
+}
+
+/// A type a `kind = Text` field may have: text, or a name that is no
+/// reference.
+#[diagnostic::on_unimplemented(message = "`{Self}` is not text, so it cannot be `kind = Text`")]
+pub trait AsText {
+    fn text_ref(&self) -> FieldRef<'_>;
+    fn text_mut(&mut self) -> FieldMut<'_>;
+}
+
 macro_rules! field_value {
-    ($($T:ty => $Ref:ident($r:pat => $read:expr), $Mut:ident;)+) => {
+    ($($T:ty => $Ref:ident($r:pat => $read:expr), $Mut:ident($m:pat => $write:expr);)+) => {
         $(impl FieldValue for $T {
             fn field_ref(&self) -> FieldRef<'_> {
                 let $r = self;
                 FieldRef::$Ref($read)
             }
             fn field_mut(&mut self) -> FieldMut<'_> {
-                FieldMut::$Mut(self)
+                let $m = self;
+                FieldMut::$Mut($write)
             }
         })+
     };
 }
 
 field_value! {
-    String => Text(v => v), Text;
-    bool => Bool(v => *v), Bool;
-    i32 => Int(v => *v), Int;
-    f64 => Float(v => *v), Float;
-    ScalarValue => Scalar(v => v), Scalar;
-    CoordRef<kind::Point> => Point(v => v), Point;
-    CoordRef<kind::SearchArea> => Area(v => v), Area;
-    ColorSource => Color(v => v), Color;
-    Option<Count> => Count(v => v.as_ref()), Count;
-    Vec<ItemRef> => ItemRefs(v => v), ItemRefs;
-    Vec<TagName> => Tags(v => v), Tags;
-    Vec<TagFilter> => TagFilters(v => v), TagFilters;
-    Key => Key(v => Some(*v)), Key;
-    Option<Key> => Key(v => *v), OptionalKey;
-    Vec<Key> => Keys(v => v), Keys;
-    Option<Rgb> => FixedColor(v => *v), FixedColor;
-    NonZeroU32 => Positive(v => v.get()), Positive;
-    Option<NonZeroU32> => OptionalPositive(v => v.map(NonZeroU32::get)), OptionalPositive;
-    Option<f64> => OptionalFloat(v => *v), OptionalFloat;
-    Option<bool> => OptionalBool(v => *v), OptionalBool;
-    Action => Action(v => v), Action;
-    Vec<Action> => Actions(v => v), Actions;
+    String => Text(v => v), Text(v => v);
+    bool => Bool(v => *v), Bool(v => v);
+    i32 => Number(v => v.number_ref()), Number(v => v.number_mut());
+    f64 => Number(v => v.number_ref()), Number(v => v.number_mut());
+    u8 => Number(v => v.number_ref()), Number(v => v.number_mut());
+    Option<f64> => Number(v => v.number_ref()), Number(v => v.number_mut());
+    ScalarValue => Value(v => v), Value(v => v);
+    CoordRef<kind::Point> => Point(v => v), Point(v => v);
+    CoordRef<kind::SearchArea> => Area(v => v), Area(v => v);
+    ColorSource => Color(v => v), Color(v => v);
+    Option<Count> => Count(v => v.as_ref()), Count(v => v);
+    Vec<ItemRef> => ItemRefs(v => v), ItemRefs(v => v);
+    Vec<TagName> => Tags(v => v), Tags(v => v);
+    Vec<TagFilter> => TagFilters(v => v), TagFilters(v => v);
+    Key => Key(v => Some(*v)), Key(v => v);
+    Option<Key> => Key(v => *v), OptionalKey(v => v);
+    Vec<Key> => Keys(v => v), Keys(v => v);
+    Option<Rgb> => FixedColor(v => *v), FixedColor(v => v);
+    NonZeroU32 => Positive(v => v.get()), Positive(v => v);
+    Option<NonZeroU32> => OptionalPositive(v => v.map(NonZeroU32::get)), OptionalPositive(v => v);
+    Option<bool> => OptionalBool(v => *v), OptionalBool(v => v);
+    Action => Action(v => v), Action(v => v);
+    Vec<Action> => Actions(v => v), Actions(v => v);
+}
+
+macro_rules! as_number {
+    ($($T:ty => $Shape:ident($r:pat => $read:expr);)+) => {
+        $(impl AsNumber for $T {
+            fn number_ref(&self) -> NumberRef {
+                let $r = self;
+                NumberRef::$Shape($read)
+            }
+            fn number_mut(&mut self) -> NumberMut<'_> {
+                NumberMut::$Shape(self)
+            }
+        })+
+    };
+}
+
+as_number! {
+    i32 => Int(v => *v);
+    f64 => Float(v => *v);
+    u8 => Byte(v => *v);
+    NonZeroU32 => Positive(v => v.get());
+    Option<NonZeroU32> => OptionalPositive(v => v.map(NonZeroU32::get));
+    Option<f64> => OptionalFloat(v => *v);
+}
+
+impl AsScalar for ScalarValue {
+    fn scalar_ref(&self) -> &ScalarValue {
+        self
+    }
+    fn scalar_mut(&mut self) -> &mut ScalarValue {
+        self
+    }
+}
+
+impl<K: Kind> AsName for EntityName<K> {
+    fn name_ref(&self) -> &str {
+        self.as_str()
+    }
+    fn name_mut(&mut self) -> NameMut<'_> {
+        self.as_mut()
+    }
+}
+
+impl AsName for VarName {
+    fn name_ref(&self) -> &str {
+        self.as_str()
+    }
+    fn name_mut(&mut self) -> NameMut<'_> {
+        self.as_mut()
+    }
+}
+
+impl AsText for String {
+    fn text_ref(&self) -> FieldRef<'_> {
+        FieldRef::Text(self)
+    }
+    fn text_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Text(self)
+    }
+}
+
+impl<K: Kind> AsText for EntityName<K> {
+    fn text_ref(&self) -> FieldRef<'_> {
+        FieldRef::Name(self.as_str())
+    }
+    fn text_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Name(self.as_mut())
+    }
+}
+
+impl AsText for VarName {
+    fn text_ref(&self) -> FieldRef<'_> {
+        FieldRef::Name(self.as_str())
+    }
+    fn text_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Name(self.as_mut())
+    }
 }
 
 /// The fields of a [`FieldKind::Toggle`], on or off as a whole.
@@ -607,15 +774,6 @@ impl<T: Fields + Visit + Default> FieldValue for Option<T> {
     }
 }
 
-impl FieldValue for u8 {
-    fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Int(i32::from(*self))
-    }
-    fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Byte(self)
-    }
-}
-
 /// A press is a mapping of its own fields.
 impl FieldValue for Press {
     fn field_ref(&self) -> FieldRef<'_> {
@@ -626,23 +784,13 @@ impl FieldValue for Press {
     }
 }
 
-/// A name reads as its spelling and edits through [`NameMut`].
+/// An entity name reads as a reference to its kind.
 impl<K: Kind> FieldValue for EntityName<K> {
     fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Text(self.as_str())
+        FieldRef::Ref(self.as_str(), K::KIND)
     }
     fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Name(self.as_mut())
-    }
-}
-
-/// A variable name reads as its spelling and edits through [`NameMut`].
-impl FieldValue for VarName {
-    fn field_ref(&self) -> FieldRef<'_> {
-        FieldRef::Text(self.as_str())
-    }
-    fn field_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Name(self.as_mut())
+        FieldMut::Ref(self.as_mut(), K::KIND)
     }
 }
 
@@ -669,6 +817,9 @@ macro_rules! enum_field_values {
                 }
                 fn label(&self) -> &'static str {
                     <$T>::label(*self)
+                }
+                fn choices(&self) -> &'static [Choice] {
+                    <$T>::CHOICES
                 }
                 fn set_wire(&mut self, wire: &str) -> bool {
                     match Self::try_parse(wire) {
