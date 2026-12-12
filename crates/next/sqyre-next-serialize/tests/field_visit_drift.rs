@@ -3,13 +3,16 @@
 //! across the fixture each type writes every key its spec lists. The
 //! every-entity fixture locks the program's fields the same way. A visit that
 //! pairs a spec with the wrong struct field, or a list that misses or adds a
-//! key, fails here.
+//! key, fails here. On both fixtures every visited value also agrees with
+//! its spec's kind, and every field under a list, mapping, choice or toggle
+//! is one its kind lists.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_yaml::{Mapping, Value};
 use sqyre_next_domain::{
-    Action, ActionType, FieldRef, FieldSpec, Fields, NumberRef, Program, Visit,
+    Action, ActionType, EntityKind, FieldKind, FieldRef, FieldSpec, Fields, NumberRef, Program,
+    ProgramEntityKind, Visit,
 };
 use sqyre_next_serialize::{decode_macro_from_yaml, decode_program_from_yaml};
 
@@ -241,4 +244,118 @@ fn every_written_program_key_is_a_visited_field_with_its_value() {
         "fixtures/every_entity.yaml never writes these keys; set them to non-defaults: {}",
         missing.join(", ")
     );
+}
+
+/// What [`agrees`] saw, so a fixture that stops reaching a kind of value
+/// fails instead of passing on nothing.
+#[derive(Default)]
+struct Seen {
+    fields: usize,
+    under: BTreeSet<&'static str>,
+}
+
+/// `value` is what `spec.kind` says; the fields under it are ones its kind
+/// lists, each agreeing in turn.
+fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
+    seen.fields += 1;
+    let kind = spec.kind;
+    let under = |inner: &'static [FieldSpec], fields: &dyn Visit, seen: &mut Seen| {
+        fields.visit(&mut |s, v| {
+            assert!(
+                inner.contains(s),
+                "{}: {} is not one of its kind's fields",
+                spec.key,
+                s.key
+            );
+            agrees(s, v, seen);
+        });
+    };
+    let item = EntityKind::Of(ProgramEntityKind::Item);
+    let fits = match (value, kind) {
+        (FieldRef::Text(_) | FieldRef::Name(_), FieldKind::Text)
+        | (FieldRef::Bool(_) | FieldRef::OptionalBool(_), FieldKind::Bool)
+        | (FieldRef::Number(_), FieldKind::Number)
+        | (FieldRef::Positive(_) | FieldRef::OptionalPositive(_), FieldKind::Positive)
+        | (FieldRef::Value(_), FieldKind::Value)
+        | (FieldRef::NumberExpr(_), FieldKind::NumberExpr)
+        | (FieldRef::Point(_), FieldKind::Coord(ProgramEntityKind::Point))
+        | (FieldRef::Area(_), FieldKind::Coord(ProgramEntityKind::SearchArea))
+        | (FieldRef::Color(_), FieldKind::Color)
+        | (FieldRef::Count(_), FieldKind::Count)
+        | (FieldRef::Tags(_), FieldKind::Tags)
+        | (FieldRef::TagFilters(_), FieldKind::TagFilters)
+        | (FieldRef::Key(_) | FieldRef::OptionalKey(_), FieldKind::Key)
+        | (FieldRef::Keys(_), FieldKind::Keys)
+        | (FieldRef::FixedColor(_), FieldKind::FixedColor)
+        | (FieldRef::Action(_), FieldKind::Action)
+        | (FieldRef::Actions(_), FieldKind::Actions) => true,
+        (FieldRef::ItemRefs(_), FieldKind::Refs(k)) => k == item,
+        (FieldRef::Ref(_, k), FieldKind::Ref(spec_k)) => k == spec_k,
+        (FieldRef::Output(_, role), FieldKind::Output(spec_role)) => role == spec_role,
+        (FieldRef::Bounded(_, range), FieldKind::Bounded(spec_range)) => range == spec_range,
+        (FieldRef::Enum(e), FieldKind::Enum(choices)) => e.choices() == choices,
+        (FieldRef::OneOf(chosen), FieldKind::OneOf(inner)) => {
+            let (alt, v) = chosen.chosen();
+            assert!(
+                inner.contains(alt),
+                "{}: {} is not an alternative",
+                spec.key,
+                alt.key
+            );
+            agrees(alt, v, seen);
+            seen.under.insert("one-of");
+            true
+        }
+        (FieldRef::Toggle(on), FieldKind::Toggle(inner)) => {
+            if let Some(fields) = on {
+                under(inner, fields, seen);
+                seen.under.insert("toggle");
+            }
+            true
+        }
+        (FieldRef::Nested(fields), FieldKind::Nested(inner)) => {
+            under(inner, fields, seen);
+            seen.under.insert("nested");
+            true
+        }
+        (FieldRef::Rows(rows), FieldKind::Rows(inner)) => {
+            for i in 0..rows.len() {
+                under(inner, rows.row(i), seen);
+                seen.under.insert("rows");
+            }
+            true
+        }
+        (FieldRef::Keyed(rows), FieldKind::Keyed(_, inner)) => {
+            for i in 0..rows.len() {
+                under(inner, rows.row(i), seen);
+                seen.under.insert("keyed");
+            }
+            true
+        }
+        _ => false,
+    };
+    assert!(
+        fits,
+        "{}: its kind is {kind:?} but it holds {value:?}",
+        spec.key
+    );
+}
+
+#[test]
+fn every_visited_value_agrees_with_its_spec_kind() {
+    let macro_ = decode_macro_from_yaml(EVERY_ACTION).expect("decode fixture");
+    let mut actions = Vec::new();
+    walk(&macro_.root, &mut actions);
+    let mut seen = Seen::default();
+    for action in actions {
+        action
+            .flags
+            .visit(&mut |spec, v| agrees(spec, v, &mut seen));
+        action.kind.visit(&mut |spec, v| agrees(spec, v, &mut seen));
+    }
+    let program = decode_program_from_yaml(EVERY_ENTITY).expect("decode fixture");
+    program.visit(&mut |spec, v| agrees(spec, v, &mut seen));
+    assert!(seen.fields > 100, "checked only {} fields", seen.fields);
+    let under: Vec<_> = seen.under.into_iter().collect();
+    assert_eq!(under, ["keyed", "nested", "one-of", "rows", "toggle"]);
 }
