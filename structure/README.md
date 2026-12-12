@@ -509,7 +509,7 @@ and the gate's tick cost does not grow; coverage floors on
 `RunnableMacro`, `WindowBinding` and `search`.
 
 ### `next-ui`
-**After** `next-run` (ports) · **Builds** `sqyre-next-theme`,
+**After** `next-run` (ports), `next-maps` · **Builds** `sqyre-next-theme`,
 `sqyre-next-ui` · **Makes true** I3 (the report), I15, I16, I17, I18, I21
 (hiding) · **Fixes** S20 (nine bare `thread::spawn` sites), S21 (three
 status surfaces), S31 (the call site picks the widget), S35 (spacing
@@ -582,39 +582,41 @@ it.
 4. **Drawing.** `widgets::drawn` with a `Pen`; `Measured` and sealed
    `Points` for sizes; units; `Repaint::{Tick, At}` and `Waker`; typed
    widget state by path in egui's memory; one texture store.
-5. **Surfaces.** One `Surface`; its kind, from what opened it, picks the
-   egui container that already does its opening, closing and keys. The
-   layer adds only what egui lacks, Esc on a `Window`, which closes the
-   top one in egui's own layer order (`Areas::top_layer_id`), the only
-   stack. It reimplements no dismissal or key handling.
+5. **Surfaces.** One `Surface`, of four kinds, each a plain egui
+   container used as egui ships it: its opening, closing, keys, layer
+   order and size are egui's, and the layer adds nothing beside them
+   (owner, 2026-12-12). Behaviour egui already gives needs no map rule or
+   test of ours.
 
-   | Opened by | Kind | egui container | Keys | Closes on | Sizes to |
-   |-----------|------|----------------|------|-----------|----------|
-   | Help or elided text | Hover tip | `Tooltip` | no | pointer leaves | content, held |
-   | A summary on hover (click pins) | Tip | `Tooltip`; pinned: `Popup` | when pinned | leave; pinned: outside press, Esc | content, held |
-   | An enum, suggestion or button popup | Popup | `Popup` | while open | outside the family, Esc, a pick | content, capped |
-   | A row menu | Menu | `Popup::menu` / `Popup::context_menu` | while open | outside press, Esc, a pick | content |
-   | A reference field | Picker | `Area` over the right panel | while on top | Esc, ✕, parent closing, page change | the right panel |
-   | A command that needs a confirm | Prompt | `Modal` | always | its buttons; Esc is Cancel | content, capped |
-   | A record button | Recorder | `Modal` | every key | its own Save / Cancel | content |
-   | A node deeper than the right panel | Floater | `Window` | while on top | Esc, ✕ | content, capped |
+   | Kind | egui container | For |
+   |------|----------------|-----|
+   | Tooltip | `Tooltip` | help, elided text, an action's view tip on hover |
+   | Popup | `Popup`, `menu`, `ComboBox` | choices, suggestions, row menus |
+   | Prompt | `Modal` | a command that needs a confirm, a recorder (it takes every key) |
+   | Window | `Window` | a node deeper than the right panel |
 
-   Children keep their parent open and close with it; only the top
-   surface gets keys; Esc steps back once; a page change closes surfaces
-   first.
+   Esc closes the top one in egui's own layer order; a page change closes
+   surfaces first.
 6. **Walk.**
    - **Shape → view:** struct a block, enum a choice, `Vec` a list,
      `ActionTree` a tree, `Option` a toggle, reference a picker, primitive
      its widget. Every type's view implements one `View` trait (row,
-     summary, form): derived, or written by hand for the types whose
-     drawing is their content (`ActionTree`, mask painting, the Match
-     Check preview, the recorder, search-area drawing); the walk treats
-     both alike.
+     summary, form): derived, or written by hand only where drawing is the
+     content (mask painting, search-area and cell drawing, the Match Check
+     preview, the image zoom); the walk treats both alike. Lists stay
+     lists: action-log finds are rows with thumbnails, Image Search
+     targets a list whose rows are tinted by include or exclude.
    - **Depth → place:** a page's first level is the left panel
      (`egui::Panel::left`), the selected node the middle (`CentralPanel`),
-     its child the right (`Panel::right`), deeper nodes surfaces. Depth
+     its child the right (`Panel::right`), deeper nodes a `Window`. Depth
      counts nodes (entity, action, row), not fields, so an action has one
-     depth at any nesting.
+     depth at any nesting. An action is edited in the right panel, and a
+     reference field's picker is that field's child, so it shows where
+     its depth puts it: no floating edit tip, no picker taking over a
+     panel (owner, 2026-12-12). The panels are plain resizable egui
+     panels; only whether each side is open is saved.
+   - **Trees:** the action tree and every grouped list are
+     `egui_ltreeview` views: its rows, keys and drag and drop, not ours.
    - **One widget per kind:** `edit(FieldMut)` is one exhaustive match over
      the kind-carrying `FieldMut` (`deny(clippy::wildcard_enum_match_arm)`
      in its module); leaf controls private to `widgets/`. The walk hides
@@ -632,9 +634,11 @@ it.
      macro list's trailing Untagged) stay at their end; the selected row
      stays selected and in view. The Data Editor's item sort adds its
      footprint and tag choices to these. Lists with their own order keep it
-     and show no sort: the command palette, action logs, Add Action, Image
-     Search targets, runtime variables, the window picker and the hotkey
-     chooser.
+     and show no sort: action logs, Add Action, Image Search targets,
+     runtime variables, the window picker and the hotkey chooser. Every
+     filter, the command palette's included, matches its query as a
+     case-folding subsequence; the palette lists its matches A–Z, with no
+     ranking (owner, 2026-12-12).
    - **Placement** ([`commands.md`](../docs/examples/ui/commands.md)): a
      collection's `New` in its list's search row; a row's commands in its
      row menu; a draft's Save / Revert in the Update strip of what shows
@@ -698,7 +702,7 @@ builds `Services`; it names no egui type and tests through
    draft whose target changed is rebased or shown stale.
 3. **Pages**, one per commit with its commands, each with the layout audit
    and screenshots: `page-root` (`Sqyre`, `Page`, placement);
-   `page-settings`; `page-macros` (list, meta, tree and action edit tip
+   `page-settings`; `page-macros` (list, meta, tree and action form
    one action family per commit, variables, builders, recorder);
    `page-data` (the Data Editor); `page-shell` (toolbars, status, palette,
    logs, run prompt, permissions, startup).
@@ -730,13 +734,36 @@ running mark reads the run session.
 **Enforced by** the `cargo deny` row for overlay; `architecture.rs`.
 
 ### `next-maps`
-**After** `next-app`, `next-overlay` · **Fixes** S37 (maps organized by
-history)
+**After** `next-model` · **Fixes** S37 (maps organized by history)
 
-Maps in two tiers: general maps per building block (surfaces and problems
-from the tables above among them), screen maps for the rest; every
-example cites a test in the new tree. `crates/AGENTS.md`,
-`docs/DEVELOPING.md` and the UI skills describe the tree.
+The maps are rewritten as the spec the new tree is built to, before
+`next-ui` (owner, 2026-12-12):
+
+1. **Citations into the new tree only.** `map_citations.rs` moves to
+   `sqyre-next-app` and resolves `Test:` citations under `crates/next/`
+   only. Old-tree citations go. An example left with no new-tree test
+   becomes a rule, and gets its example back when its milestone adds the
+   test.
+2. **Rules follow from types.** A behaviour that holds for every field,
+   action type, entity kind or list because the UI is built from types
+   (ranges, unused fields, saved values, pills and labels, one widget per
+   kind, name sort, filtering) is one general rule backed by one table test
+   over all of them, not an example per surface.
+3. **egui's behaviour is not restated.** What a surface's egui container
+   does (dismissal, layer order, modal blocking, sizing, scrolling) has no
+   rule; a map states only what Sqyre decides.
+4. **The approved cuts** leave the maps: pinned and draggable view tips,
+   the floating edit tip, picker takeover, side-panel clamps and slots,
+   custom sizing, the action-log card grid, var-ref overlays, the list,
+   section and Data Editor extras, Image Search target blocks (a tinted
+   list instead) and the Variables height balancing; the palette ranks
+   nothing (owner, 2026-12-12).
+5. **Two tiers.** General maps: surfaces (dismissal, keys, prompts,
+   sizing and accessible names), layout and theme (spacing and sections),
+   lists, fields (var-ref fields and the field rules), entities. Screen
+   maps: shell, action tree, Data Editor, settings, recording, action
+   logs. The runtime maps keep their shape. `crates/AGENTS.md`,
+   `docs/DEVELOPING.md` and the UI skills point at the new maps.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
