@@ -88,6 +88,25 @@ pub fn pointer_click<T: 'static>(
     harness.run_steps(2);
 }
 
+/// Open the row menu of the row labelled `label` with a secondary press
+/// and release on it.
+pub fn open_row_menu<T: 'static>(harness: &mut egui_kittest::Harness<'_, T>, label: &str) {
+    use egui_kittest::kittest::Queryable;
+    harness.run_steps(2);
+    let pos = harness.get_by_label(label).rect().center();
+    for pressed in [true, false] {
+        let input = harness.input_mut();
+        input.events.push(egui::Event::PointerMoved(pos));
+        input.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(1);
+    }
+}
+
 /// Painted text shapes whose text contains `needle`, each with its clip rect;
 /// nested `Shape::Vec` lists are searched too.
 pub fn texts_containing<'a>(

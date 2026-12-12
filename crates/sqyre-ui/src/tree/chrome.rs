@@ -1167,7 +1167,7 @@ mod tests {
             },
         );
         let label = format!("{} (disabled)", sqyre_domain::ActionType::Wait.label());
-        open_row_menu(&mut harness, &label);
+        crate::widgets::test_util::open_row_menu(&mut harness, &label);
         assert!(harness.query_by_label(MENU_ENABLE).is_none());
         harness.get_by_label(MENU_DISABLE).click_accesskit();
         harness.run();
@@ -1195,30 +1195,6 @@ mod tests {
         )
     }
 
-    fn secondary_at(
-        harness: &mut egui_kittest::Harness<'_, MenuProbe>,
-        pos: egui::Pos2,
-        pressed: bool,
-    ) {
-        let input = harness.input_mut();
-        input.events.push(egui::Event::PointerMoved(pos));
-        input.events.push(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Secondary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-
-    fn open_row_menu(harness: &mut egui_kittest::Harness<'_, MenuProbe>, label: &str) {
-        harness.run_steps(2);
-        let pos = harness.get_by_label(label).rect().center();
-        secondary_at(harness, pos, true);
-        harness.run_steps(1);
-        secondary_at(harness, pos, false);
-        harness.run_steps(1);
-    }
-
     #[test]
     fn conditional_menu_adds_else_and_disables() {
         let action = Action::new(ActionKind::Conditional {
@@ -1227,7 +1203,7 @@ mod tests {
             else_actions: Vec::new(),
         });
         let mut harness = menu_harness(action);
-        open_row_menu(&mut harness, "If");
+        crate::widgets::test_util::open_row_menu(&mut harness, "If");
         assert!(harness.query_by_label(MENU_ADD_ELSE).is_some());
         assert!(harness.query_by_label(MENU_DISABLE).is_some());
         harness.get_by_label(MENU_ADD_ELSE).click_accesskit();
@@ -1236,7 +1212,7 @@ mod tests {
 
         let wait = Action::new(ActionKind::timed_wait(ScalarValue::Int(1)));
         let mut harness = menu_harness(wait);
-        open_row_menu(&mut harness, "Wait");
+        crate::widgets::test_util::open_row_menu(&mut harness, "Wait");
         assert!(harness.query_by_label(MENU_ADD_ELSE).is_none());
         assert!(harness.query_by_label(MENU_DISABLE).is_some());
     }
@@ -1247,7 +1223,7 @@ mod tests {
         action.disabled = true;
         let mut harness = menu_harness(action);
         let label = format!("{} (disabled)", sqyre_domain::ActionType::Wait.label());
-        open_row_menu(&mut harness, &label);
+        crate::widgets::test_util::open_row_menu(&mut harness, &label);
         assert!(harness.query_by_label(MENU_DISABLE).is_none());
         harness.get_by_label(MENU_ENABLE).click_accesskit();
         harness.run();

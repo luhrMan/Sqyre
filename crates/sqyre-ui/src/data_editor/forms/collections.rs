@@ -415,30 +415,6 @@ mod tests {
         }
     }
 
-    fn secondary_at(
-        harness: &mut egui_kittest::Harness<'_, EditorProbe>,
-        pos: egui::Pos2,
-        pressed: bool,
-    ) {
-        let input = harness.input_mut();
-        input.events.push(egui::Event::PointerMoved(pos));
-        input.events.push(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Secondary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-
-    fn open_member_menu(harness: &mut egui_kittest::Harness<'_, EditorProbe>, label: &str) {
-        harness.run_steps(2);
-        let pos = harness.get_by_label(label).rect().center();
-        secondary_at(harness, pos, true);
-        harness.run_steps(1);
-        secondary_at(harness, pos, false);
-        harness.run_steps(1);
-    }
-
     fn member_harness() -> egui_kittest::Harness<'static, EditorProbe> {
         crate::widgets::test_util::harness_ui(egui::vec2(360.0, 240.0), paint_probe, probe())
     }
@@ -463,7 +439,7 @@ mod tests {
     #[test]
     fn atlas_member_menu_offers_edit_disable_and_delete() {
         let mut harness = member_harness();
-        open_member_menu(&mut harness, "Bag");
+        crate::widgets::test_util::open_row_menu(&mut harness, "Bag");
         assert!(harness.query_by_label("Edit").is_some());
         assert!(harness.query_by_label(crate::tree::MENU_DISABLE).is_some());
         assert!(harness.query_by_label("Delete").is_some());
@@ -473,13 +449,13 @@ mod tests {
     #[test]
     fn disabled_atlas_member_is_labeled_and_offers_enable() {
         let mut harness = member_harness();
-        open_member_menu(&mut harness, "Bag");
+        crate::widgets::test_util::open_row_menu(&mut harness, "Bag");
         harness
             .get_by_label(crate::tree::MENU_DISABLE)
             .click_accesskit();
         harness.run();
         assert!(!harness.state().editor.drafts.atlas.members[0].enabled);
-        open_member_menu(&mut harness, "Bag (disabled)");
+        crate::widgets::test_util::open_row_menu(&mut harness, "Bag (disabled)");
         assert!(harness.query_by_label(crate::tree::MENU_DISABLE).is_none());
         assert!(harness.query_by_label(crate::tree::MENU_ENABLE).is_some());
     }
@@ -487,7 +463,7 @@ mod tests {
     #[test]
     fn delete_removes_atlas_member_from_the_draft() {
         let mut harness = member_harness();
-        open_member_menu(&mut harness, "Bag");
+        crate::widgets::test_util::open_row_menu(&mut harness, "Bag");
         harness.get_by_label("Delete").click_accesskit();
         harness.run();
         assert!(harness.state().editor.drafts.atlas.members.is_empty());
@@ -496,7 +472,7 @@ mod tests {
     #[test]
     fn edit_atlas_member_opens_the_search_area_tab() {
         let mut harness = member_harness();
-        open_member_menu(&mut harness, "Bag");
+        crate::widgets::test_util::open_row_menu(&mut harness, "Bag");
         harness.get_by_label("Edit").click_accesskit();
         harness.run();
         let editor = &harness.state().editor;
