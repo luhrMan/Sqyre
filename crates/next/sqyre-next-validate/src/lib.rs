@@ -7,7 +7,7 @@ use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
     Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey,
-    NameRule, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
+    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
@@ -25,8 +25,31 @@ pub enum ValidateError {
         name: String,
         reserved: &'static sqyre_next_domain::ReservedName,
     },
+    /// A fixed message; text that varies is a variant of its own.
+    #[error("{0}")]
+    Message(&'static str),
+    #[error(
+        "name cannot contain forbidden file character {c:?} (disallowed: < > : \" / \\ | ? * and controls)"
+    )]
+    ForbiddenChar { c: char },
+    #[error("name {name:?} is a reserved Windows device name")]
+    WindowsDevice { name: String },
+    #[error(
+        "name cannot contain {:?} (catalog key delimiter)",
+        sqyre_next_domain::PROGRAM_DELIMITER
+    )]
+    KeyDelimiter,
+    /// An entity's name breaks its kind's rule.
+    #[error("{kind} name {name:?}: {source}")]
+    InvalidName {
+        kind: EntityKind,
+        name: String,
+        source: Box<ValidateError>,
+    },
     #[error("invalid variable: {0}")]
-    InvalidVariable(String),
+    InvalidVariable(&'static str),
+    #[error("invalid variable: {name:?} is a reserved runtime builtin name")]
+    ReservedVariable { name: String },
     /// Variable-reference / scalar-coercion failure while validating.
     #[error(transparent)]
     Resolve(#[from] sqyre_next_domain::ResolveError),
@@ -49,8 +72,92 @@ pub enum ValidateError {
     /// A macro playback delay lies outside its allowed range.
     #[error("{field}: must be between {} and {}", range.min, range.max)]
     MacroDelayOutOfRange { field: &'static str, range: Bounded },
-    #[error("{0}")]
-    Message(String),
+    #[error("invalid search area (width={width} height={height}); need positive dimensions")]
+    EmptySearchArea { width: i32, height: i32 },
+    #[error("search area dimensions too large ({width}x{height})")]
+    SearchAreaTooLarge { width: i32, height: i32 },
+    /// A problem in one action's fields.
+    #[error("{}: {problem}", action.label())]
+    Action {
+        action: ActionType,
+        problem: ActionProblem,
+    },
+}
+
+/// What is wrong with one action's fields.
+#[derive(Debug, Error, PartialEq)]
+pub enum ActionProblem {
+    /// A needed field is empty; `verb` says what to do with it (set, add,
+    /// record).
+    #[error("{verb} {at}")]
+    Missing { verb: &'static str, at: FieldAt },
+    #[error("{at}: {source}")]
+    Field {
+        at: FieldAt,
+        source: Box<ValidateError>,
+    },
+    #[error(
+        "{at}: {text:?} is not a {} reference (Program~Name, or one {{variable}})",
+        EntityKind::Of(*kind)
+    )]
+    NotAReference {
+        at: FieldAt,
+        text: String,
+        kind: ProgramEntityKind,
+    },
+    #[error("{at}: {text:?} is not a count (a whole number from 0, or an expression)")]
+    NotACount { at: FieldAt, text: String },
+    #[error("{at}: {text:?} is not a colour (#RRGGBB, or one {{variable}})")]
+    NotAColour { at: FieldAt, text: String },
+    /// A variable the action writes has a name it cannot have.
+    #[error("{at} {name:?}: {source}")]
+    OutputName {
+        at: FieldAt,
+        name: String,
+        source: Box<ValidateError>,
+    },
+    #[error("add at least one target item or include (+ ) tag")]
+    NoTargets,
+    #[error("add at least one source column")]
+    NoSources,
+    #[error("cells must be a search-area cell range (not a whole search area)")]
+    WholeArea,
+    /// The variable Save Variable writes has a name it cannot have.
+    #[error(transparent)]
+    SaveName(Box<ValidateError>),
+}
+
+/// Where a field is: on its own, in a numbered row of a rows field, or in a
+/// nested field.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FieldAt {
+    pub field: &'static FieldSpec,
+    pub outer: Option<(&'static FieldSpec, Option<usize>)>,
+}
+
+impl std::fmt::Display for FieldAt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let label = self.field.label;
+        match self.outer {
+            None => f.write_str(label),
+            Some((rows, Some(n))) => write!(f, "{label} in {} {n}", rows.label),
+            Some((nested, None)) => write!(f, "{label} in {}", nested.label),
+        }
+    }
+}
+
+/// The variables a text names that its macro does not know, sorted, each
+/// once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnknownVariables(Vec<String>);
+
+impl std::fmt::Display for UnknownVariables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0.as_slice() {
+            [one] => write!(f, "unknown variable {one:?}"),
+            many => write!(f, "unknown variables: {}", many.join(", ")),
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, ValidateError>;
@@ -59,7 +166,7 @@ pub type Result<T> = std::result::Result<T, ValidateError>;
 #[derive(Debug, PartialEq)]
 pub enum EntryCheck {
     Ok,
-    Warn(String),
+    Warn(UnknownVariables),
     Error(ValidateError),
 }
 
@@ -117,40 +224,30 @@ pub fn validate_fs_component_name(name: &str) -> Result<()> {
     // silently trim: callers join the original string, not this copy.
     if name != name.trim() {
         return Err(ValidateError::Message(
-            "name cannot start or end with whitespace".into(),
+            "name cannot start or end with whitespace",
         ));
     }
     if name.is_empty() {
         return Err(ValidateError::EmptyName);
     }
     if name == "." || name == ".." {
-        return Err(ValidateError::Message(
-            "name cannot be \".\" or \"..\"".into(),
-        ));
+        return Err(ValidateError::Message("name cannot be \".\" or \"..\""));
     }
     if name.starts_with('/') || name.starts_with('\\') {
-        return Err(ValidateError::Message(
-            "name cannot be an absolute path".into(),
-        ));
+        return Err(ValidateError::Message("name cannot be an absolute path"));
     }
     if let Some(c) = name
         .chars()
         .find(|c| *c == '\0' || c.is_control() || FS_FORBIDDEN_FILENAME_CHARS.contains(c))
     {
-        return Err(ValidateError::Message(format!(
-            "name cannot contain forbidden file character {c:?} (disallowed: < > : \" / \\ | ? * and controls)"
-        )));
+        return Err(ValidateError::ForbiddenChar { c });
     }
     // Windows strips / rejects trailing periods in file names.
     if name.ends_with('.') {
-        return Err(ValidateError::Message(
-            "name cannot end with a period".into(),
-        ));
+        return Err(ValidateError::Message("name cannot end with a period"));
     }
     if is_windows_reserved_device_name(name) {
-        return Err(ValidateError::Message(format!(
-            "name {name:?} is a reserved Windows device name"
-        )));
+        return Err(ValidateError::WindowsDevice { name: name.into() });
     }
     Ok(())
 }
@@ -189,10 +286,7 @@ pub fn validate_entity_name(name: &str) -> Result<()> {
     // A name containing it makes keys unparseable at split sites and lets
     // prefix-based program renames corrupt another program's entities.
     if name.contains(sqyre_next_domain::PROGRAM_DELIMITER) {
-        return Err(ValidateError::Message(format!(
-            "name cannot contain {:?} (catalog key delimiter)",
-            sqyre_next_domain::PROGRAM_DELIMITER
-        )));
+        return Err(ValidateError::KeyDelimiter);
     }
     Ok(())
 }
@@ -252,14 +346,16 @@ pub fn validate_search_area_literal_bounds(
     let w = rx - lx;
     let h = by - ty;
     if w <= 0 || h <= 0 {
-        return Err(ValidateError::Message(format!(
-            "invalid search area (width={w} height={h}); need positive dimensions"
-        )));
+        return Err(ValidateError::EmptySearchArea {
+            width: w,
+            height: h,
+        });
     }
     if w > 1 << 16 || h > 1 << 16 {
-        return Err(ValidateError::Message(format!(
-            "search area dimensions too large ({w}x{h})"
-        )));
+        return Err(ValidateError::SearchAreaTooLarge {
+            width: w,
+            height: h,
+        });
     }
     Ok(())
 }
@@ -282,18 +378,16 @@ pub fn validate_variable_name(name: &str) -> Result<()> {
     }
     if name.contains(['$', '{', '}']) {
         return Err(ValidateError::InvalidVariable(
-            "must not contain $, {, or }".into(),
+            "must not contain $, {, or }",
         ));
     }
     if name.chars().any(|c| c.is_control()) {
         return Err(ValidateError::InvalidVariable(
-            "must not contain control characters".into(),
+            "must not contain control characters",
         ));
     }
     if sqyre_next_domain::is_reserved_runtime_variable_name(&VarName::new(name)) {
-        return Err(ValidateError::InvalidVariable(format!(
-            "{name:?} is a reserved runtime builtin name"
-        )));
+        return Err(ValidateError::ReservedVariable { name: name.into() });
     }
     Ok(())
 }
@@ -313,19 +407,18 @@ pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
     validate_variable_name(name)?;
     if looks_like_expression(name) {
         return Err(ValidateError::InvalidVariable(
-            "must be a simple variable name, not an expression".into(),
+            "must be a simple variable name, not an expression",
         ));
     }
     Ok(())
 }
 
-/// Warning when text references undefined variables.
-pub fn unknown_variable_warning(text: &str, macro_: Option<&Macro>) -> String {
-    let Some(macro_) = macro_ else {
-        return String::new();
-    };
+/// The variables `text` names that `macro_` does not know; `None` when
+/// there are none or there is no macro to know them.
+pub fn unknown_variables(text: &str, macro_: Option<&Macro>) -> Option<UnknownVariables> {
+    let macro_ = macro_?;
     if text.trim().is_empty() {
-        return String::new();
+        return None;
     }
     let known = collect_known_variable_names(macro_);
     let mut unknown: Vec<String> = Vec::new();
@@ -340,10 +433,14 @@ pub fn unknown_variable_warning(text: &str, macro_: Option<&Macro>) -> String {
     }
     unknown.sort();
     unknown.dedup();
-    match unknown.as_slice() {
-        [] => String::new(),
-        [one] => format!("unknown variable {one:?}"),
-        many => format!("unknown variables: {}", many.join(", ")),
+    (!unknown.is_empty()).then_some(UnknownVariables(unknown))
+}
+
+/// [`EntryCheck::Ok`], or a warning naming `text`'s unknown variables.
+fn warn_unknown(text: &str, macro_: Option<&Macro>) -> EntryCheck {
+    match unknown_variables(text, macro_) {
+        Some(unknown) => EntryCheck::Warn(unknown),
+        None => EntryCheck::Ok,
     }
 }
 
@@ -418,7 +515,7 @@ pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<Stri
     }
 
     let res = evaluate_expression(expr, &vars)?;
-    if runtime_dependent || !unknown_variable_warning(expr, Some(macro_)).is_empty() {
+    if runtime_dependent || unknown_variables(expr, Some(macro_)).is_some() {
         return Ok("valid (result depends on runtime values)".into());
     }
     Ok(format!("= {}", format_preview_number(res)))
@@ -438,27 +535,17 @@ pub fn validate_set_variable_value(text: &str, macro_: Option<&Macro>) -> EntryC
     if text.trim().is_empty() {
         return EntryCheck::Ok;
     }
-    let warning = unknown_variable_warning(text, macro_);
     if looks_like_arithmetic(text) {
         if let Err(e) = validate_expression_structure(text, macro_) {
             return EntryCheck::Error(e);
         }
     }
-    if warning.is_empty() {
-        EntryCheck::Ok
-    } else {
-        EntryCheck::Warn(warning)
-    }
+    warn_unknown(text, macro_)
 }
 
 /// Warning-only check for `{variable}` references.
 pub fn validate_variable_references(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    let warning = unknown_variable_warning(text, macro_);
-    if warning.is_empty() {
-        EntryCheck::Ok
-    } else {
-        EntryCheck::Warn(warning)
-    }
+    warn_unknown(text, macro_)
 }
 
 /// Numeric field: empty, literal number, or valid arithmetic.
@@ -469,12 +556,7 @@ pub fn validate_numeric_expression(text: &str, macro_: Option<&Macro>) -> EntryC
     if let Err(e) = validate_expression_structure(text, macro_) {
         return EntryCheck::Error(e);
     }
-    let warning = unknown_variable_warning(text, macro_);
-    if warning.is_empty() {
-        EntryCheck::Ok
-    } else {
-        EntryCheck::Warn(warning)
-    }
+    warn_unknown(text, macro_)
 }
 
 fn yaml_string_value(v: &ScalarValue) -> Option<&str> {
@@ -555,8 +637,22 @@ struct FieldCheck<'m> {
 }
 
 impl FieldCheck<'_> {
-    fn message(&self, text: impl std::fmt::Display) -> ValidateError {
-        ValidateError::Message(format!("{}: {text}", self.action.label()))
+    fn problem(&self, problem: ActionProblem) -> ValidateError {
+        ValidateError::Action {
+            action: self.action,
+            problem,
+        }
+    }
+
+    /// `error` in the field at `at`, unless it is only a warning.
+    fn in_field(&self, at: FieldAt, check: EntryCheck) -> Result<()> {
+        match check {
+            EntryCheck::Error(error) => Err(self.problem(ActionProblem::Field {
+                at,
+                source: Box::new(error),
+            })),
+            EntryCheck::Ok | EntryCheck::Warn(_) => Ok(()),
+        }
     }
 
     /// `spec`'s value, inside the `outer` field when it is set: in its row
@@ -567,11 +663,7 @@ impl FieldCheck<'_> {
         value: FieldRef<'_>,
         outer: Option<(&'static FieldSpec, Option<usize>)>,
     ) -> Result<()> {
-        let at = match outer {
-            None => spec.label.to_string(),
-            Some((rows, Some(n))) => format!("{} in {} {n}", spec.label, rows.label),
-            Some((nested, None)) => format!("{} in {}", spec.label, nested.label),
-        };
+        let at = FieldAt { field: spec, outer };
         if spec.needed && is_empty(value) {
             let reference = matches!(
                 spec.kind,
@@ -588,7 +680,7 @@ impl FieldCheck<'_> {
                     | FieldRef::Actions(_) => "add",
                     _ => "set",
                 };
-                return Err(self.message(format!("{verb} {at}")));
+                return Err(self.problem(ActionProblem::Missing { verb, at }));
             }
         }
         match (spec.kind, value) {
@@ -601,43 +693,45 @@ impl FieldCheck<'_> {
                 FieldRef::Positive(n) | FieldRef::OptionalPositive(Some(n)),
             ) => self.bounded(spec, range, n.into()),
             (FieldKind::NumberExpr, FieldRef::Scalar(ScalarValue::String(text))) => {
-                match validate_numeric_expression(text, self.macro_) {
-                    EntryCheck::Error(error) => Err(self.message(format!("{at}: {error}"))),
-                    EntryCheck::Ok | EntryCheck::Warn(_) => Ok(()),
-                }
+                self.in_field(at, validate_numeric_expression(text, self.macro_))
             }
             (FieldKind::Value, FieldRef::Scalar(v)) => match yaml_string_value(v) {
                 Some(text) if looks_like_arithmetic(text) => {
-                    validate_expression_structure(text, self.macro_)
-                        .map_err(|e| self.message(format!("{at}: {e}")))
+                    self.in_field(at, validate_expression_structure(text, self.macro_).into())
                 }
                 _ => Ok(()),
             },
             (FieldKind::Coord(kind), FieldRef::Point(CoordRef::Malformed(text)))
-            | (FieldKind::Coord(kind), FieldRef::Area(CoordRef::Malformed(text))) => {
-                let noun = EntityKind::Of(kind).spec().noun;
-                Err(self.message(format!(
-                    "{at}: {text:?} is not a {noun} reference (Program~Name, or one {{variable}})"
-                )))
-            }
+            | (FieldKind::Coord(kind), FieldRef::Area(CoordRef::Malformed(text))) => Err(self
+                .problem(ActionProblem::NotAReference {
+                    at,
+                    text: text.clone(),
+                    kind,
+                })),
             (FieldKind::Count, FieldRef::Count(Some(sqyre_next_domain::Count::Expr(text)))) => {
-                match validate_numeric_expression(text, self.macro_) {
-                    EntryCheck::Error(error) => Err(self.message(format!("{at}: {error}"))),
-                    EntryCheck::Ok | EntryCheck::Warn(_) => Ok(()),
-                }
+                self.in_field(at, validate_numeric_expression(text, self.macro_))
             }
             (
                 FieldKind::Count,
                 FieldRef::Count(Some(sqyre_next_domain::Count::Malformed(text))),
-            ) => Err(self.message(format!(
-                "{at}: {text:?} is not a count (a whole number from 0, or an expression)"
-            ))),
-            (FieldKind::Color, FieldRef::Color(ColorSource::Malformed(text))) => Err(self.message(
-                format!("{at}: {text:?} is not a colour (#RRGGBB, or one {{variable}})"),
-            )),
+            ) => Err(self.problem(ActionProblem::NotACount {
+                at,
+                text: text.clone(),
+            })),
+            (FieldKind::Color, FieldRef::Color(ColorSource::Malformed(text))) => {
+                Err(self.problem(ActionProblem::NotAColour {
+                    at,
+                    text: text.clone(),
+                }))
+            }
             (FieldKind::Output(_), FieldRef::Text(name)) if !name.trim().is_empty() => {
-                validate_variable_assignment_name(name)
-                    .map_err(|e| self.message(format!("{at} {name:?}: {e}")))
+                validate_variable_assignment_name(name).map_err(|e| {
+                    self.problem(ActionProblem::OutputName {
+                        at,
+                        name: name.to_string(),
+                        source: Box::new(e),
+                    })
+                })
             }
             (FieldKind::Rows(_), FieldRef::Rows(rows)) => {
                 for i in 0..rows.len() {
@@ -697,20 +791,19 @@ impl FieldCheck<'_> {
                     .iter()
                     .any(|t| t.is_include() && !t.is_blank());
                 if !has_targets && !has_include_tag {
-                    return Err(self.message("add at least one target item or include (+ ) tag"));
+                    return Err(self.problem(ActionProblem::NoTargets));
                 }
             }
             ActionKind::ForEachRow(ForEachRow { sources, .. }) => {
                 if sources.iter().all(|s| s.source.trim().is_empty()) {
-                    return Err(self.message("add at least one source column"));
+                    return Err(self.problem(ActionProblem::NoSources));
                 }
             }
             ActionKind::ForEachCell(ForEachCell {
                 cells: CoordRef::Entity(AreaTarget { cells: None, .. }),
                 ..
             }) if complete => {
-                return Err(self
-                    .message("cells must be a search-area cell range (not a whole search area)"));
+                return Err(self.problem(ActionProblem::WholeArea));
             }
             ActionKind::Wait(Wait {
                 mode: WaitMode::ContinueKey,
@@ -719,7 +812,7 @@ impl FieldCheck<'_> {
             }) => sqyre_next_domain::validate_continue_key(continue_key)?,
             ActionKind::SaveVariable(SaveVariable { variable_name, .. }) => {
                 validate_variable_assignment_name(variable_name.as_str())
-                    .map_err(|e| self.message(e))?;
+                    .map_err(|e| self.problem(ActionProblem::SaveName(Box::new(e))))?;
             }
             _ => {}
         }
@@ -837,7 +930,11 @@ fn validate_action_tree_with(
 /// Validate a macro's name and full action tree (for load / pre-run gates).
 pub fn validate_macro(macro_: &Macro) -> Result<()> {
     validate_name(EntityKind::Macro, macro_.name.as_str()).map_err(|e| {
-        ValidateError::Message(format!("macro name {:?}: {e}", macro_.name.as_str()))
+        ValidateError::InvalidName {
+            kind: EntityKind::Macro,
+            name: macro_.name.as_str().into(),
+            source: Box::new(e),
+        }
     })?;
     check_macro_delay("global delay", macro_.global_delay)?;
     check_macro_delay("keyboard delay", macro_.keyboard_delay)?;
@@ -990,10 +1087,9 @@ mod tests {
             EntryCheck::from(Err(ValidateError::EmptyName)),
             EntryCheck::Error(ValidateError::EmptyName)
         );
-        assert_eq!(
-            EntryCheck::Warn("check this".into()),
-            EntryCheck::Warn("check this".into())
-        );
+        let unknown = || UnknownVariables(vec!["x".into()]);
+        assert_eq!(EntryCheck::Warn(unknown()), EntryCheck::Warn(unknown()));
+        assert!(!EntryCheck::Warn(unknown()).blocks_submit());
     }
 
     #[test]
@@ -1057,7 +1153,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_variable_warning_lists_all() {
+    fn unknown_variables_lists_each_once_in_order() {
         let mut m = Macro::new("t", 0, vec![]);
         m.upsert_variable(VariableDecl {
             name: "known".into(),
@@ -1066,15 +1162,14 @@ mod tests {
             ..Default::default()
         });
         // No macro / empty text → no warning.
-        assert!(unknown_variable_warning("{x}", None).is_empty());
-        assert!(unknown_variable_warning("  ", Some(&m)).is_empty());
+        assert_eq!(unknown_variables("{x}", None), None);
+        assert_eq!(unknown_variables("  ", Some(&m)), None);
         // Known vars and empty-name refs produce no warning.
-        assert!(unknown_variable_warning("{known}", Some(&m)).is_empty());
-        let w = unknown_variable_warning("{b} {a} {a}", Some(&m));
-        assert!(
-            w.contains("unknown variables") && w.contains("a") && w.contains("b"),
-            "{w}"
-        );
+        assert_eq!(unknown_variables("{known}", Some(&m)), None);
+        let one = unknown_variables("{a}", Some(&m)).unwrap();
+        assert_eq!(one.to_string(), "unknown variable \"a\"");
+        let many = unknown_variables("{b} {a} {a}", Some(&m)).unwrap();
+        assert_eq!(many.to_string(), "unknown variables: a, b");
     }
 
     #[test]
