@@ -410,16 +410,18 @@ impl ActionKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Millis;
+    use crate::Move;
     use crate::{root_loop, Action, CoordRef};
 
     fn move_action(point: &str) -> Action {
-        Action::new(ActionKind::Move {
+        Action::new(ActionKind::Move(Move {
             point: CoordRef::parse(point),
             smooth: false,
             smooth_low: 0.0,
             smooth_high: 0.0,
-            smooth_delay_ms: 0,
-        })
+            smooth_delay_ms: Millis(0),
+        }))
     }
 
     fn image_search(targets: Vec<&str>, area: &str) -> Action {
@@ -450,7 +452,7 @@ mod tests {
     fn collect(m: &Macro) -> (Vec<String>, Vec<String>, String) {
         let (mut points, mut targets, mut area) = (Vec::new(), Vec::new(), String::new());
         m.root.walk(&mut |a| match &a.kind {
-            ActionKind::Move { point, .. } => points.push(point.to_wire()),
+            ActionKind::Move(Move { point, .. }) => points.push(point.to_wire()),
             ActionKind::ImageSearch(d) => {
                 targets.clone_from(&d.targets);
                 area = d.detection.search_area.to_wire();

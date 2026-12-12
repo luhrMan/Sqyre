@@ -421,7 +421,7 @@ crate::wire_default!(pub(crate) FoundX: VarName = VarName::new("foundX"));
 crate::wire_default!(pub(crate) FoundY: VarName = VarName::new("foundY"));
 crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
 crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
-crate::wire_default!(pub(crate) SmoothDelay: i32 = DEFAULT_SMOOTH_DELAY_MS);
+crate::wire_default!(pub(crate) SmoothDelay: Millis<i32> = Millis(DEFAULT_SMOOTH_DELAY_MS));
 crate::wire_default!(pub(crate) LoopCount: Option<Count> = Some(Count::Times(1)));
 crate::wire_default!(pub(crate) WaitTime: ScalarValue = ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
 
@@ -1447,6 +1447,99 @@ pub struct ForEachCell {
 
 impl Unused for ForEachCell {}
 
+/// Moves the mouse to a point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
+pub struct Move {
+    /// Where the mouse goes.
+    #[serde(default)]
+    #[field(needed, summary = tree)]
+    pub point: CoordRef<kind::Point>,
+    /// Glide to the point along a curve rather than jumping.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(summary = tip)]
+    pub smooth: bool,
+    /// The slowest a glide's step may be.
+    #[serde(
+        rename = "smoothlow",
+        default = "SmoothLow::value",
+        skip_serializing_if = "SmoothLow::is"
+    )]
+    #[field(kind = Bounded(Bounded::SMOOTH_LOW), summary = tip)]
+    pub smooth_low: f64,
+    /// The fastest a glide's step may be.
+    #[serde(
+        rename = "smoothhigh",
+        default = "SmoothHigh::value",
+        skip_serializing_if = "SmoothHigh::is"
+    )]
+    #[field(kind = Bounded(Bounded::SMOOTH_HIGH), summary = tip)]
+    pub smooth_high: f64,
+    /// The pause between a glide's steps.
+    #[serde(
+        rename = "smoothdelayms",
+        default = "SmoothDelay::value",
+        skip_serializing_if = "SmoothDelay::is"
+    )]
+    #[field(
+        label = "Smooth delay ms",
+        kind = Bounded(Bounded::SMOOTH_DELAY),
+        summary = tip
+    )]
+    pub smooth_delay_ms: Millis<i32>,
+}
+
+impl Default for Move {
+    fn default() -> Self {
+        Self {
+            point: CoordRef::Unset,
+            smooth: false,
+            smooth_low: SmoothLow::value(),
+            smooth_high: SmoothHigh::value(),
+            smooth_delay_ms: SmoothDelay::value(),
+        }
+    }
+}
+
+/// A move that jumps has no glide to tune.
+impl Unused for Move {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        !self.smooth
+            && (field == Self::SMOOTH_LOW
+                || field == Self::SMOOTH_HIGH
+                || field == Self::SMOOTH_DELAY_MS)
+    }
+}
+
+/// Turns the mouse wheel three notches.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct Scroll {
+    /// Which way the wheel turns.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(summary = tree)]
+    pub direction: ScrollDirection,
+}
+
+impl Unused for Scroll {}
+
+/// Types text, one character at a time.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct Type {
+    /// The text typed; it may name variables.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub text: String,
+    /// The pause between characters.
+    #[serde(rename = "delayms", default, skip_serializing_if = "crate::is_default")]
+    #[field(
+        label = "Delay ms",
+        kind = Bounded(Bounded::TYPE_DELAY),
+        summary = tip
+    )]
+    pub delay_ms: Millis<i32>,
+}
+
+impl Unused for Type {}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1486,43 +1579,11 @@ pub enum ActionKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         questions: Vec<PromptQuestion>,
     },
-    Move {
-        #[serde(default)]
-        point: CoordRef<kind::Point>,
-        #[serde(default, skip_serializing_if = "crate::is_default")]
-        smooth: bool,
-        #[serde(
-            rename = "smoothlow",
-            default = "SmoothLow::value",
-            skip_serializing_if = "SmoothLow::is"
-        )]
-        smooth_low: f64,
-        #[serde(
-            rename = "smoothhigh",
-            default = "SmoothHigh::value",
-            skip_serializing_if = "SmoothHigh::is"
-        )]
-        smooth_high: f64,
-        #[serde(
-            rename = "smoothdelayms",
-            default = "SmoothDelay::value",
-            skip_serializing_if = "SmoothDelay::is"
-        )]
-        smooth_delay_ms: i32,
-    },
+    Move(Move),
     /// A press of a key or a mouse button.
     Press(Press),
-    /// Turns the mouse wheel three notches.
-    Scroll {
-        #[serde(default, skip_serializing_if = "crate::is_default")]
-        direction: ScrollDirection,
-    },
-    Type {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        text: String,
-        #[serde(rename = "delayms", default, skip_serializing_if = "crate::is_default")]
-        delay_ms: i32,
-    },
+    Scroll(Scroll),
+    Type(Type),
     SetVariable {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         assignments: Vec<VariableAssignment>,
@@ -1800,16 +1861,16 @@ mod tests {
         let scroll: ActionKind = serde_yaml::from_str("type: scroll").unwrap();
         assert_eq!(
             scroll,
-            ActionKind::Scroll {
+            ActionKind::Scroll(Scroll {
                 direction: ScrollDirection::Down
-            }
+            })
         );
         let up: ActionKind = serde_yaml::from_str("type: scroll\ndirection: up").unwrap();
         assert_eq!(
             up,
-            ActionKind::Scroll {
+            ActionKind::Scroll(Scroll {
                 direction: ScrollDirection::Up
-            }
+            })
         );
         assert!(serde_yaml::from_str::<ActionKind>("type: scroll\ndirection: left").is_err());
     }

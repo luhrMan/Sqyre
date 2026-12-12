@@ -905,6 +905,7 @@ mod tests {
     use super::*;
     use sqyre_next_domain::ForEachCell;
     use sqyre_next_domain::{Conditional, Loop};
+    use sqyre_next_domain::{Millis, Move};
 
     #[test]
     fn unique_name_appends_the_first_free_counter() {
@@ -1664,13 +1665,13 @@ mod tests {
 
     #[test]
     fn validate_move_requires_point() {
-        let a = Action::new(ActionKind::Move {
+        let a = Action::new(ActionKind::Move(Move {
             point: CoordRef::Unset,
             smooth: false,
             smooth_low: 0.05,
             smooth_high: 0.2,
-            smooth_delay_ms: 1,
-        });
+            smooth_delay_ms: Millis(1),
+        }));
         assert_eq!(
             validate_action(&a, None).unwrap_err().to_string(),
             "Mouse Move: set Point"
@@ -1680,24 +1681,24 @@ mod tests {
 
     #[test]
     fn validate_move_accepts_catalog_point_ref() {
-        let a = Action::new(ActionKind::Move {
+        let a = Action::new(ActionKind::Move(Move {
             point: CoordRef::point("General", "Windows"),
             smooth: false,
             smooth_low: 0.05,
             smooth_high: 0.2,
-            smooth_delay_ms: 1,
-        });
+            smooth_delay_ms: Millis(1),
+        }));
         assert!(validate_action(&a, None).is_ok());
     }
 
     fn move_to(point: &str) -> Action {
-        Action::new(ActionKind::Move {
+        Action::new(ActionKind::Move(Move {
             point: CoordRef::parse(point),
             smooth: false,
             smooth_low: 0.05,
             smooth_high: 0.2,
-            smooth_delay_ms: 1,
-        })
+            smooth_delay_ms: Millis(1),
+        }))
     }
 
     #[test]
@@ -1873,9 +1874,9 @@ mod tests {
         });
         assert!(validate_action(&continue_mode, None).is_ok());
         let straight = blank_with(ActionType::Move, |k| {
-            if let ActionKind::Move {
+            if let ActionKind::Move(Move {
                 smooth, smooth_low, ..
-            } = k
+            }) = k
             {
                 *smooth = false;
                 *smooth_low = 99.0;
@@ -1939,12 +1940,12 @@ mod tests {
         };
         let moved = |smooth: bool| {
             blank_with(ActionType::Move, |k| {
-                if let ActionKind::Move {
+                if let ActionKind::Move(Move {
                     point,
                     smooth: s,
                     smooth_low,
                     ..
-                } = k
+                }) = k
                 {
                     *point = sqyre_next_domain::CoordRef::point("Game", "Spot");
                     *s = smooth;
@@ -2035,18 +2036,8 @@ mod tests {
                 false,
                 None,
             ),
-            (
-                moved(false),
-                sqyre_next_domain::field_spec!(Move, "smoothlow"),
-                true,
-                Some(true),
-            ),
-            (
-                moved(true),
-                sqyre_next_domain::field_spec!(Move, "smoothlow"),
-                false,
-                Some(false),
-            ),
+            (moved(false), Move::SMOOTH_LOW.spec(), true, Some(true)),
+            (moved(true), Move::SMOOTH_LOW.spec(), false, Some(false)),
             (
                 waited(WaitMode::Timed),
                 sqyre_next_domain::field_spec!(Wait, "continuekey"),

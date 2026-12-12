@@ -49,10 +49,10 @@ impl ActionKind {
                     format!("Prompt: {message}")
                 }
             }
-            Self::Move { point, .. } => format!("Move {}", point.display_label()),
+            Self::Move(Move { point, .. }) => format!("Move {}", point.display_label()),
             Self::Press(press) => format!("Press {press}"),
-            Self::Scroll { direction } => format!("Scroll {direction}"),
-            Self::Type { text, .. } => format!("Type {text}"),
+            Self::Scroll(Scroll { direction }) => format!("Scroll {direction}"),
+            Self::Type(Type { text, .. }) => format!("Type {text}"),
             Self::SetVariable { assignments } => {
                 let names: Vec<&str> = assignments
                     .iter()

@@ -70,6 +70,7 @@ pub fn encode_macro_to_yaml(macro_: &Macro) -> Result<String> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use sqyre_next_domain::Move;
     use sqyre_next_domain::{
         Action, ActionKind, MouseButton, Press, PressInput, PressState, ScalarValue,
     };
@@ -192,7 +193,7 @@ root:
         assert!(matches!(&kids[2].kind, ActionKind::FindPixel(d) if d.color_tolerance.0 == 150));
         assert!(matches!(
             &kids[3].kind,
-            ActionKind::Move { smooth: false, smooth_low, .. } if (*smooth_low - 0.4).abs() < f64::EPSILON
+            ActionKind::Move(Move { smooth: false, smooth_low, .. }) if (*smooth_low - 0.4).abs() < f64::EPSILON
         ));
     }
 

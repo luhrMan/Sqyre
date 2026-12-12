@@ -18,6 +18,9 @@ use crate::ForEachCell;
 use crate::ForEachRow;
 use crate::Loop;
 use crate::LoopJump;
+use crate::Move;
+use crate::Scroll;
+use crate::Type;
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -842,7 +845,6 @@ impl ActionType {
         self.has_field(ELSE_ACTIONS.key)
     }
 }
-const POINT: ProgramEntityKind = ProgramEntityKind::Point;
 
 /// The keys a [`PressInput`] is written under.
 const PRESS_INPUTS: [FieldSpec; 2] = [
@@ -869,27 +871,10 @@ action_fields! {
         message: (f("message", "Message", Text).tree()),
         questions: (f("questions", "Questions", Rows(PromptQuestion::FIELDS)).needed().tree()),
     },
-    Move {
-        point: (f("point", "Point", Coord(POINT)).needed().tree()),
-        smooth: (f("smooth", "Smooth", Bool).tip()),
-        smooth_low: (f("smoothlow", "Smooth low", Bounded(Bounded::SMOOTH_LOW)).tip()),
-        smooth_high: (f("smoothhigh", "Smooth high", Bounded(Bounded::SMOOTH_HIGH)).tip()),
-        smooth_delay_ms: (f(
-            "smoothdelayms",
-            "Smooth delay ms",
-            Bounded(Bounded::SMOOTH_DELAY),
-        )
-        .unit("ms")
-        .tip()),
-    },
+    Move(Move),
     Press(Press),
-    Scroll {
-        direction: (f("direction", "Direction", Enum(ScrollDirection::KEYS)).tree()),
-    },
-    Type {
-        text: (f("text", "Text", Text).tree()),
-        delay_ms: (f("delayms", "Delay ms", Bounded(Bounded::TYPE_DELAY)).unit("ms").tip()),
-    },
+    Scroll(Scroll),
+    Type(Type),
     SetVariable {
         assignments: (f("assignments", "Assignments", Rows(VariableAssignment::FIELDS)).needed().tree()),
     },
@@ -938,9 +923,6 @@ impl ActionKind {
             } => key == "time",
             Self::FocusWindow { previous: true, .. } => {
                 matches!(key, "processpath" | "windowtitle")
-            }
-            Self::Move { smooth: false, .. } => {
-                matches!(key, "smoothlow" | "smoothhigh" | "smoothdelayms")
             }
             _ => false,
         }

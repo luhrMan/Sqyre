@@ -18,13 +18,13 @@ fn general_area(name: &str) -> CoordRef<crate::kind::SearchArea> {
 /// Starter child for actions that produce screen coordinates: follow each
 /// hit / cell with the cursor ([`Move`] to `point`).
 fn move_children(point: CoordRef<crate::kind::Point>) -> Vec<Action> {
-    vec![Action::new(ActionKind::Move {
+    vec![Action::new(ActionKind::Move(Move {
         point,
         smooth: true,
         smooth_low: DEFAULT_SMOOTH_LOW,
         smooth_high: DEFAULT_SMOOTH_HIGH,
-        smooth_delay_ms: DEFAULT_SMOOTH_DELAY_MS,
-    })]
+        smooth_delay_ms: Millis(DEFAULT_SMOOTH_DELAY_MS),
+    }))]
 }
 
 /// Detection branch over [`DEFAULT_SEARCH_AREA`] whose child moves to each
@@ -48,21 +48,21 @@ impl ActionKind {
     /// Default instance of `action_type` (what Add Action inserts).
     pub fn blank(action_type: ActionType) -> Self {
         match action_type {
-            ActionType::Move => ActionKind::Move {
+            ActionType::Move => ActionKind::Move(Move {
                 point: CoordRef::Unset,
                 smooth: true,
                 smooth_low: DEFAULT_SMOOTH_LOW,
                 smooth_high: DEFAULT_SMOOTH_HIGH,
-                smooth_delay_ms: DEFAULT_SMOOTH_DELAY_MS,
-            },
+                smooth_delay_ms: Millis(DEFAULT_SMOOTH_DELAY_MS),
+            }),
             ActionType::Press => ActionKind::Press(Press::default()),
-            ActionType::Scroll => ActionKind::Scroll {
+            ActionType::Scroll => ActionKind::Scroll(Scroll {
                 direction: ScrollDirection::Down,
-            },
-            ActionType::Type => ActionKind::Type {
+            }),
+            ActionType::Type => ActionKind::Type(Type {
                 text: String::new(),
-                delay_ms: 0,
-            },
+                delay_ms: Millis(0),
+            }),
             ActionType::Wait => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
             ActionType::Prompt => ActionKind::Prompt {
                 message: String::new(),
@@ -246,9 +246,9 @@ mod tests {
     fn blank_move_has_expected_defaults() {
         let a = Action::blank(ActionType::Move);
         match a.kind {
-            ActionKind::Move {
+            ActionKind::Move(Move {
                 smooth, smooth_low, ..
-            } => {
+            }) => {
                 assert!(smooth);
                 assert!((smooth_low - DEFAULT_SMOOTH_LOW).abs() < f64::EPSILON);
             }
@@ -260,7 +260,7 @@ mod tests {
     fn assert_seeded_move(subactions: &[Action], point_name: &str) {
         assert_eq!(subactions.len(), 1, "expected one seeded Move child");
         match &subactions[0].kind {
-            ActionKind::Move { point, .. } => assert_eq!(
+            ActionKind::Move(Move { point, .. }) => assert_eq!(
                 point.to_wire(),
                 format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{point_name}")
             ),

@@ -253,8 +253,8 @@ impl crate::ActionKind {
         use crate::ActionKind::*;
         match self {
             Press(press) => press.input.delay_class(),
-            Move { .. } | Scroll { .. } => DelayClass::Mouse,
-            Type { .. } => DelayClass::Keyboard,
+            Move(_) | Scroll(_) => DelayClass::Mouse,
+            Type(_) => DelayClass::Keyboard,
             Loop(_)
             | Conditional(_)
             | ImageSearch(_)
