@@ -390,7 +390,7 @@ mod tests {
                         wait_til_found_interval_ms: 0,
                         max_iterations: 42,
                     },
-                    coords: CoordinateOutputs::defaults(),
+                    coords: CoordinateOutputs::default(),
                     order: Default::default(),
                     subactions: Vec::new(),
                     else_actions: Vec::new(),

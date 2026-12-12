@@ -108,7 +108,7 @@ pub(crate) fn demo_macro() -> Macro {
         d.search_area = prog_ref("Main area");
         d.tolerance = 0.95;
         d.blur = 5;
-        d.detection.coords = CoordinateOutputs::defaults();
+        d.detection.coords = CoordinateOutputs::default();
         d.detection.subactions = vec![click];
         d.detection.else_actions = vec![type_act, wait];
     }

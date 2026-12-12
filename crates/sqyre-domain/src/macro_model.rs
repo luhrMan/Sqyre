@@ -15,9 +15,17 @@ pub struct Macro {
     pub root: Action,
     #[serde(rename = "globaldelay", default)]
     pub global_delay: i32,
-    #[serde(rename = "keyboarddelay", default = "default_keyboard_delay")]
+    #[serde(
+        rename = "keyboarddelay",
+        default = "KeyboardDelay::value",
+        skip_serializing_if = "KeyboardDelay::is"
+    )]
     pub keyboard_delay: i32,
-    #[serde(rename = "mousedelay", default = "default_mouse_delay")]
+    #[serde(
+        rename = "mousedelay",
+        default = "MouseDelay::value",
+        skip_serializing_if = "MouseDelay::is"
+    )]
     pub mouse_delay: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hotkey: Vec<Key>,
@@ -32,13 +40,8 @@ pub struct Macro {
     pub variables: VariableStore,
 }
 
-fn default_keyboard_delay() -> i32 {
-    DEFAULT_KEYBOARD_DELAY
-}
-
-fn default_mouse_delay() -> i32 {
-    DEFAULT_MOUSE_DELAY
-}
+crate::wire_default!(KeyboardDelay: i32 = DEFAULT_KEYBOARD_DELAY);
+crate::wire_default!(MouseDelay: i32 = DEFAULT_MOUSE_DELAY);
 
 impl Macro {
     pub fn new(name: impl Into<String>, delay: i32, hotkey: Vec<Key>) -> Self {

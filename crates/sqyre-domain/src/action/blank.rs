@@ -64,7 +64,7 @@ impl ActionKind {
             ActionType::Wait => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
             ActionType::Prompt => ActionKind::Prompt {
                 message: String::new(),
-                questions: default_prompt_questions(),
+                questions: vec![PromptQuestion::default()],
             },
             ActionType::FocusWindow => ActionKind::FocusWindow {
                 process_path: String::new(),
@@ -135,7 +135,14 @@ impl ActionKind {
                 append: false,
                 append_newline: false,
             },
-            ActionType::NavigateSelect => ActionKind::NavigateSelect(Box::default()),
+            ActionType::NavigateSelect => {
+                ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+                    chords: NavChords::blank_defaults(),
+                    inputs: NavInputs::blank_defaults(),
+                    outputs: NavOutputs::blank_defaults(),
+                    ..Default::default()
+                }))
+            }
             ActionType::NavigateKey => ActionKind::NavigateKey {
                 name: String::new(),
                 chord: Vec::new(),

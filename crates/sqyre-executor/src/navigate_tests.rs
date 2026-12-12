@@ -188,11 +188,15 @@ fn enter_chords() -> NavChords {
 }
 
 /// Standard "P~inventory" nav select; pass chords (or `NavChords::default()`).
+/// A Navigate Select as Add Action seeds it (role-name inputs and
+/// outputs), on atlas `inventory` with `chords`.
 fn nav_select(chords: NavChords) -> NavigateSelectData {
     NavigateSelectData {
         program: "P".into(),
         atlas: "inventory".into(),
         chords,
+        inputs: sqyre_domain::NavInputs::blank_defaults(),
+        outputs: sqyre_domain::NavOutputs::blank_defaults(),
         ..Default::default()
     }
 }

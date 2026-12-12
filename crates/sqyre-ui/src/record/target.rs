@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn nav_select_slot_targets_correct_chord() {
-        let mut kind = ActionKind::NavigateSelect(Box::default());
+        let mut kind = ActionKind::blank(sqyre_domain::ActionType::NavigateSelect);
         assert!(apply_recorded_chord(
             &mut kind,
             vec![Key::Up],

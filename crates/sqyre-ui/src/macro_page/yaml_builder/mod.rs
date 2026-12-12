@@ -1007,7 +1007,10 @@ mod tests {
     fn stub_expand_produces_type_line() {
         let stub = blank_action_stub_yaml("wait", "  ").unwrap();
         assert!(stub.contains("type: wait"));
-        assert!(stub.contains("time:"));
+        // A blank's fields at their defaults are left out; seeded ones show.
+        assert!(!stub.contains("time:"), "{stub}");
+        let stub = blank_action_stub_yaml("imagesearch", "  ").unwrap();
+        assert!(stub.contains("tolerance: 0.95"), "{stub}");
     }
 
     #[test]

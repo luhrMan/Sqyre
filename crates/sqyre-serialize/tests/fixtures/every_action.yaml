@@ -2,7 +2,6 @@ name: every action
 root:
   type: loop
   name: root
-  count: 1
   subactions:
   - disabled: true
     type: loop

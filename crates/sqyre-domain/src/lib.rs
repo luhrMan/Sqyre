@@ -32,6 +32,7 @@ mod taxonomy;
 pub mod test_support;
 mod variables;
 pub mod varref;
+mod wire_default;
 
 pub use action::*;
 pub use atlas::{
@@ -85,3 +86,4 @@ pub use set_value::{
 };
 pub use taxonomy::{action_type_table, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT};
 pub use variables::*;
+pub use wire_default::is_default;

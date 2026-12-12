@@ -429,129 +429,23 @@ pub struct ConditionClause {
     pub right: ScalarValue,
 }
 
-pub(crate) fn default_true() -> bool {
-    true
-}
-
-pub(crate) fn is_true(b: &bool) -> bool {
-    *b
-}
-
-pub(crate) fn is_false(b: &bool) -> bool {
-    !*b
-}
-
-pub(crate) fn is_zero_i32(v: &i32) -> bool {
-    *v == 0
-}
-
-pub(crate) fn is_zero_f64(v: &f64) -> bool {
-    *v == 0.0
-}
-
-pub(crate) fn is_default_image_blur(v: &i32) -> bool {
-    *v == 5
-}
-
-pub(crate) fn default_image_blur() -> i32 {
-    5
-}
-
-pub(crate) fn default_match_scale_percent() -> i32 {
-    DEFAULT_MATCH_SCALE_PERCENT
-}
-
-pub(crate) fn is_default_match_scale_percent(v: &i32) -> bool {
-    *v == DEFAULT_MATCH_SCALE_PERCENT
-}
-
-pub(crate) fn default_ocr_blur() -> i32 {
-    1
-}
-
-pub(crate) fn is_default_ocr_blur(v: &i32) -> bool {
-    *v == 1
-}
-
-pub(crate) fn default_resize() -> f64 {
-    1.0
-}
-
-pub(crate) fn is_default_resize(v: &f64) -> bool {
-    (*v - 1.0).abs() < f64::EPSILON
-}
-
-pub(crate) fn is_default_ocr_match_mode(v: &crate::OcrMatchMode) -> bool {
-    *v == crate::OcrMatchMode::default()
-}
-
-pub(crate) fn default_ocr_text() -> String {
-    "ocrText".into()
-}
-
-pub(crate) fn is_default_ocr_text(s: &str) -> bool {
-    s.is_empty() || s == "ocrText"
-}
-
-pub(crate) fn default_target_color() -> String {
-    "ffffff".into()
-}
-
-pub(crate) fn is_default_target_color(s: &str) -> bool {
-    s.is_empty() || s == "ffffff"
-}
-
-fn default_found_x() -> String {
-    "foundX".into()
-}
-
-fn default_found_y() -> String {
-    "foundY".into()
-}
-
-fn is_default_found_x(s: &str) -> bool {
-    s.is_empty() || s == "foundX"
-}
-
-fn is_default_found_y(s: &str) -> bool {
-    s.is_empty() || s == "foundY"
-}
-
-pub(crate) fn default_loop_count() -> ScalarValue {
-    ScalarValue::Int(1)
-}
-
-fn is_default_wait_mode(v: &WaitMode) -> bool {
-    *v == WaitMode::Timed
-}
-
-fn default_smooth_low() -> f64 {
-    DEFAULT_SMOOTH_LOW
-}
-
-fn default_smooth_high() -> f64 {
-    DEFAULT_SMOOTH_HIGH
-}
-
-fn default_smooth_delay() -> i32 {
-    DEFAULT_SMOOTH_DELAY_MS
-}
-
-fn is_default_smooth_low(v: &f64) -> bool {
-    (*v - DEFAULT_SMOOTH_LOW).abs() < f64::EPSILON
-}
-
-fn is_default_smooth_high(v: &f64) -> bool {
-    (*v - DEFAULT_SMOOTH_HIGH).abs() < f64::EPSILON
-}
-
-fn is_default_smooth_delay(v: &i32) -> bool {
-    *v == DEFAULT_SMOOTH_DELAY_MS
-}
-
-pub(crate) fn default_wait_time() -> ScalarValue {
-    ScalarValue::Int(DEFAULT_WAIT_TIME_MS)
-}
+crate::wire_default!(
+    /// Flags that default on (OCR grayscale, Navigate Select wrap and cursor).
+    pub(crate) On: bool = true
+);
+crate::wire_default!(pub(crate) ImageBlur: i32 = 5);
+crate::wire_default!(pub(crate) MatchScalePercent: i32 = DEFAULT_MATCH_SCALE_PERCENT);
+crate::wire_default!(pub(crate) OcrBlur: i32 = 1);
+crate::wire_default!(pub(crate) Resize: f64 = 1.0);
+crate::wire_default!(pub(crate) OcrText: String = "ocrText".into());
+crate::wire_default!(pub(crate) TargetColor: String = "ffffff".into());
+crate::wire_default!(pub(crate) FoundX: String = "foundX".into());
+crate::wire_default!(pub(crate) FoundY: String = "foundY".into());
+crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
+crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
+crate::wire_default!(pub(crate) SmoothDelay: i32 = DEFAULT_SMOOTH_DELAY_MS);
+crate::wire_default!(pub(crate) LoopCount: ScalarValue = ScalarValue::Int(1));
+crate::wire_default!(pub(crate) WaitTime: ScalarValue = ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
 
 impl Default for ConditionClause {
     fn default() -> Self {
@@ -579,16 +473,20 @@ pub struct WaitTilFoundConfig {
     #[serde(
         rename = "waittilfoundseconds",
         default,
-        skip_serializing_if = "is_zero_f64"
+        skip_serializing_if = "crate::is_default"
     )]
     pub wait_til_found_seconds: f64,
     #[serde(
         rename = "waittilfoundintervalms",
         default,
-        skip_serializing_if = "is_zero_i32"
+        skip_serializing_if = "crate::is_default"
     )]
     pub wait_til_found_interval_ms: i32,
-    #[serde(rename = "maxiterations", default, skip_serializing_if = "is_zero_i32")]
+    #[serde(
+        rename = "maxiterations",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub max_iterations: i32,
 }
 
@@ -687,63 +585,35 @@ impl WaitTilFoundConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CoordinateOutputs {
     #[serde(
         rename = "outputxvariable",
-        default = "default_found_x",
-        skip_serializing_if = "is_default_found_x"
+        default = "FoundX::value",
+        skip_serializing_if = "FoundX::is"
     )]
     pub output_x_variable: String,
     #[serde(
         rename = "outputyvariable",
-        default = "default_found_y",
-        skip_serializing_if = "is_default_found_y"
+        default = "FoundY::value",
+        skip_serializing_if = "FoundY::is"
     )]
     pub output_y_variable: String,
 }
 
-impl CoordinateOutputs {
-    pub fn defaults() -> Self {
+impl Default for CoordinateOutputs {
+    fn default() -> Self {
         Self {
-            output_x_variable: "foundX".into(),
-            output_y_variable: "foundY".into(),
+            output_x_variable: FoundX::value(),
+            output_y_variable: FoundY::value(),
         }
     }
-}
-
-pub(crate) fn is_default_match_method(v: &MatchMethod) -> bool {
-    *v == MatchMethod::CcoeffNormed
-}
-
-pub(crate) fn is_default_plane_flip(v: &crate::PlaneFlip) -> bool {
-    *v == crate::PlaneFlip::None
-}
-
-fn is_default_match_grouping(v: &MatchGrouping) -> bool {
-    *v == MatchGrouping::Row
-}
-
-pub(crate) fn is_default_item_sort_by(v: &ItemSortBy) -> bool {
-    *v == ItemSortBy::Name
-}
-
-pub(crate) fn is_default_item_sort_then(v: &ItemSortThen) -> bool {
-    *v == ItemSortThen::NameAsc
-}
-
-fn is_default_nav_select_device(v: &NavSelectDevice) -> bool {
-    *v == NavSelectDevice::Mouse
-}
-
-fn is_default_mouse_button(v: &MouseButton) -> bool {
-    *v == MouseButton::Left
 }
 
 /// Optional match-order fields present in newer `~/.sqyre` data.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct MatchOrder {
-    #[serde(default, skip_serializing_if = "is_default_match_grouping")]
+    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub grouping: MatchGrouping,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub horizontal: String,
@@ -765,43 +635,36 @@ pub struct ImageSearchData {
     pub search_area: CoordinateRef,
     #[serde(default)]
     pub tolerance: f64,
-    #[serde(
-        default = "default_image_blur",
-        skip_serializing_if = "is_default_image_blur"
-    )]
+    #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
     pub blur: i32,
     /// Percent of the search crop used for matching (`100` = full resolution).
     #[serde(
         rename = "matchscalepercent",
-        default = "default_match_scale_percent",
-        skip_serializing_if = "is_default_match_scale_percent"
+        default = "MatchScalePercent::value",
+        skip_serializing_if = "MatchScalePercent::is"
     )]
     pub match_scale_percent: i32,
     #[serde(
         rename = "matchmethod",
         default,
-        skip_serializing_if = "is_default_match_method"
+        skip_serializing_if = "crate::is_default"
     )]
     pub match_method: MatchMethod,
     /// Mirror the template before matching (`None` = upright as stored).
     #[serde(
         rename = "planeflip",
         default,
-        skip_serializing_if = "is_default_plane_flip"
+        skip_serializing_if = "crate::is_default"
     )]
     pub plane_flip: crate::PlaneFlip,
     /// Primary order for matching items and for the Items grid display.
-    #[serde(
-        rename = "sortby",
-        default,
-        skip_serializing_if = "is_default_item_sort_by"
-    )]
+    #[serde(rename = "sortby", default, skip_serializing_if = "crate::is_default")]
     pub sort_by: ItemSortBy,
     /// Within-group order after [`Self::sort_by`].
     #[serde(
         rename = "sortthen",
         default,
-        skip_serializing_if = "is_default_item_sort_then"
+        skip_serializing_if = "crate::is_default"
     )]
     pub sort_then: ItemSortThen,
     /// Tag priority when sort_by is Tags.
@@ -819,8 +682,8 @@ impl Default for ImageSearchData {
             target_tags: Vec::new(),
             search_area: CoordinateRef::default(),
             tolerance: 0.0,
-            blur: 0,
-            match_scale_percent: DEFAULT_MATCH_SCALE_PERCENT,
+            blur: ImageBlur::value(),
+            match_scale_percent: MatchScalePercent::value(),
             match_method: MatchMethod::default(),
             plane_flip: crate::PlaneFlip::default(),
             sort_by: ItemSortBy::default(),
@@ -832,7 +695,7 @@ impl Default for ImageSearchData {
 }
 
 /// Boxed payload for [`ActionKind::Ocr`].
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OcrData {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -842,41 +705,74 @@ pub struct OcrData {
     pub search_area: CoordinateRef,
     #[serde(
         rename = "outputvariable",
-        default = "default_ocr_text",
-        skip_serializing_if = "is_default_ocr_text"
+        default = "OcrText::value",
+        skip_serializing_if = "OcrText::is"
     )]
     pub output_variable: String,
     /// How recognized text must relate to [`Self::target`].
     #[serde(
         rename = "matchmode",
         default,
-        skip_serializing_if = "is_default_ocr_match_mode"
+        skip_serializing_if = "crate::is_default"
     )]
     pub match_mode: crate::OcrMatchMode,
     /// Match letter-for-letter casing instead of folding to lowercase.
-    #[serde(rename = "casesensitive", default, skip_serializing_if = "is_false")]
-    pub case_sensitive: bool,
     #[serde(
-        default = "default_ocr_blur",
-        skip_serializing_if = "is_default_ocr_blur"
+        rename = "casesensitive",
+        default,
+        skip_serializing_if = "crate::is_default"
     )]
+    pub case_sensitive: bool,
+    #[serde(default = "OcrBlur::value", skip_serializing_if = "OcrBlur::is")]
     pub blur: i32,
-    #[serde(rename = "minthreshold", default, skip_serializing_if = "is_zero_i32")]
+    #[serde(
+        rename = "minthreshold",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub min_threshold: i32,
-    #[serde(default = "default_resize", skip_serializing_if = "is_default_resize")]
+    #[serde(default = "Resize::value", skip_serializing_if = "Resize::is")]
     pub resize: f64,
-    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    #[serde(default = "On::value", skip_serializing_if = "On::is")]
     pub grayscale: bool,
-    #[serde(rename = "thresholdotsu", default, skip_serializing_if = "is_false")]
+    #[serde(
+        rename = "thresholdotsu",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub threshold_otsu: bool,
-    #[serde(rename = "thresholdinvert", default, skip_serializing_if = "is_false")]
+    #[serde(
+        rename = "thresholdinvert",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub threshold_invert: bool,
     #[serde(flatten)]
     pub detection: DetectionBranch,
 }
 
+impl Default for OcrData {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            target: String::new(),
+            search_area: CoordinateRef::default(),
+            output_variable: OcrText::value(),
+            match_mode: crate::OcrMatchMode::default(),
+            case_sensitive: false,
+            blur: OcrBlur::value(),
+            min_threshold: 0,
+            resize: Resize::value(),
+            grayscale: On::value(),
+            threshold_otsu: false,
+            threshold_invert: false,
+            detection: DetectionBranch::default(),
+        }
+    }
+}
+
 /// Boxed payload for [`ActionKind::FindPixel`].
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FindPixelData {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -884,22 +780,34 @@ pub struct FindPixelData {
     pub search_area: CoordinateRef,
     #[serde(
         rename = "targetcolor",
-        default = "default_target_color",
-        skip_serializing_if = "is_default_target_color"
+        default = "TargetColor::value",
+        skip_serializing_if = "TargetColor::is"
     )]
     pub target_color: String,
     #[serde(
         rename = "colortolerance",
         default,
-        skip_serializing_if = "is_zero_i32"
+        skip_serializing_if = "crate::is_default"
     )]
     pub color_tolerance: i32,
     #[serde(flatten)]
     pub detection: DetectionBranch,
 }
 
+impl Default for FindPixelData {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            search_area: CoordinateRef::default(),
+            target_color: TargetColor::value(),
+            color_tolerance: 0,
+            detection: DetectionBranch::default(),
+        }
+    }
+}
+
 /// Shared wait / coords / branch fields for ImageSearch, OCR, and FindPixel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct DetectionBranch {
     #[serde(flatten)]
     pub wait: WaitTilFoundConfig,
@@ -915,18 +823,6 @@ pub struct DetectionBranch {
     pub else_actions: Vec<Action>,
 }
 
-impl Default for DetectionBranch {
-    fn default() -> Self {
-        Self {
-            wait: WaitTilFoundConfig::default(),
-            coords: CoordinateOutputs::defaults(),
-            order: MatchOrder::default(),
-            subactions: Vec::new(),
-            else_actions: Vec::new(),
-        }
-    }
-}
-
 /// Shared name / match / clauses for While and Conditional.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ConditionBlock {
@@ -934,12 +830,8 @@ pub struct ConditionBlock {
     pub name: String,
     #[serde(rename = "match", default)]
     pub match_mode: MatchMode,
-    #[serde(default = "default_clauses")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clauses: Vec<ConditionClause>,
-}
-
-fn default_clauses() -> Vec<ConditionClause> {
-    vec![ConditionClause::default()]
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -952,9 +844,13 @@ pub struct ListColumn {
         skip_serializing_if = "String::is_empty"
     )]
     pub output_var: String,
-    #[serde(rename = "isfile", default, skip_serializing_if = "is_false")]
+    #[serde(rename = "isfile", default, skip_serializing_if = "crate::is_default")]
     pub is_file: bool,
-    #[serde(rename = "skipblanklines", default, skip_serializing_if = "is_false")]
+    #[serde(
+        rename = "skipblanklines",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub skip_blank_lines: bool,
 }
 
@@ -1008,14 +904,6 @@ pub struct PromptQuestion {
     pub kind: PromptQuestionKind,
 }
 
-fn default_prompt_questions() -> Vec<PromptQuestion> {
-    vec![PromptQuestion::default()]
-}
-
-fn default_assignments() -> Vec<VariableAssignment> {
-    vec![VariableAssignment::default()]
-}
-
 /// Built-in navigation chords for [`ActionKind::NavigateSelect`].
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct NavChords {
@@ -1051,29 +939,37 @@ impl NavChords {
 pub struct NavOptions {
     #[serde(
         rename = "wrapedges",
-        default = "default_true",
-        skip_serializing_if = "is_true"
+        default = "On::value",
+        skip_serializing_if = "On::is"
     )]
     pub wrap_edges: bool,
     #[serde(
         rename = "movecursorwithnav",
-        default = "default_true",
-        skip_serializing_if = "is_true"
+        default = "On::value",
+        skip_serializing_if = "On::is"
     )]
     pub move_cursor_with_nav: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub smooth: bool,
-    #[serde(rename = "passthrough", default, skip_serializing_if = "is_false")]
+    #[serde(
+        rename = "passthrough",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub pass_through: bool,
-    #[serde(rename = "holdrepeat", default, skip_serializing_if = "is_false")]
+    #[serde(
+        rename = "holdrepeat",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
     pub hold_repeat: bool,
 }
 
 impl Default for NavOptions {
     fn default() -> Self {
         Self {
-            wrap_edges: true,
-            move_cursor_with_nav: true,
+            wrap_edges: On::value(),
+            move_cursor_with_nav: On::value(),
             smooth: false,
             pass_through: false,
             hold_repeat: false,
@@ -1087,13 +983,13 @@ pub struct NavSelectAction {
     #[serde(
         rename = "selectdevice",
         default,
-        skip_serializing_if = "is_default_nav_select_device"
+        skip_serializing_if = "crate::is_default"
     )]
     pub device: NavSelectDevice,
     #[serde(
         rename = "selectbutton",
         default,
-        skip_serializing_if = "is_default_mouse_button"
+        skip_serializing_if = "crate::is_default"
     )]
     pub button: MouseButton,
     #[serde(rename = "selectkey", default, skip_serializing_if = "Option::is_none")]
@@ -1193,7 +1089,7 @@ impl NavOutputs {
 }
 
 /// Boxed payload for [`ActionKind::NavigateSelect`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct NavigateSelectData {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub program: String,
@@ -1213,21 +1109,6 @@ pub struct NavigateSelectData {
     /// Direct children should be [`ActionKind::NavigateKey`] branches.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subactions: Vec<Action>,
-}
-
-impl Default for NavigateSelectData {
-    fn default() -> Self {
-        Self {
-            program: String::new(),
-            atlas: String::new(),
-            chords: NavChords::blank_defaults(),
-            options: NavOptions::default(),
-            select: NavSelectAction::default(),
-            inputs: NavInputs::blank_defaults(),
-            outputs: NavOutputs::blank_defaults(),
-            subactions: Vec::new(),
-        }
-    }
 }
 
 /// Runtime builtins set inside ForEachRow sub-actions (1-based row index).
@@ -1274,7 +1155,7 @@ pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
 pub enum ActionKind {
     Loop {
         name: String,
-        #[serde(default = "default_loop_count")]
+        #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
         count: ScalarValue,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
@@ -1282,7 +1163,11 @@ pub enum ActionKind {
     While {
         #[serde(flatten)]
         condition: ConditionBlock,
-        #[serde(rename = "maxiterations", default, skip_serializing_if = "is_zero_i32")]
+        #[serde(
+            rename = "maxiterations",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
         max_iterations: i32,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
@@ -1332,46 +1217,50 @@ pub enum ActionKind {
         #[serde(
             rename = "waitmode",
             default,
-            skip_serializing_if = "is_default_wait_mode"
+            skip_serializing_if = "crate::is_default"
         )]
         mode: WaitMode,
-        #[serde(default = "default_wait_time")]
+        #[serde(default = "WaitTime::value", skip_serializing_if = "WaitTime::is")]
         time: ScalarValue,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         message: String,
         #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
         continue_key: Vec<Key>,
-        #[serde(rename = "passthrough", default, skip_serializing_if = "is_false")]
+        #[serde(
+            rename = "passthrough",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
         pass_through: bool,
     },
     /// Ask the user for catalog models / text; answers are written to variables.
     Prompt {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         message: String,
-        #[serde(default = "default_prompt_questions")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         questions: Vec<PromptQuestion>,
     },
     Move {
         #[serde(default)]
         point: CoordinateRef,
-        #[serde(default, skip_serializing_if = "is_false")]
+        #[serde(default, skip_serializing_if = "crate::is_default")]
         smooth: bool,
         #[serde(
             rename = "smoothlow",
-            default = "default_smooth_low",
-            skip_serializing_if = "is_default_smooth_low"
+            default = "SmoothLow::value",
+            skip_serializing_if = "SmoothLow::is"
         )]
         smooth_low: f64,
         #[serde(
             rename = "smoothhigh",
-            default = "default_smooth_high",
-            skip_serializing_if = "is_default_smooth_high"
+            default = "SmoothHigh::value",
+            skip_serializing_if = "SmoothHigh::is"
         )]
         smooth_high: f64,
         #[serde(
             rename = "smoothdelayms",
-            default = "default_smooth_delay",
-            skip_serializing_if = "is_default_smooth_delay"
+            default = "SmoothDelay::value",
+            skip_serializing_if = "SmoothDelay::is"
         )]
         smooth_delay_ms: i32,
     },
@@ -1388,11 +1277,11 @@ pub enum ActionKind {
     Type {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         text: String,
-        #[serde(rename = "delayms", default, skip_serializing_if = "is_zero_i32")]
+        #[serde(rename = "delayms", default, skip_serializing_if = "crate::is_default")]
         delay_ms: i32,
     },
     SetVariable {
-        #[serde(default = "default_assignments", skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         assignments: Vec<VariableAssignment>,
     },
     SaveVariable {
@@ -1400,9 +1289,13 @@ pub enum ActionKind {
         variable_name: String,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         destination: String,
-        #[serde(default, skip_serializing_if = "is_false")]
+        #[serde(default, skip_serializing_if = "crate::is_default")]
         append: bool,
-        #[serde(rename = "appendnewline", default, skip_serializing_if = "is_false")]
+        #[serde(
+            rename = "appendnewline",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
         append_newline: bool,
     },
     FocusWindow {
@@ -1420,7 +1313,7 @@ pub enum ActionKind {
         window_title: String,
         /// Focus the window that held focus before the run's last Focus Window
         /// instead of `process_path` / `window_title` (kept so the toggle can flip back).
-        #[serde(default, skip_serializing_if = "is_false")]
+        #[serde(default, skip_serializing_if = "crate::is_default")]
         previous: bool,
     },
     RunMacro {
@@ -1441,7 +1334,7 @@ pub enum ActionKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         chord: Vec<Key>,
         /// When true, leave the parent Navigate Select after children finish.
-        #[serde(default, skip_serializing_if = "is_false")]
+        #[serde(default, skip_serializing_if = "crate::is_default")]
         exit: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
@@ -1821,7 +1714,7 @@ pub struct Action {
     #[serde(default, rename = "uid", skip_serializing)]
     pub id: ActionId,
     /// Skip this action, and anything it would run, when the macro runs.
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub disabled: bool,
     /// `Some(true)` shows the Else folder. `Some(false)` hides it without
     /// dropping else children. `None` shows the folder only when it already

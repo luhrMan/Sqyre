@@ -1282,6 +1282,7 @@ mod tests {
     fn validate_find_pixel_requires_color() {
         let a = Action::new(ActionKind::FindPixel(Box::new(
             sqyre_domain::FindPixelData {
+                target_color: String::new(),
                 ..Default::default()
             },
         )));
