@@ -4,14 +4,14 @@
 //! Every consumer that needs an action's fields (the YAML check, YAML
 //! completions, and later bindings, references, validate, pills and the
 //! editor) reads [`ActionType::fields`] instead of matching on kinds, and
-//! reaches the values through [`ActionKind::visit`] / [`ActionKind::visit_mut`].
+//! reaches the values through [`Visit::visit`] / [`Visit::visit_mut`].
 //!
 //! A saved struct's list is read from the struct by `#[derive(Fields)]`,
 //! which also gives each field a [`FieldId`] and asks the struct's
-//! [`Unused`] rule which fields go unused. Inline action variants are still
-//! listed in `action_fields!`, until each is a struct. Every list's visits
-//! destructure the value without `..`: a field missing from its list does
-//! not compile.
+//! [`Unused`] rule which fields go unused. Every action variant holds its
+//! own struct, and [`ActionKind`]'s [`Visit`] is its struct's. Every list's
+//! visits destructure the value without `..`: a field missing from its
+//! list does not compile.
 
 #![deny(clippy::wildcard_enum_match_arm)]
 
@@ -737,8 +737,8 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
     out
 }
 
-/// [`ActionType::fields`], [`ActionKind::visit`], [`ActionKind::visit_mut`]
-/// and [`ActionKind::ignores`]: each variant's struct, which derives them.
+/// [`ActionType::fields`] and [`ActionKind`]'s [`Visit`]: each variant's
+/// struct, which derives them.
 macro_rules! action_fields {
     ($($Variant:ident($T:ty)),+ $(,)?) => {
         impl ActionType {
@@ -750,30 +750,27 @@ macro_rules! action_fields {
             }
         }
 
-        impl ActionKind {
-            /// Calls `visitor` with each field's spec and value, in wire order.
-            /// Nested actions and rows are one value each; follow them yourself.
-            pub fn visit<'a>(&'a self, mut visitor: impl FnMut(&'static FieldSpec, FieldRef<'a>)) {
+        /// An action's fields are its struct's, in wire order. Nested
+        /// actions and rows are one value each; follow them yourself. A
+        /// field it ignores is one its mode does not use: the executor never
+        /// reads it, the editor hides it, and validate skips it.
+        impl Visit for ActionKind {
+            fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>)) {
                 match self {
-                    $(ActionKind::$Variant(data) => <$T as Visit>::visit(data, &mut visitor),)+
+                    $(ActionKind::$Variant(data) => <$T as Visit>::visit(data, visitor),)+
                 }
             }
 
-            /// [`Self::visit`], with each value mutable.
-            pub fn visit_mut<'a>(
+            fn visit_mut<'a>(
                 &'a mut self,
-                mut visitor: impl FnMut(&'static FieldSpec, FieldMut<'a>),
+                visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>),
             ) {
                 match self {
-                    $(ActionKind::$Variant(data) => <$T as Visit>::visit_mut(data, &mut visitor),)+
+                    $(ActionKind::$Variant(data) => <$T as Visit>::visit_mut(data, visitor),)+
                 }
             }
 
-            /// `field` is one this action's mode does not use: the
-            /// executor never reads it, the editor hides it, and validate
-            /// skips it. The action's struct's [`Unused`] rule, and those of
-            /// its flattened members.
-            pub fn ignores(&self, field: &FieldSpec) -> bool {
+            fn ignores(&self, field: &FieldSpec) -> bool {
                 match self {
                     $(ActionKind::$Variant(data) => <$T as Visit>::ignores(data, field),)+
                 }
@@ -893,10 +890,10 @@ mod tests {
             let spec: Vec<_> = t.fields().iter().map(|f| f.key).collect();
             let mut kind = ActionKind::blank(t);
             let mut seen = Vec::new();
-            kind.visit(|f, _| seen.push(f.key));
+            kind.visit(&mut |f, _| seen.push(f.key));
             assert_eq!(seen, spec, "{t:?} visit");
             let mut seen = Vec::new();
-            kind.visit_mut(|f, _| seen.push(f.key));
+            kind.visit_mut(&mut |f, _| seen.push(f.key));
             assert_eq!(seen, spec, "{t:?} visit_mut");
         }
     }
@@ -904,7 +901,7 @@ mod tests {
     #[test]
     fn visit_mut_sets_through_the_field() {
         let mut kind = ActionKind::blank(ActionType::Press);
-        kind.visit_mut(|f, v| match (f.key, v) {
+        kind.visit_mut(&mut |f, v| match (f.key, v) {
             ("state", FieldMut::Enum(e)) => {
                 assert!(!e.set_wire("nope"));
                 assert!(e.set_wire("up"));
@@ -918,7 +915,7 @@ mod tests {
             _ => {}
         });
         let mut state = None;
-        kind.visit(|f, v| {
+        kind.visit(&mut |f, v| {
             if let ("state", FieldRef::Enum(s)) = (f.key, v) {
                 state = Some(s.wire());
             }

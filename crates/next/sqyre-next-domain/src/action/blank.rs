@@ -178,6 +178,7 @@ impl ActionKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Visit;
     use crate::{
         PressState, ScalarValue, WaitMode, ACTION_KIND_COUNT, CELL_COORDINATES,
         DEFAULT_SEARCH_AREA, DEFAULT_SMOOTH_LOW, DEFAULT_WAIT_TIME_MS, GENERAL_PROGRAM,
@@ -191,7 +192,7 @@ mod tests {
         for &action_type in ActionType::ALL {
             let mut kind = ActionKind::blank(action_type);
             let mut has_name = false;
-            kind.visit_mut(|spec, value| {
+            kind.visit_mut(&mut |spec, value| {
                 if let ("name", FieldMut::Text(name)) = (spec.key, value) {
                     name.clear();
                     has_name = true;

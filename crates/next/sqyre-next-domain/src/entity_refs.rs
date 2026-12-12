@@ -10,7 +10,7 @@
 
 use crate::{
     kind, ActionKind, EntityKind, EntityName, FieldKind, FieldMut, FieldRef, Follow, Macro,
-    NameKey, ProgramEntityKind, TagName, PROGRAM_DELIMITER,
+    NameKey, ProgramEntityKind, TagName, Visit, PROGRAM_DELIMITER,
 };
 use std::fmt;
 
@@ -358,14 +358,14 @@ impl ActionKind {
     /// one site (the field's label) per edit.
     fn follow_fields(&mut self, change: &EntityChange) -> Vec<String> {
         let mut program = None;
-        self.visit(|spec, value| {
+        self.visit(&mut |spec, value| {
             if let (FieldKind::Ref(EntityKind::Program), FieldRef::Text(p)) = (spec.kind, value) {
                 program = Some(p.to_string());
             }
         });
         let program = program.as_deref().filter(|p| !p.is_empty());
         let mut sites = Vec::new();
-        self.visit_mut(|spec, value| match (spec.kind, value) {
+        self.visit_mut(&mut |spec, value| match (spec.kind, value) {
             (FieldKind::Coord(_), FieldMut::Point(r)) => {
                 if r.follow(change) != Follow::Untouched {
                     sites.push(spec.label.to_string());
@@ -647,7 +647,7 @@ mod tests {
         let mut checked = 0;
         for &ty in crate::ActionType::ALL {
             let mut refs = Vec::new();
-            Action::blank(ty).kind.visit(|spec, _| {
+            Action::blank(ty).kind.visit(&mut |spec, _| {
                 if is_ref(spec.kind) {
                     refs.push(spec);
                 }
@@ -655,7 +655,7 @@ mod tests {
             for field in refs {
                 let mut kind = Action::blank(ty).kind;
                 let mut target = None;
-                kind.visit_mut(|spec, value| match (spec.kind, value) {
+                kind.visit_mut(&mut |spec, value| match (spec.kind, value) {
                     (FieldKind::Coord(k), FieldMut::Point(r)) if spec == field => {
                         *r = CoordRef::point("Game", "X");
                         target = Some(EntityTarget::of(k, "Game", "X"));
@@ -693,7 +693,7 @@ mod tests {
                 let sites = kind.follow_fields(&EntityChange::Deleted(target));
                 assert_eq!(sites.len(), 1, "{ty:?} {}: {sites:?}", field.key);
                 assert!(sites[0].starts_with(field.label), "{ty:?}: {sites:?}");
-                kind.visit(|spec, value| {
+                kind.visit(&mut |spec, value| {
                     if spec != field {
                         return;
                     }

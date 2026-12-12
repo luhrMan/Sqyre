@@ -104,7 +104,7 @@ fn visited_map(row: &dyn Visit) -> Mapping {
 /// `action` and every action under it.
 fn walk<'a>(action: &'a Action, out: &mut Vec<&'a Action>) {
     out.push(action);
-    action.kind.visit(|_, v| {
+    action.kind.visit(&mut |_, v| {
         if let FieldRef::Actions(children) = v {
             for child in children {
                 walk(child, out);
@@ -155,7 +155,7 @@ fn every_written_key_is_a_visited_field_with_its_value() {
         let mut visited = visited_map(&action.flags);
         action
             .kind
-            .visit(|spec, v| insert_visited(&mut visited, spec, v));
+            .visit(&mut |spec, v| insert_visited(&mut visited, spec, v));
         assert_written_matches(&visited, &written, ty);
         written_keys.entry(ty).or_default().extend(
             written

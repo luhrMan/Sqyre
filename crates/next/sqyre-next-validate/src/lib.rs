@@ -7,7 +7,8 @@ use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
     Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey,
-    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
+    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, Visit,
+    WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
@@ -610,7 +611,7 @@ fn validate_action_with(
     };
     // A value out of range is reported before anything else.
     let (mut out_of_range, mut first) = (None, None);
-    action.kind.visit(|spec, value| {
+    action.kind.visit(&mut |spec, value| {
         if action.kind.ignores(spec) {
             return;
         }

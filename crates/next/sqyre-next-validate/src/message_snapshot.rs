@@ -11,7 +11,7 @@ use sqyre_next_domain::SetVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, RepeatMode,
-    ScalarValue, VariableAssignment,
+    ScalarValue, VariableAssignment, Visit,
 };
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
@@ -30,7 +30,7 @@ pub(crate) struct BoundedCase {
 pub(crate) fn bounded_cases() -> Vec<BoundedCase> {
     let mut cases = Vec::new();
     for &action in ActionType::ALL {
-        ActionKind::blank(action).visit(|field, value| {
+        ActionKind::blank(action).visit(&mut |field, value| {
             if let FieldKind::Bounded(range) = field.kind {
                 let step = match value {
                     FieldRef::Int(_) | FieldRef::Positive(_) | FieldRef::OptionalPositive(_) => 1.0,
@@ -58,7 +58,7 @@ pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Option<Action> {
         if let Some(detection) = kind.detection_mut() {
             detection.wait.repeat_mode = RepeatMode::RepeatUntilFound;
         }
-        kind.visit_mut(|field, slot| {
+        kind.visit_mut(&mut |field, slot| {
             if field.key == case.field.key {
                 match slot {
                     FieldMut::Int(n) => *n = value as i32,

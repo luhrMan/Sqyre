@@ -1,7 +1,7 @@
 //! Produced variable bindings (semantic output/value roles), independent of
 //! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec, VarName};
+use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec, VarName, Visit};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +53,7 @@ impl ActionKind {
     /// Every named output field (rows included), in wire order.
     pub fn variable_bindings(&self) -> Vec<VariableBinding> {
         let mut out = Vec::new();
-        self.visit(|spec, value| push_outputs(spec, value, &mut out));
+        self.visit(&mut |spec, value| push_outputs(spec, value, &mut out));
         out
     }
 }
