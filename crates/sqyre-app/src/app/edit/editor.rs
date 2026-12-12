@@ -253,7 +253,7 @@ impl MacroEditor<'_> {
                 self.workspace.library.macros_mut()[idx]
                     .root
                     .insert_at(parent, anchor_slot, new_action)
-                    .map_err(|_| OpError::new("Paste", "could not insert action"))?;
+                    .map_err(|e| OpError::new("Paste", e))?;
                 last_id = Some(id);
                 anchor_slot = InsertSlot::After(id);
             }
@@ -618,7 +618,11 @@ mod tests {
         };
         ed.tree.clipboard = Some(vec![key_map]);
 
-        assert!(ed.paste_clipboard().is_err());
+        let err = ed.paste_clipboard().unwrap_err();
+        assert!(
+            err.to_string().contains("cannot go under"),
+            "placement cause is shown: {err}"
+        );
         assert_eq!(ed.workspace.library.macros()[0].root, original_root);
         assert!(!ed.can_undo());
     }
