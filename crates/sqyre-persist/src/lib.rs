@@ -12,6 +12,7 @@ mod library;
 mod macro_yaml_draft;
 mod paths;
 mod programs;
+mod screen_cap;
 mod settings;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -24,6 +25,7 @@ pub use paths::{
     variables_path, with_sqyre_dir_override, with_sqyre_dirs_override, DB_FILE, MAX_DB_YAML_BYTES,
     MAX_MACROS, SETTINGS_FILE,
 };
+pub use screen_cap::save_screen_cap;
 
 pub use paths::{set_home_dir, sqyre_config_dir};
 

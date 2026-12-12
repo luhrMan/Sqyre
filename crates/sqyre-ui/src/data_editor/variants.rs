@@ -6,12 +6,12 @@ use sqyre_domain::{EntityKind, EntityTarget, ProgramEntityKind, ORIGINAL_VARIANT
 /// Why saving a ScreenCap failed.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ScreenCapSaveError {
-    /// `create_dir_all` for the screen-cap directory failed.
-    #[error("create dir: {0}")]
-    CreateDir(#[from] std::io::Error),
-    /// Saving the PNG failed.
+    /// Encoding the PNG failed.
+    #[error("encode png: {0}")]
+    Encode(#[from] super::helpers::PngError),
+    /// Writing the PNG failed.
     #[error("save png: {0}")]
-    Save(#[from] image::ImageError),
+    Save(#[from] sqyre_persist::PersistError),
 }
 /// Why a ScreenCap preview image cannot be produced.
 #[derive(Debug, thiserror::Error)]
@@ -548,36 +548,8 @@ impl DataEditor {
             let area_name = name.clone();
             thread::spawn(move || {
                 let result = (|| -> Result<String, ScreenCapSaveError> {
-                    let dir = screen_cap_path();
-                    std::fs::create_dir_all(&dir).map_err(ScreenCapSaveError::CreateDir)?;
-                    let stamp = {
-                        use web_time::{SystemTime, UNIX_EPOCH};
-                        let dur = SystemTime::now()
-                            .duration_since(UNIX_EPOCH)
-                            .unwrap_or_default();
-                        // Timestamp without chrono: YYYYMMDD_HHMMSS UTC.
-                        let secs = dur.as_secs() as i64;
-                        let days = secs.div_euclid(86_400);
-                        let day_secs = secs.rem_euclid(86_400) as u32;
-                        let hh = day_secs / 3600;
-                        let mm = (day_secs % 3600) / 60;
-                        let ss = day_secs % 60;
-                        // Civil date from Unix days (algorithm from civil_from_days / Howard Hinnant).
-                        let z = days + 719_468;
-                        let era = z.div_euclid(146_097);
-                        let doe = (z - era * 146_097) as u32;
-                        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-                        let y = yoe as i64 + era * 400;
-                        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-                        let mp = (5 * doy + 2) / 153;
-                        let d = doy - (153 * mp + 2) / 5 + 1;
-                        let m = if mp < 10 { mp + 3 } else { mp - 9 };
-                        let y = if m <= 2 { y + 1 } else { y };
-                        format!("{y:04}{m:02}{d:02}_{hh:02}{mm:02}{ss:02}")
-                    };
-                    let filename = format!("{stamp}_{area_name}.png");
-                    let full = dir.join(&filename);
-                    img.save(&full).map_err(ScreenCapSaveError::Save)?;
+                    let png = super::helpers::rgba_as_png(&img)?;
+                    let full = sqyre_persist::save_screen_cap(&area_name, &png)?;
                     Ok(format!(
                         "{}: saved {}",
                         EditorTab::ScreenCap.label(),
