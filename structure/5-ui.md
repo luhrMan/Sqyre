@@ -1,51 +1,31 @@
-# Plan 11: UI from types
+# Plan 5: UI from types
 
 Status: in progress (done: clippy bans on raw `DragValue` and `ComboBox`,
 `841af1e2`). Supersedes step 12 of
 [`one-field-table.md`](../docs/plans/one-field-table.md) and its "editor keeps
 hand-written layout".
 
-**End state** (I15, I16, I18, I19): the type of each value decides its
-view. Each field is declared once, on its type; the whole UI is one walk
-over the app's root value; `sqyre-ui` is the only code that draws, and the
-app writes types, a dispatcher and the data widgets ask for. Screens are not
+**End state** (I15, I16, I17, I18, I19): the type of each value decides its
+view. The spec comes from the type (plan 1); the whole UI is one walk over
+the app's root value; `sqyre-ui` is the only code that draws, and the app
+writes types, a dispatcher and the data widgets ask for. Screens are not
 code.
 
-## 1. The spec is the type
+## Fixes
 
-`#[derive(Fields)]` (new proc-macro crate `sqyre-fields-derive`; `syn`,
-`quote`, `proc-macro2`) replaces `field_list!`, `action_fields!` and the
-`f(...)` rows. It generates `FIELDS`, `Visit` (destructuring without `..`,
-so every field is accounted for) and `ignores` (plan 12's rule per type
-stays an impl; the derive ORs in each flattened member's), as the macros
-do today. Everything else is read from the type:
+- **S21** (Low) Three status surfaces (the `Problems` store is plan 4's).
+- **S30** (Med) CRUD spread over a dozen surfaces with different rules and undo (the ops and history are plan 2's).
+- **S31** (Med) The call site picks the widget for a value (~25 field helpers).
+- **S32** (Low) Layout rules are conventions; 128 accepted audit findings.
+- **S33** (Med) Each Data Editor tab writes its own form lifecycle over string drafts.
+- **S35** (Low) Spacing and sizes are literals per call site.
+- **S36** (Med) Each surface implements dismissal, keys and sizing itself.
+- **S37** (Low) Example Maps organized by history, not building block.
+- **S38** (Med) Colours, strokes, text and drawn widgets styled per call site.
+- **S39** (Med) Repaint and widget state picked per call site.
+- **S40** (Med) egui is a dependency of every UI crate.
 
-| Spec fact | From |
-|-----------|------|
-| Wire key | serde (`rename`, `rename_all`, `skip`, `flatten`); unsupported serde attributes are derive errors; a drift test against serde stays permanently |
-| Default | serde `default`, which plan 12's `wire_default!` makes equal to `Default`; the derive generates the test that `T::default()` writes only required keys |
-| Kind | the field type's `FieldType` impl (`bool` → `Bool`, `Vec<Key>` → `Keys`, a `WireEnum` → `Enum`, `EntityName<K>` → `Ref(K)`, `CoordRef<K>` → `Coord(K)`, `Vec<T: Fields>` → `Rows`, …), with `#[diagnostic::on_unimplemented]` |
-| Label | the field name made readable (`continue_key` → "Continue key") |
-| Help (tooltip) | the field's `///` doc comment; an editable field without one is a derive error |
-| Order in a form | declaration order (YAML output follows it) |
-| Group (one card) | a nested struct, flattened on the wire (as `WaitTilFoundConfig` and `MatchOrder` already are) |
-| Icon | the value's kind, action type or entity kind |
-| Editable | the type: an `ActionTree` is a tree node, not a form field |
-
-The attribute set is closed: kind narrowing where one type carries several
-kinds (`kind = number_expr | number | bounded(..)`, `output = Role`,
-each checked against the type by a generated `const` assert naming the
-field), `label = ".."` to override, `advanced` on
-a group, `summary` (the fields a row, tip and pill show), `skip`, and
-`place` on the root's fields. A special case becomes a new type mapped onto
-an existing widget, never a new attribute. `String`s whose kind matters
-become `#[serde(transparent)]` newtypes: `EntityName<K>`; `VarName`, for
-every variable a field names (Save Variable's variable and Navigate
-Select's inputs included); `CoordRef<K>` (`Point`, `Area`, `Cells`:
-program, name and cells parsed once); and `Rgb`, with `ColorSource` where
-a variable may stand in for the colour.
-
-## 2. The tree
+## 1. The tree
 
 ```rust
 // sqyre-app: the root
@@ -78,10 +58,10 @@ pub enum Intent { Select(Path), Open(Path), Close(Path), Run(Path, Command), Con
   node the middle, its selected child the right; deeper nodes open as
   surfaces. Root fields name a shell slot (`Toolbar`, `Status`, `Pages`).
 - **Path → identity.** A path (field key, `NameKey`, row id) keys widget
-  ids, renderer state, selection, drafts, open surfaces and problem scopes
-  (plan 05). There are no hand-written ids; a rename moves the state under
-  its path in the same apply.
-- **State and intents.** Library data changes only by commit (plan 10);
+  ids, renderer state, selection, drafts, open surfaces and problem scopes.
+  There are no hand-written ids; a rename moves the state under its path in
+  the same apply.
+- **State and intents.** Library data changes only by commit (plan 2);
   settings by their write-back; session data (runs, problems, logs) is
   written by services and read-only to the UI; view state is selection,
   drafts, open surfaces, queries and expansion. Drafts are edited in place;
@@ -89,11 +69,11 @@ pub enum Intent { Select(Path), Open(Path), Close(Path), Run(Path, Command), Con
   the library mutably while it paints. Only the visible part of the tree
   renders.
 
-## 3. Commands where the type puts them
+## 2. Commands where the type puts them
 
-Each node offers its commands: its entity kind's `COMMANDS` (plan 10), its
+Each node offers its commands: its entity kind's `COMMANDS` (plan 2), its
 type's own (Run, Stop, Record on a macro), Save and Revert on a draft, Undo
-and Redo at the root. One placement rule puts them:
+and Redo at the root. One placement rule puts them (its map: `commands.md`):
 
 - A collection's `New` goes in its list's search row. Every growable list
   has one: panel lists, the macro tree (Add Action, Add else), `Rows`
@@ -112,7 +92,7 @@ menu and Update strip are renderer types that only `List`, list rows and
 the shell or a `Surface` construct; their items take a `Command`, whose
 label and icon come only from `Command`; the app cannot name any of them.
 
-## 4. One widget per kind
+## 3. One widget per kind
 
 - `edit(spec, FieldMut)` is one exhaustive match over `FieldKind`: text,
   number, number expression, bounded, percent (slider), bool, enum, key and
@@ -122,10 +102,10 @@ label and icon come only from `Command`; the app cannot name any of them.
   screen pick, area capture), which cover the atlas, search areas,
   previews and the logs gallery. A new kind without a widget does not
   compile; leaf controls are private to `widgets/`.
-- **The walk** hides ignored fields, puts each group in one card and
-  advanced groups in one Advanced block last (never nested), and shows each
-  field's problem icon (plan 05). A widget whose service `ViewCx` lacks
-  shows the field read-only with a reason.
+- **The walk** hides ignored fields (plan 1), puts each group in one card
+  and advanced groups in one Advanced block last (never nested), and shows
+  each field's problem icon. A widget whose service `ViewCx` lacks shows
+  the field read-only with a reason.
 - **One `List`** for every growable list: search row (filter, sort from
   `list-sort.md`, the list's New), `ListView` body, row menus. A `Rows`
   field is a `List` whose rows the walk recurses into.
@@ -134,12 +114,21 @@ label and icon come only from `Command`; the app cannot name any of them.
   built from the specs, the AI prompt lists each action's fields from its
   spec, Apply is the Update strip's Save, and both report through
   `Problems`.
+- **Problems at their paths** (its map: `problems.md`, step 1). The
+  renderer shows a problem icon (error beats warning; tooltip lists them)
+  beside the node at its path and beside every node that refers to it (a
+  macro's list row, play button, hotkey chip, overlay buttons, Run Macro
+  actions); app-wide problems show on one status icon in the right panel's
+  bottom toolbar (floating bottom-right while collapsed). Warnings dismiss;
+  errors stay while their cause holds. A new problem pops its tooltip once
+  from the widget it came from, or from the status icon if that widget is
+  not shown.
 
-## 5. Surfaces
+## 4. Surfaces
 
 One `Surface` type. Its kind follows from what opened it, and decides, in
 one exhaustive match each, how it opens, who gets the keys, what closes it,
-whether it pins and how it sizes:
+whether it pins and how it sizes (its map: `surfaces.md`):
 
 | Opened by | Kind | Keys | Closes on | Sizes to |
 |-----------|------|------|-----------|----------|
@@ -153,19 +142,20 @@ whether it pins and how it sizes:
 | A node deeper than the right panel | Floater | while on top | Esc, ✕ | content, capped |
 
 A surface opened from another is its child: children keep their parent
-open, close with it, and an outside press is outside the whole family. Only
-the top surface's `Keys` carries Esc, Enter and activation keys, so shell
-shortcuts are one check; Esc steps back once (clear a query, then close).
-Showing another page closes its surfaces first. The app never names a kind:
-`Open(Path)` is enough.
+open, close with it, and an outside press is outside the whole family
+(`dismissal.md`). Only the top surface's `Keys` carries Esc, Enter and
+activation keys, so shell shortcuts are one check; Esc steps back once
+(clear a query, then close). Showing another page closes its surfaces
+first. The app never names a kind: `Open(Path)` is enough.
 
-## 6. The renderer and the look
+## 5. The renderer and the look
 
-- **`sqyre-theme`** (plan 06) is the look as data. `Space`, `Size`, `Line`,
-  `Radius`, `Color` (palette roles), `TextRole` and `Tint` are built only
-  there, in ordered scales (const asserts) whose steps come from an
-  inventory of today's values. Tuning numbers have unit types (`Duration`,
-  `Ratio`, `PerSec`). One test checks every tint's contrast on every fill.
+- **`sqyre-theme`** (crate from plan 4) is the look as data. `Space`,
+  `Size`, `Line`, `Radius`, `Color` (palette roles), `TextRole` and `Tint`
+  are built only there, in ordered scales (const asserts) whose steps come
+  from an inventory of today's values. Tuning numbers have unit types
+  (`Duration`, `Ratio`, `PerSec`). One test checks every tint's contrast on
+  every fill.
 - **`sqyre-ui`** installs egui's spacing, visuals and fonts from the theme;
   sizes measured from content are `Measured`, built only in `layout/`;
   egui sizes are taken only as sealed `Points`. A self-painted widget is
@@ -183,7 +173,7 @@ Showing another page closes its surfaces first. The app never names a kind:
 - **Later:** the overlay renders the same view types through its rasterizer
   (with `overlay-host-consolidation.md`).
 
-## 7. Maps in two tiers
+## 6. Maps in two tiers
 
 General maps, one per building block, each naming its owning type:
 `views.md` (`App`, the walk), `field-widgets.md` (`FieldKind`), `lists.md`
@@ -197,58 +187,56 @@ true.
 
 ## Steps
 
-### 11.1 The derive (right after plan 01)
+### Problems (after plan 4 step 6)
 
-1. `sqyre-fields-derive` with `FieldType`, kind inference and `fits`, and
-   key, label, help, order and groups from the type; `trybuild` cases for
-   each derive error, asserting our messages, not rustc's.
-2. `EntityName<K>`, `VarName`, `CoordRef<K>` and `Rgb` (golden round-trip
-   unchanged).
-3. Row and nested structs, then `ActionKind`; delete `field_list!`,
-   `action_fields!` and the `f(...)` rows. Golden YAML re-blessed once for
-   declaration order.
+1. `problems.md` (general map: severity, icon and tooltip, where each scope
+   shows, the one-time popup, bad input is kept and shown, never silently
+   fixed); then `ui::problems` with `problem_icon`; the status icon and
+   save failures; run outcomes on macro references and overlay buttons;
+   each `StatusBanner` replaced by its widget's icon; `StatusLine`,
+   `StatusBanner` and `save_error` deleted.
 
-### 11.2 The tree's model
+### The tree's model (after plan 1's derive)
 
-4. `Path`, `Intent`, the dispatcher (table test of each intent's effect),
+2. `Path`, `Intent`, the dispatcher (table test of each intent's effect),
    view state (selection, `Draft<T>` by path), presentations, `ViewCx` from
-   plan 05's `Services`.
+   plan 4's `Services`.
 
-### 11.3 The renderer (after plans 05 and 06), built on the theme from its first line
+### The renderer (after plan 4), built on the theme from its first line
 
-5. Theme types from the inventory; the theme installs egui's spacing,
+3. Theme types from the inventory; the theme installs egui's spacing,
    visuals and fonts (screenshots of every audit scene).
-6. `drawn` and `Pen`, `Measured` and `Points`, units, `Repaint` and
+4. `drawn` and `Pen`, `Measured` and `Points`, units, `Repaint` and
    `Waker`, typed state, the texture store.
-7. `Surface` with the kinds above; one fixture of each kind driven through
+5. `Surface` with the kinds above; one fixture of each kind driven through
    open, keys, outside press, Esc, pin and resize.
-8. The widget set, the walk, `List`, problem icons and command placement.
+6. The widget set, the walk, `List`, problem icons and command placement.
    Table test: every blank action type, settings group and entity kind
    renders each editable label once.
 
-### 11.4 Pages onto the tree (one per commit, each with its plan 10 commands)
+### Pages onto the tree (one per commit, each with its plan 2 commands)
 
 Each page deletes the hand-drawn code and helpers it replaces, cites its
 maps, and runs the layout audit with screenshots. Until it moves, a page is
 a hand-drawn leaf node.
 
-9. The root: `Sqyre`, `Page`, placement by depth and `place`.
-10. Settings (after plan 02 step 4).
-11. Macro page: list, meta, tree with its search row and the action edit
-    tip (one action family per commit), variables, builders, recorder.
-12. Data Editor (after plan 07): programs, entity lists and forms, icon
-    variants.
-13. Toolbars and status; palette, logs, run prompt, permissions, startup.
-14. Delete the leaf type; every widget id is a path.
+7. The root: `Sqyre`, `Page`, placement by depth and `place`.
+8. Settings (after plan 3 step 5).
+9. Macro page: list, meta, tree with its search row and the action edit
+   tip (one action family per commit), variables, builders, recorder.
+10. Data Editor (after plan 1 step 15): programs, entity lists and forms,
+    icon variants.
+11. Toolbars and status; palette, logs, run prompt, permissions, startup.
+12. Delete the leaf type; every widget id is a path.
 
-### 11.5 Lock
+### Lock
 
-15. egui crates out of `sqyre-app` (`cargo deny`, a `trybuild` case, the
+13. egui crates out of `sqyre-app` (`cargo deny`, a `trybuild` case, the
     public-items scan in `architecture.rs`); clippy bans raw egui inside
     `sqyre-ui` outside `widgets/`, `layout/` and `surface/`; audit baseline
     empty; accessible-name walk.
-16. Maps in two tiers and the maps README index.
-17. `crates/AGENTS.md`, `docs/DEVELOPING.md` and the `crate-boundaries`,
+14. Maps in two tiers and the maps README index.
+15. `crates/AGENTS.md`, `docs/DEVELOPING.md` and the `crate-boundaries`,
     `egui-layout-gotchas`, `ui-usability` and `egui-interaction-testing`
     skills describe the tree, the renderer and the boundary.
 
@@ -257,9 +245,3 @@ a hand-drawn leaf node.
 - **Generated layouts differ** from hand layouts (grouping, order, one
   install of spacing and palette). Each move screenshots its scenes; a
   change no map allows gets its rule first.
-- **The derive re-implements serde's key rules;** the drift test keeps them
-  equal.
-- **Pressure on the attribute set.** Adding an attribute changes this plan
-  first.
-- **Domain carries UI facts** (labels, help, groups, summary), never sizes
-  or looks.

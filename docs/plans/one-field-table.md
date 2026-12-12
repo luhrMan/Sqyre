@@ -1,6 +1,6 @@
 # Plan: one field table per action, one edit session, fewer copies
 
-Status: in progress. Phases 0 and 1 are done (2026-12-09); Phase 2 steps 7–11 are done (2026-12-10); step 12 is superseded by `structure/11-ui-from-types.md`. Scope: `sqyre-domain`, `sqyre-validate`, `sqyre-serialize`
+Status: in progress. Phases 0 and 1 are done (2026-12-09); Phase 2 steps 7–11 are done (2026-12-10); step 12 is superseded by `structure/5-ui.md`. Scope: `sqyre-domain`, `sqyre-validate`, `sqyre-serialize`
 (the wire check), the action editor, tree pills, YAML Builder and recording
 plumbing in `sqyre-ui`, and the shell routing in `sqyre-app`. Entity CRUD,
 entity forms and list sorting are not in this plan; they are in
@@ -92,8 +92,8 @@ entity-crud and can land at any point after Phase 2.
   `blank`, the editor's layout, the executor, and cross-field validate rules
   (an Image Search needs a target or an include tag).
 - **Superseded (owner, 2026-12-10):** editors are generated from the spec;
-  see [`structure/11-ui-from-types.md`](../../structure/11-ui-from-types.md).
-  Until that plan's Phase 3 lands, the rule below still describes the code.
+  see [`structure/5-ui.md`](../../structure/5-ui.md).
+  Until that plan's Macro page lands, the rule below still describes the code.
   **The editor keeps its hand-written layout.** Mode-dependent sections
   (Wait's Timed vs Continue Key) are real UI. Each field widget takes its
   `&FieldSpec` for its label and range instead of literals.
@@ -280,8 +280,8 @@ Steps 12–14 done 2026-12-10 (`95afadd9`, `3f18c204`, `e43e4697`,
     from the spec, and the step 2 snapshot is updated in this commit.
     Map rule: validate messages name the field as the editor labels it.
 12. **Superseded (2026-12-10)** by
-    [`structure/11-ui-from-types.md`](../../structure/11-ui-from-types.md)
-    Phase 2: the editor is generated from the spec, so these call sites are
+    [`structure/5-ui.md`](../../structure/5-ui.md):
+    the editor is generated from the spec, so these call sites are
     deleted rather than reworked. Was: editor fields take `&FieldSpec`:
     `scalar_field`, `var_ref_field`, the bounded number entries and the
     coordinate pickers read label, range and ref kind from it. Literal labels
