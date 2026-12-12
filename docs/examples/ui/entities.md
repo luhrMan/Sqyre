@@ -25,6 +25,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A name is unique within its kind and owner. Different kinds may share a name: a point and a search area can both be "Bag".
 - Two names are the same name when they differ only in letter case or in spaces around them: "Farm", "farm" and " FARM " are one name. Case compares alike in every language, with no language's own rules: "Straße" and "STRASSE" are one name, as is an "é" typed as one character or two, but the Turkish "İ" is not "i". A name keeps the spelling it was given.
 - A reference names the entity whose name is the same name, however the reference spells it, and follows that entity's rename and delete.
+- Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
 - Renaming onto a reserved name is refused.
 - Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
@@ -76,6 +77,14 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
 - the one where a macro named "demo" is imported while "DEMO" exists → it is saved as "demo 2"  
   `Test: crates/next/sqyre-next-serialize/src/macro_yaml.rs::prepare_import_uniquifies`
+- the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
+  `Test: crates/next/sqyre-next-domain/src/names.rs::tag_paths_key_segment_by_segment`
+- the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  
+  `Test: crates/next/sqyre-next-domain/src/names.rs::shared_spelling_is_the_first_by_code_point`
+- the one where tags " game / Raid", "GAME" and "Gamer" follow program "Game" renamed to "Quest", then deleted as "QUEST" → "Quest/Raid" and "Quest", then both are dropped; "Gamer" stays  
+  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_tag_follows_its_program_spelled_in_another_case`
+- the one where Image Search includes "rare" and excludes "-HOLY" → items tagged "RARE" are searched, and one also tagged "holy" is not  
+  `Test: crates/next/sqyre-next-domain/src/item_sort.rs::tag_filters_match_tags_by_key`
 - the one where New is pressed twice with a blank name and once with "Elixir" → "New Item", "New Item 2", then "Elixir"  
   `Test: crates/sqyre-persist/src/library/tests.rs::a_blank_new_name_is_the_kinds_new_name`
 - the one where New Macro is pressed twice → "New Macro", then "New Macro 2"  

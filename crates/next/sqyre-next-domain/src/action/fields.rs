@@ -25,7 +25,7 @@ use super::model::{
 use crate::variables::VariableType;
 use crate::{
     ActionType, BindingRole, Bounded, CoordinateRef, EntityKind, EntityName, Key, Kind, NameMut,
-    OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue, VarName,
+    OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue, TagFilter, TagName, VarName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -73,7 +73,10 @@ pub enum FieldKind {
     Output(BindingRole),
     Key,
     Keys,
-    Strings,
+    /// Tags ([`TagName`]s).
+    Tags,
+    /// Image Search tag filters ([`TagFilter`]s).
+    TagFilters,
     /// Rows, each with these fields.
     Rows(&'static [FieldSpec]),
     /// A single action (the macro's `root`).
@@ -274,6 +277,8 @@ pub enum FieldRef<'a> {
     Scalar(&'a ScalarValue),
     Coord(&'a CoordinateRef),
     Strings(&'a [String]),
+    Tags(&'a [TagName]),
+    TagFilters(&'a [TagFilter]),
     Enum(&'a dyn WireEnum),
     Key(Option<Key>),
     Keys(&'a [Key]),
@@ -294,6 +299,8 @@ pub enum FieldMut<'a> {
     Scalar(&'a mut ScalarValue),
     Coord(&'a mut CoordinateRef),
     Strings(&'a mut Vec<String>),
+    Tags(&'a mut Vec<TagName>),
+    TagFilters(&'a mut Vec<TagFilter>),
     Enum(&'a mut dyn WireEnum),
     Key(&'a mut Key),
     OptionalKey(&'a mut Option<Key>),
@@ -330,6 +337,8 @@ field_value! {
     ScalarValue => Scalar(v => v), Scalar;
     CoordinateRef => Coord(v => v), Coord;
     Vec<String> => Strings(v => v), Strings;
+    Vec<TagName> => Tags(v => v), Tags;
+    Vec<TagFilter> => TagFilters(v => v), TagFilters;
     Key => Key(v => Some(*v)), Key;
     Option<Key> => Key(v => *v), OptionalKey;
     Vec<Key> => Keys(v => v), Keys;
@@ -710,7 +719,7 @@ field_list! {
     impl ImageSearchData {
         name: (NAME.required()),
         targets: (f("targets", "Items", Refs(EntityKind::Of(ProgramEntityKind::Item))).tree()),
-        target_tags: (f("targettags", "Tags", Strings).tree()),
+        target_tags: (f("targettags", "Tags", TagFilters).tree()),
         search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         tolerance: (f("tolerance", "Tolerance", Bounded(Bounded::MATCH_TOLERANCE)).tip()),
         blur: (f("blur", "Blur", Bounded(Bounded::BLUR)).tip()),
@@ -724,7 +733,7 @@ field_list! {
         plane_flip: (f("planeflip", "Plane flip", Enum(PlaneFlip::KEYS))),
         sort_by: (f("sortby", "Sort by", Enum(ItemSortBy::KEYS))),
         sort_then: (f("sortthen", "Then", Enum(ItemSortThen::KEYS))),
-        tag_priority: (f("tagpriority", "Tag priority", Strings)),
+        tag_priority: (f("tagpriority", "Tag priority", Tags)),
         detection: [DetectionBranch],
     }
     ignores |search, key| match key {
@@ -1008,7 +1017,7 @@ pub const MACRO_FIELDS: &[FieldSpec] = &[
         "Hotkey trigger",
         Enum(crate::HotkeyTrigger::KEYS),
     ),
-    f("tags", "Tags", Strings),
+    f("tags", "Tags", Tags),
     f("variables", "Variables", Rows(VARIABLE_DECL_FIELDS)),
 ];
 

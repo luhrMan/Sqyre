@@ -1,7 +1,7 @@
 //! Macro aggregate.
 
 use crate::{
-    kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, VarName, VariableDecl,
+    kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, TagName, VarName, VariableDecl,
     VariableStore,
 };
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ pub struct Macro {
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub hotkey_trigger: HotkeyTrigger,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
+    pub tags: Vec<TagName>,
     #[serde(rename = "variables", default, skip_serializing_if = "Vec::is_empty")]
     pub variable_decls: Vec<VariableDecl>,
     /// Runtime store; never persisted.

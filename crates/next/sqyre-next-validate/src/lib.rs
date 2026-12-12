@@ -615,7 +615,11 @@ impl FieldCheck<'_> {
             if !reference || self.mode == ActionValidationMode::Complete {
                 let verb = match value {
                     FieldRef::Key(_) | FieldRef::Keys(_) => "record",
-                    FieldRef::Rows(_) | FieldRef::Strings(_) | FieldRef::Actions(_) => "add",
+                    FieldRef::Rows(_)
+                    | FieldRef::Strings(_)
+                    | FieldRef::Tags(_)
+                    | FieldRef::TagFilters(_)
+                    | FieldRef::Actions(_) => "add",
                     _ => "set",
                 };
                 return Err(self.message(format!("{verb} {at}")));
@@ -679,9 +683,10 @@ impl FieldCheck<'_> {
         match kind {
             ActionKind::ImageSearch(d) if complete => {
                 let has_targets = d.targets.iter().any(|t| !t.trim().is_empty());
-                let has_include_tag = d.target_tags.iter().any(|t| {
-                    sqyre_next_domain::parse_tag_filter(t).is_some_and(|(include, _)| include)
-                });
+                let has_include_tag = d
+                    .target_tags
+                    .iter()
+                    .any(|t| t.is_include() && !t.is_blank());
                 if !has_targets && !has_include_tag {
                     return Err(self.message("add at least one target item or include (+ ) tag"));
                 }
@@ -738,6 +743,8 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Scalar(v) => v.as_display().trim().is_empty(),
         FieldRef::Coord(c) => c.is_empty(),
         FieldRef::Strings(v) => v.is_empty(),
+        FieldRef::Tags(v) => v.is_empty(),
+        FieldRef::TagFilters(v) => v.is_empty(),
         FieldRef::Key(k) => k.is_none(),
         FieldRef::Keys(k) => k.is_empty(),
         FieldRef::Rows(rows) => rows.is_empty(),

@@ -121,7 +121,7 @@ impl Checker {
             FieldKind::Coord(_) => {
                 self.expect(v.is_string() || v.is_null(), path, "expected a reference")
             }
-            FieldKind::Strings | FieldKind::Refs(_) | FieldKind::Keys => {
+            FieldKind::Tags | FieldKind::TagFilters | FieldKind::Refs(_) | FieldKind::Keys => {
                 for (i, item) in self.items(v, path) {
                     self.expect(
                         item.is_string(),

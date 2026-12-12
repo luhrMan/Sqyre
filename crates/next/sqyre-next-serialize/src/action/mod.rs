@@ -452,7 +452,8 @@ tagpriority: [rare, heal]
                     (&d.sort_by, &d.sort_then, &d.tag_priority);
                 assert_eq!(*sort_by, sqyre_next_domain::ItemSortBy::Tags);
                 assert_eq!(*sort_then, sqyre_next_domain::ItemSortThen::NameAsc);
-                assert_eq!(tag_priority, &vec!["rare".to_string(), "heal".to_string()]);
+                let spelled: Vec<&str> = tag_priority.iter().map(|t| t.as_str()).collect();
+                assert_eq!(spelled, ["rare", "heal"]);
             }
             other => panic!("expected ImageSearch, got {other:?}"),
         }
@@ -467,7 +468,8 @@ tagpriority: [rare, heal]
             ActionKind::ImageSearch(d) => {
                 assert_eq!(d.sort_by, sqyre_next_domain::ItemSortBy::Tags);
                 assert_eq!(d.sort_then, sqyre_next_domain::ItemSortThen::NameAsc);
-                assert_eq!(d.tag_priority, vec!["rare".to_string(), "heal".to_string()]);
+                let spelled: Vec<&str> = d.tag_priority.iter().map(|t| t.as_str()).collect();
+                assert_eq!(spelled, ["rare", "heal"]);
             }
             other => panic!("expected ImageSearch, got {other:?}"),
         }
@@ -487,14 +489,8 @@ searcharea: Game~Arena
         match &action.kind {
             ActionKind::ImageSearch(d) => {
                 assert!(d.targets.is_empty());
-                assert_eq!(
-                    d.target_tags,
-                    vec![
-                        "+weapon".to_string(),
-                        "-holy".to_string(),
-                        "heal".to_string()
-                    ]
-                );
+                let spelled: Vec<&str> = d.target_tags.iter().map(|t| t.as_str()).collect();
+                assert_eq!(spelled, ["+weapon", "-holy", "heal"]);
             }
             other => panic!("expected ImageSearch, got {other:?}"),
         }
@@ -510,14 +506,8 @@ searcharea: Game~Arena
         let restored = action_from_map(&map).unwrap();
         match restored.kind {
             ActionKind::ImageSearch(d) => {
-                assert_eq!(
-                    d.target_tags,
-                    vec![
-                        "+weapon".to_string(),
-                        "-holy".to_string(),
-                        "heal".to_string()
-                    ]
-                );
+                let spelled: Vec<&str> = d.target_tags.iter().map(|t| t.as_str()).collect();
+                assert_eq!(spelled, ["+weapon", "-holy", "heal"]);
             }
             other => panic!("expected ImageSearch, got {other:?}"),
         }

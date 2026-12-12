@@ -56,9 +56,8 @@ pub use grid::{
     cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
 };
 pub use item_sort::{
-    apply_display_reorder, cmp_display_name, expand_image_search_targets, format_tag_filter,
-    item_matches_tag_filters, ordered_catalog_items, ordered_item_targets, parse_tag_filter,
-    tag_filter_name, CatalogItemRef, CatalogItemSort, ItemSortInfo,
+    apply_display_reorder, cmp_display_name, expand_image_search_targets, item_matches_tag_filters,
+    ordered_catalog_items, ordered_item_targets, CatalogItemRef, CatalogItemSort, ItemSortInfo,
 };
 pub use keys::{
     failsafe_modifiers_held, is_failsafe_chord, join_keys, validate_continue_key,
@@ -69,7 +68,7 @@ pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use names::{
-    kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagKey, TagName, VarName,
+    kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey, TagName, VarName,
 };
 pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,

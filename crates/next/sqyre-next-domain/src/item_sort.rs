@@ -1,6 +1,6 @@
 //! Item list ordering for Image Search (display + search).
 
-use crate::{ItemSortBy, ItemSortThen, PROGRAM_DELIMITER};
+use crate::{ItemSortBy, ItemSortThen, NameKey, TagFilter, TagName, PROGRAM_DELIMITER};
 use std::cmp::Ordering;
 
 /// Catalog-facing fields used to order Image Search targets.
@@ -9,7 +9,7 @@ pub struct ItemSortInfo {
     pub target: String,
     pub name: String,
     pub footprint: i32,
-    pub tags: Vec<String>,
+    pub tags: Vec<TagName>,
 }
 
 impl ItemSortInfo {
@@ -21,7 +21,7 @@ impl ItemSortInfo {
         name: impl Into<String>,
         rows: i32,
         cols: i32,
-        tags: Vec<String>,
+        tags: Vec<TagName>,
     ) -> Self {
         let target = target.into();
         let name = {
@@ -53,12 +53,9 @@ fn item_key_from_target(target: &str) -> &str {
         .unwrap_or(target)
 }
 
-fn name_key(name: &str) -> String {
-    name.to_ascii_lowercase()
-}
-
-/// Earliest index in `tag_priority` that appears on the item, or [`usize::MAX`].
-fn tag_rank(tags: &[String], tag_priority: &[String]) -> usize {
+/// Earliest index in `tag_priority` that appears on the item (by tag key),
+/// or [`usize::MAX`].
+fn tag_rank(tags: &[TagName], tag_priority: &[TagName]) -> usize {
     let mut best = usize::MAX;
     for tag in tags {
         if let Some(i) = tag_priority.iter().position(|p| p == tag) {
@@ -69,7 +66,7 @@ fn tag_rank(tags: &[String], tag_priority: &[String]) -> usize {
 }
 
 fn cmp_name(a: &ItemSortInfo, b: &ItemSortInfo, desc: bool) -> Ordering {
-    let ord = name_key(&a.name).cmp(&name_key(&b.name));
+    let ord = NameKey::of(&a.name).cmp(&NameKey::of(&b.name));
     if desc {
         ord.reverse()
     } else {
@@ -110,80 +107,39 @@ fn cmp_then(
 pub struct CatalogItemRef {
     /// `program~item` target string.
     pub target: String,
-    pub tags: Vec<String>,
+    pub tags: Vec<TagName>,
 }
 
-/// Parse a stored Image Search tag filter into `(include, tag)`.
-///
-/// Leading `+` / `-` set polarity; a bare tag is an include. Empty / whitespace-only
-/// entries (and a lone `+` / `-`) are ignored.
-pub fn parse_tag_filter(raw: &str) -> Option<(bool, String)> {
-    let t = raw.trim();
-    if t.is_empty() {
-        return None;
-    }
-    let (include, rest) = if let Some(r) = t.strip_prefix('+') {
-        (true, r.trim())
-    } else if let Some(r) = t.strip_prefix('-') {
-        (false, r.trim())
-    } else {
-        (true, t)
-    };
-    if rest.is_empty() {
-        return None;
-    }
-    Some((include, rest.to_string()))
-}
-
-/// Wire / chip form for a tag filter (`+tag` or `-tag`).
-pub fn format_tag_filter(include: bool, tag: &str) -> String {
-    let tag = tag.trim();
-    if include {
-        format!("+{tag}")
-    } else {
-        format!("-{tag}")
-    }
-}
-
-/// Bare tag name from a stored filter (`"+weapon"` → `"weapon"`).
-pub fn tag_filter_name(raw: &str) -> Option<String> {
-    parse_tag_filter(raw).map(|(_, tag)| tag)
-}
-
-/// True when the item's tags satisfy every include and none of the excludes.
+/// True when the item's tags satisfy every include and none of the excludes,
+/// tags compared by key ("Rare" matches "rare").
 ///
 /// Requires at least one include filter; exclude-only lists never match.
-pub fn item_matches_tag_filters(item_tags: &[String], filters: &[String]) -> bool {
-    let mut includes: Vec<String> = Vec::new();
-    let mut excludes: Vec<String> = Vec::new();
-    for f in filters {
-        let Some((include, tag)) = parse_tag_filter(f) else {
-            continue;
-        };
-        if include {
-            if !includes.iter().any(|t| t == &tag) {
-                includes.push(tag);
-            }
-        } else if !excludes.iter().any(|t| t == &tag) {
-            excludes.push(tag);
-        }
-    }
-    if includes.is_empty() {
+/// Blank filters are ignored.
+pub fn item_matches_tag_filters(item_tags: &[TagName], filters: &[TagFilter]) -> bool {
+    let mut includes = filters
+        .iter()
+        .filter(|f| f.is_include() && !f.is_blank())
+        .peekable();
+    if includes.peek().is_none() {
         return false;
     }
-    let has = |want: &str| item_tags.iter().any(|t| t.trim() == want);
-    includes.iter().all(|t| has(t)) && excludes.iter().all(|t| !has(t))
+    let has = |want: &TagName| item_tags.contains(want);
+    let excluded = filters
+        .iter()
+        .filter(|f| !f.is_include() && !f.is_blank())
+        .any(|f| has(f.tag()));
+    !excluded && includes.all(|f| has(f.tag()))
 }
 
 /// Union explicit Image Search targets with catalog items matching `target_tags`.
 ///
-/// Tag filters use exact string equality with `+` / `-` polarity:
+/// Tag filters compare tags by key with `+` / `-` polarity:
 /// an item must have **every** include tag and **none** of the exclude tags.
 /// Explicit targets keep their stored order first; matching catalog items are
 /// appended in enumeration order (deduped).
 pub fn expand_image_search_targets(
     explicit: &[String],
-    target_tags: &[String],
+    target_tags: &[TagFilter],
     catalog: &[CatalogItemRef],
 ) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -199,11 +155,7 @@ pub fn expand_image_search_targets(
         }
     }
 
-    let has_include = target_tags.iter().any(|f| {
-        parse_tag_filter(f)
-            .map(|(include, _)| include)
-            .unwrap_or(false)
-    });
+    let has_include = target_tags.iter().any(|f| f.is_include() && !f.is_blank());
     if !has_include {
         return out;
     }
@@ -230,7 +182,7 @@ pub fn ordered_item_targets(
     items: &[ItemSortInfo],
     sort_by: ItemSortBy,
     sort_then: ItemSortThen,
-    tag_priority: &[String],
+    tag_priority: &[TagName],
 ) -> Vec<String> {
     let mut indexed: Vec<(usize, &ItemSortInfo)> = items.iter().enumerate().collect();
     match sort_by {
@@ -323,7 +275,7 @@ impl CatalogItemSort {
 pub fn ordered_catalog_items(
     items: &[ItemSortInfo],
     sort: CatalogItemSort,
-    tag_priority: &[String],
+    tag_priority: &[TagName],
 ) -> Vec<String> {
     match sort {
         CatalogItemSort::NameAsc => {
@@ -357,7 +309,7 @@ pub fn apply_display_reorder(
     targets: &mut Vec<String>,
     sort_by: &mut ItemSortBy,
     sort_then: ItemSortThen,
-    tag_priority: &[String],
+    tag_priority: &[TagName],
     infos: &[ItemSortInfo],
     from: usize,
     to: usize,
@@ -380,12 +332,10 @@ pub fn apply_display_reorder(
     changed
 }
 
-/// Case-insensitive display-name order, the original string breaking ties
-/// so the order is stable.
+/// Display-name order by [`NameKey`], the original string breaking ties so
+/// the order is stable.
 pub fn cmp_display_name(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_ascii_lowercase()
-        .cmp(&b.to_ascii_lowercase())
-        .then_with(|| a.cmp(b))
+    NameKey::of(a).cmp(&NameKey::of(b)).then_with(|| a.cmp(b))
 }
 
 #[cfg(test)]
@@ -398,7 +348,7 @@ mod tests {
             name,
             rows,
             cols,
-            tags.iter().map(|t| (*t).to_string()).collect(),
+            tags.iter().map(|t| TagName::new(*t)).collect(),
         )
     }
 
@@ -431,23 +381,8 @@ mod tests {
     }
 
     #[test]
-    fn tag_filter_parse_format_round_trip() {
-        assert_eq!(parse_tag_filter("+rare"), Some((true, "rare".into())));
-        assert_eq!(parse_tag_filter("-trash"), Some((false, "trash".into())));
-        assert_eq!(parse_tag_filter("bare"), Some((true, "bare".into())));
-        assert_eq!(parse_tag_filter(""), None);
-        assert_eq!(parse_tag_filter("   "), None);
-        assert_eq!(parse_tag_filter("+"), None);
-        assert_eq!(parse_tag_filter("-"), None);
-        assert_eq!(format_tag_filter(true, " rare "), "+rare");
-        assert_eq!(format_tag_filter(false, "trash"), "-trash");
-        assert_eq!(tag_filter_name("+weapon"), Some("weapon".into()));
-        assert_eq!(tag_filter_name(""), None);
-    }
-
-    #[test]
     fn matches_tag_filters_ignores_blank_entries() {
-        let tags = vec!["rare".to_string()];
+        let tags = vec![TagName::new("rare")];
         // Blank filters are skipped; an include must remain to match.
         assert!(!item_matches_tag_filters(&tags, &[" ".into()]));
         assert!(!item_matches_tag_filters(&tags, &["-rare".into()]));
@@ -542,7 +477,7 @@ mod tests {
     fn catalog(target: &str, tags: &[&str]) -> CatalogItemRef {
         CatalogItemRef {
             target: target.into(),
-            tags: tags.iter().map(|t| (*t).to_string()).collect(),
+            tags: tags.iter().map(|t| TagName::new(*t)).collect(),
         }
     }
 
@@ -625,10 +560,16 @@ mod tests {
     }
 
     #[test]
-    fn bare_tag_filter_is_include() {
-        assert_eq!(parse_tag_filter("weapon"), Some((true, "weapon".into())));
-        assert_eq!(parse_tag_filter("+weapon"), Some((true, "weapon".into())));
-        assert_eq!(parse_tag_filter("-holy"), Some((false, "holy".into())));
+    fn tag_filters_match_tags_by_key() {
+        let catalog = vec![
+            catalog("P~a", &["Rare", "holy"]),
+            catalog("P~b", &["RARE"]),
+            catalog("P~c", &["common"]),
+        ];
+        assert_eq!(
+            expand_image_search_targets(&[], &["rare".into(), "-HOLY".into()], &catalog),
+            vec!["P~b"]
+        );
     }
 
     #[test]

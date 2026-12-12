@@ -452,6 +452,120 @@ impl<'de> Deserialize<'de> for TagName {
     }
 }
 
+/// An Image Search tag filter as stored: `+tag` includes, `-tag` excludes,
+/// a bare tag includes. The spelling is kept as written; two filters are
+/// equal when their polarity and tag key are.
+#[derive(Clone, Default)]
+pub struct TagFilter {
+    spelling: String,
+    include: bool,
+    tag: TagName,
+}
+
+impl TagFilter {
+    /// The filter spelled `spelling`, kept verbatim.
+    pub fn new(spelling: impl Into<String>) -> Self {
+        let spelling = spelling.into();
+        let t = spelling.trim();
+        let (include, rest) = match (t.strip_prefix('+'), t.strip_prefix('-')) {
+            (Some(rest), _) => (true, rest),
+            (None, Some(rest)) => (false, rest),
+            (None, None) => (true, t),
+        };
+        let tag = TagName::new(rest.trim());
+        Self {
+            spelling,
+            include,
+            tag,
+        }
+    }
+
+    /// The filter that includes (`+tag`) or excludes (`-tag`) `tag`.
+    pub fn of(include: bool, tag: &TagName) -> Self {
+        let sign = if include { '+' } else { '-' };
+        Self::new(format!("{sign}{}", tag.as_str().trim()))
+    }
+
+    /// The spelling, as written.
+    pub fn as_str(&self) -> &str {
+        &self.spelling
+    }
+
+    /// Whether the filter includes its tag (`+` or bare) rather than
+    /// excluding it (`-`).
+    pub fn is_include(&self) -> bool {
+        self.include
+    }
+
+    /// The tag filtered on.
+    pub fn tag(&self) -> &TagName {
+        &self.tag
+    }
+
+    /// Whether the filter names no tag (blank, or a lone `+` / `-`): it
+    /// filters nothing.
+    pub fn is_blank(&self) -> bool {
+        self.tag.key().is_empty()
+    }
+}
+
+impl PartialEq for TagFilter {
+    fn eq(&self, other: &Self) -> bool {
+        self.include == other.include && self.tag == other.tag
+    }
+}
+
+impl Eq for TagFilter {}
+
+impl Hash for TagFilter {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.include.hash(state);
+        self.tag.hash(state);
+    }
+}
+
+impl fmt::Display for TagFilter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.spelling)
+    }
+}
+
+impl fmt::Debug for TagFilter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "TagFilter({:?})", self.spelling)
+    }
+}
+
+impl Serialize for TagFilter {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.spelling)
+    }
+}
+
+impl<'de> Deserialize<'de> for TagFilter {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::new)
+    }
+}
+
+impl From<&str> for TagName {
+    fn from(spelling: &str) -> Self {
+        Self::new(spelling)
+    }
+}
+
+impl From<String> for TagName {
+    fn from(spelling: String) -> Self {
+        Self::new(spelling)
+    }
+}
+
+impl From<&str> for TagFilter {
+    fn from(spelling: &str) -> Self {
+        Self::new(spelling)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -661,6 +775,29 @@ mod tests {
         assert!(TagName::new("a/z") > TagName::new("A"));
         let set: HashSet<TagName> = ["Farm", "farm", "FARM/x"].map(TagName::new).into();
         assert_eq!(set.len(), 2);
+    }
+
+    #[test]
+    fn tag_filters_parse_polarity_and_compare_by_key() {
+        let plus = TagFilter::new(" + Farm/wheat");
+        assert!(plus.is_include());
+        assert_eq!(plus.tag(), &TagName::new("farm / Wheat"));
+        assert_eq!(plus.as_str(), " + Farm/wheat");
+        assert_eq!(plus, TagFilter::new("farm/WHEAT"));
+        assert_ne!(plus, TagFilter::new("-farm/wheat"));
+        let minus = TagFilter::of(false, &TagName::new(" Raid "));
+        assert_eq!(minus.to_string(), "-Raid");
+        assert!(!minus.is_include());
+        assert!(TagFilter::new(" - ").is_blank());
+        assert!(TagFilter::default().is_blank());
+        assert_eq!(format!("{minus:?}"), "TagFilter(\"-Raid\")");
+        let set: std::collections::HashSet<TagFilter> =
+            ["+a", "A", "-a"].map(TagFilter::from).into();
+        assert_eq!(set.len(), 2);
+        let yaml = serde_yaml::to_string(&plus).expect("encode");
+        let back: TagFilter = serde_yaml::from_str(&yaml).expect("decode");
+        assert_eq!(back.as_str(), " + Farm/wheat");
+        assert_eq!(TagName::from(String::from("x")), TagName::from("X"));
     }
 
     #[test]

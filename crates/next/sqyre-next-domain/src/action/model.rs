@@ -14,7 +14,7 @@ mod wire_keys;
 pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
-use crate::{kind, CoordinateRef, EntityName, Key, ScalarValue, VarName};
+use crate::{kind, CoordinateRef, EntityName, Key, ScalarValue, TagFilter, TagName, VarName};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -650,7 +650,7 @@ pub struct ImageSearchData {
     /// Catalog item tags: every item with any of these tags is searched
     /// (union with [`Self::targets`], resolved at run time).
     #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
-    pub target_tags: Vec<String>,
+    pub target_tags: Vec<TagFilter>,
     #[serde(rename = "searcharea", default)]
     pub search_area: CoordinateRef,
     #[serde(default)]
@@ -689,7 +689,7 @@ pub struct ImageSearchData {
     pub sort_then: ItemSortThen,
     /// Tag priority when sort_by is Tags.
     #[serde(rename = "tagpriority", default, skip_serializing_if = "Vec::is_empty")]
-    pub tag_priority: Vec<String>,
+    pub tag_priority: Vec<TagName>,
     #[serde(flatten)]
     pub detection: DetectionBranch,
 }
