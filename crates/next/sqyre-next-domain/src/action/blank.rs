@@ -186,6 +186,38 @@ mod tests {
     };
 
     #[test]
+    fn every_action_with_a_name_saves_and_loads_without_one() {
+        use crate::action::fields::FieldMut;
+        let mut named = 0;
+        for &action_type in ActionType::ALL {
+            let mut kind = ActionKind::blank(action_type);
+            let mut has_name = false;
+            kind.visit_mut(|spec, value| {
+                if let ("name", FieldMut::Text(name)) = (spec.key, value) {
+                    name.clear();
+                    has_name = true;
+                }
+            });
+            if !has_name {
+                continue;
+            }
+            named += 1;
+            let yaml = serde_yaml::to_string(&kind).unwrap();
+            assert!(
+                !yaml.contains("name:"),
+                "{action_type:?} wrote a name:\n{yaml}"
+            );
+            let back: ActionKind = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(
+                serde_yaml::to_string(&back).unwrap(),
+                yaml,
+                "{action_type:?}"
+            );
+        }
+        assert!(named >= 7, "only {named} action types have a name");
+    }
+
+    #[test]
     fn every_blank_is_its_own_type() {
         assert_eq!(
             ActionType::ALL.len(),

@@ -46,7 +46,7 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<CoordinateOutputs>(&[]);
     check_default::<MatchOrder>(&[]);
     check_default::<DetectionBranch>(&["repeatmode"]);
-    check_default::<ImageSearchData>(&["name", "searcharea", "tolerance", "repeatmode"]);
+    check_default::<ImageSearchData>(&["searcharea", "tolerance", "repeatmode"]);
     check_default::<OcrData>(&["searcharea", "repeatmode"]);
     check_default::<FindPixelData>(&["searcharea", "repeatmode"]);
     check_default::<Condition>(&["clauses"]);

@@ -144,6 +144,8 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/next/sqyre-next-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
 - the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  
   `Test: crates/next/sqyre-next-domain/src/action/press.rs::a_press_names_one_key_or_one_button`
+- the one where a Loop, an Image Search and every other action with a name are saved with none → none writes a name, and each loads back as it was saved  
+  `Test: crates/next/sqyre-next-domain/src/action/blank.rs::every_action_with_a_name_saves_and_loads_without_one`
 - the one where a Navigate Select's select presses E down → it is saved as a key and a state under Select, and a select left as the left button tapped is not saved at all  
   `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_navigate_select_saves_its_select_as_a_press`
 

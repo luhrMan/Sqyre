@@ -869,7 +869,7 @@ field_list! {
 
 field_list! {
     impl ImageSearchData {
-        name: (NAME.required()),
+        name: (NAME),
         targets: (f("targets", "Items", Refs(EntityKind::Of(ProgramEntityKind::Item))).tree()),
         target_tags: (f("targettags", "Tags", TagFilters).tree()),
         search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
@@ -1019,7 +1019,7 @@ action_fields! {
     Loop {
         // Count first: its pill leads the row.
         count: (f("count", "Count", Count).tree()),
-        name: (NAME.required()),
+        name: (NAME),
         condition: (f("condition", "While", Toggle(<Condition as Fields>::FIELDS)).tip()),
         subactions: (SUBACTIONS),
     },

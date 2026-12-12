@@ -268,7 +268,8 @@ Copies of today's domain, serialize and validate, then:
      when `match` or `clauses` is written (on always writes `clauses`);
      `match` is omitted when "all" (decided 2026-12-12).
    - `delay_class` from the value; `search_area` in `DetectionBranch`;
-     `name` an optional field of each action.
+     `name` optional on each action that has one, Loop and Image Search
+     included.
 5. **Rows, nested structs and settings** derive `Fields`; `ignores` takes
    `FieldId`.
 6. **Program entities:** serde domain types with the derive and

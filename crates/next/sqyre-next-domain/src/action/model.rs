@@ -606,6 +606,7 @@ pub struct MatchOrder {
 /// Boxed payload for [`ActionKind::ImageSearch`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImageSearchData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<String>,
@@ -1152,6 +1153,7 @@ pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ActionKind {
     Loop {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         name: String,
         /// Passes to make; `None` (written as null) sets no count limit.
         #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
