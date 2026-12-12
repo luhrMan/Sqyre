@@ -125,6 +125,12 @@
       "path": "/sqyre-next-validate/",
       "floor": 84.0,
       "note": "whole crate (name/action validation; new tree)"
+    },
+    {
+      "name": "next-names",
+      "path": "sqyre-next-domain/src/names.rs",
+      "floor": 98.0,
+      "note": "NameKey and the name types (I6)"
     }
   ]
 }

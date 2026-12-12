@@ -22,6 +22,7 @@ mod known_vars;
 mod macro_model;
 mod match_map;
 mod match_method;
+mod names;
 mod native_keys;
 mod ocr_match;
 mod plane_flip;
@@ -67,6 +68,7 @@ pub use known_vars::*;
 pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
+pub use names::{kind, shared_spelling, EntityName, Kind, NameKey, TagKey, TagName, VarName};
 pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,
 };

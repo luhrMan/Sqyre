@@ -171,8 +171,6 @@ Deferred, each waiting on the owner:
   forms load as broken entries and are fixed by hand in the YAML Builder.
   It cannot outlive the old crates, so one could only ship beside the last
   release before the switch-over.
-- **Shared tag spelling:** which spelling a tag group shows when macros
-  spell one tag differently (`next-model`'s map settles it).
 
 ## Milestones
 
@@ -225,12 +223,16 @@ Copies of today's domain, serialize and validate, then:
 
 1. **Names.** `NameKey::of(&str)` (`caseless`, trimmed, no locale) is the
    only name comparison. `EntityName<K>`, `VarName` and `TagName` hold
-   their name privately and give its key. A `TagName` is a tag path:
+   their name privately and give its key. `K` is one of domain's sealed
+   `kind` markers (`kind::Macro`, `kind::Item`, …), one per `EntityKind`:
+   domain types name them, so they cannot live in persist. A `TagName` is a tag path:
    segments split on `/` and trimmed, keyed segment by segment; it
    replaces the `Vec<String>` tags on macros and items and the hotkey tag
    filters, and today's four comparisons (`==`, `trim() ==`,
    `normalize_tag_path`, `tag_filter_name`) become one. Tags differing
-   only in case are one tag (a behaviour change, with its map rule).
+   only in case are one tag (a behaviour change, with its map rule); a tag
+   group shows the spelling that sorts first by code point among those in
+   use ("Farm" before "farm"), per segment.
    `NameKey` implements only `Eq`, `Ord` and `Hash` (no `From<&str>`,
    `PartialEq<str>` or `Deref<Target = str>`). Keys are built once at load
    and commit and indexed, not per comparison on hot paths.
@@ -360,8 +362,8 @@ A copy of today's persist (the library door carried), then:
    target survives a rename.
 4. **Typed ops.** `Op` (`#[must_use]`) has private fields and a
    constructor only for what a kind allows; action and variable ops;
-   `MacroMeta`. `entity_kind!` stays a table that emits marker types and
-   sealed impls; the constructors are written by hand. Each capability
+   `MacroMeta`. `entity_kind!` stays a table that emits the sealed
+   capability impls on domain's `kind` markers; the constructors are written by hand. Each capability
    trait is sealed and says why it fails:
 
    ```rust
