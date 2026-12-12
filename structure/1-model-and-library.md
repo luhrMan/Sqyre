@@ -123,7 +123,8 @@ Hand-drawn screens change only as far as a type change forces.
 
 **Rules on types** (any time; before the derive)
 
-6. `wire_default!`; omitted-defaults and round-trip tests.
+6. ~~`wire_default!`; omitted-defaults and round-trip tests~~ (done:
+   `052267bc`).
 7. `ignores` composed with the rules above; table test in validate.
 8. Fewer action types (after plan 2 step 1), one commit each with maps and
    golden fixtures.
