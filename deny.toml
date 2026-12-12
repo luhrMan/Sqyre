@@ -168,6 +168,22 @@ wrappers = [
   "sqyre-vision",
 ]
 
+# New-tree layer edges (structure/README.md Target): each new crate names
+# the new crates that may depend on it; a crate created later adds itself.
+# A crate gets its row with its first dependent (an empty list bans it).
+[[bans.deny]]
+name = "sqyre-next-domain"
+wrappers = [
+  "sqyre-next-serialize",
+  "sqyre-next-validate",
+]
+
+[[bans.deny]]
+name = "sqyre-next-validate"
+wrappers = [
+  "sqyre-next-serialize",
+]
+
 [[bans.deny]]
 name = "sqyre-overlay"
 wrappers = [

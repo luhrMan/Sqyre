@@ -1,0 +1,1926 @@
+//! Action identity, enums, payloads, [`Action`], and [`ActionKind`].
+//!
+//! Leaf module so tree/fields import types here instead of through `action/mod.rs`.
+
+#[path = "blank.rs"]
+mod blank;
+#[path = "children.rs"]
+mod children;
+#[path = "display.rs"]
+mod display;
+#[path = "wire_keys.rs"]
+mod wire_keys;
+
+pub use wire_keys::ActionType;
+
+pub use crate::match_method::MatchMethod;
+use crate::{CoordinateRef, Key, ScalarValue};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Declares a C-like string enum with `ALL`, `as_str`, `try_parse`, `Display`, and serde.
+///
+/// The first literal for each variant is the canonical wire string. Additional
+/// `| "alias"` literals are accepted by `try_parse` only. Parsing is case-insensitive
+/// after trim; an unknown value is `None` from `try_parse` and an error from serde.
+/// An enum with a default declares `#[derive(Default)]` and marks one variant `#[default]`.
+/// When every variant ends in `=> "Label"`, the enum also gets `label()`, the
+/// name the UI shows.
+#[macro_export]
+macro_rules! string_enum {
+    (
+        $(#[$enum_meta:meta])*
+        $vis:vis enum $Name:ident {
+            $(
+                $(#[$variant_meta:meta])*
+                $Variant:ident = $first:literal $(| $rest:literal)* => $label:literal
+            ),+ $(,)?
+        }
+    ) => {
+        $crate::string_enum! {
+            $(#[$enum_meta])*
+            $vis enum $Name {
+                $(
+                    $(#[$variant_meta])*
+                    $Variant = $first $(| $rest)*
+                ),+
+            }
+        }
+
+        impl $Name {
+            /// The name the UI shows.
+            pub const fn label(self) -> &'static str {
+                match self {
+                    $(Self::$Variant => $label,)+
+                }
+            }
+        }
+    };
+    (
+        $(#[$enum_meta:meta])*
+        $vis:vis enum $Name:ident {
+            $(
+                $(#[$variant_meta:meta])*
+                $Variant:ident = $first:literal $(| $rest:literal)*
+            ),+ $(,)?
+        }
+    ) => {
+        $(#[$enum_meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        $vis enum $Name {
+            $(
+                $(#[$variant_meta])*
+                $Variant,
+            )+
+        }
+
+        impl $Name {
+            pub const ALL: &'static [Self] = &[$(Self::$Variant,)+];
+
+            /// Wire strings of [`Self::ALL`], in the same order.
+            pub const KEYS: &'static [&'static str] = &[$($first,)+];
+
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$Variant => $first,)+
+                }
+            }
+
+            pub fn try_parse(s: &str) -> Option<Self> {
+                match s.trim().to_ascii_lowercase().as_str() {
+                    $($first $(| $rest)* => Some(Self::$Variant),)+
+                    _ => None,
+                }
+            }
+
+        }
+
+        impl std::fmt::Display for $Name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+
+        impl serde::Serialize for $Name {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $Name {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let s = <String as serde::Deserialize>::deserialize(deserializer)?;
+                Self::try_parse(&s).ok_or_else(|| {
+                    serde::de::Error::custom(format!(
+                        "unknown {} {:?}; expected one of: {}",
+                        stringify!($Name),
+                        s.trim(),
+                        Self::ALL
+                            .iter()
+                            .map(|v| v.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))
+                })
+            }
+        }
+    };
+}
+
+/// Runtime action identity. Empty UUID string marks the macro root loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ActionId(pub Uuid);
+
+impl ActionId {
+    pub fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+
+    pub fn root() -> Self {
+        Self(Uuid::nil())
+    }
+
+    pub fn is_root(self) -> bool {
+        self.0.is_nil()
+    }
+
+    pub fn as_str(self) -> String {
+        self.to_string()
+    }
+
+    /// Stable tree id for the Else directory under a branch that has an else list.
+    ///
+    /// Xor is reversible so [`Self::else_folder_owner`] can recover the parent.
+    pub fn else_folder(parent: Self) -> Self {
+        Self(Uuid::from_u128(parent.0.as_u128() ^ ELSE_FOLDER_ID_XOR))
+    }
+
+    /// Inverse of [`Self::else_folder`].
+    pub fn else_folder_owner(else_id: Self) -> Self {
+        Self(Uuid::from_u128(else_id.0.as_u128() ^ ELSE_FOLDER_ID_XOR))
+    }
+}
+
+/// Marker xor so Else folder ids never collide with normal v4 action ids in practice.
+const ELSE_FOLDER_ID_XOR: u128 = 0xE15E_A11C_E000_0000_0000_0000_0000_0001;
+
+impl<'de> Deserialize<'de> for ActionId {
+    /// Fails on a malformed `uid` rather than silently minting a fresh id —
+    /// a corrupt id must surface as a decode error so callers (e.g.
+    /// `Library::load`) keep the macro as a broken entry, instead of
+    /// quietly renaming an action out from under the user.
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        Uuid::parse_str(&s)
+            .map(ActionId)
+            .map_err(|e| serde::de::Error::custom(format!("invalid action id {s:?}: {e}")))
+    }
+}
+
+impl std::fmt::Display for ActionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.is_root() {
+            Ok(())
+        } else {
+            write!(f, "{}", self.0)
+        }
+    }
+}
+
+impl Default for ActionId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub const DEFAULT_SMOOTH_LOW: f64 = 0.05;
+pub const DEFAULT_SMOOTH_HIGH: f64 = 0.20;
+pub const DEFAULT_SMOOTH_DELAY_MS: i32 = 1;
+
+/// Pause seeded into a new Wait action, and the value used when YAML omits `time`.
+pub const DEFAULT_WAIT_TIME_MS: i64 = 1000;
+
+/// Percent of the search crop used for Image Search / Match Check (`100` = full res).
+pub const DEFAULT_MATCH_SCALE_PERCENT: i32 = 100;
+
+crate::string_enum! {
+    /// How condition clauses are combined.
+    #[derive(Default)]
+    pub enum MatchMode {
+        #[default]
+        All = "all" => "All clauses",
+        Any = "any" => "Any clause",
+    }
+}
+
+crate::string_enum! {
+    /// Wait either sleeps for [`ActionKind::Wait::time`] or blocks on a continue chord.
+    #[derive(Default)]
+    pub enum WaitMode {
+        #[default]
+        Timed = "timed" => "Timed",
+        ContinueKey = "continuekey" => "Continue key",
+    }
+}
+
+crate::string_enum! {
+    /// Image-search / OCR / find-pixel wait and repeat modes.
+    ///
+    /// Wait modes poll silently, then run the branch once. Repeat modes run the
+    /// branch each iteration until the stop condition.
+    #[derive(Default)]
+    pub enum RepeatMode {
+        #[default]
+        Once = "once" => "Once",
+        WaitUntilFound = "waituntilfound" => "Until appears",
+        WaitWhileFound = "waitwhilefound" => "Until disappears",
+        RepeatUntilFound = "repeatuntilfound" => "Repeat until found",
+        RepeatWhileFound = "repeatwhilefound" => "Repeat while found",
+    }
+}
+
+crate::string_enum! {
+    /// A physical mouse button: what a click presses, navigate-select uses and
+    /// the recorder sees.
+    #[derive(Default, Hash, PartialOrd, Ord)]
+    pub enum MouseButton {
+        #[default]
+        Left = "left" => "Left",
+        Right = "right" => "Right",
+        Middle = "middle" => "Middle",
+    }
+}
+
+crate::string_enum! {
+    /// What a Click action presses: a mouse button, or one scroll-wheel step.
+    pub enum ClickButton {
+        Left = "left" => "Left",
+        Right = "right" => "Right",
+        Middle = "middle" => "Middle",
+        Scroll = "scroll" => "Scroll",
+    }
+}
+
+impl ClickButton {
+    /// The mouse button this presses; `None` for a scroll step.
+    pub const fn mouse_button(self) -> Option<MouseButton> {
+        match self {
+            Self::Left => Some(MouseButton::Left),
+            Self::Right => Some(MouseButton::Right),
+            Self::Middle => Some(MouseButton::Middle),
+            Self::Scroll => None,
+        }
+    }
+}
+
+impl From<MouseButton> for ClickButton {
+    fn from(b: MouseButton) -> Self {
+        match b {
+            MouseButton::Left => Self::Left,
+            MouseButton::Right => Self::Right,
+            MouseButton::Middle => Self::Middle,
+        }
+    }
+}
+
+crate::string_enum! {
+    /// Exit the enclosing loop, or skip to its next iteration.
+    #[derive(Default)]
+    pub enum LoopJumpMode {
+        #[default]
+        Break = "break" => "Break",
+        Continue = "continue" => "Continue",
+    }
+}
+
+crate::string_enum! {
+    /// Press / release phase for click and key actions.
+    #[derive(Default)]
+    pub enum PressState {
+        Up = "up" => "Up",
+        #[default]
+        Down = "down" => "Down",
+        Tap = "tap" => "Tap",
+    }
+}
+
+impl PressState {
+    pub const fn is_down(self) -> bool {
+        matches!(self, Self::Down)
+    }
+}
+
+crate::string_enum! {
+    /// Overlay / mask geometry.
+    #[derive(Default)]
+    pub enum MaskShape {
+        #[default]
+        Rectangle = "rectangle",
+        Circle = "circle",
+    }
+}
+
+crate::string_enum! {
+    /// How detection hits are banded before left/right and top/bottom order.
+    #[derive(Default)]
+    pub enum MatchGrouping {
+        /// ±5px Y band, then horizontal order (historical default).
+        #[default]
+        Row = "row" => "Row",
+        /// ±5px X band, then vertical order.
+        Column = "column" => "Column",
+        /// No banding: vertical then horizontal.
+        None = "none" => "None",
+    }
+}
+
+crate::string_enum! {
+    /// Primary key for Image Search item order (search + Items grid).
+    #[derive(Default)]
+    pub enum ItemSortBy {
+        /// Display name (direction from [`ItemSortThen`] name variants).
+        #[default]
+        Name = "name" => "Name",
+        /// Grid footprint `rows × cols` (direction from footprint then-variants).
+        Footprint = "footprint" => "Footprint",
+        /// [`ActionKind::ImageSearch`] tag priority list.
+        Tags = "tags" => "Tags",
+        /// Stored `targets` list order (drag-reorderable).
+        Manual = "manual" => "Manual",
+    }
+}
+
+crate::string_enum! {
+    /// Within-group / secondary order after [`ItemSortBy`].
+    #[derive(Default)]
+    pub enum ItemSortThen {
+        #[default]
+        NameAsc = "name_asc" => "Name A→Z",
+        NameDesc = "name_desc" => "Name Z→A",
+        FootprintLarge = "footprint_large" => "Larger footprint",
+        FootprintSmall = "footprint_small" => "Smaller footprint",
+        ListOrder = "list_order" => "List order",
+    }
+}
+
+crate::string_enum! {
+    /// Press performed when a Navigate Select chord fires.
+    #[derive(Default)]
+    pub enum NavPressMode {
+        #[default]
+        Click = "click" => "Click",
+        Down = "down" => "Down",
+        Up = "up" => "Up",
+        Hold = "hold" => "Hold",
+    }
+}
+
+crate::string_enum! {
+    /// Input device for a Navigate Select chord.
+    #[derive(Default)]
+    pub enum NavSelectDevice {
+        #[default]
+        Mouse = "mouse" => "Mouse",
+        Keyboard = "keyboard" => "Keyboard",
+    }
+}
+
+crate::string_enum! {
+    /// Comparison used by a [`ConditionClause`].
+    ///
+    /// Strict wire decode: an unrecognized operator fails to deserialize rather than
+    /// collapsing into [`Self::Equals`], so a typo cannot silently change branch logic.
+    #[derive(Default)]
+    pub enum ConditionOperator {
+        #[default]
+        Equals = "==" => "==",
+        NotEquals = "!=" => "!=",
+        LessThan = "<" => "<",
+        LessOrEqual = "<=" => "<=",
+        GreaterThan = ">" => ">",
+        GreaterOrEqual = ">=" => ">=",
+        Contains = "contains" => "contains",
+        StartsWith = "starts with" => "starts with",
+        EndsWith = "ends with" => "ends with",
+        IsSet = "is set" => "is set",
+        IsEmpty = "is empty" => "is empty",
+    }
+}
+
+impl ConditionOperator {
+    /// True when the operator only looks at the left operand (`is set`, `is empty`).
+    pub const fn is_unary(self) -> bool {
+        matches!(self, Self::IsSet | Self::IsEmpty)
+    }
+
+    /// True when the operator reads the *name* of the left operand rather than its value.
+    pub const fn reads_variable_name(self) -> bool {
+        matches!(self, Self::IsSet)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConditionClause {
+    #[serde(default)]
+    pub left: ScalarValue,
+    #[serde(default)]
+    pub operator: ConditionOperator,
+    #[serde(default)]
+    pub right: ScalarValue,
+}
+
+crate::wire_default!(
+    /// Flags that default on (OCR grayscale, Navigate Select wrap and cursor).
+    pub(crate) On: bool = true
+);
+crate::wire_default!(pub(crate) ImageBlur: i32 = 5);
+crate::wire_default!(pub(crate) MatchScalePercent: i32 = DEFAULT_MATCH_SCALE_PERCENT);
+crate::wire_default!(pub(crate) OcrBlur: i32 = 1);
+crate::wire_default!(pub(crate) Resize: f64 = 1.0);
+crate::wire_default!(pub(crate) OcrText: String = "ocrText".into());
+crate::wire_default!(pub(crate) TargetColor: String = "ffffff".into());
+crate::wire_default!(pub(crate) FoundX: String = "foundX".into());
+crate::wire_default!(pub(crate) FoundY: String = "foundY".into());
+crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
+crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
+crate::wire_default!(pub(crate) SmoothDelay: i32 = DEFAULT_SMOOTH_DELAY_MS);
+crate::wire_default!(pub(crate) LoopCount: ScalarValue = ScalarValue::Int(1));
+crate::wire_default!(pub(crate) WaitTime: ScalarValue = ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
+
+impl Default for ConditionClause {
+    fn default() -> Self {
+        Self {
+            left: ScalarValue::String(String::new()),
+            operator: ConditionOperator::Equals,
+            right: ScalarValue::String(String::new()),
+        }
+    }
+}
+
+/// Accessibility screenshots are refused when closer together than this
+/// (AOSP `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS`).
+/// Keep in step with `MIN_GAP` in `sqyre-android`'s bridge.
+pub const SCREENSHOT_MIN_GAP_MS: i32 = 333;
+
+/// Unset detection poll interval on Android. At or above [`SCREENSHOT_MIN_GAP_MS`],
+/// so a default wait or repeat loop can use screenshots.
+pub const ANDROID_POLL_INTERVAL_MS: i32 = 500;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WaitTilFoundConfig {
+    #[serde(rename = "repeatmode", default)]
+    pub repeat_mode: RepeatMode,
+    #[serde(
+        rename = "waittilfoundseconds",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub wait_til_found_seconds: f64,
+    #[serde(
+        rename = "waittilfoundintervalms",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub wait_til_found_interval_ms: i32,
+    #[serde(
+        rename = "maxiterations",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub max_iterations: i32,
+}
+
+impl Default for WaitTilFoundConfig {
+    fn default() -> Self {
+        Self {
+            repeat_mode: RepeatMode::Once,
+            wait_til_found_seconds: 0.0,
+            wait_til_found_interval_ms: 0,
+            max_iterations: 0,
+        }
+    }
+}
+
+impl WaitTilFoundConfig {
+    /// Wall-clock timeout when `wait_til_found_seconds` is a positive finite value.
+    pub fn timeout(&self) -> Option<std::time::Duration> {
+        std::time::Duration::try_from_secs_f64(self.wait_til_found_seconds)
+            .ok()
+            .filter(|d| !d.is_zero())
+    }
+
+    /// Silent poll until found (or timeout).
+    pub fn wait_until_found_active(&self) -> bool {
+        self.repeat_mode == RepeatMode::WaitUntilFound && self.timeout().is_some()
+    }
+
+    /// Silent poll while found (or timeout).
+    pub fn wait_while_found_active(&self) -> bool {
+        self.repeat_mode == RepeatMode::WaitWhileFound && self.timeout().is_some()
+    }
+
+    /// Run the branch each pass while the target remains found.
+    pub fn is_repeat_while_found(&self) -> bool {
+        self.repeat_mode == RepeatMode::RepeatWhileFound
+    }
+
+    /// Run the branch each miss (when configured) until the target is found.
+    pub fn is_repeat_until_found(&self) -> bool {
+        self.repeat_mode == RepeatMode::RepeatUntilFound
+    }
+
+    pub fn uses_timing(&self) -> bool {
+        self.repeat_mode != RepeatMode::Once
+    }
+
+    pub fn uses_max_iterations(&self) -> bool {
+        self.is_repeat_while_found() || self.is_repeat_until_found()
+    }
+
+    pub fn effective_interval_ms(&self, default_ms: i32) -> i32 {
+        if self.wait_til_found_interval_ms > 0 {
+            self.wait_til_found_interval_ms
+        } else {
+            default_ms
+        }
+    }
+
+    /// Max iterations for repeat modes (default 100 when unset).
+    pub fn effective_max_iterations(&self) -> i32 {
+        if self.max_iterations > 0 {
+            self.max_iterations
+        } else {
+            100
+        }
+    }
+
+    /// Milliseconds between captures when this config polls.
+    ///
+    /// `None` for a single capture: [`RepeatMode::Once`], or a wait mode whose
+    /// timeout is zero. Wait modes use `min(interval, timeout)`, matching the
+    /// shell (a timeout of 100 ms or less recaptures after the timeout, and a
+    /// longer wait caps its interval to the timeout). Repeat modes sleep the
+    /// interval; the timeout only ends the loop.
+    pub fn capture_gap_ms(&self, default_interval_ms: i32) -> Option<i32> {
+        let interval = self.effective_interval_ms(default_interval_ms).max(1);
+        if self.wait_until_found_active() || self.wait_while_found_active() {
+            let timeout_ms = self
+                .timeout()
+                .expect("active wait has a timeout")
+                .as_millis()
+                .min(i32::MAX as u128) as i32;
+            Some(interval.min(timeout_ms.max(1)))
+        } else if self.is_repeat_while_found() || self.is_repeat_until_found() {
+            Some(interval)
+        } else {
+            None
+        }
+    }
+
+    /// True when the first capture gap is shorter than an accessibility screenshot allows,
+    /// using the Android default poll interval.
+    pub fn needs_fast_capture(&self) -> bool {
+        self.capture_gap_ms(ANDROID_POLL_INTERVAL_MS)
+            .is_some_and(|gap| gap < SCREENSHOT_MIN_GAP_MS)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CoordinateOutputs {
+    #[serde(
+        rename = "outputxvariable",
+        default = "FoundX::value",
+        skip_serializing_if = "FoundX::is"
+    )]
+    pub output_x_variable: String,
+    #[serde(
+        rename = "outputyvariable",
+        default = "FoundY::value",
+        skip_serializing_if = "FoundY::is"
+    )]
+    pub output_y_variable: String,
+}
+
+impl Default for CoordinateOutputs {
+    fn default() -> Self {
+        Self {
+            output_x_variable: FoundX::value(),
+            output_y_variable: FoundY::value(),
+        }
+    }
+}
+
+crate::string_enum! {
+    /// Which way matches in one band are taken across.
+    #[derive(Default)]
+    pub enum HorizontalOrder {
+        #[default]
+        LeftToRight = "left_to_right" => "Left → Right",
+        RightToLeft = "right_to_left" => "Right → Left",
+    }
+}
+
+crate::string_enum! {
+    /// Which way matches in one band are taken down.
+    #[derive(Default)]
+    pub enum VerticalOrder {
+        #[default]
+        TopToBottom = "top_to_bottom" => "Top → Bottom",
+        BottomToTop = "bottom_to_top" => "Bottom → Top",
+    }
+}
+
+/// The order a detection takes its matches in.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct MatchOrder {
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub grouping: MatchGrouping,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub horizontal: HorizontalOrder,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub vertical: VerticalOrder,
+}
+
+/// Boxed payload for [`ActionKind::ImageSearch`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImageSearchData {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<String>,
+    /// Catalog item tags: every item with any of these tags is searched
+    /// (union with [`Self::targets`], resolved at run time).
+    #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
+    pub target_tags: Vec<String>,
+    #[serde(rename = "searcharea", default)]
+    pub search_area: CoordinateRef,
+    #[serde(default)]
+    pub tolerance: f64,
+    #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
+    pub blur: i32,
+    /// Percent of the search crop used for matching (`100` = full resolution).
+    #[serde(
+        rename = "matchscalepercent",
+        default = "MatchScalePercent::value",
+        skip_serializing_if = "MatchScalePercent::is"
+    )]
+    pub match_scale_percent: i32,
+    #[serde(
+        rename = "matchmethod",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub match_method: MatchMethod,
+    /// Mirror the template before matching (`None` = upright as stored).
+    #[serde(
+        rename = "planeflip",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub plane_flip: crate::PlaneFlip,
+    /// Primary order for matching items and for the Items grid display.
+    #[serde(rename = "sortby", default, skip_serializing_if = "crate::is_default")]
+    pub sort_by: ItemSortBy,
+    /// Within-group order after [`Self::sort_by`].
+    #[serde(
+        rename = "sortthen",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub sort_then: ItemSortThen,
+    /// Tag priority when sort_by is Tags.
+    #[serde(rename = "tagpriority", default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_priority: Vec<String>,
+    #[serde(flatten)]
+    pub detection: DetectionBranch,
+}
+
+impl Default for ImageSearchData {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            targets: Vec::new(),
+            target_tags: Vec::new(),
+            search_area: CoordinateRef::default(),
+            tolerance: 0.0,
+            blur: ImageBlur::value(),
+            match_scale_percent: MatchScalePercent::value(),
+            match_method: MatchMethod::default(),
+            plane_flip: crate::PlaneFlip::default(),
+            sort_by: ItemSortBy::default(),
+            sort_then: ItemSortThen::default(),
+            tag_priority: Vec::new(),
+            detection: DetectionBranch::default(),
+        }
+    }
+}
+
+/// Boxed payload for [`ActionKind::Ocr`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OcrData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
+    #[serde(rename = "searcharea", default)]
+    pub search_area: CoordinateRef,
+    #[serde(
+        rename = "outputvariable",
+        default = "OcrText::value",
+        skip_serializing_if = "OcrText::is"
+    )]
+    pub output_variable: String,
+    /// How recognized text must relate to [`Self::target`].
+    #[serde(
+        rename = "matchmode",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub match_mode: crate::OcrMatchMode,
+    /// Match letter-for-letter casing instead of folding to lowercase.
+    #[serde(
+        rename = "casesensitive",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub case_sensitive: bool,
+    #[serde(default = "OcrBlur::value", skip_serializing_if = "OcrBlur::is")]
+    pub blur: i32,
+    #[serde(
+        rename = "minthreshold",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub min_threshold: i32,
+    #[serde(default = "Resize::value", skip_serializing_if = "Resize::is")]
+    pub resize: f64,
+    #[serde(default = "On::value", skip_serializing_if = "On::is")]
+    pub grayscale: bool,
+    #[serde(
+        rename = "thresholdotsu",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub threshold_otsu: bool,
+    #[serde(
+        rename = "thresholdinvert",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub threshold_invert: bool,
+    #[serde(flatten)]
+    pub detection: DetectionBranch,
+}
+
+impl Default for OcrData {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            target: String::new(),
+            search_area: CoordinateRef::default(),
+            output_variable: OcrText::value(),
+            match_mode: crate::OcrMatchMode::default(),
+            case_sensitive: false,
+            blur: OcrBlur::value(),
+            min_threshold: 0,
+            resize: Resize::value(),
+            grayscale: On::value(),
+            threshold_otsu: false,
+            threshold_invert: false,
+            detection: DetectionBranch::default(),
+        }
+    }
+}
+
+/// Boxed payload for [`ActionKind::FindPixel`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FindPixelData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(rename = "searcharea", default)]
+    pub search_area: CoordinateRef,
+    #[serde(
+        rename = "targetcolor",
+        default = "TargetColor::value",
+        skip_serializing_if = "TargetColor::is"
+    )]
+    pub target_color: String,
+    #[serde(
+        rename = "colortolerance",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub color_tolerance: i32,
+    #[serde(flatten)]
+    pub detection: DetectionBranch,
+}
+
+impl Default for FindPixelData {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            search_area: CoordinateRef::default(),
+            target_color: TargetColor::value(),
+            color_tolerance: 0,
+            detection: DetectionBranch::default(),
+        }
+    }
+}
+
+/// Shared wait / coords / branch fields for ImageSearch, OCR, and FindPixel.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct DetectionBranch {
+    #[serde(flatten)]
+    pub wait: WaitTilFoundConfig,
+    #[serde(flatten)]
+    pub coords: CoordinateOutputs,
+    #[serde(flatten)]
+    pub order: MatchOrder,
+    /// Children run once per match (the "then" branch).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subactions: Vec<Action>,
+    /// Children run when nothing matched (the "else" branch).
+    #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
+    pub else_actions: Vec<Action>,
+}
+
+/// Shared name / match / clauses for While and Conditional.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ConditionBlock {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(rename = "match", default)]
+    pub match_mode: MatchMode,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clauses: Vec<ConditionClause>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ListColumn {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(
+        rename = "outputvar",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub output_var: String,
+    #[serde(rename = "isfile", default, skip_serializing_if = "crate::is_default")]
+    pub is_file: bool,
+    #[serde(
+        rename = "skipblanklines",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub skip_blank_lines: bool,
+}
+
+/// One name/value pair inside [`ActionKind::SetVariable`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct VariableAssignment {
+    #[serde(
+        rename = "variablename",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub variable_name: String,
+    #[serde(default)]
+    pub value: ScalarValue,
+}
+
+impl VariableAssignment {
+    pub fn new(name: impl Into<String>, value: ScalarValue) -> Self {
+        Self {
+            variable_name: name.into(),
+            value,
+        }
+    }
+}
+
+crate::string_enum! {
+    /// Catalog model (or free text) a [`PromptQuestion`] asks for at run time.
+    #[derive(Default)]
+    pub enum PromptQuestionKind {
+        #[default]
+        Text = "text" => "Text",
+        Point = "point" => "Point",
+        SearchArea = "searcharea" => "Search area",
+        Item = "item" => "Items",
+        Atlas = "atlas" => "Atlas",
+    }
+}
+
+/// One question inside [`ActionKind::Prompt`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PromptQuestion {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(
+        rename = "variablename",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub variable_name: String,
+    #[serde(default)]
+    pub kind: PromptQuestionKind,
+}
+
+/// Built-in navigation chords for [`ActionKind::NavigateSelect`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NavChords {
+    #[serde(rename = "chordup", default, skip_serializing_if = "Vec::is_empty")]
+    pub up: Vec<Key>,
+    #[serde(rename = "chorddown", default, skip_serializing_if = "Vec::is_empty")]
+    pub down: Vec<Key>,
+    #[serde(rename = "chordleft", default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<Key>,
+    #[serde(rename = "chordright", default, skip_serializing_if = "Vec::is_empty")]
+    pub right: Vec<Key>,
+    #[serde(rename = "chordselect", default, skip_serializing_if = "Vec::is_empty")]
+    pub select: Vec<Key>,
+    #[serde(rename = "chordback", default, skip_serializing_if = "Vec::is_empty")]
+    pub back: Vec<Key>,
+}
+
+impl NavChords {
+    pub fn blank_defaults() -> Self {
+        Self {
+            up: vec![Key::Up],
+            down: vec![Key::Down],
+            left: vec![Key::Left],
+            right: vec![Key::Right],
+            select: vec![Key::Enter],
+            back: vec![Key::Backspace],
+        }
+    }
+}
+
+/// Behavior flags for Navigate Select.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NavOptions {
+    #[serde(
+        rename = "wrapedges",
+        default = "On::value",
+        skip_serializing_if = "On::is"
+    )]
+    pub wrap_edges: bool,
+    #[serde(
+        rename = "movecursorwithnav",
+        default = "On::value",
+        skip_serializing_if = "On::is"
+    )]
+    pub move_cursor_with_nav: bool,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub smooth: bool,
+    #[serde(
+        rename = "passthrough",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub pass_through: bool,
+    #[serde(
+        rename = "holdrepeat",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub hold_repeat: bool,
+}
+
+impl Default for NavOptions {
+    fn default() -> Self {
+        Self {
+            wrap_edges: On::value(),
+            move_cursor_with_nav: On::value(),
+            smooth: false,
+            pass_through: false,
+            hold_repeat: false,
+        }
+    }
+}
+
+/// Press performed when the Select chord fires.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NavSelectAction {
+    #[serde(
+        rename = "selectdevice",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub device: NavSelectDevice,
+    #[serde(
+        rename = "selectbutton",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub button: MouseButton,
+    #[serde(rename = "selectkey", default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
+    #[serde(rename = "selectpressmode", default)]
+    pub press_mode: NavPressMode,
+}
+
+/// Default Navigate Select input/output variable for the atlas name ([`BindingRole::Atlas`]).
+pub const NAV_VAR_ATLAS: &str = "NavSelAtlas";
+/// Default Navigate Select input/output variable for the cell row ([`BindingRole::Row`]).
+pub const NAV_VAR_ROW: &str = "NavSelRow";
+/// Default Navigate Select input/output variable for the cell column ([`BindingRole::Col`]).
+pub const NAV_VAR_COL: &str = "NavSelCol";
+/// Default Navigate Select input/output variable for the collection ([`BindingRole::Collection`]).
+pub const NAV_VAR_COLLECTION: &str = "NavSelCollection";
+/// Default Navigate Select output variable for the selected cell ref ([`BindingRole::Ref`]).
+pub const NAV_VAR_REF: &str = "NavSelRef";
+
+/// Optional start / override sources for Navigate Select.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NavInputs {
+    #[serde(rename = "inatlas", default, skip_serializing_if = "String::is_empty")]
+    pub atlas: String,
+    #[serde(rename = "inrow", default, skip_serializing_if = "String::is_empty")]
+    pub row: String,
+    #[serde(rename = "incol", default, skip_serializing_if = "String::is_empty")]
+    pub col: String,
+    /// Starting Collection within the atlas (optional).
+    #[serde(
+        rename = "incollection",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub collection: String,
+}
+
+impl NavInputs {
+    /// Blank-action seeds: bare names matching [`NavOutputs::blank_defaults`] for passthrough.
+    pub fn blank_defaults() -> Self {
+        Self {
+            atlas: NAV_VAR_ATLAS.into(),
+            row: NAV_VAR_ROW.into(),
+            col: NAV_VAR_COL.into(),
+            collection: NAV_VAR_COLLECTION.into(),
+        }
+    }
+}
+
+/// Output variables written by Navigate Select.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NavOutputs {
+    #[serde(
+        rename = "outputref",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub output_ref: String,
+    #[serde(
+        rename = "outputatlas",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub output_atlas: String,
+    #[serde(
+        rename = "outputrow",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub output_row: String,
+    #[serde(
+        rename = "outputcol",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub output_col: String,
+    /// Current Collection within the atlas.
+    #[serde(
+        rename = "outputcollection",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub output_collection: String,
+}
+
+impl NavOutputs {
+    /// Blank-action seeds: same role names as [`NavInputs::blank_defaults`] for passthrough.
+    pub fn blank_defaults() -> Self {
+        Self {
+            output_ref: NAV_VAR_REF.into(),
+            output_atlas: NAV_VAR_ATLAS.into(),
+            output_row: NAV_VAR_ROW.into(),
+            output_col: NAV_VAR_COL.into(),
+            output_collection: NAV_VAR_COLLECTION.into(),
+        }
+    }
+}
+
+/// Boxed payload for [`ActionKind::NavigateSelect`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct NavigateSelectData {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub program: String,
+    /// Atlas name within the program.
+    #[serde(rename = "atlas", default, skip_serializing_if = "String::is_empty")]
+    pub atlas: String,
+    #[serde(flatten)]
+    pub chords: NavChords,
+    #[serde(flatten)]
+    pub options: NavOptions,
+    #[serde(flatten)]
+    pub select: NavSelectAction,
+    #[serde(flatten)]
+    pub inputs: NavInputs,
+    #[serde(flatten)]
+    pub outputs: NavOutputs,
+    /// Direct children should be [`ActionKind::NavigateKey`] branches.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subactions: Vec<Action>,
+}
+
+/// Runtime builtins set inside ForEachRow sub-actions (1-based row index).
+pub const FOREACH_ROW_BUILTIN_ROW: &str = "Row";
+/// Total line count of the driving (first) ForEachRow source.
+pub const FOREACH_ROW_BUILTIN_ROW_COUNT: &str = "RowCount";
+
+/// Cell center X (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_X: &str = "CellX";
+/// Cell center Y (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_Y: &str = "CellY";
+/// Current 1-based row index within the Collection (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_ROW: &str = "CellRow";
+/// Current 1-based column index within the Collection (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_COL: &str = "CellCol";
+/// Total cells in the selected range (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_COUNT: &str = "CellCount";
+/// Current cell left edge in screen pixels (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_LEFT: &str = "CellLeft";
+/// Current cell top edge in screen pixels (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_TOP: &str = "CellTop";
+/// Current cell right edge in screen pixels (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_RIGHT: &str = "CellRight";
+/// Current cell bottom edge in screen pixels (ForEachCell).
+pub const FOREACH_CELL_BUILTIN_BOTTOM: &str = "CellBottom";
+
+/// All ForEachCell runtime builtins (catalog / reserved-name checks).
+pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
+    FOREACH_CELL_BUILTIN_X,
+    FOREACH_CELL_BUILTIN_Y,
+    FOREACH_CELL_BUILTIN_ROW,
+    FOREACH_CELL_BUILTIN_COL,
+    FOREACH_CELL_BUILTIN_COUNT,
+    FOREACH_CELL_BUILTIN_LEFT,
+    FOREACH_CELL_BUILTIN_TOP,
+    FOREACH_CELL_BUILTIN_RIGHT,
+    FOREACH_CELL_BUILTIN_BOTTOM,
+];
+
+/// One action's behaviour and fields. Serialized internally tagged: the
+/// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ActionKind {
+    Loop {
+        name: String,
+        #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
+        count: ScalarValue,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        subactions: Vec<Action>,
+    },
+    While {
+        #[serde(flatten)]
+        condition: ConditionBlock,
+        #[serde(
+            rename = "maxiterations",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
+        max_iterations: i32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        subactions: Vec<Action>,
+    },
+    Conditional {
+        #[serde(flatten)]
+        condition: ConditionBlock,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        subactions: Vec<Action>,
+        #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
+        else_actions: Vec<Action>,
+    },
+    ImageSearch(Box<ImageSearchData>),
+    Ocr(Box<OcrData>),
+    FindPixel(Box<FindPixelData>),
+    ForEachRow {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sources: Vec<ListColumn>,
+        #[serde(
+            rename = "startrow",
+            default,
+            skip_serializing_if = "ScalarValue::is_null"
+        )]
+        start_row: ScalarValue,
+        #[serde(
+            rename = "endrow",
+            default,
+            skip_serializing_if = "ScalarValue::is_null"
+        )]
+        end_row: ScalarValue,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        subactions: Vec<Action>,
+    },
+    /// Runs nested actions once per selected search-area cell.
+    ForEachCell {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        /// Search-area cell selection (`Program~Name@r1,c1-r2,c2` or `@r,c+r,c`).
+        #[serde(default)]
+        cells: CoordinateRef,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        subactions: Vec<Action>,
+    },
+    Wait {
+        #[serde(
+            rename = "waitmode",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
+        mode: WaitMode,
+        #[serde(default = "WaitTime::value", skip_serializing_if = "WaitTime::is")]
+        time: ScalarValue,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        message: String,
+        #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
+        continue_key: Vec<Key>,
+        #[serde(
+            rename = "passthrough",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
+        pass_through: bool,
+    },
+    /// Ask the user for catalog models / text; answers are written to variables.
+    Prompt {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        message: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        questions: Vec<PromptQuestion>,
+    },
+    Move {
+        #[serde(default)]
+        point: CoordinateRef,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        smooth: bool,
+        #[serde(
+            rename = "smoothlow",
+            default = "SmoothLow::value",
+            skip_serializing_if = "SmoothLow::is"
+        )]
+        smooth_low: f64,
+        #[serde(
+            rename = "smoothhigh",
+            default = "SmoothHigh::value",
+            skip_serializing_if = "SmoothHigh::is"
+        )]
+        smooth_high: f64,
+        #[serde(
+            rename = "smoothdelayms",
+            default = "SmoothDelay::value",
+            skip_serializing_if = "SmoothDelay::is"
+        )]
+        smooth_delay_ms: i32,
+    },
+    Click {
+        button: ClickButton,
+        #[serde(default)]
+        state: PressState,
+    },
+    Key {
+        key: Key,
+        #[serde(default)]
+        state: PressState,
+    },
+    Type {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
+        #[serde(rename = "delayms", default, skip_serializing_if = "crate::is_default")]
+        delay_ms: i32,
+    },
+    SetVariable {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        assignments: Vec<VariableAssignment>,
+    },
+    SaveVariable {
+        #[serde(rename = "variablename")]
+        variable_name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        destination: String,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        append: bool,
+        #[serde(
+            rename = "appendnewline",
+            default,
+            skip_serializing_if = "crate::is_default"
+        )]
+        append_newline: bool,
+    },
+    FocusWindow {
+        #[serde(
+            rename = "processpath",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
+        process_path: String,
+        #[serde(
+            rename = "windowtitle",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
+        window_title: String,
+        /// Focus the window that held focus before the run's last Focus Window
+        /// instead of `process_path` / `window_title` (kept so the toggle can flip back).
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        previous: bool,
+    },
+    RunMacro {
+        #[serde(
+            rename = "macroname",
+            default,
+            skip_serializing_if = "String::is_empty"
+        )]
+        macro_name: String,
+    },
+    /// Interactive grid navigator. Built-in chords move / select / back; each
+    /// [`NavigateKey`] child is a user-defined chord that runs its branch.
+    NavigateSelect(Box<NavigateSelectData>),
+    /// User-defined key branch under [`ActionKind::NavigateSelect`].
+    NavigateKey {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        chord: Vec<Key>,
+        /// When true, leave the parent Navigate Select after children finish.
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        exit: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        subactions: Vec<Action>,
+    },
+    LoopJump {
+        mode: LoopJumpMode,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DEFAULT_WAIT_TIME_MS;
+
+    #[test]
+    fn press_state_deserializes_up_down_tap() {
+        assert!(serde_yaml::from_str::<PressState>("true").is_err());
+        assert!(serde_yaml::from_str::<PressState>("false").is_err());
+        assert!(serde_yaml::from_str::<PressState>("\"true\"").is_err());
+        assert!(serde_yaml::from_str::<PressState>("\"false\"").is_err());
+        assert_eq!(
+            serde_yaml::from_str::<PressState>("tap").unwrap(),
+            PressState::Tap
+        );
+        assert_eq!(
+            serde_yaml::from_str::<PressState>("down").unwrap(),
+            PressState::Down
+        );
+        assert!(serde_yaml::from_str::<PressState>("bogus").is_err());
+    }
+
+    #[test]
+    fn matching_release_pairs_down_key_and_click() {
+        let key_down = Action::new(ActionKind::Key {
+            key: crate::Key::Shift,
+            state: PressState::Down,
+        });
+        let key_up = key_down.matching_release().expect("key down has release");
+        assert_ne!(key_up.id, key_down.id);
+        assert_eq!(
+            key_up.kind,
+            ActionKind::Key {
+                key: crate::Key::Shift,
+                state: PressState::Up,
+            }
+        );
+
+        let click_down = Action::new(ActionKind::Click {
+            button: ClickButton::Right,
+            state: PressState::Down,
+        });
+        let click_up = click_down
+            .matching_release()
+            .expect("click down has release");
+        assert_eq!(
+            click_up.kind,
+            ActionKind::Click {
+                button: ClickButton::Right,
+                state: PressState::Up,
+            }
+        );
+
+        let tap = Action::new(ActionKind::Key {
+            key: crate::Key::A,
+            state: PressState::Tap,
+        });
+        assert!(tap.matching_release().is_none());
+    }
+
+    #[test]
+    fn is_press_pair_of_matches_opposite_same_key_or_button() {
+        let down = Action::new(ActionKind::Key {
+            key: crate::Key::Ctrl,
+            state: PressState::Down,
+        });
+        let up = Action::new(ActionKind::Key {
+            key: crate::Key::Ctrl,
+            state: PressState::Up,
+        });
+        let other_key = Action::new(ActionKind::Key {
+            key: crate::Key::Alt,
+            state: PressState::Up,
+        });
+        assert!(down.is_press_pair_of(&up));
+        assert!(up.is_press_pair_of(&down));
+        assert!(!down.is_press_pair_of(&other_key));
+        assert!(!down.is_press_pair_of(&down));
+
+        let click_down = Action::new(ActionKind::Click {
+            button: ClickButton::Left,
+            state: PressState::Down,
+        });
+        let click_up = Action::new(ActionKind::Click {
+            button: ClickButton::Left,
+            state: PressState::Up,
+        });
+        assert!(click_down.is_press_pair_of(&click_up));
+        assert!(!click_down.is_press_pair_of(&down));
+    }
+
+    #[test]
+    fn condition_operator_strict_rejects_unknown() {
+        assert_eq!(
+            ConditionOperator::try_parse("=="),
+            Some(ConditionOperator::Equals)
+        );
+        assert_eq!(
+            ConditionOperator::try_parse("CONTAINS"),
+            Some(ConditionOperator::Contains)
+        );
+        assert_eq!(ConditionOperator::try_parse("nope"), None);
+    }
+
+    #[test]
+    fn condition_operator_deserialize_rejects_unknown() {
+        let err = serde_yaml::from_str::<ConditionClause>("operator: bogus\nleft: a\nright: b")
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("unknown ConditionOperator"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn string_enums_parse_aliases_and_reject_unknown() {
+        assert!(MouseButton::try_parse("center").is_none());
+        assert!(MouseButton::try_parse("CENTER").is_none());
+        assert!(MouseButton::try_parse("").is_none());
+        assert!(MouseButton::try_parse("nope").is_none());
+        assert!(NavSelectDevice::try_parse("").is_none());
+        assert_eq!(
+            NavSelectDevice::try_parse("keyboard"),
+            Some(NavSelectDevice::Keyboard)
+        );
+        assert_eq!(MatchMode::try_parse("any"), Some(MatchMode::Any));
+        assert_eq!(
+            RepeatMode::try_parse("repeatwhilefound"),
+            Some(RepeatMode::RepeatWhileFound)
+        );
+        assert_eq!(
+            RepeatMode::try_parse("waitwhilefound"),
+            Some(RepeatMode::WaitWhileFound)
+        );
+        assert_eq!(
+            RepeatMode::try_parse("repeatuntilfound"),
+            Some(RepeatMode::RepeatUntilFound)
+        );
+        assert_eq!(MaskShape::try_parse("circle"), Some(MaskShape::Circle));
+        assert_eq!(format!("{}", ClickButton::Scroll), "scroll");
+        assert!(MouseButton::try_parse("scroll").is_none());
+        assert_eq!(
+            MatchGrouping::try_parse("column"),
+            Some(MatchGrouping::Column)
+        );
+        assert!(MatchGrouping::try_parse("").is_none());
+        assert_eq!(NavPressMode::try_parse("hold"), Some(NavPressMode::Hold));
+        assert_eq!(NavPressMode::try_parse("CLICK"), Some(NavPressMode::Click));
+    }
+
+    /// Serializes every variant of `all` and checks it writes its wire key
+    /// and decodes back to itself.
+    fn assert_wire_round_trip<T>(all: &[T], keys: &[&str])
+    where
+        T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+    {
+        assert_eq!(all.len(), keys.len());
+        for (v, &key) in all.iter().zip(keys) {
+            let yaml = serde_yaml::to_string(v).unwrap();
+            assert_eq!(serde_yaml::from_str::<String>(&yaml).unwrap(), key);
+            assert_eq!(&serde_yaml::from_str::<T>(&yaml).unwrap(), v, "{key}");
+        }
+    }
+
+    #[test]
+    fn string_enums_round_trip_their_wire_keys() {
+        macro_rules! round_trip {
+            ($($T:ty),+ $(,)?) => {$( assert_wire_round_trip(<$T>::ALL, <$T>::KEYS); )+};
+        }
+        round_trip!(
+            crate::PlaneFlip,
+            crate::Key,
+            crate::VariableType,
+            MatchMethod,
+            crate::OcrMatchMode,
+            MatchMode,
+            WaitMode,
+            RepeatMode,
+            MouseButton,
+            ClickButton,
+            LoopJumpMode,
+            PressState,
+            MaskShape,
+            MatchGrouping,
+            ItemSortBy,
+            ItemSortThen,
+            NavPressMode,
+            NavSelectDevice,
+            ConditionOperator,
+            PromptQuestionKind,
+        );
+    }
+
+    #[test]
+    fn template_and_ocr_mode_pickers_have_ui_text() {
+        use crate::{OcrMatchMode, PlaneFlip};
+        let mut texts: Vec<_> = MatchMethod::ALL
+            .iter()
+            .map(|m| (m.label(), m.ui_hint()))
+            .collect();
+        texts.extend(PlaneFlip::ALL.iter().map(|m| (m.label(), m.ui_hint())));
+        texts.extend(OcrMatchMode::ALL.iter().map(|m| (m.label(), m.ui_hint())));
+        for (label, hint) in texts {
+            assert!(!label.is_empty() && !hint.is_empty(), "{label:?}");
+        }
+    }
+
+    #[test]
+    fn string_enums_deserialize_reject_unknown_wire() {
+        let err = serde_yaml::from_str::<MouseButton>("bogus").unwrap_err();
+        assert!(err.to_string().contains("unknown MouseButton"), "{err}");
+        let err = serde_yaml::from_str::<RepeatMode>("not-a-mode").unwrap_err();
+        assert!(err.to_string().contains("unknown RepeatMode"), "{err}");
+        let err = serde_yaml::from_str::<MatchGrouping>("diagonal").unwrap_err();
+        assert!(err.to_string().contains("unknown MatchGrouping"), "{err}");
+        let err = serde_yaml::from_str::<NavPressMode>("tap").unwrap_err();
+        assert!(err.to_string().contains("unknown NavPressMode"), "{err}");
+        let err = serde_yaml::from_str::<NavSelectDevice>("touch").unwrap_err();
+        assert!(err.to_string().contains("unknown NavSelectDevice"), "{err}");
+        assert!(serde_yaml::from_str::<NavSelectDevice>("\"\"").is_err());
+        assert!(serde_yaml::from_str::<MouseButton>("\"\"").is_err());
+        assert!(serde_yaml::from_str::<MouseButton>("center").is_err());
+        assert!(serde_yaml::from_str::<MouseButton>("\"center\"").is_err());
+        let select: NavSelectAction = serde_yaml::from_str("{}").unwrap();
+        assert_eq!(select.device, NavSelectDevice::Mouse);
+        assert_eq!(select.button, MouseButton::Left); // Scroll is a Click step, not a button a select can press.
+        assert!(serde_yaml::from_str::<NavSelectAction>("selectbutton: scroll").is_err());
+        let click: ActionKind = serde_yaml::from_str("type: click\nbutton: scroll").unwrap();
+        assert!(matches!(
+            click,
+            ActionKind::Click {
+                button: ClickButton::Scroll,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn action_id_deserialize_rejects_malformed_uuid_instead_of_reminting() {
+        let err = serde_yaml::from_str::<ActionId>("\"not-a-uuid\"").unwrap_err();
+        assert!(err.to_string().contains("invalid action id"), "{err}");
+    }
+
+    #[test]
+    fn action_id_deserialize_accepts_valid_uuid() {
+        let id = ActionId::new();
+        let yaml = format!("\"{id}\"");
+        let decoded: ActionId = serde_yaml::from_str(&yaml).unwrap();
+        assert_eq!(decoded, id);
+    }
+
+    #[test]
+    fn omitted_wait_time_defaults_to_one_second() {
+        let action: Action = serde_yaml::from_str("type: wait").unwrap();
+        match action.kind {
+            ActionKind::Wait { mode, time, .. } => {
+                assert_eq!(mode, WaitMode::Timed);
+                assert_eq!(time, ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
+            }
+            other => panic!("expected Wait, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn action_with_malformed_uid_fails_to_decode() {
+        let yaml = r#"
+uid: "not-a-uuid"
+type: wait
+time: 1
+"#;
+        let err = serde_yaml::from_str::<Action>(yaml).unwrap_err();
+        assert!(err.to_string().contains("invalid action id"), "{err}");
+    }
+
+    #[test]
+    fn root_loop_is_named_root() {
+        let root = root_loop(vec![]);
+        match &root.kind {
+            ActionKind::Loop { name, .. } => assert_eq!(name, "root"),
+            _ => panic!("expected loop"),
+        }
+        assert!(root.id.is_root());
+    }
+
+    #[test]
+    fn wait_timeout_accepts_fractional_seconds() {
+        let mut wait = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::WaitUntilFound,
+            wait_til_found_seconds: 0.5,
+            ..Default::default()
+        };
+        assert_eq!(wait.timeout(), Some(std::time::Duration::from_millis(500)));
+        assert!(wait.wait_until_found_active());
+        wait.wait_til_found_seconds = 0.0;
+        assert!(wait.timeout().is_none());
+        assert!(!wait.wait_until_found_active());
+        assert!(wait.capture_gap_ms(ANDROID_POLL_INTERVAL_MS).is_none());
+        assert!(!wait.needs_fast_capture());
+    }
+
+    #[test]
+    fn capture_gap_matches_the_shell_sleep() {
+        let unset = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::WaitUntilFound,
+            wait_til_found_seconds: 2.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            unset.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
+            Some(ANDROID_POLL_INTERVAL_MS)
+        );
+        assert!(!unset.needs_fast_capture());
+
+        let fast_interval = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::RepeatUntilFound,
+            wait_til_found_interval_ms: 200,
+            ..Default::default()
+        };
+        assert_eq!(
+            fast_interval.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
+            Some(200)
+        );
+        assert!(fast_interval.needs_fast_capture());
+
+        let capped = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::WaitWhileFound,
+            wait_til_found_seconds: 0.2,
+            ..Default::default()
+        };
+        assert_eq!(capped.capture_gap_ms(ANDROID_POLL_INTERVAL_MS), Some(200));
+        assert!(capped.needs_fast_capture());
+
+        let slow_timeout = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::WaitUntilFound,
+            wait_til_found_seconds: 0.4,
+            ..Default::default()
+        };
+        assert_eq!(
+            slow_timeout.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
+            Some(400)
+        );
+        assert!(!slow_timeout.needs_fast_capture());
+
+        let at_floor = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::RepeatWhileFound,
+            wait_til_found_interval_ms: SCREENSHOT_MIN_GAP_MS,
+            ..Default::default()
+        };
+        assert!(!at_floor.needs_fast_capture());
+
+        let slow_repeat = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::RepeatUntilFound,
+            ..Default::default()
+        };
+        assert_eq!(
+            slow_repeat.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
+            Some(ANDROID_POLL_INTERVAL_MS)
+        );
+        assert!(!slow_repeat.needs_fast_capture());
+    }
+}
+
+/// One node in a macro action tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Action {
+    /// Runtime identity. Written as `uid` only when present on decode; never
+    /// serialized by default (see `action_to_map_with_uid` inject path).
+    #[serde(default, rename = "uid", skip_serializing)]
+    pub id: ActionId,
+    /// Skip this action, and anything it would run, when the macro runs.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub disabled: bool,
+    /// `Some(true)` shows the Else folder. `Some(false)` hides it without
+    /// dropping else children. `None` shows the folder only when it already
+    /// has children (saved macros from before the toggle).
+    #[serde(
+        default,
+        rename = "elseenabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub else_enabled: Option<bool>,
+    #[serde(flatten)]
+    pub kind: ActionKind,
+}
+
+impl Action {
+    /// New action with a fresh runtime id.
+    pub fn new(kind: ActionKind) -> Self {
+        Self {
+            id: ActionId::new(),
+            disabled: false,
+            else_enabled: None,
+            kind,
+        }
+    }
+
+    pub fn type_key(&self) -> &'static str {
+        self.kind.type_key()
+    }
+
+    pub fn action_type(&self) -> ActionType {
+        self.kind.action_type()
+    }
+
+    pub fn is_branch(&self) -> bool {
+        self.kind.is_branch()
+    }
+
+    pub fn children(&self) -> &[Action] {
+        self.kind.children()
+    }
+
+    pub fn children_mut(&mut self) -> Option<&mut Vec<Action>> {
+        self.kind.children_mut()
+    }
+
+    /// Else-branch children for Conditional / detection actions (`None` otherwise).
+    pub fn else_children(&self) -> Option<&[Action]> {
+        self.kind.else_actions()
+    }
+
+    pub fn else_children_mut(&mut self) -> Option<&mut Vec<Action>> {
+        self.kind.else_actions_mut()
+    }
+
+    pub fn is_detection(&self) -> bool {
+        self.kind.is_detection()
+    }
+
+    /// Apply `f` to every child and Else-branch child.
+    pub fn for_each_child_mut(&mut self, mut f: impl FnMut(&mut Action)) {
+        if let Some(kids) = self.children_mut() {
+            for kid in kids.iter_mut() {
+                f(kid);
+            }
+        }
+        if let Some(kids) = self.else_children_mut() {
+            for kid in kids.iter_mut() {
+                f(kid);
+            }
+        }
+    }
+
+    /// Reassign fresh [`ActionId`]s to this action and all children / Else children.
+    pub fn reassign_uids(&mut self) {
+        self.id = ActionId::new();
+        self.for_each_child_mut(|kid| kid.reassign_uids());
+    }
+
+    /// [`ActionType::has_else`].
+    pub fn has_else(&self) -> bool {
+        self.kind.has_else()
+    }
+
+    /// Else folder is painted and its children may run.
+    ///
+    /// Off until the user adds it, except a saved action that already has else
+    /// children and never stored [`Self::else_enabled`].
+    pub fn else_folder_visible(&self) -> bool {
+        if !self.has_else() {
+            return false;
+        }
+        match self.else_enabled {
+            Some(on) => on,
+            None => self.else_children().is_some_and(|kids| !kids.is_empty()),
+        }
+    }
+
+    /// Show the Else folder. No-op when this kind has no else list or it is already shown.
+    pub fn enable_else_folder(&mut self) -> bool {
+        if !self.has_else() || self.else_folder_visible() {
+            return false;
+        }
+        self.else_enabled = Some(true);
+        true
+    }
+
+    /// Hide the Else folder. Children in the else list stay put.
+    pub fn disable_else_folder(&mut self) -> bool {
+        if !self.else_folder_visible() {
+            return false;
+        }
+        self.else_enabled = Some(false);
+        true
+    }
+
+    pub fn display_name(&self) -> String {
+        self.kind.display_name()
+    }
+
+    /// If this is a key/click [`PressState::Down`], a matching `Up` action (fresh id).
+    ///
+    /// Used when inserting a hold so the release is paired immediately below.
+    pub fn matching_release(&self) -> Option<Action> {
+        match &self.kind {
+            ActionKind::Click { button, state } if state.is_down() => {
+                Some(Action::new(ActionKind::Click {
+                    button: *button,
+                    state: PressState::Up,
+                }))
+            }
+            ActionKind::Key { key, state } if state.is_down() => {
+                Some(Action::new(ActionKind::Key {
+                    key: *key,
+                    state: PressState::Up,
+                }))
+            }
+            _ => None,
+        }
+    }
+
+    /// True when `other` is the opposite press of the same key or mouse button
+    /// ([`PressState::Down`] ↔ [`PressState::Up`]; Tap does not pair).
+    pub fn is_press_pair_of(&self, other: &Action) -> bool {
+        match (&self.kind, &other.kind) {
+            (
+                ActionKind::Key {
+                    key: key_a,
+                    state: state_a,
+                },
+                ActionKind::Key {
+                    key: key_b,
+                    state: state_b,
+                },
+            ) => key_a == key_b && press_states_pair(*state_a, *state_b),
+            (
+                ActionKind::Click {
+                    button: button_a,
+                    state: state_a,
+                },
+                ActionKind::Click {
+                    button: button_b,
+                    state: state_b,
+                },
+            ) => button_a == button_b && press_states_pair(*state_a, *state_b),
+            _ => false,
+        }
+    }
+}
+
+/// Creates the empty macro root loop (`name: root`, nil UID, count 1).
+pub fn root_loop(subactions: Vec<Action>) -> Action {
+    Action {
+        id: ActionId::root(),
+        disabled: false,
+        else_enabled: None,
+        kind: ActionKind::Loop {
+            name: "root".into(),
+            count: ScalarValue::Int(1),
+            subactions,
+        },
+    }
+}
+
+fn press_states_pair(a: PressState, b: PressState) -> bool {
+    matches!(
+        (a, b),
+        (PressState::Down, PressState::Up) | (PressState::Up, PressState::Down)
+    )
+}

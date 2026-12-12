@@ -4927,6 +4927,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-domain"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_yaml",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "sqyre-next-serialize"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "libyaml-safer",
+ "proptest",
+ "serde_yaml",
+ "sqyre-next-domain",
+ "sqyre-next-validate",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "sqyre-next-validate"
+version = "0.1.0"
+dependencies = [
+ "sqyre-next-domain",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sqyre-overlay"
 version = "0.1.0"
 dependencies = [

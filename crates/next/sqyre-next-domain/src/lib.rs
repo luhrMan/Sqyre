@@ -1,0 +1,88 @@
+//! Domain model for macros and the [`ACTION_KIND_COUNT`] action kinds.
+//!
+//! Action `type` strings and field names are the YAML wire vocabulary
+//! (`while`, `navigateselect`, `searcharea`, …). UIDs are runtime-only unless
+//! injected for undo/clipboard snapshots.
+
+#![forbid(unsafe_code)]
+
+mod action;
+mod atlas;
+mod bindings;
+mod bounded;
+mod color;
+mod empty;
+mod entity_refs;
+mod expr;
+mod expr_error;
+mod grid;
+mod item_sort;
+mod keys;
+mod known_vars;
+mod macro_model;
+mod match_map;
+mod match_method;
+mod native_keys;
+mod ocr_match;
+mod plane_flip;
+mod program_entity;
+mod rename;
+mod scalar;
+mod set_value;
+mod taxonomy;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+mod variables;
+pub mod varref;
+mod wire_default;
+
+pub use action::*;
+pub use atlas::{
+    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberResolveError,
+    AtlasNode, AtlasPos, CoordKind, NavDir,
+};
+pub use bindings::{BindingRole, VariableBinding};
+pub use bounded::{Bounded, BoundedNum};
+pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color};
+pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
+pub use entity_refs::{
+    apply_tag_change, coordinate_ref_change, tag_change, EntityChange, EntityTarget,
+    HotkeyTagFilters, RefEdit, RefHolder,
+};
+pub use expr::{evaluate_expression, numeric_to_scalar};
+pub use expr_error::{ExprError, ResolveError};
+pub use grid::{
+    cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
+};
+pub use item_sort::{
+    apply_display_reorder, cmp_display_name, expand_image_search_targets, format_tag_filter,
+    item_matches_tag_filters, ordered_catalog_items, ordered_item_targets, parse_tag_filter,
+    tag_filter_name, CatalogItemRef, CatalogItemSort, ItemSortInfo,
+};
+pub use keys::{
+    failsafe_modifiers_held, is_failsafe_chord, join_keys, validate_continue_key,
+    validate_not_failsafe, Key, KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
+};
+pub use known_vars::*;
+pub use macro_model::*;
+pub use match_map::MatchMap;
+pub use match_method::MatchMethod;
+pub use native_keys::{
+    evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,
+};
+pub use ocr_match::OcrMatchMode;
+pub use plane_flip::PlaneFlip;
+pub use program_entity::{
+    EntityKind, FileLayout, KindSpec, NameRule, ProgramEntityKind, ReservedName,
+};
+pub use rename::*;
+pub use scalar::*;
+pub use set_value::{
+    expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,
+    resolve_variables_in_text, text_has_var_ref,
+};
+pub use taxonomy::{
+    action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
+};
+pub use variables::*;
+pub use wire_default::is_default;
