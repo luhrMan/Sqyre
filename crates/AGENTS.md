@@ -38,6 +38,7 @@ sqyre-domain ← sqyre-persist, -serialize, -validate, -ui
 - An action's fields are listed once, in its kind's `action_fields!` entry (or its struct's `field_list!`) in `sqyre-domain/src/action/fields.rs`: wire key, label, `FieldKind`, required/needed, where it shows, unit. Add, rename or drop a field there; the visits, the YAML check and completions, bindings, the reference walk, validate, the pills and tip follow from it.
 - Code outside `sqyre-domain` does not match on `ActionKind` to find fields: it visits them (`ActionKind::visit` / `visit_mut`) or looks a spec up with `field_spec!`. Per-kind code is for the editor's layout and for rules that span fields (composite summaries, cross-field checks), not for listing fields.
 - A field an action's mode leaves unused is named in `ActionKind::ignores`, not skipped in each consumer.
+- **New tree:** every saved type derives its fields with `#[derive(Fields)]` on the type itself, every action included (`ActionKind::Wait(Wait)`); there is no hand-written field list. Each field has an id the derive emits (`Wait::MESSAGE`); code names fields by id, never by wire key. A type's unused-field rule is its `impl Unused` over those ids (empty when it has none). A field flattened through a serde `with` module is one field written under other keys (a `OneOf` or `Toggle`); an enum of one-value variants derives a `OneOf`'s alternatives.
 
 ## Errors and API shape
 

@@ -7,7 +7,7 @@ mod tree;
 
 pub use fields::{
     FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, RowList,
-    Show, Toggled, Unused, Visit, WireEnum, ACTION_COMMON_FIELDS, MACRO_FIELDS,
+    Show, Toggled, Unused, Visit, WireEnum,
 };
 pub use model::*;
 pub use press::{Press, PressError, PressInput};

@@ -12,9 +12,9 @@ error[E0277]: `Duration` is not a field type
             CoordRef<K>
             EntityName<K>
             HorizontalOrder
+            HotkeyTrigger
             ItemSortBy
             ItemSortThen
-            LoopJumpMode
           and $N others
 
 error[E0277]: the trait bound `Duration: FieldValue` is not satisfied
@@ -33,6 +33,6 @@ error[E0277]: the trait bound `Duration: FieldValue` is not satisfied
             CoordRef<sqyre_next_domain::kind::SearchArea>
             EntityName<K>
             HorizontalOrder
+            HotkeyTrigger
             ItemSortBy
-            ItemSortThen
           and $N others

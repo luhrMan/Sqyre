@@ -3,7 +3,7 @@
 //! problem is reported at its exact path (`/root/subactions/0/blur`).
 
 use serde_yaml::Value;
-use sqyre_next_domain::{ActionType, FieldKind, FieldSpec, ACTION_COMMON_FIELDS, MACRO_FIELDS};
+use sqyre_next_domain::{ActionFlags, ActionType, FieldKind, FieldSpec, Fields, Macro};
 
 /// Stop collecting after this many problems; the first ones are what matter.
 const MAX_PROBLEMS: usize = 32;
@@ -18,7 +18,7 @@ pub(crate) struct WireProblem {
 /// Every problem in `doc` (capped at [`MAX_PROBLEMS`]), in document order.
 pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
     let mut c = Checker::default();
-    c.object(doc, &[MACRO_FIELDS], "", false);
+    c.object(doc, &[<Macro as Fields>::FIELDS], "", false);
     c.problems
 }
 
@@ -116,7 +116,12 @@ impl Checker {
             return;
         };
         match ActionType::from_key(ty) {
-            Some(t) => self.object(value, &[ACTION_COMMON_FIELDS, t.fields()], path, true),
+            Some(t) => self.object(
+                value,
+                &[<ActionFlags as Fields>::FIELDS, t.fields()],
+                path,
+                true,
+            ),
             None => self.report(
                 &format!("{path}/type"),
                 format!("unknown action type \"{ty}\""),

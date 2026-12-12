@@ -20,36 +20,50 @@ crate::string_enum! {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A macro: its root loop of actions, and how and when it runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct Macro {
+    /// The macro's name.
+    #[field(kind = Text)]
     pub name: EntityName<kind::Macro>,
+    /// The loop every action of the macro sits in.
     pub root: Action,
+    /// The pause after every action, in milliseconds.
     #[serde(rename = "globaldelay", default)]
     pub global_delay: i32,
+    /// The pause after each key press or typed text, in milliseconds.
     #[serde(
         rename = "keyboarddelay",
         default = "KeyboardDelay::value",
         skip_serializing_if = "KeyboardDelay::is"
     )]
     pub keyboard_delay: i32,
+    /// The pause after each mouse press, scroll or move, in milliseconds.
     #[serde(
         rename = "mousedelay",
         default = "MouseDelay::value",
         skip_serializing_if = "MouseDelay::is"
     )]
     pub mouse_delay: i32,
+    /// The keys that start the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hotkey: Vec<Key>,
+    /// Whether the hotkey fires when pressed or when released.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub hotkey_trigger: HotkeyTrigger,
+    /// Tags that group the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagName>,
+    /// The variables the macro declares.
     #[serde(rename = "variables", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Variables")]
     pub variable_decls: Vec<VariableDecl>,
     /// Runtime store; never persisted.
     #[serde(skip)]
     pub variables: VariableStore,
 }
+
+impl crate::Unused for Macro {}
 
 crate::wire_default!(KeyboardDelay: i32 = DEFAULT_KEYBOARD_DELAY);
 crate::wire_default!(MouseDelay: i32 = DEFAULT_MOUSE_DELAY);
@@ -161,6 +175,7 @@ fn detection_needs_fast_capture(kind: &ActionKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ActionFlags;
     use crate::Loop;
     use crate::RunMacro;
     use crate::{VariableDecl, VariableType};
@@ -189,8 +204,7 @@ mod tests {
     fn find_pixel(name: &str) -> Action {
         Action {
             id: crate::ActionId::new(),
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 name: name.into(),
                 target_color: crate::Rgb::WHITE.into(),
@@ -202,8 +216,7 @@ mod tests {
     fn run_macro(name: &str) -> Action {
         Action {
             id: crate::ActionId::new(),
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::RunMacro(RunMacro {
                 macro_name: EntityName::new(name),
             }),
@@ -261,8 +274,7 @@ mod tests {
     fn fast_pixel(interval_ms: i32, seconds: f64, mode: crate::RepeatMode) -> Action {
         Action {
             id: crate::ActionId::new(),
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 name: "p".into(),
                 target_color: crate::Rgb::WHITE.into(),
@@ -333,8 +345,7 @@ mod tests {
             &mut looped,
             Action {
                 id: crate::ActionId::new(),
-                disabled: false,
-                else_enabled: None,
+                flags: ActionFlags::default(),
                 kind: ActionKind::Loop(Loop {
                     name: "n".into(),
                     count: Some(crate::Count::Times(3)),

@@ -7,9 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_yaml::{Mapping, Value};
-use sqyre_next_domain::{
-    Action, ActionType, FieldRef, FieldSpec, PressInput, Visit, ACTION_COMMON_FIELDS,
-};
+use sqyre_next_domain::{Action, ActionType, FieldRef, FieldSpec, PressInput, Visit};
 use sqyre_next_serialize::decode_macro_from_yaml;
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
@@ -71,6 +69,8 @@ fn visited_value(v: FieldRef<'_>) -> Value {
                 .map(|i| Value::Mapping(visited_map(rows.row(i))))
                 .collect(),
         ),
+        FieldRef::OptionalBool(b) => yaml!(&b),
+        FieldRef::Action(a) => yaml!(a),
         FieldRef::Actions(a) => yaml!(&a),
     }
 }
@@ -132,10 +132,7 @@ fn every_written_key_is_a_visited_field_with_its_value() {
             panic!("{ty}: not a mapping");
         };
         written.remove("type");
-        for common in ACTION_COMMON_FIELDS {
-            written.remove(common.key);
-        }
-        let mut visited = Mapping::new();
+        let mut visited = visited_map(&action.flags);
         action
             .kind
             .visit(|spec, v| insert_visited(&mut visited, spec, v));

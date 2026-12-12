@@ -161,7 +161,7 @@ mod tests {
     #[test]
     fn else_folder_hidden_until_enabled_and_disable_keeps_children() {
         let mut action = Action::new(kind("conditional"));
-        assert!(!action.disabled);
+        assert!(!action.flags.disabled);
         assert!(!action.else_folder_visible());
         assert!(action.enable_else_folder());
         assert!(action.else_folder_visible());
@@ -180,7 +180,7 @@ mod tests {
             .else_children_mut()
             .unwrap()
             .push(crate::Action::new(kind("wait")));
-        assert!(legacy.else_enabled.is_none());
+        assert!(legacy.flags.else_enabled.is_none());
         assert!(legacy.else_folder_visible());
         assert!(!Action::new(kind("wait")).else_folder_visible());
         assert!(!Action::new(kind("loop")).enable_else_folder());

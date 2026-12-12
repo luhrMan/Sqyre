@@ -717,6 +717,7 @@ fn resolve_slot_around_moving_sources(
 
 #[cfg(test)]
 mod tests {
+    use crate::ActionFlags;
     use crate::Conditional;
     use crate::Loop;
     use crate::Millis;
@@ -728,8 +729,7 @@ mod tests {
     fn detect_action(id: ActionId, then_id: ActionId) -> Action {
         Action {
             id,
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 target_color: crate::Rgb::WHITE.into(),
                 detection: DetectionBranch {
@@ -744,8 +744,7 @@ mod tests {
     fn wait(id: ActionId) -> Action {
         Action {
             id,
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::timed_wait(Millis(ScalarValue::Int(1))),
         }
     }
@@ -783,8 +782,7 @@ mod tests {
         let else_id = ActionId::new();
         let mut root = root_loop(vec![Action {
             id: cond_id,
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::Conditional(Conditional {
                 name: String::new(),
                 condition: Condition::default(),
@@ -973,8 +971,7 @@ mod tests {
         let child_id = ActionId::new();
         let mut root = root_loop(vec![Action {
             id: branch_id,
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind: ActionKind::Loop(Loop {
                 name: "inner".into(),
                 count: Some(crate::Count::Times(1)),

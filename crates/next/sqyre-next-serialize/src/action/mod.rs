@@ -125,14 +125,14 @@ mod tests {
                 ScalarValue::Int(5),
             )))],
         }));
-        action.disabled = true;
-        action.else_enabled = Some(false);
+        action.flags.disabled = true;
+        action.flags.else_enabled = Some(false);
         let encoded = action_to_map(&action).unwrap();
         assert!(encoded.get(Value::String("disabled".into())).is_some());
         assert!(encoded.get(Value::String("elseenabled".into())).is_some());
         let decoded = action_from_map(&encoded).unwrap();
-        assert!(decoded.disabled);
-        assert_eq!(decoded.else_enabled, Some(false));
+        assert!(decoded.flags.disabled);
+        assert_eq!(decoded.flags.else_enabled, Some(false));
         assert!(!decoded.else_folder_visible());
         assert_eq!(decoded.else_children().unwrap().len(), 1);
 

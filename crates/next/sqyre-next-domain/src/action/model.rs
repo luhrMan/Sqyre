@@ -2102,25 +2102,34 @@ time: 1
     }
 }
 
-/// One node in a macro action tree.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Action {
-    /// Runtime identity. Written as `uid` only when present on decode; never
-    /// serialized by default (see `action_to_map_with_uid` inject path).
-    #[serde(default, rename = "uid", skip_serializing)]
-    pub id: ActionId,
+/// The fields every action carries beside its type's own.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct ActionFlags {
     /// Skip this action, and anything it would run, when the macro runs.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub disabled: bool,
-    /// `Some(true)` shows the Else folder. `Some(false)` hides it without
-    /// dropping else children. `None` shows the folder only when it already
-    /// has children (saved macros from before the toggle).
+    /// Whether the Else folder shows: on shows it, off hides it without
+    /// dropping its actions, unset shows it only when it has actions.
     #[serde(
         default,
         rename = "elseenabled",
         skip_serializing_if = "Option::is_none"
     )]
     pub else_enabled: Option<bool>,
+}
+
+impl Unused for ActionFlags {}
+
+/// One node in a macro action tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Action {
+    /// Runtime identity. Read as `uid` when present on decode; never
+    /// written by default (see `action_to_map_with_uid` inject path).
+    #[serde(default, rename = "uid", skip_serializing)]
+    pub id: ActionId,
+    #[serde(flatten)]
+    pub flags: ActionFlags,
+    /// What the action does, with its type's own fields.
     #[serde(flatten)]
     pub kind: ActionKind,
 }
@@ -2130,8 +2139,7 @@ impl Action {
     pub fn new(kind: ActionKind) -> Self {
         Self {
             id: ActionId::new(),
-            disabled: false,
-            else_enabled: None,
+            flags: ActionFlags::default(),
             kind,
         }
     }
@@ -2202,7 +2210,7 @@ impl Action {
         if !self.has_else() {
             return false;
         }
-        match self.else_enabled {
+        match self.flags.else_enabled {
             Some(on) => on,
             None => self.else_children().is_some_and(|kids| !kids.is_empty()),
         }
@@ -2213,7 +2221,7 @@ impl Action {
         if !self.has_else() || self.else_folder_visible() {
             return false;
         }
-        self.else_enabled = Some(true);
+        self.flags.else_enabled = Some(true);
         true
     }
 
@@ -2222,7 +2230,7 @@ impl Action {
         if !self.else_folder_visible() {
             return false;
         }
-        self.else_enabled = Some(false);
+        self.flags.else_enabled = Some(false);
         true
     }
 
@@ -2257,8 +2265,7 @@ impl Action {
 pub fn root_loop(subactions: Vec<Action>) -> Action {
     Action {
         id: ActionId::root(),
-        disabled: false,
-        else_enabled: None,
+        flags: ActionFlags::default(),
         kind: ActionKind::Loop(Loop {
             name: "root".into(),
             count: Some(crate::Count::Times(1)),

@@ -204,28 +204,36 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum VariableType {
         #[default]
-        Auto = "auto",
-        Text = "text",
-        Number = "number",
+        Auto = "auto" => "Auto",
+        Text = "text" => "Text",
+        Number = "number" => "Number",
     }
 }
 
 /// User-declared macro variable (persisted).
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, crate::Fields)]
 pub struct VariableDecl {
+    /// The variable's name.
     #[serde(default, skip_serializing_if = "VarName::is_empty")]
+    #[field(kind = Text)]
     pub name: VarName,
+    /// What kind of value it holds.
     #[serde(rename = "type", default)]
+    #[field(label = "Type")]
     pub type_: VariableType,
+    /// The value it holds when the macro starts.
     #[serde(
         rename = "initialvalue",
         default,
         skip_serializing_if = "String::is_empty"
     )]
     pub initial_value: String,
+    /// What the variable is for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
 }
+
+impl crate::Unused for VariableDecl {}
 
 impl VariableDecl {
     pub fn initial_stored_value(&self) -> ScalarValue {

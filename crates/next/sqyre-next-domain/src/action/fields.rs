@@ -355,6 +355,8 @@ field_types! {
     Key => FieldKind::Key;
     Option<Key> => FieldKind::Key;
     Vec<Key> => FieldKind::Keys;
+    Option<bool> => FieldKind::Bool;
+    Action => FieldKind::Action;
     Vec<Action> => FieldKind::Actions;
     Vec<TagName> => FieldKind::Tags;
     Vec<TagFilter> => FieldKind::TagFilters;
@@ -412,6 +414,10 @@ pub enum FieldRef<'a> {
     Nested(&'a dyn Visit),
     /// A [`FieldKind::Toggle`]'s fields when on.
     Toggle(Option<&'a dyn Visit>),
+    /// A yes/no that may be unset.
+    OptionalBool(Option<bool>),
+    /// One action (the macro's `root`).
+    Action(&'a Action),
     Actions(&'a [Action]),
 }
 
@@ -441,6 +447,8 @@ pub enum FieldMut<'a> {
     Rows(&'a mut dyn RowList),
     Nested(&'a mut dyn Visit),
     Toggle(&'a mut dyn Toggled),
+    OptionalBool(&'a mut Option<bool>),
+    Action(&'a mut Action),
     Actions(&'a mut Vec<Action>),
 }
 
@@ -481,6 +489,8 @@ field_value! {
     Option<Key> => Key(v => *v), OptionalKey;
     Vec<Key> => Keys(v => v), Keys;
     PressInput => Input(v => *v), Input;
+    Option<bool> => OptionalBool(v => *v), OptionalBool;
+    Action => Action(v => v), Action;
     Vec<Action> => Actions(v => v), Actions;
 }
 
@@ -597,6 +607,8 @@ macro_rules! enum_field_values {
 }
 
 enum_field_values!(
+    crate::HotkeyTrigger,
+    VariableType,
     HorizontalOrder,
     ConditionOperator,
     ItemSortBy,
@@ -679,12 +691,6 @@ macro_rules! action_fields {
     };
 }
 
-use FieldKind::*;
-
-const fn f(key: &'static str, label: &'static str, kind: FieldKind) -> FieldSpec {
-    FieldSpec::new(key, label, kind)
-}
-
 /// The wire keys of a branch's actions and of its Else actions.
 const SUBACTIONS: &str = "subactions";
 const ELSE_ACTIONS: &str = "elseactions";
@@ -752,36 +758,6 @@ action_fields! {
     NavigateSelect(NavigateSelect),
 }
 
-const VARIABLE_DECL_FIELDS: &[FieldSpec] = &[
-    f("name", "Name", Text),
-    f("type", "Type", Enum(VariableType::KEYS)),
-    f("initialvalue", "Initial value", Text),
-    f("description", "Description", Text),
-];
-
-/// Fields of the macro document around the root action.
-pub const MACRO_FIELDS: &[FieldSpec] = &[
-    f("name", "Name", Text).required(),
-    f("root", "Root", Action).required(),
-    f("globaldelay", "Global delay", Number),
-    f("keyboarddelay", "Keyboard delay", Number),
-    f("mousedelay", "Mouse delay", Number),
-    f("hotkey", "Hotkey", Keys),
-    f(
-        "hotkey_trigger",
-        "Hotkey trigger",
-        Enum(crate::HotkeyTrigger::KEYS),
-    ),
-    f("tags", "Tags", Tags),
-    f("variables", "Variables", Rows(VARIABLE_DECL_FIELDS)),
-];
-
-/// Fields every action may carry beside its type's own.
-pub const ACTION_COMMON_FIELDS: &[FieldSpec] = &[
-    f("disabled", "Disabled", Bool),
-    f("elseenabled", "Else enabled", Bool),
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -793,7 +769,7 @@ mod tests {
             let used = ActionType::ALL
                 .iter()
                 .flat_map(|t| t.fields())
-                .any(|f| f.kind == Bounded(*b));
+                .any(|f| f.kind == FieldKind::Bounded(*b));
             assert!(used, "{b:?} has no field");
         }
     }
@@ -841,7 +817,11 @@ mod tests {
     fn keys_are_unique_within_a_type() {
         for &t in ActionType::ALL {
             let mut keys: Vec<_> = t.fields().iter().flat_map(FieldSpec::wire_keys).collect();
-            keys.extend(ACTION_COMMON_FIELDS.iter().flat_map(FieldSpec::wire_keys));
+            keys.extend(
+                <crate::ActionFlags as Fields>::FIELDS
+                    .iter()
+                    .flat_map(FieldSpec::wire_keys),
+            );
             let n = keys.len();
             keys.sort_unstable();
             keys.dedup();

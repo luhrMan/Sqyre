@@ -799,6 +799,8 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         | FieldRef::Input(_)
         | FieldRef::Nested(_) => false,
         FieldRef::Toggle(fields) => fields.is_none(),
+        FieldRef::OptionalBool(b) => b.is_none(),
+        FieldRef::Action(_) => false,
     }
 }
 
