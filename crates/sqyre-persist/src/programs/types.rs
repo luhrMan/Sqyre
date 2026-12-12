@@ -107,6 +107,18 @@ impl Default for ProgramMask {
     }
 }
 
+impl ProgramMask {
+    /// The geometry key `key` (`base`, `height`, `radius`) is one this
+    /// mask's shape does not use: it is unread, unchecked and hidden, and
+    /// kept as written.
+    pub fn ignores(&self, key: &str) -> bool {
+        match self.shape {
+            MaskShape::Rectangle => key == "radius",
+            MaskShape::Circle => matches!(key, "base" | "height"),
+        }
+    }
+}
+
 /// Named group of search areas and points navigated together by Navigate Select.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ProgramAtlas {

@@ -300,13 +300,20 @@ impl FormState for MasksForm {
         {
             return false;
         }
-        if ed.drafts.mask.shape == "circle" {
-            !validate_numeric_expression(&ed.drafts.mask.radius, active_macro).blocks_submit()
-        } else {
-            !validate_numeric_expression(&ed.drafts.mask.base, active_macro).blocks_submit()
-                && !validate_numeric_expression(&ed.drafts.mask.height, active_macro)
-                    .blocks_submit()
+        let Some(mask) = ed.drafts.mask() else {
+            return false;
+        };
+        for (key, text) in [
+            ("base", &mask.base),
+            ("height", &mask.height),
+            ("radius", &mask.radius),
+        ] {
+            if !mask.ignores(key) && validate_numeric_expression(text, active_macro).blocks_submit()
+            {
+                return false;
+            }
         }
+        true
     }
 }
 

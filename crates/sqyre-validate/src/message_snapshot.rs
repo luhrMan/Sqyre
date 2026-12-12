@@ -7,8 +7,8 @@
 use crate::{validate_action, validate_action_persist};
 use sqyre_domain::test_support::blank_with;
 use sqyre_domain::{
-    Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, ScalarValue,
-    VariableAssignment,
+    Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, RepeatMode,
+    ScalarValue, VariableAssignment,
 };
 use std::fmt::Write as _;
 use std::path::Path;
@@ -44,9 +44,13 @@ pub(crate) fn bounded_cases() -> Vec<BoundedCase> {
     cases
 }
 
-/// A blank `case.action` with its bounded field set to `value`.
+/// A blank `case.action` with its bounded field set to `value`, in a mode
+/// that uses the field (a detection that repeats, so its timing counts).
 pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
-    blank_with(case.action, |kind| {
+    let action = blank_with(case.action, |kind| {
+        if let Some(detection) = kind.detection_mut() {
+            detection.wait.repeat_mode = RepeatMode::RepeatUntilFound;
+        }
         kind.visit_mut(|field, slot| {
             if field.key == case.field.key {
                 match slot {
@@ -56,7 +60,14 @@ pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
                 }
             }
         })
-    })
+    });
+    assert!(
+        !action.kind.ignores(case.field.key),
+        "{:?} ignores {}",
+        case.action,
+        case.field.key
+    );
+    action
 }
 
 const SNAPSHOT: &str = "src/snapshots/messages.txt";

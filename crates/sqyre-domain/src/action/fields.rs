@@ -415,8 +415,9 @@ pub(crate) const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec
 
 /// A struct's field list: `field: (spec)` is one field, `field: [Type]` a
 /// flattened struct with its own list, in wire order. Generates [`Fields`]
-/// and [`Visit`] for the struct; an optional `ignores |value, key| expr`
-/// is its [`Visit::ignores`] (none ignored without it).
+/// and [`Visit`] for the struct. Its [`Visit::ignores`] is the optional
+/// `ignores |value, key| expr` (the struct's own rule), or-ed with the
+/// rules of its flattened members.
 macro_rules! field_list {
     (
         impl $Struct:ident { $($field:ident: $row:tt),+ $(,)? }
@@ -441,9 +442,18 @@ macro_rules! field_list {
             }
 
             fn ignores(&self, key: &str) -> bool {
-                field_list!(@ignores self, key $(, |$value, $key| $ignores)?)
+                let Self { $($field),+ } = self;
+                $(field_list!(@member_ignores $field, $row, key) ||)+
+                    field_list!(@ignores self, key $(, |$value, $key| $ignores)?)
             }
         }
+    };
+    (@member_ignores $field:ident, ($spec:expr), $key:ident) => {{
+        let _ = $field;
+        false
+    }};
+    (@member_ignores $field:ident, [$T:ty], $key:ident) => {
+        <$T as Visit>::ignores($field, $key)
     };
     (@ignores $self_:ident, $key_:ident) => {{
         let _ = ($self_, $key_);
@@ -519,8 +529,21 @@ macro_rules! action_fields {
                     })+
                 }
             }
+
+            /// The rules of this action's boxed data and flattened members.
+            fn members_ignore(&self, key: &str) -> bool {
+                match self {
+                    $(action_fields!(@pat $Variant $body data) => {
+                        action_fields!(@ignores $body, data, key)
+                    })+
+                }
+            }
         }
     };
+    (@ignores { $($field:ident: $row:tt),+ $(,)? }, $data:ident, $key:ident) => {
+        $(field_list!(@member_ignores $field, $row, $key) ||)+ false
+    };
+    (@ignores ($T:ty), $data:ident, $key:ident) => { <$T as Visit>::ignores($data, $key) };
     (@list { $($field:ident: $row:tt),+ $(,)? }) => {{
         const LIST: &[FieldSpec] = field_list!(@rows $($row)+);
         LIST
@@ -585,6 +608,11 @@ field_list! {
         .unit("ms")),
         max_iterations: (f("maxiterations", "Max iterations", Bounded(Bounded::MAX_ITERATIONS))),
     }
+    ignores |wait, key| match key {
+        "waittilfoundseconds" | "waittilfoundintervalms" => !wait.uses_timing(),
+        "maxiterations" => !wait.uses_max_iterations(),
+        _ => false,
+    }
 }
 
 field_list! {
@@ -632,6 +660,11 @@ field_list! {
         sort_then: (f("sortthen", "Then", Enum(ItemSortThen::KEYS))),
         tag_priority: (f("tagpriority", "Tag priority", Strings)),
         detection: [DetectionBranch],
+    }
+    ignores |search, key| match key {
+        "sortthen" => search.sort_by == ItemSortBy::Manual,
+        "tagpriority" => search.sort_by != ItemSortBy::Tags,
+        _ => false,
     }
 }
 
@@ -861,8 +894,14 @@ action_fields! {
 
 impl ActionKind {
     /// The field with wire key `key` is one this action's mode does not use:
-    /// the executor never reads it, the editor hides it, and validate skips it.
+    /// the executor never reads it, the editor hides it, and validate skips
+    /// it. The action's own rules, then those of its data and flattened
+    /// members.
     pub fn ignores(&self, key: &str) -> bool {
+        self.own_ignores(key) || self.members_ignore(key)
+    }
+
+    fn own_ignores(&self, key: &str) -> bool {
         match self {
             Self::Wait {
                 mode: WaitMode::Timed,

@@ -1527,4 +1527,145 @@ mod tests {
         });
         assert!(validate_action(&a, None).is_ok());
     }
+
+    /// Each relevance rule (I21): the field is ignored exactly in the mode
+    /// that does not use it, and an invalid value there blocks nothing until
+    /// the mode uses it.
+    #[test]
+    fn ignored_fields_are_unchecked_until_their_mode_uses_them() {
+        use sqyre_domain::test_support::blank_with;
+        use sqyre_domain::Visit;
+        use sqyre_domain::{
+            ActionType, ConditionClause, ConditionOperator, ItemSortBy, RepeatMode, ScalarValue,
+            WaitMode,
+        };
+        let detection = |repeat: RepeatMode| {
+            blank_with(ActionType::ImageSearch, |k| {
+                if let ActionKind::ImageSearch(d) = k {
+                    d.name = "x".into();
+                    d.targets = vec!["Game~Potion".into()];
+                    d.detection.wait.repeat_mode = repeat;
+                    d.detection.wait.wait_til_found_seconds = -1.0;
+                    d.detection.wait.max_iterations = -1;
+                }
+            })
+        };
+        let sorted = |by: ItemSortBy| {
+            blank_with(ActionType::ImageSearch, |k| {
+                if let ActionKind::ImageSearch(d) = k {
+                    d.sort_by = by;
+                }
+            })
+        };
+        let moved = |smooth: bool| {
+            blank_with(ActionType::Move, |k| {
+                if let ActionKind::Move {
+                    point,
+                    smooth: s,
+                    smooth_low,
+                    ..
+                } = k
+                {
+                    *point = sqyre_domain::CoordinateRef("Game~Spot".into());
+                    *s = smooth;
+                    *smooth_low = 5.0;
+                }
+            })
+        };
+        let waited = |mode: WaitMode| {
+            blank_with(ActionType::Wait, |k| {
+                if let ActionKind::Wait { mode: m, .. } = k {
+                    *m = mode;
+                }
+            })
+        };
+        let focused = |previous: bool| {
+            blank_with(ActionType::FocusWindow, |k| {
+                if let ActionKind::FocusWindow { previous: p, .. } = k {
+                    *p = previous;
+                }
+            })
+        };
+        let clause = |operator: ConditionOperator| ConditionClause {
+            left: ScalarValue::String("${a}".into()),
+            operator,
+            right: ScalarValue::String(String::new()),
+        };
+        let condition = |operator: ConditionOperator| {
+            blank_with(ActionType::Conditional, |k| {
+                if let ActionKind::Conditional { condition, .. } = k {
+                    condition.clauses = vec![clause(operator)];
+                }
+            })
+        };
+
+        // (action, wire key, ignored, whether validate passes)
+        let cases: [(Action, &str, bool, Option<bool>); 18] = [
+            (
+                detection(RepeatMode::Once),
+                "waittilfoundseconds",
+                true,
+                Some(true),
+            ),
+            (
+                detection(RepeatMode::WaitUntilFound),
+                "waittilfoundseconds",
+                false,
+                Some(false),
+            ),
+            (
+                detection(RepeatMode::Once),
+                "waittilfoundintervalms",
+                true,
+                None,
+            ),
+            (
+                detection(RepeatMode::WaitUntilFound),
+                "maxiterations",
+                true,
+                None,
+            ),
+            (
+                detection(RepeatMode::RepeatUntilFound),
+                "maxiterations",
+                false,
+                None,
+            ),
+            (sorted(ItemSortBy::Manual), "sortthen", true, None),
+            (sorted(ItemSortBy::Name), "sortthen", false, None),
+            (sorted(ItemSortBy::Name), "tagpriority", true, None),
+            (sorted(ItemSortBy::Tags), "tagpriority", false, None),
+            (moved(false), "smoothlow", true, Some(true)),
+            (moved(true), "smoothlow", false, Some(false)),
+            (waited(WaitMode::Timed), "continuekey", true, None),
+            (waited(WaitMode::ContinueKey), "time", true, None),
+            (waited(WaitMode::ContinueKey), "continuekey", false, None),
+            (focused(true), "windowtitle", true, None),
+            (focused(false), "windowtitle", false, None),
+            (
+                condition(ConditionOperator::IsSet),
+                "clauses",
+                false,
+                Some(true),
+            ),
+            (
+                condition(ConditionOperator::Equals),
+                "clauses",
+                false,
+                Some(false),
+            ),
+        ];
+        for (action, key, ignored, passes) in cases {
+            let what = format!("{} {key} ({:?})", action.action_type().key(), action.kind);
+            assert_eq!(action.kind.ignores(key), ignored, "{what}");
+            if let Some(passes) = passes {
+                let checked = validate_action(&action, None);
+                assert_eq!(checked.is_ok(), passes, "{what}: {checked:?}");
+            }
+        }
+
+        // A unary clause leaves its right side unchecked.
+        assert!(clause(ConditionOperator::IsEmpty).ignores("right"));
+        assert!(!clause(ConditionOperator::Equals).ignores("right"));
+    }
 }

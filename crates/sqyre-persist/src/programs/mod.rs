@@ -1097,4 +1097,19 @@ General:
             );
         });
     }
+
+    /// A mask's shape decides which geometry it ignores (I21).
+    #[test]
+    fn a_mask_ignores_the_geometry_its_shape_does_not_use() {
+        let rect = ProgramMask::default();
+        let circle = ProgramMask {
+            shape: sqyre_domain::MaskShape::Circle,
+            ..Default::default()
+        };
+        for key in ["base", "height", "radius"] {
+            assert_eq!(rect.ignores(key), key == "radius", "rectangle {key}");
+            assert_eq!(circle.ignores(key), key != "radius", "circle {key}");
+        }
+        assert!(!rect.ignores("centerx") && !circle.ignores("centerx"));
+    }
 }
