@@ -58,10 +58,10 @@ app (root value, view state, intent dispatcher, builds Services; no UI code)
 
 | ID | Invariant | Enforced by | Steps |
 |----|-----------|-------------|-------|
-| I1 | Every library change goes through `LibraryHandle::commit`; nothing edits the library in place. | Type: `commit` takes only a `Checked` from `preview`; a read-only library has no `Writer`; `macros_mut` deleted | `checked-commit`, the page steps |
+| I1 | Every library change goes through `LibraryHandle::commit`; nothing edits the library in place. | Type: only a `Checked<'_>` from `preview` commits, and it borrows the `Writer`, so it cannot go stale; a read-only library has no `Writer`; `macros_mut` banned now, deleted at `page-macros` | `commit-ratchet`, `checked-commit`, the page steps |
 | I2 | A save never holds less than was loaded unless an op deleted it; unreadable entries survive unchanged. | Test: load → save round-trip with broken entries | done |
 | I3 | One load path, one commit door, one save-failure report. | Type: `Database` `pub(crate)`; `Library::load` the only constructor | done; `walk` (the report) |
-| I4 | A macro runs only through one validating gate, from any origin. | Type: `RunnableMacro` has a private field; executor and `MacroLookup` use it | `runnable-macro` |
+| I4 | A macro runs only through one validating gate, from any origin. Sub-macro cycle and depth limits stay runtime checks (they depend on the lookup). | Type: `RunnableMacro(Arc<Macro>)` has a private field and is read-only; executor and `MacroLookup` use it | `runnable-macro` |
 | I5 | Each run tunable has one definition and type. | Type: one `RunOptions` | `run-options` |
 | I6 | No two names in one scope share a `NameKey`; every lookup uses it. | Type: private names; lookups take `&NameKey` | `name-key`, `unique-names`, `lookups-by-key` |
 | I7 | Window membership has one answer on every OS. | Type: `WindowFocuser` only lists and activates | `window-binding` |
@@ -69,18 +69,18 @@ app (root value, view state, intent dispatcher, builds Services; no UI code)
 | I9 | No crate installs wiring into a global another crate reads. | Type: no `host::install`; test: no `static` `dyn` outside FFI slots | services steps, `egui-out-of-app` |
 | I10 | Crate edges follow the layers; no crate imports another's platform modules. | `cargo deny` wrappers; capture's `linux` private | `crate-rules`, crate steps |
 | I11 | Every persisted type has a typed wire format, schema check and round-trip test. | Type: `#[derive(Fields)]` gives the wire-check table | `derive-everywhere`, `program-entities` |
-| I12 | Error causes are kept, never flattened to strings across crates. | Type: no `String` payload variants except a reviewed `Message` | `error-causes` |
+| I12 | Error causes are kept, never flattened to strings across crates. | Type: no `String` payload variants; the reviewed `Message` holds `&'static str` | `error-causes` |
 | I13 | Every commit is built on Linux, Windows and Android before it merges. | CI on PRs into `main` | `verify-branch`, `windows-ci` |
-| I14 | An op exists only for what its kind allows; every change is one undo step, a delete that removes files included (its files go to the trash). | Type: capability-bounded `Op` constructors from `entity_kind!`; private `History`, read only as `UndoState`. Test: inverse-op property test | `entity-kinds` → `history` |
-| I15 | The UI is one walk over the root value: a node's type picks its view, its depth its panel, its path its identity; every interaction is an intent; each field kind has one widget; each command shows only where its node's type puts it. | Type: exhaustive kind matches; search row, row menu and Update strip built only by the renderer; `sqyre-app` cannot name egui | `intents`, `walk`, the page steps |
+| I14 | An op exists only for what its kind allows; every change is one undo step, a delete that removes files included (its files go to the trash). Placement under a parent stays a runtime check in `preview` (the tree is built at runtime). | Type: sealed capability traits from `entity_kind!` bound the `Op` constructors; private `History`, read only as `UndoState`. Test: inverse-op property test | `entity-kinds` → `history` |
+| I15 | The UI is one walk over the root value: a node's type picks its view, its depth its panel, its path its identity; every interaction is an intent; each field kind has one widget; each command shows only where its node's type puts it. | Type: exhaustive kind matches (`deny(clippy::wildcard_enum_match_arm)` in the walk's match modules); search row, row menu and Update strip built only by the renderer; `sqyre-app` cannot name egui | `intents`, `walk`, the page steps |
 | I16 | Every size, space, colour, stroke, radius and text style is a theme type only the theme constructs. | Type: private constructors in `sqyre-theme` | `theme` |
 | I17 | Every error and warning is a `Problem` shown as an icon at its path and at every reference to it. | Type: `Problems` is the only report API | `walk` |
-| I18 | Every surface is a `Surface` whose kind, derived from what opened it, decides opening, keys, closing and size. | Type: exhaustive matches over `SurfaceKind`; raw windows only in `surface/` | `surfaces` |
+| I18 | Every surface is a `Surface` whose kind, derived from what opened it, decides opening, keys, closing and size. | Type: exhaustive matches over `SurfaceKind` (`deny(clippy::wildcard_enum_match_arm)` in `surface/`); raw windows only in `surface/` | `surfaces` |
 | I19 | egui is a dependency only of `sqyre-ui` and `sqyre-overlay`. | `cargo deny` wrappers on the egui crates | `egui-out-of-app` |
 | I20 | A field's `Default`, wire default and skip predicate are one value; every value round-trips, an emptied one included. | `wire_default!`; omitted-defaults and round-trip tests | done |
-| I21 | Whether a field is used in its value's mode has one answer, `ignores`; an ignored field is unread, unchecked, hidden and kept. | Type: `ActionKind::ignores`; test: the walk shows a field exactly when it is not ignored | done; `walk` (hiding) |
+| I21 | Whether a field is used in its value's mode has one answer, `ignores`; an ignored field is unread, unchecked, hidden and kept. | Type: `ActionKind::ignores(FieldId)` over ids the derive emits, so a misspelled field does not compile; test: the walk shows a field exactly when it is not ignored | `fields-derive`, `derive-everywhere` (typed ids); `walk` (hiding) |
 | I22 | A field holding one of a fixed list of words is an enum; an unknown word is a decode error; option lists come only from the enum. | Type: `string_enum!`; option lists only from `ALL` | done |
-| I23 | Facts about an action type are read from its field table or one exhaustive match. | Type: `const fn` over `ActionType::fields()`, no wildcard arms | done |
+| I23 | Facts about an action type are read from its field table or one exhaustive match. | Type: `const fn` over `ActionType::fields()`; `deny(clippy::wildcard_enum_match_arm)` in `action/fields.rs` and `action/meta` | done; `crate-rules` (the lint) |
 
 **Not covered:** algorithm internals of `sqyre-match` / `sqyre-vision`;
 the overlay button hosts
@@ -134,11 +134,29 @@ Crate `sqyre-fields-derive`: `#[derive(Fields)]` replaces `field_list!`,
 test stays), default from `wire_default!`, kind from the field type's
 `FieldType`, label from the name, help from the doc comment (required),
 order from declaration, group from a flattened nested struct. Closed
-attribute set: `kind`, `output`, `label`, `advanced`, `summary`, `skip`,
-`place`.
+attribute set: `kind`, `output`, `label`, `advanced`, `summary`, `skip`.
+`#[derive(Fields)]` is for saved types only. View types with no wire
+format (the root `Sqyre<'a>`, `Page<'a>`) use `#[derive(View)]`, whose only
+attribute is `place`; each derive rejects the other's attributes.
 
-**Enforced by** `trybuild` cases with our messages. **Touches** new crate,
-workspace `Cargo.toml`.
+- **Typed field ids:** the derive emits one `FieldId<T>` constant per field
+  (`Wait::MESSAGE`); `ignores`, validate, the executor and the walk take
+  `FieldId`, never a wire string.
+- **Diagnostics:** a missing doc comment is a `compile_error!` at the
+  field's span ("field `tolerance` needs a doc comment; it becomes the help
+  text"); `FieldType` carries `#[diagnostic::on_unimplemented]` naming
+  `FieldType` and `#[field(skip)]`; blanket impls (`Option<T>`, `Vec<T>`)
+  carry `#[diagnostic::do_not_recommend]`.
+- **Support paths:** generated code uses `#[doc(hidden)] pub mod __private`
+  in domain; `crates/AGENTS.md` says only the derive uses it and
+  diff-quality flags `__private` outside generated code.
+- **Build cost:** `syn` with `default-features = false` (`derive`,
+  `parsing`, `printing`, `proc-macro`; `full` only if needed); a clean
+  build is measured before and after.
+
+**Deletes** `ignores(&self, key: &str)`. **Enforced by** `trybuild` cases
+with our messages (the derive's own messages only, for both derives). **Touches** new crate,
+workspace `Cargo.toml`, domain `action/fields.rs`.
 
 #### `fewer-action-types`
 **After** `fields-derive` · **Fixes** S51 (a press written three times,
@@ -190,7 +208,13 @@ serialize, ui field specs.
 
 `NameKey::of(&str)` (`caseless`, trimmed, no locale) is the only name
 comparison. `EntityName<K>` and `VarName` hold their name privately and
-give its key.
+give its key. `NameKey` implements only `Eq`, `Ord` and `Hash` (no
+`From<&str>`, `PartialEq<str>` or `Deref<Target = str>`). Keys are built
+once at load and commit and indexed, not per comparison on hot paths (run
+lookups, the walk's name sort). `EntityName::new` cannot fail: a bad
+name on load decodes verbatim and `validate_name` reports it.
+`EntityName`'s `==` compares by key, so `a.name == b.name` cannot bypass
+I6; round-trip tests compare YAML bytes, as the golden fixtures do.
 
 **Deletes** ad hoc comparisons on the types it wraps. **Enforced by**
 private names; table test (ASCII, `ß`/`ss`, composed `é`, Turkish `İ`,
@@ -224,43 +248,83 @@ Measure `commit` on a large library first. `entity_kind!`, capabilities
 and `COMMANDS`; macro-scoped targets.
 
 ```rust
-entity_kind!(Macro:    New, Duplicate, Rename, Delete);
-entity_kind!(Action:   New, Duplicate, Delete, Move);
-entity_kind!(Variable: New, Rename, Delete);
-entity_kind!(Item:     New, Duplicate, Rename, Delete(files));
+entity_kind!(Macro:         New, Duplicate, Rename, Delete);
+entity_kind!(Action:        New, Duplicate, Delete, Move);
+entity_kind!(Variable:      New, Rename, Delete);
+entity_kind!(Program:       New, Duplicate, Rename, Delete(files));
+entity_kind!(Item:          New, Duplicate, Rename, Delete(files));
+entity_kind!(Variant:       New, Duplicate, Rename, Delete(files));
+entity_kind!(Point:         New, Duplicate, Rename, Delete);
+entity_kind!(SearchArea:    New, Duplicate, Rename, Delete(files));
+entity_kind!(Mask:          New, Duplicate, Rename, Delete(files));
+entity_kind!(Atlas:         New, Duplicate, Rename, Delete);
+entity_kind!(OverlayButton: New, Delete);   // its name is its macro's
 ```
+
+Every saved kind is `Entity` (updatable). An action's `name` is a field:
+changing it is an `Update`, so `Action` has no `Rename`. Per-value refusals
+stay runtime checks in `preview`: General (and its hub) cannot be renamed or
+deleted; Original, General and the hub variants cannot be renamed.
 
 **Deletes** per-kind capability checks. **Enforced by** type. **Touches**
 persist `library/`, domain.
 
+#### `commit-ratchet`
+**After** `verify-branch` · **Makes true** I1 (part: no new bypass)
+
+`clippy.toml` `disallowed-methods` bans `LibraryHandle::macros_mut` and
+`macros_mut_and_catalog`; today's call sites carry
+`#[expect(clippy::disallowed_methods, reason = "until page-macros")]`.
+A named, temporary exception the owner approved (2026-12-11); the page
+step that removes each call site removes its `expect`, and `page-macros`
+deletes the methods and the ban.
+
+**Enforced by** clippy. **Touches** `clippy.toml`, app call sites.
+
 #### `typed-ops`
 **After** `entity-kinds` · **Makes true** I14 (part)
 
-`Op` has private fields and a constructor only for what a kind allows;
-action and variable ops; `MacroMeta`.
+`Op` (`#[must_use]`) has private fields and a constructor only for what a
+kind allows; action and variable ops; `MacroMeta`. `entity_kind!` stays a
+table that emits marker types and sealed impls; the constructors are
+written by hand. Each capability trait is sealed and says why it fails:
 
 ```rust
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be renamed",
+    note = "capabilities are declared in `entity_kind!` (persist/library/kinds.rs)")]
+pub trait Renamable: sealed::Sealed + Kind {}
+
 impl Op {
     pub fn rename<K: Renamable>(t: Target<K>, to: Name<K>) -> Op;
     pub fn delete<K: Deletable>(t: Target<K>) -> Op;
-    pub fn update<T: Fields>(d: Draft<T>) -> Op;
-    pub fn r#move<K: Movable>(t: Target<K>, parent: ActionId, index: usize) -> Op;
+    pub fn update<E: Entity>(d: Draft<E>) -> Op;   // sealed, one per kind
+    pub fn move_action(t: Target<Action>, parent: ActionId, index: usize) -> Op;
 }
 ```
 
-**Deletes** `EntityOp`'s public variants. **Enforced by** type. **Touches**
+**Deletes** `EntityOp`'s public variants. **Enforced by** type; one
+`compile_fail,E0277` doctest per missing capability and one for
+`Op::update` on a non-entity (error codes always pinned). **Touches**
 persist `library/`, app callers of `commit`.
 
 #### `checked-commit`
 **After** `typed-ops` · **Makes true** I1, I14 (part)
 
-`Writer::preview(ops) -> Result<Checked, CommitError>`; `commit(Checked,
-LiveHolders) -> ChangeReport`; `commit` records inverse ops. A delete
+`Writer::preview(ops) -> Result<Checked<'_>, CommitError>`; `Checked<'w>`
+(`#[must_use]`) borrows the `Writer` mutably, shows its `PreviewReport`,
+and `Checked::commit(self, LiveHolders) -> ChangeReport` consumes it, so
+a second preview while one is held is E0499 and a stale `Checked` cannot
+commit. A preview shown across frames (a delete confirm) keeps its ops and
+previews again on Confirm; drafts stay the cross-frame value. `ChangeReport`
+is `#[must_use = "save settings when live_changed is true"]`. `commit`
+records inverse ops. Placement under a parent stays a runtime check in
+`preview`. A delete
 moves its files to `trash/` (the inverse brings them back), pruned at
 startup after `TRASH_KEEP_DAYS` (30).
 
-**Deletes** `commit(&[EntityOp], …)`. **Enforced by** type; inverse-op
-property test; coverage floor on `LibraryHandle`. **Touches** persist
+**Deletes** `commit(&[EntityOp], …)`. **Enforced by** type; a
+`compile_fail,E0499` doctest for a held preview; inverse-op property test; coverage floor on `LibraryHandle`. **Touches** persist
 `library/handle.rs`, `library/mod.rs`, app callers.
 
 #### `history`
@@ -338,7 +402,11 @@ overlay, app `run/mod.rs`.
 defined twice)
 
 `RunOptions` (domain, `Bounded`), stored in settings, replaces the run
-scalars in settings, `RunKit` and `ExecDeps`.
+scalars in settings, `RunKit` and `ExecDeps`. No sentinels: "use the
+default" is `None` of an `Option<NonZeroU32>` (`while_max_iterations`,
+`close_matches_distance`, `Bounded::MAX_ITERATIONS`), never 0 or ≤0.
+`Bounded::new` asserts `min <= max` and a `const` forces every range to
+evaluate; `BoundedNum::from_f64` documents that it saturates.
 
 **Deletes** the eight scalar fields on `RunKit` and `ExecDeps`. **Enforced
 by** type. **Touches** domain, settings, executor `ctx.rs`, app
@@ -366,15 +434,21 @@ settings changes, never per frame.
 frame without a change. **Touches** app `run/mod.rs`, android.
 
 #### `runnable-macro`
-**After** `run-kit` · **Makes true** I4 · **Fixes** S3 (sub-macros never
+**After** `run-kit`, `lookups-by-key` · **Makes true** I4 · **Fixes** S3 (sub-macros never
 validated), S18 (`validate_macro` called from six places)
 
-`RunnableMacro` (validate; private field; only `RunnableMacro::check(&Macro)`
-builds it) is the only thing the executor runs; `MacroLookup::get`
-returns it (edge `ports → validate`). Run Macro errors: `NoRoot`,
+`RunnableMacro(Arc<Macro>)` (validate; private field; read-only `Deref`,
+cheap `Clone`; only `RunnableMacro::check(&Macro)` builds it) is the only
+thing the executor runs; `MacroLookup::get(&NameKey) -> Option<RunnableMacro>`
+returns it (edge `ports → validate`). Run state leaves `Macro`: runtime
+variables and monitor-scaled coordinates live in the executor, so
+`execute_macro_with(&mut Macro, …)` becomes `run(&RunnableMacro, …)`.
+Cycle and depth limits stay runtime checks. Run Macro errors: `NoRoot`,
 `Cycle { stack }`, `DepthExceeded { max }`, `InvalidMacro { name, source }`.
 
-**Deletes** the other `validate_macro` call sites. **Enforced by** type;
+**Deletes** the other `validate_macro` call sites, `Macro::init_runtime_variables`
+and `apply_monitor_sizes` on `Macro`. **Enforced by** type; a
+`compile_fail,E0308` doctest (a plain `&Macro` does not run);
 table test (hotkey, toolbar, launch and Run Macro agree; the error names the
 invalid sub-macro); coverage floor. **Touches** validate, ports, executor,
 app, hotkeys.
@@ -422,8 +496,11 @@ type.
 
 `Services` (in `sqyre-ui`): ports traits built once by the app and handed
 to the overlay (the executor's half is `run-kit`, the UI's `intents`).
-`Option` only for a capability the platform may lack;
-`Services::unavailable()` for tests. Hand-drawn panels keep `host::get`
+`Option` only for a capability the platform may lack (capturer, OCR,
+window focuser); sinks (logger, highlighter, click effects, runtime-var
+sink, stop flag) are plain values with no-op implementations.
+`Services::unavailable()` exists only under
+`cfg(any(test, feature = "test-support"))`. Hand-drawn panels keep `host::get`
 until their page moves.
 
 **Deletes** the overlay's registry reads. **Enforced by** type. **Touches**
@@ -463,9 +540,14 @@ in `egui-out-of-app`, once the last site moves. **Touches** ui, app.
 
 `cargo deny` rules for every crate whose edges already match the target;
 each crate step below adds its crate's rule. `crates/AGENTS.md` and the
-`crate-boundaries` skill describe the target.
+`crate-boundaries` skill describe the target. `#![forbid(unsafe_code)]` in
+`lib.rs` of every crate with no FFI (domain, validate, serialize, persist,
+ports, executor; bridges, theme and fields-derive when their steps create
+them). `#![deny(clippy::wildcard_enum_match_arm)]` in the modules that hold
+type facts (`action/fields.rs`, `action/meta`); `surfaces` and `walk` add it
+to theirs.
 
-**Enforced by** `cargo deny`. **Touches** `deny.toml`, `crates/AGENTS.md`,
+**Enforced by** `cargo deny`; the lint attributes. **Touches** `deny.toml`, `crates/AGENTS.md`,
 `.agents/skills/`.
 
 #### `leftovers`
@@ -552,9 +634,13 @@ is the only session-env reader.
 
 `overlay-buttons`, `native-runtime` and the overlay's `runtime` go;
 `hooks` becomes `cfg(not(target_os = "android"))`. Left:
-`portal-capture`, `dhat-heap`, `test-support`, `sandbox`.
+`portal-capture`, `dhat-heap`, `test-support`, `sandbox`. `portal-capture`
+off Linux is a `compile_error!` in `sqyre-capture/src/lib.rs`; a `make check`
+script fails when a normal (non-dev) dependency turns on `test-support`
+(`cargo tree -e features --edges normal`).
 
-**Deletes** the features and their cfgs. **Enforced by** `Cargo.toml`.
+**Deletes** the features and their cfgs. **Enforced by** `Cargo.toml`;
+the `compile_error!`; the `test-support` script.
 **Touches** overlay, hotkeys, app, `Makefile`.
 
 #### `jni-contract`
@@ -562,7 +648,8 @@ is the only session-env reader.
 strings)
 
 One table in `sqyre-android`; `build.rs` writes the Kotlin `external
-fun`s (or a test compares them).
+fun`s (or a test compares them). Codes that cross into Kotlin are
+`#[repr(i32)]` with `const _: () = assert!(Kind::X as i32 == 3)` per value.
 
 **Deletes** the hand-written declarations. **Enforced by** build or test.
 **Touches** android, `android/`.
@@ -579,14 +666,17 @@ Env reads through one accessor module per crate.
 **After** per crate, below · **Makes true** I12 · **Fixes** S19 (~130
 `map_err(… to_string())`)
 
-No `String` payload variants except a documented `Message`; causes are
-`#[from]` / `#[source]`. One commit per crate, each after the step that
+No `String` payload variants; the documented `Message` holds
+`&'static str`, so dynamic text becomes a typed variant (validate's
+`Message(format!(…))` sites become `InvalidName { name, source }` and the
+like); causes are `#[from]` / `#[source]`. One commit per crate, each after the step that
 churns it most: capture after `capture-desktop`, persist after
 `program-entities`, executor and vision after `vision-search`, hotkeys
 after `bridges`, app and ui after the page steps, the rest any time.
 
-**Deletes** the string-flattening sites. **Enforced by** one test per crate
-walks `source()`; diff-quality flags new `map_err(… to_string())`.
+**Deletes** the string-flattening sites and, with the last crate, the
+diff-quality `map_err(… to_string())` flag. **Enforced by** type; one test
+per crate walks `source()`.
 **Touches** each crate's error types.
 
 ### UI
@@ -598,14 +688,14 @@ walks `source()`; diff-quality flags new `map_err(… to_string())`.
 `Services`.
 
 ```rust
-#[derive(Fields)]
+#[derive(View)]
 struct Sqyre<'a> {
     #[field(place = Toolbar)] run: &'a RunState,
     #[field(place = Toolbar)] undo: UndoState,
     #[field(place = Status)]  problems: &'a Problems,
     #[field(place = Pages)]   page: Page<'a>,
 }
-#[derive(Fields)]
+#[derive(View)]
 enum Page<'a> { Macros(MacroPage<'a>), Data(DataPage<'a>), Settings(&'a mut Settings) }
 
 pub fn run(options: ShellOptions, app: impl App) -> Result<(), RunError>;
@@ -656,7 +746,8 @@ Children keep their parent open and close with it; only the top surface
 gets keys; Esc steps back once; a page change closes surfaces first.
 
 **Deletes** nothing (each page deletes its own surfaces). **Enforced by**
-exhaustive matches; one fixture per kind. **Touches** ui `surface/`.
+exhaustive matches under `deny(clippy::wildcard_enum_match_arm)` in
+`surface/`; one fixture per kind. **Touches** ui `surface/`.
 
 #### `walk`
 **After** `surfaces`, `intents` · **Makes true** I15 (part), I17, I21
@@ -669,7 +760,7 @@ picks the widget)
 - **Depth → place:** a page's first level is the left panel, the selected
   node the middle, its child the right, deeper nodes surfaces.
 - **One widget per kind:** `edit(spec, FieldMut)` is one exhaustive match
-  over `FieldKind`; leaf controls private to `widgets/`. The walk hides
+  over `FieldKind` (`deny(clippy::wildcard_enum_match_arm)` in its module); leaf controls private to `widgets/`. The walk hides
   ignored fields, puts each group in a card and advanced groups in one
   Advanced block, and shows a field read-only with a reason when `ViewCx`
   lacks its service. One `List` for every growable list. The AI and YAML
@@ -724,7 +815,8 @@ it replaces and runs the layout audit with screenshots.
   startup.
 
 **Deletes** whichever page removes an item's last use deletes it:
-`TreeHistory`, `macros_mut`, `macros_mut_and_catalog` (and
+`TreeHistory`, `macros_mut`, `macros_mut_and_catalog` with their
+`commit-ratchet` ban and `expect`s (and
 `crates/AGENTS.md` says entities change only through `commit`), the leaf
 type, `host`, `BackgroundTasks`, `StatusLine`, `StatusBanner`, `save_error`;
 and each screen test that a row of the walk's table tests now covers.
