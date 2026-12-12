@@ -33,6 +33,7 @@ mod overlay_button;
 mod plane_flip;
 mod program;
 mod program_entity;
+mod run_options;
 mod scalar;
 mod set_value;
 mod taxonomy;
@@ -102,6 +103,7 @@ pub use program::{
 pub use program_entity::{
     EntityKind, FileLayout, KindSpec, NameRule, ProgramEntityKind, ReservedName,
 };
+pub use run_options::RunOptions;
 pub use scalar::*;
 pub use set_value::{
     expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,

@@ -51,6 +51,7 @@ pub struct OverlayButton {
     pub y: f64,
     /// The glyph's size, in points.
     #[serde(default = "ButtonSize::value", skip_serializing_if = "ButtonSize::is")]
+    #[field(kind = Bounded(Bounded::BUTTON_SIZE))]
     pub size: f64,
     /// The corners' rounding, in points; 0 for square.
     #[serde(
@@ -58,6 +59,7 @@ pub struct OverlayButton {
         default = "CornerRadius::value",
         skip_serializing_if = "CornerRadius::is"
     )]
+    #[field(kind = Bounded(Bounded::CORNER_RADIUS))]
     pub corner_radius: f64,
     /// The border's width, in points; 0 for none.
     #[serde(
@@ -65,6 +67,7 @@ pub struct OverlayButton {
         default = "BorderWidth::value",
         skip_serializing_if = "BorderWidth::is"
     )]
+    #[field(kind = Bounded(Bounded::BORDER_WIDTH))]
     pub border_width: f64,
     /// The border's colour; unset for Sqyre gold.
     #[serde(

@@ -67,6 +67,8 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Key(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
         FieldRef::Positive(n) => Value::from(n),
+        FieldRef::OptionalPositive(n) => yaml!(n),
+        FieldRef::OptionalFloat(n) => yaml!(n),
         FieldRef::FixedColor(c) => yaml!(&c),
         FieldRef::Keyed(rows) => Value::Mapping(
             (0..rows.len())

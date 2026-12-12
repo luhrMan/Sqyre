@@ -330,6 +330,9 @@ field_types! {
     bool => FieldKind::Bool;
     i32 => FieldKind::Number;
     u8 => FieldKind::Number;
+    NonZeroU32 => FieldKind::Positive;
+    Option<NonZeroU32> => FieldKind::Positive;
+    Option<f64> => FieldKind::Number;
     f64 => FieldKind::Number;
     ScalarValue => FieldKind::Value;
     Key => FieldKind::Key;
@@ -396,6 +399,10 @@ pub enum FieldRef<'a> {
     /// A [`FieldKind::OneOf`]: the alternative it holds.
     OneOf(&'a dyn Chosen),
     Positive(u32),
+    /// A whole number from 1, or unset.
+    OptionalPositive(Option<u32>),
+    /// A number, or unset.
+    OptionalFloat(Option<f64>),
     FixedColor(Option<Rgb>),
     Rows(&'a dyn RowList),
     Keyed(&'a dyn KeyedRows),
@@ -433,6 +440,8 @@ pub enum FieldMut<'a> {
     Keys(&'a mut Vec<Key>),
     OneOf(&'a mut dyn Chosen),
     Positive(&'a mut NonZeroU32),
+    OptionalPositive(&'a mut Option<NonZeroU32>),
+    OptionalFloat(&'a mut Option<f64>),
     FixedColor(&'a mut Option<Rgb>),
     Byte(&'a mut u8),
     Rows(&'a mut dyn RowList),
@@ -481,6 +490,9 @@ field_value! {
     Option<Key> => Key(v => *v), OptionalKey;
     Vec<Key> => Keys(v => v), Keys;
     Option<Rgb> => FixedColor(v => *v), FixedColor;
+    NonZeroU32 => Positive(v => v.get()), Positive;
+    Option<NonZeroU32> => OptionalPositive(v => v.map(NonZeroU32::get)), OptionalPositive;
+    Option<f64> => OptionalFloat(v => *v), OptionalFloat;
     Option<bool> => OptionalBool(v => *v), OptionalBool;
     Action => Action(v => v), Action;
     Vec<Action> => Actions(v => v), Actions;
@@ -775,8 +787,8 @@ mod tests {
     use super::*;
     use crate::PressInput;
 
-    /// Every field saved anywhere: the macro's, every action's and the
-    /// program's, nested ones included.
+    /// Every field saved anywhere: the macro's, every action's, the
+    /// program's and the run options', nested ones included.
     fn every_field() -> Vec<&'static FieldSpec> {
         fn walk(fields: &'static [FieldSpec], out: &mut Vec<&'static FieldSpec>) {
             for f in fields {
@@ -795,6 +807,7 @@ mod tests {
         walk(<crate::Macro as Fields>::FIELDS, &mut out);
         walk(<crate::ActionFlags as Fields>::FIELDS, &mut out);
         walk(<crate::Program as Fields>::FIELDS, &mut out);
+        walk(<crate::RunOptions as Fields>::FIELDS, &mut out);
         for t in ActionType::ALL {
             walk(t.fields(), &mut out);
         }

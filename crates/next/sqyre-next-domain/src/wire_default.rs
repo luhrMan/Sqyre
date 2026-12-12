@@ -46,6 +46,7 @@ same_as_written_by_eq!(
     bool,
     u8,
     i32,
+    std::num::NonZeroU32,
     f64,
     String,
     crate::ScalarValue,

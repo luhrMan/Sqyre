@@ -70,6 +70,7 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<Atlas>(&[]);
     check_default::<OverlayButton>(&[]);
     check_default::<ShowWhenFound>(&["showwhenfound"]);
+    check_default::<RunOptions>(&[]);
 }
 
 /// A field emptied by the user is not its default: it is written and read

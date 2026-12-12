@@ -46,18 +46,18 @@ imagesearch Tolerance too high: Image Search: Tolerance must be between 0 and 1
 imagesearch Blur too high: Image Search: Blur must be between 0 and 99
 imagesearch Match scale too high: Image Search: Match scale must be between 10 and 100
 imagesearch Wait seconds too high: Image Search: Wait seconds must be between 0 and 1000000
-imagesearch Interval ms too high: Image Search: Interval ms must be between 0 and 3600000
-imagesearch Max iterations too high: Image Search: Max iterations must be between 0 and 10000000
+imagesearch Interval ms too high: Image Search: Interval ms must be between 1 and 3600000
+imagesearch Max iterations too high: Image Search: Max iterations must be between 1 and 10000000
 ocr Blur too high: OCR: Blur must be between 0 and 99
 ocr Min threshold too high: OCR: Min threshold must be between 0 and 255
 ocr Resize too high: OCR: Resize must be between 0.01 and 10
 ocr Wait seconds too high: OCR: Wait seconds must be between 0 and 1000000
-ocr Interval ms too high: OCR: Interval ms must be between 0 and 3600000
-ocr Max iterations too high: OCR: Max iterations must be between 0 and 10000000
+ocr Interval ms too high: OCR: Interval ms must be between 1 and 3600000
+ocr Max iterations too high: OCR: Max iterations must be between 1 and 10000000
 findpixel Color tolerance too high: Find pixel: Color tolerance must be between 0 and 100
 findpixel Wait seconds too high: Find pixel: Wait seconds must be between 0 and 1000000
-findpixel Interval ms too high: Find pixel: Interval ms must be between 0 and 3600000
-findpixel Max iterations too high: Find pixel: Max iterations must be between 0 and 10000000
+findpixel Interval ms too high: Find pixel: Interval ms must be between 1 and 3600000
+findpixel Max iterations too high: Find pixel: Max iterations must be between 1 and 10000000
 loop count bad expression: Loop: Count: failed to evaluate expression: unexpected Some('$')
 wait time bad expression: Wait: Time (ms): failed to evaluate expression: unexpected Some('$')
 set variable name is an expression: Set: Variable in Assignments 1 "a+1": invalid variable: must be a simple variable name, not an expression

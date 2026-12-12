@@ -633,7 +633,13 @@ impl FieldCheck<'_> {
         }
         match (spec.kind, value) {
             (FieldKind::Bounded(range), FieldRef::Int(n)) => self.bounded(spec, range, n.into()),
-            (FieldKind::Bounded(range), FieldRef::Float(n)) => self.bounded(spec, range, n),
+            (FieldKind::Bounded(range), FieldRef::Float(n) | FieldRef::OptionalFloat(Some(n))) => {
+                self.bounded(spec, range, n)
+            }
+            (
+                FieldKind::Bounded(range),
+                FieldRef::Positive(n) | FieldRef::OptionalPositive(Some(n)),
+            ) => self.bounded(spec, range, n.into()),
             (FieldKind::NumberExpr, FieldRef::Scalar(ScalarValue::String(text))) => {
                 match validate_numeric_expression(text, self.macro_) {
                     EntryCheck::Error(error) => Err(self.message(format!("{at}: {error}"))),
@@ -723,9 +729,6 @@ impl FieldCheck<'_> {
     /// Rules that read more than one field.
     fn cross_field(&self, kind: &ActionKind) -> Result<()> {
         let complete = self.mode == ActionValidationMode::Complete;
-        if let Some(detection) = kind.detection() {
-            self.wait_timeout(&detection.wait)?;
-        }
         match kind {
             ActionKind::ImageSearch(d) if complete => {
                 let has_targets = d.targets.iter().any(|t| !t.trim().is_empty());
@@ -762,19 +765,6 @@ impl FieldCheck<'_> {
         }
         Ok(())
     }
-
-    /// Wait modes need a timeout.
-    fn wait_timeout(&self, wait: &sqyre_next_domain::WaitTilFoundConfig) -> Result<()> {
-        use sqyre_next_domain::RepeatMode;
-        let needs_timeout = matches!(
-            wait.repeat_mode,
-            RepeatMode::WaitUntilFound | RepeatMode::WaitWhileFound
-        );
-        if needs_timeout && wait.timeout().is_none() {
-            return Err(self.message("wait modes require a positive timeout (seconds)"));
-        }
-        Ok(())
-    }
 }
 
 /// The value holds nothing: no text, no reference, no entries.
@@ -804,6 +794,8 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Keyed(rows) => rows.is_empty(),
         FieldRef::FixedColor(c) => c.is_none(),
         FieldRef::Positive(_) => false,
+        FieldRef::OptionalPositive(n) => n.is_none(),
+        FieldRef::OptionalFloat(n) => n.is_none(),
         FieldRef::Action(_) => false,
     }
 }
@@ -969,7 +961,7 @@ mod tests {
         for case in bounded_cases() {
             let (t, field, range) = (case.action, case.field.key, case.range);
             for ok in [range.min, range.max] {
-                let a = with_bounded(&case, ok);
+                let a = with_bounded(&case, ok).expect("a value in range is held");
                 assert!(
                     !matches!(
                         validate_action_persist(&a, None),
@@ -979,7 +971,13 @@ mod tests {
                 );
             }
             for bad in [range.min - case.step, range.max + case.step] {
-                let a = with_bounded(&case, bad);
+                let Some(a) = with_bounded(&case, bad) else {
+                    assert!(
+                        bad < 1.0,
+                        "{t:?} {field}: only below 1 goes unheld, not {bad}"
+                    );
+                    continue;
+                };
                 assert_eq!(
                     validate_action_persist(&a, None),
                     Err(ValidateError::OutOfRange {
@@ -1057,14 +1055,13 @@ mod tests {
         VariableType,
     };
 
-    /// Detection branch whose wait config is an all-zero WaitUntilFound (invalid).
+    /// Detection branch whose WaitUntilFound waits a negative time (invalid).
     fn bad_wait_detection() -> sqyre_next_domain::DetectionBranch {
         sqyre_next_domain::DetectionBranch {
             wait: sqyre_next_domain::WaitTilFoundConfig {
                 repeat_mode: sqyre_next_domain::RepeatMode::WaitUntilFound,
-                wait_til_found_seconds: sqyre_next_domain::Seconds(0.0),
-                wait_til_found_interval_ms: sqyre_next_domain::Millis(0),
-                max_iterations: 0,
+                wait_til_found_seconds: sqyre_next_domain::Seconds(Some(-1.0)),
+                ..Default::default()
             },
             ..Default::default()
         }
@@ -1487,7 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_image_search_requires_target_and_wait_timeout() {
+    fn validate_image_search_requires_target_and_wait_seconds_in_range() {
         let empty = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearch {
                 tolerance: 0.95,
@@ -1535,11 +1532,11 @@ mod tests {
         assert!(validate_action(&bad_wait, None)
             .unwrap_err()
             .to_string()
-            .contains("timeout"));
+            .contains("Wait seconds must be between 0 and"));
         assert!(validate_action_persist(&bad_wait, None)
             .unwrap_err()
             .to_string()
-            .contains("timeout"));
+            .contains("Wait seconds must be between 0 and"));
 
         // Empty targets must not mask a bad wait on persist.
         let empty_bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
@@ -1553,7 +1550,7 @@ mod tests {
         assert!(validate_action_persist(&empty_bad_wait, None)
             .unwrap_err()
             .to_string()
-            .contains("timeout"));
+            .contains("Wait seconds must be between 0 and"));
     }
 
     #[test]
@@ -1938,8 +1935,10 @@ mod tests {
                     d.name = "x".into();
                     d.targets = vec!["Game~Potion".into()];
                     d.detection.wait.repeat_mode = repeat;
-                    d.detection.wait.wait_til_found_seconds = sqyre_next_domain::Seconds(-1.0);
-                    d.detection.wait.max_iterations = -1;
+                    d.detection.wait.wait_til_found_seconds =
+                        sqyre_next_domain::Seconds(Some(-1.0));
+                    d.detection.wait.wait_til_found_interval_ms =
+                        sqyre_next_domain::Millis(std::num::NonZeroU32::new(u32::MAX));
                 }
             })
         };

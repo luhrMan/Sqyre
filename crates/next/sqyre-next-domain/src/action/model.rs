@@ -20,6 +20,7 @@ use crate::{
     ProgramEntityKind, ScalarValue, Seconds, TagFilter, TagName, VarName,
 };
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroU32;
 
 use super::press::Press;
 #[cfg(test)]
@@ -438,11 +439,11 @@ impl Default for ConditionClause {
 /// Accessibility screenshots are refused when closer together than this
 /// (AOSP `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS`).
 /// Keep in step with `MIN_GAP` in `sqyre-android`'s bridge.
-pub const SCREENSHOT_MIN_GAP_MS: i32 = 333;
+pub const SCREENSHOT_MIN_GAP_MS: NonZeroU32 = NonZeroU32::new(333).unwrap();
 
 /// Unset detection poll interval on Android. At or above [`SCREENSHOT_MIN_GAP_MS`],
 /// so a default wait or repeat loop can use screenshots.
-pub const ANDROID_POLL_INTERVAL_MS: i32 = 500;
+pub const ANDROID_POLL_INTERVAL_MS: NonZeroU32 = NonZeroU32::new(500).unwrap();
 
 /// How long, and how often, a detection looks before it gives up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
@@ -451,30 +452,30 @@ pub struct WaitTilFoundConfig {
     #[serde(rename = "repeatmode", default)]
     #[field(label = "Wait mode", summary = tip)]
     pub repeat_mode: RepeatMode,
-    /// How long to keep looking; 0 has no time limit.
+    /// How long to keep looking; unset for no time limit, 0 to look once.
     #[serde(
         rename = "waittilfoundseconds",
         default,
         skip_serializing_if = "crate::is_default"
     )]
     #[field(label = "Wait seconds", kind = Bounded(Bounded::WAIT_SECONDS))]
-    pub wait_til_found_seconds: Seconds<f64>,
-    /// The pause between looks.
+    pub wait_til_found_seconds: Seconds<Option<f64>>,
+    /// The pause between looks; unset for the platform's own.
     #[serde(
         rename = "waittilfoundintervalms",
         default,
         skip_serializing_if = "crate::is_default"
     )]
     #[field(label = "Interval ms", kind = Bounded(Bounded::WAIT_INTERVAL))]
-    pub wait_til_found_interval_ms: Millis<i32>,
-    /// How many times to look; 0 uses the run's loop limit.
+    pub wait_til_found_interval_ms: Millis<Option<NonZeroU32>>,
+    /// How many times to look; unset for the run's loop limit.
     #[serde(
         rename = "maxiterations",
         default,
-        skip_serializing_if = "crate::is_default"
+        skip_serializing_if = "Option::is_none"
     )]
     #[field(kind = Bounded(Bounded::MAX_ITERATIONS))]
-    pub max_iterations: i32,
+    pub max_iterations: Option<NonZeroU32>,
 }
 
 /// Looking once has no timing; only repeating looks count iterations.
@@ -494,29 +495,37 @@ impl Default for WaitTilFoundConfig {
     fn default() -> Self {
         Self {
             repeat_mode: RepeatMode::Once,
-            wait_til_found_seconds: Seconds(0.0),
-            wait_til_found_interval_ms: Millis(0),
-            max_iterations: 0,
+            wait_til_found_seconds: Seconds(None),
+            wait_til_found_interval_ms: Millis(None),
+            max_iterations: None,
         }
     }
 }
 
 impl WaitTilFoundConfig {
-    /// Wall-clock timeout when `wait_til_found_seconds` is a positive finite value.
-    pub fn timeout(&self) -> Option<std::time::Duration> {
-        std::time::Duration::try_from_secs_f64(self.wait_til_found_seconds.0)
-            .ok()
-            .filter(|d| !d.is_zero())
+    /// How long to keep looking: `None` for no time limit, zero to look
+    /// once. A value past [`Bounded::WAIT_SECONDS`], which validate
+    /// reports, is no time limit.
+    pub fn time_limit(&self) -> Option<std::time::Duration> {
+        self.wait_til_found_seconds
+            .0
+            .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
     }
 
-    /// Silent poll until found (or timeout).
+    /// Whether a wait mode looks more than once: it has no time limit, or a
+    /// time limit above zero.
+    fn waits(&self) -> bool {
+        self.time_limit().is_none_or(|d| !d.is_zero())
+    }
+
+    /// Silent poll until found (or the time limit).
     pub fn wait_until_found_active(&self) -> bool {
-        self.repeat_mode == RepeatMode::WaitUntilFound && self.timeout().is_some()
+        self.repeat_mode == RepeatMode::WaitUntilFound && self.waits()
     }
 
-    /// Silent poll while found (or timeout).
+    /// Silent poll while found (or the time limit).
     pub fn wait_while_found_active(&self) -> bool {
-        self.repeat_mode == RepeatMode::WaitWhileFound && self.timeout().is_some()
+        self.repeat_mode == RepeatMode::WaitWhileFound && self.waits()
     }
 
     /// Run the branch each pass while the target remains found.
@@ -537,39 +546,36 @@ impl WaitTilFoundConfig {
         self.is_repeat_while_found() || self.is_repeat_until_found()
     }
 
-    pub fn effective_interval_ms(&self, default_ms: i32) -> i32 {
-        if self.wait_til_found_interval_ms.0 > 0 {
-            self.wait_til_found_interval_ms.0
-        } else {
-            default_ms
-        }
+    /// The pause between looks: the action's, else `platform_default`.
+    pub fn interval_ms(&self, platform_default: NonZeroU32) -> NonZeroU32 {
+        self.wait_til_found_interval_ms
+            .0
+            .unwrap_or(platform_default)
     }
 
-    /// Max iterations for repeat modes (default 100 when unset).
-    pub fn effective_max_iterations(&self) -> i32 {
-        if self.max_iterations > 0 {
-            self.max_iterations
-        } else {
-            100
-        }
+    /// The most looks a repeat makes: the action's, else `loop_limit`, the
+    /// run's ([`crate::RunOptions::loop_limit`]).
+    pub fn max_iterations_or(&self, loop_limit: NonZeroU32) -> NonZeroU32 {
+        self.max_iterations.unwrap_or(loop_limit)
     }
 
     /// Milliseconds between captures when this config polls.
     ///
     /// `None` for a single capture: [`RepeatMode::Once`], or a wait mode whose
-    /// timeout is zero. Wait modes use `min(interval, timeout)`, matching the
-    /// shell (a timeout of 100 ms or less recaptures after the timeout, and a
-    /// longer wait caps its interval to the timeout). Repeat modes sleep the
-    /// interval; the timeout only ends the loop.
-    pub fn capture_gap_ms(&self, default_interval_ms: i32) -> Option<i32> {
-        let interval = self.effective_interval_ms(default_interval_ms).max(1);
+    /// time limit is zero. Wait modes with a time limit use `min(interval,
+    /// limit)`, matching the shell (a limit of 100 ms or less recaptures
+    /// after it, and a longer wait caps its interval to it). Repeat modes
+    /// sleep the interval; the limit only ends the loop.
+    pub fn capture_gap_ms(&self, platform_default: NonZeroU32) -> Option<NonZeroU32> {
+        let interval = self.interval_ms(platform_default);
         if self.wait_until_found_active() || self.wait_while_found_active() {
-            let timeout_ms = self
-                .timeout()
-                .expect("active wait has a timeout")
-                .as_millis()
-                .min(i32::MAX as u128) as i32;
-            Some(interval.min(timeout_ms.max(1)))
+            Some(match self.time_limit() {
+                Some(limit) => {
+                    let ms = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
+                    interval.min(NonZeroU32::new(ms).unwrap_or(NonZeroU32::MIN))
+                }
+                None => interval,
+            })
         } else if self.is_repeat_while_found() || self.is_repeat_until_found() {
             Some(interval)
         } else {
@@ -2024,27 +2030,53 @@ time: 1
         assert!(root.id.is_root());
     }
 
+    fn ms(n: u32) -> NonZeroU32 {
+        NonZeroU32::new(n).unwrap()
+    }
+
     #[test]
-    fn wait_timeout_accepts_fractional_seconds() {
+    fn a_wait_without_seconds_has_no_time_limit_and_zero_looks_once() {
         let mut wait = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: Seconds(0.5),
+            wait_til_found_seconds: Seconds(Some(0.5)),
             ..Default::default()
         };
-        assert_eq!(wait.timeout(), Some(std::time::Duration::from_millis(500)));
+        assert_eq!(
+            wait.time_limit(),
+            Some(std::time::Duration::from_millis(500))
+        );
         assert!(wait.wait_until_found_active());
-        wait.wait_til_found_seconds = Seconds(0.0);
-        assert!(wait.timeout().is_none());
+
+        wait.wait_til_found_seconds = Seconds(Some(0.0));
         assert!(!wait.wait_until_found_active());
         assert!(wait.capture_gap_ms(ANDROID_POLL_INTERVAL_MS).is_none());
         assert!(!wait.needs_fast_capture());
+
+        wait.wait_til_found_seconds = Seconds(None);
+        assert_eq!(wait.time_limit(), None);
+        assert!(wait.wait_until_found_active());
+        assert_eq!(
+            wait.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
+            Some(ANDROID_POLL_INTERVAL_MS)
+        );
+    }
+
+    #[test]
+    fn a_repeat_without_a_cap_runs_to_the_loop_limit() {
+        let mut wait = WaitTilFoundConfig {
+            repeat_mode: RepeatMode::RepeatUntilFound,
+            ..Default::default()
+        };
+        assert_eq!(wait.max_iterations_or(ms(100_000)), ms(100_000));
+        wait.max_iterations = Some(ms(3));
+        assert_eq!(wait.max_iterations_or(ms(100_000)), ms(3));
     }
 
     #[test]
     fn capture_gap_matches_the_shell_sleep() {
         let unset = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: Seconds(2.0),
+            wait_til_found_seconds: Seconds(Some(2.0)),
             ..Default::default()
         };
         assert_eq!(
@@ -2055,37 +2087,40 @@ time: 1
 
         let fast_interval = WaitTilFoundConfig {
             repeat_mode: RepeatMode::RepeatUntilFound,
-            wait_til_found_interval_ms: Millis(200),
+            wait_til_found_interval_ms: Millis(Some(ms(200))),
             ..Default::default()
         };
         assert_eq!(
             fast_interval.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(200)
+            Some(ms(200))
         );
         assert!(fast_interval.needs_fast_capture());
 
         let capped = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitWhileFound,
-            wait_til_found_seconds: Seconds(0.2),
+            wait_til_found_seconds: Seconds(Some(0.2)),
             ..Default::default()
         };
-        assert_eq!(capped.capture_gap_ms(ANDROID_POLL_INTERVAL_MS), Some(200));
+        assert_eq!(
+            capped.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
+            Some(ms(200))
+        );
         assert!(capped.needs_fast_capture());
 
         let slow_timeout = WaitTilFoundConfig {
             repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: Seconds(0.4),
+            wait_til_found_seconds: Seconds(Some(0.4)),
             ..Default::default()
         };
         assert_eq!(
             slow_timeout.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(400)
+            Some(ms(400))
         );
         assert!(!slow_timeout.needs_fast_capture());
 
         let at_floor = WaitTilFoundConfig {
             repeat_mode: RepeatMode::RepeatWhileFound,
-            wait_til_found_interval_ms: Millis(SCREENSHOT_MIN_GAP_MS),
+            wait_til_found_interval_ms: Millis(Some(SCREENSHOT_MIN_GAP_MS)),
             ..Default::default()
         };
         assert!(!at_floor.needs_fast_capture());

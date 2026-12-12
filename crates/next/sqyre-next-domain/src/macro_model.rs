@@ -274,7 +274,7 @@ mod tests {
         assert!(!a.needs_fast_capture(&macros));
     }
 
-    fn fast_pixel(interval_ms: i32, seconds: f64, mode: crate::RepeatMode) -> Action {
+    fn fast_pixel(interval_ms: u32, seconds: Option<f64>, mode: crate::RepeatMode) -> Action {
         Action {
             id: crate::ActionId::new(),
             flags: ActionFlags::default(),
@@ -285,8 +285,10 @@ mod tests {
                     wait: crate::WaitTilFoundConfig {
                         repeat_mode: mode,
                         wait_til_found_seconds: crate::Seconds(seconds),
-                        wait_til_found_interval_ms: crate::Millis(interval_ms),
-                        max_iterations: 0,
+                        wait_til_found_interval_ms: crate::Millis(std::num::NonZeroU32::new(
+                            interval_ms,
+                        )),
+                        max_iterations: None,
                     },
                     ..Default::default()
                 },
@@ -305,28 +307,28 @@ mod tests {
         let mut slow = Macro::new("slow", 0, vec![]);
         push(
             &mut slow,
-            fast_pixel(0, 2.0, crate::RepeatMode::WaitUntilFound),
+            fast_pixel(0, Some(2.0), crate::RepeatMode::WaitUntilFound),
         );
         assert!(!slow.needs_fast_capture(&[]));
 
         let mut fast = Macro::new("fast", 0, vec![]);
         push(
             &mut fast,
-            fast_pixel(200, 2.0, crate::RepeatMode::RepeatUntilFound),
+            fast_pixel(200, Some(2.0), crate::RepeatMode::RepeatUntilFound),
         );
         assert!(fast.needs_fast_capture(&[]));
 
         let mut capped = Macro::new("capped", 0, vec![]);
         push(
             &mut capped,
-            fast_pixel(0, 0.2, crate::RepeatMode::WaitUntilFound),
+            fast_pixel(0, Some(0.2), crate::RepeatMode::WaitUntilFound),
         );
         assert!(capped.needs_fast_capture(&[]));
 
         let mut wide = Macro::new("wide", 0, vec![]);
         push(
             &mut wide,
-            fast_pixel(0, 0.4, crate::RepeatMode::WaitWhileFound),
+            fast_pixel(0, Some(0.4), crate::RepeatMode::WaitWhileFound),
         );
         assert!(!wide.needs_fast_capture(&[]));
     }
@@ -338,7 +340,7 @@ mod tests {
         let mut helper = Macro::new("helper", 0, vec![]);
         push(
             &mut helper,
-            fast_pixel(200, 0.0, crate::RepeatMode::RepeatWhileFound),
+            fast_pixel(200, None, crate::RepeatMode::RepeatWhileFound),
         );
         let macros = vec![caller.clone(), helper];
         assert!(caller.needs_fast_capture(&macros));

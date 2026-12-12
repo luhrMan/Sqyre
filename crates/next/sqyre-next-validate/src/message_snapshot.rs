@@ -14,6 +14,7 @@ use sqyre_next_domain::{
     ScalarValue, VariableAssignment,
 };
 use std::fmt::Write as _;
+use std::num::NonZeroU32;
 use std::path::Path;
 
 /// One bounded action field: its action, spec, range, and the smallest
@@ -32,7 +33,7 @@ pub(crate) fn bounded_cases() -> Vec<BoundedCase> {
         ActionKind::blank(action).visit(|field, value| {
             if let FieldKind::Bounded(range) = field.kind {
                 let step = match value {
-                    FieldRef::Int(_) => 1.0,
+                    FieldRef::Int(_) | FieldRef::Positive(_) | FieldRef::OptionalPositive(_) => 1.0,
                     _ => 0.01,
                 };
                 cases.push(BoundedCase {
@@ -48,8 +49,11 @@ pub(crate) fn bounded_cases() -> Vec<BoundedCase> {
 }
 
 /// A blank `case.action` with its bounded field set to `value`, in a mode
-/// that uses the field (a detection that repeats, so its timing counts).
-pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
+/// that uses the field (a detection that repeats, so its timing counts);
+/// `None` when the field's type cannot hold `value` (a whole number from 1
+/// cannot hold 0), so no action can carry it.
+pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Option<Action> {
+    let mut held = true;
     let action = blank_with(case.action, |kind| {
         if let Some(detection) = kind.detection_mut() {
             detection.wait.repeat_mode = RepeatMode::RepeatUntilFound;
@@ -59,6 +63,15 @@ pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
                 match slot {
                     FieldMut::Int(n) => *n = value as i32,
                     FieldMut::Float(n) => *n = value,
+                    FieldMut::OptionalFloat(n) => *n = Some(value),
+                    FieldMut::Positive(n) => match NonZeroU32::new(value as u32) {
+                        Some(v) => *n = v,
+                        None => held = false,
+                    },
+                    FieldMut::OptionalPositive(n) => match NonZeroU32::new(value as u32) {
+                        Some(v) => *n = Some(v),
+                        None => held = false,
+                    },
                     other => panic!("{} is bounded but holds {other:?}", field.key),
                 }
             }
@@ -70,7 +83,7 @@ pub(crate) fn with_bounded(case: &BoundedCase, value: f64) -> Action {
         case.action,
         case.field.key
     );
-    action
+    held.then_some(action)
 }
 
 const SNAPSHOT: &str = "src/snapshots/messages.txt";
@@ -99,7 +112,7 @@ fn render() -> String {
         );
     }
     for case in bounded_cases() {
-        let a = with_bounded(&case, case.range.max + case.step);
+        let a = with_bounded(&case, case.range.max + case.step).expect("past the max is held");
         line(
             &mut out,
             &format!("{} {} too high", case.action.key(), case.field.label),

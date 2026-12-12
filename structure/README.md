@@ -294,7 +294,12 @@ Copies of today's domain, serialize and validate, then:
    (`while_max_iterations`, `close_matches_distance`,
    `Bounded::MAX_ITERATIONS`), never 0 or ≤0. `Bounded::new` asserts `min
    <= max` and a `const` forces every range to evaluate;
-   `BoundedNum::from_f64` documents that it saturates.
+   `BoundedNum::from_f64` documents that it saturates. The run's loop limit is
+   always a whole number from 1 (default 100,000), not optional; a
+   repeating detection with no cap runs to it (not today's 100); a
+   detection's wait seconds (unset: no time limit; 0: look once) and
+   interval (unset: the platform's) are unset values too (decided
+   2026-12-12).
 8. **`RunnableMacro(Arc<Macro>)`** in validate: a private field, a
    read-only `Deref`, a cheap `Clone`; only `RunnableMacro::check(&Macro)`
    builds it.
