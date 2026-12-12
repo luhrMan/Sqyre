@@ -696,12 +696,15 @@ picks the widget)
   and at every reference to it; app-wide problems on one status icon;
   warnings dismiss, errors stay while their cause holds; a new problem
   pops its tooltip once.
+- **Citations:** table-test rows are named, and an Example Map rule may
+  cite a row as well as a test function.
 
 **Deletes** nothing (the pages delete what it replaces). **Enforced by** table
 tests (every blank action type, settings group and entity kind renders each
 editable label once; a field shows exactly when it is not ignored;
 reversing a list keeps groups, pinned rows and the selection; the choice
-survives a restart); coverage floor on placement. **Touches** ui.
+survives a restart); coverage floor on placement; the citation check
+resolves row names. **Touches** ui, app `tests/map_citations.rs`.
 
 #### Pages: `page-root`, `page-settings`, `page-macros`, `page-data`, `page-shell`
 **After** `walk`, `commands` (`page-root` first; `page-settings` also
@@ -723,7 +726,8 @@ it replaces and runs the layout audit with screenshots.
 **Deletes** whichever page removes an item's last use deletes it:
 `TreeHistory`, `macros_mut`, `macros_mut_and_catalog` (and
 `crates/AGENTS.md` says entities change only through `commit`), the leaf
-type, `host`, `BackgroundTasks`, `StatusLine`, `StatusBanner`, `save_error`.
+type, `host`, `BackgroundTasks`, `StatusLine`, `StatusBanner`, `save_error`;
+and each screen test that a row of the walk's table tests now covers.
 **Enforced by** the layout audit; the deleted types. **Touches** ui, app
 `shell/`, `edit/`.
 
