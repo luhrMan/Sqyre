@@ -4960,6 +4960,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-persist"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sqyre-next-serialize"
 version = "0.1.0"
 dependencies = [
