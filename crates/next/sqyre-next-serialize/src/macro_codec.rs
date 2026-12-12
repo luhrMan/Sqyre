@@ -70,6 +70,7 @@ pub fn encode_macro_to_yaml(macro_: &Macro) -> Result<String> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use sqyre_next_domain::Millis;
     use sqyre_next_domain::Move;
     use sqyre_next_domain::{
         Action, ActionKind, MouseButton, Press, PressInput, PressState, ScalarValue,
@@ -79,7 +80,7 @@ mod tests {
     fn roundtrip_wait_and_press() {
         let mut m = Macro::new("demo", 10, vec![sqyre_next_domain::Key::F1]);
         m.root = sqyre_next_domain::root_loop(vec![
-            Action::new(ActionKind::timed_wait(ScalarValue::Int(5))),
+            Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(5)))),
             Action::new(ActionKind::Press(Press::new(
                 PressInput::Button(MouseButton::Left),
                 PressState::Down,
@@ -307,12 +308,12 @@ root:
             let mut m = Macro::new(name.trim(), 0, vec![]);
             prop_assume!(!m.name.is_empty());
             m.root = sqyre_next_domain::root_loop(vec![
-                Action::new( ActionKind::timed_wait(ScalarValue::Int(wait_ms))),
+                Action::new( ActionKind::timed_wait(Millis(ScalarValue::Int(wait_ms)))),
                 Action::new( ActionKind::Loop(Loop {
                         name: "inner".into(),
                         count: Some(sqyre_next_domain::Count::Times(loop_count)),
                         condition: None,
-                        subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
+                        subactions: vec![Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(1))))],
                     })),
             ]);
             let yaml = encode_macro_to_yaml(&m).expect("encode yaml");

@@ -222,7 +222,7 @@ crate::string_enum! {
 }
 
 crate::string_enum! {
-    /// Wait either sleeps for [`ActionKind::Wait::time`] or blocks on a continue chord.
+    /// Wait either sleeps for [`Wait::time`] or blocks on a continue chord.
     #[derive(Default)]
     pub enum WaitMode {
         #[default]
@@ -423,7 +423,7 @@ crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
 crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
 crate::wire_default!(pub(crate) SmoothDelay: Millis<i32> = Millis(DEFAULT_SMOOTH_DELAY_MS));
 crate::wire_default!(pub(crate) LoopCount: Option<Count> = Some(Count::Times(1)));
-crate::wire_default!(pub(crate) WaitTime: ScalarValue = ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
+crate::wire_default!(pub(crate) WaitTime: Millis<ScalarValue> = Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)));
 
 impl Default for ConditionClause {
     fn default() -> Self {
@@ -1540,6 +1540,61 @@ pub struct Type {
 
 impl Unused for Type {}
 
+/// Waits for a time, or until a continue key is pressed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
+pub struct Wait {
+    /// Wait for a time, or until a continue key is pressed.
+    #[serde(
+        rename = "waitmode",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub mode: WaitMode,
+    /// How long a timed wait lasts: a number or an expression.
+    #[serde(default = "WaitTime::value", skip_serializing_if = "WaitTime::is")]
+    #[field(label = "Time (ms)", kind = NumberExpr, summary = tree)]
+    pub time: Millis<ScalarValue>,
+    /// What the wait shows while it waits for the continue key.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub message: String,
+    /// The keys that end the wait.
+    #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Continue keys", needed, summary = tree)]
+    pub continue_key: Vec<Key>,
+    /// The continue keys also reach the focused app.
+    #[serde(
+        rename = "passthrough",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub pass_through: bool,
+}
+
+impl Default for Wait {
+    fn default() -> Self {
+        Self {
+            mode: WaitMode::default(),
+            time: WaitTime::value(),
+            message: String::new(),
+            continue_key: Vec::new(),
+            pass_through: false,
+        }
+    }
+}
+
+/// A timed wait has no continue key; one that waits for a key has no time.
+impl Unused for Wait {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        match self.mode {
+            WaitMode::Timed => {
+                field == Self::MESSAGE || field == Self::CONTINUE_KEY || field == Self::PASS_THROUGH
+            }
+            WaitMode::ContinueKey => field == Self::TIME,
+        }
+    }
+}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1552,26 +1607,7 @@ pub enum ActionKind {
     FindPixel(Box<FindPixelData>),
     ForEachRow(ForEachRow),
     ForEachCell(ForEachCell),
-    Wait {
-        #[serde(
-            rename = "waitmode",
-            default,
-            skip_serializing_if = "crate::is_default"
-        )]
-        mode: WaitMode,
-        #[serde(default = "WaitTime::value", skip_serializing_if = "WaitTime::is")]
-        time: ScalarValue,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        message: String,
-        #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
-        continue_key: Vec<Key>,
-        #[serde(
-            rename = "passthrough",
-            default,
-            skip_serializing_if = "crate::is_default"
-        )]
-        pass_through: bool,
-    },
+    Wait(Wait),
     /// Ask the user for catalog models / text; answers are written to variables.
     Prompt {
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1893,9 +1929,9 @@ mod tests {
     fn omitted_wait_time_defaults_to_one_second() {
         let action: Action = serde_yaml::from_str("type: wait").unwrap();
         match action.kind {
-            ActionKind::Wait { mode, time, .. } => {
+            ActionKind::Wait(Wait { mode, time, .. }) => {
                 assert_eq!(mode, WaitMode::Timed);
-                assert_eq!(time, ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
+                assert_eq!(time, Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)));
             }
             other => panic!("expected Wait, got {other:?}"),
         }

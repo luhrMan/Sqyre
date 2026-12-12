@@ -262,7 +262,7 @@ impl crate::ActionKind {
             | FindPixel(_)
             | ForEachRow(_)
             | ForEachCell(_)
-            | Wait { .. }
+            | Wait(_)
             | Prompt { .. }
             | SetVariable { .. }
             | SaveVariable { .. }

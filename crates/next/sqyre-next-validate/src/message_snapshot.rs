@@ -7,6 +7,7 @@
 use crate::{validate_action, validate_action_persist};
 use sqyre_next_domain::test_support::blank_with;
 use sqyre_next_domain::Loop;
+use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, RepeatMode,
     ScalarValue, VariableAssignment,
@@ -117,8 +118,8 @@ fn render() -> String {
         (
             "wait time bad expression",
             blank_with(ActionType::Wait, |k| {
-                if let ActionKind::Wait { time, .. } = k {
-                    *time = expression.clone();
+                if let ActionKind::Wait(Wait { time, .. }) = k {
+                    time.0 = expression.clone();
                 }
             }),
         ),

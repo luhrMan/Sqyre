@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
     Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey,
@@ -746,11 +747,11 @@ impl FieldCheck<'_> {
                 return Err(self
                     .message("cells must be a search-area cell range (not a whole search area)"));
             }
-            ActionKind::Wait {
+            ActionKind::Wait(Wait {
                 mode: WaitMode::ContinueKey,
                 continue_key,
                 ..
-            } => sqyre_next_domain::validate_continue_key(continue_key)?,
+            }) => sqyre_next_domain::validate_continue_key(continue_key)?,
             ActionKind::SaveVariable { variable_name, .. } => {
                 validate_variable_assignment_name(variable_name.as_str())
                     .map_err(|e| self.message(e))?;
@@ -904,6 +905,7 @@ mod message_snapshot;
 mod tests {
     use super::*;
     use sqyre_next_domain::ForEachCell;
+    use sqyre_next_domain::Wait;
     use sqyre_next_domain::{Conditional, Loop};
     use sqyre_next_domain::{Millis, Move};
 
@@ -1854,21 +1856,21 @@ mod tests {
     #[test]
     fn a_field_the_mode_does_not_use_is_not_checked() {
         let timed = blank_with(ActionType::Wait, |k| {
-            if let ActionKind::Wait { continue_key, .. } = k {
+            if let ActionKind::Wait(Wait { continue_key, .. }) = k {
                 continue_key.clear();
             }
         });
         assert!(validate_action(&timed, None).is_ok());
         let continue_mode = blank_with(ActionType::Wait, |k| {
-            if let ActionKind::Wait {
+            if let ActionKind::Wait(Wait {
                 mode,
                 time,
                 continue_key,
                 ..
-            } = k
+            }) = k
             {
                 *mode = WaitMode::ContinueKey;
-                *time = ScalarValue::String("${".into());
+                time.0 = ScalarValue::String("${".into());
                 *continue_key = vec![Key::Space];
             }
         });
@@ -1955,7 +1957,7 @@ mod tests {
         };
         let waited = |mode: WaitMode| {
             blank_with(ActionType::Wait, |k| {
-                if let ActionKind::Wait { mode: m, .. } = k {
+                if let ActionKind::Wait(Wait { mode: m, .. }) = k {
                     *m = mode;
                 }
             })
@@ -2040,19 +2042,14 @@ mod tests {
             (moved(true), Move::SMOOTH_LOW.spec(), false, Some(false)),
             (
                 waited(WaitMode::Timed),
-                sqyre_next_domain::field_spec!(Wait, "continuekey"),
+                Wait::CONTINUE_KEY.spec(),
                 true,
                 None,
             ),
+            (waited(WaitMode::ContinueKey), Wait::TIME.spec(), true, None),
             (
                 waited(WaitMode::ContinueKey),
-                sqyre_next_domain::field_spec!(Wait, "time"),
-                true,
-                None,
-            ),
-            (
-                waited(WaitMode::ContinueKey),
-                sqyre_next_domain::field_spec!(Wait, "continuekey"),
+                Wait::CONTINUE_KEY.spec(),
                 false,
                 None,
             ),

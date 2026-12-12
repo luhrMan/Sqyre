@@ -63,7 +63,9 @@ impl ActionKind {
                 text: String::new(),
                 delay_ms: Millis(0),
             }),
-            ActionType::Wait => ActionKind::timed_wait(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
+            ActionType::Wait => {
+                ActionKind::timed_wait(Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)))
+            }
             ActionType::Prompt => ActionKind::Prompt {
                 message: String::new(),
                 questions: vec![PromptQuestion::default()],
@@ -149,14 +151,14 @@ impl ActionKind {
     }
 
     /// Timed wait; continue-key fields stay empty.
-    pub fn timed_wait(time: ScalarValue) -> Self {
-        Self::Wait {
+    pub fn timed_wait(time: Millis<ScalarValue>) -> Self {
+        Self::Wait(Wait {
             mode: WaitMode::Timed,
             time,
             message: String::new(),
             continue_key: Vec::new(),
             pass_through: false,
-        }
+        })
     }
 
     /// Wait until the continue chord is pressed (former Pause).
@@ -165,13 +167,13 @@ impl ActionKind {
         continue_key: Vec<crate::Key>,
         pass_through: bool,
     ) -> Self {
-        Self::Wait {
+        Self::Wait(Wait {
             mode: WaitMode::ContinueKey,
-            time: ScalarValue::Int(DEFAULT_WAIT_TIME_MS),
+            time: Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
             message: message.into(),
             continue_key,
             pass_through,
-        }
+        })
     }
 }
 
@@ -234,9 +236,9 @@ mod tests {
     fn blank_wait_defaults_to_one_second() {
         let a = Action::blank(ActionType::Wait);
         match a.kind {
-            ActionKind::Wait { mode, time, .. } => {
+            ActionKind::Wait(Wait { mode, time, .. }) => {
                 assert_eq!(mode, WaitMode::Timed);
-                assert_eq!(time, ScalarValue::Int(DEFAULT_WAIT_TIME_MS));
+                assert_eq!(time, Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)));
             }
             other => panic!("expected Wait, got {other:?}"),
         }

@@ -84,6 +84,7 @@ fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBin
 mod tests {
     use super::*;
     use crate::ForEachRow;
+    use crate::Millis;
     use crate::{
         DetectionBranch, ListColumn, NavOutputs, NavigateSelectData, ScalarValue,
         VariableAssignment,
@@ -209,7 +210,7 @@ mod tests {
         );
 
         // Leaf kinds bind nothing.
-        assert!(ActionKind::timed_wait(ScalarValue::Int(0))
+        assert!(ActionKind::timed_wait(Millis(ScalarValue::Int(0)))
             .variable_bindings()
             .is_empty());
     }

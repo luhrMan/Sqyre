@@ -21,6 +21,7 @@ use crate::LoopJump;
 use crate::Move;
 use crate::Scroll;
 use crate::Type;
+use crate::Wait;
 use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -860,13 +861,7 @@ action_fields! {
     FindPixel(FindPixelData),
     ForEachRow(ForEachRow),
     ForEachCell(ForEachCell),
-    Wait {
-        mode: (f("waitmode", "Mode", Enum(WaitMode::KEYS))),
-        time: (f("time", "Time (ms)", NumberExpr).unit("ms").tree()),
-        message: (f("message", "Message", Text).tree()),
-        continue_key: (f("continuekey", "Continue keys", Keys).needed().tree()),
-        pass_through: (f("passthrough", "Pass through", Bool)),
-    },
+    Wait(Wait),
     Prompt {
         message: (f("message", "Message", Text).tree()),
         questions: (f("questions", "Questions", Rows(PromptQuestion::FIELDS)).needed().tree()),
@@ -913,14 +908,6 @@ impl ActionKind {
 
     fn own_ignores(&self, key: &str) -> bool {
         match self {
-            Self::Wait {
-                mode: WaitMode::Timed,
-                ..
-            } => matches!(key, "message" | "continuekey" | "passthrough"),
-            Self::Wait {
-                mode: WaitMode::ContinueKey,
-                ..
-            } => key == "time",
             Self::FocusWindow { previous: true, .. } => {
                 matches!(key, "processpath" | "windowtitle")
             }

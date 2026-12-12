@@ -719,6 +719,7 @@ fn resolve_slot_around_moving_sources(
 mod tests {
     use crate::Conditional;
     use crate::Loop;
+    use crate::Millis;
     use crate::{
         root_loop, Action, ActionId, ActionKind, ActionType, Condition, DetectionBranch,
         InsertSlot, ScalarValue, TreeError, TreeNodeRef,
@@ -745,7 +746,7 @@ mod tests {
             id,
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::timed_wait(ScalarValue::Int(1)),
+            kind: ActionKind::timed_wait(Millis(ScalarValue::Int(1))),
         }
     }
 

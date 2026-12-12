@@ -1,6 +1,7 @@
 //! Action builders for tests, here and in other crates (through the
 //! `test-support` feature, enabled from `[dev-dependencies]` only).
 
+use crate::Millis;
 use crate::{
     Action, ActionKind, ActionType, Key, Press, PressInput, PressState, ScalarValue,
     VariableAssignment,
@@ -20,7 +21,7 @@ pub fn blank_with(t: ActionType, set: impl FnOnce(&mut ActionKind)) -> Action {
 
 /// A timed Wait of `ms` milliseconds.
 pub fn wait_action(ms: i64) -> Action {
-    Action::new(ActionKind::timed_wait(ScalarValue::Int(ms)))
+    Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(ms))))
 }
 
 /// A Press action pressing (or releasing) `key`.

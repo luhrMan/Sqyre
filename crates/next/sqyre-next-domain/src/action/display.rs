@@ -25,16 +25,16 @@ impl ActionKind {
                     format!("{label}: {name} [{chord_s}]")
                 }
             }
-            Self::Wait {
+            Self::Wait(Wait {
                 mode: WaitMode::Timed,
                 time,
                 ..
-            } => format!("Wait {}", time.as_display()),
-            Self::Wait {
+            }) => format!("Wait {}", time.0.as_display()),
+            Self::Wait(Wait {
                 mode: WaitMode::ContinueKey,
                 message,
                 ..
-            } => {
+            }) => {
                 if message.trim().is_empty() {
                     "Wait for key".into()
                 } else {
