@@ -43,6 +43,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select program and atlas; its In atlas and In collection name variables, not entities), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
 - A point or search-area reference names its program and its entity, `Program~Name`, with `@cells` after a search area (a Move point may be a cell picked in a grid). Program and entity names compare by key, as names do. A reference without its program, or with a variable inside other text, is reported by validation, names nothing, and is kept as written.
+- An item reference (an Image Search target, an overlay button's item) names its program and its item, `Program~Item`, with `~Variant` for one of the item's icons, or is one whole `{variable}` whose value, when the search runs, is item references, one per line. Its names compare by key. A target without its program, with an empty part, or with a variable inside other text (`Game~{x}`: set a variable to the reference and use `{that}` instead) is reported by validation, saving included, names nothing, and is kept as written.
 - Rename rewrites every reference to the entity and to what belongs to it.
 - Delete clears every reference to the entity and to what belongs to it. A single field is left empty and validation reports it; an entry in a list (an Image Search target, a tag) is removed.
 - A change is all or nothing: when saving fails, nothing changes.
@@ -123,6 +124,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### References
 
+- the one where Image Search targets are "Game~Bag", "game~bag~Gold", "{Items}", "Bag", "Game~{x}" and "Game~" → the first three are an item, a variant and a variable; the rest are kept as written and validation reports them, saving included; a variant renamed or deleted under any spelling of its program and item is followed  
+  `Test: crates/next/sqyre-next-domain/src/item_ref.rs::an_item_target_is_an_item_a_variant_or_one_variable`  
+  `Test: crates/next/sqyre-next-domain/src/item_ref.rs::a_target_follows_its_program_item_and_variant_by_key`  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::tests::a_malformed_item_target_is_reported_on_save`
 - the one where a point, an item and a search area are renamed → each macro reference to them is rewritten, Image Search targets keep their variant, and an item in another program is left alone  
   `Test: crates/sqyre-domain/src/entity_refs.rs::renames_point_item_and_search_area_refs`
 - the one where a point and an icon variant are renamed in one change and the save fails → the point, the macro reference to it, the variant's file and the lists stay as they were  

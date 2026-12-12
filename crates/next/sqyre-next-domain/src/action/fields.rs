@@ -44,8 +44,8 @@ use super::press::Press;
 use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
-    EntityName, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb, ScalarValue,
-    TagFilter, TagName, VarName,
+    EntityName, ItemRef, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb,
+    ScalarValue, TagFilter, TagName, VarName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -419,7 +419,7 @@ field_types! {
     Option<Count> => FieldKind::Count;
     Press => FieldKind::Nested(<Press as Fields>::FIELDS);
     Option<Rgb> => FieldKind::FixedColor;
-    Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
+    Vec<ItemRef> => FieldKind::Refs(EntityKind::Of(ProgramEntityKind::Item));
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
 
@@ -465,7 +465,7 @@ pub enum FieldRef<'a> {
     Area(&'a CoordRef<kind::SearchArea>),
     Color(&'a ColorSource),
     Count(Option<&'a Count>),
-    Strings(&'a [String]),
+    ItemRefs(&'a [ItemRef]),
     Tags(&'a [TagName]),
     TagFilters(&'a [TagFilter]),
     Enum(&'a dyn WireEnum),
@@ -506,7 +506,7 @@ pub enum FieldMut<'a> {
     Area(&'a mut CoordRef<kind::SearchArea>),
     Color(&'a mut ColorSource),
     Count(&'a mut Option<Count>),
-    Strings(&'a mut Vec<String>),
+    ItemRefs(&'a mut Vec<ItemRef>),
     Tags(&'a mut Vec<TagName>),
     TagFilters(&'a mut Vec<TagFilter>),
     Enum(&'a mut dyn WireEnum),
@@ -558,7 +558,7 @@ field_value! {
     CoordRef<kind::SearchArea> => Area(v => v), Area;
     ColorSource => Color(v => v), Color;
     Option<Count> => Count(v => v.as_ref()), Count;
-    Vec<String> => Strings(v => v), Strings;
+    Vec<ItemRef> => ItemRefs(v => v), ItemRefs;
     Vec<TagName> => Tags(v => v), Tags;
     Vec<TagFilter> => TagFilters(v => v), TagFilters;
     Key => Key(v => Some(*v)), Key;

@@ -75,7 +75,7 @@ impl<K: Kind> EntityRef<K> {
 
     /// This reference under `change`, when the change names a program or a
     /// program entity of kind `K`.
-    fn follow(&mut self, change: &EntityChange) -> Follow {
+    pub(crate) fn follow(&mut self, change: &EntityChange) -> Follow {
         let target = change.target();
         let named = match target {
             EntityTarget::Program(program) => self.program.key() == &NameKey::of(program),

@@ -60,7 +60,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Area(c) => yaml!(c),
         FieldRef::Color(c) => yaml!(c),
         FieldRef::Count(c) => yaml!(c),
-        FieldRef::Strings(s) => yaml!(&s),
+        FieldRef::ItemRefs(t) => yaml!(&t),
         FieldRef::Tags(t) => yaml!(&t),
         FieldRef::TagFilters(t) => yaml!(&t),
         FieldRef::Enum(e) => Value::from(e.wire()),

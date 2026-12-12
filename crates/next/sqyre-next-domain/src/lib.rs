@@ -20,6 +20,7 @@ mod entity_refs;
 mod expr;
 mod expr_error;
 mod grid;
+mod item_ref;
 mod item_sort;
 mod keys;
 mod known_vars;
@@ -77,6 +78,7 @@ pub use expr_error::{ExprError, ResolveError};
 pub use grid::{
     cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
 };
+pub use item_ref::{ItemRef, ItemTarget};
 pub use item_sort::{
     apply_display_reorder, cmp_display_name, expand_image_search_targets, item_matches_tag_filters,
     ordered_catalog_items, ordered_item_targets, CatalogItemRef, CatalogItemSort, ItemSortInfo,

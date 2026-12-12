@@ -16,8 +16,8 @@ pub use wire_keys::ActionType;
 use super::fields::{FieldId, Unused};
 pub use crate::match_method::MatchMethod;
 use crate::{
-    kind, ColorSource, CoordRef, Count, EntityKind, EntityName, Key, Millis, Percent,
-    ProgramEntityKind, ScalarValue, Seconds, TagFilter, TagName, VarName,
+    kind, ColorSource, CoordRef, Count, EntityName, Key, Millis, Percent, ScalarValue, Seconds,
+    TagFilter, TagName, VarName,
 };
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
@@ -675,10 +675,9 @@ pub struct ImageSearch {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[field(
         label = "Items",
-        kind = Refs(EntityKind::Of(ProgramEntityKind::Item)),
         summary = tree
     )]
-    pub targets: Vec<String>,
+    pub targets: Vec<crate::ItemRef>,
     /// Catalog item tags: every item with any of these tags is searched
     /// too, resolved at run time.
     #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]

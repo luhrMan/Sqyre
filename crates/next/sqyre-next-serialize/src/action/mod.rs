@@ -336,7 +336,10 @@ mod tests {
         let action = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearch {
                 name: "find sword".into(),
-                targets: vec!["Game~Sword".into(), "Game~Shield".into()],
+                targets: vec![
+                    sqyre_next_domain::ItemRef::parse("Game~Sword"),
+                    sqyre_next_domain::ItemRef::parse("Game~Shield"),
+                ],
                 tolerance: 0.87,
                 blur: 3,
                 detection: DetectionBranch {
@@ -388,7 +391,7 @@ mod tests {
         let action = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearch {
                 name: "x".into(),
-                targets: vec!["t".into()],
+                targets: vec![sqyre_next_domain::ItemRef::parse("t")],
                 blur: 5,
                 detection: DetectionBranch {
                     wait: WaitTilFoundConfig {
@@ -430,7 +433,10 @@ blur: 5
         let action = action_from_map(map).unwrap();
         match action.kind {
             ActionKind::ImageSearch(d) => {
-                assert_eq!(d.targets, vec!["Game~Sword".to_string()]);
+                assert_eq!(
+                    d.targets,
+                    vec![sqyre_next_domain::ItemRef::item("Game", "Sword")]
+                );
                 assert_eq!(d.detection.search_area.to_wire(), "Game~Arena");
                 assert_eq!(d.sort_by, sqyre_next_domain::ItemSortBy::Name);
                 assert_eq!(d.sort_then, sqyre_next_domain::ItemSortThen::NameAsc);

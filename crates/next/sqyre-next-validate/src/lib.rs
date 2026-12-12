@@ -6,8 +6,8 @@ use sqyre_next_domain::SaveVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
-    Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey,
-    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, Visit,
+    Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, ItemRef, Macro,
+    NameKey, NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, Visit,
     WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
@@ -107,6 +107,10 @@ pub enum ActionProblem {
         text: String,
         kind: ProgramEntityKind,
     },
+    #[error(
+        "{at}: {text:?} is not an item reference (Program~Item, Program~Item~Variant, or one {{variable}})"
+    )]
+    NotAnItem { at: FieldAt, text: String },
     #[error("{at}: {text:?} is not a count (a whole number from 0, or an expression)")]
     NotACount { at: FieldAt, text: String },
     #[error("{at}: {text:?} is not a colour (#RRGGBB, or one {{variable}})")]
@@ -676,7 +680,7 @@ impl FieldCheck<'_> {
                     FieldRef::Key(_) | FieldRef::Keys(_) => "record",
                     FieldRef::Rows(_)
                     | FieldRef::Keyed(_)
-                    | FieldRef::Strings(_)
+                    | FieldRef::ItemRefs(_)
                     | FieldRef::Tags(_)
                     | FieldRef::TagFilters(_)
                     | FieldRef::Actions(_) => "add",
@@ -710,6 +714,21 @@ impl FieldCheck<'_> {
                     text: text.clone(),
                     kind,
                 })),
+            (FieldKind::Refs(_), FieldRef::ItemRefs(targets)) => {
+                match targets.iter().find_map(|t| {
+                    if let ItemRef::Malformed(text) = t {
+                        Some(text)
+                    } else {
+                        None
+                    }
+                }) {
+                    Some(text) => Err(self.problem(ActionProblem::NotAnItem {
+                        at,
+                        text: text.clone(),
+                    })),
+                    None => Ok(()),
+                }
+            }
             (FieldKind::Count, FieldRef::Count(Some(sqyre_next_domain::Count::Expr(text)))) => {
                 self.in_field(at, validate_numeric_expression(text, self.macro_))
             }
@@ -787,7 +806,7 @@ impl FieldCheck<'_> {
         let complete = self.mode == ActionValidationMode::Complete;
         match kind {
             ActionKind::ImageSearch(d) if complete => {
-                let has_targets = d.targets.iter().any(|t| !t.trim().is_empty());
+                let has_targets = !d.targets.is_empty();
                 let has_include_tag = d
                     .target_tags
                     .iter()
@@ -831,7 +850,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Area(c) => c.is_unset(),
         FieldRef::Color(c) => c.is_unset(),
         FieldRef::Count(c) => c.is_none(),
-        FieldRef::Strings(v) => v.is_empty(),
+        FieldRef::ItemRefs(v) => v.is_empty(),
         FieldRef::Tags(v) => v.is_empty(),
         FieldRef::TagFilters(v) => v.is_empty(),
         FieldRef::Key(k) => k.is_none(),
@@ -969,6 +988,35 @@ mod tests {
     use sqyre_next_domain::{Conditional, Loop};
     use sqyre_next_domain::{FocusWindow, RunMacro};
     use sqyre_next_domain::{Millis, Move};
+
+    /// A target that is not an item reference is reported, saving
+    /// included; a variable and a variant pass.
+    #[test]
+    fn a_malformed_item_target_is_reported_on_save() {
+        use sqyre_next_domain::test_support::blank_with;
+        let search = |targets: &[&str]| {
+            blank_with(ActionType::ImageSearch, |kind| {
+                if let ActionKind::ImageSearch(d) = kind {
+                    d.targets = targets.iter().copied().map(ItemRef::parse).collect();
+                }
+            })
+        };
+        for bad in ["Bag", "Game~{x}", "Game~"] {
+            let error = validate_action_persist(&search(&["Game~Bag", bad]), None).unwrap_err();
+            assert!(
+                matches!(
+                    &error,
+                    ValidateError::Action {
+                        problem: ActionProblem::NotAnItem { text, .. },
+                        ..
+                    } if text == bad
+                ),
+                "{bad:?}: {error:?}"
+            );
+        }
+        let good = search(&["Game~Bag", "game~bag~Gold", "{Items}"]);
+        assert!(validate_action_persist(&good, None).is_ok());
+    }
 
     #[test]
     fn unique_name_appends_the_first_free_counter() {
@@ -1554,7 +1602,7 @@ mod tests {
 
         let bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearch {
-                targets: vec!["Game~Item".into()],
+                targets: vec![ItemRef::parse("Game~Item")],
                 tolerance: 0.95,
                 blur: 5,
                 detection: DetectionBranch {
@@ -1776,7 +1824,7 @@ mod tests {
     fn validate_detection_requires_search_area_on_complete() {
         let image = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearch {
-                targets: vec!["Game~Item".into()],
+                targets: vec![ItemRef::parse("Game~Item")],
                 tolerance: 0.95,
                 blur: 5,
                 ..Default::default()
@@ -1968,7 +2016,7 @@ mod tests {
             blank_with(ActionType::ImageSearch, |k| {
                 if let ActionKind::ImageSearch(d) = k {
                     d.name = "x".into();
-                    d.targets = vec!["Game~Potion".into()];
+                    d.targets = vec![ItemRef::parse("Game~Potion")];
                     d.detection.wait.repeat_mode = repeat;
                     d.detection.wait.wait_til_found_seconds =
                         sqyre_next_domain::Seconds(Some(-1.0));

@@ -10,7 +10,7 @@
 
 use crate::{
     kind, ActionKind, EntityKind, EntityName, FieldKind, FieldMut, FieldRef, Follow, Macro,
-    NameKey, ProgramEntityKind, TagName, Visit, PROGRAM_DELIMITER,
+    NameKey, ProgramEntityKind, TagName, Visit,
 };
 use std::fmt;
 
@@ -157,76 +157,6 @@ fn name_change(
     }
 }
 
-/// What a qualified name (`program~name[~suffix]`, such as an Image Search
-/// item target with its variant) of `kind` becomes under `change`;
-/// `Some(None)` drops it. The suffix of an item name is its icon variant,
-/// which follows a variant rename or delete.
-fn qualified_name_change(
-    target: &str,
-    kind: ProgramEntityKind,
-    change: &EntityChange,
-) -> Option<Option<String>> {
-    let (prog, rest) = target.split_once(PROGRAM_DELIMITER)?;
-    let (item, suffix) = match rest.split_once(PROGRAM_DELIMITER) {
-        Some((item, suffix)) => (item, Some(suffix)),
-        None => (rest, None),
-    };
-    let rebuild = |prog: &str, item: &str| match suffix {
-        Some(v) => format!("{prog}{PROGRAM_DELIMITER}{item}{PROGRAM_DELIMITER}{v}"),
-        None => format!("{prog}{PROGRAM_DELIMITER}{item}"),
-    };
-    match change {
-        EntityChange::Renamed {
-            target: EntityTarget::Program(old),
-            new_name,
-        } if prog == old => Some(Some(rebuild(new_name, item))),
-        EntityChange::Renamed {
-            target:
-                EntityTarget::Of {
-                    kind: k,
-                    program,
-                    name,
-                },
-            new_name,
-        } if *k == kind && prog == program && item == name => Some(Some(rebuild(prog, new_name))),
-        EntityChange::Renamed {
-            target:
-                EntityTarget::Variant {
-                    program,
-                    item: i,
-                    name,
-                },
-            new_name,
-        } if kind == ProgramEntityKind::Item
-            && prog == program
-            && item == i
-            && suffix == Some(name.as_str()) =>
-        {
-            Some(Some(format!(
-                "{prog}{PROGRAM_DELIMITER}{item}{PROGRAM_DELIMITER}{new_name}"
-            )))
-        }
-        EntityChange::Deleted(EntityTarget::Variant {
-            program,
-            item: i,
-            name,
-        }) if kind == ProgramEntityKind::Item
-            && prog == program
-            && item == i
-            && suffix == Some(name.as_str()) =>
-        {
-            Some(None)
-        }
-        EntityChange::Deleted(EntityTarget::Program(program)) if prog == program => Some(None),
-        EntityChange::Deleted(EntityTarget::Of {
-            kind: k,
-            program,
-            name,
-        }) if *k == kind && prog == program && item == name => Some(None),
-        _ => None,
-    }
-}
-
 /// What a tag becomes under a program rename (tags whose first segment is
 /// the program follow it) or delete (`None` drops it); unchanged tags are
 /// not returned. Segments compare by key, so "game/Raid" follows "Game".
@@ -368,18 +298,15 @@ impl ActionKind {
                     sites.push(spec.label.to_string());
                 }
             }
-            (FieldKind::Refs(EntityKind::Of(kind)), FieldMut::Strings(names)) => {
-                let mut kept = Vec::with_capacity(names.len());
-                for name in names.drain(..) {
-                    match qualified_name_change(&name, kind, change) {
-                        Some(next) => {
-                            sites.push(format!("{} “{name}”", spec.label));
-                            kept.extend(next);
-                        }
-                        None => kept.push(name),
+            (FieldKind::Refs(_), FieldMut::ItemRefs(targets)) => {
+                targets.retain_mut(|target| {
+                    let was = target.to_wire();
+                    let follow = target.follow(change);
+                    if follow != Follow::Untouched {
+                        sites.push(format!("{} “{was}”", spec.label));
                     }
-                }
-                *names = kept;
+                    follow != Follow::Clear
+                });
             }
             _ => {}
         });
@@ -407,7 +334,7 @@ mod tests {
 
     fn image_search(targets: Vec<&str>, area: &str) -> Action {
         Action::new(ActionKind::ImageSearch(Box::new(crate::ImageSearch {
-            targets: targets.into_iter().map(str::to_string).collect(),
+            targets: targets.into_iter().map(crate::ItemRef::parse).collect(),
             tolerance: 0.9,
             detection: crate::DetectionBranch {
                 search_area: CoordRef::parse(area),
@@ -435,7 +362,7 @@ mod tests {
         m.root.walk(&mut |a| match &a.kind {
             ActionKind::Move(Move { point, .. }) => points.push(point.to_wire()),
             ActionKind::ImageSearch(d) => {
-                targets.clone_from(&d.targets);
+                targets = d.targets.iter().map(crate::ItemRef::to_wire).collect();
                 area = d.detection.search_area.to_wire();
             }
             _ => {}
@@ -669,10 +596,10 @@ mod tests {
                         n.set("X");
                         target = Some(EntityTarget::of(k, "Game", "X"));
                     }
-                    (FieldKind::Refs(EntityKind::Of(k)), FieldMut::Strings(names))
+                    (FieldKind::Refs(EntityKind::Of(k)), FieldMut::ItemRefs(targets))
                         if spec == field =>
                     {
-                        *names = vec!["Game~X".into()];
+                        *targets = vec![crate::ItemRef::item("Game", "X")];
                         target = Some(EntityTarget::of(k, "Game", "X"));
                     }
                     (kind, _) if spec == field => {
@@ -692,7 +619,7 @@ mod tests {
                         FieldRef::Text(t) => t.is_empty(),
                         FieldRef::Point(r) => r.is_unset(),
                         FieldRef::Area(r) => r.is_unset(),
-                        FieldRef::Strings(s) => s.is_empty(),
+                        FieldRef::ItemRefs(t) => t.is_empty(),
                         _ => false,
                     };
                     assert!(empty, "{ty:?} {}: still set", spec.key);

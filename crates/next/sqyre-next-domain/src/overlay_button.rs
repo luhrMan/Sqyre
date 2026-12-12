@@ -147,11 +147,8 @@ impl Unused for OverlayButton {}
 pub struct ShowWhenFound {
     /// The items whose match shows the button.
     #[serde(rename = "showwhenfound")]
-    #[field(
-        label = "Items",
-        kind = Refs(crate::EntityKind::Of(crate::ProgramEntityKind::Item))
-    )]
-    pub targets: Vec<String>,
+    #[field(label = "Items")]
+    pub targets: Vec<crate::ItemRef>,
     /// Where on screen to look; unset for the whole screen.
     #[serde(
         rename = "searcharea",
@@ -225,7 +222,7 @@ mod show_when_found {
     #[derive(Deserialize)]
     struct Written {
         #[serde(rename = "showwhenfound")]
-        targets: Option<Vec<String>>,
+        targets: Option<Vec<crate::ItemRef>>,
         #[serde(rename = "searcharea")]
         search_area: Option<CoordRef<kind::SearchArea>>,
         tolerance: Option<f64>,
@@ -290,7 +287,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (gate.targets.as_slice(), gate.blur),
-            (&["Game~Bag".to_string()][..], 2)
+            (&[crate::ItemRef::item("Game", "Bag")][..], 2)
         );
         assert!(read("blur: 2\n").unwrap_err().contains("showwhenfound"));
         assert!(read("showwhenfound: [a]\nblur: lots\n").is_err());
