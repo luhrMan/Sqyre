@@ -415,10 +415,12 @@ field_types! {
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
 
+#[diagnostic::do_not_recommend]
 impl<K: CoordEntity> FieldType for CoordRef<K> {
     const KIND: FieldKind = FieldKind::Coord(K::ENTITY);
 }
 
+#[diagnostic::do_not_recommend]
 impl<K: Kind> FieldType for EntityName<K> {
     const KIND: FieldKind = FieldKind::Ref(K::KIND);
 }
@@ -429,6 +431,7 @@ impl<T: Fields + Visit> FieldType for Vec<T> {
 }
 
 /// Fields on or off together.
+#[diagnostic::do_not_recommend]
 impl<T: Fields + Visit + Default> FieldType for Option<T> {
     const KIND: FieldKind = FieldKind::Toggle(T::FIELDS);
 }

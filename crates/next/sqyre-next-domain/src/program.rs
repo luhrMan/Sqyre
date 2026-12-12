@@ -169,6 +169,7 @@ impl<'de, K: Kind, T: Deserialize<'de>> Deserialize<'de> for Entities<K, T> {
     }
 }
 
+#[diagnostic::do_not_recommend]
 impl<K: Kind, T: Fields + Visit> FieldType for Entities<K, T> {
     const KIND: FieldKind = FieldKind::Keyed(MapKey::Name(K::KIND), T::FIELDS);
 }
@@ -254,6 +255,7 @@ impl<'de> Deserialize<'de> for Resolution {
     }
 }
 
+#[diagnostic::do_not_recommend]
 impl<T: Fields + Visit> FieldType for BTreeMap<Resolution, T> {
     const KIND: FieldKind = FieldKind::Keyed(MapKey::Resolution, T::FIELDS);
 }

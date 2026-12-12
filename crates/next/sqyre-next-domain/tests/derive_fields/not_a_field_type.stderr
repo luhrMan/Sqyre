@@ -8,13 +8,13 @@ error[E0277]: `Duration` is not a field type
   = note: implement `FieldType` for it, or mark the field `#[field(skip)]` if it is not saved
   = help: the following other types implement trait `FieldType`:
             AtlasTarget
-            BTreeMap<sqyre_next_domain::Resolution, T>
             ColorSource
             ConditionOperator
-            CoordRef<K>
-            Entities<K, T>
-            EntityName<K>
             GridSize
+            HorizontalOrder
+            HotkeyTrigger
+            ItemSortBy
+            ItemSortThen
           and $N others
 
 error[E0277]: the trait bound `Duration: FieldValue` is not satisfied

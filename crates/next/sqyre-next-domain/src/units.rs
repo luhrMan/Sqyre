@@ -14,6 +14,7 @@ macro_rules! units {
         #[serde(transparent)]
         pub struct $Unit<T>(pub T);
 
+        #[diagnostic::do_not_recommend]
         impl<T: FieldType> FieldType for $Unit<T> {
             const KIND: FieldKind = T::KIND;
             const UNIT: Option<&'static str> = Some($suffix);
