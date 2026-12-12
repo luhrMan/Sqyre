@@ -1,7 +1,7 @@
 # Structure: whole-codebase plans
 
-Status: in progress on `refactor/sqyre-ui` (plan 0 step 1, plan 1 step 1
-and plan 4's clippy bans done). Scope: every crate, the Android shell,
+Status: in progress on `refactor/sqyre-ui` (plan 0 step 1, plan 1 steps
+1–2 and plan 4's clippy bans done). Scope: every crate, the Android shell,
 build and CI.
 
 [`architecture.md`](architecture.md) is the target and its invariants. Each

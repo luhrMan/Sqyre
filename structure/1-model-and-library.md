@@ -112,8 +112,8 @@ Hand-drawn screens change only as far as a type change forces.
 
 1. ~~`BrokenEntry` for programs~~ (done: `10995cab`, `de8c594e`,
    `13ce3e8e`).
-2. `Library::load` / `save`; `Database` `pub(crate)`; `demo_data` through
-   `commit`.
+2. ~~`Library::load` / `save`; `Database` `pub(crate)`~~ (done:
+   `aad76e89`).
 3. `LibraryHandle` with `LiveHolders`; `Workspace.hotkey_tag_filters` goes.
 4. `SetProcessIcon` op, `save_screen_cap`; clippy bans `std::fs` writers
    in `sqyre-ui`.
