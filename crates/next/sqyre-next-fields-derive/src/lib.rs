@@ -21,6 +21,10 @@
 //! asks the type's `Unused` rule about its own fields and or-s in the rules
 //! of its flattened members.
 //!
+//! On an enum whose variants each hold one value, it derives only the
+//! alternatives a `OneOf` field is written under: one entry per variant,
+//! keyed by the variant's name in snake case.
+//!
 //! Generated code names the domain only through
 //! `::sqyre_next_domain::__private`.
 
@@ -30,8 +34,8 @@ use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{parse_macro_input, Attribute, Data, DeriveInput, Expr, Fields, Ident, LitStr, Type};
 
-/// Derives `Fields` and `Visit` for a struct of saved fields; see the crate
-/// docs.
+/// Derives `Fields`, `Visit` and the field ids for a struct of saved
+/// fields, or `Fields` for an enum of alternatives; see the crate docs.
 #[proc_macro_derive(Fields, attributes(field))]
 pub fn derive_fields(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -88,12 +92,15 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             "`#[derive(Fields)]` does not take generic types",
         ));
     }
-    let Data::Struct(data) = &input.data else {
-        return Err(syn::Error::new(
-            input.ident.span(),
-            "`#[derive(Fields)]` is for structs with named fields",
-        ));
-    };
+    let data =
+        match &input.data {
+            Data::Struct(data) => data,
+            Data::Enum(data) => return expand_alternatives(input, data),
+            Data::Union(_) => return Err(syn::Error::new(
+                input.ident.span(),
+                "`#[derive(Fields)]` is for structs with named fields, or enums of alternatives",
+            )),
+        };
     let Fields::Named(named) = &data.fields else {
         return Err(syn::Error::new(
             input.ident.span(),
@@ -202,6 +209,88 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
     })
+}
+
+/// An enum whose variants each hold one value: its alternatives, the
+/// fields a `OneOf` field is written under, exactly one at a time. Each
+/// alternative's key is its variant's name in snake case, its kind and unit
+/// its value's `FieldType`, its label the variant's name (or `label`), its
+/// help the variant's doc comment. Only `Fields` is derived: the value is
+/// one field of whatever holds it.
+fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result<TokenStream2> {
+    container(&input.attrs)?;
+    let p = quote!(::sqyre_next_domain::__private);
+    let mut specs = Vec::new();
+    for variant in &data.variants {
+        let ty = match &variant.fields {
+            Fields::Unnamed(one) if one.unnamed.len() == 1 => one.unnamed[0].ty.clone(),
+            _ => {
+                return Err(syn::Error::new(
+                    variant.ident.span(),
+                    "an alternative holds exactly one value: `Variant(Type)`",
+                ))
+            }
+        };
+        let mut f = Field {
+            label: label_of(&variant.ident),
+            key: snake_of(&variant.ident),
+            ident: variant.ident.clone(),
+            span: ty.span(),
+            ty,
+            skip: false,
+            flatten: false,
+            with: false,
+            unwritten_key: false,
+            help: help_of(&variant.attrs),
+            kind: None,
+            output: None,
+            required: false,
+            needed: false,
+            advanced: false,
+            summary: Summary::Never,
+        };
+        for attr in variant.attrs.iter().filter(|a| a.path().is_ident("field")) {
+            field_attr(attr, &mut f)?;
+        }
+        if f.skip {
+            return Err(syn::Error::new(
+                variant.ident.span(),
+                "every alternative is written: `skip` does not apply",
+            ));
+        }
+        if f.help.is_empty() {
+            return Err(syn::Error::new(
+                variant.ident.span(),
+                format!(
+                    "alternative `{}` needs a doc comment; it becomes the help text",
+                    variant.ident
+                ),
+            ));
+        }
+        specs.push(spec(&f, &p));
+    }
+    let name = &input.ident;
+    Ok(quote! {
+        impl #p::Fields for #name {
+            const FIELDS: &'static [#p::FieldSpec] = &[#(#specs),*];
+        }
+    })
+}
+
+/// `MouseButton` → `mouse_button`, an alternative's wire key.
+fn snake_of(ident: &Ident) -> String {
+    let mut out = String::new();
+    for (i, c) in ident.to_string().chars().enumerate() {
+        if c.is_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `a, b, c` binding every field, so a field added to the struct is bound
@@ -446,6 +535,12 @@ mod tests {
     fn labels_come_from_field_names() {
         assert_eq!(label_of(&format_ident!("variable_name")), "Variable name");
         assert_eq!(label_of(&format_ident!("kind")), "Kind");
+    }
+
+    #[test]
+    fn alternative_keys_are_variant_names_in_snake_case() {
+        assert_eq!(snake_of(&format_ident!("Key")), "key");
+        assert_eq!(snake_of(&format_ident!("MouseButton")), "mouse_button");
     }
 
     #[test]

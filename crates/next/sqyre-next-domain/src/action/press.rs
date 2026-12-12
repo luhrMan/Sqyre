@@ -13,9 +13,11 @@ use crate::{DelayClass, Key};
 /// What a press presses: a key or a mouse button. Written under its own
 /// key, `key: a` or `button: left`, since a key and a button can share a
 /// name (`left`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Fields)]
 pub enum PressInput {
+    /// A key on the keyboard.
     Key(Key),
+    /// A mouse button.
     Button(MouseButton),
 }
 

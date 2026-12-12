@@ -360,7 +360,7 @@ field_types! {
     Vec<TagFilter> => FieldKind::TagFilters;
     ColorSource => FieldKind::Color;
     Option<Count> => FieldKind::Count;
-    PressInput => FieldKind::OneOf(&PRESS_INPUTS);
+    PressInput => FieldKind::OneOf(<PressInput as Fields>::FIELDS);
     Press => FieldKind::Nested(<Press as Fields>::FIELDS);
     Option<Condition> => FieldKind::Toggle(<Condition as Fields>::FIELDS);
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
@@ -728,12 +728,6 @@ impl ActionType {
         self.has_field(ELSE_ACTIONS)
     }
 }
-
-/// The keys a [`PressInput`] is written under.
-const PRESS_INPUTS: [FieldSpec; 2] = [
-    f("key", "Key", Key),
-    f("button", "Button", Enum(MouseButton::KEYS)),
-];
 
 action_fields! {
     Loop(Loop),
