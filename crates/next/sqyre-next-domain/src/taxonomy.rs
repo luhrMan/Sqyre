@@ -55,7 +55,6 @@ pub struct ActionTypeMeta {
     pub category: ActionCategory,
     /// Static tree-pill glyph (Click/Key may override by press state in UI).
     pub icon: &'static str,
-    pub delay_class: DelayClass,
 }
 
 impl ActionType {
@@ -68,7 +67,6 @@ impl ActionType {
             description: "Moves the mouse cursor to a target position.",
             category: ActionCategory::MouseKeyboard,
             icon: "➔",
-            delay_class: DelayClass::Mouse,
             },
             Self::Click => &ActionTypeMeta {
             action_type: Self::Click,
@@ -76,7 +74,6 @@ impl ActionType {
             description: "Clicks a mouse button at the current cursor position.",
             category: ActionCategory::MouseKeyboard,
             icon: "⬇",
-            delay_class: DelayClass::Mouse,
             },
             Self::Scroll => &ActionTypeMeta {
             action_type: Self::Scroll,
@@ -84,7 +81,6 @@ impl ActionType {
             description: "Turns the mouse wheel three notches up or down.",
             category: ActionCategory::MouseKeyboard,
             icon: "↕",
-            delay_class: DelayClass::Mouse,
             },
             Self::Key => &ActionTypeMeta {
             action_type: Self::Key,
@@ -92,7 +88,6 @@ impl ActionType {
             description: "Presses or releases a single keyboard key.",
             category: ActionCategory::MouseKeyboard,
             icon: "⬇",
-            delay_class: DelayClass::Keyboard,
             },
             Self::Type => &ActionTypeMeta {
             action_type: Self::Type,
@@ -100,7 +95,6 @@ impl ActionType {
             description: "Types out a string of text, one character at a time.",
             category: ActionCategory::MouseKeyboard,
             icon: "⌨",
-            delay_class: DelayClass::Keyboard,
             },
             Self::ImageSearch => &ActionTypeMeta {
             action_type: Self::ImageSearch,
@@ -108,7 +102,6 @@ impl ActionType {
             description: "Searches a screen region for images and saves match coordinates.",
             category: ActionCategory::Detection,
             icon: "🔍",
-            delay_class: DelayClass::None,
             },
             Self::Ocr => &ActionTypeMeta {
             action_type: Self::Ocr,
@@ -117,7 +110,6 @@ impl ActionType {
                 "Reads text from a screen region; runs nested actions when the target is found.",
             category: ActionCategory::Detection,
             icon: "🔤",
-            delay_class: DelayClass::None,
             },
             Self::FindPixel => &ActionTypeMeta {
             action_type: Self::FindPixel,
@@ -125,7 +117,6 @@ impl ActionType {
             description: "Scans a region for a pixel color; runs nested actions when found.",
             category: ActionCategory::Detection,
             icon: "🎨",
-            delay_class: DelayClass::None,
             },
             Self::SetVariable => &ActionTypeMeta {
             action_type: Self::SetVariable,
@@ -134,7 +125,6 @@ impl ActionType {
                 "Assigns a value to a variable; arithmetic expressions and {refs} are evaluated.",
             category: ActionCategory::Variables,
             icon: "x",
-            delay_class: DelayClass::None,
             },
             Self::SaveVariable => &ActionTypeMeta {
             action_type: Self::SaveVariable,
@@ -142,7 +132,6 @@ impl ActionType {
             description: "Writes a variable's value out to a file or the clipboard.",
             category: ActionCategory::Variables,
             icon: "💾",
-            delay_class: DelayClass::None,
             },
             Self::Loop => &ActionTypeMeta {
             action_type: Self::Loop,
@@ -150,7 +139,6 @@ impl ActionType {
             description: "Repeats its sub-actions a set number of times.",
             category: ActionCategory::ControlFlow,
             icon: "↻",
-            delay_class: DelayClass::None,
             },
             Self::While => &ActionTypeMeta {
             action_type: Self::While,
@@ -158,7 +146,6 @@ impl ActionType {
             description: "Repeats its sub-actions while conditions remain true.",
             category: ActionCategory::ControlFlow,
             icon: "↻",
-            delay_class: DelayClass::None,
             },
             Self::LoopJump => &ActionTypeMeta {
             action_type: Self::LoopJump,
@@ -166,7 +153,6 @@ impl ActionType {
             description: "Break exits the innermost loop; Continue skips to its next iteration.",
             category: ActionCategory::ControlFlow,
             icon: "⏹",
-            delay_class: DelayClass::None,
             },
             Self::ForEachRow => &ActionTypeMeta {
             action_type: Self::ForEachRow,
@@ -174,7 +160,6 @@ impl ActionType {
             description: "Runs its sub-actions once per row of a list source.",
             category: ActionCategory::ControlFlow,
             icon: "☰",
-            delay_class: DelayClass::None,
             },
             Self::ForEachCell => &ActionTypeMeta {
             action_type: Self::ForEachCell,
@@ -182,7 +167,6 @@ impl ActionType {
             description: "Runs its sub-actions once per selected search-area cell (no Image Search).",
             category: ActionCategory::ControlFlow,
             icon: "▦",
-            delay_class: DelayClass::None,
             },
             Self::Conditional => &ActionTypeMeta {
             action_type: Self::Conditional,
@@ -190,7 +174,6 @@ impl ActionType {
             description: "Runs its sub-actions only when the conditions are true.",
             category: ActionCategory::ControlFlow,
             icon: "?",
-            delay_class: DelayClass::None,
             },
             Self::Wait => &ActionTypeMeta {
             action_type: Self::Wait,
@@ -198,7 +181,6 @@ impl ActionType {
             description: "Sleeps for a duration or until you press the continue key.",
             category: ActionCategory::Wait,
             icon: "⏱",
-            delay_class: DelayClass::None,
             },
             Self::Prompt => &ActionTypeMeta {
             action_type: Self::Prompt,
@@ -206,7 +188,6 @@ impl ActionType {
             description: "Asks for items, areas, text, or other catalog picks and stores the answers in variables.",
             category: ActionCategory::Wait,
             icon: "💬",
-            delay_class: DelayClass::None,
             },
             Self::FocusWindow => &ActionTypeMeta {
             action_type: Self::FocusWindow,
@@ -214,7 +195,6 @@ impl ActionType {
             description: "Brings a window to the front, matched by program and title.",
             category: ActionCategory::Miscellaneous,
             icon: "👁",
-            delay_class: DelayClass::None,
             },
             Self::RunMacro => &ActionTypeMeta {
             action_type: Self::RunMacro,
@@ -222,7 +202,6 @@ impl ActionType {
             description: "Runs another macro inline as a sub-routine.",
             category: ActionCategory::Miscellaneous,
             icon: "▶",
-            delay_class: DelayClass::None,
             },
             Self::NavigateSelect => &ActionTypeMeta {
             action_type: Self::NavigateSelect,
@@ -231,7 +210,6 @@ impl ActionType {
                 "Navigates an atlas of search areas and points with chords; Nav Key children branch on custom keys.",
             category: ActionCategory::Miscellaneous,
             icon: "⌖",
-            delay_class: DelayClass::None,
             },
             Self::NavigateKey => &ActionTypeMeta {
             action_type: Self::NavigateKey,
@@ -240,7 +218,6 @@ impl ActionType {
             category: ActionCategory::Miscellaneous,
             // ⌨-family / Misc Technical glyphs (⎇) often tofu in egui fonts.
             icon: "🔑",
-            delay_class: DelayClass::None,
             },
         }
     }
@@ -279,10 +256,36 @@ impl ActionType {
     pub fn icon(self) -> &'static str {
         self.meta().icon
     }
+}
 
-    /// Mouse/keyboard delay class for post-action sleep.
-    pub fn delay_class(self) -> DelayClass {
-        self.meta().delay_class
+impl crate::ActionKind {
+    /// Which of the macro's input delays follows this action (playback-input.md):
+    /// the mouse delay after a mouse press, a scroll or a move, the keyboard
+    /// delay after a key press or typed text.
+    #[deny(clippy::wildcard_enum_match_arm)]
+    pub const fn delay_class(&self) -> DelayClass {
+        use crate::ActionKind::*;
+        match self {
+            Move { .. } | Click { .. } | Scroll { .. } => DelayClass::Mouse,
+            Key { .. } | Type { .. } => DelayClass::Keyboard,
+            Loop { .. }
+            | While { .. }
+            | Conditional { .. }
+            | ImageSearch(_)
+            | Ocr(_)
+            | FindPixel(_)
+            | ForEachRow { .. }
+            | ForEachCell { .. }
+            | Wait { .. }
+            | Prompt { .. }
+            | SetVariable { .. }
+            | SaveVariable { .. }
+            | FocusWindow { .. }
+            | RunMacro { .. }
+            | NavigateSelect(_)
+            | NavigateKey { .. }
+            | LoopJump { .. } => DelayClass::None,
+        }
     }
 }
 
@@ -327,12 +330,17 @@ mod tests {
         assert_eq!(ActionType::Wait.category(), ActionCategory::Wait);
     }
 
+    /// playback-input.md: the mouse delay follows a mouse press, a scroll or
+    /// a move; the keyboard delay a key press or typed text.
     #[test]
-    fn mouse_keyboard_delay_classes() {
-        assert_eq!(ActionType::Move.delay_class(), DelayClass::Mouse);
-        assert_eq!(ActionType::Click.delay_class(), DelayClass::Mouse);
-        assert_eq!(ActionType::Key.delay_class(), DelayClass::Keyboard);
-        assert_eq!(ActionType::Type.delay_class(), DelayClass::Keyboard);
-        assert_eq!(ActionType::Wait.delay_class(), DelayClass::None);
+    fn the_delay_after_an_action_comes_from_the_action() {
+        use crate::ActionKind;
+        let class = |t| ActionKind::blank(t).delay_class();
+        assert_eq!(class(ActionType::Move), DelayClass::Mouse);
+        assert_eq!(class(ActionType::Click), DelayClass::Mouse);
+        assert_eq!(class(ActionType::Scroll), DelayClass::Mouse);
+        assert_eq!(class(ActionType::Key), DelayClass::Keyboard);
+        assert_eq!(class(ActionType::Type), DelayClass::Keyboard);
+        assert_eq!(class(ActionType::Wait), DelayClass::None);
     }
 }
