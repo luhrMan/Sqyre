@@ -1,0 +1,55 @@
+# Fields: every field edits, checks, saves and shows one way
+
+## Story
+
+Every form in Sqyre (an action, a macro, a program entity, a setting) is built from its type's fields, so a field of one kind edits, checks, saves and shows the same way wherever it is, and a rule about fields holds for all of them at once.
+
+## Rules
+
+### Editing
+
+- Each kind of field has one editor: a number, a choice, a toggle, a text, a key chord, a colour, a reference, a list of rows. A form shows its fields in its type's order, labelled by the field's label, with the field's help as its tooltip; rarely needed fields sit in its Advanced group ([layout.md](layout.md)).
+- A number with a fixed range has one range: its editor keeps it in range, the YAML schema advertises it, and a value outside it (from YAML or an import) is kept as written and reported as "‹where›: ‹field› must be between ‹min› and ‹max›", the first problem reported for it. Saving is refused until it is back in range.
+- A choice holds one of its listed values, shown by its label. A file holding any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default.
+
+### Checks
+
+- A check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99"); a field in a row names the row ("Prompt: set Variable in Questions 1").
+- A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: it is reported, and the macro won't run until it is set. Any other required field refuses saving.
+
+### Unused fields
+
+- A field its owner does not use in its current mode is unused: the form hides it, checks skip it, a run ignores it, and it keeps its value, so switching back shows it as it was. A required field is required only while it is used. Each type says which of its fields its modes leave unused (an action's in [action-tree.md](action-tree.md), a mask's in [data-editor-forms.md](data-editor-forms.md)).
+
+### Saving
+
+- A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
+- An output variable left empty writes nothing when its action runs.
+
+### Pills and tips
+
+- A row's pills and its tooltip show its fields as the form labels them, in the form's order: a choice by its label ("Right", "Tap"), a checked box by its own label ("Append"), a number with its unit ("250 ms", "12%").
+- An empty field the thing needs shows "Not set"; other empty fields are left out.
+
+### Variables in fields
+
+- Every field that takes a value takes `{variable}` references the same way: typing an unfinished `{…` opens suggestions of the known variables, picking one replaces just that token, and the suggestions wrap like every list ([lists.md](lists.md)). `{` after `$`, and `{{`, open nothing. The AI and YAML builders complete `@` the same way.
+- A reference to a variable the macro does not know is a warning, shown on the field and in its tooltip; it never stops a save.
+- A point, search-area or cells field holds a reference ([entities.md](entities.md#references)) or exactly one `{variable}` whose value is read as a reference when the macro runs; a variable inside other text (`Game~{name}`) is not accepted.
+- Variable names compare as names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` are one variable, and a name Sqyre sets while running is reserved in any case.
+- Pills that show a value holding references draw each reference as a chip, with the unknown-variable warning colour where it applies.
+
+## Examples
+
+- the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
+  `Test: crates/next/sqyre-next-domain/src/variables.rs::a_variable_is_one_name_per_key`
+- the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved name; "monitorxwidth" is not  
+  `Test: crates/next/sqyre-next-domain/src/variables.rs::builtin_names_are_reserved_in_any_case`
+- the one where a point is "{Target}" or a For Each Cell's cells are "{Area}" → each is a variable, and validation accepts it before the variable has a value  
+  `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::references_parse_once_into_their_parts`  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::for_each_cell_takes_its_cells_from_a_variable`
+
+## Out of scope
+
+- How each action type behaves (see [action-tree.md](action-tree.md))
+- Free text editors with no fields: the YAML builder's document

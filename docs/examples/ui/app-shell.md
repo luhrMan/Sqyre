@@ -172,6 +172,6 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 ## Out of scope
 
-- Variable-ref autocomplete inside action editors and the builders' `@` completion (see [var-ref-fields.md](var-ref-fields.md))
+- Variable-ref autocomplete inside action editors and the builders' `@` completion (see [fields.md](fields.md))
 - Runtime Prompt questions (see [waiting-actions.md](../runtime/waiting-actions.md))
 - When persisted state is written (see [settings-preferences.md](settings-preferences.md))

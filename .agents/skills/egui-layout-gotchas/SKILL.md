@@ -56,7 +56,7 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `layout::ShellPage` | A page of the app shell: toolbar middle, status, left, right, center, floating, `leave` (close the page's popups there); Esc back is `center` returning `PageExit::Back`. Sides are `layout::shell::sqyre_side_panel`, page tabs `icon_tabs`, bodies `page_body`, floating strips `float_bottom_right` |
 | `Button::icon` / `help::label` / `VectorIcon` | Icon-only controls; names and static tips come from the `h::` / `ht::` registries |
 | `consume_escape` / `escape_clears` | Esc closes the topmost layer only, or clears a query first |
-| `validated_var_ref_*` / `var_name_text_edit` / `show_var_ref_autocomplete` | Variable-ref fields—see [`var-ref-fields`](../../../docs/examples/ui/var-ref-fields.md); a hand-placed TextEdit also calls `var_ref_autocomplete_keys` |
+| `validated_var_ref_*` / `var_name_text_edit` / `show_var_ref_autocomplete` | Variable-ref fields—see [`var-ref-fields`](../../../docs/examples/ui/fields.md); a hand-placed TextEdit also calls `var_ref_autocomplete_keys` |
 | `paint_value_pill` / `paint_summary_pill_*` / `paint_var_ref_content` | Tree / tip / summary pills that show values with refs |
 
 Self-sizing `Area`s (`UiKind::Tooltip` / `Popup` / `Menu`) size from last frame's paint; use the `visible_*` helpers rather than tip-local `clip ∩ max_rect` math.
