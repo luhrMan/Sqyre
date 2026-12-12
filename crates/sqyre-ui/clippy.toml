@@ -1,0 +1,48 @@
+# sqyre-ui's clippy config. Clippy reads only the nearest clippy.toml, so
+# this repeats the workspace /clippy.toml (kept in step by the test
+# `clippy_config_repeats_the_workspace_bans`) and adds that sqyre-ui writes
+# no files: entity files change through commit ops, screen caps through
+# sqyre_persist::save_screen_cap, fixtures through
+# sqyre_persist::test_support::write_file.
+#
+# Buttons go through sqyre-ui's widgets::Button (shared height, chrome, tone,
+# focus ring, tip, AccessKit); text edits go through widgets::TextEdit (width,
+# hint-as-name AccessKit, steppers); checkboxes go through widgets::Checkbox
+# (help tip); numbers go through widgets::num_entry and dropdowns through
+# widgets::show_combo_ui. List rows and grid cells that are not buttons, and edits
+# egui-specific enough to need the raw builder, opt out with
+# a reasoned `#[expect(clippy::disallowed_methods)]`.
+disallowed-methods = [
+    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
+    { path = "egui::Ui::small_button", reason = "use widgets::Button::text (one button size)" },
+    { path = "egui::Ui::selectable_label", reason = "use widgets::Button::chip, or widgets::list_choice for a list row" },
+    { path = "egui::Button::new", reason = "use widgets::Button (text, icon, chip, menu)" },
+    { path = "egui::TextEdit::singleline", reason = "use widgets::TextEdit::singleline" },
+    { path = "egui::TextEdit::multiline", reason = "use widgets::TextEdit::multiline" },
+    { path = "egui::Ui::checkbox", reason = "use widgets::Checkbox (help tip)" },
+    { path = "egui::Checkbox::new", reason = "use widgets::Checkbox (help tip)" },
+    { path = "egui::Window::new", reason = "use layout::show_floater (dialog bounds, viewport rescale)" },
+    { path = "egui::DragValue::new", reason = "use widgets::num_entry (steppers, one number entry)" },
+    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "egui::ComboBox::from_label", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "egui::ComboBox::new", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "std::fs::write", reason = "sqyre-ui writes no files: commit an op, or sqyre_persist::save_screen_cap" },
+    { path = "std::fs::create_dir", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::create_dir_all", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::remove_file", reason = "sqyre-ui writes no files: commit a Delete or SetImage op" },
+    { path = "std::fs::remove_dir", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::remove_dir_all", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::rename", reason = "sqyre-ui writes no files: commit a Rename op" },
+    { path = "std::fs::copy", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::hard_link", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::set_permissions", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::File::create", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::File::create_new", reason = "sqyre-ui writes no files" },
+    { path = "std::fs::OpenOptions::new", reason = "sqyre-ui writes no files" },
+    { path = "image::ImageBuffer::save", reason = "sqyre-ui writes no files: encode to PNG bytes and commit them" },
+    { path = "image::ImageBuffer::save_with_format", reason = "sqyre-ui writes no files" },
+    { path = "image::DynamicImage::save", reason = "sqyre-ui writes no files: encode to PNG bytes and commit them" },
+    { path = "image::DynamicImage::save_with_format", reason = "sqyre-ui writes no files" },
+    { path = "image::save_buffer", reason = "sqyre-ui writes no files" },
+    { path = "image::save_buffer_with_format", reason = "sqyre-ui writes no files" },
+]

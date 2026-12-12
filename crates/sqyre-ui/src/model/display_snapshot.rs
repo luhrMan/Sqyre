@@ -62,8 +62,7 @@ fn display_snapshot_matches() {
     let got = render();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(SNAPSHOT);
     if std::env::var_os("SQYRE_UPDATE_DISPLAY_SNAPSHOT").is_some() {
-        std::fs::create_dir_all(path.parent().expect("snapshot dir")).expect("create dir");
-        std::fs::write(&path, &got).expect("write snapshot");
+        sqyre_persist::test_support::write_file(&path, got.as_bytes());
         return;
     }
     let want = std::fs::read_to_string(&path).unwrap_or_else(|e| {

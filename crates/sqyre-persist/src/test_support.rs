@@ -43,3 +43,12 @@ pub fn bound_program(name: &str, process_path: &str, window_title: &str) -> [Ent
         ),
     ]
 }
+
+/// Write `bytes` to `path`, making its folders: for fixtures in crates that
+/// write no files themselves. Panics on failure.
+pub fn write_file(path: &std::path::Path, bytes: &[u8]) {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("create fixture folder");
+    }
+    std::fs::write(path, bytes).expect("write fixture");
+}

@@ -100,12 +100,13 @@ mod tests {
     fn a_jpeg_source_is_encoded_as_png() {
         let dir = tempdir().unwrap();
         let src = dir.path().join("src.jpg");
-        image::RgbImage::from_pixel(2, 2, image::Rgb([10, 20, 30]))
-            .save(&src)
-            .unwrap();
+        crate::data_editor::helpers::write_image(
+            &src,
+            image::RgbImage::from_pixel(2, 2, image::Rgb([10, 20, 30])),
+        );
         let png = crate::data_editor::helpers::image_file_as_png(&src).unwrap();
         let out = dir.path().join("out.png");
-        std::fs::write(&out, png).unwrap();
+        sqyre_persist::test_support::write_file(&out, &png);
         assert!(validate_png_file(&out).is_ok());
     }
 

@@ -165,6 +165,17 @@ pub(crate) fn rgba_as_png(img: &image::RgbaImage) -> Result<Vec<u8>, PngError> {
     Ok(png.into_inner())
 }
 
+/// Write `img` to `path` in the format its extension names (test fixtures).
+#[cfg(test)]
+pub(crate) fn write_image(path: &std::path::Path, img: impl Into<image::DynamicImage>) {
+    let format = image::ImageFormat::from_path(path).expect("an image extension");
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    img.into()
+        .write_to(&mut bytes, format)
+        .expect("encode fixture image");
+    sqyre_persist::test_support::write_file(path, &bytes.into_inner());
+}
+
 /// Why an image could not be had as PNG.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PngError {

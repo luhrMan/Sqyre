@@ -812,8 +812,7 @@ mod tests {
                 variant,
             )
             .unwrap();
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, b"png").unwrap();
+            sqyre_persist::test_support::write_file(&path, b"png");
         }
         let mut macros = [Macro::new("Farm", 0, vec![])];
         macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
@@ -864,9 +863,10 @@ mod tests {
         )])
         .unwrap();
         let src = icons.path().join("src.jpg");
-        image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
-            .save(&src)
-            .unwrap();
+        crate::data_editor::helpers::write_image(
+            &src,
+            image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3])),
+        );
         let mut macros = [Macro::new("Farm", 0, vec![])];
         macros[0].root = sqyre_domain::root_loop(vec![sqyre_domain::Action::new(
             sqyre_domain::ActionKind::ImageSearch(Box::new(sqyre_domain::ImageSearchData {
@@ -929,9 +929,10 @@ mod tests {
         )])
         .unwrap();
         let src = icons.path().join("src.jpg");
-        image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
-            .save(&src)
-            .unwrap();
+        crate::data_editor::helpers::write_image(
+            &src,
+            image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3])),
+        );
         let file = cat.mask_image_path("Game", "Ring");
         let mut settings = UserSettings::default();
         let mut e = editor(
@@ -977,8 +978,7 @@ mod tests {
                 let path =
                     crate::icons::variants::variant_path(CatalogView::new(&cat), "Game", item, v)
                         .unwrap();
-                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, b"png").unwrap();
+                sqyre_persist::test_support::write_file(&path, b"png");
             }
         }
         let mut macros = [Macro::new("Farm", 0, vec![])];

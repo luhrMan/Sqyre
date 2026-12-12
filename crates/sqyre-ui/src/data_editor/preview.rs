@@ -716,10 +716,10 @@ mod tests {
     fn collection_image_file_hover_tip_does_not_ratchet() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("bag.png");
-        {
-            let img = image::RgbaImage::from_pixel(32, 24, image::Rgba([10, 20, 30, 255]));
-            img.save(&path).expect("write png");
-        }
+        crate::data_editor::helpers::write_image(
+            &path,
+            image::RgbaImage::from_pixel(32, 24, image::Rgba([10, 20, 30, 255])),
+        );
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| {
             style.interaction.tooltip_delay = 0.0;
