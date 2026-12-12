@@ -8,7 +8,7 @@ mod staged;
 
 pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields, Replace};
 
-use crate::{BrokenMacro, ProgramCatalog};
+use crate::{BrokenEntry, ProgramCatalog};
 use sqyre_domain::Macro;
 use std::collections::BTreeMap;
 
@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default)]
 pub struct Library {
     macros: Vec<Macro>,
-    broken: BTreeMap<String, BrokenMacro>,
+    broken: BTreeMap<String, BrokenEntry>,
     catalog: ProgramCatalog,
     /// Variant file changes of the commit in progress (empty otherwise).
     staged: Vec<staged::Staged>,
@@ -30,7 +30,7 @@ impl Library {
     /// ([`sqyre_domain::cmp_display_name`]).
     pub fn new(
         macros: Vec<Macro>,
-        broken: BTreeMap<String, BrokenMacro>,
+        broken: BTreeMap<String, BrokenEntry>,
         catalog: ProgramCatalog,
     ) -> Self {
         let mut library = Self {
@@ -54,7 +54,7 @@ impl Library {
     }
 
     /// Macro entries that did not load, by name; kept as written.
-    pub fn broken(&self) -> &BTreeMap<String, BrokenMacro> {
+    pub fn broken(&self) -> &BTreeMap<String, BrokenEntry> {
         &self.broken
     }
 

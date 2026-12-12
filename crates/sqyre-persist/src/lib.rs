@@ -1,6 +1,7 @@
 //! Persistence for `~/.sqyre` (db.yaml, settings, program catalog).
 
 mod backup;
+mod broken;
 mod database;
 mod error;
 mod fs_name;
@@ -15,7 +16,8 @@ mod settings;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-pub use database::{ensure_db_file, BrokenMacro, Database};
+pub use broken::BrokenEntry;
+pub use database::{ensure_db_file, Database};
 pub use error::{PersistError, Result};
 pub use paths::{
     backup_dir_override, db_path, images_path, initialize_directories, screen_cap_path,

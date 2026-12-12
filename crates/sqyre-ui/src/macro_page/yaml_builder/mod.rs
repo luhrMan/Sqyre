@@ -173,7 +173,7 @@ impl MacroYamlBuilderUi {
 
     /// Start a session bound to the broken entry `name`, editing its YAML as
     /// written; Apply replaces it once the YAML loads.
-    pub fn start_broken(&mut self, name: &str, entry: &sqyre_persist::BrokenMacro) {
+    pub fn start_broken(&mut self, name: &str, entry: &sqyre_persist::BrokenEntry) {
         self.bind(Some(name.to_string()), entry.yaml_text(), true);
     }
 
@@ -1110,7 +1110,7 @@ mod tests {
     fn broken_session_edits_the_raw_yaml_until_applied() {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
-            let entry = sqyre_persist::BrokenMacro {
+            let entry = sqyre_persist::BrokenEntry {
                 yaml: serde_yaml::from_str("name: b\nhotkey: [fn]\n").unwrap(),
                 error: "unknown key".into(),
             };

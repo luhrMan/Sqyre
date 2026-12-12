@@ -1,5 +1,6 @@
 //! On-disk macro database (`db.yaml`).
 
+use crate::broken::BrokenEntry;
 use crate::error::{PersistError, Result};
 use crate::fs_util::atomic_write;
 use crate::paths::{db_path, initialize_directories, MAX_DB_YAML_BYTES, MAX_MACROS};
@@ -15,30 +16,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// A `db.yaml` macro entry that does not decode. It stays in the library as
-/// written: saving writes it back unchanged, its name stays taken, and it
-/// cannot run until its YAML is fixed and applied.
-#[derive(Debug, Clone, PartialEq)]
-pub struct BrokenMacro {
-    /// The entry's raw YAML (the value under its `macros:` key).
-    pub yaml: Value,
-    /// Why it does not decode.
-    pub error: String,
-}
-
-impl BrokenMacro {
-    /// The raw YAML as text, for the YAML Builder.
-    pub fn yaml_text(&self) -> String {
-        serde_yaml::to_string(&self.yaml).unwrap_or_default()
-    }
-}
-
 /// In-memory view of `db.yaml`.
 #[derive(Debug, Clone, Default)]
 pub struct Database {
     pub macros: BTreeMap<String, Macro>,
     /// Entries that do not decode, by name; never also in `macros`.
-    pub broken: BTreeMap<String, BrokenMacro>,
+    pub broken: BTreeMap<String, BrokenEntry>,
     /// Programs remain as raw YAML; use [`Self::program_catalog`] for lookups.
     pub programs: Value,
     /// Parsed catalog cache; invalidated when `programs` is replaced via known mutators.
@@ -166,7 +149,7 @@ impl Database {
                     Err(e) => {
                         broken.insert(
                             key,
-                            BrokenMacro {
+                            BrokenEntry {
                                 yaml: v.clone(),
                                 error: e.to_string(),
                             },

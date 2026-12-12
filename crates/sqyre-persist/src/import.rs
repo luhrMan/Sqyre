@@ -64,7 +64,7 @@ fn merge_programs_yaml(live: &Value, imported: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::BrokenMacro;
+    use crate::BrokenEntry;
     use sqyre_domain::{Macro, ScalarValue};
 
     fn db_with_macro(name: &str, delay: i32) -> Database {
@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn broken_entries_merge_by_name_like_macros() {
-        let broken = || BrokenMacro {
+        let broken = || BrokenEntry {
             yaml: Value::Null,
             error: "bad".into(),
         };

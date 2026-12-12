@@ -130,7 +130,7 @@ fn an_update_repairs_a_broken_macro_entry() {
     let lib = library(dir.path());
     let broken = BTreeMap::from([(
         "Broken".to_string(),
-        crate::BrokenMacro {
+        crate::BrokenEntry {
             yaml: serde_yaml::Value::Null,
             error: "bad".into(),
         },

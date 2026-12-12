@@ -895,7 +895,7 @@ mod tests {
         let mut broken = ws.library.broken().clone();
         broken.insert(
             name.into(),
-            sqyre_persist::BrokenMacro {
+            sqyre_persist::BrokenEntry {
                 yaml: serde_yaml::Value::Null,
                 error: "bad".into(),
             },

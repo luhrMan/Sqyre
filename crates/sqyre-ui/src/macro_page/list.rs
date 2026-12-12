@@ -13,7 +13,7 @@ use crate::widgets::tags::{
 use sqyre_domain::EntityTarget;
 use sqyre_domain::Macro;
 use sqyre_hotkeys::format_hotkey;
-use sqyre_persist::{BrokenMacro, CatalogView, EntityOp, Library};
+use sqyre_persist::{BrokenEntry, CatalogView, EntityOp, Library};
 use std::collections::{BTreeMap, HashMap};
 
 /// Macro list state: filter text and pending delete confirm.
@@ -144,7 +144,7 @@ enum RowKey {
 /// the Untagged catch-all. Tags are keywords, so a tag hit shows the macro
 /// under every one of its tags. A broken entry has one Untagged row with the
 /// Error badge and its load error on hover.
-fn macro_rows(macros: &[Macro], broken: &BTreeMap<String, BrokenMacro>) -> Vec<ListRow<RowKey>> {
+fn macro_rows(macros: &[Macro], broken: &BTreeMap<String, BrokenEntry>) -> Vec<ListRow<RowKey>> {
     let mut rows = Vec::new();
     for (i, m) in macros.iter().enumerate() {
         let err = sqyre_validate::validate_macro(m)
@@ -628,7 +628,7 @@ mod tests {
         rows.iter().map(|r| (r.key, r.group_path())).collect()
     }
 
-    fn no_broken() -> BTreeMap<String, BrokenMacro> {
+    fn no_broken() -> BTreeMap<String, BrokenEntry> {
         BTreeMap::new()
     }
 
@@ -666,7 +666,7 @@ mod tests {
         let mut broken = no_broken();
         broken.insert(
             "bad".into(),
-            BrokenMacro {
+            BrokenEntry {
                 yaml: serde_yaml::Value::Null,
                 error: "unknown key \"fn\"".into(),
             },

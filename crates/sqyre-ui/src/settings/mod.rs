@@ -545,7 +545,7 @@ mod tests {
             let mut stale = std::collections::BTreeMap::new();
             stale.insert(
                 "Gone".to_string(),
-                sqyre_persist::BrokenMacro {
+                sqyre_persist::BrokenEntry {
                     yaml: serde_yaml::Value::Null,
                     error: "old".into(),
                 },
