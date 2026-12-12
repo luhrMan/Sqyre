@@ -155,7 +155,7 @@ Hand-drawn screens change only as far as a type change forces.
     `ActionCategory` goes with step 21).
 21. ~~`has_field`, branch facts, `ActionCategory`, `meta`, placement.~~
     (done)
-22. `EntryCheck`; bounded macro delays.
+22. ~~`EntryCheck`; bounded macro delays.~~ (done)
 
 **Program entities** (after plan 3 step 13)
 
