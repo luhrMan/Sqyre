@@ -3,6 +3,7 @@
 use crate::app::SqyreApp;
 use eframe::egui;
 use sqyre_domain::ActionId;
+#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
 use std::sync::atomic::Ordering;
 
 /// Always-on-top macro buttons (catalog-backed); hidden while recording is armed.
@@ -138,29 +139,51 @@ pub fn sync_macro_overlay(app: &mut SqyreApp, ctx: &egui::Context) {
         .overlay_edit_preview()
         .filter(|_| editor_shown)
         .filter(|btn| relocate || !sqyre_persist::is_quick_access_hub_id(&btn.id));
-    let running_macro = app
-        .run_session
-        .state
-        .running
-        .load(Ordering::SeqCst)
-        .then(|| {
-            app.workspace
-                .selected_macro_index()
-                .map(|idx| app.workspace.library.macros()[idx].name.as_str())
-        })
-        .flatten();
+    let running_macro = running_macro_name(app);
     app.overlay.macro_overlay.sync(
         ctx,
         &buttons,
         preview.as_ref(),
         app.workspace.library.catalog(),
         &app.hotkey.pending_hotkey_macros,
-        running_macro,
+        running_macro.as_deref(),
         &hub_btns,
         relocate,
     );
     #[cfg(target_os = "android")]
     crate::app::run::refresh_android_overlay_kit(app, ctx);
+}
+
+#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
+fn running_macro_name(app: &SqyreApp) -> Option<String> {
+    if !app.run_session.state.running.load(Ordering::SeqCst) {
+        return None;
+    }
+    app.overlay
+        .macro_overlay
+        .running_macro_slot()
+        .lock()
+        .clone()
+}
+
+#[cfg(all(test, feature = "native-runtime", feature = "overlay-buttons"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selecting_another_macro_mid_run_keeps_mark() {
+        let mut app = SqyreApp::for_tests();
+        assert!(app.workspace.library.macros().len() >= 2);
+        let running_name = app.workspace.library.macros()[0].name.clone();
+        app.workspace.selected_macro = 1;
+        app.run_session.state.running.store(true, Ordering::SeqCst);
+        *app.overlay.macro_overlay.running_macro_slot().lock() = Some(running_name.clone());
+
+        assert_eq!(
+            running_macro_name(&app).as_deref(),
+            Some(running_name.as_str())
+        );
+    }
 }
 
 /// Saved hub button with locked chrome (brand icon, clear face).

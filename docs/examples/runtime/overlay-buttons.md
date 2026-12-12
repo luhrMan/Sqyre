@@ -12,6 +12,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - What a button press does: stop the run when a macro is running and press-to-stop is on; nothing on the busy button; otherwise fire the button's macro.
 - Input repeated before the app drains the queue collapses to one entry (hub toggles, fan dismisses); a menu closes once per outside press.
 - A button's context menu offers Disable and Open settings for that button. Cancel and Esc (Windows) close a menu without a pick.
+- The running mark follows the macro that started the run; selecting another macro in the list does not move or clear it.
 
 ### Hub fan
 
@@ -38,6 +39,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Pressing
 
+- the one where another macro is selected mid-run → the macro that started the run keeps its running mark  
+  `Test: crates/sqyre-app/src/shell/overlay_sync.rs::selecting_another_macro_mid_run_keeps_mark`
 - the one where a button is hidden mid-press → its hover and armed press are dropped  
   `Test: crates/sqyre-overlay/src/host_core.rs::hiding_a_button_clears_its_hover_and_armed_press`
 - the one where a button is pressed and released on it → its macro queues on release, not on press  
