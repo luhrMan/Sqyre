@@ -7,7 +7,7 @@ use crate::{
     MAX_MACRO_YAML_BYTES, MAX_YAML_NESTING_DEPTH,
 };
 use serde_yaml::Value as YamlValue;
-use sqyre_next_domain::Macro;
+use sqyre_next_domain::{EntityName, Macro, NameKey};
 use sqyre_next_validate::ValidateError;
 use thiserror::Error;
 
@@ -199,11 +199,17 @@ pub fn prepare_macro_yaml(raw: &str) -> Result<Macro, MacroYamlError> {
     validate_macro_yaml(&yaml)
 }
 
-/// Like [`prepare_macro_yaml`] but uniquifies `name` against `existing`.
-pub fn prepare_import_macro_yaml(raw: &str, existing: &[String]) -> Result<Macro, MacroYamlError> {
+/// Like [`prepare_macro_yaml`] but uniquifies `name` against the names
+/// `taken` holds (by [`NameKey`]).
+pub fn prepare_import_macro_yaml(
+    raw: &str,
+    taken: impl Fn(&NameKey) -> bool,
+) -> Result<Macro, MacroYamlError> {
     let mut macro_ = prepare_macro_yaml(raw)?;
-    macro_.name =
-        sqyre_next_validate::unique_name(&macro_.name, |n| existing.iter().any(|e| e == n));
+    macro_.name = EntityName::new(sqyre_next_validate::unique_name(
+        macro_.name.as_str(),
+        |n| taken(&NameKey::of(n)),
+    ));
     Ok(macro_)
 }
 
@@ -399,12 +405,18 @@ root:
   count: 1
   subactions: []
 "#;
-        let m = prepare_import_macro_yaml(yaml, &["demo".into()]).unwrap();
-        assert_eq!(m.name, "demo 2");
-        let m3 = prepare_import_macro_yaml(yaml, &["demo".into(), "demo 2".into()]).unwrap();
-        assert_eq!(m3.name, "demo 3");
-        let same = prepare_import_macro_yaml(yaml, &[]).unwrap();
-        assert_eq!(same.name, "demo");
+        let taken = |names: &'static [&'static str]| {
+            move |key: &NameKey| names.iter().any(|n| &NameKey::of(n) == key)
+        };
+        let m = prepare_import_macro_yaml(yaml, taken(&["demo"])).unwrap();
+        assert_eq!(m.name.as_str(), "demo 2");
+        let m3 = prepare_import_macro_yaml(yaml, taken(&["demo", "demo 2"])).unwrap();
+        assert_eq!(m3.name.as_str(), "demo 3");
+        // A name taken in another case is taken.
+        let m4 = prepare_import_macro_yaml(yaml, taken(&["DEMO"])).unwrap();
+        assert_eq!(m4.name.as_str(), "demo 2");
+        let same = prepare_import_macro_yaml(yaml, taken(&[])).unwrap();
+        assert_eq!(same.name.as_str(), "demo");
     }
 
     #[test]

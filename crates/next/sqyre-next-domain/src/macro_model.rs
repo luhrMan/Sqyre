@@ -1,6 +1,8 @@
 //! Macro aggregate.
 
-use crate::{root_loop, Action, ActionKind, Key, VariableDecl, VariableStore};
+use crate::{
+    kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, VariableDecl, VariableStore,
+};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_KEYBOARD_DELAY: i32 = 25;
@@ -18,7 +20,7 @@ crate::string_enum! {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Macro {
-    pub name: String,
+    pub name: EntityName<kind::Macro>,
     pub root: Action,
     #[serde(rename = "globaldelay", default)]
     pub global_delay: i32,
@@ -53,7 +55,7 @@ crate::wire_default!(MouseDelay: i32 = DEFAULT_MOUSE_DELAY);
 impl Macro {
     pub fn new(name: impl Into<String>, delay: i32, hotkey: Vec<Key>) -> Self {
         Self {
-            name: name.into(),
+            name: EntityName::new(name),
             root: root_loop(Vec::new()),
             global_delay: delay,
             keyboard_delay: DEFAULT_KEYBOARD_DELAY,
@@ -109,7 +111,7 @@ impl Macro {
 
     /// True when the action tree reads the screen — an Image Search, OCR, or
     /// Find Pixel action — directly or through `Run Macro` references resolved
-    /// against `macros` (matched case-insensitively). Cycles and missing targets
+    /// against `macros` (matched by [`NameKey`]). Cycles and missing targets
     /// are cut like the executor's run stack.
     pub fn uses_screen_capture<'a>(&'a self, macros: &'a [Macro]) -> bool {
         self.any_reached(macros, ActionKind::is_detection)
@@ -125,31 +127,30 @@ impl Macro {
         fn rec<'a>(
             macro_: &'a Macro,
             macros: &'a [Macro],
-            stack: &mut Vec<String>,
+            stack: &mut Vec<&'a NameKey>,
             pred: fn(&ActionKind) -> bool,
         ) -> bool {
             let mut hit = false;
             let mut run_names = Vec::new();
             macro_.root.walk(&mut |action| match &action.kind {
-                ActionKind::RunMacro { macro_name } => run_names.push(macro_name.clone()),
+                ActionKind::RunMacro { macro_name } => run_names.push(macro_name.key().clone()),
                 kind if pred(kind) => hit = true,
                 _ => {}
             });
-            hit || run_names.into_iter().any(|name| {
-                let name = name.trim();
-                if name.is_empty() || stack.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            hit || run_names.into_iter().any(|key| {
+                if key.is_empty() || stack.contains(&&key) {
                     return false;
                 }
-                let Some(target) = macros.iter().find(|m| m.name.eq_ignore_ascii_case(name)) else {
+                let Some(target) = macros.iter().find(|m| m.name.key() == &key) else {
                     return false;
                 };
-                stack.push(target.name.clone());
+                stack.push(target.name.key());
                 let found = rec(target, macros, stack, pred);
                 stack.pop();
                 found
             })
         }
-        rec(self, macros, &mut vec![self.name.clone()], pred)
+        rec(self, macros, &mut vec![self.name.key()], pred)
     }
 }
 
@@ -203,7 +204,7 @@ mod tests {
             disabled: false,
             else_enabled: None,
             kind: ActionKind::RunMacro {
-                macro_name: name.into(),
+                macro_name: EntityName::new(name),
             },
         }
     }
@@ -231,6 +232,16 @@ mod tests {
         let mut caller = Macro::new("caller", 0, vec![]);
         push(&mut caller, run_macro("helper"));
         let mut helper = Macro::new("helper", 0, vec![]);
+        push(&mut helper, find_pixel("p"));
+        let macros = vec![caller.clone(), helper];
+        assert!(caller.uses_screen_capture(&macros));
+    }
+
+    #[test]
+    fn run_macro_reaches_its_macro_by_name_key() {
+        let mut caller = Macro::new("caller", 0, vec![]);
+        push(&mut caller, run_macro("STRASSE"));
+        let mut helper = Macro::new("Straße", 0, vec![]);
         push(&mut helper, find_pixel("p"));
         let macros = vec![caller.clone(), helper];
         assert!(caller.uses_screen_capture(&macros));

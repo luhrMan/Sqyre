@@ -9,8 +9,9 @@
 //! the delete does.
 
 use crate::{
-    rename_coordinate_entity, rename_coordinate_program, ActionKind, CoordinateRef, EntityKind,
-    FieldKind, FieldMut, FieldRef, Macro, ProgramEntityKind, PROGRAM_DELIMITER,
+    kind, rename_coordinate_entity, rename_coordinate_program, ActionKind, CoordinateRef,
+    EntityKind, EntityName, FieldKind, FieldMut, FieldRef, Macro, NameKey, ProgramEntityKind,
+    PROGRAM_DELIMITER,
 };
 use std::fmt;
 
@@ -18,7 +19,7 @@ use std::fmt;
 /// variant of a program's item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntityTarget {
-    Macro(String),
+    Macro(EntityName<kind::Macro>),
     Program(String),
     Of {
         kind: ProgramEntityKind,
@@ -59,10 +60,8 @@ impl EntityTarget {
     pub fn renamed(&self, name: &str) -> Self {
         let mut to = self.clone();
         match &mut to {
-            Self::Macro(n)
-            | Self::Program(n)
-            | Self::Of { name: n, .. }
-            | Self::Variant { name: n, .. } => {
+            Self::Macro(n) => *n = EntityName::new(name),
+            Self::Program(n) | Self::Of { name: n, .. } | Self::Variant { name: n, .. } => {
                 *n = name.to_string();
             }
         }
@@ -72,10 +71,8 @@ impl EntityTarget {
     /// The entity's own name.
     pub fn name(&self) -> &str {
         match self {
-            Self::Macro(name)
-            | Self::Program(name)
-            | Self::Of { name, .. }
-            | Self::Variant { name, .. } => name,
+            Self::Macro(name) => name.as_str(),
+            Self::Program(name) | Self::Of { name, .. } | Self::Variant { name, .. } => name,
         }
     }
 }
@@ -207,6 +204,22 @@ fn name_change(
             Some(String::new())
         }
         _ => None,
+    }
+}
+
+/// What a Run Macro reference whose key is `key` becomes under `change`:
+/// the new name on a rename of that macro, empty on its delete. A reference
+/// names the macro whose name has its key.
+fn macro_ref_change(key: &NameKey, change: &EntityChange) -> Option<String> {
+    let EntityTarget::Macro(target) = change.target() else {
+        return None;
+    };
+    if key.is_empty() || target.key() != key {
+        return None;
+    }
+    match change {
+        EntityChange::Renamed { new_name, .. } => Some(new_name.clone()),
+        EntityChange::Deleted(_) => Some(String::new()),
     }
 }
 
@@ -412,6 +425,12 @@ impl ActionKind {
                 };
                 if let Some(next) = coordinate_ref_change(r, kind, change) {
                     *r = next;
+                    sites.push(spec.label.to_string());
+                }
+            }
+            (FieldKind::Ref(_), FieldMut::Name(mut name)) => {
+                if let Some(next) = macro_ref_change(name.key(), change) {
+                    name.set(next);
                     sites.push(spec.label.to_string());
                 }
             }
@@ -693,9 +712,9 @@ mod tests {
                             target = Some(EntityTarget::Program("Game".into()));
                         }
                     }
-                    (FieldKind::Ref(EntityKind::Macro), FieldMut::Text(m)) if spec == field => {
-                        *m = "M".into();
-                        target = Some(EntityTarget::Macro("M".into()));
+                    (FieldKind::Ref(EntityKind::Macro), FieldMut::Name(mut m)) if spec == field => {
+                        m.set("M");
+                        target = Some(EntityTarget::Macro(EntityName::new("M")));
                     }
                     (FieldKind::Ref(EntityKind::Of(k)), FieldMut::Text(n)) if spec == field => {
                         *n = "X".into();
@@ -757,17 +776,36 @@ mod tests {
     }
 
     #[test]
-    fn run_macro_follows_its_macro() {
+    fn run_macro_follows_its_macro_spelled_in_another_case() {
         let mut m = Macro::new("Outer", 0, vec![]);
         m.root = root_loop(vec![Action::new(ActionKind::RunMacro {
-            macro_name: "Inner".into(),
+            macro_name: EntityName::new(" inner"),
         })]);
         let edits = m.follow(&EntityChange::Renamed {
-            target: EntityTarget::Macro("Inner".into()),
+            target: EntityTarget::Macro(EntityName::new("Inner")),
             new_name: "Core".into(),
         });
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
-        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Macro("Core".into())));
+        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Macro(
+            EntityName::new("CORE"),
+        )));
+        assert_eq!(sites(&edits), ["Run macro: Macro"]);
+    }
+
+    #[test]
+    fn run_macro_follows_its_macro() {
+        let mut m = Macro::new("Outer", 0, vec![]);
+        m.root = root_loop(vec![Action::new(ActionKind::RunMacro {
+            macro_name: EntityName::new("Inner"),
+        })]);
+        let edits = m.follow(&EntityChange::Renamed {
+            target: EntityTarget::Macro(EntityName::new("Inner")),
+            new_name: "Core".into(),
+        });
+        assert_eq!(sites(&edits), ["Run macro: Macro"]);
+        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Macro(
+            EntityName::new("Core"),
+        )));
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
         m.root.walk(&mut |a| {
             if let ActionKind::RunMacro { macro_name } = &a.kind {

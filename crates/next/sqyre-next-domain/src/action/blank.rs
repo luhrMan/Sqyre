@@ -72,7 +72,7 @@ impl ActionKind {
                 previous: false,
             },
             ActionType::RunMacro => ActionKind::RunMacro {
-                macro_name: String::new(),
+                macro_name: EntityName::default(),
             },
             ActionType::Conditional => ActionKind::Conditional {
                 condition: ConditionBlock::default(),

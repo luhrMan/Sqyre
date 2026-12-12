@@ -128,6 +128,40 @@ impl Default for Spelled {
     }
 }
 
+/// A mutable borrow of a name's spelling that keeps its key in step: what
+/// the field tables hand out for a name field.
+pub struct NameMut<'a> {
+    spelled: &'a mut Spelled,
+}
+
+impl NameMut<'_> {
+    /// The spelling, as written.
+    pub fn as_str(&self) -> &str {
+        &self.spelled.spelling
+    }
+
+    /// The comparison key.
+    pub fn key(&self) -> &NameKey {
+        &self.spelled.key
+    }
+
+    /// Edits the spelling in place; the key follows.
+    pub fn edit<R>(&mut self, f: impl FnOnce(&mut String) -> R) -> R {
+        self.spelled.edit(f)
+    }
+
+    /// Replaces the spelling.
+    pub fn set(&mut self, spelling: impl Into<String>) {
+        *self.spelled = Spelled::new(spelling.into());
+    }
+}
+
+impl fmt::Debug for NameMut<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "NameMut({:?})", self.as_str())
+    }
+}
+
 /// Implements the shared surface of a spelled name: construction, access,
 /// key-based `Eq` / `Ord` / `Hash`, verbatim `Display` and serde.
 macro_rules! spelled_name {
@@ -150,14 +184,23 @@ macro_rules! spelled_name {
                 &self.spelled.key
             }
 
-            /// Whether the name is empty or only whitespace.
+            /// Whether the spelling is the empty string. A whitespace-only
+            /// name is not empty (it is blank: `key().is_empty()`), so it
+            /// saves as written.
             pub fn is_empty(&self) -> bool {
-                self.spelled.key.is_empty()
+                self.spelled.spelling.is_empty()
             }
 
             /// Edits the spelling in place; the key follows.
             pub fn edit<R>(&mut self, f: impl FnOnce(&mut String) -> R) -> R {
                 self.spelled.edit(f)
+            }
+
+            /// An edit handle that keeps the key in step.
+            pub fn as_mut(&mut self) -> NameMut<'_> {
+                NameMut {
+                    spelled: &mut self.spelled,
+                }
             }
         }
 
@@ -269,6 +312,11 @@ impl TagKey {
         &self.0
     }
 
+    /// Whether the tag has no non-empty segment.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Whether `self` is `other` or one of its descendants ("Farm/Wheat"
     /// is under "farm").
     pub fn is_under(&self, other: &TagKey) -> bool {
@@ -313,9 +361,10 @@ impl TagName {
         &self.key
     }
 
-    /// Whether the tag has no non-empty segment.
+    /// Whether the spelling is the empty string. A tag of only slashes and
+    /// whitespace is not empty (it is blank: `key().is_empty()`).
     pub fn is_empty(&self) -> bool {
-        self.key.0.is_empty()
+        self.spelling.is_empty()
     }
 
     /// The non-empty segments, trimmed, as written.
@@ -516,6 +565,18 @@ mod tests {
     }
 
     #[test]
+    fn name_mut_keeps_the_key_in_step() {
+        let mut name = EntityName::<kind::Macro>::new("Farm");
+        let mut edit = name.as_mut();
+        assert_eq!(edit.as_str(), "Farm");
+        edit.edit(|s| s.push('s'));
+        assert_eq!(edit.key(), &NameKey::of("FARMS"));
+        edit.set("Mine");
+        assert_eq!(format!("{edit:?}"), "NameMut(\"Mine\")");
+        assert_eq!(name, EntityName::new("mine"));
+    }
+
+    #[test]
     fn hash_and_order_follow_the_key() {
         use std::collections::HashSet;
         let names = ["b", "A", "a", "B"];
@@ -545,7 +606,8 @@ mod tests {
         assert_eq!(TagName::new("Farm / wheat"), TagName::new("farm/Wheat"));
         assert_eq!(TagName::new("farm//wheat/"), TagName::new("Farm/Wheat"));
         assert_ne!(TagName::new("Farm/Wheat"), TagName::new("Farm Wheat"));
-        assert!(TagName::new(" / ").is_empty());
+        assert!(TagName::new(" / ").key().is_empty());
+        assert!(!TagName::new(" / ").is_empty());
         let farm = TagName::new("FARM");
         assert!(TagName::new("farm/wheat").key().is_under(farm.key()));
         assert!(!TagName::new("farmer").key().is_under(farm.key()));
@@ -561,6 +623,8 @@ mod tests {
     fn defaults_clones_and_debug() {
         let name = EntityName::<kind::Program>::default();
         assert!(name.is_empty());
+        assert!(!EntityName::<kind::Program>::new(" ").is_empty());
+        assert!(EntityName::<kind::Program>::new(" ").key().is_empty());
         assert_eq!(name.clone(), name);
         assert_eq!(
             format!("{:?}", EntityName::<kind::Program>::new("P")),

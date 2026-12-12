@@ -14,7 +14,7 @@ mod wire_keys;
 pub use wire_keys::ActionType;
 
 pub use crate::match_method::MatchMethod;
-use crate::{CoordinateRef, Key, ScalarValue};
+use crate::{kind, CoordinateRef, EntityName, Key, ScalarValue};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -1340,9 +1340,9 @@ pub enum ActionKind {
         #[serde(
             rename = "macroname",
             default,
-            skip_serializing_if = "String::is_empty"
+            skip_serializing_if = "EntityName::is_empty"
         )]
-        macro_name: String,
+        macro_name: EntityName<kind::Macro>,
     },
     /// Interactive grid navigator. Built-in chords move / select / back; each
     /// [`NavigateKey`] child is a user-defined chord that runs its branch.

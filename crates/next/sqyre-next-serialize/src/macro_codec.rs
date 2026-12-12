@@ -2,7 +2,7 @@
 
 use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
-use sqyre_next_domain::{ActionId, ActionKind, Macro, ScalarValue};
+use sqyre_next_domain::{ActionId, ActionKind, EntityName, Macro, ScalarValue};
 
 /// Decode a macro from a YAML mapping.
 pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
@@ -17,7 +17,7 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
         .to_string();
     let mut macro_: Macro = serde_yaml::from_value(Value::Mapping(raw.clone()))?;
     if macro_.name.is_empty() && !name_hint.is_empty() {
-        macro_.name = name_hint;
+        macro_.name = EntityName::new(name_hint);
     }
     // The macro root loop runs its children once, whatever the file says.
     if let ActionKind::Loop { name, count, .. } = &mut macro_.root.kind {
@@ -83,7 +83,7 @@ mod tests {
         ]);
         let map = encode_macro_to_map(&m).unwrap();
         let restored = decode_macro_from_map(&Value::Mapping(map)).unwrap();
-        assert_eq!(restored.name, "demo");
+        assert_eq!(restored.name.as_str(), "demo");
         assert_eq!(restored.global_delay, 10);
         assert_eq!(restored.root.children().len(), 2);
     }
@@ -112,7 +112,7 @@ root:
       mode: break
 "#;
         let m = decode_macro_from_yaml(yaml).unwrap();
-        assert_eq!(m.name, "wait-var");
+        assert_eq!(m.name.as_str(), "wait-var");
         assert_eq!(m.variable_decls.len(), 1);
         assert_eq!(m.root.children().len(), 2);
     }
@@ -310,7 +310,7 @@ root:
             ]);
             let yaml = encode_macro_to_yaml(&m).expect("encode yaml");
             let restored = decode_macro_from_yaml(&yaml).expect("decode yaml");
-            prop_assert_eq!(&restored.name, &m.name);
+            prop_assert_eq!(restored.name.as_str(), m.name.as_str());
             prop_assert_eq!(&restored.root.children()[0].kind, &m.root.children()[0].kind);
             match (
                 &restored.root.children()[1].kind,

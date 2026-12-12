@@ -822,8 +822,9 @@ fn validate_action_tree_with(
 
 /// Validate a macro's name and full action tree (for load / pre-run gates).
 pub fn validate_macro(macro_: &Macro) -> Result<()> {
-    validate_name(EntityKind::Macro, &macro_.name)
-        .map_err(|e| ValidateError::Message(format!("macro name {:?}: {e}", macro_.name)))?;
+    validate_name(EntityKind::Macro, macro_.name.as_str()).map_err(|e| {
+        ValidateError::Message(format!("macro name {:?}: {e}", macro_.name.as_str()))
+    })?;
     check_macro_delay("global delay", macro_.global_delay)?;
     check_macro_delay("keyboard delay", macro_.keyboard_delay)?;
     check_macro_delay("mouse delay", macro_.mouse_delay)?;
@@ -1607,7 +1608,7 @@ mod tests {
     #[test]
     fn validate_run_macro_requires_name() {
         let a = Action::new(ActionKind::RunMacro {
-            macro_name: String::new(),
+            macro_name: sqyre_next_domain::EntityName::default(),
         });
         assert_eq!(
             validate_action(&a, None).unwrap_err().to_string(),
