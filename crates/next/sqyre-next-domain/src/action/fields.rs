@@ -212,74 +212,6 @@ impl FieldSpec {
             _ => &[],
         }
     }
-
-    /// The range of a [`FieldKind::Bounded`] field; any other kind fails
-    /// const evaluation (see [`field_spec!`](crate::field_spec)).
-    pub const fn bounded(&self) -> Bounded {
-        match self.kind {
-            FieldKind::Bounded(range) => range,
-            _ => panic!("not a bounded field"),
-        }
-    }
-}
-
-impl ActionType {
-    /// The field with wire key `key`; an unknown key fails const evaluation
-    /// (see [`field_spec!`](crate::field_spec)).
-    pub const fn field(self, key: &str) -> &'static FieldSpec {
-        find_field(self.fields(), key)
-    }
-}
-
-/// The field with wire key `key` in `fields`; an unknown key fails const
-/// evaluation.
-pub const fn find_field(fields: &'static [FieldSpec], key: &str) -> &'static FieldSpec {
-    let mut i = 0;
-    while i < fields.len() {
-        if str_eq(fields[i].key, key) {
-            return &fields[i];
-        }
-        i += 1;
-    }
-    panic!("no field with this key")
-}
-
-const fn str_eq(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-/// A field's spec, looked up at compile time so an unknown key does not
-/// build: `field_spec!(Move, "smoothlow")` (an action type's field),
-/// `field_spec!(in PromptQuestion, "variablename")` (a row's or a nested
-/// struct's field).
-/// `field_spec!(bounded …)` also requires a ranged field.
-#[macro_export]
-macro_rules! field_spec {
-    (bounded $($rest:tt)+) => {{
-        const SPEC: &'static $crate::FieldSpec = $crate::field_spec!($($rest)+);
-        const _: $crate::Bounded = SPEC.bounded();
-        SPEC
-    }};
-    (in $Struct:ty, $key:literal) => {{
-        const SPEC: &'static $crate::FieldSpec =
-            $crate::find_field(<$Struct as $crate::Fields>::FIELDS, $key);
-        SPEC
-    }};
-    ($Type:ident, $key:literal) => {{
-        const SPEC: &'static $crate::FieldSpec = $crate::ActionType::$Type.field($key);
-        SPEC
-    }};
 }
 
 /// A struct whose fields have a spec list.
@@ -753,8 +685,9 @@ const fn f(key: &'static str, label: &'static str, kind: FieldKind) -> FieldSpec
     FieldSpec::new(key, label, kind)
 }
 
-const SUBACTIONS: FieldSpec = f("subactions", "Actions", Actions);
-const ELSE_ACTIONS: FieldSpec = f("elseactions", "Else actions", Actions);
+/// The wire keys of a branch's actions and of its Else actions.
+const SUBACTIONS: &str = "subactions";
+const ELSE_ACTIONS: &str = "elseactions";
 
 const fn same_key(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
@@ -787,12 +720,12 @@ impl ActionType {
 
     /// This type's actions hold child actions.
     pub const fn is_branch(self) -> bool {
-        self.has_field(SUBACTIONS.key)
+        self.has_field(SUBACTIONS)
     }
 
     /// This type's actions can hold an Else branch.
     pub const fn has_else(self) -> bool {
-        self.has_field(ELSE_ACTIONS.key)
+        self.has_field(ELSE_ACTIONS)
     }
 }
 
@@ -907,19 +840,6 @@ mod tests {
         assert_eq!(
             kind,
             ActionKind::Press(Press::new(PressInput::Key(Key::A), PressState::Up))
-        );
-    }
-
-    #[test]
-    fn field_spec_finds_fields_and_row_fields() {
-        assert_eq!(crate::field_spec!(Move, "smoothlow").label, "Smooth low");
-        assert_eq!(
-            crate::field_spec!(in crate::PromptQuestion, "variablename").label,
-            "Variable"
-        );
-        assert_eq!(
-            crate::field_spec!(bounded in crate::WaitTilFoundConfig, "maxiterations").label,
-            "Max iterations"
         );
     }
 
