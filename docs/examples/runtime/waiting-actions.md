@@ -42,30 +42,6 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - the one where run options name a loop limit, Run Macro depth, close-match distance or log image edge of 0 → they do not load  
   `Test: crates/next/sqyre-next-domain/src/run_options.rs::zero_is_never_read_as_a_limit`
 
-### Wait
-
-- the one where Wait is Continue key → executor blocks on the continue waiter for that chord  
-  `Test: crates/sqyre-executor/src/actions/mod.rs::continue_key_wait_uses_continue_waiter`
-- the one where a timed Wait runs under stop → interruptible sleep returns stopped  
-  `Test: crates/sqyre-executor/src/run.rs::interruptible_sleep_returns_stopped`
-
-### Prompt
-
-- the one where every question draft is empty → Confirm stays gated (`is_ready` false)  
-  `Test: crates/sqyre-ui/src/run/prompt.rs::tests::prompt_confirm_stays_gated_until_drafts_ready`
-- the one where Esc is pressed on the Prompt dialog → the worker receives cancel / stopped  
-  `Test: crates/sqyre-ui/src/run/prompt.rs::tests::prompt_dialog_esc_cancels`
-- the one where Prompt confirms → variables receive the answers  
-  `Test: crates/sqyre-executor/src/actions/mod.rs::prompt_writes_answers_into_variables`
-- the one where Prompt cancels → the run stops and no variable is written  
-  `Test: crates/sqyre-executor/src/actions/mod.rs::prompt_cancel_stops_the_run`
-- the one where Move uses `{Spot}` → the coordinate resolver sees the expanded ref  
-  `Test: crates/sqyre-executor/src/run.rs::move_expands_variable_coordinate_ref`
-- the one where a search-area variable carries `@cells` → expansion keeps the suffix  
-  `Test: crates/sqyre-executor/src/resolve.rs::tests::resolve_coord_ref_expands_and_keeps_cell_suffix`
-- the one where an Image Search target is `{Items}` with newlines → entries split before tag expansion  
-  `Test: crates/sqyre-executor/src/resolve.rs::tests::expand_image_target_entries_splits_newlines`
-
 ## Out of scope
 
 - Editor form for authoring Prompt questions

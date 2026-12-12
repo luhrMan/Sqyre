@@ -1,6 +1,6 @@
 # Example Maps
 
-Behavioral source of truth for Sqyre features (UI and runtime). Agents and humans use these maps instead of long scenario prose in agent rules or skills.
+The behaviour spec for Sqyre, UI and runtime: what Sqyre decides, stated once, each rule where it belongs. The new tree (`crates/next/`) is built to these maps.
 
 ## Card legend
 
@@ -10,54 +10,44 @@ Behavioral source of truth for Sqyre features (UI and runtime). Agents and human
 | **Rules** | Accepted constraints / acceptance criteria |
 | **Examples** | Concrete *the one where…* scenarios; each cites a `Test:` |
 | **Questions** | Unresolved decisions (block or batch-ask before coding); omit the section when there are none |
-| **Out of scope** | Explicit non-goals, and neighboring topics owned by a map the rules do not already link |
+| **Out of scope** | Explicit non-goals, and neighbouring topics owned by another map |
 
-Rules may stand without examples when the constraint is obvious. Every **Example** must cite a real test `fn` that enforces it. New greens require a new or updated test in the same change. `crates/sqyre-app/tests/map_citations.rs` checks that every `Test: path::fn` resolves, that every bullet under `## Examples` carries one, and that every backticked Rust name (`layout::ListView`, `search_row`) still exists under `crates/`; an untested behavior belongs under **Rules**. `Test:` citations go under **Examples** only; a rule backed by a test gets an example that cites it.
-
-Maps hold behavior only. Which helper to call and how a surface is wired live in rustdoc and in skills (`egui-layout-gotchas`, `search-timing-consistency`), not in a map. `map_citations.rs` fails on a backticked code name in a map's **Story** or **Rules**; name code only in an example's `Test:` citation.
-
-A behavior shared by several surfaces is stated once in its **general map** (table below); surface maps link to it and keep only what is specific to them.
+- Every **Example** cites a real test `fn` in the new tree, `Test: crates/next/<crate>/<path>::<fn>`. A behaviour with no new-tree test yet is a **Rule**; it gets its example when its milestone adds the test. `crates/next/sqyre-next-app/tests/map_citations.rs` checks that every citation resolves under `crates/next/`, that every example carries one, and that a map's **Story** and **Rules** name no code.
+- **Rules follow from types.** Forms, lists and trees are built from types, so a rule that holds for every field, action type, entity kind or list is written once in its general map and tested once, by a table test over all of them; a screen map adds only what is its own.
+- **egui's behaviour is not restated.** Every surface is an egui container used as egui ships it ([surfaces.md](ui/surfaces.md)). How it opens, closes, stacks, blocks, sizes and scrolls is egui's, so no map rules on it and no test of ours checks it.
+- Maps hold behaviour only. Which helper to call and how a surface is wired live in rustdoc and in skills.
 
 ## When to use
 
-- New or changed UI / feature work: open or update the relevant map under [`ui/`](ui/) or [`runtime/`](runtime/) **before** coding.
-- Underspecified requests: treat missing rules/examples as **Questions**; batch-ask per root [`AGENTS.md`](../../AGENTS.md).
-- Implementation: shared helpers and thin skills point here; skills teach how (tests, benches), not a second copy of acceptance criteria.
+- New or changed UI or runtime work: open or update its map **before** coding.
+- Underspecified requests: missing rules or examples are **Questions**; batch-ask per root [`AGENTS.md`](../../AGENTS.md).
 
 ## General maps
 
-Each owns a behavior that many surfaces share. Link here instead of restating it.
+Each owns behaviour many screens share. Link here instead of restating it.
 
-| Behavior | Map |
-|----------|-----|
-| Pointer gestures: press decides, click pins a hover preview, outside press dismisses, children follow their parent | [ui/surfaces.md](ui/surfaces.md) |
-| Keys: top layer owns them, Esc steps back, Enter gating, shortcut gating, search focus on open | [ui/surfaces.md](ui/surfaces.md) |
-| Size to content, hold still, card grids, scrollbars on the edge, elide with the full text on hover | [ui/surfaces.md](ui/surfaces.md) |
-| Spacing and sizes come from the theme scales; pills are one role | [ui/layout.md](ui/layout.md) |
-| Section headers, separators, cards, Advanced disclosure | [ui/layout.md](ui/layout.md) |
-| Lists: order, filter and filter reveal, groups, ↑ / ↓ wrap, empty copy, Disable / Enable | [ui/lists.md](ui/lists.md) |
-| Prompts: one modal, what asks first, action verbs | [ui/surfaces.md](ui/surfaces.md) |
-| Entities: names, belonging, references, and what create / rename / overwrite / delete change and ask | [ui/entities.md](ui/entities.md) |
-| Icon-only controls, AccessKit names, tip registries | [ui/surfaces.md](ui/surfaces.md) |
-| `{var}` / `@` token autocomplete and value pills | [ui/fields.md](ui/fields.md) |
-| Recorders own their keys and suspend hotkeys | [ui/recording-input.md](ui/recording-input.md) |
+| Behaviour | Map |
+|-----------|-----|
+| The four surfaces, which surface and field get the keys, what asks first, elided text, accessible names | [ui/surfaces.md](ui/surfaces.md) |
+| Theme scales (space, size, colour, stroke, radius, text), pills, section headers, cards, Advanced | [ui/layout.md](ui/layout.md) |
+| The one list and tree view: rows, name order, filter, groups, selection, keys, Disable | [ui/lists.md](ui/lists.md) |
+| Every field: editors, ranges, checks, unused fields, saving, pills, `{variable}` references | [ui/fields.md](ui/fields.md) |
+| Entities: kinds, names, belonging, references, rename, overwrite, delete, files | [ui/entities.md](ui/entities.md) |
 
-## Surface maps
+## Screen maps
 
-| Surface | Map |
-|---------|-----|
-| App shell: side panels, pages, pickers; Macro page views (Variables, AI / YAML builders); Data Editor and Settings layout | [ui/shell.md](ui/shell.md) |
-| Settings: preferences saved and searchable; Permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
-| Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
-| Action tree: Else / Disable menu, drag grip, drop below, where actions go; every action field's ranges, checks, unused fields, saved values, pills | [ui/action-tree.md](ui/action-tree.md) |
-| Action view tip hover / stick | [ui/surfaces.md](ui/surfaces.md) |
-| Image Search include / exclude items | [ui/action-tree.md](ui/action-tree.md) |
-| Commands: one dispatch path, what waits for a run, palette ranking | [ui/shell.md](ui/shell.md) |
-| Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |
+| Screen | Map |
+|--------|-----|
+| Shell: three panels per page, pages, loading, builders, commands and the palette | [ui/shell.md](ui/shell.md) |
+| Action tree: selection, Else and Disable, moving, where actions go, action types | [ui/action-tree.md](ui/action-tree.md) |
+| Data Editor forms: running program, atlas members, search-area cells, masks, overlay buttons | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
+| Settings: saved and searchable preferences, panic key, permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
+| Recording: recorders own their keys and suspend hotkeys | [ui/recording-input.md](ui/recording-input.md) |
+| Action logs: one list per action, finds on images and the desktop | [ui/action-logs.md](ui/action-logs.md) |
 
 ## Runtime maps
 
-Runtime behavior is the same on every platform Sqyre runs it on unless a rule names a platform; a map states only where platforms differ.
+Runtime behaviour is the same on every platform Sqyre runs it on unless a rule names a platform; a map states only where platforms differ.
 
 | Theme | Map |
 |-------|-----|
@@ -70,4 +60,4 @@ Runtime behavior is the same on every platform Sqyre runs it on unless a rule na
 
 ## Discovery note
 
-Maps encode confirmed Q&A plus current tested contracts. Amend when product intent differs; leave open items under **Questions**.
+Maps encode confirmed Q&A plus tested contracts. Amend when product intent differs; leave open items under **Questions**.

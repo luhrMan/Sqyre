@@ -17,21 +17,11 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 
 ## Examples
 
-- the one where a blank Image Search / OCR / Find Pixel is created → search area is `General~Monitor 1 Center Square`  
-  `Test: crates/sqyre-domain/src/action/blank.rs::blank_detection_kinds_seed_move_to_match`
-- the one where General is seeded for 1920×1080 → `Monitor 1 Center Square` is the centered 720×720 (25% area) rect  
-  `Test: crates/sqyre-persist/src/programs/seed_general.rs::seeds_single_monitor_geometry`
-- the one where center-square side is derived from monitor size → area is exactly one quarter of `w·h`  
-  `Test: crates/sqyre-persist/src/programs/seed_general.rs::center_quarter_square_covers_quarter_area`
 - the one where a Find Pixel colour is "#FFF", "#00ffffff", "{Shade}", "red" or "#{Shade}" → the first two are white, saved as `ffffff`; the third is a variable; the last two are kept as written  
   `Test: crates/next/sqyre-next-domain/src/color.rs::a_colour_is_a_literal_or_one_variable`  
   `Test: crates/next/sqyre-next-domain/src/color.rs::colour_wire_round_trip`
 - the one where a Find Pixel colour is "green" or "#{Shade}" → validation reports Target color, saving included; "0f0" and "{Shade}" pass  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_colour_is_a_literal_or_one_variable`
-- the one where wait/repeat polls see the same frame token + rect → prior hits are reused without re-matching  
-  `Test: crates/sqyre-executor/src/search/common.rs::frame_memo_tests::reuses_result_when_token_and_rect_match`
-- the one where Image Search wait-until arms after a miss → the shared shell logs wait intent once  
-  `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_wait_until_found_retries_then_succeeds`
 
 ## Out of scope
 

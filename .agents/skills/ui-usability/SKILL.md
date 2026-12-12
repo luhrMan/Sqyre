@@ -25,8 +25,8 @@ Rules live in the maps; this is a pointer checklist, not a second copy. Open/upd
 - [ ] Spacing uses roles/tokens, not raw floats ([`spacing-roles`](../../../docs/examples/ui/layout.md))
 - [ ] Stable ids in loops (`id_salt` / domain id, never row index)
 - [ ] Lists sorted + filterable; empty/no-match copy ([`lists`](../../../docs/examples/ui/lists.md))
-- [ ] Keyboard + Esc layering ([`keyboard-focus`](../../../docs/examples/ui/surfaces.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
-- [ ] Icon-first + AccessKit-labeled ([`accessible-names`](../../../docs/examples/ui/surfaces.md)); `h::`/`ht::` tips (same map)
+- [ ] Keyboard + Esc layering ([`surfaces`](../../../docs/examples/ui/surfaces.md)); recording hygiene ([`recording-input`](../../../docs/examples/ui/recording-input.md))
+- [ ] Icon-first + AccessKit-labeled ([`surfaces`](../../../docs/examples/ui/surfaces.md)); `h::`/`ht::` tips (same map)
 - [ ] Reachable and operable by keyboard as well as pointer; labels and hover tips in plain language, no jargon
 - [ ] Beginner path first; Advanced collapsed ([`section-layout`](../../../docs/examples/ui/layout.md))
 

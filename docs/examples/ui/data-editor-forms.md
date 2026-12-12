@@ -33,7 +33,7 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 ### Masks
 
-- A circle mask's base and height, and a rectangle mask's radius, are unused the way an action's unused fields are ([action-tree.md](action-tree.md#unused-fields)): hidden, not checked, kept.
+- A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md#unused-fields)): hidden, not checked, kept.
 
 ### Overlay buttons
 
@@ -41,53 +41,6 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
 - Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
 - The Quick Access Hub is a button in the General program. It is created with General and can be disabled.
-
-## Examples
-
-### Running program
-
-- the one where no process icon is loaded → a single window glyph is the picker, and there is no folder  
-  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::unbound_row_has_one_window_glyph`
-- the one where a process icon is loaded → that icon replaces the window glyph, and the folder is present  
-  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::process_icon_replaces_the_window_glyph`
-- the one where the folder is clicked → the row asks to open the path shown in its tooltip  
-  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::folder_click_reveals_the_tooltip_path`
-- the one where the window glyph is clicked → the row asks to pick a window  
-  `Test: crates/sqyre-ui/src/data_editor/forms/programs.rs::window_glyph_click_picks_a_window`
-- the one where the path is a file → Linux opens the parent directory and Windows selects the file  
-  `Test: crates/sqyre-persist/src/settings/paths.rs::file_manager_directory_opens_a_directory_and_a_files_parent`  
-  `Test: crates/sqyre-persist/src/settings/paths.rs::explorer_selects_a_file_and_opens_a_directory`
-
-### Atlas members
-
-- the one where a 1×1 search area and a point are both not yet members → both appear in the add list  
-  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::one_by_one_area_and_point_are_both_addable`
-- the one where the member menu is open → Edit, Disable, and Delete are offered  
-  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::atlas_member_menu_offers_edit_disable_and_delete`
-- the one where a member is disabled → the row says disabled and the menu offers Enable  
-  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::disabled_atlas_member_is_labeled_and_offers_enable`
-- the one where Delete is chosen → that member leaves the draft and the search area or point stays  
-  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::delete_removes_atlas_member_from_the_draft`
-- the one where Edit is chosen on a search-area member → the editor switches to Search Areas  
-  `Test: crates/sqyre-ui/src/data_editor/forms/collections.rs::edit_atlas_member_opens_the_search_area_tab`
-
-### Search-area cells
-
-- the one where a drag grows and then shrinks → cells outside the rectangle stay selected, and cells that were only in the larger preview do not  
-  `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::drag_union_keeps_cells_outside_and_shrinks`
-- the one where a right-drag covers part of the selection → only cells inside that rectangle are removed  
-  `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::right_drag_removes_only_the_rectangle`
-- the one where two cells are selected → each cell's selection stroke stays inside that cell  
-  `Test: crates/sqyre-ui/src/pickers/collection_cell.rs::disjoint_cells_each_stroke_inside`
-
-### Overlay buttons
-
-- the one where buttons are stored in two programs → each takes its program and an id from where it is stored  
-  `Test: crates/sqyre-persist/src/programs/overlay_buttons.rs::buttons_take_their_program_and_id_from_where_they_are_stored`
-- the one where a program already has a button for its first macro → New Overlay Button uses the next macro; once every macro has a button, New adds nothing  
-  `Test: crates/sqyre-ui/src/data_editor/persist.rs::new_overlay_button_takes_the_first_macro_without_one`
-- the one where General is seeded → it has the Quick Access Hub  
-  `Test: crates/sqyre-persist/src/library/tests.rs::recorded_points_replace_the_temporary_program_and_general_seeds_once`
 
 ## Questions
 

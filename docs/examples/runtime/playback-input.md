@@ -17,17 +17,6 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 
 ## Examples
 
-- the one where a run presses PageUp, Insert, numpad 0, Cmd and right Ctrl on X11 → each goes out by its evdev code  
-  `Test: crates/sqyre-input/src/linux.rs::x11_keys_go_out_by_evdev_code`
-- the one where a run on X11 right-clicks, scrolls down, moves to (-5, 40) and types "A!é" → XTest gets the click, three wheel notches, the warp and each character as is  
-  `Test: crates/sqyre-input/src/linux.rs::x11_mouse_and_text_go_through_xtest`
-- the one where a run on Wayland types "aA!é" → `a` and `A` (inside Shift) go through the portal; `!` and `é` are typed over XWayland  
-  `Test: crates/sqyre-input/src/linux.rs::wayland_types_letters_by_portal_and_the_rest_over_xwayland`
-- the one where a run on Windows right-clicks, scrolls up and types "é" and an emoji → the right button's down and up events, three wheel notches, and the characters as Unicode units (the emoji's surrogate pair pressed together)  
-  `Test: crates/sqyre-input/src/desktop.rs::windows_mouse_and_text_events`
-- the one where X11 types "a", "A", "!", "é" and "€" on a US layout → `a` on its key, `A` and `!` with Shift, `é` (AltGr only) and `€` (absent) bound to the first empty keycode  
-  `Test: crates/sqyre-capture/src/linux/x11/input.rs::a_char_is_pressed_on_its_key_or_bound_to_a_spare_one`
-
 - the one where a run moves, clicks, scrolls, presses a key, types and waits → the mouse delay follows the move, click and scroll, the keyboard delay the key and the text, and neither the wait  
   `Test: crates/next/sqyre-next-domain/src/action/meta.rs::the_delay_after_an_action_comes_from_the_action`
 

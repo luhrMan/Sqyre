@@ -1,46 +1,16 @@
-# Action logs window lays out image cards responsively
+# Action logs: what each action did
 
 ## Story
 
-Per-action log window shows text / image / item entries, with item cards in a card grid ([surfaces.md](surfaces.md)).
+Each action's log is one list of what it did, attempt by attempt: its text, the images it looked at, and what it found, each find shown on its image and on the desktop.
 
 ## Rules
 
-- Text, image and finds entries are list rows ([lists.md](lists.md)) in log order; item cards
-  stay in the card grid below them.
-- Each attempt section is a group; the lead-in before the first attempt is
-  "Start". Only Start and the latest attempt open by default; clearing the log
-  drops section toggles.
-- Logged images are stored unmarked; the window paints every mark. An image
-  (row thumbnail, hover preview, item step, zoom view) strokes each of its
-  finds and annotations at rest, and the hovered / pinned find highlighted on
-  top. Hover previews it larger, click opens the zoom view.
-- Each find is a row under its finds line. Hover shows its context and outlines
-  it on the desktop; click pins it ([surfaces.md](surfaces.md)) and the row
-  stays selected; click again unpins.
-
-## Examples
-
-- the one where a find row is clicked → it is pinned; clicked again → unpinned  
-  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::clicking_a_find_row_pins_it_and_again_unpins`
-- the one where an image carries a find and an OCR word → both are stroked at
-  rest; pinning the find highlights only it  
-  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::image_row_strokes_every_mark_and_highlights_the_hot_find`
-- the one where an image search finds a match → its "Where found" step is
-  the capture with no boxes drawn in, the find points into it, and the match
-  crop carries the match rect as a mark pointing at the find  
-  `Test: crates/sqyre-executor/src/search/tests/image.rs::image_search_logs_its_marks_as_data`
-- the one where OCR reads words → its word-box image is the unmarked OCR
-  input with one mark per word  
-  `Test: crates/sqyre-executor/src/search/tests/ocr.rs::ocr_writes_text_and_target_coords`
-- the one where an image row is clicked → the zoom view opens  
-  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::clicking_an_image_row_opens_the_zoom_view`
-- the one where two attempts are logged → only the latest is open  
-  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::only_the_latest_attempt_opens_by_default`
-- the one where section labels repeat or contain `/` → groups stay flat and unique  
-  `Test: crates/sqyre-ui/src/action_logs_ui/mod.rs::section_paths_are_unique_and_flat`
+- A log is one list ([lists.md](lists.md)) in log order: text, image and find entries are rows, an image or item find with its thumbnail.
+- Each attempt is a group; what came before the first attempt is "Start". Only Start and the latest attempt are open at first.
+- An image is saved unmarked; the log draws its finds and marks on it wherever it is shown (a thumbnail, its tooltip, the zoom view), the hovered or selected find on top. Hovering a thumbnail shows it larger; clicking it opens the zoom view.
+- Each find is a row under its finds line. Hovering it outlines it on the desktop ([desktop-marks.md](../runtime/desktop-marks.md)); selecting it keeps the outline.
 
 ## Out of scope
 
-- Esc cascade for inspect / zoom / search (interaction; see surfaces.md)
-- Desktop outline feed while hovering finds
+- How a run writes its log (see [search-detection.md](../runtime/search-detection.md))

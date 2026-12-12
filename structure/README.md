@@ -639,7 +639,7 @@ it.
      filter, the command palette's included, matches its query as a
      case-folding subsequence; the palette lists its matches A–Z, with no
      ranking (owner, 2026-12-12).
-   - **Placement** ([`commands.md`](../docs/examples/ui/commands.md)): a
+   - **Placement** ([`shell.md`](../docs/examples/ui/shell.md)): a
      collection's `New` in its list's search row; a row's commands in its
      row menu; a draft's Save / Revert in the Update strip of what shows
      it, its buttons naming what they save ("Save macro", "Save action"),
