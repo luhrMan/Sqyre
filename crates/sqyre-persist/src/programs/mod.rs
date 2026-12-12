@@ -1038,7 +1038,7 @@ General:
     }
 
     #[test]
-    fn database_set_programs_from_catalog_roundtrip() {
+    fn a_saved_catalog_loads_back() {
         let dir = tempfile::tempdir().unwrap();
         crate::paths::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             crate::paths::initialize_directories().unwrap();
@@ -1083,11 +1083,11 @@ General:
             )
             .unwrap();
 
-            let mut db = crate::Database::default();
-            db.set_programs_from_catalog(&cat);
-            db.save_default().unwrap();
+            crate::Library::new(Vec::new(), Default::default(), cat)
+                .save_default()
+                .unwrap();
 
-            let loaded = crate::Database::load_default().unwrap();
+            let loaded = crate::database::Database::load_default().unwrap();
             let cat2 = loaded.program_catalog().unwrap();
             assert!(cat2.get("Demo").is_some());
             assert_eq!(cat2.get("Demo").unwrap().items["Gem"].tags, vec!["loot"]);

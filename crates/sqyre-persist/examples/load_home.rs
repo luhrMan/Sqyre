@@ -1,12 +1,11 @@
 fn main() {
-    match sqyre_persist::Database::load_default() {
-        Ok(db) => {
-            println!("ok macros={}", db.macros.len());
-            for name in db.macro_names() {
-                let m = &db.macros[&name];
+    match sqyre_persist::Library::load_default() {
+        Ok(library) => {
+            println!("ok macros={}", library.macros().len());
+            for m in library.macros() {
                 let mut n = 0usize;
                 m.root.walk(&mut |_| n += 1);
-                println!("  {name}: nodes={n}");
+                println!("  {}: nodes={n}", m.name);
             }
         }
         Err(e) => {

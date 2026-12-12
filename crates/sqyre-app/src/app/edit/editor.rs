@@ -503,11 +503,10 @@ impl MacroEditor<'_> {
 mod tests {
     use super::*;
     use sqyre_domain::{root_loop, Action, ActionType, Macro};
-    use sqyre_persist::{Database, Library, ProgramCatalog};
+    use sqyre_persist::{Library, ProgramCatalog};
 
     fn workspace(macros: Vec<Macro>) -> Workspace {
         Workspace {
-            db: Database::default(),
             library: Library::new(macros, Default::default(), ProgramCatalog::default()),
             selected_macro: 0,
             load_error: None,
@@ -940,9 +939,10 @@ mod tests {
 
             assert!(ed.delete_macro_named("c").unwrap());
             assert!(ed.workspace.library.broken().is_empty());
-            let saved = sqyre_persist::Database::load_default().unwrap();
-            assert!(saved.broken.is_empty());
-            assert!(saved.macros.contains_key("b") && saved.macros.contains_key("c 2"));
+            let saved = Library::load_default().unwrap();
+            assert!(saved.broken().is_empty());
+            let names: Vec<_> = saved.macros().iter().map(|m| m.name.as_str()).collect();
+            assert!(names.contains(&"b") && names.contains(&"c 2"), "{names:?}");
         });
     }
 }

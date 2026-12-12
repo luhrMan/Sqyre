@@ -3,7 +3,7 @@
 //! scratch points. These change outside [`Library::commit`].
 
 use super::Library;
-use crate::{Database, ProgramPoint, Result};
+use crate::{ProgramPoint, Result};
 use sqyre_domain::TEMPORARY_PROGRAM;
 use sqyre_ports::{DesktopRect, MonitorLayout};
 
@@ -39,17 +39,5 @@ impl Library {
             self.catalog.upsert_entity(TEMPORARY_PROGRAM, point)?;
         }
         Ok(())
-    }
-}
-
-impl Database {
-    /// [`Library::seed_general`], saving `library` when General changed.
-    /// Returns `true` when it saved.
-    pub fn prepare(&mut self, library: &mut Library, layout: &dyn MonitorLayout) -> Result<bool> {
-        if !library.seed_general(layout)? {
-            return Ok(false);
-        }
-        self.save_working_copy(library)?;
-        Ok(true)
     }
 }

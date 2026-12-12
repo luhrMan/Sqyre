@@ -1,7 +1,7 @@
 //! Golden `db.yaml` decode → validate → encode → decode (structural equality).
 
 use sqyre_domain::Macro;
-use sqyre_persist::Database;
+use sqyre_persist::Library;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -18,30 +18,38 @@ fn kind_keys(macro_: &Macro) -> Vec<&'static str> {
     keys
 }
 
-fn assert_roundtrip(yaml: &str) {
-    let first = Database::from_yaml(yaml).expect("decode fixture");
-    assert!(
-        first.broken.is_empty(),
-        "fixture should load without broken macros: {:?}",
-        first.broken
-    );
-    assert!(!first.macros.is_empty(), "fixture should contain macros");
+fn macro_named<'a>(library: &'a Library, name: &str) -> &'a Macro {
+    library
+        .macros()
+        .iter()
+        .find(|m| m.name == name)
+        .unwrap_or_else(|| panic!("no macro {name:?}"))
+}
 
-    for (key, macro_) in &first.macros {
+fn assert_roundtrip(yaml: &str) {
+    let first = Library::from_yaml(yaml).expect("decode fixture");
+    assert!(
+        first.broken().is_empty(),
+        "fixture should load without broken macros: {:?}",
+        first.broken()
+    );
+    assert!(!first.macros().is_empty(), "fixture should contain macros");
+
+    for macro_ in first.macros() {
         sqyre_validate::validate_macro(macro_)
-            .unwrap_or_else(|e| panic!("validate macro {key:?}: {e}"));
+            .unwrap_or_else(|e| panic!("validate macro {:?}: {e}", macro_.name));
     }
 
     let encoded = first.to_yaml().expect("encode");
-    let second = Database::from_yaml(&encoded).expect("decode encoded yaml");
+    let second = Library::from_yaml(&encoded).expect("decode encoded yaml");
 
-    let names_a: BTreeSet<_> = first.macros.keys().cloned().collect();
-    let names_b: BTreeSet<_> = second.macros.keys().cloned().collect();
-    assert_eq!(names_a, names_b, "macro keys");
+    let names_a: BTreeSet<_> = first.macros().iter().map(|m| m.name.clone()).collect();
+    let names_b: BTreeSet<_> = second.macros().iter().map(|m| m.name.clone()).collect();
+    assert_eq!(names_a, names_b, "macro names");
 
-    for (key, a) in &first.macros {
-        let b = &second.macros[key];
-        assert_eq!(a.name, b.name, "macro name for {key}");
+    for a in first.macros() {
+        let key = &a.name;
+        let b = macro_named(&second, key);
         assert_eq!(kind_keys(a), kind_keys(b), "action kinds for {key}");
         assert_eq!(
             a.root.children().len(),
@@ -50,8 +58,8 @@ fn assert_roundtrip(yaml: &str) {
         );
     }
 
-    let cat_a = first.program_catalog().expect("catalog a");
-    let cat_b = second.program_catalog().expect("catalog b");
+    let cat_a = first.catalog();
+    let cat_b = second.catalog();
     let prog_a: BTreeSet<_> = cat_a.program_names().cloned().collect();
     let prog_b: BTreeSet<_> = cat_b.program_names().cloned().collect();
     assert_eq!(prog_a, prog_b, "program names");
@@ -86,8 +94,8 @@ fn catalog_and_actions_roundtrip_validates() {
 #[test]
 fn vision_actions_roundtrip_validates() {
     assert_roundtrip(&fixture("vision_actions.yaml"));
-    let db = Database::from_yaml(&fixture("vision_actions.yaml")).expect("load vision fixture");
-    let keys = kind_keys(&db.macros["Vision catalog"]);
+    let library = Library::from_yaml(&fixture("vision_actions.yaml")).expect("load vision fixture");
+    let keys = kind_keys(macro_named(&library, "Vision catalog"));
     assert!(
         keys.contains(&"imagesearch") && keys.contains(&"ocr") && keys.contains(&"findpixel"),
         "vision fixture kinds: {keys:?}"
@@ -96,11 +104,14 @@ fn vision_actions_roundtrip_validates() {
 
 #[test]
 fn broken_macro_fixture_keeps_both_entries() {
-    let db =
-        Database::from_yaml(&fixture("broken_macro.yaml")).expect("decode broken-macro fixture");
-    assert!(db.macros.contains_key("Keep"));
-    assert!(!db.macros.contains_key("Broken"));
-    assert!(db.broken.contains_key("Broken"), "broken: {:?}", db.broken);
-    assert!(db.has_macro_name("Broken"));
-    sqyre_validate::validate_macro(&db.macros["Keep"]).expect("validate Keep");
+    let library =
+        Library::from_yaml(&fixture("broken_macro.yaml")).expect("decode broken-macro fixture");
+    assert!(library.macros().iter().all(|m| m.name != "Broken"));
+    assert!(
+        library.broken().contains_key("Broken"),
+        "broken: {:?}",
+        library.broken()
+    );
+    assert!(library.macro_name_taken("Broken", None));
+    sqyre_validate::validate_macro(macro_named(&library, "Keep")).expect("validate Keep");
 }

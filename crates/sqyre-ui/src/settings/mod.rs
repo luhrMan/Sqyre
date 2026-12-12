@@ -11,13 +11,12 @@ use sqyre_persist::{
     backups_dir, create_backup, import_backup, list_backups, open_sqyre_dir, prune_backups,
 };
 use sqyre_persist::{
-    move_dir, set_sqyre_dir_override, sqyre_dir, Database, HotkeyWhileRunning, ImportMode, Library,
+    move_dir, set_sqyre_dir_override, sqyre_dir, HotkeyWhileRunning, ImportMode, Library,
     UiFontFamily, UserSettings, DEFAULT_UI_FONT_SIZE, DEFAULT_UI_SCALE,
 };
 
 use sqyre_persist::{DEFAULT_BACKUP_INTERVAL_HOURS, DEFAULT_BACKUP_MAX_KEEP};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 mod appearance;
 mod common;
@@ -43,7 +42,6 @@ fn settings_window_id() -> egui::Id {
 /// Borrowed workspace data the Settings window edits (backups, restores,
 /// data-dir moves, overlay buttons).
 pub struct SettingsData<'a> {
-    pub db: &'a mut Database,
     pub library: &'a mut sqyre_persist::Library,
 }
 
@@ -356,7 +354,6 @@ impl SettingsUi {
             let mut cx = SectionCx {
                 ui,
                 rows: &mut rows,
-                db: data.db,
                 library: data.library,
                 updater: &mut *updater,
                 macro_hotkeys,
@@ -413,7 +410,6 @@ mod tests {
     use super::sound::*;
     use super::*;
     use egui_kittest::kittest::Queryable;
-    use sqyre_persist::Database;
 
     fn all_avail() -> Avail {
         Avail {
@@ -541,7 +537,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             sqyre_persist::initialize_directories().unwrap();
-            let mut db = Database::default();
             let mut stale = std::collections::BTreeMap::new();
             stale.insert(
                 "Gone".to_string(),
@@ -557,7 +552,7 @@ mod tests {
                 Default::default(),
             );
             let mut ui = SettingsUi::default();
-            ui.reload_data_from_disk(&mut db, &mut library, "reload", "ok");
+            ui.reload_data_from_disk(&mut library, "reload", "ok");
             assert!(library.macros().is_empty(), "macros come from disk");
             assert!(library.broken().is_empty(), "broken entries come from disk");
         });
@@ -565,7 +560,6 @@ mod tests {
 
     /// Owned stand-ins for everything the Settings page borrows.
     struct Fixture {
-        db: Database,
         library: sqyre_persist::Library,
         updater: NoUpdater,
         macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
@@ -575,7 +569,6 @@ mod tests {
     impl Fixture {
         fn new(permissions: bool) -> Self {
             Self {
-                db: Database::default(),
                 library: sqyre_persist::Library::default(),
                 updater: NoUpdater,
                 macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge::new(),
@@ -601,7 +594,6 @@ mod tests {
         fn parts(&mut self) -> (SettingsData<'_>, SettingsServices<'_>) {
             (
                 SettingsData {
-                    db: &mut self.db,
                     library: &mut self.library,
                 },
                 SettingsServices {

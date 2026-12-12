@@ -321,10 +321,7 @@ fn poll_deferred_capture_probe(app: &mut SqyreApp, ctx: &egui::Context) {
             app.lifecycle.portal_probe.pending = None;
             app.lifecycle.portal_probe.finished = true;
             app.start_deferred_hotkeys();
-            sqyre_ui::host::catalog_seed::prepare_library(
-                &mut app.workspace.library,
-                &mut app.workspace.db,
-            );
+            sqyre_ui::host::catalog_seed::prepare_library(&mut app.workspace.library);
             ctx.request_repaint();
         }
         Ok(Err(warn)) => {

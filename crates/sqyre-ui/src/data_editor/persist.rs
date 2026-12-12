@@ -140,7 +140,6 @@ impl DataEditor {
         ops: &[EntityOp],
     ) -> Option<Committed> {
         let DataEditorCtx {
-            db,
             library,
             settings,
             hotkey_tag_filters,
@@ -150,7 +149,7 @@ impl DataEditor {
         let committed = library.commit(
             ops,
             &mut [&mut HotkeyTagFilters(hotkey_tag_filters)],
-            |lib| db.save_working_copy(lib),
+            sqyre_persist::Library::save_default,
         );
         let report = match committed {
             Ok(report) => report,
@@ -466,8 +465,8 @@ mod tests {
     use sqyre_domain::ProgramEntityKind;
     use sqyre_domain::ScalarValue;
     use sqyre_persist::test_support::game_catalog;
+    use sqyre_persist::Library;
     use sqyre_persist::OverlayButtonConfig;
-    use sqyre_persist::{Database, Library};
     use sqyre_persist::{ProgramCatalog, ProgramItem, ProgramMask, ProgramPoint};
 
     fn editor(tab: EditorTab, program: &str, entity: &str, form_name: &str) -> DataEditor {
@@ -658,7 +657,6 @@ mod tests {
     ) {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
-            let mut db = Database::default();
             let mut icons = IconCache::new();
             let ctx = egui::Context::default();
             let bridge = sqyre_hotkeys::ScreenClickBridge::default();
@@ -667,7 +665,6 @@ mod tests {
                 Library::new(macros.to_vec(), Default::default(), std::mem::take(cat));
             f(&mut DataEditorCtx {
                 ctx: &ctx,
-                db: &mut db,
                 library: &mut library,
                 icons: &mut icons,
                 screen_click: &bridge,

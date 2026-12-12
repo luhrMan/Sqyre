@@ -15,7 +15,10 @@ pub enum ImportMode {
 
 /// Deep-merge `imported` into `live`. Same-name macros and program entities take
 /// the imported value; live-only entries are kept.
-pub fn merge_databases_prefer_imported(live: &Database, imported: &Database) -> Result<Database> {
+pub(crate) fn merge_databases_prefer_imported(
+    live: &Database,
+    imported: &Database,
+) -> Result<Database> {
     let live_cat = live.program_catalog().map_err(|e| {
         PersistError::Message(format!("live db programs invalid during merge: {e}"))
     })?;
@@ -39,9 +42,6 @@ pub fn merge_databases_prefer_imported(live: &Database, imported: &Database) -> 
         macros,
         broken,
         programs: merge_programs_yaml(&live.programs, &imported.programs),
-        catalog_cache: std::cell::RefCell::new(None),
-        // Merging into a library that did not load must not save over it.
-        not_loaded: live.not_loaded,
     };
     out.set_programs_from_catalog(&merged_cat);
     Ok(out)

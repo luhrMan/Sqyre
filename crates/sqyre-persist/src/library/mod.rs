@@ -2,6 +2,7 @@
 //! through.
 
 pub(crate) mod entity;
+mod file;
 mod ops;
 mod runtime;
 mod staged;
@@ -13,7 +14,8 @@ use sqyre_domain::Macro;
 use std::collections::BTreeMap;
 
 /// The working macros (with the entries that did not load) and program
-/// catalog, synced into the database at save.
+/// catalog. [`Self::load_default`] reads them from `db.yaml` and
+/// [`Self::save_default`] writes them back.
 #[derive(Debug, Clone, Default)]
 pub struct Library {
     macros: Vec<Macro>,
@@ -23,6 +25,8 @@ pub struct Library {
     staged: Vec<staged::Staged>,
     /// What the commits since the last [`Self::take_reports`] did.
     reports: Vec<ChangeReport>,
+    /// What `db.yaml` held at load, and whether it loaded.
+    loaded: file::Loaded,
 }
 
 impl Library {
@@ -39,6 +43,7 @@ impl Library {
             catalog,
             staged: Vec::new(),
             reports: Vec::new(),
+            loaded: file::Loaded::default(),
         };
         library.sort_macros();
         library

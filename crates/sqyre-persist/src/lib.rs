@@ -17,7 +17,6 @@ mod settings;
 pub mod test_support;
 
 pub use broken::BrokenEntry;
-pub use database::{ensure_db_file, Database};
 pub use error::{PersistError, Result};
 pub use paths::{
     backup_dir_override, db_path, images_path, initialize_directories, screen_cap_path,
@@ -34,7 +33,7 @@ pub use backup::{
 };
 pub use fs_name::{confined_join, is_safe_fs_entity_name};
 pub use icon_fs_cache::{clear_icon_fs_cache, invalidate_icon_fs_cache_under};
-pub use import::{merge_databases_prefer_imported, ImportMode};
+pub use import::ImportMode;
 pub use library::{ChangeReport, EntityOp, EntityValue, Library, ProgramFields, Replace};
 pub use macro_yaml_draft::{macro_yaml_builder_path, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 
@@ -84,7 +83,6 @@ mod tests {
         with_sqyre_dir_override(dir.path().to_path_buf(), || {
             initialize_directories().unwrap();
 
-            let mut db = Database::default();
             let mut m = Macro::new("Test", 10, vec![sqyre_domain::Key::Ctrl]);
             m.root = root_loop(vec![Action {
                 id: sqyre_domain::ActionId::new(),
@@ -92,10 +90,10 @@ mod tests {
                 else_enabled: None,
                 kind: ActionKind::timed_wait(ScalarValue::Int(50)),
             }]);
-            db.macros.insert("Test".into(), m);
+            let db = Library::new(vec![m], Default::default(), Default::default());
             db.save_default().unwrap();
 
-            let loaded = Database::load_default().unwrap();
+            let loaded = database::Database::load_default().unwrap();
             assert!(loaded.macros.contains_key("Test"));
             assert_eq!(loaded.macros["Test"].root.children().len(), 1);
         });
@@ -117,7 +115,7 @@ mod tests {
             Value::Mapping(Mapping::new()),
         );
         let text = serde_yaml::to_string(&Value::Mapping(root)).unwrap();
-        let err = Database::from_yaml(&text).unwrap_err();
+        let err = database::Database::from_yaml(&text).unwrap_err();
         assert!(
             err.to_string().contains("too many macros"),
             "expected macro count error, got {err}"
@@ -128,7 +126,7 @@ mod tests {
     fn rejects_oversized_db_yaml() {
         let mut huge = String::from("macros: {}\nprograms: {}\n#");
         huge.push_str(&"x".repeat(MAX_DB_YAML_BYTES));
-        let err = Database::from_yaml(&huge).unwrap_err();
+        let err = database::Database::from_yaml(&huge).unwrap_err();
         assert!(
             err.to_string().contains("too large"),
             "expected size error, got {err}"
@@ -140,7 +138,7 @@ mod tests {
         // Billion-laughs shape: serde_yaml would expand `*x` without bound, so
         // the event-level guard must reject it before `Value` materialization.
         let text = "macros:\n  a: &x [1, 2, 3]\n  b: *x\nprograms: {}\n";
-        let err = Database::from_yaml(text).unwrap_err();
+        let err = database::Database::from_yaml(text).unwrap_err();
         assert!(
             err.to_string().contains("aliases"),
             "expected alias rejection, got {err}"
@@ -168,7 +166,7 @@ mod tests {
         );
         root.insert(Value::String("programs".into()), v);
         let text = serde_yaml::to_string(&Value::Mapping(root)).unwrap();
-        let err = Database::from_yaml(&text).unwrap_err();
+        let err = database::Database::from_yaml(&text).unwrap_err();
         assert!(
             err.to_string().contains("nesting too deep"),
             "expected nesting error, got {err}"
@@ -195,12 +193,12 @@ macros:
     root: { type: not_a_real_action }
 programs: {}
 "#;
-        let db = Database::from_yaml(text).unwrap();
+        let db = database::Database::from_yaml(text).unwrap();
         assert!(db.macros.contains_key("Good"));
         assert!(!db.macros.contains_key("Bad"));
         assert!(db.broken["Bad"].error.contains("not_a_real_action"));
         // Saving writes the broken entry back as it was.
-        let again = Database::from_yaml(&db.to_yaml().unwrap()).unwrap();
+        let again = database::Database::from_yaml(&db.to_yaml().unwrap()).unwrap();
         assert_eq!(again.broken, db.broken);
         assert!(again.macros.contains_key("Good"));
     }
@@ -226,7 +224,7 @@ macros:
           time: 3
 programs: {}
 "#;
-        let db = Database::from_yaml(text).unwrap();
+        let db = database::Database::from_yaml(text).unwrap();
         assert!(db.macros.contains_key("Integration Test Macro"));
         let m = &db.macros["Integration Test Macro"];
         assert_eq!(m.root.children().len(), 3);
@@ -234,7 +232,7 @@ programs: {}
 
     #[test]
     fn corrupt_yaml_errors_cleanly() {
-        let err = Database::from_yaml("macros: [unterminated").unwrap_err();
+        let err = database::Database::from_yaml("macros: [unterminated").unwrap_err();
         // The event-level safety scan may report the syntax error before
         // serde_yaml gets a chance to — either yaml-family error is "clean".
         assert!(
@@ -261,13 +259,15 @@ programs: {}
             initialize_directories().unwrap();
             let path = db_path();
             std::fs::write(&path, b"not: valid: yaml: [[[").unwrap();
-            assert!(Database::load_from_path(&path).is_err());
+            assert!(Library::load(&path).is_err());
 
-            let mut db = Database::default();
-            db.macros
-                .insert("Recovered".into(), Macro::new("Recovered", 0, vec![]));
-            db.save_to_path(&path).unwrap();
-            let loaded = Database::load_from_path(&path).unwrap();
+            let db = Library::new(
+                vec![Macro::new("Recovered", 0, vec![])],
+                Default::default(),
+                Default::default(),
+            );
+            db.save_to(&path).unwrap();
+            let loaded = database::Database::load_from_path(&path).unwrap();
             assert!(loaded.macros.contains_key("Recovered"));
         });
     }

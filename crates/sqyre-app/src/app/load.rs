@@ -13,7 +13,7 @@ use crate::{services, shell};
 use eframe::egui;
 use parking_lot::Mutex;
 use sqyre_hotkeys::{default_hotkeys, HotkeyCallbacks};
-use sqyre_persist::{Database, UserSettings};
+use sqyre_persist::UserSettings;
 use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
 use sqyre_ui::add_action::AddActionPicker;
 use sqyre_ui::command_palette::CommandPaletteUi;
@@ -153,19 +153,15 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let loaded = Database::load_default().and_then(|db| db.program_catalog().map(|c| (db, c)));
-        let (db, library, load_error) = match loaded {
-            Ok((mut db, catalog)) => {
-                let catalog = Arc::unwrap_or_clone(catalog);
-                let macros: Vec<_> = db.macros.values().cloned().collect();
-                let mut library = sqyre_persist::Library::new(macros, db.broken.clone(), catalog);
-                prepare_library(&mut library, &mut db);
-                (db, library, None)
+        let (library, load_error) = match sqyre_persist::Library::load_default() {
+            Ok(mut library) => {
+                prepare_library(&mut library);
+                (library, None)
             }
             Err(e) => {
-                let mut library = sqyre_persist::Library::default();
+                let mut library = sqyre_persist::Library::not_loaded();
                 seed_fresh_library(&mut library);
-                (Database::not_loaded(), library, Some(e.to_string()))
+                (library, Some(e.to_string()))
             }
         };
 
@@ -208,7 +204,6 @@ impl SqyreApp {
 
         let mut app = Self {
             workspace: Workspace {
-                db,
                 library,
                 load_error,
                 platform_warning,

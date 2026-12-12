@@ -618,7 +618,6 @@ mod tests {
         app.settings_ui.show_modals(
             ui.ctx(),
             &mut sqyre_ui::settings::SettingsData {
-                db: &mut app.workspace.db,
                 library: &mut app.workspace.library,
             },
             &app.run_session.macro_hotkeys,

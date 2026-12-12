@@ -55,7 +55,6 @@ pub fn central(app: &mut SqyreApp, ui: &mut egui::Ui) -> PageExit {
     app.settings_ui.paint_body(
         ui,
         &mut sqyre_ui::settings::SettingsData {
-            db: &mut app.workspace.db,
             library: &mut app.workspace.library,
         },
         SettingsServices {

@@ -65,7 +65,6 @@ macro_rules! data_editor_ctx {
         &mut {
             sqyre_ui::data_editor::DataEditorCtx {
                 ctx: $ctx,
-                db: &mut $app.workspace.db,
                 library: &mut $app.workspace.library,
                 icons: &mut $app.assets.icon_cache,
                 screen_click: &$app.hotkey.screen_click,

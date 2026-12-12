@@ -11,7 +11,6 @@
 use super::services::{PermissionsSection, SettingsFeatures, Updater};
 use super::{Avail, SettingsUi};
 use crate::text::Query;
-use sqyre_persist::Database;
 
 /// One searchable Settings row.
 #[derive(Debug, Clone, Copy)]
@@ -103,7 +102,6 @@ impl SettingSection {
 pub(crate) struct SectionCx<'a, 'q> {
     pub(crate) ui: &'a mut egui::Ui,
     pub(crate) rows: &'a mut SettingsRows<'q>,
-    pub(crate) db: &'a mut Database,
     pub(crate) library: &'a mut sqyre_persist::Library,
     pub(crate) updater: &'a mut dyn Updater,
     pub(crate) macro_hotkeys: &'a sqyre_hotkeys::MacroHotkeyBridge,

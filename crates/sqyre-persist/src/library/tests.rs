@@ -818,9 +818,7 @@ fn a_broken_program_survives_a_macro_commit_and_reload() {
     let dir = tempfile::tempdir().unwrap();
     crate::with_sqyre_dir_override(dir.path().to_path_buf(), || {
         let yaml = "macros: {}\nprograms:\n  Good:\n    windowtitle: Game\n  Bad: [x]\n  1: {}\n";
-        let mut db = crate::Database::from_yaml(yaml).unwrap();
-        let catalog = std::sync::Arc::unwrap_or_clone(db.program_catalog().unwrap());
-        let mut lib = Library::new(Vec::new(), BTreeMap::new(), catalog);
+        let mut lib = Library::from_yaml(yaml).unwrap();
         let ops = [EntityOp::Create {
             kind: EntityKind::Macro,
             owner: None,
@@ -828,10 +826,9 @@ fn a_broken_program_survives_a_macro_commit_and_reload() {
             value: None,
         }];
 
-        lib.commit(&ops, &mut [], |lib| db.save_working_copy(lib))
-            .unwrap();
+        lib.commit(&ops, &mut [], Library::save_default).unwrap();
 
-        let reloaded = crate::Database::load_default().unwrap();
+        let reloaded = crate::database::Database::load_default().unwrap();
         let programs = reloaded.programs.as_mapping().unwrap();
         assert_eq!(
             programs.get("Bad"),
@@ -873,4 +870,36 @@ fn a_broken_program_name_is_taken_until_deleted() {
     lib.commit(&delete, &mut [], |_| Ok(())).unwrap();
 
     assert!(lib.catalog().broken().is_empty());
+}
+
+/// A library that did not load refuses every save, so the file stays as
+/// written.
+#[test]
+fn a_library_that_did_not_load_never_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db.yaml");
+    let on_disk = "macros: {}\nprograms: [Game]\n";
+    std::fs::write(&path, on_disk).unwrap();
+    assert!(Library::load(&path).is_err());
+
+    let refused = Library::not_loaded().save_to(&path);
+
+    assert!(
+        matches!(refused, Err(PersistError::NotLoaded)),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), on_disk);
+}
+
+/// A save keeps the program keys the catalog does not know.
+#[test]
+fn a_save_keeps_unknown_program_keys() {
+    let lib =
+        Library::from_yaml("programs:\n  Game:\n    windowtitle: G\n    future: 1\n").unwrap();
+
+    let saved = Library::from_yaml(&lib.to_yaml().unwrap()).unwrap();
+
+    let yaml = saved.to_yaml().unwrap();
+    assert!(yaml.contains("future: 1"), "{yaml}");
+    assert_eq!(saved.catalog().get("Game").unwrap().window_title, "G");
 }

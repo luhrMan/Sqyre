@@ -1,7 +1,7 @@
 //! Fold the live monitor layout into a catalog and seed `General` from it.
 
 use super::{ensure_general_program, ProgramCatalog};
-use crate::{Database, Result};
+use crate::Result;
 use sqyre_ports::DesktopRect;
 use sqyre_ports::MonitorLayout;
 
@@ -75,16 +75,6 @@ impl ProgramCatalog {
             ],
         );
         ensure_general_program(self, &monitors)
-    }
-}
-
-impl Database {
-    /// Sync the working macros + catalog into this database and write `db.yaml`.
-    pub fn save_working_copy(&mut self, library: &crate::Library) -> Result<()> {
-        self.broken.clone_from(library.broken());
-        self.set_programs_from_catalog(library.catalog());
-        self.replace_macros(library.macros().iter().cloned());
-        self.save_default()
     }
 }
 

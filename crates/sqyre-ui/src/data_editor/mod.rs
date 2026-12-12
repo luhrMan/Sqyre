@@ -37,16 +37,13 @@ use nav::EditorNav;
 use preview_state::PreviewState;
 use sqyre_domain::{Macro, ProgramEntityKind};
 use sqyre_hotkeys::ScreenClickBridge;
-use sqyre_persist::{
-    CatalogView, Database, Library, OverlayButtonConfig, ProgramCatalog, UserSettings,
-};
+use sqyre_persist::{CatalogView, Library, OverlayButtonConfig, ProgramCatalog, UserSettings};
 pub use tabs::EditorTab;
 
 /// Mutable session host for Data Editor persist/jobs.
 /// Paint and list code take [`CatalogView`] / [`CatalogPaint`] instead.
 pub struct DataEditorCtx<'a> {
     pub ctx: &'a egui::Context,
-    pub db: &'a mut Database,
     /// The macros and program catalog.
     pub library: &'a mut Library,
     pub icons: &'a mut IconCache,

@@ -114,7 +114,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where db.yaml's `programs:` is a list → the load fails  
   `Test: crates/sqyre-persist/src/database.rs::programs_that_are_not_a_mapping_fail_the_load`
 - the one where db.yaml did not load and a change is saved → the save is refused and the file stays as written  
-  `Test: crates/sqyre-persist/src/database.rs::a_database_that_did_not_load_never_saves`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_library_that_did_not_load_never_saves`
 
 ### Variables view
 

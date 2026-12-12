@@ -1,11 +1,12 @@
 //! Fixed demo data for README / docs screenshots.
 
+use sqyre_domain::EntityKind;
 use sqyre_domain::{
     root_loop, ActionKind, CoordinateOutputs, CoordinateRef, Macro, PressState, ScalarValue,
     VariableDecl, VariableType, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{
-    Database, EntityOp, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea,
+    EntityOp, EntityValue, Library, ProgramCatalog, ProgramItem, ProgramPoint, ProgramSearchArea,
 };
 
 const DEMO_PROGRAM: &str = "Demo Program";
@@ -171,10 +172,20 @@ pub fn demo_macros() -> Vec<Macro> {
     vec![demo_macro(), demo_utility_macro()]
 }
 
-/// In-memory database built from the demo macro list and catalog.
-pub fn demo_database(macros: &[Macro], catalog: &ProgramCatalog) -> Database {
-    let mut db = Database::default();
-    db.replace_macros(macros.iter().cloned());
-    db.set_programs_from_catalog(catalog);
-    db
+/// The demo catalog with the demo macros, each added by a commit.
+pub fn demo_library() -> Library {
+    let mut library = Library::new(Vec::new(), Default::default(), demo_catalog());
+    let ops: Vec<_> = demo_macros()
+        .into_iter()
+        .map(|m| EntityOp::Create {
+            kind: EntityKind::Macro,
+            owner: None,
+            preferred: m.name.clone(),
+            value: Some(EntityValue::Macro(Box::new(m))),
+        })
+        .collect();
+    library
+        .commit(&ops, &mut [], |_| Ok(()))
+        .expect("the demo macros are valid");
+    library
 }

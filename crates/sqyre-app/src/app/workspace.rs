@@ -1,11 +1,10 @@
 //! Persistent working copy: database, macros, catalog, and selection.
 
-use sqyre_persist::{ChangeReport, Database, EntityOp, Library};
+use sqyre_persist::{ChangeReport, EntityOp, Library};
 use sqyre_ui::macro_page::meta::MacroMetaUi;
 
 pub(crate) struct Workspace {
-    pub(crate) db: Database,
-    /// The working macros and catalog; synced into `db` only at save time.
+    /// The working macros and catalog, saved to `db.yaml` by each commit.
     pub(crate) library: Library,
     pub(crate) selected_macro: usize,
     pub(crate) load_error: Option<String>,
@@ -33,18 +32,17 @@ impl Workspace {
         &mut self,
         ops: &[EntityOp],
     ) -> Result<ChangeReport, sqyre_persist::PersistError> {
-        let db = &mut self.db;
         let save_error = &mut self.save_error;
         self.library.commit(ops, &mut [], |lib| {
-            let saved = db.save_working_copy(lib);
+            let saved = lib.save_default();
             *save_error = saved.as_ref().err().map(ToString::to_string);
             saved
         })
     }
 
-    /// Sync working macros + catalog into `db` and write `db.yaml`.
+    /// Write the library to `db.yaml`.
     pub(crate) fn persist_database(&mut self) -> Result<(), sqyre_persist::PersistError> {
-        match self.db.save_working_copy(&self.library) {
+        match self.library.save_default() {
             Ok(()) => {
                 self.save_error = None;
                 Ok(())
