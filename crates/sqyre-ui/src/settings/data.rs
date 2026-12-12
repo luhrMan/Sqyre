@@ -442,9 +442,10 @@ impl SettingsUi {
         err_context: &str,
         ok_msg: &str,
     ) {
-        match Database::load_default() {
-            Ok(mut loaded) => {
-                let cat = Arc::unwrap_or_clone(loaded.program_catalog().unwrap_or_default());
+        let loaded = Database::load_default().and_then(|db| db.program_catalog().map(|c| (db, c)));
+        match loaded {
+            Ok((mut loaded, cat)) => {
+                let cat = Arc::unwrap_or_clone(cat);
                 let list = loaded.macros.values().cloned().collect();
                 *library = Library::new(list, loaded.broken.clone(), cat);
                 crate::host::catalog_seed::prepare_library(library, &mut loaded);
@@ -453,7 +454,7 @@ impl SettingsUi {
                 self.status_banner.set_ok(ok_msg.to_string());
             }
             Err(e) => {
-                *db = Database::default();
+                *db = Database::not_loaded();
                 *library = Library::default();
                 crate::host::catalog_seed::seed_fresh_library(library);
                 self.reload_requested = true;

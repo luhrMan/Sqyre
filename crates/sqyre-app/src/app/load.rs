@@ -153,9 +153,10 @@ impl SqyreApp {
         let mut add_action_picker = AddActionPicker::default();
         add_action_picker.load_from_settings(settings_ui.settings());
 
-        let (db, library, load_error) = match Database::load_default() {
-            Ok(mut db) => {
-                let catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
+        let loaded = Database::load_default().and_then(|db| db.program_catalog().map(|c| (db, c)));
+        let (db, library, load_error) = match loaded {
+            Ok((mut db, catalog)) => {
+                let catalog = Arc::unwrap_or_clone(catalog);
                 let macros: Vec<_> = db.macros.values().cloned().collect();
                 let mut library = sqyre_persist::Library::new(macros, db.broken.clone(), catalog);
                 prepare_library(&mut library, &mut db);
@@ -164,7 +165,7 @@ impl SqyreApp {
             Err(e) => {
                 let mut library = sqyre_persist::Library::default();
                 seed_fresh_library(&mut library);
-                (Database::default(), library, Some(e.to_string()))
+                (Database::not_loaded(), library, Some(e.to_string()))
             }
         };
 

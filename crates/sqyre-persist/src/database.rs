@@ -43,9 +43,21 @@ pub struct Database {
     pub programs: Value,
     /// Parsed catalog cache; invalidated when `programs` is replaced via known mutators.
     pub(crate) catalog_cache: RefCell<Option<Arc<ProgramCatalog>>>,
+    /// Set by [`Self::not_loaded`]: every save is refused.
+    pub(crate) not_loaded: bool,
 }
 
 impl Database {
+    /// Stands in for a `db.yaml` that did not load. It holds nothing and
+    /// refuses every save, so the file on disk is never written over with
+    /// less than it holds. Loading again replaces it.
+    pub fn not_loaded() -> Self {
+        Self {
+            not_loaded: true,
+            ..Self::default()
+        }
+    }
+
     /// Parse (or reuse the cached parse of) `programs` into a [`ProgramCatalog`].
     ///
     /// Returns a shared `Arc` so cache hits are a refcount bump rather than a deep clone;
@@ -108,7 +120,8 @@ impl Database {
 
     /// Parse `db.yaml`. A macro entry that does not decode is kept in
     /// [`Self::broken`], so one bad entry neither locks the user out of the
-    /// rest of the library nor is lost on the next save.
+    /// rest of the library nor is lost on the next save. A `programs:` value
+    /// that does not parse fails the load, so it is never saved as empty.
     pub fn from_yaml(text: &str) -> Result<Self> {
         if text.len() > MAX_DB_YAML_BYTES {
             return Err(PersistError::Message(format!(
@@ -167,12 +180,14 @@ impl Database {
             .get(Value::String("programs".into()))
             .cloned()
             .unwrap_or(Value::Mapping(Mapping::new()));
+        let catalog = ProgramCatalog::from_yaml_value(&programs)?;
 
         Ok(Self {
             macros,
             broken,
             programs,
-            catalog_cache: RefCell::new(None),
+            catalog_cache: RefCell::new(Some(Arc::new(catalog))),
+            not_loaded: false,
         })
     }
 
@@ -192,6 +207,9 @@ impl Database {
     }
 
     pub fn save_to_path(&self, path: impl AsRef<Path>) -> Result<()> {
+        if self.not_loaded {
+            return Err(PersistError::NotLoaded);
+        }
         let path = path.as_ref();
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -218,4 +236,35 @@ pub fn ensure_db_file() -> Result<PathBuf> {
         db.save_to_path(&path)?;
     }
     Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn programs_that_do_not_parse_fail_the_load() {
+        for yaml in [
+            "macros: {}\nprograms: [Game]\n",
+            "macros: {}\nprograms: {1: {}}\n",
+        ] {
+            assert!(Database::from_yaml(yaml).is_err(), "{yaml:?} loaded");
+        }
+    }
+
+    #[test]
+    fn a_database_that_did_not_load_never_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db.yaml");
+        let on_disk = "macros: {}\nprograms: [Game]\n";
+        fs::write(&path, on_disk).unwrap();
+
+        let refused = Database::not_loaded().save_to_path(&path);
+
+        assert!(
+            matches!(refused, Err(PersistError::NotLoaded)),
+            "{refused:?}"
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), on_disk);
+    }
 }

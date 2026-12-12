@@ -28,6 +28,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - The left panel's bottom bar switches between four views of the selected macro: macro tree, Variables, AI Macro Builder, YAML Macro Builder. A builder's view tab opens it through the palette's command ([commands.md](commands.md)).
 - Variables fills the middle while the right panel keeps the macro list.
 - A macro in `db.yaml` that does not load (an unknown action type or key name, a malformed field) stays in the library as written and can't run. The rest of the library loads. The macro list shows it Untagged with the Error badge and says why on hover; its row menu offers only Delete. Selecting it opens its YAML in the YAML Macro Builder ([Macro builders](#macro-builders)).
+- When `db.yaml` itself does not load (not YAML, or its root or `programs:` the wrong shape), the macro list shows why, and nothing is saved until it loads: every change reports that it was not saved, and the file stays as written. Settings → Data reload reads it again.
 - Add Action (toolbar `+`, Ctrl+A, palette) is a picker that takes over the right panel; Esc, ×, showing the macro list, or leaving the page closes it.
 
 ### Variables view
@@ -109,6 +110,10 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-app/src/shell/picker_panel.rs::add_action_takes_over_the_right_panel_until_closed`
 - the one where db.yaml holds a macro that does not load → its row is Untagged with the Error badge and its load error on hover  
   `Test: crates/sqyre-ui/src/macro_page/list.rs::broken_entries_list_untagged_with_their_error`
+- the one where db.yaml's `programs:` is a list → the load fails  
+  `Test: crates/sqyre-persist/src/database.rs::programs_that_do_not_parse_fail_the_load`
+- the one where db.yaml did not load and a change is saved → the save is refused and the file stays as written  
+  `Test: crates/sqyre-persist/src/database.rs::a_database_that_did_not_load_never_saves`
 
 ### Variables view
 
