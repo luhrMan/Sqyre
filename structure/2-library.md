@@ -48,9 +48,16 @@ the app has no UI code that could place one anywhere else.
   create, rename or delete entities outside the recorder's temporary
   program.
 - **One history.** `commit` records the inverse ops; undo and redo commit
-  them through the same path, so a rename is undone by a rename. A commit
-  that deletes a file (an item, mask, atlas or icon variant, or a program
-  that owns one), a reload, an import and a move clear the history.
+  them through the same path, so a rename is undone by a rename. A reload,
+  an import and a move clear the history; nothing else does. The app reads
+  it only as an `UndoState` from the handle (can undo or redo, and the next
+  step's label), never as `History` itself.
+- **Deletes move files to the trash.** A commit that deletes a file (an
+  item, mask, atlas or icon variant, or a program that owns one) moves it
+  into the data folder's `trash/`, and its inverse moves it back, so every
+  delete is one undo step like any other. The trash outlives the history:
+  it is pruned at startup by age (`TRASH_KEEP_DAYS`, 30), so a file whose
+  undo step is gone can still be recovered by hand.
 - **One command set.** `Command`: `New`, `Duplicate`, `Rename`, `Delete`,
   `Move`, `Save`, `Revert`, `Undo`, `Redo`, each with a label, icon,
   `enabled` and `run`. A button, menu item, shortcut and the palette all
@@ -71,13 +78,13 @@ undo are types, so a wrong CRUD path does not compile:
 entity_kind!(Macro:    New, Duplicate, Rename, Delete);
 entity_kind!(Action:   New, Duplicate, Delete, Move);     // no Rename
 entity_kind!(Variable: New, Rename, Delete);
-entity_kind!(Item:     New, Duplicate, Rename, Delete(files)); // deletes files
+entity_kind!(Item:     New, Duplicate, Rename, Delete(files)); // moves files to the trash
 // expands to `impl Renamable for Macro {}` … and `Macro::COMMANDS`
 
 // persist: ops are built only through capability-bounded constructors
 impl Op {
     pub fn rename<K: Renamable>(t: Target<K>, to: Name<K>) -> Op;
-    pub fn delete<K: Deletable>(t: Target<K>) -> Op;  // K::FILES picks Reversible / Irreversible
+    pub fn delete<K: Deletable>(t: Target<K>) -> Op;  // K::FILES go to the trash
     pub fn update<T: Fields>(d: Draft<T>) -> Op;      // the only way a draft leaves view state
     pub fn r#move<K: Movable>(t: Target<K>, parent: ActionId, index: usize) -> Op;
 }
@@ -86,10 +93,10 @@ impl Op {
 pub enum LibraryHandle { Writable(Writer), ReadOnly(Library, LoadError) }
 impl Writer {
     pub fn preview(&self, ops: Vec<Op>) -> Result<Checked, CommitError>;
-    pub fn commit(&mut self, c: Checked<Reversible>, holders: LiveHolders) -> ChangeReport;
-    pub fn commit_irreversible(&mut self, c: Checked<Irreversible>, ok: Confirmed, holders: LiveHolders) -> ChangeReport;
+    pub fn commit(&mut self, c: Checked, holders: LiveHolders) -> ChangeReport;
     pub fn undo(&mut self) -> Option<ChangeReport>;
     pub fn redo(&mut self) -> Option<ChangeReport>;
+    pub fn undo_state(&self) -> UndoState;
 }
 ```
 
@@ -100,12 +107,11 @@ impl Writer {
 - **Names.** `Name<K>` is the kind's `EntityName<K>` (plan 1), so a macro
   name cannot rename an item.
 - **Checked.** `Op`'s fields are private; `commit` takes only a `Checked`
-  from `preview`, which validates, resolves references and decides
-  reversibility.
+  from `preview`, which validates, resolves references and computes the
+  inverse ops.
 - **Undo.** `History` is private to persist and filled only by `commit`;
-  every change is an undo step by construction. A file-deleting commit
-  needs `Confirmed`, which only the dispatcher builds, from a Prompt
-  surface's Confirm intent (plan 5), so it cannot skip its confirm.
+  every change is an undo step by construction, file deletes included.
+  Outside persist it is visible only as `UndoState`.
 - **Drafts.** `Op::update(draft)` is the only way a draft leaves view state,
   and only the `Save` command calls it.
 - **What stays a test:** inverse ops restore the library (property test);
@@ -141,10 +147,11 @@ per macro behind the same atomic save.
    targets; table tests over every kind.
 7. Typed `Op` constructors; action and variable ops (validated with
    `validate_action_tree_persist`); `MacroMeta`.
-8. `Checked`, `Confirmed`; inverse ops. Property test: random op sequences
-   without file deletes, commit then commit(inverse) restores library and
+8. `Checked`; inverse ops; file deletes through `trash/` with the
+   startup prune (`TRASH_KEEP_DAYS`). Property test: random op sequences,
+   file deletes included, commit then commit(inverse) restores library and
    files.
-9. Private `History` with undo and redo; cleared by irreversible commits,
+9. Private `History` with undo and redo, read as `UndoState`; cleared by
    reload, import and move (a test each).
 10. `Command`, `Draft<T>` and their dispatch on plan 5's intents;
     enablement table.

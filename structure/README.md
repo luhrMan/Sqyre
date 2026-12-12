@@ -30,6 +30,12 @@ Fixes **S6** (High: the Android `RunKit` copy does not compile; plan 3 makes
 one kit) and **S28** (Med: CI never built this branch; plan 6 removes the
 dead feature sets).
 
+Landed ahead of the plans: S1's guard (a `programs:` that does not parse
+fails the load, and a library that did not load is never saved over) and
+S3's check (Run Macro validates its target). Plan 2 step 1 and plan 3
+step 7 replace them with `BrokenEntry` / `LibraryHandle::ReadOnly` and
+`RunnableMacro`.
+
 1. Fix the Android `RunKit` field (`app/run/mod.rs`,
    `refresh_android_overlay_kit`): `library.macros().to_vec()`.
 2. Run all three targets; fix each failure in its own commit, naming the

@@ -23,7 +23,7 @@ its spec (key, default, kind, label, help, group) is derived from it.
 - **S50** (Low) Empty strings stand for "none" in validation outcomes; macro delays have no range.
 - **S51** (Med) A press is written three times (Click, Key, Navigate Select's select) with two state enums; Navigate Select's Hold runs exactly like Down; Scroll is a Click button that reads its press state as a direction.
 - **S52** (Low) Loop and While differ only in their stop test, and a count of 0 means "none" for one and "the settings budget" for the other.
-- **S53** (Low) Only Loop and Image Search require a name (the six loop shells are plan 3's).
+- **S54** (Low) Only Loop and Image Search require a name.
 
 ## 1. One rule per model fact
 
@@ -77,9 +77,11 @@ state: PressState }`, and Navigate Select's select is a `Press` too:
 `NavSelectDevice` go, and so does the select's unused-field rule. Scroll is
 its own `Scroll { direction: Up | Down }` instead of a Click button that
 read its press state as a direction, so `ClickButton` goes. Loop absorbs
-While: `Loop { name, count, condition, subactions }` runs up to `count`
-passes (empty: no count limit, the run's budget still caps it; 0: none),
-checking `condition` before each pass when it has clauses; the run budget
+While: `Loop { name, count: Option<NonZeroU32>, condition, subactions }`
+runs up to `count` passes (`None`: no count limit, the run's budget still
+caps it; a zero count is a wire-check error, so a loop that should not run
+is disabled or deleted), checking `condition` before each pass when it has
+clauses; the run budget
 setting becomes the loop budget. Every loop runs in the executor's one loop
 shell (plan 3). A delay class is the value's (`ActionKind::delay_class`: a
 button press, scroll or move is mouse, a key press or typed text is

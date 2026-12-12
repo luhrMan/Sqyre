@@ -32,7 +32,7 @@ code.
 #[derive(Fields)]
 struct Sqyre<'a> {
     #[field(place = Toolbar)] run: &'a RunState,
-    #[field(place = Toolbar)] history: History,
+    #[field(place = Toolbar)] undo: UndoState,
     #[field(place = Status)]  problems: &'a Problems,
     #[field(place = Pages)]   page: Page<'a>,
 }
@@ -40,7 +40,7 @@ struct Sqyre<'a> {
 enum Page<'a> { Macros(MacroPage<'a>), Data(DataPage<'a>), Settings(&'a mut Settings) }
 
 // sqyre-ui: its whole public surface
-pub fn run(options: RunOptions, app: impl App) -> Result<(), RunError>;
+pub fn run(options: ShellOptions, app: impl App) -> Result<(), RunError>; // window, theme, startup
 pub trait App {
     fn root(&mut self) -> Root<'_>;            // this frame's tree, drafts included
     fn apply(&mut self, intents: Vec<Intent>);  // the dispatcher
