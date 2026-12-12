@@ -211,11 +211,13 @@ mod native_run {
         OpError::new(format!("Run \"{name}\""), why)
     }
 
+    type RunningMacroSlot = Arc<parking_lot::Mutex<Option<String>>>;
+
     /// Clears `running` and wakes the UI even if the worker panics mid-macro.
     /// Without this, overlay buttons stay busy and `start_macro_by_name` no-ops forever.
     struct RunningClearOnDrop {
         running: Arc<AtomicBool>,
-        running_macro: Arc<parking_lot::Mutex<Option<String>>>,
+        running_macro: RunningMacroSlot,
         ctx: egui::Context,
     }
 
@@ -361,7 +363,6 @@ mod native_run {
                     continue_wait: self.run_session.continue_wait.clone(),
                     macro_hotkeys: self.run_session.macro_hotkeys.clone(),
                     run_prompt: self.run_session.run_prompt.clone(),
-                    running_macro: self.overlay.macro_overlay.running_macro_slot(),
                     close_matches: settings.runtime.image_search_close_matches_distance,
                     variant_exit_early: settings.runtime.image_search_variant_exit_early,
                     release_held_inputs: settings.runtime.release_held_inputs_on_end,
@@ -374,6 +375,7 @@ mod native_run {
                     sound_volume: settings.sound.sound_volume,
                 },
                 macro_: self.workspace.library.macros()[idx].clone(),
+                running_macro: self.overlay.macro_overlay.running_macro_slot(),
             }
             .start();
         }
@@ -396,7 +398,6 @@ mod native_run {
         continue_wait: sqyre_hotkeys::ContinueWaitBridge,
         macro_hotkeys: sqyre_hotkeys::MacroHotkeyBridge,
         run_prompt: sqyre_ui::run::prompt::RunPromptHost,
-        running_macro: Arc<parking_lot::Mutex<Option<String>>>,
         close_matches: i32,
         variant_exit_early: bool,
         release_held_inputs: bool,
@@ -412,11 +413,16 @@ mod native_run {
     struct MacroLaunch {
         kit: RunKit,
         macro_: Macro,
+        running_macro: RunningMacroSlot,
     }
 
     impl MacroLaunch {
         fn start(self) {
-            let Self { kit, macro_ } = self;
+            let Self {
+                kit,
+                macro_,
+                running_macro,
+            } = self;
             let mut macro_ = macro_;
             let RunKit {
                 macros,
@@ -432,7 +438,6 @@ mod native_run {
                 continue_wait,
                 macro_hotkeys,
                 run_prompt,
-                running_macro,
                 close_matches,
                 variant_exit_early,
                 release_held_inputs,
@@ -633,7 +638,14 @@ mod native_run {
 
     /// Stashed run inputs an overlay tap can launch after Sqyre backgrounds.
     #[cfg(target_os = "android")]
-    static OVERLAY_KIT: parking_lot::Mutex<Option<Arc<RunKit>>> = parking_lot::Mutex::new(None);
+    static OVERLAY_KIT: parking_lot::Mutex<Option<Arc<OverlayKit>>> = parking_lot::Mutex::new(None);
+
+    /// Shared kit plus the app-owned running-name slot for an Android overlay launch.
+    #[cfg(target_os = "android")]
+    struct OverlayKit {
+        kit: RunKit,
+        running_macro: RunningMacroSlot,
+    }
 
     /// Remember the macros and settings an overlay tap can run after Sqyre leaves the screen.
     #[cfg(target_os = "android")]
@@ -653,7 +665,6 @@ mod native_run {
             continue_wait: app.run_session.continue_wait.clone(),
             macro_hotkeys: app.run_session.macro_hotkeys.clone(),
             run_prompt: app.run_session.run_prompt.clone(),
-            running_macro: app.overlay.macro_overlay.running_macro_slot(),
             close_matches: settings.runtime.image_search_close_matches_distance,
             variant_exit_early: settings.runtime.image_search_variant_exit_early,
             release_held_inputs: settings.runtime.release_held_inputs_on_end,
@@ -665,7 +676,10 @@ mod native_run {
             finish_sound_file: settings.sound.finish_sound_file.clone(),
             sound_volume: settings.sound.sound_volume,
         };
-        *OVERLAY_KIT.lock() = Some(Arc::new(kit));
+        *OVERLAY_KIT.lock() = Some(Arc::new(OverlayKit {
+            kit,
+            running_macro: app.overlay.macro_overlay.running_macro_slot(),
+        }));
     }
 
     /// Install the tap handler once. The kit is filled by [`refresh_android_overlay_kit`].
@@ -686,11 +700,12 @@ mod native_run {
 
     #[cfg(target_os = "android")]
     fn launch_overlay_macro(name: &str) {
-        let kit = OVERLAY_KIT.lock().clone();
-        let Some(kit) = kit else {
+        let overlay_kit = OVERLAY_KIT.lock().clone();
+        let Some(overlay_kit) = overlay_kit else {
             sqyre_ports::note("overlay: start skipped no-kit");
             return;
         };
+        let kit = &overlay_kit.kit;
         if kit.running.load(Ordering::SeqCst) {
             kit.status.set_err(&run_refused(name, ALREADY_RUNNING));
             kit.ctx.request_repaint();
@@ -722,8 +737,9 @@ mod native_run {
             return;
         }
         MacroLaunch {
-            kit: (*kit).clone(),
+            kit: kit.clone(),
             macro_: kit.macros[idx].clone(),
+            running_macro: Arc::clone(&overlay_kit.running_macro),
         }
         .start();
     }

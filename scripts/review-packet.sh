@@ -24,7 +24,6 @@ used=0
 
 rubrics_for() {
 	local sha="$1" parent="$2" path
-	echo "- .agents/skills/commit-quality-review/SKILL.md"
 	local crates=0 ui=0 search=0
 	while IFS= read -r path; do
 		case "$path" in

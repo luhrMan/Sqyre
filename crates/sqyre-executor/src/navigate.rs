@@ -3,6 +3,7 @@
 use crate::backends::{MoveOptions, PortError};
 use crate::ctx::{Executor, RunChildrenFn};
 use crate::error::{ExecError, FlowSignal, Result};
+use crate::loop_shell::{run_loop_children, LoopFlow};
 use crate::resolve::{resolve_int, resolve_text};
 use sqyre_domain::{
     Action, ActionId, ActionKind, AtlasLayout, AtlasMemberFault, AtlasMemberId,
@@ -289,10 +290,11 @@ pub(crate) fn execute_navigate_select(
                         cur.member.name, pos.row, pos.col
                     ),
                 );
-                match run_children(exec, &kids, macro_) {
-                    Err(ExecError::Flow(FlowSignal::Break)) => return Ok(()),
+                match run_loop_children(exec, &kids, macro_, run_children) {
+                    Ok(LoopFlow::Break) => return Ok(()),
+                    Ok(LoopFlow::Continue) => continue,
+                    Ok(LoopFlow::Completed) => {}
                     Err(e) => return Err(e),
-                    Ok(()) => {}
                 }
                 if exit {
                     return Ok(());

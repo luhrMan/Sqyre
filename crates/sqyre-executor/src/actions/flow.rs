@@ -3,6 +3,7 @@
 use crate::backends::PortError;
 use crate::ctx::Executor;
 use crate::error::{ExecError, FlowSignal, Result};
+use crate::loop_shell::{run_loop_children, LoopFlow};
 use crate::path_confine::resolve_under_dir;
 use crate::resolve::{eval_clauses, resolve_coord_ref, resolve_int, resolve_text};
 use sqyre_domain::{
@@ -55,11 +56,10 @@ pub(crate) fn execute_while(
         }
         i += 1;
         exec.log(action_id, format!("While: {name} iteration {i}"));
-        match run_children(exec, subactions, macro_) {
-            Err(ExecError::Flow(FlowSignal::Break)) => break,
-            Err(ExecError::Flow(FlowSignal::Continue)) => continue,
-            Err(e) => return Err(e),
-            Ok(()) => {}
+        match run_loop_children(exec, subactions, macro_, run_children)? {
+            LoopFlow::Break => break,
+            LoopFlow::Continue => continue,
+            LoopFlow::Completed => {}
         }
     }
     if i >= cap {
@@ -154,14 +154,14 @@ pub(crate) fn execute_for_each_row(
             action_id,
             format!("For each row: {name} row {}/{row_count}", i + 1),
         );
-        match run_children(exec, subactions, macro_) {
-            Err(ExecError::Flow(FlowSignal::Break)) => break,
-            Err(ExecError::Flow(FlowSignal::Continue)) => continue,
+        match run_loop_children(exec, subactions, macro_, run_children) {
+            Ok(LoopFlow::Break) => break,
+            Ok(LoopFlow::Continue) => continue,
+            Ok(LoopFlow::Completed) => {}
             Err(e) => {
                 highlight_clear(exec.deps.highlighter, &macro_.name, action_id);
                 return Err(e);
             }
-            Ok(()) => {}
         }
     }
     highlight_clear(exec.deps.highlighter, &macro_.name, action_id);
@@ -251,17 +251,14 @@ pub(crate) fn execute_for_each_cell(
             action_id,
             format!("For each cell: {name} {row},{col} ({index}/{cell_count})"),
         );
-        match run_children(exec, subactions, macro_) {
-            Err(ExecError::Flow(FlowSignal::Break)) => {
-                highlight_clear(exec.deps.highlighter, &macro_.name, action_id);
-                return Ok(());
-            }
-            Err(ExecError::Flow(FlowSignal::Continue)) => continue,
+        match run_loop_children(exec, subactions, macro_, run_children) {
+            Ok(LoopFlow::Break) => break,
+            Ok(LoopFlow::Continue) => continue,
+            Ok(LoopFlow::Completed) => {}
             Err(e) => {
                 highlight_clear(exec.deps.highlighter, &macro_.name, action_id);
                 return Err(e);
             }
-            Ok(()) => {}
         }
     }
     highlight_clear(exec.deps.highlighter, &macro_.name, action_id);

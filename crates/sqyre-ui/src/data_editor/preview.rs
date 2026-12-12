@@ -354,8 +354,9 @@ pub(crate) fn paint_preview_coord_chip(
     if show_overlay && resp.clicked() {
         ui.memory_mut(|m| m.request_focus(id));
     }
-    let base = crate::vars::pills::entry_validation_tip(validation).unwrap_or(help);
-    let resp = resp.on_hover_text(crate::vars::num_or_var::num_or_var_hover(base));
+    let base =
+        crate::vars::pills::entry_validation_tip(validation).unwrap_or_else(|| help.to_string());
+    let resp = resp.on_hover_text(crate::vars::num_or_var::num_or_var_hover(&base));
     if let Some(choice) =
         crate::widgets::rect_context_menu(ui, mode_id.with("menu"), group, Some(&resp), |ui| {
             crate::vars::num_or_var::num_or_var_menu(

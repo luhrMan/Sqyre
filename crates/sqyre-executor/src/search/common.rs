@@ -2,7 +2,8 @@
 
 use crate::backends::{DesktopRect, ItemMeta};
 use crate::ctx::{Executor, RunChildrenFn};
-use crate::error::{ExecError, FlowSignal, Result};
+use crate::error::Result;
+use crate::loop_shell::{run_loop_children, LoopFlow};
 use sqyre_domain::{
     Action, ActionId, CellSelection, CoordinateOutputs, CoordinateRef, DetectionBranch,
     HorizontalOrder, Macro, MatchGrouping, MatchOrder, ScalarValue, VerticalOrder,
@@ -426,14 +427,14 @@ pub(super) fn run_matches(
                 .variables
                 .set("ImagePixelHeight", ScalarValue::Int(*tmpl_h as i64));
         }
-        match run_children_flow(exec, &ctx.branch.subactions, macro_, ctx.run_children) {
-            Err(ExecError::Flow(FlowSignal::Break)) => break,
-            Err(ExecError::Flow(FlowSignal::Continue)) => continue,
+        match run_loop_children(exec, &ctx.branch.subactions, macro_, ctx.run_children) {
+            Ok(LoopFlow::Break) => break,
+            Ok(LoopFlow::Continue) => continue,
+            Ok(LoopFlow::Completed) => {}
             Err(e) => {
                 highlight_clear(exec.deps.highlighter, &macro_.name, action_id);
                 return Err(e);
             }
-            Ok(()) => {}
         }
     }
     if let Some((x, y)) = first {

@@ -5,9 +5,9 @@ use crate::run::{execute_macro_with, ExecDeps};
 use crate::test_support::{macro_of, ImmediateContinueWaiter, RecordingBackend};
 use crate::test_support::{one_atlas, FixedResolver};
 use sqyre_domain::{
-    NavChords, NavInputs, NavOptions, NavOutputs, NavSelectAction, NavigateSelectData, PressState,
-    VariableDecl, VariableType, NAV_VAR_ATLAS, NAV_VAR_COL, NAV_VAR_COLLECTION, NAV_VAR_REF,
-    NAV_VAR_ROW,
+    LoopJumpMode, NavChords, NavInputs, NavOptions, NavOutputs, NavSelectAction,
+    NavigateSelectData, PressState, VariableDecl, VariableType, NAV_VAR_ATLAS, NAV_VAR_COL,
+    NAV_VAR_COLLECTION, NAV_VAR_REF, NAV_VAR_ROW,
 };
 
 #[test]
@@ -115,6 +115,54 @@ fn navigate_key_branch_runs_children() {
         macro_.variables.get("r").map(|v| v.as_display()),
         Some("1".into())
     );
+}
+
+#[test]
+fn navigate_continue_skips_rest_and_continues_navigation() {
+    let mut backend = RecordingBackend::default();
+    let waiter = ImmediateContinueWaiter::queued(&[1, 0]); // Nav Key, then Back
+    let resolver = one_atlas("bag", 2, 2, (0, 0, 100, 100));
+    let mut macro_ = macro_of(vec![Action::new(ActionKind::NavigateSelect(Box::new(
+        NavigateSelectData {
+            program: "P".into(),
+            atlas: "inventory".into(),
+            chords: NavChords {
+                back: vec![sqyre_domain::Key::B],
+                ..Default::default()
+            },
+            subactions: vec![Action::new(ActionKind::NavigateKey {
+                name: "Inspect".into(),
+                chord: vec![sqyre_domain::Key::I],
+                exit: true,
+                subactions: vec![
+                    Action::new(ActionKind::LoopJump {
+                        mode: LoopJumpMode::Continue,
+                    }),
+                    Action::new(ActionKind::Click {
+                        button: sqyre_domain::ClickButton::Right,
+                        state: PressState::Down,
+                    }),
+                ],
+            })],
+            ..Default::default()
+        },
+    )))]);
+
+    execute_macro_with(
+        &mut macro_,
+        ExecDeps::new(&mut backend)
+            .resolver(&resolver)
+            .continue_waiter(&waiter),
+    )
+    .unwrap();
+
+    backend.assert_not_logged("click:right:down");
+    let waits = waiter.log.lock().unwrap();
+    let waits = waits
+        .iter()
+        .filter(|entry| entry.starts_with("any:"))
+        .count();
+    assert_eq!(waits, 2, "Continue must reach the next navigation chord");
 }
 
 #[test]

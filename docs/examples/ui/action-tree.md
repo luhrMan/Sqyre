@@ -85,6 +85,19 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - the one where a detection miss skips Else when the folder is hidden  
   `Test: crates/sqyre-executor/src/search/tests/shell.rs::run_matches_skips_else_when_folder_hidden`
 
+### Where actions go
+
+- the one where a Navigate Key outside a Navigate Select is rejected
+  `Test: crates/sqyre-domain/src/action/tree.rs::navigate_key_goes_only_directly_under_navigate_select`
+- the one where any other action inside a Navigate Select is rejected
+  `Test: crates/sqyre-domain/src/action/tree.rs::navigate_select_holds_only_navigate_keys`
+- the one where rejected paste leaves both the tree and undo history unchanged
+  `Test: crates/sqyre-app/src/app/edit/editor.rs::paste_rejects_misplaced_navigate_key_without_changing_tree_or_history`
+- the one where rejected drop leaves the source in its original place
+  `Test: crates/sqyre-domain/src/action/tree.rs::misplaced_move_is_refused_without_detaching_source`
+- the one where loaded actions out of place are marked as errors on their rows
+  `Test: crates/sqyre-validate/src/lib.rs::misplaced_actions_finds_each_misplaced_node`
+
 ### Drag
 
 - the one where a Wait row’s drag handles are the type icon and a right-edge grip, with a gap between them  
@@ -105,6 +118,8 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 - the one where each ranged field is set to its minimum, its maximum, and one step past either end → both ends save; past either end is the field's range error  
   `Test: crates/sqyre-validate/src/lib.rs::bounded_fields_accept_their_range_and_reject_outside_it`
+- the one where macro global, keyboard and mouse delays accept 0 and 1000 ms and reject values outside that range
+  `Test: crates/sqyre-validate/src/lib.rs::macro_delays_accept_their_range_and_reject_outside_it`
 
 ### Field checks
 

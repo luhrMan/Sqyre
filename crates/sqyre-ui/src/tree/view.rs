@@ -478,6 +478,7 @@ fn apply_tree_actions(
                             cx.tree.histories.remove(&history_name);
                         }
                     }
+                    cx.tree.invalidate_paint_cache();
                 }
             }
         }

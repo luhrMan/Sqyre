@@ -70,6 +70,26 @@ impl MacroEditor<'_> {
         }
     }
 
+    /// Undo a rejected edit's optimistic tree and history changes.
+    fn restore_tree_mutation(
+        &mut self,
+        idx: usize,
+        original_root: Action,
+        history_name: String,
+        history_before: Option<TreeHistory>,
+    ) {
+        self.workspace.library.macros_mut()[idx].root = original_root;
+        match history_before {
+            Some(history) => {
+                self.tree.histories.insert(history_name, history);
+            }
+            None => {
+                self.tree.histories.remove(&history_name);
+            }
+        }
+        self.tree.invalidate_paint_cache();
+    }
+
     /// Snapshot the selected macro onto its undo history before an edit.
     pub(crate) fn record_tree_mutation(&mut self) {
         let Some(idx) = self.workspace.selected_macro_index() else {
@@ -262,15 +282,7 @@ impl MacroEditor<'_> {
         let last_id = match insertion {
             Ok(last_id) => last_id,
             Err(err) => {
-                self.workspace.library.macros_mut()[idx].root = original_root;
-                match history_before {
-                    Some(history) => {
-                        self.tree.histories.insert(history_name.clone(), history);
-                    }
-                    None => {
-                        self.tree.histories.remove(&history_name);
-                    }
-                }
+                self.restore_tree_mutation(idx, original_root, history_name, history_before);
                 return Err(err);
             }
         };
@@ -307,15 +319,7 @@ impl MacroEditor<'_> {
             .insert_at(parent, slot, action.clone())
             .is_err()
         {
-            self.workspace.library.macros_mut()[idx].root = original_root;
-            match history_before {
-                Some(history) => {
-                    self.tree.histories.insert(history_name.clone(), history);
-                }
-                None => {
-                    self.tree.histories.remove(&history_name);
-                }
-            }
+            self.restore_tree_mutation(idx, original_root, history_name, history_before);
             return false;
         }
         let mut companions = Vec::new();
@@ -324,10 +328,12 @@ impl MacroEditor<'_> {
             if self.workspace.library.macros_mut()[idx]
                 .root
                 .insert_at(parent, InsertSlot::After(new_id), release)
-                .is_ok()
+                .is_err()
             {
-                companions.push(release_id);
+                self.restore_tree_mutation(idx, original_root, history_name, history_before);
+                return false;
             }
+            companions.push(release_id);
         }
         self.select_one_action(new_id);
         self.tree
@@ -599,6 +605,23 @@ mod tests {
         assert!(ed.step_history(true).unwrap());
         assert_eq!(child_types(ed.workspace), [ActionType::Click]);
         assert!(ed.can_redo());
+    }
+
+    #[test]
+    fn insert_rejects_misplaced_navigate_key_without_changing_tree_or_history() {
+        let key = Action::blank(ActionType::NavigateKey);
+        let mut ws = workspace(vec![macro_with(vec![])]);
+        let original_root = ws.library.macros()[0].root.clone();
+        let mut tree = TreeState::default();
+        let mut ed = MacroEditor {
+            workspace: &mut ws,
+            tree: &mut tree,
+            hotkey_tag_filters: &mut Vec::new(),
+        };
+
+        assert!(!ed.insert_blank_action(key, egui::Pos2::ZERO));
+        assert_eq!(ed.workspace.library.macros()[0].root, original_root);
+        assert!(!ed.can_undo());
     }
 
     #[test]

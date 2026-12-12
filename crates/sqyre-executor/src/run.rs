@@ -5,6 +5,7 @@ use crate::actions::{
 };
 use crate::backends::{AutomationBackend, MoveOptions};
 use crate::error::{ExecError, FlowSignal, Result};
+use crate::loop_shell::{run_loop_children, LoopFlow};
 use crate::navigate::{execute_navigate_key, execute_navigate_select};
 use crate::search::{execute_find_pixel, execute_image_search, execute_ocr};
 use sqyre_domain::{
@@ -351,11 +352,10 @@ fn run_loop(
     for i in 0..n {
         exec.check_stopped()?;
         exec.log(action_id, format!("Loop: {name} iteration {}", i + 1));
-        match run_children(exec, subactions, macro_) {
-            Err(ExecError::Flow(FlowSignal::Break)) => break,
-            Err(ExecError::Flow(FlowSignal::Continue)) => continue,
-            Err(e) => return Err(e),
-            Ok(()) => {}
+        match run_loop_children(exec, subactions, macro_, run_children)? {
+            LoopFlow::Break => break,
+            LoopFlow::Continue => continue,
+            LoopFlow::Completed => {}
         }
     }
     Ok(())

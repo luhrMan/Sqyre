@@ -5,6 +5,7 @@ mod backends;
 mod ctx;
 mod error;
 mod log_draw;
+mod loop_shell;
 mod navigate;
 mod path_confine;
 #[cfg(test)]

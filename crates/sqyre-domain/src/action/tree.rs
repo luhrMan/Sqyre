@@ -405,7 +405,22 @@ impl Action {
     ///
     /// Removes every source first, then inserts so sequential Before/After slots do not
     /// reverse relative order. Skips root / Else-folder sentinels and duplicate ids.
+    /// A refused move leaves the tree unchanged.
     pub fn move_actions(
+        &mut self,
+        source_ids: &[ActionId],
+        parent_id: ActionId,
+        slot: InsertSlot,
+    ) -> Result<(), TreeError> {
+        let original = self.clone();
+        let result = self.try_move_actions(source_ids, parent_id, slot);
+        if result.is_err() {
+            *self = original;
+        }
+        result
+    }
+
+    fn try_move_actions(
         &mut self,
         source_ids: &[ActionId],
         parent_id: ActionId,
@@ -464,45 +479,35 @@ impl Action {
             nodes.push(node);
         }
 
-        // Pre-validated above; insert should not fail. If it does, remaining
-        // `nodes` are reattached under root so actions are never dropped.
-        let result = (|| {
-            match slot {
-                InsertSlot::First => {
-                    for node in nodes.drain(..).rev() {
-                        self.insert_at(parent_id, InsertSlot::First, node)?;
-                    }
-                }
-                InsertSlot::Last => {
-                    for node in nodes.drain(..) {
-                        self.insert_at(parent_id, InsertSlot::Last, node)?;
-                    }
-                }
-                InsertSlot::Before(sib) => {
-                    let mut anchor = InsertSlot::Before(sib);
-                    for node in nodes.drain(..) {
-                        let id = node.id;
-                        self.insert_at(parent_id, anchor, node)?;
-                        anchor = InsertSlot::After(id);
-                    }
-                }
-                InsertSlot::After(sib) => {
-                    let mut anchor = InsertSlot::After(sib);
-                    for node in nodes.drain(..) {
-                        let id = node.id;
-                        self.insert_at(parent_id, anchor, node)?;
-                        anchor = InsertSlot::After(id);
-                    }
+        match slot {
+            InsertSlot::First => {
+                for node in nodes.drain(..).rev() {
+                    self.insert_at(parent_id, InsertSlot::First, node)?;
                 }
             }
-            Ok(())
-        })();
-        if result.is_err() {
-            for node in nodes {
-                let _ = self.insert_at(self.id, InsertSlot::Last, node);
+            InsertSlot::Last => {
+                for node in nodes.drain(..) {
+                    self.insert_at(parent_id, InsertSlot::Last, node)?;
+                }
+            }
+            InsertSlot::Before(sib) => {
+                let mut anchor = InsertSlot::Before(sib);
+                for node in nodes.drain(..) {
+                    let id = node.id;
+                    self.insert_at(parent_id, anchor, node)?;
+                    anchor = InsertSlot::After(id);
+                }
+            }
+            InsertSlot::After(sib) => {
+                let mut anchor = InsertSlot::After(sib);
+                for node in nodes.drain(..) {
+                    let id = node.id;
+                    self.insert_at(parent_id, anchor, node)?;
+                    anchor = InsertSlot::After(id);
+                }
             }
         }
-        result
+        Ok(())
     }
 
     /// Parent id to pass to [`move_actions`] and the ordered sibling ids of `id`.
