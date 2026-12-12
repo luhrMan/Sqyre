@@ -90,8 +90,9 @@ pub enum EntityOp {
     Delete {
         target: EntityTarget,
     },
-    /// Write `png` as the image kept with program entity `target` (a mask's
-    /// image, a search area's example), or remove it when `None`.
+    /// Write `png` as the image kept with `target` (a program's process
+    /// icon, a mask's image, a search area's example), or remove it when
+    /// `None`.
     SetImage {
         target: EntityTarget,
         png: Option<Vec<u8>>,
@@ -217,7 +218,7 @@ impl Library {
                 report.record(&change, edits);
             }
         }
-        report.fs_warn = self.follow_files(ops, &report);
+        report.fs_warn = self.follow_files(&report);
         self.reports.push(report.clone());
         Ok(report)
     }
@@ -240,6 +241,12 @@ impl Library {
                 EntityOp::Update { target, value } => {
                     with_entity!(target.kind(), |T| T::update(self, target, value.clone()))?;
                     report.updated.push(target.clone());
+                    // A program bound to no process keeps no process icon.
+                    if let EntityValue::Program(fields) = value {
+                        if fields.process_path.trim().is_empty() {
+                            self.set_image(target, None)?;
+                        }
+                    }
                 }
                 EntityOp::Rename {
                     target,
@@ -277,10 +284,8 @@ impl Library {
     /// Stage the image of `target`, which must exist and be of a kind that
     /// keeps one file per entity.
     fn set_image(&mut self, target: &EntityTarget, png: Option<Vec<u8>>) -> Result<()> {
-        let EntityTarget::Of { kind, .. } = target else {
-            return Err(PersistError::NoImage(target.kind()));
-        };
-        let one_file = EntityKind::Of(*kind)
+        let one_file = target
+            .kind()
             .spec()
             .files
             .as_ref()
@@ -424,9 +429,8 @@ impl Library {
         }
     }
 
-    /// Move or remove the files of what `report` renamed or deleted, and
-    /// drop the process icon of a program that is no longer bound.
-    fn follow_files(&self, ops: &[EntityOp], report: &ChangeReport) -> FsWarn {
+    /// Move or remove the files of what `report` renamed or deleted.
+    fn follow_files(&self, report: &ChangeReport) -> FsWarn {
         let mut warn = None;
         for target in &report.replaced {
             merge_fs_warning(&mut warn, self.delete_files(target));
@@ -462,17 +466,6 @@ impl Library {
                 EntityChange::Renamed { .. } => None,
             };
             merge_fs_warning(&mut warn, w);
-        }
-        for op in ops {
-            if let EntityOp::Update {
-                target: EntityTarget::Program(name),
-                value: EntityValue::Program(fields),
-            } = op
-            {
-                if fields.process_path.trim().is_empty() {
-                    self.catalog.clear_process_icon(name);
-                }
-            }
         }
         warn
     }

@@ -26,42 +26,45 @@ fn status_with_fs_warn(ok_msg: &str, fs_warn: FsWarn) -> (String, bool) {
     }
 }
 
-/// Save the Running-program OS icon under `images/process/{program}.png`.
-///
-/// Uses `known_icon`, then picker/OS-retained RGBA; otherwise asks the OS again while the
-/// window may still be open. Empty binding is cleared by [`set_process_binding`].
-/// When the process path changes and no fresh icon is available, drop any stale PNG.
-pub(super) fn persist_running_program_icon(
-    catalog: &ProgramCatalog,
-    icons: &mut IconCache,
-    program: &str,
-    prev_process_path: &str,
-    process_path: &str,
-    window_title: &str,
-    known_icon: Option<ProcessIcon>,
-) {
-    let path = process_path.trim();
+/// A program's process binding as saved, for its process icon.
+pub(super) struct ProcessBinding {
+    pub(super) program: String,
+    pub(super) prev_process_path: String,
+    pub(super) process_path: String,
+    pub(super) window_title: String,
+    /// An icon the picker or OS already handed over.
+    pub(super) known_icon: Option<ProcessIcon>,
+}
+
+/// The op that keeps `b.program`'s process icon (`images/process/{program}.png`)
+/// in step with its binding: the known icon, then the OS-retained RGBA, then
+/// the OS again while the window may still be open. When the path changed
+/// and no icon is to be had, the stale one goes. `None` when nothing
+/// changes (an unbound program's icon goes with its update).
+fn process_icon_op(icons: &mut IconCache, b: ProcessBinding) -> Option<EntityOp> {
+    let path = b.process_path.trim();
     if path.is_empty() {
-        return;
+        return None;
     }
-    let path_changed = prev_process_path.trim() != path;
-    let icon = known_icon
-        .or_else(|| icons.process_icon_bytes(path, window_title).cloned())
-        .or_else(|| fetch_process_icon(path, window_title));
-    let Some(icon) = icon else {
-        if path_changed {
-            catalog.clear_process_icon(program);
-            icons.invalidate_path(&catalog.process_icon_path(program));
-        }
-        return;
+    let target = EntityTarget::Program(b.program);
+    let icon = b
+        .known_icon
+        .or_else(|| icons.process_icon_bytes(path, &b.window_title).cloned())
+        .or_else(|| fetch_process_icon(path, &b.window_title));
+    let png = match icon {
+        Some(icon) => match process_icon_png(icon) {
+            Ok(png) => Some(png),
+            Err(e) => {
+                crate::host::log::warn(format!("process icon for {:?}: {e}", target.name()));
+                return None;
+            }
+        },
+        None if b.prev_process_path.trim() != path => None,
+        None => return None,
     };
-    if let Err(e) = save_process_icon_png(catalog, program, icon) {
-        crate::host::log::warn(format!("save process icon for {program:?}: {e}"));
-        return;
-    }
-    // Prefer the freshly saved file next time live OS lookup misses.
-    icons.invalidate_process(path, window_title);
-    icons.invalidate_path(&catalog.process_icon_path(program));
+    // Prefer the saved file next time a live OS lookup misses.
+    icons.invalidate_process(path, &b.window_title);
+    Some(EntityOp::SetImage { target, png })
 }
 
 fn fetch_process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
@@ -93,34 +96,20 @@ pub(crate) enum UpdateError {
     Persist(#[from] sqyre_persist::PersistError),
 }
 
-/// Why saving a process icon PNG failed.
+/// Why a process icon could not be had as PNG.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum SaveProcessIconError {
-    /// `create process icons dir` failed.
-    #[error("create process icons dir: {0}")]
-    CreateDir(String),
+pub(crate) enum ProcessIconError {
     /// RGBA buffer does not match width×height.
     #[error("process icon rgba does not match width×height")]
     RgbaMismatch,
-    /// Saving the PNG failed.
-    #[error("save {0}: {1}")]
-    Save(String, String),
+    #[error(transparent)]
+    Png(#[from] super::helpers::PngError),
 }
 
-fn save_process_icon_png(
-    catalog: &ProgramCatalog,
-    program: &str,
-    icon: ProcessIcon,
-) -> Result<(), SaveProcessIconError> {
-    let dest = catalog.process_icon_path(program);
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| SaveProcessIconError::CreateDir(e.to_string()))?;
-    }
+fn process_icon_png(icon: ProcessIcon) -> Result<Vec<u8>, ProcessIconError> {
     let img = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba)
-        .ok_or(SaveProcessIconError::RgbaMismatch)?;
-    img.save(&dest)
-        .map_err(|e| SaveProcessIconError::Save(dest.display().to_string(), e.to_string()))
+        .ok_or(ProcessIconError::RgbaMismatch)?;
+    Ok(super::helpers::rgba_as_png(&img)?)
 }
 
 /// A change that went through.
@@ -153,6 +142,34 @@ impl DataEditor {
         };
         self.rebuild_list_cache(CatalogView::new(library.catalog()));
         Some(Committed { report })
+    }
+
+    /// Keep each saved binding's process icon in step, in one commit after
+    /// the bindings saved; a failure is warned, the bindings stand.
+    pub(super) fn save_process_icons(
+        &mut self,
+        env: &mut DataEditorCtx<'_>,
+        bindings: Vec<ProcessBinding>,
+    ) {
+        let ops: Vec<EntityOp> = bindings
+            .into_iter()
+            .filter_map(|b| process_icon_op(env.icons, b))
+            .collect();
+        if ops.is_empty() {
+            return;
+        }
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut env.settings.runtime.hotkey_tag_filters,
+        };
+        if let Err(e) = env.library.writer().and_then(|w| w.commit(&ops, live)) {
+            crate::host::log::warn(format!("save process icons: {e}"));
+        }
+        for op in &ops {
+            if let EntityOp::SetImage { target, .. } = op {
+                env.icons
+                    .invalidate_path(&env.library.catalog().process_icon_path(target.name()));
+            }
+        }
     }
 
     /// Say `ok` on the banner, with any file warning.
@@ -371,15 +388,14 @@ impl DataEditor {
             .cloned()
             .or_else(|| self.selected_target().map(|t| t.renamed(&new_name)));
         if self.nav.tab == EditorTab::Programs {
-            persist_running_program_icon(
-                env.library.catalog(),
-                env.icons,
-                &new_name,
-                &prev_process_path,
-                &self.drafts.program.process_path,
-                &self.drafts.program.window_title,
-                None,
-            );
+            let binding = ProcessBinding {
+                program: new_name.clone(),
+                prev_process_path,
+                process_path: self.drafts.program.process_path.clone(),
+                window_title: self.drafts.program.window_title.clone(),
+                known_icon: None,
+            };
+            self.save_process_icons(env, vec![binding]);
         }
         if let Some(saved) = &saved {
             self.select(saved);
@@ -962,7 +978,7 @@ mod tests {
                     crate::icons::variants::variant_path(CatalogView::new(&cat), "Game", item, v)
                         .unwrap();
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, b"png").unwrap();
+            std::fs::write(path, b"png").unwrap();
             }
         }
         let mut macros = [Macro::new("Farm", 0, vec![])];

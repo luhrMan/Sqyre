@@ -2,7 +2,6 @@
 
 use super::{encode_program, ProgramCatalog, ProgramData};
 use crate::error::{PersistError, Result};
-use crate::fs_name::is_safe_fs_entity_name;
 use serde_yaml::{Mapping, Value};
 use sqyre_domain::{EntityKind, TEMPORARY_PROGRAM};
 use std::collections::BTreeMap;
@@ -130,15 +129,6 @@ impl ProgramCatalog {
         }
         self.bump_generation();
         Ok(())
-    }
-
-    /// Remove the persisted Running-program icon for `program` (best-effort).
-    pub fn clear_process_icon(&self, program: &str) {
-        if !is_safe_fs_entity_name(program) {
-            return;
-        }
-        let path = self.process_icon_path(program);
-        let _ = std::fs::remove_file(&path);
     }
 
     /// Set extra macro tags used for while-focused hotkey selection.

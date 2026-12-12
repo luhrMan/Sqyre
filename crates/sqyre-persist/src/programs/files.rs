@@ -31,7 +31,7 @@ impl ProgramCatalog {
         self.files_dir(layout, program).join(file)
     }
 
-    /// The one file of program entity `target`, for kinds that keep one.
+    /// The one file of `target`, for kinds that keep one.
     pub fn entity_image(&self, target: &EntityTarget) -> PathBuf {
         match target {
             EntityTarget::Of {
@@ -39,6 +39,7 @@ impl ProgramCatalog {
                 program,
                 name,
             } => self.entity_file(files_of(EntityKind::Of(*kind)), program, name),
+            EntityTarget::Program(name) => self.process_icon_path(name),
             _ => self.images_root().join("__invalid__.png"),
         }
     }

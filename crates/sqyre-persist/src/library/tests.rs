@@ -258,6 +258,36 @@ fn an_entity_image_is_set_and_removed_through_commit() {
     ));
 }
 
+/// A program's process icon is its image: set through a change, and
+/// removed by the update that unbinds the program.
+#[test]
+fn a_process_icon_is_set_and_dropped_through_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = library(dir.path());
+    let game = EntityTarget::Program("Game".into());
+    let file = lib.catalog().process_icon_path("Game");
+    let bound = |path: &str| {
+        EntityOp::update_program(
+            "Game",
+            ProgramFields {
+                process_path: path.into(),
+                ..Default::default()
+            },
+        )
+    };
+    let set_icon = EntityOp::SetImage {
+        target: game,
+        png: Some(b"icon".to_vec()),
+    };
+
+    lib.commit(&[bound("/bin/game"), set_icon], &mut [], |_| Ok(()))
+        .unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), b"icon");
+
+    lib.commit(&[bound("")], &mut [], |_| Ok(())).unwrap();
+    assert!(!file.exists(), "an unbound program keeps no icon");
+}
+
 /// One subject per kind, referenced from macros and the catalog, and a
 /// second entity of that kind holding a taken name.
 fn potion() -> EntityTarget {

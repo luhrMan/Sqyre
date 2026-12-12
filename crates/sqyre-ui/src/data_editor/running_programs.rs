@@ -1,7 +1,7 @@
 //! Programs tab "Add running": one Program per process with an open window,
 //! or one per window title when several windows share a Wine/Proton runtime.
 
-use super::persist::{persist_running_program_icon, play_ui_add_sound};
+use super::persist::{play_ui_add_sound, ProcessBinding};
 use super::{DataEditor, DataEditorCtx};
 use crate::editor_programs::is_editor_listed_program;
 use sqyre_domain::EntityKind;
@@ -224,17 +224,18 @@ impl DataEditor {
         let Some(committed) = self.commit(env, &ops) else {
             return;
         };
-        for (p, target) in plan.into_iter().zip(&committed.report.created) {
-            persist_running_program_icon(
-                env.library.catalog(),
-                env.icons,
-                target.name(),
-                "",
-                &p.process_path,
-                &p.window_title,
-                p.icon,
-            );
-        }
+        let bindings = plan
+            .into_iter()
+            .zip(&committed.report.created)
+            .map(|(p, target)| ProcessBinding {
+                program: target.name().to_string(),
+                prev_process_path: String::new(),
+                process_path: p.process_path,
+                window_title: p.window_title,
+                known_icon: p.icon,
+            })
+            .collect();
+        self.save_process_icons(env, bindings);
         play_ui_add_sound(env.settings);
         let added = ops.len();
         let noun = if added == 1 { "program" } else { "programs" };
