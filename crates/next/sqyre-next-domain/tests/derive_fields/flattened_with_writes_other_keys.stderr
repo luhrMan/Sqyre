@@ -11,8 +11,8 @@ note: inside `FieldKind::written_under_other_keys`
   |
  ::: src/action/fields.rs
   |
-  |             _ => panic!("a field flattened through `with` must be a OneOf or a Toggle"),
-  |                  ---------------------------------------------------------------------- in this macro invocation
+  |             None => panic!("a field flattened through `with` must be a OneOf or a Toggle"),
+  |                     ---------------------------------------------------------------------- in this macro invocation
 
 note: erroneous constant encountered
  --> tests/derive_fields/flattened_with_writes_other_keys.rs:9:17

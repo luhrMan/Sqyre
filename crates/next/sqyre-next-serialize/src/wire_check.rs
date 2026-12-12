@@ -270,11 +270,9 @@ impl Checker {
 /// under it: `f` itself, or a field of a [`FieldKind::OneOf`] or
 /// [`FieldKind::Toggle`].
 fn written_as<'f>(f: &'f FieldSpec, key: &str) -> Option<&'f FieldSpec> {
-    match f.kind {
-        FieldKind::OneOf(fields) | FieldKind::Toggle(fields) => {
-            fields.iter().find_map(|inner| written_as(inner, key))
-        }
-        _ => (f.key == key).then_some(f),
+    match f.kind.alternatives() {
+        Some(fields) => fields.iter().find_map(|inner| written_as(inner, key)),
+        None => (f.key == key).then_some(f),
     }
 }
 

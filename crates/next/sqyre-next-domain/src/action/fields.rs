@@ -13,6 +13,8 @@
 //! destructure the value without `..`: a field missing from its list does
 //! not compile.
 
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use crate::Conditional;
 use crate::FocusWindow;
 use crate::ForEachCell;
@@ -133,9 +135,73 @@ impl FieldKind {
     /// flattened through a serde `with` module is. Any other kind fails
     /// const evaluation.
     pub const fn written_under_other_keys(kind: Self) -> Self {
-        match kind {
-            Self::OneOf(_) | Self::Toggle(_) => kind,
-            _ => panic!("a field flattened through `with` must be a OneOf or a Toggle"),
+        match kind.alternatives() {
+            Some(_) => kind,
+            None => panic!("a field flattened through `with` must be a OneOf or a Toggle"),
+        }
+    }
+
+    /// The fields written in this field's place, each under its own key: a
+    /// [`FieldKind::OneOf`]'s alternatives or a [`FieldKind::Toggle`]'s
+    /// fields. `None` for a field written under its own key.
+    pub const fn alternatives(self) -> Option<&'static [FieldSpec]> {
+        match self {
+            Self::OneOf(fields) | Self::Toggle(fields) => Some(fields),
+            Self::Text
+            | Self::Bool
+            | Self::Enum(_)
+            | Self::Value
+            | Self::NumberExpr
+            | Self::Number
+            | Self::Bounded(_)
+            | Self::Positive
+            | Self::FixedColor
+            | Self::Ref(_)
+            | Self::Color
+            | Self::Count
+            | Self::Coord(_)
+            | Self::Refs(_)
+            | Self::Output(_)
+            | Self::Key
+            | Self::Keys
+            | Self::Tags
+            | Self::TagFilters
+            | Self::Rows(_)
+            | Self::Keyed(..)
+            | Self::Nested(_)
+            | Self::Action
+            | Self::Actions => None,
+        }
+    }
+
+    /// The fields this field's value holds: a row's, a keyed entry's, a
+    /// nested mapping's, or its [`Self::alternatives`]. `None` for a single
+    /// value, and for actions, whose fields are their type's.
+    pub const fn inner(self) -> Option<&'static [FieldSpec]> {
+        match self {
+            Self::Rows(fields) | Self::Keyed(_, fields) | Self::Nested(fields) => Some(fields),
+            Self::OneOf(_) | Self::Toggle(_) => self.alternatives(),
+            Self::Text
+            | Self::Bool
+            | Self::Enum(_)
+            | Self::Value
+            | Self::NumberExpr
+            | Self::Number
+            | Self::Bounded(_)
+            | Self::Positive
+            | Self::FixedColor
+            | Self::Ref(_)
+            | Self::Color
+            | Self::Count
+            | Self::Coord(_)
+            | Self::Refs(_)
+            | Self::Output(_)
+            | Self::Key
+            | Self::Keys
+            | Self::Tags
+            | Self::TagFilters
+            | Self::Action
+            | Self::Actions => None,
         }
     }
 }
@@ -164,11 +230,9 @@ impl FieldSpec {
     /// The keys this field is written under: its own, or for a
     /// [`FieldKind::OneOf`] each of its alternatives'.
     pub fn wire_keys(&self) -> Vec<&'static str> {
-        match self.kind {
-            FieldKind::OneOf(fields) | FieldKind::Toggle(fields) => {
-                fields.iter().flat_map(FieldSpec::wire_keys).collect()
-            }
-            _ => vec![self.key],
+        match self.kind.alternatives() {
+            Some(fields) => fields.iter().flat_map(FieldSpec::wire_keys).collect(),
+            None => vec![self.key],
         }
     }
 }
@@ -793,13 +857,8 @@ mod tests {
         fn walk(fields: &'static [FieldSpec], out: &mut Vec<&'static FieldSpec>) {
             for f in fields {
                 out.push(f);
-                match f.kind {
-                    FieldKind::Rows(inner)
-                    | FieldKind::Keyed(_, inner)
-                    | FieldKind::Nested(inner)
-                    | FieldKind::OneOf(inner)
-                    | FieldKind::Toggle(inner) => walk(inner, out),
-                    _ => {}
+                if let Some(inner) = f.kind.inner() {
+                    walk(inner, out);
                 }
             }
         }

@@ -17,6 +17,8 @@
 //! 5. Exhaustive matches: edit UI, executor dispatch, `display_params` / `display_name` /
 //!    `children` (and optional validate / rename / bindings)
 
+#![deny(clippy::wildcard_enum_match_arm)]
+
 use crate::action::ActionType;
 
 /// Number of addable [`crate::ActionKind`] variants / taxonomy rows.
@@ -248,7 +250,6 @@ impl crate::ActionKind {
     /// Which of the macro's input delays follows this action (playback-input.md):
     /// the mouse delay after a mouse press, a scroll or a move, the keyboard
     /// delay after a key press or typed text.
-    #[deny(clippy::wildcard_enum_match_arm)]
     pub const fn delay_class(&self) -> DelayClass {
         use crate::ActionKind::*;
         match self {
