@@ -8,8 +8,8 @@ impl ActionKind {
         match self {
             Self::Loop(Loop { name, .. })
             | Self::Conditional(Conditional { name, .. })
-            | Self::ForEachRow { name, .. }
-            | Self::ForEachCell { name, .. } => named_branch_label(label, name),
+            | Self::ForEachRow(ForEachRow { name, .. })
+            | Self::ForEachCell(ForEachCell { name, .. }) => named_branch_label(label, name),
             Self::ImageSearch(d) => named_branch_label(label, &d.name),
             Self::Ocr(d) => named_branch_label(label, &d.name),
             Self::FindPixel(d) => named_branch_label(label, &d.name),

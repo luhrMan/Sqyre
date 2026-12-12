@@ -14,6 +14,8 @@
 //! not compile.
 
 use crate::Conditional;
+use crate::ForEachCell;
+use crate::ForEachRow;
 use crate::Loop;
 use crate::LoopJump;
 use std::fmt::Debug;
@@ -22,9 +24,9 @@ use std::ops::Deref;
 
 use super::model::{
     Action, ActionKind, Condition, ConditionOperator, FindPixelData, HorizontalOrder,
-    ImageSearchData, ItemSortBy, ItemSortThen, ListColumn, LoopJumpMode, MatchGrouping,
-    MatchMethod, MatchMode, MouseButton, NavigateSelectData, OcrData, PressState, PromptQuestion,
-    PromptQuestionKind, RepeatMode, ScrollDirection, VariableAssignment, VerticalOrder, WaitMode,
+    ImageSearchData, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode,
+    MouseButton, NavigateSelectData, OcrData, PressState, PromptQuestion, PromptQuestionKind,
+    RepeatMode, ScrollDirection, VariableAssignment, VerticalOrder, WaitMode,
 };
 use super::press::{Press, PressInput};
 use crate::variables::VariableType;
@@ -798,7 +800,6 @@ const fn f(key: &'static str, label: &'static str, kind: FieldKind) -> FieldSpec
     FieldSpec::new(key, label, kind)
 }
 
-const NAME: FieldSpec = f("name", "Name", Text).tree();
 const SUBACTIONS: FieldSpec = f("subactions", "Actions", Actions);
 const ELSE_ACTIONS: FieldSpec = f("elseactions", "Else actions", Actions);
 
@@ -842,7 +843,6 @@ impl ActionType {
     }
 }
 const POINT: ProgramEntityKind = ProgramEntityKind::Point;
-const SEARCH_AREA: ProgramEntityKind = ProgramEntityKind::SearchArea;
 
 /// The keys a [`PressInput`] is written under.
 const PRESS_INPUTS: [FieldSpec; 2] = [
@@ -856,18 +856,8 @@ action_fields! {
     ImageSearch(ImageSearchData),
     Ocr(OcrData),
     FindPixel(FindPixelData),
-    ForEachRow {
-        name: (NAME),
-        sources: (f("sources", "Sources", Rows(ListColumn::FIELDS)).tree()),
-        start_row: (f("startrow", "Start row", NumberExpr).tip()),
-        end_row: (f("endrow", "End row", NumberExpr).tip()),
-        subactions: (SUBACTIONS),
-    },
-    ForEachCell {
-        name: (NAME),
-        cells: (f("cells", "Cells", Coord(SEARCH_AREA)).needed().tip()),
-        subactions: (SUBACTIONS),
-    },
+    ForEachRow(ForEachRow),
+    ForEachCell(ForEachCell),
     Wait {
         mode: (f("waitmode", "Mode", Enum(WaitMode::KEYS))),
         time: (f("time", "Time (ms)", NumberExpr).unit("ms").tree()),

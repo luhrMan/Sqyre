@@ -260,8 +260,8 @@ impl crate::ActionKind {
             | ImageSearch(_)
             | Ocr(_)
             | FindPixel(_)
-            | ForEachRow { .. }
-            | ForEachCell { .. }
+            | ForEachRow(_)
+            | ForEachCell(_)
             | Wait { .. }
             | Prompt { .. }
             | SetVariable { .. }

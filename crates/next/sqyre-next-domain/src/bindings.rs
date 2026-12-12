@@ -83,6 +83,7 @@ fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ForEachRow;
     use crate::{
         DetectionBranch, ListColumn, NavOutputs, NavigateSelectData, ScalarValue,
         VariableAssignment,
@@ -169,7 +170,7 @@ mod tests {
         );
 
         // ForEachRow binds populated output vars only.
-        let fe = ActionKind::ForEachRow {
+        let fe = ActionKind::ForEachRow(ForEachRow {
             name: String::new(),
             sources: vec![
                 ListColumn {
@@ -182,7 +183,7 @@ mod tests {
             start_row: ScalarValue::Int(1),
             end_row: ScalarValue::Int(1),
             subactions: Vec::new(),
-        };
+        });
         assert_eq!(
             fe.variable_bindings(),
             vec![VariableBinding {

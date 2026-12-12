@@ -1392,6 +1392,61 @@ pub struct LoopJump {
 
 impl Unused for LoopJump {}
 
+/// Runs its actions once per row of its sources.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct ForEachRow {
+    /// A name for this loop, shown in the tree.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub name: String,
+    /// Where the rows come from: each source gives one variable a line per
+    /// row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(summary = tree)]
+    pub sources: Vec<ListColumn>,
+    /// The first row run, counted from 1; empty starts at the first.
+    #[serde(
+        rename = "startrow",
+        default,
+        skip_serializing_if = "ScalarValue::is_null"
+    )]
+    #[field(kind = NumberExpr, summary = tip)]
+    pub start_row: ScalarValue,
+    /// The last row run; empty ends at the last.
+    #[serde(
+        rename = "endrow",
+        default,
+        skip_serializing_if = "ScalarValue::is_null"
+    )]
+    #[field(kind = NumberExpr, summary = tip)]
+    pub end_row: ScalarValue,
+    /// The actions run for each row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
+    pub subactions: Vec<Action>,
+}
+
+impl Unused for ForEachRow {}
+
+/// Runs its actions once per selected search-area cell.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct ForEachCell {
+    /// A name for this loop, shown in the tree.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub name: String,
+    /// The cells visited, picked in a search area's grid.
+    #[serde(default)]
+    #[field(needed, summary = tip)]
+    pub cells: CoordRef<kind::SearchArea>,
+    /// The actions run for each cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
+    pub subactions: Vec<Action>,
+}
+
+impl Unused for ForEachCell {}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1402,36 +1457,8 @@ pub enum ActionKind {
     ImageSearch(Box<ImageSearchData>),
     Ocr(Box<OcrData>),
     FindPixel(Box<FindPixelData>),
-    ForEachRow {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        name: String,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        sources: Vec<ListColumn>,
-        #[serde(
-            rename = "startrow",
-            default,
-            skip_serializing_if = "ScalarValue::is_null"
-        )]
-        start_row: ScalarValue,
-        #[serde(
-            rename = "endrow",
-            default,
-            skip_serializing_if = "ScalarValue::is_null"
-        )]
-        end_row: ScalarValue,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        subactions: Vec<Action>,
-    },
-    /// Runs nested actions once per selected search-area cell.
-    ForEachCell {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        name: String,
-        /// Search-area cell selection (`Program~Name@r1,c1-r2,c2` or `@r,c+r,c`).
-        #[serde(default)]
-        cells: CoordRef<kind::SearchArea>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        subactions: Vec<Action>,
-    },
+    ForEachRow(ForEachRow),
+    ForEachCell(ForEachCell),
     Wait {
         #[serde(
             rename = "waitmode",

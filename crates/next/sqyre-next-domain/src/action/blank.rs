@@ -113,18 +113,18 @@ impl ActionKind {
             ActionType::SetVariable => ActionKind::SetVariable {
                 assignments: vec![VariableAssignment::default()],
             },
-            ActionType::ForEachRow => ActionKind::ForEachRow {
+            ActionType::ForEachRow => ActionKind::ForEachRow(ForEachRow {
                 name: String::new(),
                 sources: vec![ListColumn::default()],
                 start_row: ScalarValue::Int(1),
                 end_row: ScalarValue::Null,
                 subactions: Vec::new(),
-            },
-            ActionType::ForEachCell => ActionKind::ForEachCell {
+            }),
+            ActionType::ForEachCell => ActionKind::ForEachCell(ForEachCell {
                 name: String::new(),
                 cells: CoordRef::Unset,
                 subactions: move_children(general_point(CELL_COORDINATES)),
-            },
+            }),
             ActionType::SaveVariable => ActionKind::SaveVariable {
                 variable_name: VarName::default(),
                 destination: String::new(),
@@ -294,7 +294,7 @@ mod tests {
     fn blank_foreachcell_seeds_move_to_cell() {
         let a = Action::blank(ActionType::ForEachCell);
         match &a.kind {
-            ActionKind::ForEachCell { subactions, .. } => {
+            ActionKind::ForEachCell(ForEachCell { subactions, .. }) => {
                 assert_seeded_move(subactions, CELL_COORDINATES);
             }
             other => panic!("expected ForEachCell, got {other:?}"),

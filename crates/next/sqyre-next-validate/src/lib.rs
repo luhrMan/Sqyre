@@ -7,6 +7,7 @@ use sqyre_next_domain::{
     Bounded, ColorSource, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey,
     NameRule, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
 };
+use sqyre_next_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq)]
@@ -733,15 +734,15 @@ impl FieldCheck<'_> {
                     return Err(self.message("add at least one target item or include (+ ) tag"));
                 }
             }
-            ActionKind::ForEachRow { sources, .. } => {
+            ActionKind::ForEachRow(ForEachRow { sources, .. }) => {
                 if sources.iter().all(|s| s.source.trim().is_empty()) {
                     return Err(self.message("add at least one source column"));
                 }
             }
-            ActionKind::ForEachCell {
+            ActionKind::ForEachCell(ForEachCell {
                 cells: CoordRef::Entity(AreaTarget { cells: None, .. }),
                 ..
-            } if complete => {
+            }) if complete => {
                 return Err(self
                     .message("cells must be a search-area cell range (not a whole search area)"));
             }
@@ -902,6 +903,7 @@ mod message_snapshot;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_next_domain::ForEachCell;
     use sqyre_next_domain::{Conditional, Loop};
 
     #[test]
@@ -1626,11 +1628,11 @@ mod tests {
 
     #[test]
     fn validate_for_each_cell_requires_collection_range() {
-        let empty = Action::new(ActionKind::ForEachCell {
+        let empty = Action::new(ActionKind::ForEachCell(ForEachCell {
             name: String::new(),
             cells: CoordRef::Unset,
             subactions: vec![],
-        });
+        }));
         assert_eq!(
             validate_action(&empty, None).unwrap_err().to_string(),
             "For each cell: set Cells"
@@ -1638,17 +1640,17 @@ mod tests {
         // A reference may be saved empty; only running needs it.
         assert!(validate_action_persist(&empty, None).is_ok());
 
-        let desktop = Action::new(ActionKind::ForEachCell {
+        let desktop = Action::new(ActionKind::ForEachCell(ForEachCell {
             name: String::new(),
             cells: CoordRef::area("Game", "Box"),
             subactions: vec![],
-        });
+        }));
         assert!(validate_action(&desktop, None)
             .unwrap_err()
             .to_string()
             .contains("must be a search-area cell range"));
 
-        let ok = Action::new(ActionKind::ForEachCell {
+        let ok = Action::new(ActionKind::ForEachCell(ForEachCell {
             name: String::new(),
             cells: CoordRef::cells(
                 "Game",
@@ -1656,7 +1658,7 @@ mod tests {
                 sqyre_next_domain::CellSelection::from_range(1, 1, 2, 2),
             ),
             subactions: vec![],
-        });
+        }));
         assert!(validate_action(&ok, None).is_ok());
     }
 
@@ -1717,11 +1719,11 @@ mod tests {
 
     #[test]
     fn for_each_cell_takes_its_cells_from_a_variable() {
-        let a = Action::new(ActionKind::ForEachCell {
+        let a = Action::new(ActionKind::ForEachCell(ForEachCell {
             name: String::new(),
             cells: CoordRef::parse("{Area}"),
             subactions: vec![],
-        });
+        }));
         assert!(validate_action(&a, None).is_ok());
     }
 

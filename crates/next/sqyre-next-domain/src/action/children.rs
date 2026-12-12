@@ -62,8 +62,8 @@ impl ActionKind {
         match self {
             Self::Loop(Loop { subactions, .. })
             | Self::Conditional(Conditional { subactions, .. })
-            | Self::ForEachRow { subactions, .. }
-            | Self::ForEachCell { subactions, .. }
+            | Self::ForEachRow(ForEachRow { subactions, .. })
+            | Self::ForEachCell(ForEachCell { subactions, .. })
             | Self::NavigateKey { subactions, .. } => subactions,
             Self::ImageSearch(d) => &d.detection.subactions,
             Self::Ocr(d) => &d.detection.subactions,
@@ -77,8 +77,8 @@ impl ActionKind {
         match self {
             Self::Loop(Loop { subactions, .. })
             | Self::Conditional(Conditional { subactions, .. })
-            | Self::ForEachRow { subactions, .. }
-            | Self::ForEachCell { subactions, .. }
+            | Self::ForEachRow(ForEachRow { subactions, .. })
+            | Self::ForEachCell(ForEachCell { subactions, .. })
             | Self::NavigateKey { subactions, .. } => Some(subactions),
             Self::ImageSearch(d) => Some(&mut d.detection.subactions),
             Self::Ocr(d) => Some(&mut d.detection.subactions),

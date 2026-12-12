@@ -34,8 +34,8 @@ pub fn collect_known_variable_names_with_monitors(
     macro_.root.walk(&mut |action: &Action| {
         match &action.kind {
             ActionKind::ImageSearch(_) => has_image_search = true,
-            ActionKind::ForEachRow { .. } => has_for_each_row = true,
-            ActionKind::ForEachCell { .. } => has_for_each_cell = true,
+            ActionKind::ForEachRow(_) => has_for_each_row = true,
+            ActionKind::ForEachCell(_) => has_for_each_cell = true,
             _ => {}
         }
         for b in action.variable_bindings() {
@@ -68,6 +68,7 @@ pub fn collect_known_variable_names_with_monitors(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ForEachRow;
     use crate::{is_known_variable, root_loop, NameKey, ScalarValue, VariableDecl};
 
     #[test]
@@ -81,13 +82,13 @@ mod tests {
             Action::new(ActionKind::SetVariable {
                 assignments: vec![crate::VariableAssignment::new("Count", ScalarValue::Null)],
             }),
-            Action::new(ActionKind::ForEachRow {
+            Action::new(ActionKind::ForEachRow(ForEachRow {
                 name: "rows".into(),
                 sources: vec![],
                 start_row: ScalarValue::Null,
                 end_row: ScalarValue::Null,
                 subactions: vec![],
-            }),
+            })),
         ]);
         let known = collect_known_variable_names(&m);
         assert!(is_known_variable(&known, &NameKey::of("seed")));
