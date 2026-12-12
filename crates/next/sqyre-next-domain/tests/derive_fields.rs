@@ -41,7 +41,7 @@ fn prompt_question_table_is_read_from_the_struct() {
             (
                 "kind",
                 "Ask for",
-                FieldKind::Enum(PromptQuestionKind::KEYS),
+                FieldKind::Enum(PromptQuestionKind::CHOICES),
                 false,
                 false,
                 Show::Never,

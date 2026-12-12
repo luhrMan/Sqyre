@@ -76,8 +76,8 @@ pub struct FieldSpec {
 pub enum FieldKind {
     Text,
     Bool,
-    /// One of the listed wire strings.
-    Enum(&'static [&'static str]),
+    /// One of these choices, written as its wire string.
+    Enum(&'static [Choice]),
     /// Number, text, true/false or nothing; text that looks like arithmetic
     /// must evaluate.
     Value,
@@ -204,6 +204,14 @@ impl FieldKind {
             | Self::Actions => None,
         }
     }
+}
+
+/// One value of a [`FieldKind::Enum`] field: what is written, and what the
+/// UI shows. Built only from a string enum's variants (`CHOICES`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    pub wire: &'static str,
+    pub label: &'static str,
 }
 
 /// What the keys of a [`FieldKind::Keyed`] mapping are.
@@ -652,7 +660,7 @@ macro_rules! enum_field_values {
     ($($T:ty),+ $(,)?) => {
         $(
             impl FieldType for $T {
-                const KIND: FieldKind = FieldKind::Enum(<$T>::KEYS);
+                const KIND: FieldKind = FieldKind::Enum(<$T>::CHOICES);
             }
 
             impl WireEnum for $T {

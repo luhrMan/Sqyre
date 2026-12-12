@@ -63,6 +63,11 @@ macro_rules! string_enum {
                     $(Self::$Variant => $label,)+
                 }
             }
+
+            /// Each of [`Self::ALL`] as a choice the UI lists: its wire
+            /// string and label, in the same order.
+            pub const CHOICES: &'static [$crate::Choice] =
+                &[$($crate::Choice { wire: $first, label: $label },)+];
         }
     };
     (
@@ -1905,6 +1910,25 @@ mod tests {
             assert_eq!(serde_yaml::from_str::<String>(&yaml).unwrap(), key);
             assert_eq!(&serde_yaml::from_str::<T>(&yaml).unwrap(), v, "{key}");
         }
+    }
+
+    /// A labeled enum's choices are its values, each its wire string and
+    /// label, in order.
+    #[test]
+    fn choices_are_each_value_with_its_label() {
+        macro_rules! choices {
+            ($($T:ty),+ $(,)?) => {$(
+                let pairs: Vec<_> = <$T>::ALL.iter().map(|v| (v.as_str(), v.label())).collect();
+                let choices: Vec<_> = <$T>::CHOICES.iter().map(|c| (c.wire, c.label)).collect();
+                assert_eq!(choices, pairs, "{}", stringify!($T));
+            )+};
+        }
+        choices!(
+            MatchMethod,
+            MouseButton,
+            PromptQuestionKind,
+            crate::HotkeyTrigger
+        );
     }
 
     #[test]

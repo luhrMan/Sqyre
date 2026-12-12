@@ -5,7 +5,7 @@
 
 use serde_yaml::Value;
 use sqyre_next_domain::{
-    ActionFlags, ActionType, Bounded, FieldKind, FieldSpec, Fields, Macro, MapKey, Program,
+    ActionFlags, ActionType, Bounded, Choice, FieldKind, FieldSpec, Fields, Macro, MapKey, Program,
     Resolution, Rgb,
 };
 use thiserror::Error;
@@ -40,8 +40,11 @@ pub enum WireFault {
     UnknownActionType { word: String },
     #[error("must be between {} and {}", range.min, range.max)]
     OutOfRange { range: Bounded },
-    #[error("expected one of: {}", words.join(", "))]
-    NotOneOf { words: &'static [&'static str] },
+    #[error(
+        "expected one of: {}",
+        choices.iter().map(|c| c.wire).collect::<Vec<_>>().join(", ")
+    )]
+    NotOneOf { choices: &'static [Choice] },
 }
 
 fn expected(expected: &'static str) -> WireFault {
@@ -209,9 +212,9 @@ impl Checker {
                     self.expect(item.is_string(), &format!("{path}/{i}"), "a string");
                 }
             }
-            FieldKind::Enum(values) => match v.as_str() {
-                Some(s) if values.contains(&s) => {}
-                _ => self.report(path, WireFault::NotOneOf { words: values }),
+            FieldKind::Enum(choices) => match v.as_str() {
+                Some(s) if choices.iter().any(|c| c.wire == s) => {}
+                _ => self.report(path, WireFault::NotOneOf { choices }),
             },
             FieldKind::Action => self.action(v, path),
             FieldKind::Rows(rows) => {
