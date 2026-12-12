@@ -909,6 +909,7 @@ mod tests {
     use sqyre_next_domain::SetVariable;
     use sqyre_next_domain::Wait;
     use sqyre_next_domain::{Conditional, Loop};
+    use sqyre_next_domain::{FocusWindow, RunMacro};
     use sqyre_next_domain::{Millis, Move};
 
     #[test]
@@ -1347,11 +1348,11 @@ mod tests {
     #[test]
     fn validate_action_focus_window_previous_needs_no_target() {
         let focus = |previous| {
-            Action::new(ActionKind::FocusWindow {
+            Action::new(ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous,
-            })
+            }))
         };
         assert!(validate_action(&focus(false), None).is_err());
         assert!(validate_action(&focus(true), None).is_ok());
@@ -1774,9 +1775,9 @@ mod tests {
 
     #[test]
     fn validate_run_macro_requires_name() {
-        let a = Action::new(ActionKind::RunMacro {
+        let a = Action::new(ActionKind::RunMacro(RunMacro {
             macro_name: sqyre_next_domain::EntityName::default(),
-        });
+        }));
         assert_eq!(
             validate_action(&a, None).unwrap_err().to_string(),
             "Run macro: set Macro"
@@ -1966,7 +1967,7 @@ mod tests {
         };
         let focused = |previous: bool| {
             blank_with(ActionType::FocusWindow, |k| {
-                if let ActionKind::FocusWindow { previous: p, .. } = k {
+                if let ActionKind::FocusWindow(FocusWindow { previous: p, .. }) = k {
                     *p = previous;
                 }
             })
@@ -2055,15 +2056,10 @@ mod tests {
                 false,
                 None,
             ),
-            (
-                focused(true),
-                sqyre_next_domain::field_spec!(FocusWindow, "windowtitle"),
-                true,
-                None,
-            ),
+            (focused(true), FocusWindow::WINDOW_TITLE.spec(), true, None),
             (
                 focused(false),
-                sqyre_next_domain::field_spec!(FocusWindow, "windowtitle"),
+                FocusWindow::WINDOW_TITLE.spec(),
                 false,
                 None,
             ),

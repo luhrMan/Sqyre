@@ -70,14 +70,14 @@ impl ActionKind {
                 message: String::new(),
                 questions: vec![PromptQuestion::default()],
             }),
-            ActionType::FocusWindow => ActionKind::FocusWindow {
+            ActionType::FocusWindow => ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous: false,
-            },
-            ActionType::RunMacro => ActionKind::RunMacro {
+            }),
+            ActionType::RunMacro => ActionKind::RunMacro(RunMacro {
                 macro_name: EntityName::default(),
-            },
+            }),
             ActionType::Conditional => ActionKind::Conditional(Conditional {
                 name: String::new(),
                 condition: Condition::default(),

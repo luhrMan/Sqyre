@@ -1,5 +1,6 @@
 //! Macro aggregate.
 
+use crate::RunMacro;
 use crate::{
     kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, TagName, VarName, VariableDecl,
     VariableStore,
@@ -129,7 +130,9 @@ impl Macro {
             let mut hit = false;
             let mut run_names = Vec::new();
             macro_.root.walk(&mut |action| match &action.kind {
-                ActionKind::RunMacro { macro_name } => run_names.push(macro_name.key().clone()),
+                ActionKind::RunMacro(RunMacro { macro_name }) => {
+                    run_names.push(macro_name.key().clone())
+                }
                 kind if pred(kind) => hit = true,
                 _ => {}
             });
@@ -159,6 +162,7 @@ fn detection_needs_fast_capture(kind: &ActionKind) -> bool {
 mod tests {
     use super::*;
     use crate::Loop;
+    use crate::RunMacro;
     use crate::{VariableDecl, VariableType};
 
     #[test]
@@ -200,9 +204,9 @@ mod tests {
             id: crate::ActionId::new(),
             disabled: false,
             else_enabled: None,
-            kind: ActionKind::RunMacro {
+            kind: ActionKind::RunMacro(RunMacro {
                 macro_name: EntityName::new(name),
-            },
+            }),
         }
     }
 

@@ -94,6 +94,7 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use sqyre_next_domain::Conditional;
+    use sqyre_next_domain::FocusWindow;
     use sqyre_next_domain::Millis;
     use sqyre_next_domain::{
         root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelectData, ScalarValue,
@@ -522,11 +523,11 @@ searcharea: Game~Arena
         let action = action_from_map(value.as_mapping().unwrap()).unwrap();
         assert_eq!(
             action.kind,
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous: true,
-            }
+            })
         );
         let map = action_to_map(&action).unwrap();
         assert_eq!(

@@ -412,6 +412,7 @@ mod tests {
     use super::*;
     use crate::Millis;
     use crate::Move;
+    use crate::RunMacro;
     use crate::{root_loop, Action, CoordRef};
 
     fn move_action(point: &str) -> Action {
@@ -736,9 +737,9 @@ mod tests {
     #[test]
     fn run_macro_follows_its_macro_spelled_in_another_case() {
         let mut m = Macro::new("Outer", 0, vec![]);
-        m.root = root_loop(vec![Action::new(ActionKind::RunMacro {
+        m.root = root_loop(vec![Action::new(ActionKind::RunMacro(RunMacro {
             macro_name: EntityName::new(" inner"),
-        })]);
+        }))]);
         let edits = m.follow(&EntityChange::Renamed {
             target: EntityTarget::Macro(EntityName::new("Inner")),
             new_name: "Core".into(),
@@ -753,9 +754,9 @@ mod tests {
     #[test]
     fn run_macro_follows_its_macro() {
         let mut m = Macro::new("Outer", 0, vec![]);
-        m.root = root_loop(vec![Action::new(ActionKind::RunMacro {
+        m.root = root_loop(vec![Action::new(ActionKind::RunMacro(RunMacro {
             macro_name: EntityName::new("Inner"),
-        })]);
+        }))]);
         let edits = m.follow(&EntityChange::Renamed {
             target: EntityTarget::Macro(EntityName::new("Inner")),
             new_name: "Core".into(),
@@ -766,7 +767,7 @@ mod tests {
         )));
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
         m.root.walk(&mut |a| {
-            if let ActionKind::RunMacro { macro_name } = &a.kind {
+            if let ActionKind::RunMacro(RunMacro { macro_name }) = &a.kind {
                 assert!(macro_name.is_empty());
             }
         });

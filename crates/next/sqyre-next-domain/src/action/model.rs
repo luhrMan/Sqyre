@@ -1647,6 +1647,54 @@ pub struct Prompt {
 
 impl Unused for Prompt {}
 
+/// Brings a window to the front.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct FocusWindow {
+    /// The app whose window is focused.
+    #[serde(
+        rename = "processpath",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    #[field(label = "App", needed, summary = tip)]
+    pub process_path: String,
+    /// The title of the window focused.
+    #[serde(
+        rename = "windowtitle",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    #[field(needed, summary = tree)]
+    pub window_title: String,
+    /// Focus the window that held focus before the run's last Focus Window
+    /// instead; the app and title are kept so the toggle can flip back.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(label = "Previous window", summary = tree)]
+    pub previous: bool,
+}
+
+/// Focusing the previous window names no app or title.
+impl Unused for FocusWindow {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        self.previous && (field == Self::PROCESS_PATH || field == Self::WINDOW_TITLE)
+    }
+}
+
+/// Runs another macro.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct RunMacro {
+    /// The macro run.
+    #[serde(
+        rename = "macroname",
+        default,
+        skip_serializing_if = "EntityName::is_empty"
+    )]
+    #[field(label = "Macro", needed, summary = tree)]
+    pub macro_name: EntityName<kind::Macro>,
+}
+
+impl Unused for RunMacro {}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1668,32 +1716,8 @@ pub enum ActionKind {
     Type(Type),
     SetVariable(SetVariable),
     SaveVariable(SaveVariable),
-    FocusWindow {
-        #[serde(
-            rename = "processpath",
-            default,
-            skip_serializing_if = "String::is_empty"
-        )]
-        process_path: String,
-        #[serde(
-            rename = "windowtitle",
-            default,
-            skip_serializing_if = "String::is_empty"
-        )]
-        window_title: String,
-        /// Focus the window that held focus before the run's last Focus Window
-        /// instead of `process_path` / `window_title` (kept so the toggle can flip back).
-        #[serde(default, skip_serializing_if = "crate::is_default")]
-        previous: bool,
-    },
-    RunMacro {
-        #[serde(
-            rename = "macroname",
-            default,
-            skip_serializing_if = "EntityName::is_empty"
-        )]
-        macro_name: EntityName<kind::Macro>,
-    },
+    FocusWindow(FocusWindow),
+    RunMacro(RunMacro),
     /// Interactive grid navigator. Built-in chords move / select / back; each
     /// [`NavigateKey`] child is a user-defined chord that runs its branch.
     NavigateSelect(Box<NavigateSelectData>),

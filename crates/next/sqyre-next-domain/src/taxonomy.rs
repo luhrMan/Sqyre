@@ -266,8 +266,8 @@ impl crate::ActionKind {
             | Prompt(_)
             | SetVariable(_)
             | SaveVariable(_)
-            | FocusWindow { .. }
-            | RunMacro { .. }
+            | FocusWindow(_)
+            | RunMacro(_)
             | NavigateSelect(_)
             | NavigateKey { .. }
             | LoopJump(_) => DelayClass::None,

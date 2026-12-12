@@ -14,12 +14,14 @@
 //! not compile.
 
 use crate::Conditional;
+use crate::FocusWindow;
 use crate::ForEachCell;
 use crate::ForEachRow;
 use crate::Loop;
 use crate::LoopJump;
 use crate::Move;
 use crate::Prompt;
+use crate::RunMacro;
 use crate::SaveVariable;
 use crate::Scroll;
 use crate::SetVariable;
@@ -769,8 +771,11 @@ macro_rules! action_fields {
                 }
             }
 
-            /// The rules of this action's boxed data and flattened members.
-            fn members_ignore(&self, field: &FieldSpec) -> bool {
+            /// `field` is one this action's mode does not use: the
+            /// executor never reads it, the editor hides it, and validate
+            /// skips it. The action's struct's [`Unused`] rule, and those of
+            /// its flattened members.
+            pub fn ignores(&self, field: &FieldSpec) -> bool {
                 match self {
                     $(action_fields!(@pat $Variant $body data) => {
                         action_fields!(@ignores $body, data, field)
@@ -872,14 +877,8 @@ action_fields! {
     Type(Type),
     SetVariable(SetVariable),
     SaveVariable(SaveVariable),
-    FocusWindow {
-        process_path: (f("processpath", "App", Text).needed().tip()),
-        window_title: (f("windowtitle", "Window title", Text).needed().tree()),
-        previous: (f("previous", "Previous window", Bool).tree()),
-    },
-    RunMacro {
-        macro_name: (f("macroname", "Macro", Ref(EntityKind::Macro)).needed().tree()),
-    },
+    FocusWindow(FocusWindow),
+    RunMacro(RunMacro),
     NavigateKey {
         name: (f("name", "Name", Text)),
         chord: (f("chord", "Chord", Keys).needed().tree()),
@@ -888,25 +887,6 @@ action_fields! {
     },
     LoopJump(LoopJump),
     NavigateSelect(NavigateSelectData),
-}
-
-impl ActionKind {
-    /// The field with wire key `key` is one this action's mode does not use:
-    /// the executor never reads it, the editor hides it, and validate skips
-    /// it. The action's own rules, then those of its data and flattened
-    /// members.
-    pub fn ignores(&self, field: &FieldSpec) -> bool {
-        self.own_ignores(field.key) || self.members_ignore(field)
-    }
-
-    fn own_ignores(&self, key: &str) -> bool {
-        match self {
-            Self::FocusWindow { previous: true, .. } => {
-                matches!(key, "processpath" | "windowtitle")
-            }
-            _ => false,
-        }
-    }
 }
 
 const VARIABLE_DECL_FIELDS: &[FieldSpec] = &[

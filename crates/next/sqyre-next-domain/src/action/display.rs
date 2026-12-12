@@ -70,15 +70,15 @@ impl ActionKind {
                 destination,
                 ..
             }) => format!("Save {variable_name} → {destination}"),
-            Self::FocusWindow { previous: true, .. } => "Focus previous window".into(),
-            Self::FocusWindow { window_title, .. } => {
+            Self::FocusWindow(FocusWindow { previous: true, .. }) => "Focus previous window".into(),
+            Self::FocusWindow(FocusWindow { window_title, .. }) => {
                 if window_title.trim().is_empty() {
                     "Focus window".into()
                 } else {
                     format!("Focus {window_title}")
                 }
             }
-            Self::RunMacro { macro_name } => format!("Run {macro_name}"),
+            Self::RunMacro(RunMacro { macro_name }) => format!("Run {macro_name}"),
             Self::NavigateSelect(data) => {
                 if data.program.is_empty() && data.atlas.is_empty() {
                     label.to_string()
@@ -147,29 +147,29 @@ mod tests {
         );
         assert_eq!(kind("press").display_name(), "Press Left button Tap");
         assert_eq!(
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous: true,
-            }
+            })
             .display_name(),
             "Focus previous window"
         );
         assert_eq!(
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: "Game".into(),
                 previous: false,
-            }
+            })
             .display_name(),
             "Focus Game"
         );
         assert_eq!(
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous: false,
-            }
+            })
             .display_name(),
             "Focus window"
         );
