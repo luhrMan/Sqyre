@@ -1595,6 +1595,58 @@ impl Unused for Wait {
     }
 }
 
+/// Sets variables.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct SetVariable {
+    /// The variables set, each to its value, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(needed, summary = tree)]
+    pub assignments: Vec<VariableAssignment>,
+}
+
+impl Unused for SetVariable {}
+
+/// Writes a variable's value to a file.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct SaveVariable {
+    /// The variable whose value is written.
+    #[serde(rename = "variablename")]
+    #[field(label = "Variable", kind = Text, needed, summary = tree)]
+    pub variable_name: VarName,
+    /// The file written to.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(needed, summary = tree)]
+    pub destination: String,
+    /// Add to the end of the file rather than replacing it.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(summary = tree)]
+    pub append: bool,
+    /// End what is added with a new line.
+    #[serde(
+        rename = "appendnewline",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub append_newline: bool,
+}
+
+impl Unused for SaveVariable {}
+
+/// Asks the user questions; each answer is written to a variable.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct Prompt {
+    /// What the prompt says above its questions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[field(summary = tree)]
+    pub message: String,
+    /// The questions asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(needed, summary = tree)]
+    pub questions: Vec<PromptQuestion>,
+}
+
+impl Unused for Prompt {}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1608,36 +1660,14 @@ pub enum ActionKind {
     ForEachRow(ForEachRow),
     ForEachCell(ForEachCell),
     Wait(Wait),
-    /// Ask the user for catalog models / text; answers are written to variables.
-    Prompt {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        message: String,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        questions: Vec<PromptQuestion>,
-    },
+    Prompt(Prompt),
     Move(Move),
     /// A press of a key or a mouse button.
     Press(Press),
     Scroll(Scroll),
     Type(Type),
-    SetVariable {
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        assignments: Vec<VariableAssignment>,
-    },
-    SaveVariable {
-        #[serde(rename = "variablename")]
-        variable_name: VarName,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        destination: String,
-        #[serde(default, skip_serializing_if = "crate::is_default")]
-        append: bool,
-        #[serde(
-            rename = "appendnewline",
-            default,
-            skip_serializing_if = "crate::is_default"
-        )]
-        append_newline: bool,
-    },
+    SetVariable(SetVariable),
+    SaveVariable(SaveVariable),
     FocusWindow {
         #[serde(
             rename = "processpath",

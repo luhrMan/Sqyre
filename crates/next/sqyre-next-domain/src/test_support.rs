@@ -2,6 +2,7 @@
 //! `test-support` feature, enabled from `[dev-dependencies]` only).
 
 use crate::Millis;
+use crate::SetVariable;
 use crate::{
     Action, ActionKind, ActionType, Key, Press, PressInput, PressState, ScalarValue,
     VariableAssignment,
@@ -31,7 +32,7 @@ pub fn key_action(key: Key, state: PressState) -> Action {
 
 /// A Set Variable action assigning `value` to `name`.
 pub fn set_var(name: &str, value: ScalarValue) -> Action {
-    Action::new(ActionKind::SetVariable {
+    Action::new(ActionKind::SetVariable(SetVariable {
         assignments: vec![VariableAssignment::new(name, value)],
-    })
+    }))
 }

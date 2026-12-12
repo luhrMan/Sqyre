@@ -85,6 +85,7 @@ mod tests {
     use super::*;
     use crate::ForEachRow;
     use crate::Millis;
+    use crate::SetVariable;
     use crate::{
         DetectionBranch, ListColumn, NavOutputs, NavigateSelectData, ScalarValue,
         VariableAssignment,
@@ -133,7 +134,7 @@ mod tests {
     #[test]
     fn kind_variable_bindings_per_action() {
         // SetVariable skips blank names.
-        let set = ActionKind::SetVariable {
+        let set = ActionKind::SetVariable(SetVariable {
             assignments: vec![
                 VariableAssignment {
                     variable_name: "score".into(),
@@ -141,7 +142,7 @@ mod tests {
                 },
                 VariableAssignment::default(),
             ],
-        };
+        });
         let bindings = set.variable_bindings();
         assert_eq!(bindings.len(), 1);
         assert_eq!(bindings[0].role, BindingRole::Value);

@@ -41,7 +41,7 @@ impl ActionKind {
                     format!("Wait: {message}")
                 }
             }
-            Self::Prompt { message, questions } => {
+            Self::Prompt(Prompt { message, questions }) => {
                 let n = questions.len();
                 if message.trim().is_empty() {
                     format!("Prompt ({n})")
@@ -53,7 +53,7 @@ impl ActionKind {
             Self::Press(press) => format!("Press {press}"),
             Self::Scroll(Scroll { direction }) => format!("Scroll {direction}"),
             Self::Type(Type { text, .. }) => format!("Type {text}"),
-            Self::SetVariable { assignments } => {
+            Self::SetVariable(SetVariable { assignments }) => {
                 let names: Vec<&str> = assignments
                     .iter()
                     .map(|a| a.variable_name.as_str())
@@ -65,11 +65,11 @@ impl ActionKind {
                     format!("Set {}", names.join(", "))
                 }
             }
-            Self::SaveVariable {
+            Self::SaveVariable(SaveVariable {
                 variable_name,
                 destination,
                 ..
-            } => format!("Save {variable_name} → {destination}"),
+            }) => format!("Save {variable_name} → {destination}"),
             Self::FocusWindow { previous: true, .. } => "Focus previous window".into(),
             Self::FocusWindow { window_title, .. } => {
                 if window_title.trim().is_empty() {
@@ -201,12 +201,12 @@ mod tests {
         // SetVariable lists assigned names, falls back to the bare label.
         assert!(!kind("setvariable").display_name().contains("Set ,"));
         assert_eq!(
-            ActionKind::SetVariable {
+            ActionKind::SetVariable(SetVariable {
                 assignments: vec![VariableAssignment {
                     variable_name: "score".into(),
                     value: ScalarValue::Int(1),
                 }]
-            }
+            })
             .display_name(),
             "Set score"
         );

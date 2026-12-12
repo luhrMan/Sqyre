@@ -69,6 +69,7 @@ pub fn collect_known_variable_names_with_monitors(
 mod tests {
     use super::*;
     use crate::ForEachRow;
+    use crate::SetVariable;
     use crate::{is_known_variable, root_loop, NameKey, ScalarValue, VariableDecl};
 
     #[test]
@@ -79,9 +80,9 @@ mod tests {
             ..Default::default()
         });
         m.root = root_loop(vec![
-            Action::new(ActionKind::SetVariable {
+            Action::new(ActionKind::SetVariable(SetVariable {
                 assignments: vec![crate::VariableAssignment::new("Count", ScalarValue::Null)],
-            }),
+            })),
             Action::new(ActionKind::ForEachRow(ForEachRow {
                 name: "rows".into(),
                 sources: vec![],

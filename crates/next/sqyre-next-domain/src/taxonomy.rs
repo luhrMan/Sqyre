@@ -263,9 +263,9 @@ impl crate::ActionKind {
             | ForEachRow(_)
             | ForEachCell(_)
             | Wait(_)
-            | Prompt { .. }
-            | SetVariable { .. }
-            | SaveVariable { .. }
+            | Prompt(_)
+            | SetVariable(_)
+            | SaveVariable(_)
             | FocusWindow { .. }
             | RunMacro { .. }
             | NavigateSelect(_)

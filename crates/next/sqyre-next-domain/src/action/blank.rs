@@ -66,10 +66,10 @@ impl ActionKind {
             ActionType::Wait => {
                 ActionKind::timed_wait(Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)))
             }
-            ActionType::Prompt => ActionKind::Prompt {
+            ActionType::Prompt => ActionKind::Prompt(Prompt {
                 message: String::new(),
                 questions: vec![PromptQuestion::default()],
-            },
+            }),
             ActionType::FocusWindow => ActionKind::FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
@@ -112,9 +112,9 @@ impl ActionKind {
                 detection: detection_with_move(),
                 ..Default::default()
             })),
-            ActionType::SetVariable => ActionKind::SetVariable {
+            ActionType::SetVariable => ActionKind::SetVariable(SetVariable {
                 assignments: vec![VariableAssignment::default()],
-            },
+            }),
             ActionType::ForEachRow => ActionKind::ForEachRow(ForEachRow {
                 name: String::new(),
                 sources: vec![ListColumn::default()],
@@ -127,12 +127,12 @@ impl ActionKind {
                 cells: CoordRef::Unset,
                 subactions: move_children(general_point(CELL_COORDINATES)),
             }),
-            ActionType::SaveVariable => ActionKind::SaveVariable {
+            ActionType::SaveVariable => ActionKind::SaveVariable(SaveVariable {
                 variable_name: VarName::default(),
                 destination: String::new(),
                 append: false,
                 append_newline: false,
-            },
+            }),
             ActionType::NavigateSelect => {
                 ActionKind::NavigateSelect(Box::new(NavigateSelectData {
                     chords: NavChords::blank_defaults(),

@@ -84,9 +84,9 @@ fn emptied_values_round_trip() {
     nav.options.move_cursor_with_nav = false;
     assert_eq!(round_trip(&nav), nav);
 
-    let set = ActionKind::SetVariable {
+    let set = ActionKind::SetVariable(SetVariable {
         assignments: Vec::new(),
-    };
+    });
     assert_eq!(round_trip(&Action::new(set.clone())).kind, set);
 }
 

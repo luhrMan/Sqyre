@@ -19,7 +19,10 @@ use crate::ForEachRow;
 use crate::Loop;
 use crate::LoopJump;
 use crate::Move;
+use crate::Prompt;
+use crate::SaveVariable;
 use crate::Scroll;
+use crate::SetVariable;
 use crate::Type;
 use crate::Wait;
 use std::fmt::Debug;
@@ -29,8 +32,8 @@ use std::ops::Deref;
 use super::model::{
     Action, ActionKind, Condition, ConditionOperator, FindPixelData, HorizontalOrder,
     ImageSearchData, ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode,
-    MouseButton, NavigateSelectData, OcrData, PressState, PromptQuestion, PromptQuestionKind,
-    RepeatMode, ScrollDirection, VariableAssignment, VerticalOrder, WaitMode,
+    MouseButton, NavigateSelectData, OcrData, PressState, PromptQuestionKind, RepeatMode,
+    ScrollDirection, VerticalOrder, WaitMode,
 };
 use super::press::{Press, PressInput};
 use crate::variables::VariableType;
@@ -862,23 +865,13 @@ action_fields! {
     ForEachRow(ForEachRow),
     ForEachCell(ForEachCell),
     Wait(Wait),
-    Prompt {
-        message: (f("message", "Message", Text).tree()),
-        questions: (f("questions", "Questions", Rows(PromptQuestion::FIELDS)).needed().tree()),
-    },
+    Prompt(Prompt),
     Move(Move),
     Press(Press),
     Scroll(Scroll),
     Type(Type),
-    SetVariable {
-        assignments: (f("assignments", "Assignments", Rows(VariableAssignment::FIELDS)).needed().tree()),
-    },
-    SaveVariable {
-        variable_name: (f("variablename", "Variable", Text).required().needed().tree()),
-        destination: (f("destination", "Destination", Text).needed().tree()),
-        append: (f("append", "Append", Bool).tree()),
-        append_newline: (f("appendnewline", "Append newline", Bool)),
-    },
+    SetVariable(SetVariable),
+    SaveVariable(SaveVariable),
     FocusWindow {
         process_path: (f("processpath", "App", Text).needed().tip()),
         window_title: (f("windowtitle", "Window title", Text).needed().tree()),
@@ -1005,7 +998,7 @@ mod tests {
     fn field_spec_finds_fields_and_row_fields() {
         assert_eq!(crate::field_spec!(Move, "smoothlow").label, "Smooth low");
         assert_eq!(
-            crate::field_spec!(in PromptQuestion, "variablename").label,
+            crate::field_spec!(in crate::PromptQuestion, "variablename").label,
             "Variable"
         );
         assert_eq!(

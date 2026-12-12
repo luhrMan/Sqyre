@@ -7,6 +7,7 @@
 use crate::{validate_action, validate_action_persist};
 use sqyre_next_domain::test_support::blank_with;
 use sqyre_next_domain::Loop;
+use sqyre_next_domain::SetVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     Action, ActionKind, ActionType, Bounded, FieldKind, FieldMut, FieldRef, FieldSpec, RepeatMode,
@@ -134,7 +135,7 @@ fn render() -> String {
 
 fn set_variable_named(label: &'static str, name: &str) -> (&'static str, Action) {
     let action = blank_with(ActionType::SetVariable, |k| {
-        if let ActionKind::SetVariable { assignments } = k {
+        if let ActionKind::SetVariable(SetVariable { assignments }) = k {
             *assignments = vec![VariableAssignment::new(name, ScalarValue::Int(1))];
         }
     });

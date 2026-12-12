@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use sqyre_next_domain::SaveVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
@@ -752,7 +753,7 @@ impl FieldCheck<'_> {
                 continue_key,
                 ..
             }) => sqyre_next_domain::validate_continue_key(continue_key)?,
-            ActionKind::SaveVariable { variable_name, .. } => {
+            ActionKind::SaveVariable(SaveVariable { variable_name, .. }) => {
                 validate_variable_assignment_name(variable_name.as_str())
                     .map_err(|e| self.message(e))?;
             }
@@ -905,6 +906,7 @@ mod message_snapshot;
 mod tests {
     use super::*;
     use sqyre_next_domain::ForEachCell;
+    use sqyre_next_domain::SetVariable;
     use sqyre_next_domain::Wait;
     use sqyre_next_domain::{Conditional, Loop};
     use sqyre_next_domain::{Millis, Move};
@@ -1409,12 +1411,12 @@ mod tests {
             initial_value: String::new(),
             description: String::new(),
         });
-        m.root = root_loop(vec![Action::new(ActionKind::SetVariable {
+        m.root = root_loop(vec![Action::new(ActionKind::SetVariable(SetVariable {
             assignments: vec![VariableAssignment::new(
                 "result",
                 sqyre_next_domain::ScalarValue::String("0".into()),
             )],
-        })]);
+        }))]);
         m.init_runtime_variables();
 
         assert_eq!(preview_calculate("", &m).unwrap(), "");
@@ -1436,12 +1438,12 @@ mod tests {
 
     #[test]
     fn validate_action_rejects_bad_variable_name() {
-        let a = Action::new(ActionKind::SetVariable {
+        let a = Action::new(ActionKind::SetVariable(SetVariable {
             assignments: vec![VariableAssignment::new(
                 "a+b",
                 sqyre_next_domain::ScalarValue::String("1+1".into()),
             )],
-        });
+        }));
         let err = validate_action(&a, None).unwrap_err();
         assert!(
             err.to_string()
