@@ -370,6 +370,28 @@ jobs:
             make android-check
             sccache --show-stats || true
 
+  # Additional MinGW check. In particular, `ring` must build on Windows GNU
+  # targets; the native MSVC pass below covers both trees independently.
+  windows-mingw:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Check MinGW target (including ring)
+        shell: bash
+        run: |
+          export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
+          export CXX_x86_64_pc_windows_gnu=x86_64-w64-mingw32-g++
+          export AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar
+          cargo check -p sqyre-update -p sqyre-next-app --target x86_64-pc-windows-gnu
+
   # Native MSVC pass: full workspace clippy + nextest (kittest/docs goldens
   # render via wgpu on WARP), then a launch smoke of the real exe on the
   # runner's interactive desktop (GDI capture, llhook hotkeys, single instance).

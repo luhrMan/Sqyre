@@ -9,6 +9,8 @@ description: >-
 
 # Verify newly written code
 
+**Two trees.** Frozen old `sqyre-*`, new `crates/next/sqyre-next-*`, kept crates; `structure/README.md`. Both trees: `make check`, `make test`, `make next`, `make fmt`. `make check` / `make test` are workspace-wide. I24 no new→old, no new→kept except `sqyre-next-adapters`, no old/kept→new; egui only `sqyre-next-ui` / `sqyre-next-overlay`. No test-support on normal deps. Per commit `make windows` + `make android-check`; Windows MinGW CI. New crate checks `architecture.rs`, `cargo deny`, clippy `crates/next/clippy.toml`, `#![forbid(unsafe_code)]`.
+
 After writing or materially changing Rust, build, or packaging files, run from the workspace root, in order:
 
 1. `make fmt`

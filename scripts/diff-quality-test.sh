@@ -321,6 +321,34 @@ EOF
 commit_all branch-keeps-cfg
 pass_range "$MAIN_SHA" HEAD
 
+reset_to "$ROOT_SHA"
+write clippy.toml <<'EOF'
+disallowed-methods = [
+    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
+]
+EOF
+write crates/next/clippy.toml <<'EOF'
+disallowed-methods = [
+]
+EOF
+commit_all clippy-missing-parent
+fail_range "$ROOT_SHA" HEAD 'lacks ban egui::Ui::button'
+
+reset_to "$ROOT_SHA"
+write clippy.toml <<'EOF'
+disallowed-methods = [
+    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
+]
+EOF
+write crates/next/clippy.toml <<'EOF'
+disallowed-methods = [
+    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
+    { path = "egui::Panel::left", reason = "renderer-owned panel placement" },
+]
+EOF
+commit_all clippy-parent-chain
+pass_range "$ROOT_SHA" HEAD
+
 # Worktree mode sees an unstaged shim.
 reset_to "$ROOT_SHA"
 write crates/sqyre-domain/src/lib.rs <<'EOF'

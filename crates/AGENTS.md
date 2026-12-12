@@ -2,6 +2,14 @@
 
 Apply these constraints throughout `crates/`. Use the `cross-platform` skill for platform/FFI/target-specific work and `crate-boundaries` for detailed hub-extraction guidance.
 
+## Two trees until switch-over (`structure/README.md`)
+
+- **Old frozen:** `sqyre-domain`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-ports`, `sqyre-executor`, `sqyre-ui`, `sqyre-app`, `sqyre-overlay`. Real bug fixes only, each with an Example Map example the new tree must pass; no rewrite changes.
+- **New:** `crates/next/sqyre-next-*`; `sqyre-next-domain`, `-fields-derive`, `-serialize`, `-validate`, `-persist`, `-ports`, `-bridges`, `-executor`, `-adapters`, `-theme`, `-ui`, `-app`, `-overlay`; binary `sqyre-next`. Final form; no backwards compatibility inside the new tree. `make next`.
+- **Kept:** `sqyre-capture`, `sqyre-input`, `sqyre-hotkeys`, `sqyre-android`, `sqyre-match`, `sqyre-vision`, `sqyre-update`, `sqyre-probe`. Only additive API the adapters need; nothing old-tree uses changes.
+- **I24:** no new crate depends directly on an old one; no new crate except `sqyre-next-adapters` depends on a kept one; `sqyre-next-adapters` maps kept types and never an old one; no old or kept crate depends on a new one. `sqyre-next-adapters` is the only new crate naming kept crates. egui only in `sqyre-next-ui` / `sqyre-next-overlay`. Cargo deny, clippy, `architecture.rs`, diff-quality, tests, `make check` / `make test`, `make windows`, `make android-check`, CI, Windows MinGW, both trees. New `#![forbid(unsafe_code)]` unless FFI; only `test-support` / `sandbox`; no normal `test-support`.
+- Layer order for new crates follows `structure/README.md` `Target`; per milestone **After** order; one owner; a reason; locks on from first commit; no interim. Copy-only commits separate from behavior; Example Map rule + headless test for behavior.
+
 ## Dependency boundaries
 
 Keep dependency arrows downward:

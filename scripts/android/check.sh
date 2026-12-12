@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `make android-check`: cargo check sqyre-app for Android as the editor-only and the
-# runtime (default APK) build, plus the platform crates on their own.
+# runtime (default APK) build, plus platform crates and the sqyre-next-app skeleton.
 #
 # Env: ANDROID_ABIS (default: arm64-v8a), CARGO_FLAGS (extra cargo args).
 set -euo pipefail
@@ -25,3 +25,4 @@ cd "$REPO_ROOT"
 "${ndk[@]}" -p sqyre-app --lib --no-default-features "${extra[@]}"
 "${ndk[@]}" -p sqyre-app --lib --no-default-features --features native-runtime,overlay-buttons "${extra[@]}"
 "${ndk[@]}" -p sqyre-capture -p sqyre-input "${extra[@]}"
+"${ndk[@]}" -p sqyre-next-app "${extra[@]}"

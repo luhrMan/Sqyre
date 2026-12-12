@@ -4920,6 +4920,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-app"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "sqyre-overlay"
 version = "0.1.0"
 dependencies = [

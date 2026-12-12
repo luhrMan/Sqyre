@@ -1,8 +1,8 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
-.PHONY: all sqyre probe overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
-	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
+.PHONY: all sqyre probe next overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
+	coverage coverage-floors check check-fmt check-no-test-support diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
 
 ROOT := $(abspath .)
@@ -89,6 +89,7 @@ help:
 	@echo "Targets:"
 	@echo "  all / sqyre  - cargo build (debug) -> $(BIN)/sqyre$(BIN_EXT)  [default]"
 	@echo "  probe        - cargo build (debug) -> $(BIN)/sqyre-probe$(BIN_EXT)"
+	@echo "  next         - cargo build sqyre-next (new tree) -> $(BIN)/sqyre-next$(BIN_EXT)"
 	@echo "  overlay-sandbox - overlay buttons only (fast; no sqyre-app)"
 	@echo "  overlay-hold-check - live Wayland hold regression (ignored test; needs DISPLAY)"
 	@echo "  release      - fmt + check, then cargo build --release (thin LTO) -> $(BIN)/sqyre$(BIN_EXT)"
@@ -109,7 +110,7 @@ help:
 	@echo "  machete      - cargo machete (unused path/crate deps)"
 	@echo "  diff-quality - diff-scoped architecture and gate checks"
 	@echo "  agent-review - local read-only review of commits since main (fails on Block)"
-	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete"
+	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete + test-support"
 	@echo "  release-gate - fmt then check (used by release/packaging targets)"
 	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
 	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
@@ -148,6 +149,10 @@ sqyre: $(BIN)
 probe: $(BIN)
 	$(CARGO) build -p sqyre-probe --features portal-capture $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/debug/sqyre-probe$(BIN_EXT) $(BIN)/sqyre-probe$(BIN_EXT)
+
+next: $(BIN)
+	$(CARGO) build -p sqyre-next-app --bin sqyre-next $(CARGO_FLAGS)
+	cp -f $(TARGET_DIR)/debug/sqyre-next$(BIN_EXT) $(BIN)/sqyre-next$(BIN_EXT)
 
 # Iterate floating overlay buttons without compiling sqyre-app.
 overlay-sandbox: $(BIN)
@@ -270,6 +275,9 @@ android-emulator-stop:
 check-fmt:
 	$(CARGO) fmt --all -- --check
 
+check-no-test-support:
+	./scripts/check-no-test-support.sh
+
 fmt:
 	$(CARGO) fmt --all
 
@@ -321,7 +329,7 @@ diff-quality:
 agent-review:
 	./scripts/agent-review.sh
 
-check: diff-quality check-fmt clippy deny machete
+check: diff-quality check-fmt clippy deny machete check-no-test-support
 
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.

@@ -64,6 +64,188 @@ highlight = "all"
 workspace-default-features = "allow"
 external-default-features = "allow"
 
+# next-skeleton / I24. Old and kept crates cannot name new crates; new
+# crates cannot name old or kept crates. Conditional source restrictions (only
+# sqyre-next-adapters for kept, no old sources for any new crate, no new
+# sources for old/kept) are also checked in crates/next/.../architecture.rs.
+# Existing `wrappers` preserve every currently allowed old/kept edge; only
+# sqyre-next-adapters is added for kept crates, never for old ones.
+
+# egui is limited to sqyre-next-ui / sqyre-next-overlay in the new tree.
+# The old frozen tree and external egui hosts remain explicitly allowed.
+[[bans.deny]]
+name = "egui"
+wrappers = [
+  "eframe",
+  "egui-phosphor",
+  "egui-wgpu",
+  "egui-winit",
+  "egui_glow",
+  "egui_kittest",
+  "egui_ltreeview",
+  "sqyre-app",
+  "sqyre-next-overlay",
+  "sqyre-next-ui",
+  "sqyre-overlay",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-android"
+wrappers = [
+  "sqyre-app",
+  "sqyre-capture",
+  "sqyre-input",
+  "sqyre-next-adapters",
+  "sqyre-overlay",
+]
+
+[[bans.deny]]
+name = "sqyre-app"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-capture"
+wrappers = [
+  "sqyre-app",
+  "sqyre-hotkeys",
+  "sqyre-next-adapters",
+  "sqyre-overlay",
+  "sqyre-probe",
+]
+
+[[bans.deny]]
+name = "sqyre-domain"
+wrappers = [
+  "sqyre-android",
+  "sqyre-app",
+  "sqyre-capture",
+  "sqyre-executor",
+  "sqyre-hotkeys",
+  "sqyre-input",
+  "sqyre-match",
+  "sqyre-overlay",
+  "sqyre-persist",
+  "sqyre-ports",
+  "sqyre-serialize",
+  "sqyre-ui",
+  "sqyre-validate",
+  "sqyre-vision",
+]
+
+[[bans.deny]]
+name = "sqyre-executor"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-hotkeys"
+wrappers = [
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-next-adapters",
+  "sqyre-overlay",
+  "sqyre-probe",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-input"
+wrappers = [
+  "sqyre-app",
+  "sqyre-next-adapters",
+]
+
+[[bans.deny]]
+name = "sqyre-match"
+wrappers = [
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-next-adapters",
+  "sqyre-vision",
+]
+
+[[bans.deny]]
+name = "sqyre-overlay"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-persist"
+wrappers = [
+  "sqyre-app",
+  "sqyre-overlay",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-ports"
+wrappers = [
+  "sqyre-app",
+  "sqyre-capture",
+  "sqyre-executor",
+  "sqyre-hotkeys",
+  "sqyre-input",
+  "sqyre-overlay",
+  "sqyre-persist",
+  "sqyre-probe",
+  "sqyre-ui",
+  "sqyre-update",
+  "sqyre-vision",
+]
+
+[[bans.deny]]
+name = "sqyre-probe"
+wrappers = [
+  "sqyre-app",
+  "sqyre-next-adapters",
+]
+
+[[bans.deny]]
+name = "sqyre-serialize"
+wrappers = [
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-persist",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-ui"
+wrappers = [
+  "sqyre-app",
+  "sqyre-overlay",
+]
+
+[[bans.deny]]
+name = "sqyre-update"
+wrappers = [
+  "sqyre-app",
+  "sqyre-next-adapters",
+]
+
+[[bans.deny]]
+name = "sqyre-validate"
+wrappers = [
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-persist",
+  "sqyre-serialize",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-vision"
+wrappers = [
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-next-adapters",
+]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

@@ -223,6 +223,10 @@ note_trigger() {
 check_pair() {
 	local path="$1" old="$2" new="$3"
 
+	if [[ "$(basename "$path")" == "clippy.toml" ]] && is_text "$new"; then
+		check_clippy_config "$path" "$new"
+	fi
+
 	if [[ "$path" == *.rs ]] && is_text "$new"; then
 		flag_added "$path" "$old" "$new" \
 			'#\[deprecated' \
@@ -274,6 +278,40 @@ check_pair() {
 			citation_added=1
 		fi
 	fi
+}
+
+check_clippy_config() {
+	local path="$1" new="$2" parent_rel="" parent_tmp required
+	case "$path" in
+	clippy.toml) return ;;
+	crates/next/clippy.toml) parent_rel="clippy.toml" ;;
+	crates/next/*/clippy.toml) parent_rel="crates/next/clippy.toml" ;;
+	crates/*/clippy.toml) parent_rel="clippy.toml" ;;
+	*) return ;;
+	esac
+
+	parent_tmp="${tmp}/clippy-parent"
+	: >"$parent_tmp"
+	if [[ -n "$HEAD_TREE" ]]; then
+		blob_to "$HEAD_TREE" "$parent_rel" "$parent_tmp"
+	elif [[ -f "$parent_rel" ]]; then
+		cat "$parent_rel" >"$parent_tmp"
+	else
+		blob_to "$EFFECTIVE" "$parent_rel" "$parent_tmp"
+	fi
+
+	ban_paths "$parent_tmp" >"${tmp}/clippy-parent-bans"
+	ban_paths "$new" >"${tmp}/clippy-child-bans"
+	while IFS= read -r required || [[ -n "${required:-}" ]]; do
+		[[ -z "$required" ]] && continue
+		if ! grep -Fxq "$required" "${tmp}/clippy-child-bans"; then
+			report "${path}: clippy.toml lacks ban ${required} from ${parent_rel}"
+		fi
+	done <"${tmp}/clippy-parent-bans" || true
+}
+
+ban_paths() {
+	sed -n 's/^[[:space:]]*{ path = "\([^"]*\)".*/\1/p' "$1"
 }
 
 check_dep_edge() {

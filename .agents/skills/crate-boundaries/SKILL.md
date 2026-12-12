@@ -11,6 +11,10 @@ description: >-
 
 The universal invariants live in [`crates/AGENTS.md`](../../../crates/AGENTS.md). Use this skill for detailed extraction and wrong-layer decisions; do not duplicate that policy here.
 
+## Two trees and I24
+
+`structure/README.md` defines frozen old (`sqyre-*` shipping crates), new (`crates/next/sqyre-next-*`; binary `sqyre-next`), and kept crates. Old real bug fixes must add an Example Map example for the new tree; kept additions are only for `sqyre-next-adapters`. New `sqyre-next-*` are final-form and cannot depend on old; only `sqyre-next-adapters` can depend on kept; `sqyre-next-adapters` cannot depend on old; no old or kept crate can depend on new. Follow Target layer arrows, I1–I24, and one-milestone ownership. egui in new only `sqyre-next-ui` / `sqyre-next-overlay`. Apply this alongside current old-tree `Library::commit`, `SqyreApp`, etc.; the sideloaded rewrite is the only dual tree.
+
 ## Capture and diag decisions
 
 - UI/editor/executor capture goes through `ScreenCapturer`, `OsCapturer`, or shared capturer helpers—not `sqyre_capture::linux::*` (including `linux::x11`), `win::capture`, or portal modules.

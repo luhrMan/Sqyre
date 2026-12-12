@@ -22,7 +22,8 @@ From the repo root:
 make            # ./bin/sqyre (debug)
 make release    # fmt + check, then ./bin/sqyre (release)
 make run        # cargo run -p sqyre-app
-make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
+make next       # ./bin/sqyre-next (sideloaded crates/next rewrite)
+make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete + test-support
 make machete    # unused crate deps
 make test       # cargo nextest (falls back to cargo test)
 make bench      # criterion: match, vision (no OCR), serialize (not in CI)

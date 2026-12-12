@@ -17,6 +17,16 @@ Sqyre is a Rust Cargo workspace (egui desktop automation app + Android); the rep
 - Linux `make` builds add `--features portal-capture` (Wayland); plain `cargo build/clippy -p sqyre-app` skips that code.
 - Toolchain pinned in `rust-toolchain.toml`; edition 2021. New shared deps go in `[workspace.dependencies]` (`default-features = false` when defaults are heavy) and must pass `cargo deny` and `make machete`. Features unify workspace-wide — native-only deps via target `cfg`.
 
+## Two trees until switch-over
+
+The owner-approved rewrite in [`structure/README.md`](structure/README.md) keeps two trees:
+
+- **Frozen old tree.** `sqyre-domain`, `-serialize`, `-validate`, `-persist`, `-ports`, `-executor`, `-ui`, `-app`, `-overlay`. Only real bug fixes; each adds an Example Map example the new tree must pass too. No new dependencies or API changes for the rewrite.
+- **New tree.** `crates/next/sqyre-next-*`, binary `sqyre-next`; `sqyre-next-app`, `-ui`, `-overlay`, `-executor`, `-persist`, `-domain`, `-ports`, `-bridges`, `-adapters`, `-serialize`, `-validate`, `-fields-derive`, `-theme`. Final form only; no backwards compatibility inside the new tree. `make next`; `make check` / `make test` cover both trees. `crates/next/clippy.toml` adds stricter renderer, egui, env and spawn locks.
+- **Kept crates.** `sqyre-capture`, `-input`, `-hotkeys`, `-android`, `-match`, `-vision`, `-update`, `-probe`. Additive API the adapters need only; nothing the old tree uses changes.
+- **I24.** No new crate depends directly on an old one. No new crate except `sqyre-next-adapters` depends on a kept crate. Only `sqyre-next-adapters`, never an old or kept crate, maps kept types; no new crate depends on an old one. No old or kept crate depends on a new one. egui is limited to `sqyre-next-ui` / `sqyre-next-overlay` in the new tree. New crates `#![forbid(unsafe_code)]` unless FFI; no features except `test-support` / `sandbox`; normal deps never activate `test-support`. `architecture.rs`, `cargo deny`, clippy and diff-quality enforce the locks.
+- Per commit, `make fmt && make check && make test`, `make windows`, `make android-check`; Windows adds a MinGW CI job; both trees are built and tested. **Switch-over** is the named dual-tree exception, not a general dual code path.
+
 ## Essentials
 
 - Done means `make fmt && make check && make test` pass on the tip (`.agents/skills/verify-new-code`).
