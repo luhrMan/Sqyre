@@ -30,17 +30,25 @@ const KEPT_CRATES: &[&str] = &[
     "sqyre-probe",
 ];
 
-const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[(
-    "sqyre-next-app",
-    &[
-        "sqyre-next-ui",
-        "sqyre-next-persist",
-        "sqyre-next-bridges",
-        "sqyre-next-overlay",
-        "sqyre-next-executor",
-        "sqyre-next-adapters",
-    ],
-)];
+const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
+    (
+        "sqyre-next-app",
+        &[
+            "sqyre-next-ui",
+            "sqyre-next-persist",
+            "sqyre-next-bridges",
+            "sqyre-next-overlay",
+            "sqyre-next-executor",
+            "sqyre-next-adapters",
+        ],
+    ),
+    ("sqyre-next-domain", &["sqyre-next-fields-derive"]),
+    (
+        "sqyre-next-serialize",
+        &["sqyre-next-validate", "sqyre-next-domain"],
+    ),
+    ("sqyre-next-validate", &["sqyre-next-domain"]),
+];
 
 fn workspace_root() -> PathBuf {
     let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -283,12 +291,10 @@ fn i24_no_new_crate_depends_on_old_or_kept_and_no_old_or_kept_depends_on_new() {
 fn target_layer_edges_are_allowed() {
     for package in next_packages() {
         let source = package_name(&package);
-        let Some((_, allowed)) = NEXT_CRATE_LAYER_EDGES
+        let (_, allowed) = NEXT_CRATE_LAYER_EDGES
             .iter()
             .find(|(name, _)| *name == source)
-        else {
-            continue;
-        };
+            .unwrap_or_else(|| panic!("new crate `{source}` has no row in NEXT_CRATE_LAYER_EDGES"));
 
         for dep in package_dependencies(&package) {
             if !is_new_crate(&dep) || dep == source {
@@ -401,6 +407,31 @@ fn disallowed_methods_overrides_are_only_in_permitted_sites() {
     }
 }
 
+/// Whether `code` (a trimmed line) starts a `static` item, after any
+/// visibility.
+fn static_item_start(code: &str, static_keyword: &str) -> bool {
+    let rest = code.strip_prefix("pub").map_or(code, |after| {
+        let after = after.trim_start();
+        match after.strip_prefix('(') {
+            Some(scoped) => scoped.split_once(')').map_or(after, |(_, r)| r),
+            None => after,
+        }
+        .trim_start()
+    });
+    rest.strip_prefix(static_keyword)
+        .is_some_and(|after| after.starts_with(' '))
+}
+
+#[test]
+fn static_item_start_matches_items_not_lifetimes() {
+    let kw = concat!("sta", "tic");
+    assert!(static_item_start(&format!("{kw} HOOK: X = 1;"), kw));
+    assert!(static_item_start(&format!("pub {kw} HOOK: X = 1;"), kw));
+    assert!(static_item_start(&format!("pub(crate) {kw} HOOK: X;"), kw));
+    assert!(!static_item_start(&format!("fn f(x: &'{kw} str) {{}}"), kw));
+    assert!(!static_item_start("let statics = 1;", kw));
+}
+
 #[test]
 fn no_static_dyn_outside_named_ffi_slots() {
     let root = next_root();
@@ -416,12 +447,24 @@ fn no_static_dyn_outside_named_ffi_slots() {
         }
 
         let content = std::fs::read_to_string(&path).expect("source file");
-        let has_static_dyn = content.lines().any(|line| {
-            let trimmed = line.trim_start();
-            !trimmed.starts_with("//")
-                && trimmed.contains(static_keyword)
-                && trimmed.contains(dyn_keyword)
-        });
+        // A `static` item (not a `'static` lifetime) whose declaration names
+        // a trait object. The declaration runs to its `;`.
+        let mut in_static = false;
+        let mut has_static_dyn = false;
+        for line in content.lines() {
+            let code = line.split("//").next().unwrap_or("").trim_start();
+            if !in_static {
+                in_static = static_item_start(code, static_keyword);
+            }
+            if in_static {
+                has_static_dyn |= code
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|word| word == dyn_keyword);
+                if code.contains(';') {
+                    in_static = false;
+                }
+            }
+        }
 
         assert!(!has_static_dyn, "{rel}: static dyn outside named FFI slots");
     }
