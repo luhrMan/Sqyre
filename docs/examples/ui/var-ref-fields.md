@@ -8,6 +8,7 @@ Authors edit and read `{var}` the same way in every field: chip overlays when id
 
 - Every value field that accepts variable references, single- or multi-line, edits, autocompletes and warns the same way; there is no second editor for them.
 - Every variable-name field is the same name editor.
+- A point, search-area or cells field holds a reference ([entities.md](entities.md#references)) or exactly one `{variable}`, whose value is read as a reference when the macro runs; a value that is not one is a run error. A variable inside other text (`Game~{name}`) is not accepted.
 - Variable names compare as entity names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` refer to one variable, and a runtime builtin's name is reserved in any case.
 - Unfocused non-empty **value** with a ref paints a chip overlay; click focuses the real editor.
 - Unfocused non-empty **var-name** paints a name chip the same way.
@@ -40,6 +41,12 @@ Authors edit and read `{var}` the same way in every field: chip overlays when id
   `Test: crates/next/sqyre-next-domain/src/variables.rs::a_variable_is_one_name_per_key`
 - the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved builtin name; "monitorxwidth" is not  
   `Test: crates/next/sqyre-next-domain/src/variables.rs::builtin_names_are_reserved_in_any_case`
+
+### References from variables
+
+- the one where a point is "{Target}" or a For Each Cell's cells are "{Area}" → each is a variable, and validation accepts it before the variable has a value  
+  `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::references_parse_once_into_their_parts`  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::for_each_cell_takes_its_cells_from_a_variable`
 
 ### Display pills
 

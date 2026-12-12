@@ -93,8 +93,7 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use sqyre_next_domain::{
-        root_loop, CoordinateOutputs, CoordinateRef, DetectionBranch, NavigateSelectData,
-        ScalarValue,
+        root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelectData, ScalarValue,
     };
 
     #[test]
@@ -336,7 +335,7 @@ mod tests {
             sqyre_next_domain::ImageSearchData {
                 name: "find sword".into(),
                 targets: vec!["Game~Sword".into(), "Game~Shield".into()],
-                search_area: CoordinateRef("Game~Arena".into()),
+                search_area: CoordRef::area("Game", "Arena"),
                 tolerance: 0.87,
                 blur: 3,
                 detection: DetectionBranch {
@@ -424,7 +423,7 @@ blur: 5
         match action.kind {
             ActionKind::ImageSearch(d) => {
                 assert_eq!(d.targets, vec!["Game~Sword".to_string()]);
-                assert_eq!(d.search_area.as_str(), "Game~Arena");
+                assert_eq!(d.search_area.to_wire(), "Game~Arena");
                 assert_eq!(d.sort_by, sqyre_next_domain::ItemSortBy::Name);
                 assert_eq!(d.sort_then, sqyre_next_domain::ItemSortThen::NameAsc);
             }

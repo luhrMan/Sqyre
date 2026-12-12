@@ -248,6 +248,13 @@ Copies of today's domain, serialize and validate, then:
    `ColorSource`, and `Count`, a literal `NonZeroU32` or a number
    expression (a variable such as `{n}`, or arithmetic over variables, as
    loop counts take today); one that evaluates below 1 is a run error.
+   `CoordRef<K>` (`K` a `CoordEntity`: point or search area) is unset, an
+   entity in a named program (a point field may name a search-area cell;
+   a search-area field may add cells), one whole `{variable}` read as a
+   reference at run time, or malformed text kept verbatim for validate.
+   There are no program-less references (decided 2026-12-12).
+   `ColorSource` is a literal `Rgb` or one variable, which the new
+   executor fills in (today's executor never does).
 4. **Action types**, one family per commit with its maps and golden
    fixtures, written with the derive:
    - `Press { input: Key | Button, state }` for Click, Key and Navigate

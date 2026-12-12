@@ -4,8 +4,8 @@
 
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, parse_hex_color, Action, ActionKind,
-    ActionType, Bounded, EntityKind, FieldKind, FieldRef, FieldSpec, Macro, NameKey, NameRule,
-    ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
+    ActionType, AreaTarget, Bounded, CoordRef, EntityKind, FieldKind, FieldRef, FieldSpec, Macro,
+    NameKey, NameRule, ResolveError, ScalarValue, VarName, VariableStore, WaitMode,
 };
 use thiserror::Error;
 
@@ -641,6 +641,13 @@ impl FieldCheck<'_> {
                 }
                 _ => Ok(()),
             },
+            (FieldKind::Coord(kind), FieldRef::Point(CoordRef::Malformed(text)))
+            | (FieldKind::Coord(kind), FieldRef::Area(CoordRef::Malformed(text))) => {
+                let noun = EntityKind::Of(kind).spec().noun;
+                Err(self.message(format!(
+                    "{at}: {text:?} is not a {noun} reference (Program~Name, or one {{variable}})"
+                )))
+            }
             (FieldKind::Output(_), FieldRef::Text(name)) if !name.trim().is_empty() => {
                 validate_variable_assignment_name(name)
                     .map_err(|e| self.message(format!("{at} {name:?}: {e}")))
@@ -704,7 +711,10 @@ impl FieldCheck<'_> {
                     return Err(self.message("add at least one source column"));
                 }
             }
-            ActionKind::ForEachCell { cells, .. } if complete && !cells.is_collection() => {
+            ActionKind::ForEachCell {
+                cells: CoordRef::Entity(AreaTarget { cells: None, .. }),
+                ..
+            } if complete => {
                 return Err(self
                     .message("cells must be a search-area cell range (not a whole search area)"));
             }
@@ -741,7 +751,8 @@ fn is_empty(value: FieldRef<'_>) -> bool {
     match value {
         FieldRef::Text(s) => s.trim().is_empty(),
         FieldRef::Scalar(v) => v.as_display().trim().is_empty(),
-        FieldRef::Coord(c) => c.is_empty(),
+        FieldRef::Point(c) => c.is_unset(),
+        FieldRef::Area(c) => c.is_unset(),
         FieldRef::Strings(v) => v.is_empty(),
         FieldRef::Tags(v) => v.is_empty(),
         FieldRef::TagFilters(v) => v.is_empty(),
@@ -991,7 +1002,7 @@ mod tests {
         assert_eq!(e.to_string(), "OCR: Resize must be between 0.01 and 10");
     }
     use sqyre_next_domain::{
-        CoordinateRef, Key, PressState, ScalarValue, VariableAssignment, VariableDecl, VariableType,
+        CoordRef, Key, PressState, ScalarValue, VariableAssignment, VariableDecl, VariableType,
     };
 
     /// Detection branch whose wait config is an all-zero WaitUntilFound (invalid).
@@ -1423,7 +1434,7 @@ mod tests {
     fn validate_image_search_requires_target_and_wait_timeout() {
         let empty = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
-                search_area: CoordinateRef("Game~Box".into()),
+                search_area: CoordRef::area("Game", "Box"),
                 tolerance: 0.95,
                 blur: 5,
                 ..Default::default()
@@ -1439,7 +1450,7 @@ mod tests {
         let tags_only = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
                 target_tags: vec!["+weapon".into()],
-                search_area: CoordinateRef("Game~Box".into()),
+                search_area: CoordRef::area("Game", "Box"),
                 tolerance: 0.95,
                 blur: 5,
                 ..Default::default()
@@ -1450,7 +1461,7 @@ mod tests {
         let bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
                 targets: vec!["Game~Item".into()],
-                search_area: CoordinateRef("Game~Box".into()),
+                search_area: CoordRef::area("Game", "Box"),
                 tolerance: 0.95,
                 blur: 5,
                 detection: bad_wait_detection(),
@@ -1515,7 +1526,7 @@ mod tests {
     fn validate_for_each_cell_requires_collection_range() {
         let empty = Action::new(ActionKind::ForEachCell {
             name: String::new(),
-            cells: CoordinateRef(String::new()),
+            cells: CoordRef::Unset,
             subactions: vec![],
         });
         assert_eq!(
@@ -1527,7 +1538,7 @@ mod tests {
 
         let desktop = Action::new(ActionKind::ForEachCell {
             name: String::new(),
-            cells: CoordinateRef("Game~Box".into()),
+            cells: CoordRef::area("Game", "Box"),
             subactions: vec![],
         });
         assert!(validate_action(&desktop, None)
@@ -1537,7 +1548,11 @@ mod tests {
 
         let ok = Action::new(ActionKind::ForEachCell {
             name: String::new(),
-            cells: CoordinateRef::collection("Game", "Grid", 1, 1, 2, 2),
+            cells: CoordRef::cells(
+                "Game",
+                "Grid",
+                sqyre_next_domain::CellSelection::from_range(1, 1, 2, 2),
+            ),
             subactions: vec![],
         });
         assert!(validate_action(&ok, None).is_ok());
@@ -1546,7 +1561,7 @@ mod tests {
     #[test]
     fn validate_move_requires_point() {
         let a = Action::new(ActionKind::Move {
-            point: CoordinateRef(String::new()),
+            point: CoordRef::Unset,
             smooth: false,
             smooth_low: 0.05,
             smooth_high: 0.2,
@@ -1562,11 +1577,48 @@ mod tests {
     #[test]
     fn validate_move_accepts_catalog_point_ref() {
         let a = Action::new(ActionKind::Move {
-            point: CoordinateRef("General~Windows".into()),
+            point: CoordRef::point("General", "Windows"),
             smooth: false,
             smooth_low: 0.05,
             smooth_high: 0.2,
             smooth_delay_ms: 1,
+        });
+        assert!(validate_action(&a, None).is_ok());
+    }
+
+    fn move_to(point: &str) -> Action {
+        Action::new(ActionKind::Move {
+            point: CoordRef::parse(point),
+            smooth: false,
+            smooth_low: 0.05,
+            smooth_high: 0.2,
+            smooth_delay_ms: 1,
+        })
+    }
+
+    #[test]
+    fn a_reference_must_name_its_program_or_be_one_variable() {
+        for text in ["Spot", "Game~{name}"] {
+            let a = move_to(text);
+            let error = format!(
+                "Mouse Move: Point: {text:?} is not a point reference (Program~Name, or one {{variable}})"
+            );
+            assert_eq!(validate_action(&a, None).unwrap_err().to_string(), error);
+            assert_eq!(
+                validate_action_persist(&a, None).unwrap_err().to_string(),
+                error
+            );
+        }
+        assert!(validate_action(&move_to("{Target}"), None).is_ok());
+        assert!(validate_action(&move_to("Game~Grid@1,1-1,1"), None).is_ok());
+    }
+
+    #[test]
+    fn for_each_cell_takes_its_cells_from_a_variable() {
+        let a = Action::new(ActionKind::ForEachCell {
+            name: String::new(),
+            cells: CoordRef::parse("{Area}"),
+            subactions: vec![],
         });
         assert!(validate_action(&a, None).is_ok());
     }
@@ -1770,7 +1822,7 @@ mod tests {
                     ..
                 } = k
                 {
-                    *point = sqyre_next_domain::CoordinateRef("Game~Spot".into());
+                    *point = sqyre_next_domain::CoordRef::point("Game", "Spot");
                     *s = smooth;
                     *smooth_low = 5.0;
                 }

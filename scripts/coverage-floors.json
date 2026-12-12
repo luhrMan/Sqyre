@@ -131,6 +131,12 @@
       "path": "sqyre-next-domain/src/names.rs",
       "floor": 98.0,
       "note": "NameKey and the name types (I6)"
+    },
+    {
+      "name": "next-coord-ref",
+      "path": "sqyre-next-domain/src/coord_ref.rs",
+      "floor": 97.0,
+      "note": "CoordRef<K>: parse, wire text and following renames"
     }
   ]
 }

@@ -24,8 +24,9 @@ use super::model::{
 };
 use crate::variables::VariableType;
 use crate::{
-    ActionType, BindingRole, Bounded, CoordinateRef, EntityKind, EntityName, Key, Kind, NameMut,
-    OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue, TagFilter, TagName, VarName,
+    kind, ActionType, BindingRole, Bounded, CoordEntity, CoordRef, EntityKind, EntityName, Key,
+    Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue, TagFilter, TagName,
+    VarName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -300,9 +301,12 @@ field_types! {
     Vec<Action> => FieldKind::Actions;
     Vec<TagName> => FieldKind::Tags;
     Vec<TagFilter> => FieldKind::TagFilters;
-    CoordinateRef => panic!("a coordinate field names its entity kind: `#[field(kind = Coord(..))]`");
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
+}
+
+impl<K: CoordEntity> FieldType for CoordRef<K> {
+    const KIND: FieldKind = FieldKind::Coord(K::ENTITY);
 }
 
 impl<K: Kind> FieldType for EntityName<K> {
@@ -331,7 +335,8 @@ pub enum FieldRef<'a> {
     Int(i32),
     Float(f64),
     Scalar(&'a ScalarValue),
-    Coord(&'a CoordinateRef),
+    Point(&'a CoordRef<kind::Point>),
+    Area(&'a CoordRef<kind::SearchArea>),
     Strings(&'a [String]),
     Tags(&'a [TagName]),
     TagFilters(&'a [TagFilter]),
@@ -353,7 +358,8 @@ pub enum FieldMut<'a> {
     Int(&'a mut i32),
     Float(&'a mut f64),
     Scalar(&'a mut ScalarValue),
-    Coord(&'a mut CoordinateRef),
+    Point(&'a mut CoordRef<kind::Point>),
+    Area(&'a mut CoordRef<kind::SearchArea>),
     Strings(&'a mut Vec<String>),
     Tags(&'a mut Vec<TagName>),
     TagFilters(&'a mut Vec<TagFilter>),
@@ -391,7 +397,8 @@ field_value! {
     i32 => Int(v => *v), Int;
     f64 => Float(v => *v), Float;
     ScalarValue => Scalar(v => v), Scalar;
-    CoordinateRef => Coord(v => v), Coord;
+    CoordRef<kind::Point> => Point(v => v), Point;
+    CoordRef<kind::SearchArea> => Area(v => v), Area;
     Vec<String> => Strings(v => v), Strings;
     Vec<TagName> => Tags(v => v), Tags;
     Vec<TagFilter> => TagFilters(v => v), TagFilters;

@@ -41,6 +41,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### References
 
 - A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select program and atlas; its In atlas and In collection name variables, not entities), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
+- A point or search-area reference names its program and its entity, `Program~Name`, with `@cells` after a search area (a Move point may be a cell picked in a grid). Program and entity names compare by key, as names do. A reference without its program, or with a variable inside other text, is reported by validation, names nothing, and is kept as written.
 - Rename rewrites every reference to the entity and to what belongs to it.
 - Delete clears every reference to the entity and to what belongs to it. A single field is left empty and validation reports it; an entry in a list (an Image Search target, a tag) is removed.
 - A change is all or nothing: when saving fails, nothing changes.
@@ -142,6 +143,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::on_delete_point_clears_overlay_refs_and_selection`
 - the one where an item gets its first image, then "Shiny" twice, then Shiny is renamed "Glow" → Original, then Shiny; the second Shiny asks to overwrite; the file and an Image Search target naming Shiny follow to Glow  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::variants_are_added_and_renamed_through_the_library`
+- the one where a reference is saved as "Spot" (no program) or "Game~{name}" → validation reports the field, saving included; "{Target}" and "Game~Grid@1,1-1,1" pass  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_reference_must_name_its_program_or_be_one_variable`
+- the one where text that is not a reference ("Spot", "Game~Grid@0,1-1,1") is read → it is kept as written and saved back unchanged  
+  `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::text_that_is_not_a_reference_is_kept_as_written`
+- the one where "game~spot" is followed through a rename of point Spot to Mark, then of program GAME to Farm, then a delete of program farm → "game~Mark", then "Farm~Mark", then cleared; a cell of search area "grid" follows its search area, not a point of that name  
+  `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
 - the one where a point is saved over another point's name → one point keeps that name, with the saved values  
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::update_point_renames_over_an_existing_point_and_follows_references`
 
@@ -182,9 +189,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ## Questions
 
-- **Program-less coordinate references.** A stored point or search-area reference may still name its entity without its program. Is that form still made anywhere, or can every reference name its program?
-
-(Keep both on a rename onto a taken name: no, decided 2026-12-09; the prompt offers Overwrite, Clear and Cancel.)
+(Keep both on a rename onto a taken name: no, decided 2026-12-09; the prompt offers Overwrite, Clear and Cancel. Program-less coordinate references: none, decided 2026-12-12; every reference names its program.)
 
 ## Out of scope
 

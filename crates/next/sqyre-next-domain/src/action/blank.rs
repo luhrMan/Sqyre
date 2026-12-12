@@ -2,18 +2,22 @@
 
 use super::*;
 use crate::{
-    CELL_COORDINATES, DEFAULT_SEARCH_AREA, GENERAL_PROGRAM, IMAGE_SEARCH_REFERENCE,
-    PROGRAM_DELIMITER,
+    CoordRef, CELL_COORDINATES, DEFAULT_SEARCH_AREA, GENERAL_PROGRAM, IMAGE_SEARCH_REFERENCE,
 };
 
-/// `General~<name>` ref for a seeded well-known point or search area ([`GENERAL_PROGRAM`]).
-fn general_entity_ref(name: &str) -> CoordinateRef {
-    CoordinateRef(format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{name}"))
+/// A seeded well-known point in [`GENERAL_PROGRAM`].
+fn general_point(name: &str) -> CoordRef<crate::kind::Point> {
+    CoordRef::point(GENERAL_PROGRAM, name)
+}
+
+/// A seeded well-known search area in [`GENERAL_PROGRAM`].
+fn general_area(name: &str) -> CoordRef<crate::kind::SearchArea> {
+    CoordRef::area(GENERAL_PROGRAM, name)
 }
 
 /// Starter child for actions that produce screen coordinates: follow each
 /// hit / cell with the cursor ([`Move`] to `point`).
-fn move_children(point: CoordinateRef) -> Vec<Action> {
+fn move_children(point: CoordRef<crate::kind::Point>) -> Vec<Action> {
     vec![Action::new(ActionKind::Move {
         point,
         smooth: true,
@@ -26,7 +30,7 @@ fn move_children(point: CoordinateRef) -> Vec<Action> {
 /// Detection branch whose child moves to each hit ([`IMAGE_SEARCH_REFERENCE`]).
 fn detection_with_move() -> DetectionBranch {
     DetectionBranch {
-        subactions: move_children(general_entity_ref(IMAGE_SEARCH_REFERENCE)),
+        subactions: move_children(general_point(IMAGE_SEARCH_REFERENCE)),
         ..DetectionBranch::default()
     }
 }
@@ -43,7 +47,7 @@ impl ActionKind {
     pub fn blank(action_type: ActionType) -> Self {
         match action_type {
             ActionType::Move => ActionKind::Move {
-                point: CoordinateRef::default(),
+                point: CoordRef::Unset,
                 smooth: true,
                 smooth_low: DEFAULT_SMOOTH_LOW,
                 smooth_high: DEFAULT_SMOOTH_HIGH,
@@ -97,20 +101,20 @@ impl ActionKind {
                 blur: 5,
                 match_scale_percent: DEFAULT_MATCH_SCALE_PERCENT,
                 match_method: MatchMethod::CcoeffNormed,
-                search_area: general_entity_ref(DEFAULT_SEARCH_AREA),
+                search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()
             })),
             ActionType::Ocr => ActionKind::Ocr(Box::new(OcrData {
                 target: "template".into(),
                 resize: 1.0,
-                search_area: general_entity_ref(DEFAULT_SEARCH_AREA),
+                search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()
             })),
             ActionType::FindPixel => ActionKind::FindPixel(Box::new(FindPixelData {
                 target_color: "ffffff".into(),
-                search_area: general_entity_ref(DEFAULT_SEARCH_AREA),
+                search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()
             })),
@@ -126,8 +130,8 @@ impl ActionKind {
             },
             ActionType::ForEachCell => ActionKind::ForEachCell {
                 name: String::new(),
-                cells: CoordinateRef::default(),
-                subactions: move_children(general_entity_ref(CELL_COORDINATES)),
+                cells: CoordRef::Unset,
+                subactions: move_children(general_point(CELL_COORDINATES)),
             },
             ActionType::SaveVariable => ActionKind::SaveVariable {
                 variable_name: VarName::default(),
@@ -233,7 +237,7 @@ mod tests {
         assert_eq!(subactions.len(), 1, "expected one seeded Move child");
         match &subactions[0].kind {
             ActionKind::Move { point, .. } => assert_eq!(
-                point.as_str(),
+                point.to_wire(),
                 format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{point_name}")
             ),
             other => panic!("expected seeded Move child, got {other:?}"),
@@ -256,7 +260,7 @@ mod tests {
                 other => panic!("expected detection kind for {key:?}, got {other:?}"),
             };
             assert_eq!(
-                search_area.as_str(),
+                search_area.to_wire(),
                 format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{DEFAULT_SEARCH_AREA}")
             );
             assert_seeded_move(subs, IMAGE_SEARCH_REFERENCE);

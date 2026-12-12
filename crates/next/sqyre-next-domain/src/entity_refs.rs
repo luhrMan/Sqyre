@@ -9,9 +9,8 @@
 //! the delete does.
 
 use crate::{
-    kind, rename_coordinate_entity, rename_coordinate_program, ActionKind, CoordinateRef,
-    EntityKind, EntityName, FieldKind, FieldMut, FieldRef, Macro, NameKey, ProgramEntityKind,
-    TagName, PROGRAM_DELIMITER,
+    kind, ActionKind, EntityKind, EntityName, FieldKind, FieldMut, FieldRef, Follow, Macro,
+    NameKey, ProgramEntityKind, TagName, PROGRAM_DELIMITER,
 };
 use std::fmt;
 
@@ -122,57 +121,6 @@ impl fmt::Display for RefEdit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} — {}", self.holder, self.site)
     }
-}
-
-/// What a coordinate reference becomes under `change`, or `None` when it
-/// does not name the target. `kind` is the entity kind the slot holds.
-pub fn coordinate_ref_change(
-    r: &CoordinateRef,
-    kind: ProgramEntityKind,
-    change: &EntityChange,
-) -> Option<CoordinateRef> {
-    if r.is_empty() {
-        return None;
-    }
-    let next = match change {
-        EntityChange::Renamed {
-            target: EntityTarget::Program(old),
-            new_name,
-        } => rename_coordinate_program(r, old, new_name),
-        EntityChange::Renamed {
-            target:
-                EntityTarget::Of {
-                    kind: k,
-                    program,
-                    name,
-                },
-            new_name,
-        } if *k == kind => rename_coordinate_entity(r, program, name, new_name),
-        EntityChange::Deleted(EntityTarget::Program(program)) => {
-            if r.program() != Some(program.as_str()) {
-                return None;
-            }
-            CoordinateRef::default()
-        }
-        EntityChange::Deleted(EntityTarget::Of {
-            kind: k,
-            program,
-            name,
-        }) if *k == kind => {
-            if !names_entity(r, program, name) {
-                return None;
-            }
-            CoordinateRef::default()
-        }
-        _ => return None,
-    };
-    (next != *r).then_some(next)
-}
-
-/// `r` names `program`'s `name` (an unqualified ref matches by name alone,
-/// as rename does).
-fn names_entity(r: &CoordinateRef, program: &str, name: &str) -> bool {
-    r.name() == name && r.program().is_none_or(|p| p == program)
 }
 
 /// What a plain entity name of `kind` becomes under `change`; `Some("")`
@@ -418,15 +366,13 @@ impl ActionKind {
         let program = program.as_deref().filter(|p| !p.is_empty());
         let mut sites = Vec::new();
         self.visit_mut(|spec, value| match (spec.kind, value) {
-            (FieldKind::Coord(kind), FieldMut::Coord(r)) => {
-                // A ref with a cell selection names a search area.
-                let kind = if r.is_collection() {
-                    ProgramEntityKind::SearchArea
-                } else {
-                    kind
-                };
-                if let Some(next) = coordinate_ref_change(r, kind, change) {
-                    *r = next;
+            (FieldKind::Coord(_), FieldMut::Point(r)) => {
+                if r.follow(change) != Follow::Untouched {
+                    sites.push(spec.label.to_string());
+                }
+            }
+            (FieldKind::Coord(_), FieldMut::Area(r)) => {
+                if r.follow(change) != Follow::Untouched {
                     sites.push(spec.label.to_string());
                 }
             }
@@ -464,11 +410,11 @@ impl ActionKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{root_loop, Action};
+    use crate::{root_loop, Action, CoordRef};
 
     fn move_action(point: &str) -> Action {
         Action::new(ActionKind::Move {
-            point: CoordinateRef(point.into()),
+            point: CoordRef::parse(point),
             smooth: false,
             smooth_low: 0.0,
             smooth_high: 0.0,
@@ -479,7 +425,7 @@ mod tests {
     fn image_search(targets: Vec<&str>, area: &str) -> Action {
         Action::new(ActionKind::ImageSearch(Box::new(crate::ImageSearchData {
             targets: targets.into_iter().map(str::to_string).collect(),
-            search_area: CoordinateRef(area.into()),
+            search_area: CoordRef::parse(area),
             tolerance: 0.9,
             ..Default::default()
         })))
@@ -501,10 +447,10 @@ mod tests {
     fn collect(m: &Macro) -> (Vec<String>, Vec<String>, String) {
         let (mut points, mut targets, mut area) = (Vec::new(), Vec::new(), String::new());
         m.root.walk(&mut |a| match &a.kind {
-            ActionKind::Move { point, .. } => points.push(point.as_str().to_string()),
+            ActionKind::Move { point, .. } => points.push(point.to_wire()),
             ActionKind::ImageSearch(d) => {
                 targets.clone_from(&d.targets);
-                area = d.search_area.as_str().to_string();
+                area = d.search_area.to_wire();
             }
             _ => {}
         });
@@ -704,8 +650,12 @@ mod tests {
                 let mut kind = Action::blank(ty).kind;
                 let mut target = None;
                 kind.visit_mut(|spec, value| match (spec.kind, value) {
-                    (FieldKind::Coord(k), FieldMut::Coord(r)) if spec == field => {
-                        *r = CoordinateRef("Game~X".into());
+                    (FieldKind::Coord(k), FieldMut::Point(r)) if spec == field => {
+                        *r = CoordRef::point("Game", "X");
+                        target = Some(EntityTarget::of(k, "Game", "X"));
+                    }
+                    (FieldKind::Coord(k), FieldMut::Area(r)) if spec == field => {
+                        *r = CoordRef::area("Game", "X");
                         target = Some(EntityTarget::of(k, "Game", "X"));
                     }
                     (FieldKind::Ref(EntityKind::Program), FieldMut::Text(p)) => {
@@ -743,7 +693,8 @@ mod tests {
                     }
                     let empty = match value {
                         FieldRef::Text(t) => t.is_empty(),
-                        FieldRef::Coord(r) => r.is_empty(),
+                        FieldRef::Point(r) => r.is_unset(),
+                        FieldRef::Area(r) => r.is_unset(),
                         FieldRef::Strings(s) => s.is_empty(),
                         _ => false,
                     };

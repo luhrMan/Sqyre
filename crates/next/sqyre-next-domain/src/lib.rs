@@ -13,6 +13,7 @@ mod atlas;
 mod bindings;
 mod bounded;
 mod color;
+mod coord_ref;
 mod empty;
 mod entity_refs;
 mod expr;
@@ -29,7 +30,6 @@ mod native_keys;
 mod ocr_match;
 mod plane_flip;
 mod program_entity;
-mod rename;
 mod scalar;
 mod set_value;
 mod taxonomy;
@@ -59,10 +59,10 @@ pub use atlas::{
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
 pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color};
+pub use coord_ref::{AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
 pub use entity_refs::{
-    apply_tag_change, coordinate_ref_change, tag_change, EntityChange, EntityTarget,
-    HotkeyTagFilters, RefEdit, RefHolder,
+    apply_tag_change, tag_change, EntityChange, EntityTarget, HotkeyTagFilters, RefEdit, RefHolder,
 };
 pub use expr::{evaluate_expression, numeric_to_scalar};
 pub use expr_error::{ExprError, ResolveError};
@@ -92,7 +92,6 @@ pub use plane_flip::PlaneFlip;
 pub use program_entity::{
     EntityKind, FileLayout, KindSpec, NameRule, ProgramEntityKind, ReservedName,
 };
-pub use rename::*;
 pub use scalar::*;
 pub use set_value::{
     expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,

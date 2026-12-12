@@ -9,7 +9,7 @@ error[E0277]: `Duration` is not a field type
   = help: the following other types implement trait `FieldType`:
             ClickButton
             ConditionOperator
-            CoordinateRef
+            CoordRef<K>
             EntityName<K>
             HorizontalOrder
             ItemSortBy
@@ -29,10 +29,10 @@ error[E0277]: the trait bound `Duration: FieldValue` is not satisfied
   = help: the following other types implement trait `FieldValue`:
             ClickButton
             ConditionOperator
-            CoordinateRef
+            CoordRef<sqyre_next_domain::kind::Point>
+            CoordRef<sqyre_next_domain::kind::SearchArea>
             EntityName<K>
             HorizontalOrder
             ItemSortBy
             ItemSortThen
-            LoopJumpMode
           and $N others
