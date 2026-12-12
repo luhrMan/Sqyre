@@ -8,7 +8,8 @@
 //! # Adding a kind
 //!
 //! 1. Registry row in [`crate::action::wire_keys`] (`define_action_wire_keys!`)
-//! 2. Row in [`ACTION_TYPE_TABLE`] below (`every_type_has_one_row` checks it)
+//! 2. Arm in [`ActionType::meta`] below (an exhaustive match); its place in
+//!    the wire-key registry is its picker place
 //! 3. `ActionKind` variant with its serde field attributes + `ActionKind::blank`
 //!    defaults (an exhaustive match)
 //! 4. A non-default instance in `sqyre-serialize/tests/fixtures/every_action.yaml`
@@ -20,8 +21,7 @@ use crate::action::ActionType;
 
 /// Number of addable [`crate::ActionKind`] variants / taxonomy rows.
 ///
-/// Derived from [`ACTION_TYPE_TABLE`].
-pub const ACTION_KIND_COUNT: usize = ACTION_TYPE_TABLE.len();
+pub const ACTION_KIND_COUNT: usize = ActionType::ALL.len();
 
 crate::string_enum! {
     /// An action type's group: its Add Action picker column and its macro
@@ -58,195 +58,202 @@ pub struct ActionTypeMeta {
     pub delay_class: DelayClass,
 }
 
-const ACTION_TYPE_TABLE: &[ActionTypeMeta] = &[
-    ActionTypeMeta {
-        action_type: ActionType::Move,
-        label: "Mouse Move",
-        description: "Moves the mouse cursor to a target position.",
-        category: ActionCategory::MouseKeyboard,
-        icon: "➔",
-        delay_class: DelayClass::Mouse,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Click,
-        label: "Click",
-        description: "Clicks a mouse button at the current cursor position.",
-        category: ActionCategory::MouseKeyboard,
-        icon: "⬇",
-        delay_class: DelayClass::Mouse,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Key,
-        label: "Key",
-        description: "Presses or releases a single keyboard key.",
-        category: ActionCategory::MouseKeyboard,
-        icon: "⬇",
-        delay_class: DelayClass::Keyboard,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Type,
-        label: "Type",
-        description: "Types out a string of text, one character at a time.",
-        category: ActionCategory::MouseKeyboard,
-        icon: "⌨",
-        delay_class: DelayClass::Keyboard,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::ImageSearch,
-        label: "Image Search",
-        description: "Searches a screen region for images and saves match coordinates.",
-        category: ActionCategory::Detection,
-        icon: "🔍",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Ocr,
-        label: "OCR",
-        description:
-            "Reads text from a screen region; runs nested actions when the target is found.",
-        category: ActionCategory::Detection,
-        icon: "🔤",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::FindPixel,
-        label: "Find pixel",
-        description: "Scans a region for a pixel color; runs nested actions when found.",
-        category: ActionCategory::Detection,
-        icon: "🎨",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::SetVariable,
-        label: "Set",
-        description:
-            "Assigns a value to a variable; arithmetic expressions and {refs} are evaluated.",
-        category: ActionCategory::Variables,
-        icon: "x",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::SaveVariable,
-        label: "Save to",
-        description: "Writes a variable's value out to a file or the clipboard.",
-        category: ActionCategory::Variables,
-        icon: "💾",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Loop,
-        label: "Loop",
-        description: "Repeats its sub-actions a set number of times.",
-        category: ActionCategory::ControlFlow,
-        icon: "↻",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::While,
-        label: "While",
-        description: "Repeats its sub-actions while conditions remain true.",
-        category: ActionCategory::ControlFlow,
-        icon: "↻",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::LoopJump,
-        label: "Break / Continue",
-        description: "Break exits the innermost loop; Continue skips to its next iteration.",
-        category: ActionCategory::ControlFlow,
-        icon: "⏹",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::ForEachRow,
-        label: "For each row",
-        description: "Runs its sub-actions once per row of a list source.",
-        category: ActionCategory::ControlFlow,
-        icon: "☰",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::ForEachCell,
-        label: "For each cell",
-        description: "Runs its sub-actions once per selected search-area cell (no Image Search).",
-        category: ActionCategory::ControlFlow,
-        icon: "▦",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Conditional,
-        label: "If",
-        description: "Runs its sub-actions only when the conditions are true.",
-        category: ActionCategory::ControlFlow,
-        icon: "?",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Wait,
-        label: "Wait",
-        description: "Sleeps for a duration or until you press the continue key.",
-        category: ActionCategory::Wait,
-        icon: "⏱",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::Prompt,
-        label: "Prompt",
-        description: "Asks for items, areas, text, or other catalog picks and stores the answers in variables.",
-        category: ActionCategory::Wait,
-        icon: "💬",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::FocusWindow,
-        label: "Focus window",
-        description: "Brings a window to the front, matched by program and title.",
-        category: ActionCategory::Miscellaneous,
-        icon: "👁",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::RunMacro,
-        label: "Run macro",
-        description: "Runs another macro inline as a sub-routine.",
-        category: ActionCategory::Miscellaneous,
-        icon: "▶",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::NavigateSelect,
-        label: "Navigate Select",
-        description:
-            "Navigates an atlas of search areas and points with chords; Nav Key children branch on custom keys.",
-        category: ActionCategory::Miscellaneous,
-        icon: "⌖",
-        delay_class: DelayClass::None,
-    },
-    ActionTypeMeta {
-        action_type: ActionType::NavigateKey,
-        label: "Nav Key",
-        description: "Under Navigate Select: when this chord is pressed, runs nested actions.",
-        category: ActionCategory::Miscellaneous,
-        // ⌨-family / Misc Technical glyphs (⎇) often tofu in egui fonts.
-        icon: "🔑",
-        delay_class: DelayClass::None,
-    },
-];
+impl ActionType {
+    /// This type's metadata.
+    pub const fn meta(self) -> &'static ActionTypeMeta {
+        match self {
+            Self::Move => &ActionTypeMeta {
+            action_type: Self::Move,
+            label: "Mouse Move",
+            description: "Moves the mouse cursor to a target position.",
+            category: ActionCategory::MouseKeyboard,
+            icon: "➔",
+            delay_class: DelayClass::Mouse,
+            },
+            Self::Click => &ActionTypeMeta {
+            action_type: Self::Click,
+            label: "Click",
+            description: "Clicks a mouse button at the current cursor position.",
+            category: ActionCategory::MouseKeyboard,
+            icon: "⬇",
+            delay_class: DelayClass::Mouse,
+            },
+            Self::Key => &ActionTypeMeta {
+            action_type: Self::Key,
+            label: "Key",
+            description: "Presses or releases a single keyboard key.",
+            category: ActionCategory::MouseKeyboard,
+            icon: "⬇",
+            delay_class: DelayClass::Keyboard,
+            },
+            Self::Type => &ActionTypeMeta {
+            action_type: Self::Type,
+            label: "Type",
+            description: "Types out a string of text, one character at a time.",
+            category: ActionCategory::MouseKeyboard,
+            icon: "⌨",
+            delay_class: DelayClass::Keyboard,
+            },
+            Self::ImageSearch => &ActionTypeMeta {
+            action_type: Self::ImageSearch,
+            label: "Image Search",
+            description: "Searches a screen region for images and saves match coordinates.",
+            category: ActionCategory::Detection,
+            icon: "🔍",
+            delay_class: DelayClass::None,
+            },
+            Self::Ocr => &ActionTypeMeta {
+            action_type: Self::Ocr,
+            label: "OCR",
+            description:
+                "Reads text from a screen region; runs nested actions when the target is found.",
+            category: ActionCategory::Detection,
+            icon: "🔤",
+            delay_class: DelayClass::None,
+            },
+            Self::FindPixel => &ActionTypeMeta {
+            action_type: Self::FindPixel,
+            label: "Find pixel",
+            description: "Scans a region for a pixel color; runs nested actions when found.",
+            category: ActionCategory::Detection,
+            icon: "🎨",
+            delay_class: DelayClass::None,
+            },
+            Self::SetVariable => &ActionTypeMeta {
+            action_type: Self::SetVariable,
+            label: "Set",
+            description:
+                "Assigns a value to a variable; arithmetic expressions and {refs} are evaluated.",
+            category: ActionCategory::Variables,
+            icon: "x",
+            delay_class: DelayClass::None,
+            },
+            Self::SaveVariable => &ActionTypeMeta {
+            action_type: Self::SaveVariable,
+            label: "Save to",
+            description: "Writes a variable's value out to a file or the clipboard.",
+            category: ActionCategory::Variables,
+            icon: "💾",
+            delay_class: DelayClass::None,
+            },
+            Self::Loop => &ActionTypeMeta {
+            action_type: Self::Loop,
+            label: "Loop",
+            description: "Repeats its sub-actions a set number of times.",
+            category: ActionCategory::ControlFlow,
+            icon: "↻",
+            delay_class: DelayClass::None,
+            },
+            Self::While => &ActionTypeMeta {
+            action_type: Self::While,
+            label: "While",
+            description: "Repeats its sub-actions while conditions remain true.",
+            category: ActionCategory::ControlFlow,
+            icon: "↻",
+            delay_class: DelayClass::None,
+            },
+            Self::LoopJump => &ActionTypeMeta {
+            action_type: Self::LoopJump,
+            label: "Break / Continue",
+            description: "Break exits the innermost loop; Continue skips to its next iteration.",
+            category: ActionCategory::ControlFlow,
+            icon: "⏹",
+            delay_class: DelayClass::None,
+            },
+            Self::ForEachRow => &ActionTypeMeta {
+            action_type: Self::ForEachRow,
+            label: "For each row",
+            description: "Runs its sub-actions once per row of a list source.",
+            category: ActionCategory::ControlFlow,
+            icon: "☰",
+            delay_class: DelayClass::None,
+            },
+            Self::ForEachCell => &ActionTypeMeta {
+            action_type: Self::ForEachCell,
+            label: "For each cell",
+            description: "Runs its sub-actions once per selected search-area cell (no Image Search).",
+            category: ActionCategory::ControlFlow,
+            icon: "▦",
+            delay_class: DelayClass::None,
+            },
+            Self::Conditional => &ActionTypeMeta {
+            action_type: Self::Conditional,
+            label: "If",
+            description: "Runs its sub-actions only when the conditions are true.",
+            category: ActionCategory::ControlFlow,
+            icon: "?",
+            delay_class: DelayClass::None,
+            },
+            Self::Wait => &ActionTypeMeta {
+            action_type: Self::Wait,
+            label: "Wait",
+            description: "Sleeps for a duration or until you press the continue key.",
+            category: ActionCategory::Wait,
+            icon: "⏱",
+            delay_class: DelayClass::None,
+            },
+            Self::Prompt => &ActionTypeMeta {
+            action_type: Self::Prompt,
+            label: "Prompt",
+            description: "Asks for items, areas, text, or other catalog picks and stores the answers in variables.",
+            category: ActionCategory::Wait,
+            icon: "💬",
+            delay_class: DelayClass::None,
+            },
+            Self::FocusWindow => &ActionTypeMeta {
+            action_type: Self::FocusWindow,
+            label: "Focus window",
+            description: "Brings a window to the front, matched by program and title.",
+            category: ActionCategory::Miscellaneous,
+            icon: "👁",
+            delay_class: DelayClass::None,
+            },
+            Self::RunMacro => &ActionTypeMeta {
+            action_type: Self::RunMacro,
+            label: "Run macro",
+            description: "Runs another macro inline as a sub-routine.",
+            category: ActionCategory::Miscellaneous,
+            icon: "▶",
+            delay_class: DelayClass::None,
+            },
+            Self::NavigateSelect => &ActionTypeMeta {
+            action_type: Self::NavigateSelect,
+            label: "Navigate Select",
+            description:
+                "Navigates an atlas of search areas and points with chords; Nav Key children branch on custom keys.",
+            category: ActionCategory::Miscellaneous,
+            icon: "⌖",
+            delay_class: DelayClass::None,
+            },
+            Self::NavigateKey => &ActionTypeMeta {
+            action_type: Self::NavigateKey,
+            label: "Nav Key",
+            description: "Under Navigate Select: when this chord is pressed, runs nested actions.",
+            category: ActionCategory::Miscellaneous,
+            // ⌨-family / Misc Technical glyphs (⎇) often tofu in egui fonts.
+            icon: "🔑",
+            delay_class: DelayClass::None,
+            },
+        }
+    }
+}
 
-/// All action type metadata rows (picker order).
+const ACTION_TYPE_TABLE: [ActionTypeMeta; ActionType::ALL.len()] = {
+    let mut table = [*ActionType::Move.meta(); ActionType::ALL.len()];
+    let mut i = 0;
+    while i < table.len() {
+        table[i] = *ActionType::ALL[i].meta();
+        i += 1;
+    }
+    table
+};
+
+/// Every type's metadata, in [`ActionType::ALL`] (picker) order.
 pub fn action_type_table() -> &'static [ActionTypeMeta] {
-    ACTION_TYPE_TABLE
+    &ACTION_TYPE_TABLE
 }
 
 impl ActionType {
-    /// This type's taxonomy row.
-    pub fn meta(self) -> &'static ActionTypeMeta {
-        ACTION_TYPE_TABLE
-            .iter()
-            .find(|m| m.action_type == self)
-            .expect("every ActionType has a taxonomy row (every_type_has_one_row)")
-    }
-
     pub fn label(self) -> &'static str {
         self.meta().label
     }
@@ -276,16 +283,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_type_has_one_row() {
-        assert_eq!(ACTION_TYPE_TABLE.len(), ActionType::ALL.len());
+    fn table_is_every_type_in_order() {
         assert_eq!(ACTION_KIND_COUNT, ActionType::ALL.len());
-        for &t in ActionType::ALL {
-            let rows = ACTION_TYPE_TABLE
-                .iter()
-                .filter(|m| m.action_type == t)
-                .count();
-            assert_eq!(rows, 1, "{t:?} needs exactly one taxonomy row");
-            assert_eq!(t.meta().action_type, t);
+        for (m, &t) in ACTION_TYPE_TABLE.iter().zip(ActionType::ALL) {
+            assert_eq!(m.action_type, t);
         }
     }
 

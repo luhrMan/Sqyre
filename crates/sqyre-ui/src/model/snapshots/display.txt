@@ -110,46 +110,6 @@ filled click
   params: [Type = Click] [Button = Left] [State = Down]
   tree: [Type = Click] [Button = Left] [State = Down]
   pills: [Left] [Down]
-blank loop
-  params: [Type = Loop] [Count = 1] [Name = ]
-  tree: [Type = Loop] [Count = 1] [Name = ]
-  pills: [1]
-blank while
-  params: [Type = While] [Name = ] [Match = All clauses] [Clauses =  (extra)] [Max iterations = 0 (extra)]
-  tree: [Type = While] [Name = ] [Match = All clauses] [Clauses =  (extra)] [Max iterations = 0 (extra)]
-  pills: [All clauses]
-blank conditional
-  params: [Type = If] [Name = ] [Match = All clauses] [Clauses =  (extra)]
-  tree: [Type = If] [Name = ] [Match = All clauses] [Clauses =  (extra)]
-  pills: [All clauses]
-blank imagesearch
-  params: [Type = Image Search] [Name = ] [Items = ] [Tags = ] [Search area = General~Monitor 1 Center Square (extra)] [Tolerance = 0.95 (extra)] [Blur = 5 (extra)] [Method = Default (recommended) (extra)] [Wait mode = instant (extra)]
-  tree: [Type = Image Search] [Name = ] [Search area = General~Monitor 1 Center Square (extra)] [Tolerance = 0.95 (extra)] [Blur = 5 (extra)] [Method = Default (recommended) (extra)] [Wait mode = instant (extra)]
-  pills:
-blank ocr
-  params: [Type = OCR] [Name = ] [Target = template] [Search area = General~Monitor 1 Center Square (extra)] [Wait mode = instant (extra)]
-  tree: [Type = OCR] [Name = ] [Target = template] [Search area = General~Monitor 1 Center Square (extra)] [Wait mode = instant (extra)]
-  pills: [template]
-blank findpixel
-  params: [Type = Find pixel] [Name = ] [Search area = General~Monitor 1 Center Square (extra)] [Target color = ffffff] [Color tolerance = 0% (extra)] [Wait mode = instant (extra)]
-  tree: [Type = Find pixel] [Name = ] [Search area = General~Monitor 1 Center Square (extra)] [Target color = ffffff] [Color tolerance = 0% (extra)] [Wait mode = instant (extra)]
-  pills: [ffffff]
-blank foreachrow
-  params: [Type = For each row] [Name = ] [Sources = 1] [Start row = 1 (extra)] [End row =  (extra)]
-  tree: [Type = For each row] [Name = ] [Sources = 1] [Start row = 1 (extra)] [End row =  (extra)]
-  pills: [1]
-blank foreachcell
-  params: [Type = For each cell] [Name = ] [Cells = (unset)]
-  tree: [Type = For each cell] [Name = ] [Cells = (unset)]
-  pills: [(unset)]
-blank wait
-  params: [Type = Wait] [Time (ms) = 1000 ms]
-  tree: [Type = Wait] [Time (ms) = 1000 ms]
-  pills: [1000 ms]
-blank prompt
-  params: [Type = Prompt] [Message = ] [Variable = Not set]
-  tree: [Type = Prompt] [Message = ] [Variable = Not set]
-  pills: [Not set]
 blank move
   params: [Type = Mouse Move] [Point = (unset)] [Smooth = Smooth (extra)] [Smooth low = 0.05 (extra)] [Smooth high = 0.2 (extra)] [Smooth delay ms = 1 ms (extra)]
   tree: [Type = Mouse Move] [Point = (unset)] [Smooth = Smooth (extra)] [Smooth low = 0.05 (extra)] [Smooth high = 0.2 (extra)] [Smooth delay ms = 1 ms (extra)]
@@ -166,6 +126,18 @@ blank type
   params: [Type = Type] [Text = ] [Delay ms = 0 ms (extra)]
   tree: [Type = Type] [Text = ] [Delay ms = 0 ms (extra)]
   pills:
+blank imagesearch
+  params: [Type = Image Search] [Name = ] [Items = ] [Tags = ] [Search area = General~Monitor 1 Center Square (extra)] [Tolerance = 0.95 (extra)] [Blur = 5 (extra)] [Method = Default (recommended) (extra)] [Wait mode = instant (extra)]
+  tree: [Type = Image Search] [Name = ] [Search area = General~Monitor 1 Center Square (extra)] [Tolerance = 0.95 (extra)] [Blur = 5 (extra)] [Method = Default (recommended) (extra)] [Wait mode = instant (extra)]
+  pills:
+blank ocr
+  params: [Type = OCR] [Name = ] [Target = template] [Search area = General~Monitor 1 Center Square (extra)] [Wait mode = instant (extra)]
+  tree: [Type = OCR] [Name = ] [Target = template] [Search area = General~Monitor 1 Center Square (extra)] [Wait mode = instant (extra)]
+  pills: [template]
+blank findpixel
+  params: [Type = Find pixel] [Name = ] [Search area = General~Monitor 1 Center Square (extra)] [Target color = ffffff] [Color tolerance = 0% (extra)] [Wait mode = instant (extra)]
+  tree: [Type = Find pixel] [Name = ] [Search area = General~Monitor 1 Center Square (extra)] [Target color = ffffff] [Color tolerance = 0% (extra)] [Wait mode = instant (extra)]
+  pills: [ffffff]
 blank setvariable
   params: [Type = Set] [Variable = Not set] [Value = ]
   tree: [Type = Set] [Variable = Not set] [Value = ]
@@ -174,6 +146,38 @@ blank savevariable
   params: [Type = Save to] [Variable = Not set] [Destination = Not set] [Append = ]
   tree: [Type = Save to] [Variable = Not set] [Destination = Not set] [Append = ]
   pills: [Not set] [Not set]
+blank loop
+  params: [Type = Loop] [Count = 1] [Name = ]
+  tree: [Type = Loop] [Count = 1] [Name = ]
+  pills: [1]
+blank while
+  params: [Type = While] [Name = ] [Match = All clauses] [Clauses =  (extra)] [Max iterations = 0 (extra)]
+  tree: [Type = While] [Name = ] [Match = All clauses] [Clauses =  (extra)] [Max iterations = 0 (extra)]
+  pills: [All clauses]
+blank loopjump
+  params: [Type = Break / Continue] [Mode = Break]
+  tree: [Type = Break / Continue] [Mode = Break]
+  pills: [Break]
+blank foreachrow
+  params: [Type = For each row] [Name = ] [Sources = 1] [Start row = 1 (extra)] [End row =  (extra)]
+  tree: [Type = For each row] [Name = ] [Sources = 1] [Start row = 1 (extra)] [End row =  (extra)]
+  pills: [1]
+blank foreachcell
+  params: [Type = For each cell] [Name = ] [Cells = (unset)]
+  tree: [Type = For each cell] [Name = ] [Cells = (unset)]
+  pills: [(unset)]
+blank conditional
+  params: [Type = If] [Name = ] [Match = All clauses] [Clauses =  (extra)]
+  tree: [Type = If] [Name = ] [Match = All clauses] [Clauses =  (extra)]
+  pills: [All clauses]
+blank wait
+  params: [Type = Wait] [Time (ms) = 1000 ms]
+  tree: [Type = Wait] [Time (ms) = 1000 ms]
+  pills: [1000 ms]
+blank prompt
+  params: [Type = Prompt] [Message = ] [Variable = Not set]
+  tree: [Type = Prompt] [Message = ] [Variable = Not set]
+  pills: [Not set]
 blank focuswindow
   params: [Type = Focus window] [App = Not set (extra)] [Window title = Not set] [Previous window = ]
   tree: [Type = Focus window] [App = Not set (extra)] [Window title = Not set] [Previous window = ]
@@ -182,15 +186,11 @@ blank runmacro
   params: [Type = Run macro] [Macro = Not set]
   tree: [Type = Run macro] [Macro = Not set]
   pills: [Not set]
-blank navigatekey
-  params: [Type = Nav Key] [Chord = Not set] [Exit = ]
-  tree: [Type = Nav Key] [Chord = Not set] [Exit = ]
-  pills: [Not set]
-blank loopjump
-  params: [Type = Break / Continue] [Mode = Break]
-  tree: [Type = Break / Continue] [Mode = Break]
-  pills: [Break]
 blank navigateselect
   params: [Type = Navigate Select] [Program = ] [Atlas = ]
   tree: [Type = Navigate Select] [Program = ] [Atlas = ]
   pills:
+blank navigatekey
+  params: [Type = Nav Key] [Chord = Not set] [Exit = ]
+  tree: [Type = Nav Key] [Chord = Not set] [Exit = ]
+  pills: [Not set]
