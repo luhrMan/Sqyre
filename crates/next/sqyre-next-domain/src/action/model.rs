@@ -614,8 +614,6 @@ pub struct ImageSearchData {
     /// (union with [`Self::targets`], resolved at run time).
     #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
     pub target_tags: Vec<TagFilter>,
-    #[serde(rename = "searcharea", default)]
-    pub search_area: CoordRef<kind::SearchArea>,
     #[serde(default)]
     pub tolerance: f64,
     #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
@@ -663,7 +661,6 @@ impl Default for ImageSearchData {
             name: String::new(),
             targets: Vec::new(),
             target_tags: Vec::new(),
-            search_area: CoordRef::Unset,
             tolerance: 0.0,
             blur: ImageBlur::value(),
             match_scale_percent: MatchScalePercent::value(),
@@ -684,8 +681,6 @@ pub struct OcrData {
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub target: String,
-    #[serde(rename = "searcharea", default)]
-    pub search_area: CoordRef<kind::SearchArea>,
     #[serde(
         rename = "outputvariable",
         default = "OcrText::value",
@@ -739,7 +734,6 @@ impl Default for OcrData {
         Self {
             name: String::new(),
             target: String::new(),
-            search_area: CoordRef::Unset,
             output_variable: OcrText::value(),
             match_mode: crate::OcrMatchMode::default(),
             case_sensitive: false,
@@ -759,8 +753,6 @@ impl Default for OcrData {
 pub struct FindPixelData {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    #[serde(rename = "searcharea", default)]
-    pub search_area: CoordRef<kind::SearchArea>,
     #[serde(
         rename = "targetcolor",
         default = "TargetColor::value",
@@ -781,7 +773,6 @@ impl Default for FindPixelData {
     fn default() -> Self {
         Self {
             name: String::new(),
-            search_area: CoordRef::Unset,
             target_color: TargetColor::value(),
             color_tolerance: 0,
             detection: DetectionBranch::default(),
@@ -789,9 +780,13 @@ impl Default for FindPixelData {
     }
 }
 
-/// Shared wait / coords / branch fields for ImageSearch, OCR, and FindPixel.
+/// Shared search area / wait / coords / branch fields for ImageSearch, OCR,
+/// and FindPixel.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct DetectionBranch {
+    /// Where on screen the action looks.
+    #[serde(rename = "searcharea", default)]
+    pub search_area: CoordRef<kind::SearchArea>,
     #[serde(flatten)]
     pub wait: WaitTilFoundConfig,
     #[serde(flatten)]

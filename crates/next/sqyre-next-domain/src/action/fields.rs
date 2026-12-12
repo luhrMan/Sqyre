@@ -859,6 +859,7 @@ field_list! {
 
 field_list! {
     impl DetectionBranch {
+        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         wait: [WaitTilFoundConfig],
         coords: [CoordinateOutputs],
         order: [MatchOrder],
@@ -872,7 +873,6 @@ field_list! {
         name: (NAME),
         targets: (f("targets", "Items", Refs(EntityKind::Of(ProgramEntityKind::Item))).tree()),
         target_tags: (f("targettags", "Tags", TagFilters).tree()),
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         tolerance: (f("tolerance", "Tolerance", Bounded(Bounded::MATCH_TOLERANCE)).tip()),
         blur: (f("blur", "Blur", Bounded(Bounded::BLUR)).tip()),
         match_scale_percent: (f(
@@ -899,7 +899,6 @@ field_list! {
     impl OcrData {
         name: (NAME),
         target: (f("target", "Target", Text).tree()),
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         output_variable: (f("outputvariable", "Output variable", Output(BindingRole::Output))),
         match_mode: (f("matchmode", "Match", Enum(OcrMatchMode::KEYS))),
         case_sensitive: (f("casesensitive", "Case sensitive", Bool)),
@@ -916,7 +915,6 @@ field_list! {
 field_list! {
     impl FindPixelData {
         name: (NAME),
-        search_area: (f("searcharea", "Search area", Coord(SEARCH_AREA)).needed().tip()),
         target_color: (f("targetcolor", "Target color", Color).needed().tree()),
         color_tolerance: (f(
             "colortolerance",

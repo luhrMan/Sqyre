@@ -425,8 +425,11 @@ mod tests {
     fn image_search(targets: Vec<&str>, area: &str) -> Action {
         Action::new(ActionKind::ImageSearch(Box::new(crate::ImageSearchData {
             targets: targets.into_iter().map(str::to_string).collect(),
-            search_area: CoordRef::parse(area),
             tolerance: 0.9,
+            detection: crate::DetectionBranch {
+                search_area: CoordRef::parse(area),
+                ..Default::default()
+            },
             ..Default::default()
         })))
     }
@@ -450,7 +453,7 @@ mod tests {
             ActionKind::Move { point, .. } => points.push(point.to_wire()),
             ActionKind::ImageSearch(d) => {
                 targets.clone_from(&d.targets);
-                area = d.search_area.to_wire();
+                area = d.detection.search_area.to_wire();
             }
             _ => {}
         });

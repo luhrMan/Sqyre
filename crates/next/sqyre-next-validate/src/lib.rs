@@ -1037,7 +1037,8 @@ mod tests {
         assert_eq!(e.to_string(), "OCR: Resize must be between 0.01 and 10");
     }
     use sqyre_next_domain::{
-        CoordRef, Key, PressState, ScalarValue, VariableAssignment, VariableDecl, VariableType,
+        CoordRef, DetectionBranch, Key, PressState, ScalarValue, VariableAssignment, VariableDecl,
+        VariableType,
     };
 
     /// Detection branch whose wait config is an all-zero WaitUntilFound (invalid).
@@ -1473,9 +1474,12 @@ mod tests {
     fn validate_image_search_requires_target_and_wait_timeout() {
         let empty = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
-                search_area: CoordRef::area("Game", "Box"),
                 tolerance: 0.95,
                 blur: 5,
+                detection: DetectionBranch {
+                    search_area: CoordRef::area("Game", "Box"),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         )));
@@ -1489,9 +1493,12 @@ mod tests {
         let tags_only = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
                 target_tags: vec!["+weapon".into()],
-                search_area: CoordRef::area("Game", "Box"),
                 tolerance: 0.95,
                 blur: 5,
+                detection: DetectionBranch {
+                    search_area: CoordRef::area("Game", "Box"),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
         )));
@@ -1500,10 +1507,12 @@ mod tests {
         let bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
                 targets: vec!["Game~Item".into()],
-                search_area: CoordRef::area("Game", "Box"),
                 tolerance: 0.95,
                 blur: 5,
-                detection: bad_wait_detection(),
+                detection: DetectionBranch {
+                    search_area: CoordRef::area("Game", "Box"),
+                    ..bad_wait_detection()
+                },
                 ..Default::default()
             },
         )));
@@ -1519,7 +1528,6 @@ mod tests {
         // Empty targets must not mask a bad wait on persist.
         let empty_bad_wait = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
-                search_area: Default::default(),
                 tolerance: 0.95,
                 blur: 5,
                 detection: bad_wait_detection(),
@@ -1721,7 +1729,6 @@ mod tests {
         let image = Action::new(ActionKind::ImageSearch(Box::new(
             sqyre_next_domain::ImageSearchData {
                 targets: vec!["Game~Item".into()],
-                search_area: Default::default(),
                 tolerance: 0.95,
                 blur: 5,
                 ..Default::default()

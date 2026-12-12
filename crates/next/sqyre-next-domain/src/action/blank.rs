@@ -27,9 +27,11 @@ fn move_children(point: CoordRef<crate::kind::Point>) -> Vec<Action> {
     })]
 }
 
-/// Detection branch whose child moves to each hit ([`IMAGE_SEARCH_REFERENCE`]).
+/// Detection branch over [`DEFAULT_SEARCH_AREA`] whose child moves to each
+/// hit ([`IMAGE_SEARCH_REFERENCE`]).
 fn detection_with_move() -> DetectionBranch {
     DetectionBranch {
+        search_area: general_area(DEFAULT_SEARCH_AREA),
         subactions: move_children(general_point(IMAGE_SEARCH_REFERENCE)),
         ..DetectionBranch::default()
     }
@@ -94,20 +96,17 @@ impl ActionKind {
                 blur: 5,
                 match_scale_percent: DEFAULT_MATCH_SCALE_PERCENT,
                 match_method: MatchMethod::CcoeffNormed,
-                search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()
             })),
             ActionType::Ocr => ActionKind::Ocr(Box::new(OcrData {
                 target: "template".into(),
                 resize: 1.0,
-                search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()
             })),
             ActionType::FindPixel => ActionKind::FindPixel(Box::new(FindPixelData {
                 target_color: crate::Rgb::WHITE.into(),
-                search_area: general_area(DEFAULT_SEARCH_AREA),
                 detection: detection_with_move(),
                 ..Default::default()
             })),
@@ -278,14 +277,13 @@ mod tests {
             ActionType::FindPixel,
         ] {
             let a = Action::blank(key);
-            let (search_area, subs) = match &a.kind {
-                ActionKind::ImageSearch(d) => (&d.search_area, &d.detection.subactions),
-                ActionKind::Ocr(d) => (&d.search_area, &d.detection.subactions),
-                ActionKind::FindPixel(d) => (&d.search_area, &d.detection.subactions),
-                other => panic!("expected detection kind for {key:?}, got {other:?}"),
-            };
+            let detection = a
+                .kind
+                .detection()
+                .unwrap_or_else(|| panic!("expected detection kind for {key:?}"));
+            let subs = &detection.subactions;
             assert_eq!(
-                search_area.to_wire(),
+                detection.search_area.to_wire(),
                 format!("{GENERAL_PROGRAM}{PROGRAM_DELIMITER}{DEFAULT_SEARCH_AREA}")
             );
             assert_seeded_move(subs, IMAGE_SEARCH_REFERENCE);

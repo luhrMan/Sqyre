@@ -332,10 +332,10 @@ mod tests {
             sqyre_next_domain::ImageSearchData {
                 name: "find sword".into(),
                 targets: vec!["Game~Sword".into(), "Game~Shield".into()],
-                search_area: CoordRef::area("Game", "Arena"),
                 tolerance: 0.87,
                 blur: 3,
                 detection: DetectionBranch {
+                    search_area: CoordRef::area("Game", "Arena"),
                     wait: WaitTilFoundConfig {
                         repeat_mode: RepeatMode::WaitUntilFound,
                         wait_til_found_seconds: 1.5,
@@ -387,9 +387,7 @@ mod tests {
                         max_iterations: 42,
                     },
                     coords: CoordinateOutputs::default(),
-                    order: Default::default(),
-                    subactions: Vec::new(),
-                    else_actions: Vec::new(),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -420,7 +418,7 @@ blur: 5
         match action.kind {
             ActionKind::ImageSearch(d) => {
                 assert_eq!(d.targets, vec!["Game~Sword".to_string()]);
-                assert_eq!(d.search_area.to_wire(), "Game~Arena");
+                assert_eq!(d.detection.search_area.to_wire(), "Game~Arena");
                 assert_eq!(d.sort_by, sqyre_next_domain::ItemSortBy::Name);
                 assert_eq!(d.sort_then, sqyre_next_domain::ItemSortThen::NameAsc);
             }

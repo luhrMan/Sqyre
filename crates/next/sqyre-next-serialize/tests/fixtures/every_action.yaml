@@ -48,7 +48,6 @@ root:
     - Prog~Item B
     targettags:
     - loot
-    searcharea: Prog~Area
     tolerance: 0.8
     blur: 3
     matchscalepercent: 50
@@ -59,6 +58,7 @@ root:
     tagpriority:
     - rare
     - common
+    searcharea: Prog~Area
     repeatmode: waituntilfound
     waittilfoundseconds: 4.0
     waittilfoundintervalms: 250
@@ -77,7 +77,6 @@ root:
   - type: ocr
     name: read
     target: Hello
-    searcharea: Prog~Area
     outputvariable: txt
     matchmode: exact
     casesensitive: true
@@ -87,6 +86,7 @@ root:
     grayscale: false
     thresholdotsu: true
     thresholdinvert: true
+    searcharea: Prog~Area
     repeatmode: repeatwhilefound
     waittilfoundseconds: 2.5
     waittilfoundintervalms: 100
@@ -105,9 +105,9 @@ root:
       mode: break
   - type: findpixel
     name: px
-    searcharea: Prog~Area
     targetcolor: 00ff00
     colortolerance: 12
+    searcharea: Prog~Area
     repeatmode: once
     waittilfoundseconds: 1.5
     waittilfoundintervalms: 50
