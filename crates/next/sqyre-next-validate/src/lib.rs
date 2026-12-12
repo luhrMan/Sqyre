@@ -227,49 +227,6 @@ fn is_windows_reserved_device_name(name: &str) -> bool {
     )
 }
 
-pub fn parse_positive_i32(s: &str) -> Result<i32> {
-    let s = s.trim();
-    if s.is_empty() {
-        return Err(ValidateError::Message("must be a positive integer".into()));
-    }
-    let v: i32 = s
-        .parse()
-        .map_err(|_| ValidateError::Message(format!("must be a positive integer: {s:?}")))?;
-    if v <= 0 {
-        return Err(ValidateError::Message(format!(
-            "must be a positive integer: {s:?}"
-        )));
-    }
-    Ok(v)
-}
-
-pub fn parse_non_negative_i32(s: &str) -> Result<i32> {
-    let s = s.trim();
-    if s.is_empty() {
-        return Err(ValidateError::Message(
-            "must be a non-negative integer".into(),
-        ));
-    }
-    let v: i32 = s
-        .parse()
-        .map_err(|_| ValidateError::Message(format!("must be a non-negative integer: {s:?}")))?;
-    if v < 0 {
-        return Err(ValidateError::Message(format!(
-            "must be a non-negative integer: {s:?}"
-        )));
-    }
-    Ok(v)
-}
-
-/// Item grid cols/rows > 0 and stack_max ≥ 0.
-pub fn validate_item_grid_fields(cols: &str, rows: &str, stack_max: &str) -> Result<()> {
-    parse_positive_i32(cols).map_err(|e| ValidateError::Message(format!("cols: {e}")))?;
-    parse_positive_i32(rows).map_err(|e| ValidateError::Message(format!("rows: {e}")))?;
-    parse_non_negative_i32(stack_max)
-        .map_err(|e| ValidateError::Message(format!("stack max: {e}")))?;
-    Ok(())
-}
-
 /// When all four coords are numeric literals, require positive width/height.
 /// Variable refs (`${…}`) skip the bounds check.
 pub fn validate_search_area_literal_bounds(
@@ -1071,25 +1028,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_int_helpers_reject_empty_and_bad_input() {
-        assert_eq!(
-            parse_positive_i32("").unwrap_err().to_string(),
-            "must be a positive integer"
-        );
-        assert!(parse_positive_i32("abc").is_err());
-        assert!(parse_positive_i32("0").is_err());
-        assert!(parse_positive_i32("-3").is_err());
-        assert_eq!(parse_positive_i32(" 4 ").unwrap(), 4);
-        assert_eq!(
-            parse_non_negative_i32("").unwrap_err().to_string(),
-            "must be a non-negative integer"
-        );
-        assert!(parse_non_negative_i32("x").is_err());
-        assert!(parse_non_negative_i32("-1").is_err());
-        assert_eq!(parse_non_negative_i32("0").unwrap(), 0);
-    }
-
-    #[test]
     fn search_area_bounds_skips_non_literal_and_rejects_bad_dims() {
         // Any non-literal coord (empty or {var}) skips the bounds check.
         assert!(validate_search_area_literal_bounds("", "0", "10", "10").is_ok());
@@ -1245,10 +1183,7 @@ mod tests {
     }
 
     #[test]
-    fn item_grid_and_search_area_bounds() {
-        assert!(validate_item_grid_fields("2", "3", "0").is_ok());
-        assert!(validate_item_grid_fields("0", "3", "0").is_err());
-        assert!(validate_item_grid_fields("2", "3", "-1").is_err());
+    fn search_area_literal_bounds() {
         assert!(validate_search_area_literal_bounds("0", "0", "10", "10").is_ok());
         assert!(validate_search_area_literal_bounds("10", "10", "10", "10").is_err());
         assert!(validate_search_area_literal_bounds("{a}", "0", "10", "10").is_ok());
