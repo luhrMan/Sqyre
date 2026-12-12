@@ -255,22 +255,11 @@ impl crate::ActionKind {
             Press(press) => press.input.delay_class(),
             Move(_) | Scroll(_) => DelayClass::Mouse,
             Type(_) => DelayClass::Keyboard,
-            Loop(_)
-            | Conditional(_)
-            | ImageSearch(_)
-            | Ocr(_)
-            | FindPixel(_)
-            | ForEachRow(_)
-            | ForEachCell(_)
-            | Wait(_)
-            | Prompt(_)
-            | SetVariable(_)
-            | SaveVariable(_)
-            | FocusWindow(_)
-            | RunMacro(_)
-            | NavigateSelect(_)
-            | NavigateKey { .. }
-            | LoopJump(_) => DelayClass::None,
+            Loop(_) | Conditional(_) | ImageSearch(_) | Ocr(_) | FindPixel(_) | ForEachRow(_)
+            | ForEachCell(_) | Wait(_) | Prompt(_) | SetVariable(_) | SaveVariable(_)
+            | FocusWindow(_) | RunMacro(_) | NavigateSelect(_) | NavigateKey(_) | LoopJump(_) => {
+                DelayClass::None
+            }
         }
     }
 }

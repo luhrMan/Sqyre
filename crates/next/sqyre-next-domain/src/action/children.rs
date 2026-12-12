@@ -64,7 +64,7 @@ impl ActionKind {
             | Self::Conditional(Conditional { subactions, .. })
             | Self::ForEachRow(ForEachRow { subactions, .. })
             | Self::ForEachCell(ForEachCell { subactions, .. })
-            | Self::NavigateKey { subactions, .. } => subactions,
+            | Self::NavigateKey(NavigateKey { subactions, .. }) => subactions,
             Self::ImageSearch(d) => &d.detection.subactions,
             Self::Ocr(d) => &d.detection.subactions,
             Self::FindPixel(d) => &d.detection.subactions,
@@ -79,7 +79,7 @@ impl ActionKind {
             | Self::Conditional(Conditional { subactions, .. })
             | Self::ForEachRow(ForEachRow { subactions, .. })
             | Self::ForEachCell(ForEachCell { subactions, .. })
-            | Self::NavigateKey { subactions, .. } => Some(subactions),
+            | Self::NavigateKey(NavigateKey { subactions, .. }) => Some(subactions),
             Self::ImageSearch(d) => Some(&mut d.detection.subactions),
             Self::Ocr(d) => Some(&mut d.detection.subactions),
             Self::FindPixel(d) => Some(&mut d.detection.subactions),

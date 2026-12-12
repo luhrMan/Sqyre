@@ -20,6 +20,7 @@ use crate::ForEachRow;
 use crate::Loop;
 use crate::LoopJump;
 use crate::Move;
+use crate::NavigateKey;
 use crate::Prompt;
 use crate::RunMacro;
 use crate::SaveVariable;
@@ -701,47 +702,15 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
     out
 }
 
-/// An inline action variant's field list, for `action_fields!`: `field:
-/// (spec)`, one per field, in wire order.
-macro_rules! field_list {
-    (@member_ignores $field:ident, ($spec:expr), $key:ident) => {{
-        let _ = $field;
-        false
-    }};
-    (@rows $($row:tt)+) => {
-        &concat::<{ 0 $(+ field_list!(@len $row))+ }>(&[$(field_list!(@part $row)),+])
-    };
-    (@len ($spec:expr)) => { 1 };
-    (@part ($spec:expr)) => { &[$spec] };
-    (@visit $v:ident, $field:ident, ($spec:expr)) => {
-        $v(
-            {
-                const SPEC: &FieldSpec = &$spec;
-                SPEC
-            },
-            FieldValue::field_ref($field),
-        )
-    };
-    (@visit_mut $v:ident, $field:ident, ($spec:expr)) => {
-        $v(
-            {
-                const SPEC: &FieldSpec = &$spec;
-                SPEC
-            },
-            FieldValue::field_mut($field),
-        )
-    };
-}
-
-/// [`ActionType::fields`], [`ActionKind::visit`] and [`ActionKind::visit_mut`]:
-/// each variant's fields inline, or the struct it boxes.
+/// [`ActionType::fields`], [`ActionKind::visit`], [`ActionKind::visit_mut`]
+/// and [`ActionKind::ignores`]: each variant's struct, which derives them.
 macro_rules! action_fields {
-    ($($Variant:ident $body:tt),+ $(,)?) => {
+    ($($Variant:ident($T:ty)),+ $(,)?) => {
         impl ActionType {
             /// The fields this type's actions have, in wire order.
             pub const fn fields(self) -> &'static [FieldSpec] {
                 match self {
-                    $(Self::$Variant => action_fields!(@list $body),)+
+                    $(Self::$Variant => <$T as Fields>::FIELDS,)+
                 }
             }
         }
@@ -750,11 +719,8 @@ macro_rules! action_fields {
             /// Calls `visitor` with each field's spec and value, in wire order.
             /// Nested actions and rows are one value each; follow them yourself.
             pub fn visit<'a>(&'a self, mut visitor: impl FnMut(&'static FieldSpec, FieldRef<'a>)) {
-                let visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>) = &mut visitor;
                 match self {
-                    $(action_fields!(@pat $Variant $body data) => {
-                        action_fields!(@visit visit, visitor, $body, data)
-                    })+
+                    $(ActionKind::$Variant(data) => <$T as Visit>::visit(data, &mut visitor),)+
                 }
             }
 
@@ -763,11 +729,8 @@ macro_rules! action_fields {
                 &'a mut self,
                 mut visitor: impl FnMut(&'static FieldSpec, FieldMut<'a>),
             ) {
-                let visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>) = &mut visitor;
                 match self {
-                    $(action_fields!(@pat $Variant $body data) => {
-                        action_fields!(@visit visit_mut, visitor, $body, data)
-                    })+
+                    $(ActionKind::$Variant(data) => <$T as Visit>::visit_mut(data, &mut visitor),)+
                 }
             }
 
@@ -777,33 +740,11 @@ macro_rules! action_fields {
             /// its flattened members.
             pub fn ignores(&self, field: &FieldSpec) -> bool {
                 match self {
-                    $(action_fields!(@pat $Variant $body data) => {
-                        action_fields!(@ignores $body, data, field)
-                    })+
+                    $(ActionKind::$Variant(data) => <$T as Visit>::ignores(data, field),)+
                 }
             }
         }
     };
-    (@ignores { $($field:ident: $row:tt),+ $(,)? }, $data:ident, $key:ident) => {
-        $(field_list!(@member_ignores $field, $row, $key) ||)+ false
-    };
-    (@ignores ($T:ty), $data:ident, $key:ident) => { <$T as Visit>::ignores($data, $key) };
-    (@list { $($field:ident: $row:tt),+ $(,)? }) => {{
-        const LIST: &[FieldSpec] = field_list!(@rows $($row)+);
-        LIST
-    }};
-    (@list ($T:ty)) => { <$T as Fields>::FIELDS };
-    (@pat $Variant:ident { $($field:ident: $row:tt),+ $(,)? } $data:ident) => {
-        ActionKind::$Variant { $($field),+ }
-    };
-    (@pat $Variant:ident ($T:ty) $data:ident) => { ActionKind::$Variant($data) };
-    (@visit visit, $v:ident, { $($field:ident: $row:tt),+ $(,)? }, $data:ident) => {{
-        $(field_list!(@visit $v, $field, $row);)+
-    }};
-    (@visit visit_mut, $v:ident, { $($field:ident: $row:tt),+ $(,)? }, $data:ident) => {{
-        $(field_list!(@visit_mut $v, $field, $row);)+
-    }};
-    (@visit $method:ident, $v:ident, ($T:ty), $data:ident) => { <$T as Visit>::$method($data, $v) };
 }
 
 use FieldKind::*;
@@ -879,12 +820,7 @@ action_fields! {
     SaveVariable(SaveVariable),
     FocusWindow(FocusWindow),
     RunMacro(RunMacro),
-    NavigateKey {
-        name: (f("name", "Name", Text)),
-        chord: (f("chord", "Chord", Keys).needed().tree()),
-        exit: (f("exit", "Exit", Bool).tree()),
-        subactions: (SUBACTIONS),
-    },
+    NavigateKey(NavigateKey),
     LoopJump(LoopJump),
     NavigateSelect(NavigateSelectData),
 }

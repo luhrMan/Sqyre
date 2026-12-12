@@ -141,12 +141,12 @@ impl ActionKind {
                     ..Default::default()
                 }))
             }
-            ActionType::NavigateKey => ActionKind::NavigateKey {
+            ActionType::NavigateKey => ActionKind::NavigateKey(NavigateKey {
                 name: String::new(),
                 chord: Vec::new(),
                 exit: false,
                 subactions: Vec::new(),
-            },
+            }),
         }
     }
 

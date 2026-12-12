@@ -1695,6 +1695,29 @@ pub struct RunMacro {
 
 impl Unused for RunMacro {}
 
+/// A chord of its own inside a Navigate Select: pressing it runs its
+/// actions.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct NavigateKey {
+    /// A name for this key.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The keys that run this branch.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(needed, summary = tree)]
+    pub chord: Vec<Key>,
+    /// Leave the Navigate Select once its actions finish.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(summary = tree)]
+    pub exit: bool,
+    /// The actions run when the chord is pressed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Actions")]
+    pub subactions: Vec<Action>,
+}
+
+impl Unused for NavigateKey {}
+
 /// One action's behaviour and fields. Serialized internally tagged: the
 /// variant is the wire `type` key ([`ActionType::key`]), fields sit beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1721,18 +1744,7 @@ pub enum ActionKind {
     /// Interactive grid navigator. Built-in chords move / select / back; each
     /// [`NavigateKey`] child is a user-defined chord that runs its branch.
     NavigateSelect(Box<NavigateSelectData>),
-    /// User-defined key branch under [`ActionKind::NavigateSelect`].
-    NavigateKey {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        name: String,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        chord: Vec<Key>,
-        /// When true, leave the parent Navigate Select after children finish.
-        #[serde(default, skip_serializing_if = "crate::is_default")]
-        exit: bool,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        subactions: Vec<Action>,
-    },
+    NavigateKey(NavigateKey),
     LoopJump(LoopJump),
 }
 

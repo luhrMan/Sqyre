@@ -906,6 +906,7 @@ mod message_snapshot;
 mod tests {
     use super::*;
     use sqyre_next_domain::ForEachCell;
+    use sqyre_next_domain::NavigateKey;
     use sqyre_next_domain::SetVariable;
     use sqyre_next_domain::Wait;
     use sqyre_next_domain::{Conditional, Loop};
@@ -1278,7 +1279,7 @@ mod tests {
     #[test]
     fn validate_action_tree_rejects_misplaced_navigate_key() {
         let mut key = Action::blank(ActionType::NavigateKey);
-        if let ActionKind::NavigateKey { chord, .. } = &mut key.kind {
+        if let ActionKind::NavigateKey(NavigateKey { chord, .. }) = &mut key.kind {
             *chord = vec![Key::F1];
         }
         let root = Action::new(ActionKind::Loop(Loop {
@@ -1620,12 +1621,12 @@ mod tests {
 
     #[test]
     fn validate_navigate_key_requires_chord() {
-        let a = Action::new(ActionKind::NavigateKey {
+        let a = Action::new(ActionKind::NavigateKey(NavigateKey {
             name: String::new(),
             chord: vec![],
             exit: false,
             subactions: vec![],
-        });
+        }));
         assert_eq!(
             validate_action(&a, None).unwrap_err().to_string(),
             "Nav Key: record Chord"

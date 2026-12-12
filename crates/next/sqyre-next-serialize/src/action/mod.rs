@@ -96,6 +96,7 @@ mod tests {
     use sqyre_next_domain::Conditional;
     use sqyre_next_domain::FocusWindow;
     use sqyre_next_domain::Millis;
+    use sqyre_next_domain::NavigateKey;
     use sqyre_next_domain::{
         root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelectData, ScalarValue,
     };
@@ -178,12 +179,12 @@ mod tests {
     #[test]
     fn navigate_select_with_key_branch_roundtrips() {
         let kid = Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(1))));
-        let branch = Action::new(ActionKind::NavigateKey {
+        let branch = Action::new(ActionKind::NavigateKey(NavigateKey {
             name: "Inspect".into(),
             chord: vec![sqyre_next_domain::Key::I],
             exit: true,
             subactions: vec![kid],
-        });
+        }));
         let branch_id = branch.id;
         let nav = Action::new(ActionKind::NavigateSelect(Box::new(NavigateSelectData {
             program: "P".into(),
@@ -227,12 +228,12 @@ mod tests {
                 assert_eq!(data.subactions.len(), 1);
                 assert_eq!(data.subactions[0].id, branch_id);
                 match &data.subactions[0].kind {
-                    ActionKind::NavigateKey {
+                    ActionKind::NavigateKey(NavigateKey {
                         name,
                         chord,
                         exit,
                         subactions: kids,
-                    } => {
+                    }) => {
                         assert_eq!(name, "Inspect");
                         assert_eq!(chord, &vec![sqyre_next_domain::Key::I]);
                         assert!(*exit);

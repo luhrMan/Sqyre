@@ -13,7 +13,7 @@ impl ActionKind {
             Self::ImageSearch(d) => named_branch_label(label, &d.name),
             Self::Ocr(d) => named_branch_label(label, &d.name),
             Self::FindPixel(d) => named_branch_label(label, &d.name),
-            Self::NavigateKey { name, chord, .. } => {
+            Self::NavigateKey(NavigateKey { name, chord, .. }) => {
                 let chord_s = if chord.is_empty() {
                     "…".to_string()
                 } else {
@@ -110,29 +110,29 @@ mod tests {
 
     #[test]
     fn display_name_navigate_key_variants() {
-        let named = ActionKind::NavigateKey {
+        let named = ActionKind::NavigateKey(NavigateKey {
             name: "Inspect".into(),
             chord: vec![crate::Key::Ctrl, crate::Key::I],
             exit: false,
             subactions: Vec::new(),
-        };
+        });
         assert!(named.display_name().contains("Inspect [ctrl+i]"));
 
-        let unnamed = ActionKind::NavigateKey {
+        let unnamed = ActionKind::NavigateKey(NavigateKey {
             name: String::new(),
             chord: vec![crate::Key::F9],
             exit: false,
             subactions: Vec::new(),
-        };
+        });
         assert!(unnamed.display_name().ends_with("[f9]"));
         assert!(!unnamed.display_name().contains(':'));
 
-        let no_chord = ActionKind::NavigateKey {
+        let no_chord = ActionKind::NavigateKey(NavigateKey {
             name: "X".into(),
             chord: Vec::new(),
             exit: false,
             subactions: Vec::new(),
-        };
+        });
         assert!(no_chord.display_name().contains('…'));
     }
 
