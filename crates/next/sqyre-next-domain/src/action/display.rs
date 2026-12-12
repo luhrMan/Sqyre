@@ -7,14 +7,12 @@ impl ActionKind {
         let label = self.action_type().label();
         match self {
             Self::Loop { name, .. }
+            | Self::Conditional { name, .. }
             | Self::ForEachRow { name, .. }
             | Self::ForEachCell { name, .. } => named_branch_label(label, name),
             Self::ImageSearch(d) => named_branch_label(label, &d.name),
             Self::Ocr(d) => named_branch_label(label, &d.name),
             Self::FindPixel(d) => named_branch_label(label, &d.name),
-            Self::While { condition, .. } | Self::Conditional { condition, .. } => {
-                named_branch_label(label, &condition.name)
-            }
             Self::NavigateKey { name, chord, .. } => {
                 let chord_s = if chord.is_empty() {
                     "…".to_string()
@@ -222,17 +220,15 @@ mod tests {
         let named = ActionKind::Loop {
             name: "farm".into(),
             count: Some(crate::Count::Times(3)),
+            condition: None,
             subactions: Vec::new(),
         }
         .display_name();
         assert!(named.ends_with(": farm"), "{named}");
 
-        // While/Conditional label from the condition name.
         let cond = ActionKind::Conditional {
-            condition: ConditionBlock {
-                name: "hp low".into(),
-                ..Default::default()
-            },
+            name: "hp low".into(),
+            condition: Condition::default(),
             subactions: Vec::new(),
             else_actions: Vec::new(),
         }

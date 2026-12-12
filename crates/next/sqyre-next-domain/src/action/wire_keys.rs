@@ -64,7 +64,6 @@ define_action_wire_keys! {
     SetVariable => "setvariable",
     SaveVariable => "savevariable",
     Loop => "loop",
-    While => "while",
     LoopJump => "loopjump",
     ForEachRow => "foreachrow",
     ForEachCell => "foreachcell",

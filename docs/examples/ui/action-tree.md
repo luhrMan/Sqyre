@@ -54,7 +54,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 - Each behaviour has one action type. A press of a key or a mouse button is one Press action, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll action.
 - A new Press taps the left mouse button; the user picks a key or another button in the editor. A press names exactly one key or one mouse button, and Tap is what it does unless it says Down or Up.
-- Loop repeats its actions up to its count, and while its condition holds when it has clauses; the condition is checked before each pass. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error, and anything else is reported by validation. There is no separate While.
+- Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error, and anything else is reported by validation. There is no separate While.
 - A name is optional on every action that has one.
 
 ### Pills and tip
@@ -147,6 +147,13 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - the one where a Navigate Select's select presses E down → it is saved as a key and a state under Select, and a select left as the left button tapped is not saved at all  
   `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_navigate_select_saves_its_select_as_a_press`
 
+### Loop conditions
+
+- the one where a saved Loop writes no clauses or match, writes clauses, or writes only "match: any" → its condition is off; on with those clauses, all of them; on with any clause and none yet; a While does not load  
+  `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_loop_condition_is_on_when_its_clauses_or_match_are_written`
+- the one where a Loop's condition is off, or on with no clauses → it passes; "Loop: add Clauses"  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_needs_a_clause_only_while_its_condition_is_on`
+
 ### Loop counts
 
 - the one where a Loop count is "3", " 0 ", "{n}*2", "-1" or "many" → 3 and 0 passes; an expression; the last two are kept as written  
@@ -160,7 +167,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 - the one where a timed Wait with no continue keys, and a Continue Key Wait with a broken time, both pass  
   `Test: crates/sqyre-validate/src/lib.rs::a_field_the_mode_does_not_use_is_not_checked`
-- the one where an "equals" clause with no right side is "While: set Right in Clauses 1", and an "is set" clause passes whatever its right side holds  
+- the one where an "equals" clause with no right side is reported as "set Right in Clauses 1", and an "is set" clause passes whatever its right side holds  
   `Test: crates/sqyre-validate/src/lib.rs::a_unary_clause_ignores_its_right_operand`
 - the one where a straight (not smooth) Mouse Move's smooth curve is out of range and still saves  
   `Test: crates/sqyre-validate/src/lib.rs::a_field_the_mode_does_not_use_is_not_checked`

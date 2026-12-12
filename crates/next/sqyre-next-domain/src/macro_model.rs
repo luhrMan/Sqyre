@@ -333,6 +333,7 @@ mod tests {
                 kind: ActionKind::Loop {
                     name: "n".into(),
                     count: Some(crate::Count::Times(3)),
+                    condition: None,
                     subactions: vec![find_pixel("p")],
                 },
             },

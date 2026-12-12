@@ -264,7 +264,9 @@ Copies of today's domain, serialize and validate, then:
      nested `select:` press (decided 2026-12-12).
    - `Scroll { direction }`.
    - `Loop { name, count: Option<Count>, condition, subactions }` absorbs
-     While.
+     While: `condition` is an `Option<Condition>`, a toggle, on exactly
+     when `match` or `clauses` is written (on always writes `clauses`);
+     `match` is omitted when "all" (decided 2026-12-12).
    - `delay_class` from the value; `search_area` in `DetectionBranch`;
      `name` an optional field of each action.
 5. **Rows, nested structs and settings** derive `Fields`; `ignores` takes

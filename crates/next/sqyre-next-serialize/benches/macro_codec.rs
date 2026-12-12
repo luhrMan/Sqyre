@@ -17,6 +17,7 @@ fn sample_macro() -> Macro {
         Action::new(ActionKind::Loop {
             name: "inner".into(),
             count: Some(sqyre_next_domain::Count::Times(3)),
+            condition: None,
             subactions: vec![Action::new(ActionKind::Press(Press::new(
                 PressInput::Button(MouseButton::Left),
                 PressState::Tap,

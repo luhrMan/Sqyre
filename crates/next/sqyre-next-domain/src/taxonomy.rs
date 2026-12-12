@@ -129,14 +129,7 @@ impl ActionType {
             Self::Loop => &ActionTypeMeta {
             action_type: Self::Loop,
             label: "Loop",
-            description: "Repeats its sub-actions a set number of times.",
-            category: ActionCategory::ControlFlow,
-            icon: "↻",
-            },
-            Self::While => &ActionTypeMeta {
-            action_type: Self::While,
-            label: "While",
-            description: "Repeats its sub-actions while conditions remain true.",
+            description: "Repeats its sub-actions up to a count, and while a condition holds when it has one.",
             category: ActionCategory::ControlFlow,
             icon: "↻",
             },
@@ -263,7 +256,6 @@ impl crate::ActionKind {
             Move { .. } | Scroll { .. } => DelayClass::Mouse,
             Type { .. } => DelayClass::Keyboard,
             Loop { .. }
-            | While { .. }
             | Conditional { .. }
             | ImageSearch(_)
             | Ocr(_)

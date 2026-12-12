@@ -14,7 +14,7 @@
 use std::fmt::Debug;
 
 use super::model::{
-    Action, ActionKind, ConditionBlock, ConditionClause, ConditionOperator, CoordinateOutputs,
+    Action, ActionKind, Condition, ConditionClause, ConditionOperator, CoordinateOutputs,
     DetectionBranch, FindPixelData, HorizontalOrder, ImageSearchData, ItemSortBy, ItemSortThen,
     ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MatchOrder, MouseButton,
     NavChords, NavInputs, NavOptions, NavOutputs, NavigateSelectData, OcrData, PressState,
@@ -94,6 +94,9 @@ pub enum FieldKind {
     /// Written under exactly one of these keys, with that key's value; the
     /// field's own key is not written.
     OneOf(&'static [FieldSpec]),
+    /// These fields, on or off together: written beside the others when
+    /// on, absent when off; the field's own key is not written.
+    Toggle(&'static [FieldSpec]),
     /// A single action (the macro's `root`).
     Action,
     /// Nested actions (`subactions` / `elseactions`).
@@ -163,12 +166,13 @@ impl FieldSpec {
 
     /// The keys this field is written under: its own, or for a
     /// [`FieldKind::OneOf`] each of its alternatives'.
-    pub fn wire_keys(&self) -> impl Iterator<Item = &'static str> + use<> {
-        let (own, alternatives) = match self.kind {
-            FieldKind::OneOf(alternatives) => (None, alternatives),
-            _ => (Some(self.key), &[][..]),
-        };
-        own.into_iter().chain(alternatives.iter().map(|f| f.key))
+    pub fn wire_keys(&self) -> Vec<&'static str> {
+        match self.kind {
+            FieldKind::OneOf(fields) | FieldKind::Toggle(fields) => {
+                fields.iter().flat_map(FieldSpec::wire_keys).collect()
+            }
+            _ => vec![self.key],
+        }
     }
 
     /// Rows nested under this field, if it holds rows.
@@ -325,6 +329,7 @@ field_types! {
     Option<Count> => FieldKind::Count;
     PressInput => FieldKind::OneOf(&PRESS_INPUTS);
     Press => FieldKind::Nested(<Press as Fields>::FIELDS);
+    Option<Condition> => FieldKind::Toggle(<Condition as Fields>::FIELDS);
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
@@ -372,6 +377,8 @@ pub enum FieldRef<'a> {
     Input(PressInput),
     Rows(&'a dyn RowList),
     Nested(&'a dyn Visit),
+    /// A [`FieldKind::Toggle`]'s fields when on.
+    Toggle(Option<&'a dyn Visit>),
     Actions(&'a [Action]),
 }
 
@@ -400,6 +407,7 @@ pub enum FieldMut<'a> {
     Input(&'a mut PressInput),
     Rows(&'a mut dyn RowList),
     Nested(&'a mut dyn Visit),
+    Toggle(&'a mut dyn Toggled),
     Actions(&'a mut Vec<Action>),
 }
 
@@ -441,6 +449,41 @@ field_value! {
     Vec<Key> => Keys(v => v), Keys;
     PressInput => Input(v => *v), Input;
     Vec<Action> => Actions(v => v), Actions;
+}
+
+/// The fields of a [`FieldKind::Toggle`], on or off as a whole.
+pub trait Toggled: Debug {
+    fn on(&self) -> Option<&dyn Visit>;
+    fn on_mut(&mut self) -> Option<&mut dyn Visit>;
+    /// Turns the fields on, at their defaults, or off; a no-op when they
+    /// already are.
+    fn set_on(&mut self, on: bool);
+}
+
+impl<T: Visit + Default> Toggled for Option<T> {
+    fn on(&self) -> Option<&dyn Visit> {
+        self.as_ref().map(|t| t as &dyn Visit)
+    }
+    fn on_mut(&mut self) -> Option<&mut dyn Visit> {
+        self.as_mut().map(|t| t as &mut dyn Visit)
+    }
+    fn set_on(&mut self, on: bool) {
+        match (on, self.is_some()) {
+            (true, false) => *self = Some(T::default()),
+            (false, true) => *self = None,
+            _ => {}
+        }
+    }
+}
+
+/// A Loop's condition is a toggle.
+impl FieldValue for Option<Condition> {
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Toggle(Toggled::on(self))
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Toggle(self)
+    }
 }
 
 /// A press is a mapping of its own fields.
@@ -769,8 +812,7 @@ field_list! {
 }
 
 field_list! {
-    impl ConditionBlock {
-        name: (NAME),
+    impl Condition {
         match_mode: (f("match", "Match", Enum(MatchMode::KEYS)).tree()),
         clauses: (f("clauses", "Clauses", Rows(ConditionClause::FIELDS)).needed().tip()),
     }
@@ -978,16 +1020,12 @@ action_fields! {
         // Count first: its pill leads the row.
         count: (f("count", "Count", Count).tree()),
         name: (NAME.required()),
-        subactions: (SUBACTIONS),
-    },
-    While {
-        condition: [ConditionBlock],
-        max_iterations: (f("maxiterations", "Max iterations", Bounded(Bounded::MAX_ITERATIONS))
-            .tip()),
+        condition: (f("condition", "While", Toggle(<Condition as Fields>::FIELDS)).tip()),
         subactions: (SUBACTIONS),
     },
     Conditional {
-        condition: [ConditionBlock],
+        name: (NAME),
+        condition: [Condition],
         subactions: (SUBACTIONS),
         else_actions: (ELSE_ACTIONS),
     },

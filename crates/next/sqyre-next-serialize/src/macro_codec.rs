@@ -307,6 +307,7 @@ root:
                 Action::new( ActionKind::Loop {
                         name: "inner".into(),
                         count: Some(sqyre_next_domain::Count::Times(loop_count)),
+                        condition: None,
                         subactions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(1)))],
                     }),
             ]);
@@ -322,16 +323,19 @@ root:
                     ActionKind::Loop {
                         name: n1,
                         count: c1,
+                        condition: k1,
                         subactions: s1,
                     },
                     ActionKind::Loop {
                         name: n2,
                         count: c2,
+                        condition: k2,
                         subactions: s2,
                     },
                 ) => {
                     prop_assert_eq!(n1, n2);
                     prop_assert_eq!(c1, c2);
+                    prop_assert_eq!(k1, k2);
                     prop_assert_eq!(s1.len(), s2.len());
                     prop_assert_eq!(&s1[0].kind, &s2[0].kind);
                 }

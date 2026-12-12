@@ -113,7 +113,8 @@ mod tests {
     #[test]
     fn disabled_and_hidden_else_roundtrip() {
         let mut action = Action::new(ActionKind::Conditional {
-            condition: sqyre_next_domain::ConditionBlock::default(),
+            name: String::new(),
+            condition: sqyre_next_domain::Condition::default(),
             subactions: Vec::new(),
             else_actions: vec![Action::new(ActionKind::timed_wait(ScalarValue::Int(5)))],
         });
@@ -157,6 +158,7 @@ mod tests {
         let nested = Action::new(ActionKind::Loop {
             name: "inner".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
+            condition: None,
             subactions: vec![child],
         });
         let nested_id = nested.id;

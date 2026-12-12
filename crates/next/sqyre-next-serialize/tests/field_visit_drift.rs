@@ -20,19 +20,29 @@ macro_rules! yaml {
     };
 }
 
-/// The key a visited field is written under, and its value.
-fn visited_entry(spec: &FieldSpec, v: FieldRef<'_>) -> (String, Value) {
+/// Puts a visited field into `map` under each key it is written under: an
+/// input under its own key, a toggle's fields (when on) beside the others.
+fn insert_visited(map: &mut Mapping, spec: &FieldSpec, v: FieldRef<'_>) {
     let (key, value) = match v {
         FieldRef::Input(PressInput::Key(k)) => ("key", yaml!(&k)),
         FieldRef::Input(PressInput::Button(b)) => ("button", Value::from(b.as_str())),
+        FieldRef::Toggle(on) => {
+            if let Some(fields) = on {
+                fields.visit(&mut |inner, v| insert_visited(map, inner, v));
+            }
+            return;
+        }
         other => (spec.key, visited_value(other)),
     };
     assert!(
-        spec.wire_keys().any(|k| k == key),
+        spec.wire_keys().contains(&key),
         "{} is written as {key}, which its spec does not list",
         spec.key
     );
-    (key.into(), value)
+    assert!(
+        map.insert(key.into(), value).is_none(),
+        "{key} visited twice"
+    );
 }
 
 fn visited_value(v: FieldRef<'_>) -> Value {
@@ -52,7 +62,9 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Enum(e) => Value::from(e.wire()),
         FieldRef::Key(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
-        FieldRef::Input(_) => unreachable!("visited_entry writes an input under its own key"),
+        FieldRef::Input(_) | FieldRef::Toggle(_) => {
+            unreachable!("insert_visited writes these under their own keys")
+        }
         FieldRef::Nested(fields) => Value::Mapping(visited_map(fields)),
         FieldRef::Rows(rows) => Value::Sequence(
             (0..rows.len())
@@ -65,14 +77,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
 
 fn visited_map(row: &dyn Visit) -> Mapping {
     let mut map = Mapping::new();
-    row.visit(&mut |spec, v| {
-        let (key, value) = visited_entry(spec, v);
-        assert!(
-            map.insert(key.into(), value).is_none(),
-            "{} visited twice",
-            spec.key
-        );
-    });
+    row.visit(&mut |spec, v| insert_visited(&mut map, spec, v));
     map
 }
 
@@ -131,14 +136,9 @@ fn every_written_key_is_a_visited_field_with_its_value() {
             written.remove(common.key);
         }
         let mut visited = Mapping::new();
-        action.kind.visit(|spec, v| {
-            let (key, value) = visited_entry(spec, v);
-            assert!(
-                visited.insert(key.into(), value).is_none(),
-                "{ty}: {} visited twice",
-                spec.key
-            );
-        });
+        action
+            .kind
+            .visit(|spec, v| insert_visited(&mut visited, spec, v));
         assert_written_matches(&visited, &written, ty);
         written_keys.entry(ty).or_default().extend(
             written

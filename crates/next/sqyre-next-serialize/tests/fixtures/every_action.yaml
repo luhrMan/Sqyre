@@ -10,21 +10,21 @@ root:
     subactions:
     - type: loopjump
       mode: continue
-  - type: while
+  - type: loop
     name: w
+    count: 7
     match: any
     clauses:
     - left: ${a}
       operator: '>='
       right: 3
-    maxiterations: 7
     subactions:
     - type: loopjump
       mode: break
   - elseenabled: true
     type: conditional
     name: c
-    match: all
+    match: any
     clauses:
     - left: ${b}
       operator: contains

@@ -61,7 +61,6 @@ impl ActionKind {
     pub fn children(&self) -> &[Action] {
         match self {
             Self::Loop { subactions, .. }
-            | Self::While { subactions, .. }
             | Self::Conditional { subactions, .. }
             | Self::ForEachRow { subactions, .. }
             | Self::ForEachCell { subactions, .. }
@@ -77,7 +76,6 @@ impl ActionKind {
     pub fn children_mut(&mut self) -> Option<&mut Vec<Action>> {
         match self {
             Self::Loop { subactions, .. }
-            | Self::While { subactions, .. }
             | Self::Conditional { subactions, .. }
             | Self::ForEachRow { subactions, .. }
             | Self::ForEachCell { subactions, .. }
@@ -99,7 +97,6 @@ mod tests {
 
     const BRANCH_KEYS: &[&str] = &[
         "loop",
-        "while",
         "conditional",
         "imagesearch",
         "ocr",
@@ -145,7 +142,7 @@ mod tests {
             assert!(k.else_actions().is_some(), "{key}");
             assert!(k.else_actions_mut().is_some(), "{key}");
         }
-        for key in ["conditional", "loop", "while", "wait"] {
+        for key in ["conditional", "loop", "wait"] {
             let mut k = kind(key);
             assert!(!k.is_detection(), "{key}");
             assert!(k.detection().is_none(), "{key}");
@@ -210,7 +207,6 @@ mod tests {
         // Subactions containers (blanks may seed children, e.g. ForEachCell).
         for key in [
             "loop",
-            "while",
             "conditional",
             "foreachrow",
             "foreachcell",

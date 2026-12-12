@@ -72,7 +72,8 @@ fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBin
                     .visit(&mut |spec, value| push_outputs(spec, value, out));
             }
         }
-        (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
+        (FieldKind::Toggle(_), FieldRef::Toggle(Some(fields)))
+        | (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
             fields.visit(&mut |spec, value| push_outputs(spec, value, out));
         }
         _ => {}

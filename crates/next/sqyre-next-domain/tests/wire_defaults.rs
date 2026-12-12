@@ -49,7 +49,7 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<ImageSearchData>(&["name", "searcharea", "tolerance", "repeatmode"]);
     check_default::<OcrData>(&["searcharea", "repeatmode"]);
     check_default::<FindPixelData>(&["searcharea", "repeatmode"]);
-    check_default::<ConditionBlock>(&["match"]);
+    check_default::<Condition>(&["clauses"]);
     check_default::<ConditionClause>(&["left", "operator", "right"]);
     check_default::<ListColumn>(&[]);
     check_default::<VariableAssignment>(&["value"]);

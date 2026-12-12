@@ -75,18 +75,15 @@ impl ActionKind {
                 macro_name: EntityName::default(),
             },
             ActionType::Conditional => ActionKind::Conditional {
-                condition: ConditionBlock::default(),
+                name: String::new(),
+                condition: Condition::default(),
                 subactions: Vec::new(),
                 else_actions: Vec::new(),
             },
             ActionType::Loop => ActionKind::Loop {
                 name: String::new(),
                 count: Some(crate::Count::Times(1)),
-                subactions: Vec::new(),
-            },
-            ActionType::While => ActionKind::While {
-                condition: ConditionBlock::default(),
-                max_iterations: 0,
+                condition: None,
                 subactions: Vec::new(),
             },
             ActionType::LoopJump => ActionKind::LoopJump {

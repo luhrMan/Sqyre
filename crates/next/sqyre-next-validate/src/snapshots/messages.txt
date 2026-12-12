@@ -18,8 +18,6 @@ blank savevariable (run): Save to: set Variable
 blank savevariable (save): Save to: set Variable
 blank loop (run): ok
 blank loop (save): ok
-blank while (run): While: add Clauses
-blank while (save): While: add Clauses
 blank loopjump (run): ok
 blank loopjump (save): ok
 blank foreachrow (run): For each row: add at least one source column
@@ -60,7 +58,6 @@ findpixel Color tolerance too high: Find pixel: Color tolerance must be between 
 findpixel Wait seconds too high: Find pixel: Wait seconds must be between 0 and 1000000
 findpixel Interval ms too high: Find pixel: Interval ms must be between 0 and 3600000
 findpixel Max iterations too high: Find pixel: Max iterations must be between 0 and 10000000
-while Max iterations too high: While: Max iterations must be between 0 and 10000000
 loop count bad expression: Loop: Count: failed to evaluate expression: unexpected Some('$')
 wait time bad expression: Wait: Time (ms): failed to evaluate expression: unexpected Some('$')
 set variable name is an expression: Set: Variable in Assignments 1 "a+1": invalid variable: must be a simple variable name, not an expression

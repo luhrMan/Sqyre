@@ -682,6 +682,15 @@ impl FieldCheck<'_> {
                 }
                 Ok(())
             }
+            (FieldKind::Toggle(_), FieldRef::Toggle(Some(fields))) => {
+                let mut first = Ok(());
+                fields.visit(&mut |s, v| {
+                    if first.is_ok() && !fields.ignores(s.key) {
+                        first = self.field(s, v, None);
+                    }
+                });
+                first
+            }
             (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
                 let mut first = Ok(());
                 fields.visit(&mut |s, v| {
@@ -786,6 +795,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         | FieldRef::Enum(_)
         | FieldRef::Input(_)
         | FieldRef::Nested(_) => false,
+        FieldRef::Toggle(fields) => fields.is_none(),
     }
 }
 
@@ -1247,6 +1257,7 @@ mod tests {
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
+            condition: None,
             subactions: vec![key(Key::A), continue_key_wait(&[])],
         });
         assert!(validate_action(&root, None).is_ok());
@@ -1263,6 +1274,7 @@ mod tests {
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
+            condition: None,
             subactions: vec![key],
         });
         let err = validate_action_tree(&root, None).unwrap_err();
@@ -1285,6 +1297,7 @@ mod tests {
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
+            condition: None,
             subactions: vec![select],
         });
         let err = validate_action_tree(&root, None).unwrap_err();
@@ -1311,6 +1324,7 @@ mod tests {
         let root = Action::new(ActionKind::Loop {
             name: "root".into(),
             count: Some(sqyre_next_domain::Count::Times(1)),
+            condition: None,
             subactions: vec![key, select],
         });
         let ids: Vec<_> = misplaced_actions(&root)
@@ -1539,6 +1553,7 @@ mod tests {
             Action::new(ActionKind::Loop {
                 name: "l".into(),
                 count: count.map(sqyre_next_domain::Count::parse),
+                condition: None,
                 subactions: vec![],
             })
         };
@@ -1757,8 +1772,8 @@ mod tests {
     #[test]
     fn validate_conditional_requires_clause_operands() {
         let a = Action::new(ActionKind::Conditional {
-            condition: sqyre_next_domain::ConditionBlock {
-                name: "c".into(),
+            name: "c".into(),
+            condition: sqyre_next_domain::Condition {
                 match_mode: sqyre_next_domain::MatchMode::All,
                 clauses: vec![sqyre_next_domain::ConditionClause {
                     left: ScalarValue::String(String::new()),
@@ -1776,19 +1791,40 @@ mod tests {
     }
 
     fn condition_on(operator: sqyre_next_domain::ConditionOperator, right: &str) -> Action {
-        Action::new(ActionKind::While {
-            condition: sqyre_next_domain::ConditionBlock {
-                name: "w".into(),
+        Action::new(ActionKind::Loop {
+            name: "w".into(),
+            count: None,
+            condition: Some(sqyre_next_domain::Condition {
                 match_mode: sqyre_next_domain::MatchMode::All,
                 clauses: vec![sqyre_next_domain::ConditionClause {
                     left: ScalarValue::String("x".into()),
                     operator,
                     right: ScalarValue::String(right.into()),
                 }],
-            },
-            max_iterations: 1,
+            }),
             subactions: vec![],
         })
+    }
+
+    /// action-tree.md: a Loop repeats while its condition holds when it has
+    /// one; a condition that is on needs a clause, as an If's does.
+    #[test]
+    fn a_loop_needs_a_clause_only_while_its_condition_is_on() {
+        let looping = |condition| {
+            Action::new(ActionKind::Loop {
+                name: "l".into(),
+                count: None,
+                condition,
+                subactions: vec![],
+            })
+        };
+        assert!(validate_action(&looping(None), None).is_ok());
+        assert_eq!(
+            validate_action(&looping(Some(Default::default())), None)
+                .unwrap_err()
+                .to_string(),
+            "Loop: add Clauses"
+        );
     }
 
     #[test]
@@ -1798,7 +1834,7 @@ mod tests {
             validate_action(&condition_on(Equals, ""), None)
                 .unwrap_err()
                 .to_string(),
-            "While: set Right in Clauses 1"
+            "Loop: set Right in Clauses 1"
         );
         assert!(validate_action(&condition_on(IsSet, ""), None).is_ok());
         assert!(validate_action(&condition_on(IsSet, "1 +"), None).is_ok());
@@ -1847,8 +1883,8 @@ mod tests {
     #[test]
     fn validate_conditional_allows_spaced_string_literals() {
         let a = Action::new(ActionKind::Conditional {
-            condition: sqyre_next_domain::ConditionBlock {
-                name: "c".into(),
+            name: "c".into(),
+            condition: sqyre_next_domain::Condition {
                 match_mode: sqyre_next_domain::MatchMode::All,
                 clauses: vec![sqyre_next_domain::ConditionClause {
                     left: ScalarValue::String("{ItemName}".into()),

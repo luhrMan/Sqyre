@@ -718,7 +718,7 @@ fn resolve_slot_around_moving_sources(
 #[cfg(test)]
 mod tests {
     use crate::{
-        root_loop, Action, ActionId, ActionKind, ActionType, ConditionBlock, DetectionBranch,
+        root_loop, Action, ActionId, ActionKind, ActionType, Condition, DetectionBranch,
         InsertSlot, ScalarValue, TreeError, TreeNodeRef,
     };
 
@@ -783,7 +783,8 @@ mod tests {
             disabled: false,
             else_enabled: None,
             kind: ActionKind::Conditional {
-                condition: ConditionBlock::default(),
+                name: String::new(),
+                condition: Condition::default(),
                 subactions: Vec::new(),
                 else_actions: Vec::new(),
             },
@@ -974,6 +975,7 @@ mod tests {
             kind: ActionKind::Loop {
                 name: "inner".into(),
                 count: Some(crate::Count::Times(1)),
+                condition: None,
                 subactions: vec![wait(child_id)],
             },
         }]);

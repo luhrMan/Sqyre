@@ -805,15 +805,43 @@ pub struct DetectionBranch {
     pub else_actions: Vec<Action>,
 }
 
-/// Shared name / match / clauses for While and Conditional.
+/// Clauses and how they combine: an If's test, and a Loop's while it is on.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct ConditionBlock {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-    #[serde(rename = "match", default)]
+pub struct Condition {
+    #[serde(rename = "match", default, skip_serializing_if = "crate::is_default")]
     pub match_mode: MatchMode,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Always written, even empty, so a Loop's condition reads back on.
+    #[serde(default)]
     pub clauses: Vec<ConditionClause>,
+}
+
+/// A Loop's optional condition, flattened beside its other fields: on
+/// exactly when `match` or `clauses` is written.
+mod loop_condition {
+    use super::{Condition, ConditionClause, MatchMode};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize)]
+    struct Written {
+        #[serde(rename = "match")]
+        match_mode: Option<MatchMode>,
+        clauses: Option<Vec<ConditionClause>>,
+    }
+
+    pub fn serialize<S: Serializer>(c: &Option<Condition>, s: S) -> Result<S::Ok, S::Error> {
+        c.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Condition>, D::Error> {
+        let w = Written::deserialize(d)?;
+        Ok(match (w.match_mode, w.clauses) {
+            (None, None) => None,
+            (match_mode, clauses) => Some(Condition {
+                match_mode: match_mode.unwrap_or_default(),
+                clauses: clauses.unwrap_or_default(),
+            }),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -1128,24 +1156,18 @@ pub enum ActionKind {
         /// Passes to make; `None` (written as null) sets no count limit.
         #[serde(default = "LoopCount::value", skip_serializing_if = "LoopCount::is")]
         count: Option<Count>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        subactions: Vec<Action>,
-    },
-    While {
-        #[serde(flatten)]
-        condition: ConditionBlock,
-        #[serde(
-            rename = "maxiterations",
-            default,
-            skip_serializing_if = "crate::is_default"
-        )]
-        max_iterations: i32,
+        /// When on, the loop also repeats only while this holds, checked
+        /// before each pass; `None` repeats on the count alone.
+        #[serde(flatten, with = "loop_condition")]
+        condition: Option<Condition>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
     },
     Conditional {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
         #[serde(flatten)]
-        condition: ConditionBlock,
+        condition: Condition,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         subactions: Vec<Action>,
         #[serde(rename = "elseactions", default, skip_serializing_if = "Vec::is_empty")]
@@ -1366,6 +1388,38 @@ mod tests {
         );
         let read: NavigateSelectData = serde_yaml::from_str(&written).unwrap();
         assert_eq!(read.select, data.select);
+    }
+
+    /// action-tree.md: Loop repeats while its condition holds when it has
+    /// one; there is no separate While.
+    #[test]
+    fn a_loop_condition_is_on_when_its_clauses_or_match_are_written() {
+        let read = |yaml: &str| match serde_yaml::from_str::<ActionKind>(yaml).unwrap() {
+            ActionKind::Loop { condition, .. } => condition,
+            other => panic!("not a loop: {other:?}"),
+        };
+        assert_eq!(read("type: loop\nname: l"), None);
+        let on = read("type: loop\nname: l\nclauses:\n- {left: a, operator: '==', right: b}");
+        assert_eq!(on.as_ref().map(|c| c.clauses.len()), Some(1));
+        assert_eq!(on.unwrap().match_mode, MatchMode::All);
+        let any = read("type: loop\nname: l\nmatch: any").unwrap();
+        assert_eq!((any.match_mode, any.clauses.len()), (MatchMode::Any, 0));
+        assert!(serde_yaml::from_str::<ActionKind>("type: while\nname: w").is_err());
+
+        let write = |condition| {
+            let kind = ActionKind::Loop {
+                name: "l".into(),
+                count: None,
+                condition,
+                subactions: Vec::new(),
+            };
+            let yaml = serde_yaml::to_string(&kind).unwrap();
+            assert_eq!(serde_yaml::from_str::<ActionKind>(&yaml).unwrap(), kind);
+            yaml
+        };
+        assert!(!write(None).contains("clauses"));
+        assert!(write(Some(Condition::default())).contains("clauses: []"));
+        assert!(!write(Some(Condition::default())).contains("match"));
     }
 
     #[test]
@@ -1794,6 +1848,7 @@ pub fn root_loop(subactions: Vec<Action>) -> Action {
         kind: ActionKind::Loop {
             name: "root".into(),
             count: Some(crate::Count::Times(1)),
+            condition: None,
             subactions,
         },
     }

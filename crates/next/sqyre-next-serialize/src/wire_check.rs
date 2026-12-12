@@ -71,18 +71,33 @@ impl Checker {
             }
         }
         for f in fields() {
-            let written: Vec<&str> = f.wire_keys().filter(|k| map.contains_key(*k)).collect();
-            let keys = || f.wire_keys().collect::<Vec<_>>().join(", ");
-            match (written.len(), f.kind) {
-                (0, FieldKind::OneOf(_)) if f.required => {
-                    self.report(path, format!("missing one of: {}", keys()))
+            self.presence(map, f, path);
+        }
+    }
+
+    /// Reports `f` missing from `map` when it must be there, and a
+    /// [`FieldKind::OneOf`] written more than once. A [`FieldKind::Toggle`]
+    /// that is on checks its own fields the same way.
+    fn presence(&mut self, map: &serde_yaml::Mapping, f: &FieldSpec, path: &str) {
+        let keys = f.wire_keys();
+        let written = keys.iter().filter(|k| map.contains_key(**k)).count();
+        match f.kind {
+            FieldKind::OneOf(_) => match written {
+                0 if f.required => {
+                    self.report(path, format!("missing one of: {}", keys.join(", ")))
                 }
-                (0, _) if f.required => {
-                    self.report(path, format!("missing required key \"{}\"", f.key))
-                }
-                (2.., _) => self.report(path, format!("only one of: {}", keys())),
+                2.. => self.report(path, format!("only one of: {}", keys.join(", "))),
                 _ => {}
+            },
+            FieldKind::Toggle(fields) if written > 0 => {
+                for inner in fields {
+                    self.presence(map, inner, path);
+                }
             }
+            _ if f.required && written == 0 => {
+                self.report(path, format!("missing required key \"{}\"", f.key))
+            }
+            _ => {}
         }
     }
 
@@ -156,9 +171,9 @@ impl Checker {
                 }
             }
             FieldKind::Nested(fields) => self.object(v, &[fields], path, false),
-            // Never written under its own key: `Self::object` checks each
-            // alternative under the alternative's key.
-            FieldKind::OneOf(_) => {}
+            // Never written under their own key: `Self::object` checks each
+            // of their fields under that field's key.
+            FieldKind::OneOf(_) | FieldKind::Toggle(_) => {}
             FieldKind::Actions => {
                 for (i, item) in self.items(v, path) {
                     self.action(item, &format!("{path}/{i}"));
@@ -184,10 +199,13 @@ impl Checker {
 }
 
 /// The spec a mapping key `key` is checked against, when `f` is written
-/// under it: `f` itself, or the alternative of a [`FieldKind::OneOf`].
+/// under it: `f` itself, or a field of a [`FieldKind::OneOf`] or
+/// [`FieldKind::Toggle`].
 fn written_as<'f>(f: &'f FieldSpec, key: &str) -> Option<&'f FieldSpec> {
     match f.kind {
-        FieldKind::OneOf(alternatives) => alternatives.iter().find(|a| a.key == key),
+        FieldKind::OneOf(fields) | FieldKind::Toggle(fields) => {
+            fields.iter().find_map(|inner| written_as(inner, key))
+        }
         _ => (f.key == key).then_some(f),
     }
 }
@@ -244,6 +262,21 @@ mod tests {
                 "type: press\n      key: a\n      button: left",
                 "/root/subactions/0",
                 "only one of: key, button",
+            ),
+            (
+                "type: while",
+                "/root/subactions/0/type",
+                "unknown action type \"while\"",
+            ),
+            (
+                "type: loop\n      name: l\n      match: some",
+                "/root/subactions/0/match",
+                "expected one of: all, any",
+            ),
+            (
+                "type: loop\n      name: l\n      clauses: [{left: a, operator: '==', right: b, x: 1}]",
+                "/root/subactions/0/clauses/0/x",
+                "unknown key \"x\"",
             ),
             (
                 "type: press\n      button: thumb",
