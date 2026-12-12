@@ -131,6 +131,7 @@ fn an_update_repairs_a_broken_macro_entry() {
     let broken = BTreeMap::from([(
         "Broken".to_string(),
         crate::BrokenEntry {
+            key: serde_yaml::Value::String("Broken".into()),
             yaml: serde_yaml::Value::Null,
             error: "bad".into(),
         },

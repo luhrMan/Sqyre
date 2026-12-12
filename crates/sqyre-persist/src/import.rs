@@ -89,14 +89,15 @@ mod tests {
 
     #[test]
     fn broken_entries_merge_by_name_like_macros() {
-        let broken = || BrokenEntry {
+        let broken = |name: &str| BrokenEntry {
+            key: Value::String(name.into()),
             yaml: Value::Null,
             error: "bad".into(),
         };
         let mut live = db_with_macro("A", 10);
-        live.broken.insert("B".into(), broken());
+        live.broken.insert("B".into(), broken("B"));
         let mut imported = db_with_macro("B", 99);
-        imported.broken.insert("A".into(), broken());
+        imported.broken.insert("A".into(), broken("A"));
 
         let merged = merge_databases_prefer_imported(&live, &imported).unwrap();
         assert!(merged.broken.contains_key("A") && !merged.macros.contains_key("A"));

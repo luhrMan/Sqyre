@@ -129,14 +129,7 @@ impl Database {
                 )));
             }
             for (k, v) in mm {
-                // A non-string key names the entry by its YAML text.
-                let key = match k {
-                    Value::String(s) => s.clone(),
-                    other => serde_yaml::to_string(other)
-                        .unwrap_or_default()
-                        .trim()
-                        .to_string(),
-                };
+                let key = BrokenEntry::name_of(k);
                 match decode_macro_from_map(v) {
                     Ok(mut macro_) => {
                         if macro_.name.is_empty() {
@@ -150,6 +143,7 @@ impl Database {
                         broken.insert(
                             key,
                             BrokenEntry {
+                                key: k.clone(),
                                 yaml: v.clone(),
                                 error: e.to_string(),
                             },
@@ -181,8 +175,8 @@ impl Database {
             let encoded = encode_macro_to_map(macro_)?;
             mm.insert(Value::String(key.clone()), Value::Mapping(encoded));
         }
-        for (key, entry) in &self.broken {
-            mm.insert(Value::String(key.clone()), entry.yaml.clone());
+        for entry in self.broken.values() {
+            mm.insert(entry.key.clone(), entry.yaml.clone());
         }
         root.insert(Value::String("macros".into()), Value::Mapping(mm));
         root.insert(Value::String("programs".into()), self.programs.clone());
@@ -233,6 +227,17 @@ mod tests {
         ] {
             assert!(Database::from_yaml(yaml).is_err(), "{yaml:?} loaded");
         }
+    }
+
+    #[test]
+    fn a_broken_macro_keeps_its_key_as_written() {
+        let yaml = "macros:\n  1:\n    hotkey: [fn]\n";
+        let db = Database::from_yaml(yaml).unwrap();
+        assert!(db.broken.contains_key("1"));
+
+        let saved = Database::from_yaml(&db.to_yaml().unwrap()).unwrap();
+
+        assert_eq!(saved.broken["1"].key, Value::Number(1.into()));
     }
 
     #[test]

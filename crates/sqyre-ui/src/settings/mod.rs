@@ -546,6 +546,7 @@ mod tests {
             stale.insert(
                 "Gone".to_string(),
                 sqyre_persist::BrokenEntry {
+                    key: serde_yaml::Value::String("Gone".into()),
                     yaml: serde_yaml::Value::Null,
                     error: "old".into(),
                 },

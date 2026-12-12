@@ -667,6 +667,7 @@ mod tests {
         broken.insert(
             "bad".into(),
             BrokenEntry {
+                key: serde_yaml::Value::String("bad".into()),
                 yaml: serde_yaml::Value::Null,
                 error: "unknown key \"fn\"".into(),
             },

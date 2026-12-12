@@ -1111,6 +1111,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         sqyre_persist::with_sqyre_dir_override(dir.path().to_path_buf(), || {
             let entry = sqyre_persist::BrokenEntry {
+                key: serde_yaml::Value::String("b".into()),
                 yaml: serde_yaml::from_str("name: b\nhotkey: [fn]\n").unwrap(),
                 error: "unknown key".into(),
             };

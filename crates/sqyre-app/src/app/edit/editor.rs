@@ -896,6 +896,7 @@ mod tests {
         broken.insert(
             name.into(),
             sqyre_persist::BrokenEntry {
+                key: serde_yaml::Value::String(name.into()),
                 yaml: serde_yaml::Value::Null,
                 error: "bad".into(),
             },
