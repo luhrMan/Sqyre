@@ -5,8 +5,8 @@
 
 use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, KeyedRows};
 use crate::{
-    kind, AtlasMemberId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, OverlayButton,
-    Percent, ScalarValue, TagName, Unused, Visit,
+    kind, AtlasMemberId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey,
+    OverlayButton, Percent, ScalarValue, TagName, Unused, Visit,
 };
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::ser::SerializeMap;
@@ -52,19 +52,29 @@ impl<K: Kind, T> Entities<K, T> {
         self.entries.iter_mut().map(|(name, value)| (&*name, value))
     }
 
-    /// The entity named `name` (by key).
-    pub fn get(&self, name: &EntityName<K>) -> Option<&T> {
-        self.position(name).map(|i| &self.entries[i].1)
+    /// The entity whose name has `key`.
+    pub fn get(&self, key: &NameKey) -> Option<&T> {
+        self.position(key).map(|i| &self.entries[i].1)
     }
 
-    pub fn get_mut(&mut self, name: &EntityName<K>) -> Option<&mut T> {
-        self.position(name).map(|i| &mut self.entries[i].1)
+    pub fn get_mut(&mut self, key: &NameKey) -> Option<&mut T> {
+        self.position(key).map(|i| &mut self.entries[i].1)
+    }
+
+    /// The name, as spelled, of the entity whose name has `key`.
+    pub fn name(&self, key: &NameKey) -> Option<&EntityName<K>> {
+        self.position(key).map(|i| &self.entries[i].0)
+    }
+
+    /// Whether an entity's name has `key`.
+    pub fn contains(&self, key: &NameKey) -> bool {
+        self.position(key).is_some()
     }
 
     /// Adds `value` as `name`, or replaces the entity with `name`'s key
     /// (keeping its spelling) and returns it.
     pub fn insert(&mut self, name: EntityName<K>, value: T) -> Option<T> {
-        match self.position(&name) {
+        match self.position(name.key()) {
             Some(i) => Some(std::mem::replace(&mut self.entries[i].1, value)),
             None => {
                 let at = self
@@ -76,9 +86,9 @@ impl<K: Kind, T> Entities<K, T> {
         }
     }
 
-    /// Takes out the entity named `name` (by key), with its spelling.
-    pub fn remove(&mut self, name: &EntityName<K>) -> Option<(EntityName<K>, T)> {
-        self.position(name).map(|i| self.entries.remove(i))
+    /// Takes out the entity whose name has `key`, with its spelling.
+    pub fn remove(&mut self, key: &NameKey) -> Option<(EntityName<K>, T)> {
+        self.position(key).map(|i| self.entries.remove(i))
     }
 
     /// Pairs of names that differ only in case (or spacing): one entity
@@ -91,9 +101,9 @@ impl<K: Kind, T> Entities<K, T> {
             .collect()
     }
 
-    fn position(&self, name: &EntityName<K>) -> Option<usize> {
-        let at = self.entries.partition_point(|(n, _)| n < name);
-        (self.entries.get(at).is_some_and(|(n, _)| n == name)).then_some(at)
+    fn position(&self, key: &NameKey) -> Option<usize> {
+        let at = self.entries.partition_point(|(n, _)| n.key() < key);
+        (self.entries.get(at).is_some_and(|(n, _)| n.key() == key)).then_some(at)
     }
 
     /// The order entries are kept in: by key, then by spelling.
@@ -710,11 +720,16 @@ mod tests {
         assert_eq!(twins, [("Bag", "bag")]);
 
         assert_eq!(items.insert(EntityName::new("APPLE"), 9), Some(2));
-        assert_eq!(items.get(&EntityName::new("apple")), Some(&9));
+        assert_eq!(items.get(&NameKey::of("apple")), Some(&9));
+        assert_eq!(
+            items.name(&NameKey::of(" APPLE")).unwrap().as_str(),
+            "Apple"
+        );
+        assert!(items.contains(&NameKey::of("bag")) && !items.contains(&NameKey::of("bags")));
         assert_eq!(names(&items), ["Apple", "Bag", "bag"]);
         assert_eq!(items.insert(EntityName::new("Coin"), 4), None);
         assert_eq!(names(&items), ["Apple", "Bag", "bag", "Coin"]);
-        let (name, value) = items.remove(&EntityName::new("coin")).unwrap();
+        let (name, value) = items.remove(&NameKey::of("coin")).unwrap();
         assert_eq!((name.as_str(), value), ("Coin", 4));
     }
 
