@@ -15,7 +15,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 ### Drag
 
 - Every action row paints a right-justified grip that indicates draggability.
-- Tree DnD starts only when the press origin is on the type icon or the grip ([dismissal.md](dismissal.md): press decides). Summary pills, thumbs, swatches, and empty row space do not start a reorder drag (they stay free for scroll / tips).
+- Tree DnD starts only when the press origin is on the type icon or the grip ([surfaces.md](surfaces.md): press decides). Summary pills, thumbs, swatches, and empty row space do not start a reorder drag (they stay free for scroll / tips).
 - Hovering the type icon or the grip shows the open grab hand. A reorder drag that is underway shows the closed hand. The gap between the spots, and a scroll or swipe already in progress, keep the default cursor.
 - Else folder rows are not reorderable (press there still scrolls).
 

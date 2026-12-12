@@ -30,15 +30,15 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 
 | Behavior | Map |
 |----------|-----|
-| Pointer gestures: press decides, click pins a hover preview, outside press dismisses, children follow their parent | [ui/dismissal.md](ui/dismissal.md) |
-| Keys: top layer owns them, Esc steps back, Enter gating, shortcut gating, search focus on open | [ui/keyboard-focus.md](ui/keyboard-focus.md) |
-| Size to content, hold still, card grids, scrollbars on the edge, elide with the full text on hover | [ui/surface-sizing.md](ui/surface-sizing.md) |
-| Spacing and sizes come from the theme scales; pills are one role | [ui/spacing-roles.md](ui/spacing-roles.md) |
-| Section headers, separators, cards, Advanced disclosure | [ui/section-layout.md](ui/section-layout.md) |
+| Pointer gestures: press decides, click pins a hover preview, outside press dismisses, children follow their parent | [ui/surfaces.md](ui/surfaces.md) |
+| Keys: top layer owns them, Esc steps back, Enter gating, shortcut gating, search focus on open | [ui/surfaces.md](ui/surfaces.md) |
+| Size to content, hold still, card grids, scrollbars on the edge, elide with the full text on hover | [ui/surfaces.md](ui/surfaces.md) |
+| Spacing and sizes come from the theme scales; pills are one role | [ui/layout.md](ui/layout.md) |
+| Section headers, separators, cards, Advanced disclosure | [ui/layout.md](ui/layout.md) |
 | Lists: order, filter and filter reveal, groups, ↑ / ↓ wrap, empty copy, Disable / Enable | [ui/lists.md](ui/lists.md) |
-| Prompts: one modal, what asks first, action verbs | [ui/prompts.md](ui/prompts.md) |
+| Prompts: one modal, what asks first, action verbs | [ui/surfaces.md](ui/surfaces.md) |
 | Entities: names, belonging, references, and what create / rename / overwrite / delete change and ask | [ui/entities.md](ui/entities.md) |
-| Icon-only controls, AccessKit names, tip registries | [ui/accessible-names.md](ui/accessible-names.md) |
+| Icon-only controls, AccessKit names, tip registries | [ui/surfaces.md](ui/surfaces.md) |
 | `{var}` / `@` token autocomplete and value pills | [ui/var-ref-fields.md](ui/var-ref-fields.md) |
 | Recorders own their keys and suspend hotkeys | [ui/recording-input.md](ui/recording-input.md) |
 
@@ -50,7 +50,7 @@ Each owns a behavior that many surfaces share. Link here instead of restating it
 | Settings: preferences saved and searchable; Permissions | [ui/settings-preferences.md](ui/settings-preferences.md) |
 | Data Editor forms: running program, atlas members, search-area cell pick, overlay buttons | [ui/data-editor-forms.md](ui/data-editor-forms.md) |
 | Action tree: Else / Disable menu, drag grip, drop below, where actions go; every action field's ranges, checks, unused fields, saved values, pills | [ui/action-tree.md](ui/action-tree.md) |
-| Action view tip hover / stick | [ui/action-view-tip.md](ui/action-view-tip.md) |
+| Action view tip hover / stick | [ui/surfaces.md](ui/surfaces.md) |
 | Image Search include / exclude items | [ui/image-search-targets.md](ui/image-search-targets.md) |
 | Commands: one dispatch path, what waits for a run, palette ranking | [ui/commands.md](ui/commands.md) |
 | Action logs card grid | [ui/action-logs.md](ui/action-logs.md) |

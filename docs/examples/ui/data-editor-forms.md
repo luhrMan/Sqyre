@@ -28,7 +28,7 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 - The grid is the search area's rows and columns over its saved example image. A name click on a search area still selects the whole rectangle; the grid control opens the cell picker.
 - Left click adds a cell and left drag unions the dragged rectangle with the selection; right click removes a cell and right drag subtracts the rectangle.
-- A drag works on the selection from when the pointer went down ([dismissal.md](dismissal.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
+- A drag works on the selection from when the pointer went down ([surfaces.md](surfaces.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own selection stroke inside the cell.
 
 ### Masks

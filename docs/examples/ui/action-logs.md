@@ -2,7 +2,7 @@
 
 ## Story
 
-Per-action log window shows text / image / item entries, with item cards in a card grid ([surface-sizing.md](surface-sizing.md)).
+Per-action log window shows text / image / item entries, with item cards in a card grid ([surfaces.md](surfaces.md)).
 
 ## Rules
 
@@ -16,7 +16,7 @@ Per-action log window shows text / image / item entries, with item cards in a ca
   finds and annotations at rest, and the hovered / pinned find highlighted on
   top. Hover previews it larger, click opens the zoom view.
 - Each find is a row under its finds line. Hover shows its context and outlines
-  it on the desktop; click pins it ([dismissal.md](dismissal.md)) and the row
+  it on the desktop; click pins it ([surfaces.md](surfaces.md)) and the row
   stays selected; click again unpins.
 
 ## Examples
@@ -42,5 +42,5 @@ Per-action log window shows text / image / item entries, with item cards in a ca
 
 ## Out of scope
 
-- Esc cascade for inspect / zoom / search (interaction; see keyboard-focus.md)
+- Esc cascade for inspect / zoom / search (interaction; see surfaces.md)
 - Desktop outline feed while hovering finds

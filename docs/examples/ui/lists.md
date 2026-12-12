@@ -15,12 +15,12 @@ grouped trees (tag folders, program groups).
 - **Rows.** A row shows a label and, optionally, a leading icon or thumbnail,
   trailing text (hotkey, count), a badge (error / warn) and a hover body. Labels
   that do not fit elide with the full text on hover
-  ([surface-sizing.md](surface-sizing.md)).
+  ([surfaces.md](surfaces.md)).
 - **Two row sizes.** Compact text rows, and tall thumbnail rows (overlay buttons,
   icon variants, action-log images). A list picks one size; rows do not mix.
 - **Separators** between rows paint at 25% opacity.
 - **Context menu.** Optional per-row menu built from caller items; destructive
-  items use the shared danger styling and confirm flow ([prompts.md](prompts.md)).
+  items use the shared danger styling and confirm flow ([surfaces.md](surfaces.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, macro-tree
   actions), Disable keeps it in place, labels it disabled, and skips it wherever
   it would be used; its menu entry becomes **Enable**, which puts it back.
@@ -66,7 +66,7 @@ grouped trees (tag folders, program groups).
   and back, skipping rows inside closed groups; Enter activates. Same keys and
   the same wrap in every list that has keyboard focus and in every suggestion
   dropdown (`{var}` / `@` token autocomplete, YAML builder, tag chips). Esc
-  follows [keyboard-focus.md](keyboard-focus.md).
+  follows [surfaces.md](surfaces.md).
 
 ## Examples
 

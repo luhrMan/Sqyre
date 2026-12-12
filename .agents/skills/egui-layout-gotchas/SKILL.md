@@ -13,13 +13,13 @@ Behavioral contracts live in Example Maps—do not restate scenarios here. Befor
 
 | Concern | Map |
 |---------|-----|
-| Popups, menus, press / outside-press dismissal | [`docs/examples/ui/dismissal.md`](../../../docs/examples/ui/dismissal.md) |
-| Action view tip hover / stick | [`docs/examples/ui/action-view-tip.md`](../../../docs/examples/ui/action-view-tip.md) |
-| Keyboard focus: top layer owns keys, search focus on open | [`docs/examples/ui/keyboard-focus.md`](../../../docs/examples/ui/keyboard-focus.md) |
-| Surface sizing: hug, no runaway growth or ratchet, elided text | [`docs/examples/ui/surface-sizing.md`](../../../docs/examples/ui/surface-sizing.md) |
-| Spacing relationship roles | [`docs/examples/ui/spacing-roles.md`](../../../docs/examples/ui/spacing-roles.md) |
-| Section headers, separators, cards | [`docs/examples/ui/section-layout.md`](../../../docs/examples/ui/section-layout.md) |
-| Prompts: one modal, confirms, verbs | [`docs/examples/ui/prompts.md`](../../../docs/examples/ui/prompts.md) |
+| Popups, menus, press / outside-press dismissal | [`docs/examples/ui/surfaces.md`](../../../docs/examples/ui/surfaces.md) |
+| Action view tip hover / stick | [`docs/examples/ui/surfaces.md`](../../../docs/examples/ui/surfaces.md) |
+| Keyboard focus: top layer owns keys, search focus on open | [`docs/examples/ui/surfaces.md`](../../../docs/examples/ui/surfaces.md) |
+| Surface sizing: hug, no runaway growth or ratchet, elided text | [`docs/examples/ui/surfaces.md`](../../../docs/examples/ui/surfaces.md) |
+| Spacing relationship roles | [`docs/examples/ui/layout.md`](../../../docs/examples/ui/layout.md) |
+| Section headers, separators, cards | [`docs/examples/ui/layout.md`](../../../docs/examples/ui/layout.md) |
+| Prompts: one modal, confirms, verbs | [`docs/examples/ui/surfaces.md`](../../../docs/examples/ui/surfaces.md) |
 | Collection cell pick, running-program row | [`docs/examples/ui/data-editor-forms.md`](../../../docs/examples/ui/data-editor-forms.md) |
 | Preference and layout chrome persistence, Settings search | [`docs/examples/ui/settings-preferences.md`](../../../docs/examples/ui/settings-preferences.md) |
 
@@ -45,10 +45,10 @@ Index: [`docs/examples/README.md`](../../../docs/examples/README.md). Headless t
 | `show_scroll_edge` / `show_overflow` / `show_combo_ui` / `sqyre_scroll_area` | Plain scroll; near-flush egui defaults (combos: use `show_combo_ui`, not raw `ComboBox::show_ui`) |
 | `list_selectable_row` | egui-default spacing; no outer inset; symmetric button pad for framed list selections |
 | `widgets::list_choice` | Every pick-from-a-list row (combo / searchable options, suggestions, tag completions): full width, optional icon inside the fill, truncated text; never `selectable_label` |
-| `layout::Section` | Every section / group header; draws its own separator—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
-| `layout::card` / `wrapped_card` / `card_frame` | Every framed group (tips, forms, panels)—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
-| `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`section-layout`](../../../docs/examples/ui/section-layout.md) |
-| `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/spacing-roles.md) |
+| `layout::Section` | Every section / group header; draws its own separator—see [`section-layout`](../../../docs/examples/ui/layout.md) |
+| `layout::card` / `wrapped_card` / `card_frame` | Every framed group (tips, forms, panels)—see [`section-layout`](../../../docs/examples/ui/layout.md) |
+| `layout::Disclosure` | Every collapsed group / Advanced bucket—see [`section-layout`](../../../docs/examples/ui/layout.md) |
+| `section_separator` / egui default `Spacing` | Spacing roles—see [`spacing-roles`](../../../docs/examples/ui/layout.md) |
 | `popup_scroll_max_height` | Cap a popup scroll without ballooning the parent |
 | `focus_nav::is_top_layer` | "May this surface take keys"—immune to lingering closed Areas; `focus_nav::lock_to_window` keeps arrow focus in the top window |
 | `widgets::search_row` | Every search field; focuses when it appears (`focus_search_on_appear`); re-arm with `refocus_search` when content is replaced under an open surface |

@@ -60,7 +60,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Asking first
 
-- Which changes ask first is in [prompts.md](prompts.md). The prompt lists every reference that will change, one line per reference as "holder — field" (the field as the editor labels it), before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
+- Which changes ask first is in [surfaces.md](surfaces.md). The prompt lists every reference that will change, one line per reference as "holder — field" (the field as the editor labels it), before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
 - A rename onto a taken name offers **Overwrite**, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
 
 ### Files
@@ -215,4 +215,4 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - Macro-tree actions and macro variables: they are parts of a macro, edited with undo ([action-tree.md](action-tree.md))
 - Settings fields and backups: they are not named entities
-- How a prompt looks and which keys answer it ([prompts.md](prompts.md))
+- How a prompt looks and which keys answer it ([surfaces.md](surfaces.md))

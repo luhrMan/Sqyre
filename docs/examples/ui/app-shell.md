@@ -10,14 +10,14 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 - Left and right are symmetric egui push panels; collapsing a side grows the middle, and a collapsed side renders nothing (no strip).
 - Each side is resizable between 15% and 35% of the total available width. egui keeps the resized width; the app stores no width fraction and never realigns a panel to one. The shell persists only whether each side is open, on toggle.
-- Every side panel has three slots: a top bar (search + add), the middle (the list), and a bottom bar (view switches, data / status). Every side-panel middle is a clipped fixed pane, so content cannot widen the panel; it re-lays at the panel's width instead ([surface-sizing.md](surface-sizing.md)).
+- Every side panel has three slots: a top bar (search + add), the middle (the list), and a bottom bar (view switches, data / status). Every side-panel middle is a clipped fixed pane, so content cannot widen the panel; it re-lays at the panel's width instead ([surfaces.md](surfaces.md)).
 - Collapse / reopen toggles (`◀` / `▶`) sit on the top bar's bottom row, frameless, at the left and right ends; the right toggle has trailing space (not flush with the edge).
 
 ### Pages and navigation
 
-- Page tabs are frameless icon-only buttons ([accessible-names.md](accessible-names.md)) with a selected state, in toolbar row 2 right after the left-panel toggle, in the order Macros, Data Editor, Settings.
+- Page tabs are frameless icon-only buttons ([surfaces.md](surfaces.md)) with a selected state, in toolbar row 2 right after the left-panel toggle, in the order Macros, Data Editor, Settings.
 - The shell owns the brand, window controls, page tabs and picker takeover; it paints whatever page is current and never special-cases one. The current page is the only "is it showing" state — pages keep no `open` flag.
-- A page's popups close with the page ([dismissal.md](dismissal.md)) whichever way another page shows (tab, palette, quick access, overlay Edit), before anything paints. Background capture polls and Settings persist keep running on every page.
+- A page's popups close with the page ([surfaces.md](surfaces.md)) whichever way another page shows (tab, palette, quick access, overlay Edit), before anything paints. Background capture polls and Settings persist keep running on every page.
 - A page's status line (Settings, Data Editor, or the open AI / YAML builder) paints in toolbar row 1 after the page's toolbar middle — never in a page-body footer.
 - The center has no shell scroll: a page body is a fixed clipped pane that scrolls on both axes, or owns its pane (macro tree).
 - Floating windows remain only for the palette, tips, record, confirms, and similar overlays. Floating button strips sit bottom-right and paint once per frame.
@@ -35,7 +35,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 
 - Declared, Runtime and Built-ins are lists ([lists.md](lists.md)). Clicking a declared variable edits it; its row menu offers Edit / Remove.
 - The Declared list absorbs leftover height when the Runtime list is empty or short, so the pane has no dead empty band.
-- Built-ins rows show `name — description` on one line; long ones elide ([surface-sizing.md](surface-sizing.md)).
+- Built-ins rows show `name — description` on one line; long ones elide ([surfaces.md](surfaces.md)).
 
 ### Macro builders
 
@@ -60,7 +60,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 ### Pickers
 
 - Pickers take over the visible page's right panel (no picker popups). A picker opened from a surface on the current page (e.g. a point / item / macro picker from the action edit tip) replaces that page's right panel; when the picker's parent is dismissed, the right panel returns to what it showed before. Nothing is stored: each frame the shell asks which host (edit tip, add-action defaults tip, Add Action, record review tip, Data Editor form) has a picker open.
-- A collapsed right panel is shown for the picker and stays collapsed afterwards. The picker is a child of the surface that opened it ([dismissal.md](dismissal.md)).
+- A collapsed right panel is shown for the picker and stays collapsed afterwards. The picker is a child of the surface that opened it ([surfaces.md](surfaces.md)).
 
 ## Examples
 

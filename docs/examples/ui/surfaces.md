@@ -1,0 +1,52 @@
+# Surfaces: what opens, what gets the keys, and what asks first
+
+## Story
+
+Everything that opens over a page is one of four kinds of surface, each an egui container working the way egui makes it work: how it opens, closes, stacks, blocks and sizes is egui's, and a map does not restate it. What Sqyre decides is which kind a thing is, which surface and field get the keys, when a change asks first, and what every control tells a screen reader.
+
+## Rules
+
+### Kinds
+
+| Kind | Opened by | Closes on |
+|------|-----------|-----------|
+| Tooltip | hovering help, elided text, or an action (its view tip) | the pointer leaving |
+| Popup | a choice, a suggestion list, a row menu (right-click or Shift+F10 on a focused row) | a pick, Esc, a press outside it and its children |
+| Prompt | a command that asks first, a recorder | its buttons |
+| Window | a node deeper than the right panel | Esc, ✕ |
+
+- A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
+- Pickers and editors are not surfaces: a reference field's picker and an action's form show in the page's panels ([app-shell.md](app-shell.md)).
+- When another page shows, every surface of the page it leaves closes first, and coming back does not reopen them.
+
+### Keys
+
+- Only the top surface handles Esc, Enter and its own keys. A recorder is the top surface while it is open, so every key, Esc included, is its to record ([recording-input.md](recording-input.md)).
+- Esc goes back one step: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
+- Closing a prompt or window any way but its confirm is Cancel: nothing it was editing is kept.
+- A shell shortcut (palette, zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. A shortcut that changes the macro also waits while a macro runs ([commands.md](commands.md)).
+- A surface whose job is type-to-filter (a picker, the palette, a searchable choice) focuses its search when it appears; one that stays open while its content is replaced (the next run prompt, Add Action after a pick) focuses it again.
+- `/` focuses the search of a page whose search takes shortcuts, unless another field there has focus.
+- A Save or confirm button takes Enter only while it is enabled, its surface is on top, and no widget in it holds the keyboard. The YAML builder's Apply is click-only.
+
+### Prompts
+
+- Every blocking question is one untitled prompt: its body says what it asks and ends in its buttons.
+- Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
+- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm". The destructive one is styled as dangerous. Enter picks the default; Esc and **Cancel** cancel.
+
+### Text that does not fit
+
+- A name or label that does not fit is cut short, and hovering it shows the whole text in a tooltip. A long option or row is cut short too; it never widens its popup, list or panel or adds a sideways scrollbar.
+
+### Accessible names
+
+- A control that shows a glyph instead of words (icon buttons, page tabs, drag grips) has an accessible name and a tooltip in the words the glyph replaces. An icon button shows its frame only on hover.
+- A row or field Sqyre paints itself names its kind, its label and whether it is selected.
+- A text field with a hint has the hint as its accessible name.
+- A control's tooltip text is the same wherever the control appears.
+
+## Out of scope
+
+- List keys, order and filters (see [lists.md](lists.md))
+- Spacing, sizes and section headers (see [layout.md](layout.md))

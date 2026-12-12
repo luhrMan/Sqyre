@@ -49,4 +49,4 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 
 - What each recorder does with its keys: [ui/recording-input.md](../ui/recording-input.md)
 - The panic key setting itself: [ui/settings-preferences.md](../ui/settings-preferences.md)
-- Focused-window Esc: [ui/keyboard-focus.md](../ui/keyboard-focus.md)
+- Focused-window Esc: [ui/surfaces.md](../ui/surfaces.md)
