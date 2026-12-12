@@ -32,7 +32,6 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
             macro_.name
         )));
     }
-    macro_.hotkey_trigger = Macro::parse_hotkey_trigger(&macro_.hotkey_trigger);
     macro_.init_runtime_variables();
     Ok(macro_)
 }

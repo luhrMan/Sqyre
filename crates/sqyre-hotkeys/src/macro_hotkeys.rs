@@ -1,67 +1,10 @@
 //! Per-macro chord register / match / fire.
 
 use parking_lot::Mutex;
-use sqyre_domain::Key;
+use sqyre_domain::{HotkeyTrigger, Key};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
-
-/// How a macro chord fires once the keys are held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
-pub enum HotkeyTrigger {
-    #[default]
-    Press,
-    Release,
-}
-
-impl HotkeyTrigger {
-    pub fn parse(s: &str) -> Self {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "release" => Self::Release,
-            _ => Self::Press,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Press => "press",
-            Self::Release => "release",
-        }
-    }
-
-    pub fn ui_label(self) -> &'static str {
-        match self {
-            Self::Press => "On press",
-            Self::Release => "On release",
-        }
-    }
-
-    pub fn from_ui_label(s: &str) -> Self {
-        if s.eq_ignore_ascii_case("On release") || s.eq_ignore_ascii_case("release") {
-            Self::Release
-        } else {
-            Self::Press
-        }
-    }
-}
-
-impl std::fmt::Display for HotkeyTrigger {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl From<&str> for HotkeyTrigger {
-    fn from(s: &str) -> Self {
-        Self::parse(s)
-    }
-}
-
-impl From<String> for HotkeyTrigger {
-    fn from(s: String) -> Self {
-        Self::parse(&s)
-    }
-}
 
 /// One registered macro chord.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -364,17 +307,6 @@ mod tests {
         assert_eq!(b.chord, vec![Key::Ctrl, Key::D2]);
         #[cfg(not(target_os = "linux"))]
         assert_eq!(b.chord, vec![Key::Ctrl, Key::Cmd, Key::D2]);
-    }
-
-    #[test]
-    fn trigger_parse_and_labels() {
-        assert_eq!(HotkeyTrigger::parse("release"), HotkeyTrigger::Release);
-        assert_eq!(HotkeyTrigger::parse(""), HotkeyTrigger::Press);
-        assert_eq!(
-            HotkeyTrigger::from_ui_label("On release"),
-            HotkeyTrigger::Release
-        );
-        assert_eq!(HotkeyTrigger::Press.ui_label(), "On press");
     }
 
     #[test]

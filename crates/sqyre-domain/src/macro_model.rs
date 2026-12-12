@@ -6,8 +6,15 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_KEYBOARD_DELAY: i32 = 25;
 pub const DEFAULT_MOUSE_DELAY: i32 = 25;
 
-pub const HOTKEY_TRIGGER_PRESS: &str = "press";
-pub const HOTKEY_TRIGGER_RELEASE: &str = "release";
+crate::string_enum! {
+    /// How a macro chord fires once the keys are held.
+    #[derive(Default, PartialOrd, Ord, Hash)]
+    pub enum HotkeyTrigger {
+        #[default]
+        Press = "press" => "On press",
+        Release = "release" => "On release",
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Macro {
@@ -29,8 +36,8 @@ pub struct Macro {
     pub mouse_delay: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hotkey: Vec<Key>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub hotkey_trigger: String,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub hotkey_trigger: HotkeyTrigger,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     #[serde(rename = "variables", default, skip_serializing_if = "Vec::is_empty")]
@@ -52,7 +59,7 @@ impl Macro {
             keyboard_delay: DEFAULT_KEYBOARD_DELAY,
             mouse_delay: DEFAULT_MOUSE_DELAY,
             hotkey,
-            hotkey_trigger: HOTKEY_TRIGGER_PRESS.to_string(),
+            hotkey_trigger: HotkeyTrigger::Press,
             tags: Vec::new(),
             variable_decls: Vec::new(),
             variables: VariableStore::new(),
@@ -98,13 +105,6 @@ impl Macro {
         self.variable_decls
             .retain(|d| !d.name.eq_ignore_ascii_case(key));
         self.variable_decls.len() != before
-    }
-
-    pub fn parse_hotkey_trigger(s: &str) -> String {
-        match s.trim().to_ascii_lowercase().as_str() {
-            HOTKEY_TRIGGER_RELEASE => HOTKEY_TRIGGER_RELEASE.to_string(),
-            _ => HOTKEY_TRIGGER_PRESS.to_string(),
-        }
     }
 
     /// True when the action tree reads the screen — an Image Search, OCR, or

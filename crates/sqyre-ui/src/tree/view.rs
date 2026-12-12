@@ -311,7 +311,7 @@ fn show_action_tip(cx: &mut MacroTreeCtx<'_>, out: &mut MacroTreeOut, ui: &egui:
             keyboard_delay: m.keyboard_delay,
             mouse_delay: m.mouse_delay,
             hotkey: m.hotkey.clone(),
-            hotkey_trigger: m.hotkey_trigger.clone(),
+            hotkey_trigger: m.hotkey_trigger,
             tags: m.tags.clone(),
             variable_decls: m.variable_decls.clone(),
             variables: Default::default(),

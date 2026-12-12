@@ -57,7 +57,7 @@ impl TipHarness {
                 keyboard_delay: 25,
                 mouse_delay: 25,
                 hotkey: Vec::new(),
-                hotkey_trigger: String::new(),
+                hotkey_trigger: sqyre_domain::HotkeyTrigger::Press,
                 tags: Vec::new(),
                 variable_decls: Vec::new(),
                 variables: Default::default(),

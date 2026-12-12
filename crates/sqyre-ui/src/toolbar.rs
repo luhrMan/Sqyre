@@ -9,8 +9,9 @@ use crate::icons::cache::IconCache;
 use crate::macro_page::meta::{collect_macro_tag_completions, MacroMetaUi};
 use crate::theme;
 use crate::widgets::ButtonTone;
+use sqyre_domain::HotkeyTrigger;
 use sqyre_domain::Macro;
-use sqyre_hotkeys::{format_hotkey, HotkeyTrigger};
+use sqyre_hotkeys::format_hotkey;
 use sqyre_persist::CatalogView;
 
 /// Compact toolbar control: icon glyph + hover label.
@@ -337,7 +338,7 @@ fn paint_hotkey_controls(
     {
         out.set_hotkey = Some((Vec::new(), None));
     }
-    let mut on_press = HotkeyTrigger::parse(&macro_.hotkey_trigger) == HotkeyTrigger::Press;
+    let mut on_press = macro_.hotkey_trigger == HotkeyTrigger::Press;
     let tip = if on_press {
         crate::help::META_HOTKEY_PRESS
     } else {

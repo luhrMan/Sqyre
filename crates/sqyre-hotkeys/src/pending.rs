@@ -1,7 +1,8 @@
 //! Group macro names queued by hotkey fires (and overlay clicks) by the chord
 //! that fired them, so a host can offer a chooser when several macros share one.
 
-use crate::{HotkeyTrigger, MacroHotkeyBinding};
+use crate::MacroHotkeyBinding;
+use sqyre_domain::HotkeyTrigger;
 use sqyre_domain::Macro;
 use std::collections::{BTreeMap, HashSet};
 
@@ -12,7 +13,7 @@ pub type ChordGroup = (String, HotkeyTrigger, Vec<String>);
 pub type ChordKey = (String, HotkeyTrigger);
 
 fn macro_chord(m: &Macro) -> Option<ChordKey> {
-    let trigger = HotkeyTrigger::parse(&m.hotkey_trigger);
+    let trigger = m.hotkey_trigger;
     let chord = MacroHotkeyBinding::new(m.name.clone(), m.hotkey.clone(), trigger).chord;
     let name = sqyre_domain::join_keys(&chord, "+");
     (!chord.is_empty()).then_some((name, trigger))
@@ -90,7 +91,7 @@ mod tests {
             .iter()
             .map(|s| sqyre_domain::Key::try_parse(s).expect("known key"))
             .collect();
-        macro_.hotkey_trigger = trigger.into();
+        macro_.hotkey_trigger = HotkeyTrigger::try_parse(trigger).expect("known trigger");
         macro_
     }
 

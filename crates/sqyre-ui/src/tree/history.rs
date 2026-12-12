@@ -16,7 +16,7 @@ struct MacroMetaSnap {
     keyboard_delay: i32,
     mouse_delay: i32,
     hotkey: Vec<sqyre_domain::Key>,
-    hotkey_trigger: String,
+    hotkey_trigger: sqyre_domain::HotkeyTrigger,
     tags: Vec<String>,
     variable_decls: Vec<VariableDecl>,
 }
@@ -29,7 +29,7 @@ impl MacroMetaSnap {
             keyboard_delay: m.keyboard_delay,
             mouse_delay: m.mouse_delay,
             hotkey: m.hotkey.clone(),
-            hotkey_trigger: m.hotkey_trigger.clone(),
+            hotkey_trigger: m.hotkey_trigger,
             tags: m.tags.clone(),
             variable_decls: m.variable_decls.clone(),
         }
@@ -41,7 +41,7 @@ impl MacroMetaSnap {
         m.keyboard_delay = self.keyboard_delay;
         m.mouse_delay = self.mouse_delay;
         m.hotkey = self.hotkey.clone();
-        m.hotkey_trigger = self.hotkey_trigger.clone();
+        m.hotkey_trigger = self.hotkey_trigger;
         m.tags = self.tags.clone();
         m.variable_decls = self.variable_decls.clone();
         m.init_runtime_variables();

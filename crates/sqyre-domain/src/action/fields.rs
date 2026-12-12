@@ -943,7 +943,7 @@ pub const MACRO_FIELDS: &[FieldSpec] = &[
     f(
         "hotkey_trigger",
         "Hotkey trigger",
-        Enum(&[crate::HOTKEY_TRIGGER_PRESS, crate::HOTKEY_TRIGGER_RELEASE]),
+        Enum(crate::HotkeyTrigger::KEYS),
     ),
     f("tags", "Tags", Strings),
     f("variables", "Variables", Rows(VARIABLE_DECL_FIELDS)),

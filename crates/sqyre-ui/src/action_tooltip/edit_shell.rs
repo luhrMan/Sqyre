@@ -257,7 +257,7 @@ pub(super) fn show_edit_window(
             keyboard_delay: macro_.keyboard_delay,
             mouse_delay: macro_.mouse_delay,
             hotkey: macro_.hotkey.clone(),
-            hotkey_trigger: macro_.hotkey_trigger.clone(),
+            hotkey_trigger: macro_.hotkey_trigger,
             tags: macro_.tags.clone(),
             variable_decls: macro_.variable_decls.clone(),
             variables: macro_.variables.clone(),

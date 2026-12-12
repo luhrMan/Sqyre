@@ -8,8 +8,9 @@ use crate::app::edit::editor::MacroEditor;
 use crate::app::status_line::OpError;
 use crate::app::SqyreApp;
 use eframe::egui;
+use sqyre_domain::HotkeyTrigger;
 use sqyre_domain::{Action, Macro};
-use sqyre_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
+use sqyre_hotkeys::MacroHotkeyBinding;
 use sqyre_ui::widgets::tags::{normalize_tag_path, tag_is_under_or_eq};
 
 /// Whether `m` should receive hotkeys under `filters`.
@@ -141,13 +142,7 @@ impl SqyreApp {
             .filter(|m| !m.hotkey.is_empty())
             .filter(|m| macro_matches_hotkey_tag(m, filters))
             .filter(|m| sqyre_validate::validate_macro(m).is_ok())
-            .map(|m| {
-                MacroHotkeyBinding::new(
-                    m.name.clone(),
-                    m.hotkey.clone(),
-                    HotkeyTrigger::parse(&m.hotkey_trigger),
-                )
-            })
+            .map(|m| MacroHotkeyBinding::new(m.name.clone(), m.hotkey.clone(), m.hotkey_trigger))
             .collect();
         self.run_session.macro_hotkeys.set_bindings(bindings);
     }
@@ -209,7 +204,7 @@ impl SqyreApp {
             let s = self.settings_ui.settings();
             m.keyboard_delay = s.runtime.default_keyboard_delay_ms;
             m.mouse_delay = s.runtime.default_mouse_delay_ms;
-            m.hotkey_trigger = s.runtime.default_hotkey_trigger.clone();
+            m.hotkey_trigger = s.runtime.default_hotkey_trigger;
         }
         let result = self.editor().add_macro("Create macro", m);
         if self.finish_library_edit(result).is_some() {
@@ -427,16 +422,14 @@ impl SqyreApp {
         let Some(idx) = self.workspace.selected_macro_index() else {
             return;
         };
-        let trigger = trigger.unwrap_or_else(|| {
-            HotkeyTrigger::parse(&self.workspace.library.macros()[idx].hotkey_trigger)
-        });
+        let trigger = trigger.unwrap_or(self.workspace.library.macros()[idx].hotkey_trigger);
         let binding = MacroHotkeyBinding::new(
             self.workspace.library.macros()[idx].name.clone(),
             chord,
             trigger,
         );
         self.workspace.library.macros_mut()[idx].hotkey = binding.chord;
-        self.workspace.library.macros_mut()[idx].hotkey_trigger = trigger.as_str().to_string();
+        self.workspace.library.macros_mut()[idx].hotkey_trigger = trigger;
         self.persist_macro_at(idx);
     }
 

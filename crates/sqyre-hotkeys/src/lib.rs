@@ -12,8 +12,7 @@ mod system_shortcuts;
 
 pub use continue_wait::{ContinueSource, ContinueWaitBridge};
 pub use macro_hotkeys::{
-    chord_all_pressed, chord_fully_released, format_hotkey, HotkeyTrigger, MacroHotkeyBinding,
-    MacroHotkeyBridge,
+    chord_all_pressed, chord_fully_released, format_hotkey, MacroHotkeyBinding, MacroHotkeyBridge,
 };
 pub use macro_record::{MacroRecordBridge, MacroRecordEvent};
 pub use pending::{chord_of, partition_pending, ChordGroup, ChordKey};

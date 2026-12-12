@@ -166,7 +166,7 @@ pub struct RuntimePrefs {
     pub hotkey_while_running: HotkeyWhileRunning,
 
     /// `press`/`release` trigger seeded into newly created macros.
-    pub default_hotkey_trigger: String,
+    pub default_hotkey_trigger: sqyre_domain::HotkeyTrigger,
 
     /// Idle gap (ms) that becomes a Wait action while recording.
     pub record_wait_threshold_ms: i64,
@@ -211,7 +211,7 @@ impl Default for RuntimePrefs {
             default_mouse_delay_ms: DEFAULT_MACRO_MOUSE_DELAY_MS,
             panic_key: Some(PanicKey::Key(DEFAULT_PANIC_KEY)),
             hotkey_while_running: HotkeyWhileRunning::default(),
-            default_hotkey_trigger: sqyre_domain::HOTKEY_TRIGGER_PRESS.to_string(),
+            default_hotkey_trigger: sqyre_domain::HotkeyTrigger::Press,
             record_wait_threshold_ms: DEFAULT_RECORD_WAIT_THRESHOLD_MS,
             record_move_min_distance: DEFAULT_RECORD_MOVE_MIN_DISTANCE,
             record_tap_max_ms: DEFAULT_RECORD_TAP_MAX_MS,
@@ -250,8 +250,6 @@ impl RuntimePrefs {
         self.default_keyboard_delay_ms =
             bounds::MACRO_DELAY_MS.clamp(self.default_keyboard_delay_ms);
         self.default_mouse_delay_ms = bounds::MACRO_DELAY_MS.clamp(self.default_mouse_delay_ms);
-        self.default_hotkey_trigger =
-            sqyre_domain::Macro::parse_hotkey_trigger(&self.default_hotkey_trigger);
         if self.record_wait_threshold_ms < bounds::RECORD_WAIT_THRESHOLD_MS.min as i64 {
             self.record_wait_threshold_ms = DEFAULT_RECORD_WAIT_THRESHOLD_MS;
         }

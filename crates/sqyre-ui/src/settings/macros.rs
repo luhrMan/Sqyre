@@ -247,24 +247,20 @@ impl SettingsUi {
         });
 
         rows.labeled(ui, &SETTING_DEFAULT_TRIGGER, |ui, rows| {
-            let mut trigger =
-                sqyre_hotkeys::HotkeyTrigger::parse(&self.settings.runtime.default_hotkey_trigger);
+            let mut trigger = self.settings.runtime.default_hotkey_trigger;
             crate::widgets::show_combo_ui(
                 ui,
                 "settings_default_hotkey_trigger",
                 trigger.as_str(),
                 crate::widgets::ComboUiOpts::default(),
                 |ui| {
-                    ui.selectable_value(&mut trigger, sqyre_hotkeys::HotkeyTrigger::Press, "press");
-                    ui.selectable_value(
-                        &mut trigger,
-                        sqyre_hotkeys::HotkeyTrigger::Release,
-                        "release",
-                    );
+                    for &t in sqyre_domain::HotkeyTrigger::ALL {
+                        ui.selectable_value(&mut trigger, t, t.as_str());
+                    }
                 },
             );
-            if trigger.as_str() != self.settings.runtime.default_hotkey_trigger {
-                self.settings.runtime.default_hotkey_trigger = trigger.as_str().to_string();
+            if trigger != self.settings.runtime.default_hotkey_trigger {
+                self.settings.runtime.default_hotkey_trigger = trigger;
                 rows.mark_dirty();
             }
         });

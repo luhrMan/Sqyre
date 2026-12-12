@@ -210,8 +210,9 @@ impl HookRouter {
 mod tests {
     use super::*;
     use crate::continue_wait::ContinueSource;
-    use crate::macro_hotkeys::{HotkeyTrigger, MacroHotkeyBinding};
+    use crate::macro_hotkeys::MacroHotkeyBinding;
     use parking_lot::Mutex;
+    use sqyre_domain::HotkeyTrigger;
     use std::sync::atomic::AtomicUsize;
     use std::thread;
 

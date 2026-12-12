@@ -329,7 +329,7 @@ mod tests {
                 default_mouse_delay_ms: 60,
                 panic_key: Some(PanicKey::Key(sqyre_domain::Key::F12)),
                 hotkey_while_running: HotkeyWhileRunning::Restart,
-                default_hotkey_trigger: "release".into(),
+                default_hotkey_trigger: sqyre_domain::HotkeyTrigger::Release,
                 record_wait_threshold_ms: 100,
                 record_move_min_distance: 16,
                 record_tap_max_ms: 300,
@@ -387,7 +387,10 @@ mod tests {
             back.runtime.hotkey_while_running,
             HotkeyWhileRunning::Restart
         );
-        assert_eq!(back.runtime.default_hotkey_trigger, "release");
+        assert_eq!(
+            back.runtime.default_hotkey_trigger,
+            sqyre_domain::HotkeyTrigger::Release
+        );
         assert_eq!(back.runtime.record_wait_threshold_ms, 100);
         assert_eq!(back.runtime.record_move_min_distance, 16);
         assert_eq!(back.runtime.record_tap_max_ms, 300);
@@ -513,7 +516,6 @@ mod tests {
     fn clamp_normalizes_new_fields() {
         let mut s = UserSettings {
             runtime: RuntimePrefs {
-                default_hotkey_trigger: "bogus".into(),
                 record_wait_threshold_ms: 1,
                 ..Default::default()
             },
@@ -528,7 +530,6 @@ mod tests {
             ..Default::default()
         };
         s.clamp();
-        assert_eq!(s.runtime.default_hotkey_trigger, "press");
         assert!(s.ui.accent_color.is_empty());
         assert_eq!(
             s.runtime.record_wait_threshold_ms,
