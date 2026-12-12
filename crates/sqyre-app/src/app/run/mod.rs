@@ -641,7 +641,7 @@ mod native_run {
         let settings = app.settings_ui.settings();
         let kit = RunKit {
             ctx: ctx.clone(),
-            macros: app.workspace.library.macros().clone(),
+            macros: app.workspace.library.macros().to_vec(),
             catalog: app.workspace.library.catalog().clone(),
             running: Arc::clone(&app.run_session.state.running),
             status: app.run_session.state.status.clone(),
