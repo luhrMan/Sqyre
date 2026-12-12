@@ -7,7 +7,9 @@
 //! required when serde gives it no default, the kind and unit from the field
 //! type's `FieldType` (or `kind` / `output`), the label from the field name
 //! (or `label`), the help from its doc comment (required), the order from
-//! declaration, and a group from a `#[serde(flatten)]` member.
+//! declaration, and a group from a `#[serde(flatten)]` member. A member
+//! flattened through a serde `with` module is one field instead, written
+//! under keys other than its own: its kind must be a `OneOf` or a `Toggle`.
 //!
 //! The `#[field(...)]` attributes are a closed set: `kind = <FieldKind>`,
 //! `output = <BindingRole variant>`, `label = "…"`, `advanced`,
@@ -54,8 +56,14 @@ struct Field {
     span: Span,
     /// Not a wire field: no spec, no visit.
     skip: bool,
-    /// A `#[serde(flatten)]` member: its fields are this struct's group.
+    /// A `#[serde(flatten)]` member with no `with`: its fields are this
+    /// struct's group.
     flatten: bool,
+    /// Its wire form is a serde `with` module.
+    with: bool,
+    /// One field flattened through its `with` module: written under its
+    /// alternatives' keys, never its own.
+    unwritten_key: bool,
     key: String,
     label: String,
     help: String,
@@ -233,6 +241,11 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         Summary::Tip => quote!(#p::Show::Tip),
     };
     let unit = quote_spanned!(*span=> <#ty as #p::FieldType>::UNIT);
+    let kind = if f.unwritten_key {
+        quote_spanned!(*span=> #p::FieldKind::written_under_other_keys(#kind))
+    } else {
+        kind
+    };
     quote! {
         #p::FieldSpec {
             key: #key,
@@ -287,6 +300,8 @@ fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
         span: f.ty.span(),
         skip: false,
         flatten: false,
+        with: false,
+        unwritten_key: false,
         help: String::new(),
         kind: None,
         output: None,
@@ -302,6 +317,10 @@ fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
             field_attr(attr, &mut out)?;
         }
     }
+    // Flattened with its own wire form, it is one field written under
+    // keys other than its own (a OneOf's or a Toggle's).
+    out.unwritten_key = out.flatten && out.with;
+    out.flatten &= !out.with;
     if out.skip || out.flatten {
         return Ok(out);
     }
@@ -331,6 +350,8 @@ fn serde_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
             out.required = false;
         } else if meta.path.is_ident("flatten") {
             out.flatten = true;
+        } else if meta.path.is_ident("with") {
+            out.with = true;
         } else if meta.path.is_ident("skip") {
             out.skip = true;
         }

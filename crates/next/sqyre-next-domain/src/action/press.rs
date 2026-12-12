@@ -6,6 +6,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use super::fields::Unused;
 use super::model::{MouseButton, PressState};
 use crate::{DelayClass, Key};
 
@@ -45,12 +46,19 @@ impl fmt::Display for PressInput {
 }
 
 /// One press: a key's or a mouse button's down, up, or down then up (Tap).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(try_from = "PressWire", into = "PressWire")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct Press {
+    /// The key or mouse button pressed, written `key: a` or `button: left`.
+    #[serde(flatten, with = "press_input")]
+    #[field(summary = tree)]
     pub input: PressInput,
+    /// Down, up, or down then up.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(summary = tree)]
     pub state: PressState,
 }
+
+impl Unused for Press {}
 
 impl Press {
     pub const fn new(input: PressInput, state: PressState) -> Self {
@@ -82,17 +90,6 @@ impl fmt::Display for Press {
     }
 }
 
-/// A press as written: exactly one of `key` and `button`.
-#[derive(Serialize, Deserialize)]
-struct PressWire {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    key: Option<Key>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    button: Option<MouseButton>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    state: PressState,
-}
-
 /// A written press that does not name exactly one input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum PressError {
@@ -102,30 +99,44 @@ pub enum PressError {
     TwoInputs,
 }
 
-impl TryFrom<PressWire> for Press {
-    type Error = PressError;
+/// A [`PressInput`] as written beside the press's other keys: exactly one
+/// of `key` and `button`.
+mod press_input {
+    use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
 
-    fn try_from(w: PressWire) -> Result<Self, PressError> {
-        let input = match (w.key, w.button) {
-            (Some(key), None) => PressInput::Key(key),
-            (None, Some(button)) => PressInput::Button(button),
-            (None, None) => return Err(PressError::NoInput),
-            (Some(_), Some(_)) => return Err(PressError::TwoInputs),
-        };
-        Ok(Self::new(input, w.state))
+    use super::{PressError, PressInput};
+    use crate::action::model::MouseButton;
+    use crate::Key;
+
+    #[derive(Serialize, Deserialize)]
+    struct Written {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<Key>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        button: Option<MouseButton>,
     }
-}
 
-impl From<Press> for PressWire {
-    fn from(p: Press) -> Self {
-        let (key, button) = match p.input {
-            PressInput::Key(key) => (Some(key), None),
-            PressInput::Button(button) => (None, Some(button)),
+    pub fn serialize<S: Serializer>(input: &PressInput, s: S) -> Result<S::Ok, S::Error> {
+        let written = match *input {
+            PressInput::Key(key) => Written {
+                key: Some(key),
+                button: None,
+            },
+            PressInput::Button(button) => Written {
+                key: None,
+                button: Some(button),
+            },
         };
-        Self {
-            key,
-            button,
-            state: p.state,
+        written.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<PressInput, D::Error> {
+        let w = Written::deserialize(d)?;
+        match (w.key, w.button) {
+            (Some(key), None) => Ok(PressInput::Key(key)),
+            (None, Some(button)) => Ok(PressInput::Button(button)),
+            (None, None) => Err(D::Error::custom(PressError::NoInput)),
+            (Some(_), Some(_)) => Err(D::Error::custom(PressError::TwoInputs)),
         }
     }
 }

@@ -9,9 +9,9 @@
 //! A saved struct's list is read from the struct by `#[derive(Fields)]`,
 //! which also gives each field a [`FieldId`] and asks the struct's
 //! [`Unused`] rule which fields go unused. Inline action variants are still
-//! listed in `action_fields!`, and [`Press`], which converts on the wire, in
-//! `field_list!`. Every list's visits destructure the value without `..`: a
-//! field missing from its list does not compile.
+//! listed in `action_fields!`, until each is a struct. Every list's visits
+//! destructure the value without `..`: a field missing from its list does
+//! not compile.
 
 use std::fmt::Debug;
 use std::marker::PhantomData;
@@ -103,6 +103,19 @@ pub enum FieldKind {
     Action,
     /// Nested actions (`subactions` / `elseactions`).
     Actions,
+}
+
+impl FieldKind {
+    /// `kind`, which must be written under keys other than the field's own
+    /// (a [`FieldKind::OneOf`] or a [`FieldKind::Toggle`]): what a field
+    /// flattened through a serde `with` module is. Any other kind fails
+    /// const evaluation.
+    pub const fn written_under_other_keys(kind: Self) -> Self {
+        match kind {
+            Self::OneOf(_) | Self::Toggle(_) => kind,
+            _ => panic!("a field flattened through `with` must be a OneOf or a Toggle"),
+        }
+    }
 }
 
 /// Where a field's value shows outside the editor.
@@ -674,39 +687,10 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
     out
 }
 
-/// A struct's field list: `field: (spec)` is one field, `field: [Type]` a
-/// flattened struct with its own list, in wire order. Generates [`Fields`]
-/// and [`Visit`] for the struct; its [`Visit::ignores`] is its flattened
-/// members' rules. Only for a type the derive cannot read (see [`Press`]).
+/// An inline action variant's field list, for `action_fields!`: `field:
+/// (spec)` is one field, `field: [Type]` a flattened struct with its own
+/// list, in wire order.
 macro_rules! field_list {
-    (
-        impl $Struct:ident { $($field:ident: $row:tt),+ $(,)? }
-    ) => {
-        impl Fields for $Struct {
-            const FIELDS: &'static [FieldSpec] = field_list!(@rows $($row)+);
-        }
-
-        impl Visit for $Struct {
-            fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>)) {
-                let Self { $($field),+ } = self;
-                $(field_list!(@visit visitor, $field, $row);)+
-            }
-
-            fn visit_mut<'a>(
-                &'a mut self,
-                visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>),
-            ) {
-                let Self { $($field),+ } = self;
-                $(field_list!(@visit_mut visitor, $field, $row);)+
-            }
-
-            fn ignores(&self, field: &FieldSpec) -> bool {
-                let Self { $($field),+ } = self;
-                let _ = field;
-                $(field_list!(@member_ignores $field, $row, field) ||)+ false
-            }
-        }
-    };
     (@member_ignores $field:ident, ($spec:expr), $key:ident) => {{
         let _ = $field;
         false
@@ -870,13 +854,6 @@ const PRESS_INPUTS: [FieldSpec; 2] = [
     f("key", "Key", Key),
     f("button", "Button", Enum(MouseButton::KEYS)),
 ];
-
-field_list! {
-    impl Press {
-        input: (f("input", "Input", OneOf(&PRESS_INPUTS)).required().tree()),
-        state: (f("state", "State", Enum(PressState::KEYS)).tree()),
-    }
-}
 
 action_fields! {
     Loop {
