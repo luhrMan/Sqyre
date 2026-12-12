@@ -36,7 +36,6 @@ mod program_entity;
 mod run_options;
 mod scalar;
 mod set_value;
-mod taxonomy;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod units;
@@ -57,6 +56,9 @@ pub mod __private {
         FieldValue, Fields, Show, Unused, Visit,
     };
 }
+pub use action::meta::{
+    action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
+};
 pub use atlas::{
     assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasNode, AtlasPos,
     CoordKind, NavDir,
@@ -108,9 +110,6 @@ pub use scalar::*;
 pub use set_value::{
     expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,
     resolve_variables_in_text, text_has_var_ref,
-};
-pub use taxonomy::{
-    action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
 };
 pub use units::{Millis, Percent, Seconds};
 pub use variables::*;

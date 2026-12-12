@@ -1,6 +1,7 @@
 //! Action kinds and tree helpers.
 
 pub(crate) mod fields;
+pub(crate) mod meta;
 mod model;
 mod press;
 mod tree;

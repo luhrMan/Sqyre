@@ -29,7 +29,7 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
   `Test: crates/sqyre-capture/src/linux/x11/input.rs::a_char_is_pressed_on_its_key_or_bound_to_a_spare_one`
 
 - the one where a run moves, clicks, scrolls, presses a key, types and waits → the mouse delay follows the move, click and scroll, the keyboard delay the key and the text, and neither the wait  
-  `Test: crates/next/sqyre-next-domain/src/taxonomy.rs::the_delay_after_an_action_comes_from_the_action`
+  `Test: crates/next/sqyre-next-domain/src/action/meta.rs::the_delay_after_an_action_comes_from_the_action`
 
 ## Out of scope
 
