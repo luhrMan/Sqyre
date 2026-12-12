@@ -140,7 +140,7 @@ impl MacroRecordUi {
         bridge.arm();
         *self = Self::Recording;
         // Each new recording overwrites the scratch `temporary` program.
-        library.reset_recording_program().is_ok()
+        library.runtime().reset_recording_program().is_ok()
     }
 
     pub fn is_open(&self) -> bool {

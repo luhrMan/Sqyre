@@ -76,7 +76,7 @@ pub(crate) fn sync_live_monitor_rects(
     if !live.is_empty() {
         let cached = library.catalog().monitor_rects();
         if cached.is_empty() || live.len() >= cached.len() {
-            library.set_monitor_rects(live.clone());
+            library.runtime().set_monitor_rects(live.clone());
         }
     }
     live

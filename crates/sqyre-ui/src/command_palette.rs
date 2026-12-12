@@ -902,7 +902,7 @@ mod tests {
     fn temporary_program_is_omitted() {
         let mut library =
             sqyre_persist::Library::new(Vec::new(), Default::default(), flask_catalog(&[]));
-        library.reset_recording_program().unwrap();
+        library.runtime().reset_recording_program().unwrap();
         let catalog = library.catalog().clone();
         let items = collect_commands(sources(&[], &catalog, false));
         assert!(!items.iter().any(|i| i.title == TEMPORARY_PROGRAM

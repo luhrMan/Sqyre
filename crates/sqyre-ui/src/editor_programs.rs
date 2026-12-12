@@ -41,7 +41,7 @@ mod tests {
     fn editor_lists_omit_temporary_program() {
         let cat = sqyre_persist::test_support::game_catalog(&[]);
         let mut library = sqyre_persist::Library::new(Vec::new(), Default::default(), cat);
-        library.reset_recording_program().unwrap();
+        library.runtime().reset_recording_program().unwrap();
         let cat = library.catalog().clone();
         let names: Vec<_> = editor_program_names(CatalogView::from(&cat))
             .map(|s| s.as_str())

@@ -14,7 +14,10 @@ pub fn prepare_library(library: &mut Library) {
 /// Fresh library (no database loaded): apply the OS monitor layout and seed
 /// `General`.
 pub fn seed_fresh_library(library: &mut Library) {
-    if let Err(e) = library.seed_general(crate::host::get().monitors()) {
+    if let Err(e) = library
+        .runtime()
+        .seed_general(crate::host::get().monitors())
+    {
         crate::host::log::warn(format_args!("failed to seed General program: {e}"));
     }
 }

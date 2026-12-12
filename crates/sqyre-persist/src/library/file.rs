@@ -95,7 +95,7 @@ impl Library {
     /// Seed the General program from the live monitor layout and save when
     /// it changed; `true` when it saved.
     pub fn prepare(&mut self, layout: &dyn MonitorLayout) -> Result<bool> {
-        if !self.seed_general(layout)? {
+        if !self.runtime().seed_general(layout)? {
             return Ok(false);
         }
         self.save_default()?;

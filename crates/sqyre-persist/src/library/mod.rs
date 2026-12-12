@@ -8,6 +8,7 @@ mod runtime;
 mod staged;
 
 pub use ops::{ChangeReport, EntityOp, EntityValue, ProgramFields, Replace};
+pub use runtime::RuntimeCatalog;
 
 use crate::{BrokenEntry, ProgramCatalog};
 use sqyre_domain::Macro;

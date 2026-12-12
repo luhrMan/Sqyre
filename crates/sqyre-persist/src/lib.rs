@@ -34,7 +34,9 @@ pub use backup::{
 pub use fs_name::{confined_join, is_safe_fs_entity_name};
 pub use icon_fs_cache::{clear_icon_fs_cache, invalidate_icon_fs_cache_under};
 pub use import::ImportMode;
-pub use library::{ChangeReport, EntityOp, EntityValue, Library, ProgramFields, Replace};
+pub use library::{
+    ChangeReport, EntityOp, EntityValue, Library, ProgramFields, Replace, RuntimeCatalog,
+};
 pub use macro_yaml_draft::{macro_yaml_builder_path, MacroYamlBuilderDrafts, MacroYamlDraftEntry};
 
 pub use programs::{

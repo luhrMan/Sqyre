@@ -778,9 +778,12 @@ fn recorded_points_replace_the_temporary_program_and_general_seeds_once() {
         name: name.into(),
         ..Default::default()
     };
-    lib.replace_recorded_points(vec![point("A"), point("B")])
+    lib.runtime()
+        .replace_recorded_points(vec![point("A"), point("B")])
         .unwrap();
-    lib.replace_recorded_points(vec![point("C")]).unwrap();
+    lib.runtime()
+        .replace_recorded_points(vec![point("C")])
+        .unwrap();
     let names: Vec<_> = lib
         .catalog()
         .get(TEMPORARY_PROGRAM)
@@ -790,13 +793,19 @@ fn recorded_points_replace_the_temporary_program_and_general_seeds_once() {
         .flat_map(|bucket| bucket.keys().cloned())
         .collect();
     assert_eq!(names, ["C"]);
-    assert!(lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
+    assert!(lib
+        .runtime()
+        .seed_general(&sqyre_ports::NoMonitors)
+        .unwrap());
     assert!(lib.catalog().has_entity(
         ProgramEntityKind::OverlayButton,
         GENERAL_PROGRAM,
         sqyre_domain::QUICK_ACCESS_HUB_NAME
     ));
-    assert!(!lib.seed_general(&sqyre_ports::NoMonitors).unwrap());
+    assert!(!lib
+        .runtime()
+        .seed_general(&sqyre_ports::NoMonitors)
+        .unwrap());
 }
 
 /// Each commit's report is kept until taken; a refused one is not.

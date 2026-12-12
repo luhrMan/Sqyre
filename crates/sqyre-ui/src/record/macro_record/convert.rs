@@ -41,7 +41,7 @@ pub(super) fn replace_temporary_points(
         });
     }
     let n = saved.len();
-    library.replace_recorded_points(saved)?;
+    library.runtime().replace_recorded_points(saved)?;
     Ok(n)
 }
 
