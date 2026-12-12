@@ -221,7 +221,7 @@ mod tests {
             (
                 "type: click\n      button: thumb",
                 "/root/subactions/0/button",
-                "expected one of: left, right, middle, scroll",
+                "expected one of: left, right, middle",
             ),
             (
                 "type: wait\n      passthrough: 3",

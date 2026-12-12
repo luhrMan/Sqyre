@@ -134,6 +134,11 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - the one where every action type opens in the editor, filled, blank, as a Continue Key Wait and as a Focus Window on the previous window, and each point, search area and cell range is picked by a button named "Pick ‹field›…"  
   `Test: crates/sqyre-ui/src/action_tooltip/edit/every_type_test.rs::every_type_opens_its_editor`
 
+### Action types
+
+- the one where a Click names the wheel, a Scroll names no direction, and one says "up" or "left" → the Click does not load; the Scroll turns down, then up; "left" does not load  
+  `Test: crates/next/sqyre-next-domain/src/action/model.rs::scroll_is_its_own_action_not_a_click_button`
+
 ### Loop counts
 
 - the one where a Loop count is "3", " 0 ", "{n}*2", "-1" or "many" → 3 and 0 passes; an expression; the last two are kept as written  

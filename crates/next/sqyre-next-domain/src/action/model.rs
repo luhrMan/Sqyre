@@ -254,34 +254,12 @@ crate::string_enum! {
 }
 
 crate::string_enum! {
-    /// What a Click action presses: a mouse button, or one scroll-wheel step.
-    pub enum ClickButton {
-        Left = "left" => "Left",
-        Right = "right" => "Right",
-        Middle = "middle" => "Middle",
-        Scroll = "scroll" => "Scroll",
-    }
-}
-
-impl ClickButton {
-    /// The mouse button this presses; `None` for a scroll step.
-    pub const fn mouse_button(self) -> Option<MouseButton> {
-        match self {
-            Self::Left => Some(MouseButton::Left),
-            Self::Right => Some(MouseButton::Right),
-            Self::Middle => Some(MouseButton::Middle),
-            Self::Scroll => None,
-        }
-    }
-}
-
-impl From<MouseButton> for ClickButton {
-    fn from(b: MouseButton) -> Self {
-        match b {
-            MouseButton::Left => Self::Left,
-            MouseButton::Right => Self::Right,
-            MouseButton::Middle => Self::Middle,
-        }
+    /// Which way a Scroll action turns the wheel.
+    #[derive(Default)]
+    pub enum ScrollDirection {
+        Up = "up" => "Up",
+        #[default]
+        Down = "down" => "Down",
     }
 }
 
@@ -1296,9 +1274,14 @@ pub enum ActionKind {
         smooth_delay_ms: i32,
     },
     Click {
-        button: ClickButton,
+        button: MouseButton,
         #[serde(default)]
         state: PressState,
+    },
+    /// Turns the mouse wheel three notches.
+    Scroll {
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        direction: ScrollDirection,
     },
     Key {
         key: Key,
@@ -1414,7 +1397,7 @@ mod tests {
         );
 
         let click_down = Action::new(ActionKind::Click {
-            button: ClickButton::Right,
+            button: MouseButton::Right,
             state: PressState::Down,
         });
         let click_up = click_down
@@ -1423,7 +1406,7 @@ mod tests {
         assert_eq!(
             click_up.kind,
             ActionKind::Click {
-                button: ClickButton::Right,
+                button: MouseButton::Right,
                 state: PressState::Up,
             }
         );
@@ -1455,11 +1438,11 @@ mod tests {
         assert!(!down.is_press_pair_of(&down));
 
         let click_down = Action::new(ActionKind::Click {
-            button: ClickButton::Left,
+            button: MouseButton::Left,
             state: PressState::Down,
         });
         let click_up = Action::new(ActionKind::Click {
-            button: ClickButton::Left,
+            button: MouseButton::Left,
             state: PressState::Up,
         });
         assert!(click_down.is_press_pair_of(&click_up));
@@ -1514,7 +1497,6 @@ mod tests {
             Some(RepeatMode::RepeatUntilFound)
         );
         assert_eq!(MaskShape::try_parse("circle"), Some(MaskShape::Circle));
-        assert_eq!(format!("{}", ClickButton::Scroll), "scroll");
         assert!(MouseButton::try_parse("scroll").is_none());
         assert_eq!(
             MatchGrouping::try_parse("column"),
@@ -1554,7 +1536,7 @@ mod tests {
             WaitMode,
             RepeatMode,
             MouseButton,
-            ClickButton,
+            ScrollDirection,
             LoopJumpMode,
             PressState,
             MaskShape,
@@ -1600,16 +1582,30 @@ mod tests {
         assert!(serde_yaml::from_str::<MouseButton>("\"center\"").is_err());
         let select: NavSelectAction = serde_yaml::from_str("{}").unwrap();
         assert_eq!(select.device, NavSelectDevice::Mouse);
-        assert_eq!(select.button, MouseButton::Left); // Scroll is a Click step, not a button a select can press.
+        assert_eq!(select.button, MouseButton::Left);
         assert!(serde_yaml::from_str::<NavSelectAction>("selectbutton: scroll").is_err());
-        let click: ActionKind = serde_yaml::from_str("type: click\nbutton: scroll").unwrap();
-        assert!(matches!(
-            click,
-            ActionKind::Click {
-                button: ClickButton::Scroll,
-                ..
+    }
+
+    /// action-tree.md: turning the wheel is its own Scroll action, not a
+    /// Click button.
+    #[test]
+    fn scroll_is_its_own_action_not_a_click_button() {
+        assert!(serde_yaml::from_str::<ActionKind>("type: click\nbutton: scroll").is_err());
+        let scroll: ActionKind = serde_yaml::from_str("type: scroll").unwrap();
+        assert_eq!(
+            scroll,
+            ActionKind::Scroll {
+                direction: ScrollDirection::Down
             }
-        ));
+        );
+        let up: ActionKind = serde_yaml::from_str("type: scroll\ndirection: up").unwrap();
+        assert_eq!(
+            up,
+            ActionKind::Scroll {
+                direction: ScrollDirection::Up
+            }
+        );
+        assert!(serde_yaml::from_str::<ActionKind>("type: scroll\ndirection: left").is_err());
     }
 
     #[test]

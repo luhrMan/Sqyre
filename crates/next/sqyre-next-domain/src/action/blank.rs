@@ -54,8 +54,11 @@ impl ActionKind {
                 smooth_delay_ms: DEFAULT_SMOOTH_DELAY_MS,
             },
             ActionType::Click => ActionKind::Click {
-                button: ClickButton::Left,
+                button: MouseButton::Left,
                 state: PressState::Tap,
+            },
+            ActionType::Scroll => ActionKind::Scroll {
+                direction: ScrollDirection::Down,
             },
             ActionType::Key => ActionKind::Key {
                 key: crate::Key::Ctrl,

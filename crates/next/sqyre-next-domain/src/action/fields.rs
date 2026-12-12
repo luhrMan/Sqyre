@@ -14,13 +14,12 @@
 use std::fmt::Debug;
 
 use super::model::{
-    Action, ActionKind, ClickButton, ConditionBlock, ConditionClause, ConditionOperator,
-    CoordinateOutputs, DetectionBranch, FindPixelData, HorizontalOrder, ImageSearchData,
-    ItemSortBy, ItemSortThen, ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode,
-    MatchOrder, MouseButton, NavChords, NavInputs, NavOptions, NavOutputs, NavPressMode,
-    NavSelectAction, NavSelectDevice, NavigateSelectData, OcrData, PressState, PromptQuestion,
-    PromptQuestionKind, RepeatMode, VariableAssignment, VerticalOrder, WaitMode,
-    WaitTilFoundConfig,
+    Action, ActionKind, ConditionBlock, ConditionClause, ConditionOperator, CoordinateOutputs,
+    DetectionBranch, FindPixelData, HorizontalOrder, ImageSearchData, ItemSortBy, ItemSortThen,
+    ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MatchOrder, MouseButton,
+    NavChords, NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
+    NavigateSelectData, OcrData, PressState, PromptQuestion, PromptQuestionKind, RepeatMode,
+    ScrollDirection, VariableAssignment, VerticalOrder, WaitMode, WaitTilFoundConfig,
 };
 use crate::variables::VariableType;
 use crate::{
@@ -489,7 +488,6 @@ macro_rules! enum_field_values {
 }
 
 enum_field_values!(
-    ClickButton,
     HorizontalOrder,
     ConditionOperator,
     ItemSortBy,
@@ -506,6 +504,7 @@ enum_field_values!(
     PressState,
     PromptQuestionKind,
     RepeatMode,
+    ScrollDirection,
     VerticalOrder,
     WaitMode,
 );
@@ -997,8 +996,11 @@ action_fields! {
         .tip()),
     },
     Click {
-        button: (f("button", "Button", Enum(ClickButton::KEYS)).required().tree()),
+        button: (f("button", "Button", Enum(MouseButton::KEYS)).required().tree()),
         state: (f("state", "State", Enum(PressState::KEYS)).tree()),
+    },
+    Scroll {
+        direction: (f("direction", "Direction", Enum(ScrollDirection::KEYS)).tree()),
     },
     Key {
         key: (f("key", "Key", Key).required().tree()),

@@ -115,6 +115,7 @@ mod tests {
         "prompt",
         "move",
         "click",
+        "scroll",
         "key",
         "type",
         "setvariable",

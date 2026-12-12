@@ -78,6 +78,14 @@ impl ActionType {
             icon: "⬇",
             delay_class: DelayClass::Mouse,
             },
+            Self::Scroll => &ActionTypeMeta {
+            action_type: Self::Scroll,
+            label: "Scroll",
+            description: "Turns the mouse wheel three notches up or down.",
+            category: ActionCategory::MouseKeyboard,
+            icon: "↕",
+            delay_class: DelayClass::Mouse,
+            },
             Self::Key => &ActionTypeMeta {
             action_type: Self::Key,
             label: "Key",

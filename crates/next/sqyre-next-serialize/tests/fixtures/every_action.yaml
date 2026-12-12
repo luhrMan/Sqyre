@@ -121,6 +121,8 @@ root:
     - type: click
       button: right
       state: down
+    - type: scroll
+      direction: up
     elseactions:
     - type: loopjump
       mode: continue

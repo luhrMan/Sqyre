@@ -2,6 +2,8 @@ blank move (run): Mouse Move: set Point
 blank move (save): ok
 blank click (run): ok
 blank click (save): ok
+blank scroll (run): ok
+blank scroll (save): ok
 blank key (run): ok
 blank key (save): ok
 blank type (run): ok

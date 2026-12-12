@@ -55,6 +55,7 @@ impl ActionKind {
             Self::Click { button, state } => {
                 format!("Click {button} {state}")
             }
+            Self::Scroll { direction } => format!("Scroll {direction}"),
             Self::Key { key, state } => {
                 format!("Key {key} {state}")
             }
