@@ -38,11 +38,37 @@ pub enum ValidateError {
         child: ActionType,
         parent: ActionType,
     },
+    /// A macro playback delay lies outside its allowed range.
+    #[error("{field}: must be between {} and {}", range.min, range.max)]
+    MacroDelayOutOfRange { field: &'static str, range: Bounded },
     #[error("{0}")]
     Message(String),
 }
 
 pub type Result<T> = std::result::Result<T, ValidateError>;
+
+/// The result of checking one entry or field.
+#[derive(Debug, PartialEq)]
+pub enum EntryCheck {
+    Ok,
+    Warn(String),
+    Error(ValidateError),
+}
+
+impl EntryCheck {
+    pub fn blocks_submit(&self) -> bool {
+        matches!(self, Self::Error(_))
+    }
+}
+
+impl From<Result<()>> for EntryCheck {
+    fn from(result: Result<()>) -> Self {
+        match result {
+            Ok(()) => Self::Ok,
+            Err(error) => Self::Error(error),
+        }
+    }
+}
 
 /// `base`, or `base 2`, `base 3`, … — the first name `exists` rejects.
 pub fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
@@ -328,20 +354,6 @@ pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Outcome of validating a variable entry value in the UI.
-/// Warnings (unknown `{var}`) do not block submit; errors do.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct EntryValidation {
-    pub warning: String,
-    pub error: String,
-}
-
-impl EntryValidation {
-    pub fn blocks_submit(&self) -> bool {
-        !self.error.is_empty()
-    }
-}
-
 /// Warning when text references undefined variables.
 pub fn unknown_variable_warning(text: &str, macro_: Option<&Macro>) -> String {
     let Some(macro_) = macro_ else {
@@ -458,43 +470,47 @@ fn format_preview_number(f: f64) -> String {
 }
 
 /// Set-variable value: plain text allowed; invalid arithmetic blocks.
-pub fn validate_set_variable_value(text: &str, macro_: Option<&Macro>) -> EntryValidation {
+pub fn validate_set_variable_value(text: &str, macro_: Option<&Macro>) -> EntryCheck {
     if text.trim().is_empty() {
-        return EntryValidation::default();
+        return EntryCheck::Ok;
     }
-    let mut v = EntryValidation {
-        warning: unknown_variable_warning(text, macro_),
-        error: String::new(),
-    };
+    let warning = unknown_variable_warning(text, macro_);
     if looks_like_arithmetic(text) {
         if let Err(e) = validate_expression_structure(text, macro_) {
-            v.error = e.to_string();
+            return EntryCheck::Error(e);
         }
     }
-    v
+    if warning.is_empty() {
+        EntryCheck::Ok
+    } else {
+        EntryCheck::Warn(warning)
+    }
 }
 
 /// Warning-only check for `{variable}` references.
-pub fn validate_variable_references(text: &str, macro_: Option<&Macro>) -> EntryValidation {
-    EntryValidation {
-        warning: unknown_variable_warning(text, macro_),
-        error: String::new(),
+pub fn validate_variable_references(text: &str, macro_: Option<&Macro>) -> EntryCheck {
+    let warning = unknown_variable_warning(text, macro_);
+    if warning.is_empty() {
+        EntryCheck::Ok
+    } else {
+        EntryCheck::Warn(warning)
     }
 }
 
 /// Numeric field: empty, literal number, or valid arithmetic.
-pub fn validate_numeric_expression(text: &str, macro_: Option<&Macro>) -> EntryValidation {
+pub fn validate_numeric_expression(text: &str, macro_: Option<&Macro>) -> EntryCheck {
     if text.trim().is_empty() {
-        return EntryValidation::default();
+        return EntryCheck::Ok;
     }
-    let mut v = EntryValidation {
-        warning: unknown_variable_warning(text, macro_),
-        error: String::new(),
-    };
     if let Err(e) = validate_expression_structure(text, macro_) {
-        v.error = e.to_string();
+        return EntryCheck::Error(e);
     }
-    v
+    let warning = unknown_variable_warning(text, macro_);
+    if warning.is_empty() {
+        EntryCheck::Ok
+    } else {
+        EntryCheck::Warn(warning)
+    }
 }
 
 fn yaml_string_value(v: &ScalarValue) -> Option<&str> {
@@ -608,11 +624,10 @@ impl FieldCheck<'_> {
             (FieldKind::Bounded(range), FieldRef::Int(n)) => self.bounded(spec, range, n.into()),
             (FieldKind::Bounded(range), FieldRef::Float(n)) => self.bounded(spec, range, n),
             (FieldKind::NumberExpr, FieldRef::Scalar(ScalarValue::String(text))) => {
-                let v = validate_numeric_expression(text, self.macro_);
-                if v.blocks_submit() {
-                    return Err(self.message(format!("{at}: {}", v.error)));
+                match validate_numeric_expression(text, self.macro_) {
+                    EntryCheck::Error(error) => Err(self.message(format!("{at}: {error}"))),
+                    EntryCheck::Ok | EntryCheck::Warn(_) => Ok(()),
                 }
-                Ok(())
             }
             (FieldKind::Value, FieldRef::Scalar(v)) => match yaml_string_value(v) {
                 Some(text) if looks_like_arithmetic(text) => {
@@ -808,7 +823,19 @@ fn validate_action_tree_with(
 pub fn validate_macro(macro_: &Macro) -> Result<()> {
     validate_name(EntityKind::Macro, &macro_.name)
         .map_err(|e| ValidateError::Message(format!("macro name {:?}: {e}", macro_.name)))?;
+    check_macro_delay("global delay", macro_.global_delay)?;
+    check_macro_delay("keyboard delay", macro_.keyboard_delay)?;
+    check_macro_delay("mouse delay", macro_.mouse_delay)?;
     validate_action_tree(&macro_.root, Some(macro_))
+}
+
+fn check_macro_delay(field: &'static str, value: i32) -> Result<()> {
+    let range = Bounded::MACRO_DELAY;
+    if range.contains(f64::from(value)) {
+        Ok(())
+    } else {
+        Err(ValidateError::MacroDelayOutOfRange { field, range })
+    }
 }
 
 #[cfg(test)]
@@ -890,6 +917,51 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn macro_delays_accept_their_range_and_reject_outside_it() {
+        let range = Bounded::MACRO_DELAY;
+        let mut macro_ = Macro::new("macro", 0, Vec::new());
+
+        for ok in [range.min as i32, range.max as i32] {
+            macro_.global_delay = ok;
+            macro_.keyboard_delay = ok;
+            macro_.mouse_delay = ok;
+            assert!(validate_macro(&macro_).is_ok(), "delay {ok}");
+        }
+        for bad in [range.min as i32 - 1, range.max as i32 + 1] {
+            for field in 0..3 {
+                macro_.global_delay = 0;
+                macro_.keyboard_delay = 0;
+                macro_.mouse_delay = 0;
+                match field {
+                    0 => macro_.global_delay = bad,
+                    1 => macro_.keyboard_delay = bad,
+                    _ => macro_.mouse_delay = bad,
+                }
+                assert!(
+                    matches!(
+                        validate_macro(&macro_),
+                        Err(ValidateError::MacroDelayOutOfRange { .. })
+                    ),
+                    "field {field} delay {bad}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn entry_check_has_ok_warn_and_error_outcomes() {
+        assert_eq!(EntryCheck::Ok, EntryCheck::from(Ok(())));
+        assert_eq!(
+            EntryCheck::from(Err(ValidateError::EmptyName)),
+            EntryCheck::Error(ValidateError::EmptyName)
+        );
+        assert_eq!(
+            EntryCheck::Warn("check this".into()),
+            EntryCheck::Warn("check this".into())
+        );
     }
 
     #[test]
@@ -1247,7 +1319,7 @@ mod tests {
         assert!(!validate_set_variable_value("1+{x}", Some(&m)).blocks_submit());
         let missing = validate_set_variable_value("{missing}", Some(&m));
         assert!(!missing.blocks_submit());
-        assert!(!missing.warning.is_empty());
+        assert!(matches!(missing, EntryCheck::Warn(_)));
         assert!(validate_set_variable_value("1 + ", Some(&m)).blocks_submit());
     }
 
@@ -1329,10 +1401,10 @@ mod tests {
         m.init_runtime_variables();
         let ok = validate_variable_references("{x}", Some(&m));
         assert!(!ok.blocks_submit());
-        assert!(ok.warning.is_empty());
+        assert!(matches!(ok, EntryCheck::Ok));
         let warn = validate_variable_references("{missing}", Some(&m));
         assert!(!warn.blocks_submit());
-        assert!(!warn.warning.is_empty());
+        assert!(matches!(warn, EntryCheck::Warn(_)));
     }
 
     #[test]

@@ -3,11 +3,8 @@
 use crate::help;
 use crate::widgets::FieldLabel;
 use egui::{self, TextureHandle};
-use sqyre_domain::Macro;
+use sqyre_domain::{Bounded, Macro};
 use std::collections::HashMap;
-
-const DELAY_MIN: i32 = 0;
-const DELAY_MAX: i32 = 1000;
 
 #[derive(Debug, Default)]
 pub struct MacroMetaUi {
@@ -322,7 +319,9 @@ impl MacroMetaUi {
 fn delay_row(ui: &mut egui::Ui, icon: &str, name: &str, tip: &str, value: &mut i32) -> bool {
     let before = *value;
     crate::widgets::drag_field(ui, FieldLabel::new(icon, name, tip), value, |d| {
-        d.range(DELAY_MIN..=DELAY_MAX).speed(1).suffix(" ms")
+        d.range(Bounded::MACRO_DELAY.range::<i32>())
+            .speed(1)
+            .suffix(" ms")
     });
     *value != before
 }

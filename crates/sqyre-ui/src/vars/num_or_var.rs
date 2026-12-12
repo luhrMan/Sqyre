@@ -7,7 +7,7 @@ use crate::help::chrome as ht;
 use crate::vars::pills::{self, VarFieldOpts};
 use crate::vars::VarTheme;
 use egui;
-use sqyre_validate::EntryValidation;
+use sqyre_validate::EntryCheck;
 use std::ops::RangeInclusive;
 
 /// Which editor the field is showing.
@@ -24,7 +24,7 @@ pub(crate) struct NumOrVarOpts<'a> {
     /// Clamp for the numeric stepper. `None` leaves it unbounded.
     pub range: Option<RangeInclusive<f64>>,
     pub theme: VarTheme<'a>,
-    pub validation: &'a EntryValidation,
+    pub validation: &'a EntryCheck,
     /// Field description. The switch hint is appended for the hover tip.
     pub help: &'a str,
 }
@@ -172,7 +172,7 @@ fn paint_number(
     value: &mut String,
     width: f32,
     range: Option<&RangeInclusive<f64>>,
-    validation: &EntryValidation,
+    validation: &EntryCheck,
     help: &str,
 ) -> egui::Response {
     let mut n = parse_literal(value.trim()).unwrap_or_else(|| number_fallback(range));
@@ -240,7 +240,7 @@ mod tests {
             [480.0, 320.0],
             move |ui, value: &mut String| {
                 let known = KnownVariableNames::default();
-                let validation = EntryValidation::default();
+                let validation = EntryCheck::Ok;
                 num_or_var_field(
                     ui,
                     "#",
@@ -325,7 +325,7 @@ mod tests {
             let out = ctx.run_ui(crate::widgets::test_util::input(screen), |ui| {
                 crate::layout::wrapped_row(ui, |ui| {
                     let known = KnownVariableNames::default();
-                    let validation = EntryValidation::default();
+                    let validation = EntryCheck::Ok;
                     for label in ["In row", "In col", "In extra"] {
                         let mut value = "1".to_owned();
                         num_or_var_field(

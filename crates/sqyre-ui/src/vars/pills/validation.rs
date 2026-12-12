@@ -10,33 +10,31 @@ pub(crate) enum ValidationLevel {
     Error,
 }
 
-/// Single predicate for a validated entry: error iff `error` non-empty;
-/// warning iff `warning` non-empty and no error; error > warning > none.
-pub(crate) fn validation_level(v: &EntryValidation) -> ValidationLevel {
-    if !v.error.is_empty() {
-        ValidationLevel::Error
-    } else if !v.warning.is_empty() {
-        ValidationLevel::Warning
-    } else {
-        ValidationLevel::None
+/// Severity and message carried by a validated entry.
+pub(crate) fn validation_level(v: &EntryCheck) -> ValidationLevel {
+    match v {
+        EntryCheck::Ok => ValidationLevel::None,
+        EntryCheck::Warn(_) => ValidationLevel::Warning,
+        EntryCheck::Error(_) => ValidationLevel::Error,
     }
 }
 
-/// Trailing error/warning icon. Errors take priority.
-pub(crate) fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryValidation) {
-    match validation_level(v) {
-        ValidationLevel::Error => {
-            crate::widgets::status_icon(ui, crate::widgets::Severity::Error, v.error.as_str());
+/// Trailing error/warning icon.
+pub(crate) fn paint_entry_validation_icon(ui: &mut egui::Ui, v: &EntryCheck) {
+    match v {
+        EntryCheck::Ok => {}
+        EntryCheck::Warn(message) => {
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Warn, message);
         }
-        ValidationLevel::Warning => {
-            crate::widgets::status_icon(ui, crate::widgets::Severity::Warn, v.warning.as_str());
+        EntryCheck::Error(error) => {
+            let message = error.to_string();
+            crate::widgets::status_icon(ui, crate::widgets::Severity::Error, &message);
         }
-        ValidationLevel::None => {}
     }
 }
 
 /// Stroke color for compact validated chips (error > warning > none).
-pub(crate) fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
+pub(crate) fn entry_validation_stroke(v: &EntryCheck) -> Option<Stroke> {
     match validation_level(v) {
         ValidationLevel::Error => Some(Stroke::new(
             crate::theme::STROKE_MARK,
@@ -50,11 +48,11 @@ pub(crate) fn entry_validation_stroke(v: &EntryValidation) -> Option<Stroke> {
     }
 }
 
-/// Hover tip for a validated entry (error preferred).
-pub(crate) fn entry_validation_tip(v: &EntryValidation) -> Option<&str> {
-    match validation_level(v) {
-        ValidationLevel::Error => Some(v.error.as_str()),
-        ValidationLevel::Warning => Some(v.warning.as_str()),
-        ValidationLevel::None => None,
+/// Hover tip for a validated entry.
+pub(crate) fn entry_validation_tip(v: &EntryCheck) -> Option<String> {
+    match v {
+        EntryCheck::Ok => None,
+        EntryCheck::Warn(message) => Some(message.clone()),
+        EntryCheck::Error(error) => Some(error.to_string()),
     }
 }

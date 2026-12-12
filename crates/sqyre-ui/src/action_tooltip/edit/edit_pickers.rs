@@ -9,7 +9,7 @@ use egui;
 use sqyre_domain::CoordKind;
 use sqyre_domain::CoordinateRef;
 use sqyre_persist::CatalogView;
-use sqyre_validate::EntryValidation;
+use sqyre_validate::EntryCheck;
 
 /// Kind glyph is the pick button; value sits beside it. Returns true on pick.
 pub(super) fn picker_display_row(
@@ -146,12 +146,10 @@ pub(super) fn coord_picker_row(
     } = paint;
     let display = coord.display_label();
     let validation = coord_unset_validation(kind, coord);
-    let color = if !validation.error.is_empty() {
-        theme::tokens().danger
-    } else if !validation.warning.is_empty() {
-        theme::tokens().warning
-    } else {
-        crate::theme::tokens().text_muted
+    let color = match &validation {
+        EntryCheck::Ok => crate::theme::tokens().text_muted,
+        EntryCheck::Warn(_) => theme::tokens().warning,
+        EntryCheck::Error(_) => theme::tokens().danger,
     };
     let pick_tip = format!("Pick {}…", field.label);
     pickers::coord_ref_field(
@@ -183,19 +181,16 @@ pub(super) fn coord_picker_row(
     );
 }
 
-pub(super) fn coord_unset_validation(kind: CoordKind, coord: &CoordinateRef) -> EntryValidation {
+pub(super) fn coord_unset_validation(kind: CoordKind, coord: &CoordinateRef) -> EntryCheck {
     if !coord.is_empty() {
-        return EntryValidation::default();
+        return EntryCheck::Ok;
     }
     // An empty reference saves; only running needs it.
     let noun = match kind {
         CoordKind::Point => "point",
         CoordKind::SearchArea => "search area",
     };
-    EntryValidation {
-        warning: format!("set a {noun} before running"),
-        error: String::new(),
-    }
+    EntryCheck::Warn(format!("set a {noun} before running"))
 }
 
 pub(super) fn attach_coord_hover(

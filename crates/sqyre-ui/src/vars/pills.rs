@@ -3,7 +3,7 @@
 use crate::model::{nested_var_ref_color, SummaryPill};
 use egui::{self, Color32, Sense, Stroke, Vec2};
 use sqyre_domain::{is_known_variable, KnownVariableNames};
-use sqyre_validate::EntryValidation;
+use sqyre_validate::EntryCheck;
 
 use crate::text::paint_galley_centered;
 use crate::theme::{contrast_fg, rgba};
@@ -296,7 +296,7 @@ pub(crate) fn resolve_edit_width(ui: &egui::Ui, desired_width: f32, reserve_trai
     }
 }
 
-pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryValidation) -> f32 {
+pub(crate) fn validation_icon_reserve(ui: &egui::Ui, validation: &EntryCheck) -> f32 {
     match validation_level(validation) {
         ValidationLevel::None => 0.0,
         ValidationLevel::Warning | ValidationLevel::Error => 18.0 + ui.spacing().item_spacing.x,
@@ -442,7 +442,7 @@ pub(crate) fn var_name_text_edit(
 pub(crate) struct VarFieldOpts<'a> {
     /// Finite width, or [`f32::INFINITY`] to fill the remaining row.
     pub(crate) desired_width: f32,
-    pub validation: &'a EntryValidation,
+    pub validation: &'a EntryCheck,
     /// Phosphor glyph for the field icon.
     pub icon: &'a str,
     /// Description appended to the icon's `name:` tooltip; empty for none.
@@ -561,23 +561,22 @@ mod tests {
     #[test]
     fn validation_level_error_warning_none_table() {
         use super::{validation_level, ValidationLevel};
-        use sqyre_validate::EntryValidation;
+        use sqyre_validate::EntryCheck;
         let cases = [
-            ("", "", ValidationLevel::None),
-            ("", "warn", ValidationLevel::Warning),
-            ("err", "", ValidationLevel::Error),
-            ("err", "warn", ValidationLevel::Error),
+            (EntryCheck::Ok, ValidationLevel::None, "ok"),
+            (
+                EntryCheck::Warn("warn".into()),
+                ValidationLevel::Warning,
+                "warning",
+            ),
+            (
+                EntryCheck::Error(sqyre_validate::ValidateError::EmptyName),
+                ValidationLevel::Error,
+                "error",
+            ),
         ];
-        for (error, warning, expected) in cases {
-            let v = EntryValidation {
-                error: error.into(),
-                warning: warning.into(),
-            };
-            assert_eq!(
-                validation_level(&v),
-                expected,
-                "error={error:?} warning={warning:?}"
-            );
+        for (v, expected, name) in cases {
+            assert_eq!(validation_level(&v), expected, "{name}");
         }
     }
 
