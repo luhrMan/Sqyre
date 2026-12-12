@@ -97,7 +97,7 @@ pub use overlay_button::{OverlayButton, ShowWhenFound};
 pub use plane_flip::PlaneFlip;
 pub use program::{
     Atlas, AtlasMember, AtlasMemberError, AtlasTarget, Coordinates, Entities, GridSize, Item, Mask,
-    MonitorSlot, Point, Program, Resolution, ResolutionError, SearchArea,
+    MonitorSlot, Point, Program, Resolution, ResolutionError, SearchArea, StackSize,
 };
 pub use program_entity::{
     EntityKind, FileLayout, KindSpec, NameRule, ProgramEntityKind, ReservedName,

@@ -333,6 +333,8 @@ positive! {
     MonitorSlot, FIRST, is_first;
     /// A number of grid rows or columns.
     GridSize, ONE, is_one;
+    /// How many of an item one cell holds.
+    StackSize, ONE, is_one;
 }
 
 crate::wire_default! {
@@ -508,9 +510,9 @@ pub struct Item {
     #[serde(
         rename = "stackmax",
         default,
-        skip_serializing_if = "crate::is_default"
+        skip_serializing_if = "StackSize::is_one"
     )]
-    pub stack_max: i32,
+    pub stack_max: StackSize,
     /// The grid rows the item covers.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
     pub rows: GridSize,
@@ -549,18 +551,18 @@ pub struct Mask {
     )]
     #[field(label = "Centre y", kind = NumberExpr)]
     pub center_y: Percent<ScalarValue>,
-    /// The rectangle's width.
+    /// The rectangle's width, in percent of the image's width.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     #[field(label = "Width", kind = NumberExpr)]
-    pub base: ScalarValue,
-    /// The rectangle's height.
+    pub base: Percent<ScalarValue>,
+    /// The rectangle's height, in percent of the image's height.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     #[field(kind = NumberExpr)]
-    pub height: ScalarValue,
-    /// The circle's radius.
+    pub height: Percent<ScalarValue>,
+    /// The circle's radius, in percent of the image's width.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     #[field(kind = NumberExpr)]
-    pub radius: ScalarValue,
+    pub radius: Percent<ScalarValue>,
     /// Keep only the shape, leaving out the rest of the image.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub inverse: bool,
@@ -572,9 +574,9 @@ impl Default for Mask {
             shape: MaskShape::default(),
             center_x: MaskCenter::value(),
             center_y: MaskCenter::value(),
-            base: ScalarValue::default(),
-            height: ScalarValue::default(),
-            radius: ScalarValue::default(),
+            base: Percent::default(),
+            height: Percent::default(),
+            radius: Percent::default(),
             inverse: false,
         }
     }
