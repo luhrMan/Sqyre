@@ -1,0 +1,5 @@
+error: `summary` is `tree` (tree pill and tip) or `tip` (tip only)
+ --> tests/derive_fields/bad_summary.rs:6:23
+  |
+6 |     #[field(summary = pill)]
+  |                       ^^^^

@@ -1,0 +1,38 @@
+error[E0277]: `Duration` is not a field type
+ --> tests/derive_fields/not_a_field_type.rs:6:11
+  |
+6 |     wait: std::time::Duration,
+  |           ^^^^^^^^^^^^^^^^^^^ this field's type has no `FieldType`
+  |
+  = help: the trait `FieldType` is not implemented for `Duration`
+  = note: implement `FieldType` for it, or mark the field `#[field(skip)]` if it is not saved
+  = help: the following other types implement trait `FieldType`:
+            ClickButton
+            ConditionOperator
+            CoordinateRef
+            EntityName<K>
+            HorizontalOrder
+            ItemSortBy
+            ItemSortThen
+            LoopJumpMode
+          and $N others
+
+error[E0277]: the trait bound `Duration: FieldValue` is not satisfied
+ --> tests/derive_fields/not_a_field_type.rs:6:5
+  |
+3 | #[derive(Debug, Fields)]
+  |                 ------ required by a bound introduced by this call
+...
+6 |     wait: std::time::Duration,
+  |     ^^^^ the trait `FieldValue` is not implemented for `Duration`
+  |
+  = help: the following other types implement trait `FieldValue`:
+            ClickButton
+            ConditionOperator
+            CoordinateRef
+            EntityName<K>
+            HorizontalOrder
+            ItemSortBy
+            ItemSortThen
+            LoopJumpMode
+          and $N others

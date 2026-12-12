@@ -1,0 +1,5 @@
+error: a field takes `kind` or `output`, not both
+ --> tests/derive_fields/kind_and_output.rs:6:26
+  |
+6 |     #[field(kind = Text, output = Output)]
+  |                          ^^^^^^^^^^^^^^^

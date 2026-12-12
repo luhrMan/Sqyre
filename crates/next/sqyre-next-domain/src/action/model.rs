@@ -910,17 +910,25 @@ crate::string_enum! {
 }
 
 /// One question inside [`ActionKind::Prompt`].
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct PromptQuestion {
+    /// The question the prompt shows.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// The variable the answer is stored in.
+    // Not required on the wire: a blank Prompt seeds an empty name
+    // (skip-serialized); validate still rejects it at run and edit time.
     #[serde(
         rename = "variablename",
         default,
         skip_serializing_if = "VarName::is_empty"
     )]
+    #[field(label = "Variable", output = Output, needed, summary = tree)]
     pub variable_name: VarName,
+    /// What the answer is: free text, or a point, search area, item or
+    /// atlas picked from the running program.
     #[serde(default)]
+    #[field(label = "Ask for")]
     pub kind: PromptQuestionKind,
 }
 

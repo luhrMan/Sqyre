@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+extern crate self as sqyre_next_domain;
+
 mod action;
 mod atlas;
 mod bindings;
@@ -38,6 +40,18 @@ pub mod varref;
 mod wire_default;
 
 pub use action::*;
+pub use sqyre_next_fields_derive::Fields;
+
+/// Support paths for `#[derive(Fields)]`'s generated code. Only the derive
+/// names them.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::action::fields::concat;
+    pub use crate::{
+        BindingRole, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, Show,
+        Visit,
+    };
+}
 pub use atlas::{
     assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberResolveError,
     AtlasNode, AtlasPos, CoordKind, NavDir,

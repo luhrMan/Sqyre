@@ -127,6 +127,11 @@ serde_yaml = "0.9"
 # Event-level pre-parse guard for untrusted YAML (safe Rust libyaml port).
 libyaml-safer = "0.3"
 uuid = { version = "1", features = ["v4"] }
+# The new tree's derives (sqyre-next-fields-derive) and their compile-fail tests.
+proc-macro2 = "1"
+quote = "1"
+syn = "3"
+trybuild = "1"
 # Name keys: Unicode default case folding over NFD (canonical caseless match).
 caseless = "0.2"
 unicode-normalization = { version = "0.1", default-features = false, features = ["std"] }

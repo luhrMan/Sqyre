@@ -349,6 +349,21 @@ EOF
 commit_all clippy-parent-chain
 pass_range "$ROOT_SHA" HEAD
 
+# Only the derive names the domain's __private support paths.
+reset_to "$ROOT_SHA"
+write crates/next/sqyre-next-ui/src/lib.rs <<'EOF'
+use sqyre_next_domain::__private::FieldSpec;
+EOF
+commit_all private-outside-derive
+fail_range "$ROOT_SHA" HEAD 'derive support path outside generated code'
+
+reset_to "$ROOT_SHA"
+write crates/next/sqyre-next-fields-derive/src/lib.rs <<'EOF'
+let p = quote!(::sqyre_next_domain::__private);
+EOF
+commit_all private-in-derive
+pass_range "$ROOT_SHA" HEAD
+
 # Worktree mode sees an unstaged shim.
 reset_to "$ROOT_SHA"
 write crates/sqyre-domain/src/lib.rs <<'EOF'

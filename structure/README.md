@@ -225,7 +225,9 @@ Copies of today's domain, serialize and validate, then:
    only name comparison. `EntityName<K>`, `VarName` and `TagName` hold
    their name privately and give its key. `K` is one of domain's sealed
    `kind` markers (`kind::Macro`, `kind::Item`, …), one per `EntityKind`:
-   domain types name them, so they cannot live in persist. A `TagName` is a tag path:
+   domain types name them, so they cannot live in persist. Program and
+   program-entity names and references become typed with step 3
+   (`CoordRef<K>`) and step 6 (program entities), which build their types. A `TagName` is a tag path:
    segments split on `/` and trimmed, keyed segment by segment; it
    replaces the `Vec<String>` tags on macros and items and the hotkey tag
    filters, and today's four comparisons (`==`, `trim() ==`,
@@ -274,8 +276,10 @@ Copies of today's domain, serialize and validate, then:
 `#[derive(Fields)]`: wire key from serde (the drift test stays), default
 from `wire_default!`, kind from the field type's `FieldType`, label from
 the name, help from the doc comment (required), order from declaration,
-group from a flattened nested struct. Closed attribute set: `kind`,
-`output`, `label`, `advanced`, `summary`, `skip`. It is for saved types
+group from a flattened nested struct, required from serde (a field with no
+serde default), unit from the field type's `FieldType` (newtypes `Millis`,
+`Seconds`, `Percent`). Closed attribute set: `kind`, `output`, `label`,
+`advanced`, `summary`, `needed`, `skip`. It is for saved types
 only. View types with no wire format (the root `Sqyre<'a>`, `Page<'a>`) use
 `#[derive(View)]`, whose only attribute is `place`; each derive rejects the
 other's attributes.

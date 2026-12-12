@@ -1,0 +1,396 @@
+#![forbid(unsafe_code)]
+
+//! `#[derive(Fields)]`: a saved type's field table and visits, read from the
+//! type itself.
+//!
+//! For each field: the wire key from serde (`rename`, else the field name),
+//! required when serde gives it no default, the kind and unit from the field
+//! type's `FieldType` (or `kind` / `output`), the label from the field name
+//! (or `label`), the help from its doc comment (required), the order from
+//! declaration, and a group from a `#[serde(flatten)]` member.
+//!
+//! The `#[field(...)]` attributes are a closed set: `kind = <FieldKind>`,
+//! `output = <BindingRole variant>`, `label = "…"`, `advanced`,
+//! `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
+//! not a wire field and is skipped too.
+//!
+//! Generated code names the domain only through
+//! `::sqyre_next_domain::__private`.
+
+use proc_macro::TokenStream;
+use proc_macro2::{Span, TokenStream as TokenStream2};
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
+use syn::{parse_macro_input, Attribute, Data, DeriveInput, Expr, Fields, Ident, LitStr, Type};
+
+/// Derives `Fields` and `Visit` for a struct of saved fields; see the crate
+/// docs.
+#[proc_macro_derive(Fields, attributes(field))]
+pub fn derive_fields(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+const FIELD_ATTRIBUTES: &str = "kind, output, label, advanced, summary, needed, skip";
+
+/// Where a field shows outside the editor.
+enum Summary {
+    Never,
+    Tree,
+    Tip,
+}
+
+/// One field of the struct, as its attributes describe it.
+struct Field {
+    ident: Ident,
+    ty: Type,
+    span: Span,
+    /// Not a wire field: no spec, no visit.
+    skip: bool,
+    /// A `#[serde(flatten)]` member: its fields are this struct's group.
+    flatten: bool,
+    key: String,
+    label: String,
+    help: String,
+    kind: Option<Expr>,
+    output: Option<Ident>,
+    required: bool,
+    needed: bool,
+    advanced: bool,
+    summary: Summary,
+}
+
+/// What the container's `#[serde(...)]` says that applies to every field.
+struct Container {
+    /// `#[serde(default)]` on the struct: no field is required.
+    default: bool,
+}
+
+fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new(
+            input.generics.span(),
+            "`#[derive(Fields)]` does not take generic types",
+        ));
+    }
+    let Data::Struct(data) = &input.data else {
+        return Err(syn::Error::new(
+            input.ident.span(),
+            "`#[derive(Fields)]` is for structs with named fields",
+        ));
+    };
+    let Fields::Named(named) = &data.fields else {
+        return Err(syn::Error::new(
+            input.ident.span(),
+            "`#[derive(Fields)]` is for structs with named fields",
+        ));
+    };
+    let container = container(&input.attrs)?;
+    let fields = named
+        .named
+        .iter()
+        .map(|f| field(f, &container))
+        .collect::<syn::Result<Vec<_>>>()?;
+
+    let name = &input.ident;
+    let p = quote!(::sqyre_next_domain::__private);
+    let wire: Vec<&Field> = fields.iter().filter(|f| !f.skip).collect();
+
+    // Each wire field's place in FIELDS: the lengths before it.
+    let mut offset = quote!(0usize);
+    let mut lens = Vec::new();
+    let mut parts = Vec::new();
+    let mut visits = Vec::new();
+    let mut visits_mut = Vec::new();
+    let mut member_ignores = Vec::new();
+    for f in &wire {
+        let ident = &f.ident;
+        let ty = &f.ty;
+        if f.flatten {
+            let len = quote!(<#ty as #p::Fields>::FIELDS.len());
+            parts.push(quote!(<#ty as #p::Fields>::FIELDS));
+            visits.push(quote!(<#ty as #p::Visit>::visit(#ident, visitor);));
+            visits_mut.push(quote!(<#ty as #p::Visit>::visit_mut(#ident, visitor);));
+            member_ignores.push(quote!(<#ty as #p::Visit>::ignores(#ident, key)));
+            offset = quote!(#offset + #len);
+            lens.push(len);
+        } else {
+            let spec = spec(f, &p);
+            parts.push(quote!(&[#spec]));
+            let at = &offset;
+            let spec_ref = quote! {{
+                const SPEC: &'static #p::FieldSpec =
+                    &<#name as #p::Fields>::FIELDS[#at];
+                SPEC
+            }};
+            visits.push(quote!(visitor(#spec_ref, #p::FieldValue::field_ref(#ident));));
+            visits_mut.push(quote!(visitor(#spec_ref, #p::FieldValue::field_mut(#ident));));
+            offset = quote!(#offset + 1usize);
+            lens.push(quote!(1usize));
+        }
+    }
+    let bind = binding(&fields);
+    let flattened: Vec<&Ident> = wire
+        .iter()
+        .filter(|f| f.flatten)
+        .map(|f| &f.ident)
+        .collect();
+    let unused: Vec<&Ident> = fields.iter().filter(|f| f.skip).map(|f| &f.ident).collect();
+
+    Ok(quote! {
+        impl #p::Fields for #name {
+            const FIELDS: &'static [#p::FieldSpec] =
+                &#p::concat::<{ 0usize #(+ #lens)* }>(&[#(#parts),*]);
+        }
+
+        impl #p::Visit for #name {
+            fn visit<'a>(
+                &'a self,
+                visitor: &mut dyn FnMut(&'static #p::FieldSpec, #p::FieldRef<'a>),
+            ) {
+                let #name { #bind } = self;
+                #(let _ = #unused;)*
+                #(#visits)*
+            }
+
+            fn visit_mut<'a>(
+                &'a mut self,
+                visitor: &mut dyn FnMut(&'static #p::FieldSpec, #p::FieldMut<'a>),
+            ) {
+                let #name { #bind } = self;
+                #(let _ = #unused;)*
+                #(#visits_mut)*
+            }
+
+            fn ignores(&self, key: &str) -> bool {
+                let #name { #(#flattened,)* .. } = self;
+                let _ = key;
+                false #(|| #member_ignores)*
+            }
+        }
+    })
+}
+
+/// `a, b, c` binding every field, so a field added to the struct is bound
+/// (and visited, or skipped on purpose).
+fn binding(fields: &[Field]) -> TokenStream2 {
+    let idents = fields.iter().map(|f| &f.ident);
+    quote!(#(#idents),*)
+}
+
+fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
+    let Field {
+        ty,
+        span,
+        key,
+        label,
+        help,
+        required,
+        needed,
+        advanced,
+        ..
+    } = f;
+    let kind = match (&f.kind, &f.output) {
+        (Some(kind), _) => quote!({
+            #[allow(unused_imports, reason = "a kind names FieldKind variants bare")]
+            use #p::FieldKind::*;
+            #kind
+        }),
+        (None, Some(role)) => quote!(#p::FieldKind::Output(#p::BindingRole::#role)),
+        (None, None) => quote_spanned!(*span=> <#ty as #p::FieldType>::KIND),
+    };
+    let show = match f.summary {
+        Summary::Never => quote!(#p::Show::Never),
+        Summary::Tree => quote!(#p::Show::Tree),
+        Summary::Tip => quote!(#p::Show::Tip),
+    };
+    let unit = quote_spanned!(*span=> <#ty as #p::FieldType>::UNIT);
+    quote! {
+        #p::FieldSpec {
+            key: #key,
+            label: #label,
+            help: #help,
+            kind: #kind,
+            required: #required,
+            needed: #needed,
+            advanced: #advanced,
+            show: #show,
+            unit: #unit,
+        }
+    }
+}
+
+fn container(attrs: &[Attribute]) -> syn::Result<Container> {
+    let mut out = Container { default: false };
+    for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("default") {
+                out.default = true;
+            }
+            skip_value(&meta)
+        })?;
+    }
+    match attrs.iter().find(|a| a.path().is_ident("field")) {
+        Some(attr) => Err(syn::Error::new(
+            attr.span(),
+            "`#[field(...)]` goes on a field, not on the struct",
+        )),
+        None => Ok(out),
+    }
+}
+
+/// Consumes `= value` or `(...)` after a serde key this derive ignores.
+fn skip_value(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<()> {
+    if meta.input.peek(syn::Token![=]) {
+        meta.value()?.parse::<Expr>()?;
+    } else if meta.input.peek(syn::token::Paren) {
+        meta.parse_nested_meta(|inner| skip_value(&inner))?;
+    }
+    Ok(())
+}
+
+fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
+    let ident = f.ident.clone().expect("named field");
+    let mut out = Field {
+        label: label_of(&ident),
+        key: ident.to_string(),
+        ident,
+        ty: f.ty.clone(),
+        span: f.ty.span(),
+        skip: false,
+        flatten: false,
+        help: String::new(),
+        kind: None,
+        output: None,
+        required: !container.default,
+        needed: false,
+        advanced: false,
+        summary: Summary::Never,
+    };
+    for attr in &f.attrs {
+        if attr.path().is_ident("serde") {
+            serde_attr(attr, &mut out)?;
+        } else if attr.path().is_ident("field") {
+            field_attr(attr, &mut out)?;
+        }
+    }
+    if out.skip || out.flatten {
+        return Ok(out);
+    }
+    out.help = help_of(&f.attrs);
+    if out.help.is_empty() {
+        return Err(syn::Error::new(
+            out.ident.span(),
+            format!(
+                "field `{}` needs a doc comment; it becomes the help text",
+                out.ident
+            ),
+        ));
+    }
+    Ok(out)
+}
+
+fn serde_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
+    attr.parse_nested_meta(|meta| {
+        if meta.path.is_ident("rename") {
+            if meta.input.peek(syn::Token![=]) {
+                out.key = meta.value()?.parse::<LitStr>()?.value();
+                return Ok(());
+            }
+            return Err(meta.error("`#[derive(Fields)]` reads one wire key: use `rename = \"…\"`"));
+        }
+        if meta.path.is_ident("default") {
+            out.required = false;
+        } else if meta.path.is_ident("flatten") {
+            out.flatten = true;
+        } else if meta.path.is_ident("skip") {
+            out.skip = true;
+        }
+        skip_value(&meta)
+    })
+}
+
+fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
+    attr.parse_nested_meta(|meta| {
+        let Some(name) = meta.path.get_ident().map(Ident::to_string) else {
+            return Err(meta.error(format!(
+                "unknown `field` attribute; expected one of: {FIELD_ATTRIBUTES}"
+            )));
+        };
+        match name.as_str() {
+            "kind" => out.kind = Some(meta.value()?.parse()?),
+            "output" => out.output = Some(meta.value()?.parse()?),
+            "label" => out.label = meta.value()?.parse::<LitStr>()?.value(),
+            "advanced" => out.advanced = true,
+            "needed" => out.needed = true,
+            "skip" => out.skip = true,
+            "summary" => {
+                let place: Ident = meta.value()?.parse()?;
+                out.summary = match place.to_string().as_str() {
+                    "tree" => Summary::Tree,
+                    "tip" => Summary::Tip,
+                    _ => {
+                        return Err(syn::Error::new(
+                            place.span(),
+                            "`summary` is `tree` (tree pill and tip) or `tip` (tip only)",
+                        ))
+                    }
+                };
+            }
+            other => {
+                return Err(meta.error(format!(
+                    "unknown `field` attribute `{other}`; expected one of: {FIELD_ATTRIBUTES}"
+                )))
+            }
+        }
+        if out.kind.is_some() && out.output.is_some() {
+            return Err(meta.error("a field takes `kind` or `output`, not both"));
+        }
+        Ok(())
+    })
+}
+
+/// The doc comment's lines, trimmed and joined with spaces.
+fn help_of(attrs: &[Attribute]) -> String {
+    attrs
+        .iter()
+        .filter(|a| a.path().is_ident("doc"))
+        .filter_map(|a| match &a.meta {
+            syn::Meta::NameValue(nv) => match &nv.value {
+                Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(s),
+                    ..
+                }) => Some(s.value()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `variable_name` → "Variable name".
+fn label_of(ident: &Ident) -> String {
+    let words = ident.to_string().replace('_', " ");
+    let mut chars = words.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quote::format_ident;
+
+    #[test]
+    fn labels_come_from_field_names() {
+        assert_eq!(label_of(&format_ident!("variable_name")), "Variable name");
+        assert_eq!(label_of(&format_ident!("kind")), "Kind");
+    }
+}

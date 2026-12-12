@@ -1,0 +1,23 @@
+error[E0080]: evaluation panicked: a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it
+ --> $RUST/core/src/panic.rs
+  |
+  = note: evaluation of `<sqyre_next_domain::VarName as sqyre_next_domain::FieldType>::KIND` failed here
+  |
+ ::: src/action/fields.rs
+  |
+  | ...=> panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
+  |       -------------------------------------------------------------------------------------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> tests/derive_fields/variable_name_needs_a_kind.rs:6:13
+  |
+6 |     target: VarName,
+  |             ^^^^^^^
+
+note: erroneous constant encountered
+ --> tests/derive_fields/variable_name_needs_a_kind.rs:3:17
+  |
+3 | #[derive(Debug, Fields)]
+  |                 ^^^^^^
+  |
+  = note: this note originates in the derive macro `Fields` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -35,6 +35,8 @@ pub struct FieldSpec {
     pub key: &'static str,
     /// The one label the editor, pills and validate use.
     pub label: &'static str,
+    /// What the field is for, shown as its help (the field's doc comment).
+    pub help: &'static str,
     pub kind: FieldKind,
     /// The YAML check reports the field when it is missing.
     pub required: bool,
@@ -43,6 +45,8 @@ pub struct FieldSpec {
     /// field also blocks saving.
     pub needed: bool,
     pub show: Show,
+    /// Shown in the Advanced block rather than with the other fields.
+    pub advanced: bool,
     /// Unit a number's value is shown with outside the editor (`ms`, `%`).
     pub unit: Option<&'static str>,
 }
@@ -101,10 +105,12 @@ impl FieldSpec {
         Self {
             key,
             label,
+            help: "",
             kind,
             required: false,
             needed: false,
             show: Show::Never,
+            advanced: false,
             unit: None,
         }
     }
@@ -258,6 +264,56 @@ impl<T: Visit> RowList for Vec<T> {
     }
 }
 
+/// A field's type: the kind a `#[derive(Fields)]` field of it has unless it
+/// says otherwise, and the unit its value shows with. A type that holds
+/// several kinds (a coordinate, a list of references, a variable name) has
+/// a `KIND` that fails to build, naming the attribute the field must give.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a field type",
+    label = "this field's type has no `FieldType`",
+    note = "implement `FieldType` for it, or mark the field `#[field(skip)]` if it is not saved"
+)]
+pub trait FieldType {
+    /// The field's kind.
+    const KIND: FieldKind;
+    /// The unit the value shows with outside the editor (`ms`, `%`).
+    const UNIT: Option<&'static str> = None;
+}
+
+macro_rules! field_types {
+    ($($T:ty => $kind:expr;)+) => {
+        $(impl FieldType for $T {
+            const KIND: FieldKind = $kind;
+        })+
+    };
+}
+
+field_types! {
+    String => FieldKind::Text;
+    bool => FieldKind::Bool;
+    i32 => FieldKind::Number;
+    f64 => FieldKind::Number;
+    ScalarValue => FieldKind::Value;
+    Key => FieldKind::Key;
+    Option<Key> => FieldKind::Key;
+    Vec<Key> => FieldKind::Keys;
+    Vec<Action> => FieldKind::Actions;
+    Vec<TagName> => FieldKind::Tags;
+    Vec<TagFilter> => FieldKind::TagFilters;
+    CoordinateRef => panic!("a coordinate field names its entity kind: `#[field(kind = Coord(..))]`");
+    Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
+    VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
+}
+
+impl<K: Kind> FieldType for EntityName<K> {
+    const KIND: FieldKind = FieldKind::Ref(K::KIND);
+}
+
+#[diagnostic::do_not_recommend]
+impl<T: Fields + Visit> FieldType for Vec<T> {
+    const KIND: FieldKind = FieldKind::Rows(T::FIELDS);
+}
+
 /// A string enum field's value, read and set by its wire string.
 pub trait WireEnum: Debug {
     fn wire(&self) -> &'static str;
@@ -378,6 +434,10 @@ impl<T: Visit> FieldValue for Vec<T> {
 macro_rules! enum_field_values {
     ($($T:ty),+ $(,)?) => {
         $(
+            impl FieldType for $T {
+                const KIND: FieldKind = FieldKind::Enum(<$T>::KEYS);
+            }
+
             impl WireEnum for $T {
                 fn wire(&self) -> &'static str {
                     self.as_str()
@@ -431,7 +491,7 @@ enum_field_values!(
 );
 
 /// `parts`, one after another, as an array of `N` (their total length).
-pub(crate) const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
+pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
     let mut out = [FieldSpec::new("", "", FieldKind::Text); N];
     let mut i = 0;
     let mut p = 0;
@@ -783,16 +843,6 @@ field_list! {
         output_var: (f("outputvar", "Output var", Output(BindingRole::Output))),
         is_file: (f("isfile", "Is file", Bool)),
         skip_blank_lines: (f("skipblanklines", "Skip blank lines", Bool)),
-    }
-}
-
-field_list! {
-    impl PromptQuestion {
-        label: (f("label", "Label", Text)),
-        // Not required: a blank Prompt seeds an empty name (skip-serialized);
-        // validate still rejects empty names at run and edit time.
-        variable_name: (f("variablename", "Variable", Output(BindingRole::Output)).needed().tree()),
-        kind: (f("kind", "Ask for", Enum(PromptQuestionKind::KEYS))),
     }
 }
 

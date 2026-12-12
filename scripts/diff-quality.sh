@@ -251,6 +251,14 @@ check_pair() {
 				'sqyre_capture::(linux::|win::|android::)|portal_pipewire|win::capture([^[:alnum:]_]|$)' \
 				'platform capture import'
 		fi
+		# Only #[derive(Fields)]'s generated code names the domain's
+		# support paths; the domain defines them in its lib.rs.
+		if [[ "$path" == crates/next/* && "$path" != crates/next/sqyre-next-fields-derive/* &&
+			"$path" != crates/next/sqyre-next-domain/src/lib.rs ]]; then
+			flag_added "$path" "$old" "$new" \
+				'__private' \
+				'derive support path outside generated code'
+		fi
 		if [[ "$path" == crates/sqyre-domain/* || "$path" == crates/sqyre-ports/* ]]; then
 			flag_added "$path" "$old" "$new" \
 				'sqyre_(app|capture|executor|overlay)(::|;|[[:space:]])' \

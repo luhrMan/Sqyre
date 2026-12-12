@@ -179,6 +179,12 @@ wrappers = [
 ]
 
 [[bans.deny]]
+name = "sqyre-next-fields-derive"
+wrappers = [
+  "sqyre-next-domain",
+]
+
+[[bans.deny]]
 name = "sqyre-next-validate"
 wrappers = [
   "sqyre-next-serialize",
