@@ -9,4 +9,4 @@ pub use fields::{
     WireEnum, ACTION_COMMON_FIELDS, MACRO_FIELDS,
 };
 pub use model::*;
-pub use tree::{InsertSlot, TreeError, TreeNodeRef};
+pub use tree::{placement_allows, InsertSlot, TreeError, TreeNodeRef};

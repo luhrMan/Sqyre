@@ -1,6 +1,7 @@
 //! Action tree navigation, insertion, and drag-and-drop helpers.
 
 use super::model::{Action, ActionId};
+use super::ActionType;
 use thiserror::Error;
 
 /// Failure inserting or moving a node in an action tree.
@@ -24,6 +25,24 @@ pub enum TreeError {
     DropOntoSelf,
     #[error("cannot drop into own descendant")]
     DropIntoDescendant,
+    #[error("{} cannot go under {}", child.label(), parent.label())]
+    InvalidPlacement {
+        child: ActionType,
+        parent: ActionType,
+    },
+}
+
+/// Whether a `child` action may sit directly inside `parent`.
+///
+/// A Navigate Key goes only directly inside a Navigate Select, and a
+/// Navigate Select holds only Navigate Keys. Everything else may go
+/// anywhere its parent allows.
+pub fn placement_allows(parent: ActionType, child: ActionType) -> bool {
+    let key_has_select_parent =
+        child != ActionType::NavigateKey || parent == ActionType::NavigateSelect;
+    let select_holds_only_keys =
+        parent != ActionType::NavigateSelect || child == ActionType::NavigateKey;
+    key_has_select_parent && select_holds_only_keys
 }
 
 /// Tree selection / drop target: a real action, or an Else folder.
@@ -249,9 +268,12 @@ impl Action {
         }
     }
 
-    /// Read-only check that `insert_at` would find its parent list and sibling.
-    fn can_insert_at(&self, parent_id: ActionId, slot: InsertSlot) -> Result<(), TreeError> {
-        let (parent_id, slot) = self.normalize_insert_target(parent_id, slot)?;
+    /// Check that `parent_id` has a list and `slot` names an existing sibling.
+    fn check_insert_location(
+        &self,
+        parent_id: ActionId,
+        slot: InsertSlot,
+    ) -> Result<(), TreeError> {
         let list = match self.resolve_tree_id(parent_id) {
             Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
                 let parent = if owner == self.id {
@@ -290,6 +312,48 @@ impl Action {
         }
     }
 
+    /// Check which action types may sit directly under `parent_id`.
+    fn check_placement(&self, parent_id: ActionId, child: ActionType) -> Result<(), TreeError> {
+        let parent = match self.resolve_tree_id(parent_id) {
+            Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
+                if owner == self.id {
+                    self.action_type()
+                } else {
+                    self.find_by_id(owner)
+                        .ok_or(TreeError::ParentNotFound(owner))?
+                        .action_type()
+                }
+            }
+            Some(TreeNodeRef::Action(aid)) => {
+                if aid == self.id {
+                    self.action_type()
+                } else {
+                    self.find_by_id(aid)
+                        .ok_or(TreeError::ParentNotFound(aid))?
+                        .action_type()
+                }
+            }
+            None => return Err(TreeError::ParentNotFound(parent_id)),
+        };
+        if placement_allows(parent, child) {
+            Ok(())
+        } else {
+            Err(TreeError::InvalidPlacement { child, parent })
+        }
+    }
+
+    /// Read-only check that `insert_at` would find its parent list, sibling and placement.
+    fn can_insert_at(
+        &self,
+        parent_id: ActionId,
+        slot: InsertSlot,
+        child: ActionType,
+    ) -> Result<(), TreeError> {
+        let (parent_id, slot) = self.normalize_insert_target(parent_id, slot)?;
+        self.check_insert_location(parent_id, slot)?;
+        self.check_placement(parent_id, child)
+    }
+
     /// Insert `child` into the children of `parent_id` at `slot`.
     ///
     /// `parent_id` may be an Else folder sentinel ([`ActionId::else_folder`]).
@@ -301,7 +365,9 @@ impl Action {
         slot: InsertSlot,
         child: Action,
     ) -> Result<(), TreeError> {
+        let child_type = child.action_type();
         let (parent_id, slot) = self.normalize_insert_target(parent_id, slot)?;
+        self.can_insert_at(parent_id, slot, child_type)?;
         let children = self.child_list_mut_for_insert(parent_id)?;
         match slot {
             InsertSlot::First => children.insert(0, child),
@@ -382,11 +448,12 @@ impl Action {
 
         // Validate insert before detaching — a failed insert after remove would
         // drop the nodes (and the UI used to ignore that Err).
-        self.can_insert_at(parent_id, slot)?;
+        self.check_insert_location(parent_id, slot)?;
         for &source_id in &sources {
-            if self.find_by_id(source_id).is_none() {
-                return Err(TreeError::SourceNotFound(source_id));
-            }
+            let source = self
+                .find_by_id(source_id)
+                .ok_or(TreeError::SourceNotFound(source_id))?;
+            self.check_placement(parent_id, source.action_type())?;
         }
 
         let mut nodes = Vec::with_capacity(sources.len());
@@ -646,8 +713,8 @@ fn resolve_slot_around_moving_sources(
 #[cfg(test)]
 mod tests {
     use crate::{
-        root_loop, Action, ActionId, ActionKind, ConditionBlock, DetectionBranch, InsertSlot,
-        ScalarValue, TreeError, TreeNodeRef,
+        root_loop, Action, ActionId, ActionKind, ActionType, ConditionBlock, DetectionBranch,
+        InsertSlot, ScalarValue, TreeError, TreeNodeRef,
     };
 
     fn detect_action(id: ActionId, then_id: ActionId) -> Action {
@@ -908,6 +975,85 @@ mod tests {
         assert!(root
             .move_action(branch_id, branch_id, InsertSlot::Last)
             .is_err());
+    }
+
+    #[test]
+    fn navigate_key_goes_only_directly_under_navigate_select() {
+        let mut root = root_loop(vec![]);
+        let root_id = root.id;
+        let err = root
+            .insert_at(
+                root_id,
+                InsertSlot::Last,
+                Action::blank(ActionType::NavigateKey),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err,
+            TreeError::InvalidPlacement {
+                child: ActionType::NavigateKey,
+                parent: root.action_type(),
+            }
+        );
+
+        let select = Action::blank(ActionType::NavigateSelect);
+        let select_id = select.id;
+        root.insert_at(root_id, InsertSlot::Last, select).unwrap();
+        root.insert_at(
+            select_id,
+            InsertSlot::First,
+            Action::blank(ActionType::NavigateKey),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn navigate_select_holds_only_navigate_keys() {
+        let mut root = root_loop(vec![]);
+        let root_id = root.id;
+        let select = Action::blank(ActionType::NavigateSelect);
+        let select_id = select.id;
+        root.insert_at(root_id, InsertSlot::Last, select).unwrap();
+        let err = root
+            .insert_at(select_id, InsertSlot::First, wait(ActionId::new()))
+            .unwrap_err();
+        assert_eq!(
+            err,
+            TreeError::InvalidPlacement {
+                child: ActionType::Wait,
+                parent: ActionType::NavigateSelect,
+            }
+        );
+    }
+
+    #[test]
+    fn misplaced_move_is_refused_without_detaching_source() {
+        let mut select = Action::blank(ActionType::NavigateSelect);
+        let key = Action::blank(ActionType::NavigateKey);
+        let key_id = key.id;
+        select.children_mut().expect("branch").push(key);
+        let select_id = select.id;
+        let mut root = root_loop(vec![select]);
+        let root_id = root.id;
+        let before = root.clone();
+
+        let err = root
+            .move_action(key_id, root_id, InsertSlot::Last)
+            .unwrap_err();
+        assert_eq!(
+            err,
+            TreeError::InvalidPlacement {
+                child: ActionType::NavigateKey,
+                parent: root.action_type(),
+            }
+        );
+        assert_eq!(root, before);
+        assert!(root
+            .find_by_id(select_id)
+            .expect("select")
+            .children()
+            .iter()
+            .any(|c| c.id == key_id));
     }
 
     #[test]

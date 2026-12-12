@@ -32,6 +32,12 @@ pub enum ValidateError {
         field: &'static FieldSpec,
         range: Bounded,
     },
+    /// An action sits under a parent that cannot hold it.
+    #[error("{} cannot go under {}", child.label(), parent.label())]
+    Placement {
+        child: ActionType,
+        parent: ActionType,
+    },
     #[error("{0}")]
     Message(String),
 }
@@ -734,6 +740,51 @@ pub fn validate_action_tree_persist(action: &Action, macro_: Option<&Macro>) -> 
     validate_action_tree_with(action, macro_, ActionValidationMode::Persist)
 }
 
+fn check_child_placement(parent: ActionType, child: ActionType) -> Result<()> {
+    if sqyre_domain::placement_allows(parent, child) {
+        Ok(())
+    } else {
+        Err(ValidateError::Placement { child, parent })
+    }
+}
+
+/// Every action in `root` whose parent cannot hold it, with the reason.
+pub fn misplaced_actions(root: &Action) -> Vec<(sqyre_domain::ActionId, ValidateError)> {
+    fn collect(action: &Action, out: &mut Vec<(sqyre_domain::ActionId, ValidateError)>) {
+        let parent = action.action_type();
+        for child in action.children() {
+            if !sqyre_domain::placement_allows(parent, child.action_type()) {
+                out.push((
+                    child.id,
+                    ValidateError::Placement {
+                        child: child.action_type(),
+                        parent,
+                    },
+                ));
+            }
+            collect(child, out);
+        }
+        if let Some(else_kids) = action.else_children() {
+            for child in else_kids {
+                if !sqyre_domain::placement_allows(parent, child.action_type()) {
+                    out.push((
+                        child.id,
+                        ValidateError::Placement {
+                            child: child.action_type(),
+                            parent,
+                        },
+                    ));
+                }
+                collect(child, out);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    collect(root, &mut out);
+    out
+}
+
 fn validate_action_tree_with(
     action: &Action,
     macro_: Option<&Macro>,
@@ -741,10 +792,12 @@ fn validate_action_tree_with(
 ) -> Result<()> {
     validate_action_with(action, macro_, mode)?;
     for child in action.children() {
+        check_child_placement(action.action_type(), child.action_type())?;
         validate_action_tree_with(child, macro_, mode)?;
     }
     if let Some(else_kids) = action.else_children() {
         for child in else_kids {
+            check_child_placement(action.action_type(), child.action_type())?;
             validate_action_tree_with(child, macro_, mode)?;
         }
     }
@@ -1079,6 +1132,73 @@ mod tests {
         assert!(validate_action(&root, None).is_ok());
         let err = validate_action_tree(&root, None).unwrap_err();
         assert_eq!(err.to_string(), "Wait: record Continue keys");
+    }
+
+    #[test]
+    fn validate_action_tree_rejects_misplaced_navigate_key() {
+        let mut key = Action::blank(ActionType::NavigateKey);
+        if let ActionKind::NavigateKey { chord, .. } = &mut key.kind {
+            *chord = vec![Key::F1];
+        }
+        let root = Action::new(ActionKind::Loop {
+            name: "root".into(),
+            count: ScalarValue::Int(1),
+            subactions: vec![key],
+        });
+        let err = validate_action_tree(&root, None).unwrap_err();
+        assert_eq!(
+            err,
+            ValidateError::Placement {
+                child: ActionType::NavigateKey,
+                parent: ActionType::Loop,
+            }
+        );
+    }
+
+    #[test]
+    fn validate_action_tree_rejects_non_key_inside_navigate_select() {
+        let mut select = Action::blank(ActionType::NavigateSelect);
+        select
+            .children_mut()
+            .expect("navigate select children")
+            .push(Action::blank(ActionType::Wait));
+        let root = Action::new(ActionKind::Loop {
+            name: "root".into(),
+            count: ScalarValue::Int(1),
+            subactions: vec![select],
+        });
+        let err = validate_action_tree(&root, None).unwrap_err();
+        assert_eq!(
+            err,
+            ValidateError::Placement {
+                child: ActionType::Wait,
+                parent: ActionType::NavigateSelect,
+            }
+        );
+    }
+
+    #[test]
+    fn misplaced_actions_finds_each_misplaced_node() {
+        let key = Action::blank(ActionType::NavigateKey);
+        let key_id = key.id;
+        let mut select = Action::blank(ActionType::NavigateSelect);
+        let wait = Action::blank(ActionType::Wait);
+        let wait_id = wait.id;
+        select
+            .children_mut()
+            .expect("navigate select children")
+            .push(wait);
+        let root = Action::new(ActionKind::Loop {
+            name: "root".into(),
+            count: ScalarValue::Int(1),
+            subactions: vec![key, select],
+        });
+        let ids: Vec<_> = misplaced_actions(&root)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert!(ids.contains(&key_id), "misplaced key reported");
+        assert!(ids.contains(&wait_id), "misplaced wait reported");
     }
 
     #[test]

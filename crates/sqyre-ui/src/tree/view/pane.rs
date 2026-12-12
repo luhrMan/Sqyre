@@ -144,6 +144,7 @@ pub(super) fn paint_tree_pane(
                                     tree: &mut tree_paint,
                                     scroll_to,
                                     interact_y,
+                                    misplaced: sqyre_validate::misplaced_actions(root),
                                 };
                                 for child in root_children {
                                     build_tree(builder, child, &mut walk, false);

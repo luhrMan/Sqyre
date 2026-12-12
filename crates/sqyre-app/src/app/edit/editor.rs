@@ -241,18 +241,39 @@ impl MacroEditor<'_> {
         ) else {
             return Err(OpError::new("Paste", "no valid insert location"));
         };
+        let original_root = self.workspace.library.macros()[idx].root.clone();
+        let history_name = self.workspace.library.macros()[idx].name.clone();
+        let history_before = self.tree.histories.get(&history_name).cloned();
         self.record_tree_mutation();
-        let mut anchor_slot = slot;
-        let mut last_id = None;
-        for new_action in new_actions {
-            let id = new_action.id;
-            self.workspace.library.macros_mut()[idx]
-                .root
-                .insert_at(parent, anchor_slot, new_action)
-                .map_err(|_| OpError::new("Paste", "could not insert action"))?;
-            last_id = Some(id);
-            anchor_slot = InsertSlot::After(id);
-        }
+        let insertion = (|| -> Result<Option<ActionId>, OpError> {
+            let mut anchor_slot = slot;
+            let mut last_id = None;
+            for new_action in new_actions {
+                let id = new_action.id;
+                self.workspace.library.macros_mut()[idx]
+                    .root
+                    .insert_at(parent, anchor_slot, new_action)
+                    .map_err(|_| OpError::new("Paste", "could not insert action"))?;
+                last_id = Some(id);
+                anchor_slot = InsertSlot::After(id);
+            }
+            Ok(last_id)
+        })();
+        let last_id = match insertion {
+            Ok(last_id) => last_id,
+            Err(err) => {
+                self.workspace.library.macros_mut()[idx].root = original_root;
+                match history_before {
+                    Some(history) => {
+                        self.tree.histories.insert(history_name.clone(), history);
+                    }
+                    None => {
+                        self.tree.histories.remove(&history_name);
+                    }
+                }
+                return Err(err);
+            }
+        };
         if let Some(id) = last_id {
             self.select_one_action(id);
         }
@@ -277,12 +298,24 @@ impl MacroEditor<'_> {
             return false;
         };
         let release = action.matching_release();
+        let original_root = self.workspace.library.macros()[idx].root.clone();
+        let history_name = self.workspace.library.macros()[idx].name.clone();
+        let history_before = self.tree.histories.get(&history_name).cloned();
         self.record_tree_mutation();
         if self.workspace.library.macros_mut()[idx]
             .root
             .insert_at(parent, slot, action.clone())
             .is_err()
         {
+            self.workspace.library.macros_mut()[idx].root = original_root;
+            match history_before {
+                Some(history) => {
+                    self.tree.histories.insert(history_name.clone(), history);
+                }
+                None => {
+                    self.tree.histories.remove(&history_name);
+                }
+            }
             return false;
         }
         let mut companions = Vec::new();
@@ -566,6 +599,28 @@ mod tests {
         assert!(ed.step_history(true).unwrap());
         assert_eq!(child_types(ed.workspace), [ActionType::Click]);
         assert!(ed.can_redo());
+    }
+
+    #[test]
+    fn paste_rejects_misplaced_navigate_key_without_changing_tree_or_history() {
+        let mut key = Action::blank(ActionType::NavigateKey);
+        if let sqyre_domain::ActionKind::NavigateKey { chord, .. } = &mut key.kind {
+            *chord = vec![sqyre_domain::Key::F1];
+        }
+        let key_map = sqyre_serialize::action_to_map(&key).expect("serialize key");
+        let mut ws = workspace(vec![macro_with(vec![])]);
+        let original_root = ws.library.macros()[0].root.clone();
+        let mut tree = TreeState::default();
+        let mut ed = MacroEditor {
+            workspace: &mut ws,
+            tree: &mut tree,
+            hotkey_tag_filters: &mut Vec::new(),
+        };
+        ed.tree.clipboard = Some(vec![key_map]);
+
+        assert!(ed.paste_clipboard().is_err());
+        assert_eq!(ed.workspace.library.macros()[0].root, original_root);
+        assert!(!ed.can_undo());
     }
 
     #[test]

@@ -461,15 +461,22 @@ fn apply_tree_actions(
     }
     if let Some((sources, parent, slot)) = pending_move {
         if !sources.is_empty() {
+            let history_name = cx.macros[idx].name.clone();
+            let history_before = cx.tree.histories.get(&history_name).cloned();
             record_tree_mutation(cx, idx);
             match cx.macros[idx].root.move_actions(&sources, parent, slot) {
                 Ok(()) => {
                     out.persist = true;
                 }
                 Err(_) => {
-                    // Undo the optimistic history push; tree was not changed.
-                    if let Some(hist) = cx.tree.histories.get_mut(&cx.macros[idx].name) {
-                        hist.pop_last_undo();
+                    // The rejected move changed neither tree nor history.
+                    match history_before {
+                        Some(history) => {
+                            cx.tree.histories.insert(history_name, history);
+                        }
+                        None => {
+                            cx.tree.histories.remove(&history_name);
+                        }
                     }
                 }
             }

@@ -23,6 +23,8 @@ pub(super) struct TreeWalk<'a> {
     pub(super) tree: &'a mut TreePaint<'a>,
     pub(super) scroll_to: Option<ActionId>,
     pub(super) interact_y: f32,
+    /// Actions whose parent cannot hold them, with why.
+    pub(super) misplaced: Vec<(ActionId, sqyre_validate::ValidateError)>,
 }
 
 pub(super) fn build_tree(
@@ -40,9 +42,12 @@ pub(super) fn build_tree(
 
     let handle_row = |ui: &mut egui::Ui, walk: &mut TreeWalk<'_>| {
         let tree = &mut *walk.tree;
-        let validation_error = sqyre_validate::validate_action(action, Some(tree.active_macro))
+        let mut validation_error = sqyre_validate::validate_action(action, Some(tree.active_macro))
             .err()
             .map(|e| e.to_string());
+        if let Some((_, placement)) = walk.misplaced.iter().find(|(id, _)| *id == action_id) {
+            validation_error = Some(placement.to_string());
+        }
         let swipe_offset = tree
             .swipe
             .filter(|(id, _)| *id == action_id)

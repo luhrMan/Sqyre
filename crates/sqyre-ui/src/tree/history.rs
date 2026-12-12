@@ -56,7 +56,7 @@ pub struct TreeSnapshot {
 }
 
 /// Per-macro undo/redo stacks of UID-preserving full-macro snapshots.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct TreeHistory {
     undo: Vec<TreeSnapshot>,
     redo: Vec<TreeSnapshot>,
