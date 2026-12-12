@@ -5,17 +5,47 @@
 
 use serde_yaml::Value;
 use sqyre_next_domain::{
-    ActionFlags, ActionType, FieldKind, FieldSpec, Fields, Macro, MapKey, Program, Resolution, Rgb,
+    ActionFlags, ActionType, Bounded, FieldKind, FieldSpec, Fields, Macro, MapKey, Program,
+    Resolution, Rgb,
 };
+use thiserror::Error;
 
 /// Stop collecting after this many problems; the first ones are what matter.
 const MAX_PROBLEMS: usize = 32;
 
 /// One problem: a `/`-separated path into the document and what is wrong there.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct WireProblem {
     pub path: String,
-    pub message: String,
+    pub fault: WireFault,
+}
+
+/// What is wrong at one place in a document, by the field tables.
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum WireFault {
+    /// The value has the wrong shape: `expected` names the right one.
+    #[error("expected {expected}")]
+    Expected { expected: &'static str },
+    #[error("keys must be text")]
+    KeyNotText,
+    #[error("unknown key \"{key}\"")]
+    UnknownKey { key: String },
+    #[error("missing required key \"{key}\"")]
+    MissingKey { key: &'static str },
+    #[error("missing one of: {}", field.wire_keys().join(", "))]
+    MissingOneOf { field: &'static FieldSpec },
+    #[error("only one of: {}", field.wire_keys().join(", "))]
+    MoreThanOneOf { field: &'static FieldSpec },
+    #[error("unknown action type \"{word}\"")]
+    UnknownActionType { word: String },
+    #[error("must be between {} and {}", range.min, range.max)]
+    OutOfRange { range: Bounded },
+    #[error("expected one of: {}", words.join(", "))]
+    NotOneOf { words: &'static [&'static str] },
+}
+
+fn expected(expected: &'static str) -> WireFault {
+    WireFault::Expected { expected }
 }
 
 /// Every problem in `doc` (capped at [`MAX_PROBLEMS`]), in document order.
@@ -39,7 +69,7 @@ struct Checker {
 }
 
 impl Checker {
-    fn report(&mut self, path: &str, message: impl Into<String>) {
+    fn report(&mut self, path: &str, fault: WireFault) {
         if self.problems.len() < MAX_PROBLEMS {
             self.problems.push(WireProblem {
                 path: if path.is_empty() {
@@ -47,7 +77,7 @@ impl Checker {
                 } else {
                     path.into()
                 },
-                message: message.into(),
+                fault,
             });
         }
     }
@@ -57,19 +87,19 @@ impl Checker {
     fn object(
         &mut self,
         value: &Value,
-        field_sets: &[&[FieldSpec]],
+        field_sets: &[&'static [FieldSpec]],
         path: &str,
         action_type: bool,
     ) {
         let value = untagged(value);
         let Some(map) = value.as_mapping() else {
-            self.report(path, "expected a mapping");
+            self.report(path, expected("a mapping"));
             return;
         };
         let fields = || field_sets.iter().flat_map(|set| set.iter());
         for (key, v) in map {
             let Some(key) = key.as_str() else {
-                self.report(path, "keys must be text");
+                self.report(path, WireFault::KeyNotText);
                 continue;
             };
             let at = format!("{path}/{key}");
@@ -78,7 +108,7 @@ impl Checker {
             }
             match fields().find_map(|f| written_as(f, key)) {
                 Some(f) => self.field(v, f, &at),
-                None => self.report(&at, format!("unknown key \"{key}\"")),
+                None => self.report(&at, WireFault::UnknownKey { key: key.into() }),
             }
         }
         for f in fields() {
@@ -89,15 +119,13 @@ impl Checker {
     /// Reports `f` missing from `map` when it must be there, and a
     /// [`FieldKind::OneOf`] written more than once. A [`FieldKind::Toggle`]
     /// that is on checks its own fields the same way.
-    fn presence(&mut self, map: &serde_yaml::Mapping, f: &FieldSpec, path: &str) {
+    fn presence(&mut self, map: &serde_yaml::Mapping, f: &'static FieldSpec, path: &str) {
         let keys = f.wire_keys();
         let written = keys.iter().filter(|k| map.contains_key(**k)).count();
         match f.kind {
             FieldKind::OneOf(_) => match written {
-                0 if f.required => {
-                    self.report(path, format!("missing one of: {}", keys.join(", ")))
-                }
-                2.. => self.report(path, format!("only one of: {}", keys.join(", "))),
+                0 if f.required => self.report(path, WireFault::MissingOneOf { field: f }),
+                2.. => self.report(path, WireFault::MoreThanOneOf { field: f }),
                 _ => {}
             },
             FieldKind::Toggle(fields) if written > 0 => {
@@ -106,7 +134,7 @@ impl Checker {
                 }
             }
             _ if f.required && written == 0 => {
-                self.report(path, format!("missing required key \"{}\"", f.key))
+                self.report(path, WireFault::MissingKey { key: f.key })
             }
             _ => {}
         }
@@ -115,15 +143,15 @@ impl Checker {
     fn action(&mut self, value: &Value, path: &str) {
         let value = untagged(value);
         let Some(map) = value.as_mapping() else {
-            self.report(path, "expected an action mapping");
+            self.report(path, expected("an action mapping"));
             return;
         };
         let Some(ty) = map.get("type") else {
-            self.report(path, "missing required key \"type\"");
+            self.report(path, WireFault::MissingKey { key: "type" });
             return;
         };
         let Some(ty) = ty.as_str() else {
-            self.report(&format!("{path}/type"), "expected a string");
+            self.report(&format!("{path}/type"), expected("a string"));
             return;
         };
         match ActionType::from_key(ty) {
@@ -135,61 +163,55 @@ impl Checker {
             ),
             None => self.report(
                 &format!("{path}/type"),
-                format!("unknown action type \"{ty}\""),
+                WireFault::UnknownActionType { word: ty.into() },
             ),
         }
     }
 
-    fn field(&mut self, v: &Value, f: &FieldSpec, path: &str) {
+    fn field(&mut self, v: &Value, f: &'static FieldSpec, path: &str) {
         let v = untagged(v);
         match f.kind {
             FieldKind::Text | FieldKind::Ref(_) | FieldKind::Output(_) | FieldKind::Key => {
-                self.expect(v.is_string(), path, "expected a string")
+                self.expect(v.is_string(), path, "a string")
             }
-            FieldKind::Bool => self.expect(v.is_bool(), path, "expected true or false"),
-            FieldKind::Number => self.expect(v.is_number(), path, "expected a number"),
+            FieldKind::Bool => self.expect(v.is_bool(), path, "true or false"),
+            FieldKind::Number => self.expect(v.is_number(), path, "a number"),
             FieldKind::Bounded(b) => match v.as_f64() {
                 Some(n) if b.contains(n) => {}
-                Some(_) => self.report(path, format!("must be between {} and {}", b.min, b.max)),
-                None => self.report(path, "expected a number"),
+                Some(_) => self.report(path, WireFault::OutOfRange { range: b }),
+                None => self.report(path, expected("a number")),
             },
             FieldKind::Value | FieldKind::NumberExpr => self.expect(
                 v.is_null() || v.is_bool() || v.is_number() || v.is_string(),
                 path,
-                "expected a number, text, true/false or nothing",
+                "a number, text, true/false or nothing",
             ),
             FieldKind::Count => self.expect(
                 v.is_null() || v.is_number() || v.is_string(),
                 path,
-                "expected a count",
+                "a count",
             ),
-            FieldKind::Color => self.expect(v.is_string(), path, "expected a colour"),
+            FieldKind::Color => self.expect(v.is_string(), path, "a colour"),
             FieldKind::FixedColor => self.expect(
                 v.as_str().is_some_and(|s| Rgb::parse(s).is_some()),
                 path,
-                "expected a colour",
+                "a colour",
             ),
             FieldKind::Positive => self.expect(
                 v.as_u64()
                     .is_some_and(|n| n >= 1 && u32::try_from(n).is_ok()),
                 path,
-                "expected a whole number from 1",
+                "a whole number from 1",
             ),
-            FieldKind::Coord(_) => {
-                self.expect(v.is_string() || v.is_null(), path, "expected a reference")
-            }
+            FieldKind::Coord(_) => self.expect(v.is_string() || v.is_null(), path, "a reference"),
             FieldKind::Tags | FieldKind::TagFilters | FieldKind::Refs(_) | FieldKind::Keys => {
                 for (i, item) in self.items(v, path) {
-                    self.expect(
-                        item.is_string(),
-                        &format!("{path}/{i}"),
-                        "expected a string",
-                    );
+                    self.expect(item.is_string(), &format!("{path}/{i}"), "a string");
                 }
             }
             FieldKind::Enum(values) => match v.as_str() {
                 Some(s) if values.contains(&s) => {}
-                _ => self.report(path, format!("expected one of: {}", values.join(", "))),
+                _ => self.report(path, WireFault::NotOneOf { words: values }),
             },
             FieldKind::Action => self.action(v, path),
             FieldKind::Rows(rows) => {
@@ -199,17 +221,17 @@ impl Checker {
             }
             FieldKind::Keyed(key, fields) => {
                 let Some(map) = v.as_mapping() else {
-                    self.report(path, "expected a mapping");
+                    self.report(path, expected("a mapping"));
                     return;
                 };
                 for (k, row) in map {
                     let Some(k) = k.as_str() else {
-                        self.report(path, "keys must be text");
+                        self.report(path, WireFault::KeyNotText);
                         continue;
                     };
                     let at = format!("{path}/{k}");
                     if key == MapKey::Resolution && k.parse::<Resolution>().is_err() {
-                        self.report(&at, "expected a resolution such as 1920x1080");
+                        self.report(&at, expected("a resolution such as 1920x1080"));
                         continue;
                     }
                     self.object(row, &[fields], &at, false);
@@ -231,14 +253,15 @@ impl Checker {
     fn items<'v>(&mut self, v: &'v Value, path: &str) -> impl Iterator<Item = (usize, &'v Value)> {
         let seq = v.as_sequence();
         if seq.is_none() {
-            self.report(path, "expected a list");
+            self.report(path, expected("a list"));
         }
         seq.into_iter().flatten().enumerate()
     }
 
-    fn expect(&mut self, ok: bool, path: &str, message: &str) {
+    /// Reports `path` as not `shape` unless `ok`.
+    fn expect(&mut self, ok: bool, path: &str, shape: &'static str) {
         if !ok {
-            self.report(path, message);
+            self.report(path, expected(shape));
         }
     }
 }
@@ -267,8 +290,12 @@ fn untagged(mut value: &Value) -> &Value {
 mod tests {
     use super::*;
 
-    fn problems(yaml: &str) -> Vec<WireProblem> {
+    /// Each problem as its path and message.
+    fn problems(yaml: &str) -> Vec<(String, String)> {
         check_macro_document(&serde_yaml::from_str(yaml).unwrap())
+            .into_iter()
+            .map(|p| (p.path, p.fault.to_string()))
+            .collect()
     }
 
     fn doc(action: &str) -> String {
@@ -388,14 +415,7 @@ mod tests {
         ];
         for (action, path, message) in cases {
             let p = problems(&doc(action));
-            assert_eq!(
-                p,
-                vec![WireProblem {
-                    path: path.into(),
-                    message: message.into()
-                }],
-                "{action}"
-            );
+            assert_eq!(p, vec![(path.to_string(), message.to_string())], "{action}");
         }
     }
 
@@ -405,25 +425,19 @@ mod tests {
         assert_eq!(
             p,
             vec![
-                WireProblem {
-                    path: "/extra".into(),
-                    message: "unknown key \"extra\"".into()
-                },
-                WireProblem {
-                    path: "/".into(),
-                    message: "missing required key \"name\"".into()
-                },
+                ("/extra".to_string(), "unknown key \"extra\"".to_string()),
+                ("/".to_string(), "missing required key \"name\"".to_string()),
             ]
         );
         let p = problems("name: n\nroot: 3\n");
-        assert_eq!(p[0].path, "/root");
+        assert_eq!(p[0].0, "/root");
     }
 
     #[test]
     fn variable_type_is_checked_not_mistaken_for_an_action_type() {
         let p = problems("name: n\nroot:\n  type: loop\n  name: root\nvariables:\n  - name: v\n    type: color\n");
         assert_eq!(p.len(), 1, "{p:?}");
-        assert_eq!(p[0].path, "/variables/0/type");
+        assert_eq!(p[0].0, "/variables/0/type");
     }
 
     #[test]
@@ -435,7 +449,7 @@ mod tests {
         let p = problems(&doc(
             "type: imagesearch\n      name: i\n      blur: !px 500",
         ));
-        assert_eq!(p[0].path, "/root/subactions/0/blur");
+        assert_eq!(p[0].0, "/root/subactions/0/blur");
     }
 
     #[test]
@@ -448,7 +462,7 @@ mod tests {
     fn program_problems(yaml: &str) -> Vec<(String, String)> {
         check_program_document(&serde_yaml::from_str(yaml).unwrap())
             .into_iter()
-            .map(|p| (p.path, p.message))
+            .map(|p| (p.path, p.fault.to_string()))
             .collect()
     }
 

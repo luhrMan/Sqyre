@@ -54,7 +54,7 @@ pub fn action_from_map(raw: &Mapping) -> Result<Action> {
         .and_then(|v| v.as_str())
         .unwrap_or("");
     if type_name.is_empty() {
-        return Err(SerializeError::msg("missing field \"type\""));
+        return Err(SerializeError::Message("missing field \"type\""));
     }
     let value = Value::Mapping(raw.clone());
     check_yaml_nesting_depth(&value)?;
@@ -83,9 +83,7 @@ fn restore_uid(raw: &Mapping, type_name: &str, kind: &ActionKind) -> ActionId {
 fn value_as_mapping(v: Value) -> Result<Mapping> {
     match v {
         Value::Mapping(m) => Ok(m),
-        other => Err(SerializeError::msg(format!(
-            "expected mapping, got {other:?}"
-        ))),
+        got => Err(SerializeError::NotAMapping { got }),
     }
 }
 

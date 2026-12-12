@@ -3,8 +3,8 @@
 //! serde decode, then [`sqyre_next_validate::validate_macro`].
 
 use crate::{
-    check_yaml_nesting_depth, check_yaml_safety, decode_macro_from_yaml, SerializeError,
-    MAX_MACRO_YAML_BYTES, MAX_YAML_NESTING_DEPTH,
+    check_yaml_nesting_depth, check_yaml_safety, decode_macro_from_yaml, wire_check::WireFault,
+    SerializeError, MAX_MACRO_YAML_BYTES,
 };
 use serde_yaml::Value as YamlValue;
 use sqyre_next_domain::{EntityName, Macro, NameKey};
@@ -34,11 +34,43 @@ pub enum MacroYamlError {
 }
 
 /// One schema / decode / semantic error with a YAML-ish instance path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct YamlSchemaError {
     pub path: String,
-    pub message: String,
-    pub layer: YamlValidateLayer,
+    pub problem: YamlProblem,
+}
+
+/// What is wrong with a document, in the layer that found it.
+#[derive(Debug, Error)]
+pub enum YamlProblem {
+    /// The text was refused before its shape was checked: empty,
+    /// oversized, unsafe or not YAML.
+    #[error(transparent)]
+    Refused(MacroYamlError),
+    #[error(transparent)]
+    Schema(WireFault),
+    #[error(transparent)]
+    Decode(SerializeError),
+    #[error(transparent)]
+    Semantic(ValidateError),
+}
+
+impl YamlSchemaError {
+    /// `problem` at the document's top.
+    fn top(problem: YamlProblem) -> Self {
+        Self {
+            path: "/".into(),
+            problem,
+        }
+    }
+
+    pub fn layer(&self) -> YamlValidateLayer {
+        match self.problem {
+            YamlProblem::Refused(_) | YamlProblem::Schema(_) => YamlValidateLayer::Schema,
+            YamlProblem::Decode(_) => YamlValidateLayer::Decode,
+            YamlProblem::Semantic(_) => YamlValidateLayer::Semantic,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,15 +83,15 @@ pub enum YamlValidateLayer {
 impl std::fmt::Display for YamlSchemaError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.path.is_empty() || self.path == "/" {
-            write!(f, "[{:?}] {}", self.layer, self.message)
+            write!(f, "[{:?}] {}", self.layer(), self.problem)
         } else {
-            write!(f, "[{:?}] {}: {}", self.layer, self.path, self.message)
+            write!(f, "[{:?}] {}: {}", self.layer(), self.path, self.problem)
         }
     }
 }
 
 /// Aggregate validation result for the editor status line.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct YamlValidateReport {
     pub errors: Vec<YamlSchemaError>,
 }
@@ -67,6 +99,13 @@ pub struct YamlValidateReport {
 impl YamlValidateReport {
     pub fn ok() -> Self {
         Self { errors: Vec::new() }
+    }
+
+    /// A report of one problem at the document's top.
+    fn one(problem: YamlProblem) -> Self {
+        Self {
+            errors: vec![YamlSchemaError::top(problem)],
+        }
     }
 
     pub fn is_ok(&self) -> bool {
@@ -99,20 +138,13 @@ fn schema_report(
     check: fn(&YamlValue) -> Vec<crate::wire_check::WireProblem>,
 ) -> YamlValidateReport {
     if let Err(e) = check_yaml_nesting_depth(value) {
-        return YamlValidateReport {
-            errors: vec![YamlSchemaError {
-                path: "/".into(),
-                message: format!("{e} (max {MAX_YAML_NESTING_DEPTH})"),
-                layer: YamlValidateLayer::Schema,
-            }],
-        };
+        return YamlValidateReport::one(YamlProblem::Refused(MacroYamlError::Unsafe(e)));
     }
     let errors = check(value)
         .into_iter()
         .map(|p| YamlSchemaError {
             path: p.path,
-            message: p.message,
-            layer: YamlValidateLayer::Schema,
+            problem: YamlProblem::Schema(p.fault),
         })
         .collect();
     YamlValidateReport { errors }
@@ -147,33 +179,15 @@ fn validate_macro_yaml(yaml: &str) -> Result<Macro, MacroYamlError> {
 pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
     let trimmed = yaml.trim();
     if trimmed.is_empty() {
-        return YamlValidateReport {
-            errors: vec![YamlSchemaError {
-                path: "/".into(),
-                message: MacroYamlError::Empty.to_string(),
-                layer: YamlValidateLayer::Schema,
-            }],
-        };
+        return YamlValidateReport::one(YamlProblem::Refused(MacroYamlError::Empty));
     }
     if let Err(e) = check_macro_yaml_text(trimmed) {
-        return YamlValidateReport {
-            errors: vec![YamlSchemaError {
-                path: "/".into(),
-                message: e.to_string(),
-                layer: YamlValidateLayer::Schema,
-            }],
-        };
+        return YamlValidateReport::one(YamlProblem::Refused(e));
     }
     let value: YamlValue = match serde_yaml::from_str(trimmed) {
         Ok(v) => v,
         Err(e) => {
-            return YamlValidateReport {
-                errors: vec![YamlSchemaError {
-                    path: "/".into(),
-                    message: MacroYamlError::Parse(e).to_string(),
-                    layer: YamlValidateLayer::Schema,
-                }],
-            };
+            return YamlValidateReport::one(YamlProblem::Refused(MacroYamlError::Parse(e)));
         }
     };
     let schema_report = validate_macro_yaml_schema(&value);
@@ -182,24 +196,10 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
     }
     let macro_ = match decode_macro_from_yaml(trimmed) {
         Ok(m) => m,
-        Err(e) => {
-            return YamlValidateReport {
-                errors: vec![YamlSchemaError {
-                    path: "/".into(),
-                    message: e.to_string(),
-                    layer: YamlValidateLayer::Decode,
-                }],
-            };
-        }
+        Err(e) => return YamlValidateReport::one(YamlProblem::Decode(e)),
     };
     if let Err(e) = sqyre_next_validate::validate_macro(&macro_) {
-        return YamlValidateReport {
-            errors: vec![YamlSchemaError {
-                path: "/".into(),
-                message: e.to_string(),
-                layer: YamlValidateLayer::Semantic,
-            }],
-        };
+        return YamlValidateReport::one(YamlProblem::Semantic(e));
     }
     YamlValidateReport::ok()
 }
@@ -260,6 +260,7 @@ fn looks_like_db_yaml(yaml: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::MAX_YAML_NESTING_DEPTH;
     use sqyre_next_domain::Loop;
     use sqyre_next_domain::{Action, ActionKind, ActionType, Macro};
 
@@ -289,7 +290,10 @@ mod tests {
         }
         let report = validate_macro_yaml_schema(&v);
         assert!(!report.is_ok());
-        assert!(report.errors[0].message.contains("nesting"), "{report:?}");
+        assert!(
+            report.errors[0].problem.to_string().contains("nesting"),
+            "{report:?}"
+        );
     }
 
     #[test]
@@ -310,7 +314,7 @@ root:
         let report = report_macro_yaml(yaml);
         assert!(!report.is_ok());
         assert_eq!(
-            report.errors[0].layer,
+            report.errors[0].layer(),
             YamlValidateLayer::Decode,
             "{report:?}"
         );
@@ -329,7 +333,7 @@ extra: true
 "#;
         let report = report_macro_yaml(yaml);
         assert!(!report.is_ok(), "{report:?}");
-        assert_eq!(report.errors[0].layer, YamlValidateLayer::Schema);
+        assert_eq!(report.errors[0].layer(), YamlValidateLayer::Schema);
     }
 
     #[test]
@@ -339,7 +343,7 @@ extra: true
         let schema: Vec<_> = report
             .errors
             .iter()
-            .filter(|e| e.layer != YamlValidateLayer::Semantic)
+            .filter(|e| e.layer() != YamlValidateLayer::Semantic)
             .collect();
         assert!(schema.is_empty(), "{schema:?}");
     }
@@ -356,7 +360,7 @@ extra: true
             report_macro_yaml(&doc(blur))
                 .errors
                 .into_iter()
-                .filter(|e| e.layer == YamlValidateLayer::Schema)
+                .filter(|e| e.layer() == YamlValidateLayer::Schema)
                 .count()
         };
         assert_eq!(schema_errors(50), 0);
@@ -378,7 +382,7 @@ root:
 "#;
         let report = report_macro_yaml(yaml);
         assert!(!report.is_ok());
-        assert_eq!(report.errors[0].layer, YamlValidateLayer::Schema);
+        assert_eq!(report.errors[0].layer(), YamlValidateLayer::Schema);
     }
 
     #[test]
@@ -463,8 +467,11 @@ macros:
     fn report_covers_empty_parse_semantic_and_ok() {
         let empty = report_macro_yaml("   ");
         assert!(!empty.is_ok());
-        assert_eq!(empty.errors[0].layer, YamlValidateLayer::Schema);
-        assert_eq!(empty.errors[0].message, MacroYamlError::Empty.to_string());
+        assert_eq!(empty.errors[0].layer(), YamlValidateLayer::Schema);
+        assert!(matches!(
+            empty.errors[0].problem,
+            YamlProblem::Refused(MacroYamlError::Empty)
+        ));
 
         let parse = report_macro_yaml(":\n  - oops");
         assert!(!parse.is_ok());
@@ -475,7 +482,10 @@ macros:
         let dup = report_macro_yaml("name: a\nname: b\n");
         assert_eq!(dup.errors.len(), 1, "{dup:?}");
         assert_eq!(dup.errors[0].path, "/");
-        assert!(dup.errors[0].message.contains("duplicate"), "{dup:?}");
+        assert!(
+            dup.errors[0].problem.to_string().contains("duplicate"),
+            "{dup:?}"
+        );
 
         let semantic = report_macro_yaml(
             r#"
@@ -488,7 +498,7 @@ root:
 "#,
         );
         assert!(!semantic.is_ok(), "{semantic:?}");
-        assert_eq!(semantic.errors[0].layer, YamlValidateLayer::Semantic);
+        assert_eq!(semantic.errors[0].layer(), YamlValidateLayer::Semantic);
 
         let ok = report_macro_yaml(
             r#"
@@ -506,25 +516,21 @@ root:
 
     #[test]
     fn schema_error_display_and_multi_summary() {
-        let rooted = YamlSchemaError {
-            path: "/".into(),
-            message: "top".into(),
-            layer: YamlValidateLayer::Schema,
-        };
-        assert_eq!(rooted.to_string(), "[Schema] top");
+        let rooted = YamlSchemaError::top(YamlProblem::Refused(MacroYamlError::Empty));
+        let top = "[Schema] Paste a macro YAML document first.";
+        assert_eq!(rooted.to_string(), top);
         let nested = YamlSchemaError {
             path: "/root/type".into(),
-            message: "bad".into(),
-            layer: YamlValidateLayer::Decode,
+            problem: YamlProblem::Decode(SerializeError::Message("bad")),
         };
         assert_eq!(nested.to_string(), "[Decode] /root/type: bad");
 
         let report = YamlValidateReport {
-            errors: vec![rooted.clone(), nested],
+            errors: vec![rooted, nested],
         };
         let summary = report.summary();
         assert!(summary.starts_with("2 errors; first:"), "{summary}");
-        assert!(summary.contains("[Schema] top"), "{summary}");
+        assert!(summary.contains(top), "{summary}");
     }
 
     #[test]

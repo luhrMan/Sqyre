@@ -18,18 +18,17 @@ pub fn decode_program_from_map(data: &Value) -> Result<Program> {
 pub fn encode_program_to_map(program: &Program) -> Result<Mapping> {
     match serde_yaml::to_value(program)? {
         Value::Mapping(m) => Ok(m),
-        other => Err(SerializeError::msg(format!(
-            "expected mapping, got {other:?}"
-        ))),
+        got => Err(SerializeError::NotAMapping { got }),
     }
 }
 
 pub fn decode_program_from_yaml(yaml: &str) -> Result<Program> {
     if yaml.len() > MAX_PROGRAM_YAML_BYTES {
-        return Err(SerializeError::msg(format!(
-            "program yaml too large ({} bytes; max {MAX_PROGRAM_YAML_BYTES})",
-            yaml.len()
-        )));
+        return Err(SerializeError::TooLarge {
+            what: "program",
+            len: yaml.len(),
+            max: MAX_PROGRAM_YAML_BYTES,
+        });
     }
     crate::check_yaml_safety(yaml)?;
     let value: Value = serde_yaml::from_str(yaml)?;

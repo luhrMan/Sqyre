@@ -10,7 +10,7 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
     check_yaml_nesting_depth(data)?;
     let raw = data
         .as_mapping()
-        .ok_or_else(|| SerializeError::msg("expected mapping for macro"))?;
+        .ok_or_else(|| SerializeError::Message("expected mapping for macro"))?;
     let name_hint = raw
         .get(Value::String("name".into()))
         .and_then(|v| v.as_str())
@@ -28,10 +28,7 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
         }
     }
     if !matches!(macro_.root.kind, ActionKind::Loop(_)) {
-        return Err(SerializeError::msg(format!(
-            "macro \"{}\": root must be a loop",
-            macro_.name
-        )));
+        return Err(SerializeError::RootNotALoop { name: macro_.name });
     }
     macro_.init_runtime_variables();
     Ok(macro_)
@@ -41,9 +38,7 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
 pub fn encode_macro_to_map(macro_: &Macro) -> Result<Mapping> {
     match serde_yaml::to_value(macro_)? {
         Value::Mapping(m) => Ok(m),
-        other => Err(SerializeError::msg(format!(
-            "expected mapping, got {other:?}"
-        ))),
+        got => Err(SerializeError::NotAMapping { got }),
     }
 }
 
@@ -52,10 +47,11 @@ pub const MAX_MACRO_YAML_BYTES: usize = 4 * 1024 * 1024;
 
 pub fn decode_macro_from_yaml(yaml: &str) -> Result<Macro> {
     if yaml.len() > MAX_MACRO_YAML_BYTES {
-        return Err(SerializeError::msg(format!(
-            "macro yaml too large ({} bytes; max {MAX_MACRO_YAML_BYTES})",
-            yaml.len()
-        )));
+        return Err(SerializeError::TooLarge {
+            what: "macro",
+            len: yaml.len(),
+            max: MAX_MACRO_YAML_BYTES,
+        });
     }
     crate::check_yaml_safety(yaml)?;
     let value: Value = serde_yaml::from_str(yaml)?;
