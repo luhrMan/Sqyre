@@ -51,6 +51,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - Right: the selected program's entities for the active tab (every program under headers with the All programs scope). Its search row trails expand/collapse (grouped lists only), then the sort menu, which hosts tag priority. On the Programs tab the right panel is empty and the middle is the selected program's form.
 - New / delete program live in the left panel (program bar `+`, row menu Delete, Delete key), not the form footer.
 - Overlay relocate mode and the live overlay preview follow the Data Editor page being shown.
+- A program in `db.yaml` that does not load (its name is not text, or it is not a mapping of fields) stays in `db.yaml` as written, and its name stays taken. The rest of the library loads. An import whose archive holds that name, loaded or not, takes the archive's entry.
 
 ### Settings
 
@@ -111,7 +112,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
 - the one where db.yaml holds a macro that does not load → its row is Untagged with the Error badge and its load error on hover  
   `Test: crates/sqyre-ui/src/macro_page/list.rs::broken_entries_list_untagged_with_their_error`
 - the one where db.yaml's `programs:` is a list → the load fails  
-  `Test: crates/sqyre-persist/src/database.rs::programs_that_do_not_parse_fail_the_load`
+  `Test: crates/sqyre-persist/src/database.rs::programs_that_are_not_a_mapping_fail_the_load`
 - the one where db.yaml did not load and a change is saved → the save is refused and the file stays as written  
   `Test: crates/sqyre-persist/src/database.rs::a_database_that_did_not_load_never_saves`
 
@@ -146,6 +147,12 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   `Test: crates/sqyre-ui/src/data_editor/programs_panel.rs::clicking_a_program_selects_it_and_clears_the_entity`
 - the one where the Programs tab is active → the right panel paints no entity list  
   `Test: crates/sqyre-ui/src/data_editor/lists.rs::programs_tab_paints_no_entity_list`
+- the one where db.yaml holds a program that does not load beside one that does, and a macro is added → both programs are in db.yaml after the save, the broken one as written  
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_broken_program_survives_a_macro_commit_and_reload`
+- the one where a program is created under a broken program's name → it takes the next free name; deleting the broken program removes it  
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_broken_program_name_is_taken_until_deleted`
+- the one where an import's archive holds a program name the live library holds → the archive's entry wins, loaded or not  
+  `Test: crates/sqyre-persist/src/import.rs::broken_programs_merge_by_name_like_programs`
 
 ### Pickers
 

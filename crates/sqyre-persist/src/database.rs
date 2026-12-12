@@ -220,10 +220,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn programs_that_do_not_parse_fail_the_load() {
+    fn programs_that_are_not_a_mapping_fail_the_load() {
         for yaml in [
             "macros: {}\nprograms: [Game]\n",
-            "macros: {}\nprograms: {1: {}}\n",
+            "macros: {}\nprograms: Game\n",
         ] {
             assert!(Database::from_yaml(yaml).is_err(), "{yaml:?} loaded");
         }

@@ -211,7 +211,7 @@ impl Entity for ProgramData {
     const KIND: EntityKind = EntityKind::Program;
 
     fn has(lib: &Library, target: &EntityTarget) -> bool {
-        lib.catalog.get(target.name()).is_some()
+        lib.catalog.program_name_taken(target.name())
     }
 
     fn create(lib: &mut Library, target: &EntityTarget, value: Option<EntityValue>) -> Result<()> {

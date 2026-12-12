@@ -162,6 +162,8 @@ pub(super) fn bucket_or_first<'a, T>(buckets: &'a BTreeMap<String, T>, res: &str
 #[derive(Debug, Clone)]
 pub struct ProgramCatalog {
     pub(super) programs: BTreeMap<String, ProgramData>,
+    /// Program entries that do not parse, by name; never also in `programs`.
+    pub(super) broken: BTreeMap<String, crate::BrokenEntry>,
     /// Override for tests; empty → `images_path()`.
     pub(super) images_root: Option<PathBuf>,
     /// Main monitor resolution key. Empty → first key found.
@@ -179,6 +181,7 @@ impl Default for ProgramCatalog {
     fn default() -> Self {
         Self {
             programs: BTreeMap::new(),
+            broken: BTreeMap::new(),
             images_root: None,
             resolution_key: String::new(),
             runtime_scale: 1.0,

@@ -28,15 +28,20 @@ pub use types::{
 pub use util::{absolute_area_to_relative, absolute_point_to_relative, monitor_slot_for_point};
 
 use crate::fs_name::confined_join_or_invalid;
-use crate::{images_path, PersistError, Result};
+use crate::{images_path, BrokenEntry, PersistError, Result};
 use encode::*;
 use parse::*;
 use serde_yaml::Value;
 use sqyre_domain::{EntityKind, ProgramEntityKind};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use util::*;
 
 impl ProgramCatalog {
+    /// Parse the `programs:` value. A program entry under a key that is not
+    /// a string, or whose value is not a mapping (nor empty), is kept as a
+    /// [`BrokenEntry`] and written back unchanged. A `programs:` that is not
+    /// a mapping fails.
     pub fn from_yaml_value(programs: &Value) -> Result<Self> {
         let mut out = Self::default();
         let mapping = match programs {
@@ -49,13 +54,39 @@ impl ProgramCatalog {
             }
         };
         for (k, v) in mapping {
-            let name = k
-                .as_str()
-                .ok_or_else(|| PersistError::InvalidShape("program key must be string".into()))?
-                .to_string();
-            out.programs.insert(name.clone(), parse_program(&name, v)?);
+            let name = BrokenEntry::name_of(k);
+            let error = match (k, v) {
+                (Value::String(_), Value::Mapping(_) | Value::Null) => None,
+                (Value::String(_), _) => Some("a program must be a mapping of its fields"),
+                _ => Some("a program's name must be text"),
+            };
+            match error {
+                None => {
+                    out.programs.insert(name.clone(), parse_program(&name, v)?);
+                }
+                Some(error) => {
+                    out.broken.insert(
+                        name,
+                        BrokenEntry {
+                            key: k.clone(),
+                            yaml: v.clone(),
+                            error: error.to_string(),
+                        },
+                    );
+                }
+            }
         }
         Ok(out)
+    }
+
+    /// Program entries that did not parse, by name; kept as written.
+    pub fn broken(&self) -> &BTreeMap<String, BrokenEntry> {
+        &self.broken
+    }
+
+    /// Whether a program or a broken program entry holds `name`.
+    pub fn program_name_taken(&self, name: &str) -> bool {
+        self.programs.contains_key(name) || self.broken.contains_key(name)
     }
 
     pub fn set_images_root(&mut self, path: Option<PathBuf>) {

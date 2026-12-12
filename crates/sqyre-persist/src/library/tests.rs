@@ -809,3 +809,68 @@ fn commits_are_reported_until_taken() {
     assert_eq!(lib.take_reports(), [report]);
     assert!(lib.take_reports().is_empty());
 }
+
+/// S1: a program entry that does not parse, beside one that does, survives
+/// a macro commit, its save and a reload as written.
+#[test]
+fn a_broken_program_survives_a_macro_commit_and_reload() {
+    use serde_yaml::Value;
+    let dir = tempfile::tempdir().unwrap();
+    crate::with_sqyre_dir_override(dir.path().to_path_buf(), || {
+        let yaml = "macros: {}\nprograms:\n  Good:\n    windowtitle: Game\n  Bad: [x]\n  1: {}\n";
+        let mut db = crate::Database::from_yaml(yaml).unwrap();
+        let catalog = std::sync::Arc::unwrap_or_clone(db.program_catalog().unwrap());
+        let mut lib = Library::new(Vec::new(), BTreeMap::new(), catalog);
+        let ops = [EntityOp::Create {
+            kind: EntityKind::Macro,
+            owner: None,
+            preferred: "New".into(),
+            value: None,
+        }];
+
+        lib.commit(&ops, &mut [], |lib| db.save_working_copy(lib))
+            .unwrap();
+
+        let reloaded = crate::Database::load_default().unwrap();
+        let programs = reloaded.programs.as_mapping().unwrap();
+        assert_eq!(
+            programs.get("Bad"),
+            Some(&serde_yaml::from_str("[x]").unwrap())
+        );
+        assert_eq!(
+            programs.get(Value::Number(1.into())),
+            Some(&Value::Mapping(Default::default()))
+        );
+        let catalog = reloaded.program_catalog().unwrap();
+        assert_eq!(catalog.get("Good").unwrap().window_title, "Game");
+        let broken: Vec<_> = catalog.broken().keys().map(String::as_str).collect();
+        assert_eq!(broken, ["1", "Bad"]);
+        assert!(reloaded.macros.contains_key("New"));
+    });
+}
+
+/// A broken program's name is taken: a new program takes the next free
+/// name. Deleting the broken program removes it.
+#[test]
+fn a_broken_program_name_is_taken_until_deleted() {
+    let yaml: serde_yaml::Value = serde_yaml::from_str("Bad: [x]\n").unwrap();
+    let catalog = ProgramCatalog::from_yaml_value(&yaml).unwrap();
+    let mut lib = Library::new(Vec::new(), BTreeMap::new(), catalog);
+    let create = [EntityOp::Create {
+        kind: EntityKind::Program,
+        owner: None,
+        preferred: "Bad".into(),
+        value: None,
+    }];
+    lib.commit(&create, &mut [], |_| Ok(())).unwrap();
+    let names: Vec<_> = lib.catalog().program_names().map(String::as_str).collect();
+    assert_eq!(names, ["Bad 2"]);
+    assert!(lib.catalog().broken().contains_key("Bad"));
+
+    let delete = [EntityOp::Delete {
+        target: EntityTarget::Program("Bad".into()),
+    }];
+    lib.commit(&delete, &mut [], |_| Ok(())).unwrap();
+
+    assert!(lib.catalog().broken().is_empty());
+}

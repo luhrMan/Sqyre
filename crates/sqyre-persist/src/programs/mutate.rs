@@ -42,6 +42,9 @@ impl ProgramCatalog {
                 .unwrap_or(&empty_prog);
             out.insert(Value::String(name.clone()), encode_program(data, prev_prog));
         }
+        for entry in self.broken.values() {
+            out.insert(entry.key.clone(), entry.yaml.clone());
+        }
         Value::Mapping(out)
     }
 
@@ -55,7 +58,7 @@ impl ProgramCatalog {
     /// Add an empty program called `name`. Callers check the name.
     fn insert_program(&mut self, name: &str) -> Result<()> {
         let name = name.to_string();
-        if self.programs.contains_key(&name) {
+        if self.program_name_taken(&name) {
             return Err(PersistError::EntityExists {
                 kind: EntityKind::Program,
                 name,
@@ -84,7 +87,7 @@ impl ProgramCatalog {
             return Ok(());
         }
         super::entity::check_not_fixed(EntityKind::Program, old)?;
-        if self.programs.contains_key(new) {
+        if self.program_name_taken(new) {
             return Err(PersistError::EntityExists {
                 kind: EntityKind::Program,
                 name: new.to_string(),
@@ -119,7 +122,7 @@ impl ProgramCatalog {
     /// [`Self::delete_program`] without its files.
     pub(crate) fn delete_program_record(&mut self, name: &str) -> Result<()> {
         super::entity::check_not_fixed(EntityKind::Program, name)?;
-        if self.programs.remove(name).is_none() {
+        if self.programs.remove(name).is_none() && self.broken.remove(name).is_none() {
             return Err(PersistError::EntityNotFound {
                 kind: EntityKind::Program,
                 name: name.to_string(),
@@ -202,10 +205,15 @@ impl ProgramCatalog {
             monitor_rects: self.monitor_rects.clone(),
             ..Default::default()
         };
-        for (name, data) in &self.programs {
-            out.programs.insert(name.clone(), data.clone());
+        out.programs.clone_from(&self.programs);
+        out.broken.clone_from(&self.broken);
+        // A name the archive holds as a broken entry takes the archive's entry.
+        for (name, entry) in &imported.broken {
+            out.programs.remove(name);
+            out.broken.insert(name.clone(), entry.clone());
         }
         for (name, imported_data) in &imported.programs {
+            out.broken.remove(name);
             match out.programs.get_mut(name) {
                 Some(live) => merge_program_data_prefer_imported(live, imported_data),
                 None => {

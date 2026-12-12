@@ -105,6 +105,22 @@ mod tests {
     }
 
     #[test]
+    fn broken_programs_merge_by_name_like_programs() {
+        let live = Database::from_yaml("programs:\n  A: {}\n  B: [live]\n").unwrap();
+        let imported = Database::from_yaml("programs:\n  A: [imported]\n  B: {}\n").unwrap();
+
+        let merged = merge_databases_prefer_imported(&live, &imported).unwrap();
+
+        let catalog = merged.program_catalog().unwrap();
+        assert!(catalog.get("A").is_none());
+        assert_eq!(
+            catalog.broken()["A"].yaml,
+            serde_yaml::from_str::<Value>("[imported]").unwrap()
+        );
+        assert!(catalog.get("B").is_some() && !catalog.broken().contains_key("B"));
+    }
+
+    #[test]
     fn programs_merge_nested_prefer_imported() {
         let live = Database::from_yaml(
             r#"
