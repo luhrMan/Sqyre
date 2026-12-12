@@ -77,10 +77,14 @@ mod native {
     use sqyre_input::OsAutomation;
     use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
 
-    pub(crate) fn os_automation() -> OsAutomation {
+    /// The OS automation backend; on Android it fails while the
+    /// Accessibility service is off.
+    pub(crate) fn os_automation() -> Result<OsAutomation, AutomationError> {
         #[cfg(target_os = "linux")]
-        return OsAutomation::new(sqyre_capture::linux_input());
-        #[cfg(not(target_os = "linux"))]
+        return Ok(OsAutomation::new(sqyre_capture::linux_input()));
+        #[cfg(target_os = "windows")]
+        return Ok(OsAutomation::new());
+        #[cfg(target_os = "android")]
         OsAutomation::new()
     }
 
