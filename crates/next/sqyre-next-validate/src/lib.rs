@@ -80,6 +80,7 @@ pub enum ValidateError {
     #[error("{}: {problem}", action.label())]
     Action {
         action: ActionType,
+        #[source]
         problem: ActionProblem,
     },
 }
