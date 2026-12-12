@@ -58,8 +58,8 @@ pub mod __private {
     };
 }
 pub use atlas::{
-    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasMemberResolveError,
-    AtlasNode, AtlasPos, CoordKind, NavDir,
+    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasNode, AtlasPos,
+    CoordKind, NavDir,
 };
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};

@@ -110,13 +110,15 @@ pub enum NavDir {
 /// Allowed perpendicular overlap slack when judging edge clearance (pixels).
 const EDGE_SLACK: i32 = 4;
 
-/// Why one atlas member could not become an [`AtlasNode`].
+/// Why one atlas member could not become an [`AtlasNode`]; `E` is the
+/// error the caller's `lookup` and `resolve_bounds` give, kept as the source.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum AtlasMemberFault {
-    #[error("lookup {} {}: {detail}", member.kind, member.name)]
+pub enum AtlasMemberFault<E: std::error::Error + 'static> {
+    #[error("lookup {} {}: {source}", member.kind, member.name)]
     Lookup {
         member: AtlasMemberId,
-        detail: String,
+        #[source]
+        source: E,
     },
     #[error(
         "invalid grid {rows}x{cols} for {} {}",
@@ -129,36 +131,18 @@ pub enum AtlasMemberFault {
         cols: i32,
     },
     #[error(
-        "resolve bounds for {} {}: {detail}",
+        "resolve bounds for {} {}: {source}",
         member.kind,
         member.name
     )]
     Bounds {
         member: AtlasMemberId,
-        detail: String,
+        #[source]
+        source: E,
     },
 }
 
-/// Why one atlas member's grid or pixel bounds could not be resolved.
-///
-/// Returned by the `lookup` / `resolve_bounds` callbacks of
-/// [`assemble_atlas_nodes`]; `detail` is surfaced in [`AtlasMemberFault`].
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("{detail}")]
-pub struct AtlasMemberResolveError {
-    /// Human-readable cause.
-    pub detail: String,
-}
-
-impl AtlasMemberResolveError {
-    pub fn new(detail: impl Into<String>) -> Self {
-        Self {
-            detail: detail.into(),
-        }
-    }
-}
-
-impl AtlasMemberFault {
+impl<E: std::error::Error + 'static> AtlasMemberFault<E> {
     pub fn member(&self) -> &AtlasMemberId {
         match self {
             Self::Lookup { member, .. }
@@ -177,20 +161,20 @@ impl AtlasMemberFault {
 /// `lookup` returns `(rows, cols)` for a search area, or `(1, 1)` for a point.
 /// `resolve_bounds` returns the member's pixel rect. A failure is recorded and
 /// the remaining members still run.
-pub fn assemble_atlas_nodes(
+pub fn assemble_atlas_nodes<E: std::error::Error + 'static>(
     members: &[AtlasMemberId],
-    lookup: impl Fn(&AtlasMemberId) -> Result<(i32, i32), AtlasMemberResolveError>,
-    resolve_bounds: impl Fn(&AtlasMemberId) -> Result<(i32, i32, i32, i32), AtlasMemberResolveError>,
-) -> (Vec<AtlasNode>, Vec<AtlasMemberFault>) {
+    lookup: impl Fn(&AtlasMemberId) -> Result<(i32, i32), E>,
+    resolve_bounds: impl Fn(&AtlasMemberId) -> Result<(i32, i32, i32, i32), E>,
+) -> (Vec<AtlasNode>, Vec<AtlasMemberFault<E>>) {
     let mut nodes = Vec::with_capacity(members.len());
     let mut faults = Vec::new();
     for member in members {
         let (rows, cols) = match lookup(member) {
             Ok(grid) => grid,
-            Err(e) => {
+            Err(source) => {
                 faults.push(AtlasMemberFault::Lookup {
                     member: member.clone(),
-                    detail: e.detail,
+                    source,
                 });
                 continue;
             }
@@ -210,9 +194,9 @@ pub fn assemble_atlas_nodes(
                 rows,
                 cols,
             }),
-            Err(e) => faults.push(AtlasMemberFault::Bounds {
+            Err(source) => faults.push(AtlasMemberFault::Bounds {
                 member: member.clone(),
-                detail: e.detail,
+                source,
             }),
         }
     }
@@ -495,11 +479,11 @@ mod tests {
             |member| match member.name.as_str() {
                 "Ok" | "Area" => Ok((2, 3)),
                 "Bad" => Ok((0, 2)),
-                _ => Err(AtlasMemberResolveError::new("missing")),
+                _ => Err(Fault::Missing),
             },
             |member| {
                 if member.name == "Area" {
-                    Err(AtlasMemberResolveError::new("no area"))
+                    Err(Fault::NoArea)
                 } else {
                     Ok((0, 0, 10, 10))
                 }
@@ -521,16 +505,25 @@ mod tests {
         ));
         assert!(matches!(
             &faults[1],
-            AtlasMemberFault::Lookup { member, detail }
-                if member.name == "Miss"
-                    && member.kind == CoordKind::Point
-                    && detail == "missing"
+            AtlasMemberFault::Lookup { member, source: Fault::Missing }
+                if member.name == "Miss" && member.kind == CoordKind::Point
         ));
         assert!(matches!(
             &faults[2],
-            AtlasMemberFault::Bounds { member, detail }
-                if member.name == "Area" && detail == "no area"
+            AtlasMemberFault::Bounds { member, source: Fault::NoArea }
+                if member.name == "Area"
         ));
+        let source = std::error::Error::source(&faults[2]).map(ToString::to_string);
+        assert_eq!(source.as_deref(), Some("no area"));
+    }
+
+    /// A caller's resolve error, kept as each fault's source.
+    #[derive(Debug, PartialEq, Error)]
+    enum Fault {
+        #[error("missing")]
+        Missing,
+        #[error("no area")]
+        NoArea,
     }
 
     #[test]
