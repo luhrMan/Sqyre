@@ -118,7 +118,7 @@ root:
     horizontal: right_to_left
     vertical: bottom_to_top
     subactions:
-    - type: click
+    - type: press
       button: right
       state: down
     - type: scroll
@@ -136,7 +136,7 @@ root:
     startrow: 2
     endrow: ${last}
     subactions:
-    - type: key
+    - type: press
       key: enter
       state: up
   - type: foreachcell
@@ -188,10 +188,9 @@ root:
     smooth: true
     passthrough: true
     holdrepeat: true
-    selectdevice: keyboard
-    selectbutton: middle
-    selectkey: e
-    selectpressmode: hold
+    select:
+      key: e
+      state: down
     inatlas: ina
     inrow: inr
     incol: inc
@@ -208,7 +207,7 @@ root:
       - q
       exit: true
       subactions:
-      - type: click
+      - type: press
         button: left
         state: down
 globaldelay: 10

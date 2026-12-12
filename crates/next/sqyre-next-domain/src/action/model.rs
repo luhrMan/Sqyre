@@ -18,6 +18,10 @@ use crate::{
     kind, ColorSource, CoordRef, Count, EntityName, Key, ScalarValue, TagFilter, TagName, VarName,
 };
 use serde::{Deserialize, Serialize};
+
+use super::press::Press;
+#[cfg(test)]
+use super::press::PressInput;
 use uuid::Uuid;
 
 /// Declares a C-like string enum with `ALL`, `as_str`, `try_parse`, `Display`, and serde.
@@ -274,12 +278,12 @@ crate::string_enum! {
 }
 
 crate::string_enum! {
-    /// Press / release phase for click and key actions.
+    /// A press's phase: down, up, or down then up.
     #[derive(Default)]
     pub enum PressState {
         Up = "up" => "Up",
-        #[default]
         Down = "down" => "Down",
+        #[default]
         Tap = "tap" => "Tap",
     }
 }
@@ -340,28 +344,6 @@ crate::string_enum! {
         FootprintLarge = "footprint_large" => "Larger footprint",
         FootprintSmall = "footprint_small" => "Smaller footprint",
         ListOrder = "list_order" => "List order",
-    }
-}
-
-crate::string_enum! {
-    /// Press performed when a Navigate Select chord fires.
-    #[derive(Default)]
-    pub enum NavPressMode {
-        #[default]
-        Click = "click" => "Click",
-        Down = "down" => "Down",
-        Up = "up" => "Up",
-        Hold = "hold" => "Hold",
-    }
-}
-
-crate::string_enum! {
-    /// Input device for a Navigate Select chord.
-    #[derive(Default)]
-    pub enum NavSelectDevice {
-        #[default]
-        Mouse = "mouse" => "Mouse",
-        Keyboard = "keyboard" => "Keyboard",
     }
 }
 
@@ -985,27 +967,6 @@ impl Default for NavOptions {
     }
 }
 
-/// Press performed when the Select chord fires.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct NavSelectAction {
-    #[serde(
-        rename = "selectdevice",
-        default,
-        skip_serializing_if = "crate::is_default"
-    )]
-    pub device: NavSelectDevice,
-    #[serde(
-        rename = "selectbutton",
-        default,
-        skip_serializing_if = "crate::is_default"
-    )]
-    pub button: MouseButton,
-    #[serde(rename = "selectkey", default, skip_serializing_if = "Option::is_none")]
-    pub key: Option<Key>,
-    #[serde(rename = "selectpressmode", default)]
-    pub press_mode: NavPressMode,
-}
-
 /// Default Navigate Select input/output variable for the atlas name ([`BindingRole::Atlas`]).
 pub const NAV_VAR_ATLAS: &str = "NavSelAtlas";
 /// Default Navigate Select input/output variable for the cell row ([`BindingRole::Row`]).
@@ -1108,8 +1069,9 @@ pub struct NavigateSelectData {
     pub chords: NavChords,
     #[serde(flatten)]
     pub options: NavOptions,
-    #[serde(flatten)]
-    pub select: NavSelectAction,
+    /// What the Select chord presses.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub select: Press,
     #[serde(flatten)]
     pub inputs: NavInputs,
     #[serde(flatten)]
@@ -1273,20 +1235,12 @@ pub enum ActionKind {
         )]
         smooth_delay_ms: i32,
     },
-    Click {
-        button: MouseButton,
-        #[serde(default)]
-        state: PressState,
-    },
+    /// A press of a key or a mouse button.
+    Press(Press),
     /// Turns the mouse wheel three notches.
     Scroll {
         #[serde(default, skip_serializing_if = "crate::is_default")]
         direction: ScrollDirection,
-    },
-    Key {
-        key: Key,
-        #[serde(default)]
-        state: PressState,
     },
     Type {
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1381,72 +1335,37 @@ mod tests {
     }
 
     #[test]
-    fn matching_release_pairs_down_key_and_click() {
-        let key_down = Action::new(ActionKind::Key {
-            key: crate::Key::Shift,
-            state: PressState::Down,
-        });
-        let key_up = key_down.matching_release().expect("key down has release");
-        assert_ne!(key_up.id, key_down.id);
+    fn a_down_press_inserts_with_its_release_and_pairs_with_it() {
+        let press = |input, state| Action::new(ActionKind::Press(Press::new(input, state)));
+        let shift = PressInput::Key(crate::Key::Shift);
+        let down = press(shift, PressState::Down);
+        let up = down.matching_release().expect("a down has a release");
+        assert_ne!(up.id, down.id);
         assert_eq!(
-            key_up.kind,
-            ActionKind::Key {
-                key: crate::Key::Shift,
-                state: PressState::Up,
-            }
+            up.kind,
+            ActionKind::Press(Press::new(shift, PressState::Up))
         );
-
-        let click_down = Action::new(ActionKind::Click {
-            button: MouseButton::Right,
-            state: PressState::Down,
-        });
-        let click_up = click_down
-            .matching_release()
-            .expect("click down has release");
-        assert_eq!(
-            click_up.kind,
-            ActionKind::Click {
-                button: MouseButton::Right,
-                state: PressState::Up,
-            }
-        );
-
-        let tap = Action::new(ActionKind::Key {
-            key: crate::Key::A,
-            state: PressState::Tap,
-        });
-        assert!(tap.matching_release().is_none());
+        assert!(down.is_press_pair_of(&up) && up.is_press_pair_of(&down));
+        assert!(!down.is_press_pair_of(&down));
+        let right_up = press(PressInput::Button(MouseButton::Right), PressState::Up);
+        assert!(!down.is_press_pair_of(&right_up));
+        assert!(press(shift, PressState::Tap).matching_release().is_none());
     }
 
+    /// action-tree.md: Navigate Select's select is a press.
     #[test]
-    fn is_press_pair_of_matches_opposite_same_key_or_button() {
-        let down = Action::new(ActionKind::Key {
-            key: crate::Key::Ctrl,
-            state: PressState::Down,
-        });
-        let up = Action::new(ActionKind::Key {
-            key: crate::Key::Ctrl,
-            state: PressState::Up,
-        });
-        let other_key = Action::new(ActionKind::Key {
-            key: crate::Key::Alt,
-            state: PressState::Up,
-        });
-        assert!(down.is_press_pair_of(&up));
-        assert!(up.is_press_pair_of(&down));
-        assert!(!down.is_press_pair_of(&other_key));
-        assert!(!down.is_press_pair_of(&down));
-
-        let click_down = Action::new(ActionKind::Click {
-            button: MouseButton::Left,
-            state: PressState::Down,
-        });
-        let click_up = Action::new(ActionKind::Click {
-            button: MouseButton::Left,
-            state: PressState::Up,
-        });
-        assert!(click_down.is_press_pair_of(&click_up));
-        assert!(!click_down.is_press_pair_of(&down));
+    fn a_navigate_select_saves_its_select_as_a_press() {
+        let mut data = NavigateSelectData::default();
+        let yaml = |d: &NavigateSelectData| serde_yaml::to_string(d).unwrap();
+        assert!(!yaml(&data).contains("select:"), "{}", yaml(&data));
+        data.select = Press::new(PressInput::Key(crate::Key::E), PressState::Down);
+        let written = yaml(&data);
+        assert!(
+            written.contains("select:\n  key: e\n  state: down\n"),
+            "{written}"
+        );
+        let read: NavigateSelectData = serde_yaml::from_str(&written).unwrap();
+        assert_eq!(read.select, data.select);
     }
 
     #[test]
@@ -1478,11 +1397,6 @@ mod tests {
         assert!(MouseButton::try_parse("CENTER").is_none());
         assert!(MouseButton::try_parse("").is_none());
         assert!(MouseButton::try_parse("nope").is_none());
-        assert!(NavSelectDevice::try_parse("").is_none());
-        assert_eq!(
-            NavSelectDevice::try_parse("keyboard"),
-            Some(NavSelectDevice::Keyboard)
-        );
         assert_eq!(MatchMode::try_parse("any"), Some(MatchMode::Any));
         assert_eq!(
             RepeatMode::try_parse("repeatwhilefound"),
@@ -1503,8 +1417,6 @@ mod tests {
             Some(MatchGrouping::Column)
         );
         assert!(MatchGrouping::try_parse("").is_none());
-        assert_eq!(NavPressMode::try_parse("hold"), Some(NavPressMode::Hold));
-        assert_eq!(NavPressMode::try_parse("CLICK"), Some(NavPressMode::Click));
     }
 
     /// Serializes every variant of `all` and checks it writes its wire key
@@ -1543,8 +1455,6 @@ mod tests {
             MatchGrouping,
             ItemSortBy,
             ItemSortThen,
-            NavPressMode,
-            NavSelectDevice,
             ConditionOperator,
             PromptQuestionKind,
         );
@@ -1572,25 +1482,16 @@ mod tests {
         assert!(err.to_string().contains("unknown RepeatMode"), "{err}");
         let err = serde_yaml::from_str::<MatchGrouping>("diagonal").unwrap_err();
         assert!(err.to_string().contains("unknown MatchGrouping"), "{err}");
-        let err = serde_yaml::from_str::<NavPressMode>("tap").unwrap_err();
-        assert!(err.to_string().contains("unknown NavPressMode"), "{err}");
-        let err = serde_yaml::from_str::<NavSelectDevice>("touch").unwrap_err();
-        assert!(err.to_string().contains("unknown NavSelectDevice"), "{err}");
-        assert!(serde_yaml::from_str::<NavSelectDevice>("\"\"").is_err());
         assert!(serde_yaml::from_str::<MouseButton>("\"\"").is_err());
         assert!(serde_yaml::from_str::<MouseButton>("center").is_err());
         assert!(serde_yaml::from_str::<MouseButton>("\"center\"").is_err());
-        let select: NavSelectAction = serde_yaml::from_str("{}").unwrap();
-        assert_eq!(select.device, NavSelectDevice::Mouse);
-        assert_eq!(select.button, MouseButton::Left);
-        assert!(serde_yaml::from_str::<NavSelectAction>("selectbutton: scroll").is_err());
     }
 
     /// action-tree.md: turning the wheel is its own Scroll action, not a
-    /// Click button.
+    /// button a press names.
     #[test]
-    fn scroll_is_its_own_action_not_a_click_button() {
-        assert!(serde_yaml::from_str::<ActionKind>("type: click\nbutton: scroll").is_err());
+    fn scroll_is_its_own_action_not_a_pressed_button() {
+        assert!(serde_yaml::from_str::<ActionKind>("type: press\nbutton: scroll").is_err());
         let scroll: ActionKind = serde_yaml::from_str("type: scroll").unwrap();
         assert_eq!(
             scroll,
@@ -1861,23 +1762,15 @@ impl Action {
         self.kind.display_name()
     }
 
-    /// If this is a key/click [`PressState::Down`], a matching `Up` action (fresh id).
+    /// If this is a [`PressState::Down`] press, the matching Up action
+    /// (fresh id).
     ///
     /// Used when inserting a hold so the release is paired immediately below.
     pub fn matching_release(&self) -> Option<Action> {
         match &self.kind {
-            ActionKind::Click { button, state } if state.is_down() => {
-                Some(Action::new(ActionKind::Click {
-                    button: *button,
-                    state: PressState::Up,
-                }))
-            }
-            ActionKind::Key { key, state } if state.is_down() => {
-                Some(Action::new(ActionKind::Key {
-                    key: *key,
-                    state: PressState::Up,
-                }))
-            }
+            ActionKind::Press(press) => press
+                .matching_release()
+                .map(|release| Action::new(ActionKind::Press(release))),
             _ => None,
         }
     }
@@ -1886,26 +1779,7 @@ impl Action {
     /// ([`PressState::Down`] ↔ [`PressState::Up`]; Tap does not pair).
     pub fn is_press_pair_of(&self, other: &Action) -> bool {
         match (&self.kind, &other.kind) {
-            (
-                ActionKind::Key {
-                    key: key_a,
-                    state: state_a,
-                },
-                ActionKind::Key {
-                    key: key_b,
-                    state: state_b,
-                },
-            ) => key_a == key_b && press_states_pair(*state_a, *state_b),
-            (
-                ActionKind::Click {
-                    button: button_a,
-                    state: state_a,
-                },
-                ActionKind::Click {
-                    button: button_b,
-                    state: state_b,
-                },
-            ) => button_a == button_b && press_states_pair(*state_a, *state_b),
+            (ActionKind::Press(a), ActionKind::Press(b)) => a.pairs_with(*b),
             _ => false,
         }
     }
@@ -1923,11 +1797,4 @@ pub fn root_loop(subactions: Vec<Action>) -> Action {
             subactions,
         },
     }
-}
-
-fn press_states_pair(a: PressState, b: PressState) -> bool {
-    matches!(
-        (a, b),
-        (PressState::Down, PressState::Up) | (PressState::Up, PressState::Down)
-    )
 }

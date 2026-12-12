@@ -53,16 +53,9 @@ impl ActionKind {
                 smooth_high: DEFAULT_SMOOTH_HIGH,
                 smooth_delay_ms: DEFAULT_SMOOTH_DELAY_MS,
             },
-            ActionType::Click => ActionKind::Click {
-                button: MouseButton::Left,
-                state: PressState::Tap,
-            },
+            ActionType::Press => ActionKind::Press(Press::default()),
             ActionType::Scroll => ActionKind::Scroll {
                 direction: ScrollDirection::Down,
-            },
-            ActionType::Key => ActionKind::Key {
-                key: crate::Key::Ctrl,
-                state: PressState::Tap,
             },
             ActionType::Type => ActionKind::Type {
                 text: String::new(),
@@ -282,20 +275,16 @@ mod tests {
     }
 
     #[test]
-    fn blank_click_and_key_default_to_tap() {
-        let click = Action::blank(ActionType::Click);
-        match click.kind {
-            ActionKind::Click { state, .. } => assert_eq!(state, PressState::Tap),
-            other => panic!("expected Click, got {other:?}"),
-        }
-        assert!(click.matching_release().is_none());
-
-        let key = Action::blank(ActionType::Key);
-        match key.kind {
-            ActionKind::Key { state, .. } => assert_eq!(state, PressState::Tap),
-            other => panic!("expected Key, got {other:?}"),
-        }
-        assert!(key.matching_release().is_none());
+    fn a_new_press_taps_the_left_mouse_button() {
+        let press = Action::blank(ActionType::Press);
+        assert_eq!(
+            press.kind,
+            ActionKind::Press(Press::new(
+                PressInput::Button(MouseButton::Left),
+                PressState::Tap
+            ))
+        );
+        assert!(press.matching_release().is_none());
     }
 
     #[test]

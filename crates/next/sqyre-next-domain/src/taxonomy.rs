@@ -53,7 +53,7 @@ pub struct ActionTypeMeta {
     pub label: &'static str,
     pub description: &'static str,
     pub category: ActionCategory,
-    /// Static tree-pill glyph (Click/Key may override by press state in UI).
+    /// Static tree-pill glyph (a Press may override it by its state in the UI).
     pub icon: &'static str,
 }
 
@@ -68,10 +68,10 @@ impl ActionType {
             category: ActionCategory::MouseKeyboard,
             icon: "➔",
             },
-            Self::Click => &ActionTypeMeta {
-            action_type: Self::Click,
-            label: "Click",
-            description: "Clicks a mouse button at the current cursor position.",
+            Self::Press => &ActionTypeMeta {
+            action_type: Self::Press,
+            label: "Press",
+            description: "Presses, releases or taps a key or a mouse button.",
             category: ActionCategory::MouseKeyboard,
             icon: "⬇",
             },
@@ -81,13 +81,6 @@ impl ActionType {
             description: "Turns the mouse wheel three notches up or down.",
             category: ActionCategory::MouseKeyboard,
             icon: "↕",
-            },
-            Self::Key => &ActionTypeMeta {
-            action_type: Self::Key,
-            label: "Key",
-            description: "Presses or releases a single keyboard key.",
-            category: ActionCategory::MouseKeyboard,
-            icon: "⬇",
             },
             Self::Type => &ActionTypeMeta {
             action_type: Self::Type,
@@ -266,8 +259,9 @@ impl crate::ActionKind {
     pub const fn delay_class(&self) -> DelayClass {
         use crate::ActionKind::*;
         match self {
-            Move { .. } | Click { .. } | Scroll { .. } => DelayClass::Mouse,
-            Key { .. } | Type { .. } => DelayClass::Keyboard,
+            Press(press) => press.input.delay_class(),
+            Move { .. } | Scroll { .. } => DelayClass::Mouse,
+            Type { .. } => DelayClass::Keyboard,
             Loop { .. }
             | While { .. }
             | Conditional { .. }
@@ -337,9 +331,13 @@ mod tests {
         use crate::ActionKind;
         let class = |t| ActionKind::blank(t).delay_class();
         assert_eq!(class(ActionType::Move), DelayClass::Mouse);
-        assert_eq!(class(ActionType::Click), DelayClass::Mouse);
+        assert_eq!(class(ActionType::Press), DelayClass::Mouse);
         assert_eq!(class(ActionType::Scroll), DelayClass::Mouse);
-        assert_eq!(class(ActionType::Key), DelayClass::Keyboard);
+        let key = ActionKind::Press(crate::Press::new(
+            crate::PressInput::Key(crate::Key::A),
+            crate::PressState::Tap,
+        ));
+        assert_eq!(key.delay_class(), DelayClass::Keyboard);
         assert_eq!(class(ActionType::Type), DelayClass::Keyboard);
         assert_eq!(class(ActionType::Wait), DelayClass::None);
     }

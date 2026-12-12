@@ -1,9 +1,11 @@
-//! Encode/decode a small Wait+Loop+Click macro.
+//! Encode/decode a small Wait+Loop+Press macro.
 //!
 //! Run: `cargo bench -p sqyre-next-serialize` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use sqyre_next_domain::{Action, ActionKind, Macro, MouseButton, PressState, ScalarValue};
+use sqyre_next_domain::{
+    Action, ActionKind, Macro, MouseButton, Press, PressInput, PressState, ScalarValue,
+};
 use sqyre_next_serialize::{decode_macro_from_yaml, encode_macro_to_yaml};
 use std::hint::black_box;
 use std::time::Duration;
@@ -15,10 +17,10 @@ fn sample_macro() -> Macro {
         Action::new(ActionKind::Loop {
             name: "inner".into(),
             count: Some(sqyre_next_domain::Count::Times(3)),
-            subactions: vec![Action::new(ActionKind::Click {
-                button: MouseButton::Left,
-                state: PressState::Tap,
-            })],
+            subactions: vec![Action::new(ActionKind::Press(Press::new(
+                PressInput::Button(MouseButton::Left),
+                PressState::Tap,
+            )))],
         }),
     ]);
     m
@@ -27,10 +29,10 @@ fn sample_macro() -> Macro {
 fn bench_codec(c: &mut Criterion) {
     let macro_ = sample_macro();
     let yaml = encode_macro_to_yaml(&macro_).expect("encode");
-    c.bench_function("encode_macro_wait_loop_click", |b| {
+    c.bench_function("encode_macro_wait_loop_press", |b| {
         b.iter(|| encode_macro_to_yaml(black_box(&macro_)).unwrap());
     });
-    c.bench_function("decode_macro_wait_loop_click", |b| {
+    c.bench_function("decode_macro_wait_loop_press", |b| {
         b.iter(|| decode_macro_from_yaml(black_box(&yaml)).unwrap());
     });
 }

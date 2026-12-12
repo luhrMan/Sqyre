@@ -195,12 +195,7 @@ mod tests {
                 pass_through: false,
                 hold_repeat: true,
             },
-            select: sqyre_next_domain::NavSelectAction {
-                device: sqyre_next_domain::NavSelectDevice::Mouse,
-                button: sqyre_next_domain::MouseButton::Left,
-                key: None,
-                press_mode: sqyre_next_domain::NavPressMode::Click,
-            },
+            select: sqyre_next_domain::Press::default(),
             inputs: sqyre_next_domain::NavInputs::default(),
             outputs: sqyre_next_domain::NavOutputs {
                 output_ref: "ref".into(),

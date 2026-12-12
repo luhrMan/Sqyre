@@ -1,11 +1,9 @@
 blank move (run): Mouse Move: set Point
 blank move (save): ok
-blank click (run): ok
-blank click (save): ok
+blank press (run): ok
+blank press (save): ok
 blank scroll (run): ok
 blank scroll (save): ok
-blank key (run): ok
-blank key (save): ok
 blank type (run): ok
 blank type (save): ok
 blank imagesearch (run): Image Search: add at least one target item or include (+ ) tag

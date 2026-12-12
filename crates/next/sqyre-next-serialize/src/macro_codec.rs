@@ -69,17 +69,19 @@ pub fn encode_macro_to_yaml(macro_: &Macro) -> Result<String> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use sqyre_next_domain::{Action, ActionKind, MouseButton, PressState, ScalarValue};
+    use sqyre_next_domain::{
+        Action, ActionKind, MouseButton, Press, PressInput, PressState, ScalarValue,
+    };
 
     #[test]
-    fn roundtrip_wait_and_click() {
+    fn roundtrip_wait_and_press() {
         let mut m = Macro::new("demo", 10, vec![sqyre_next_domain::Key::F1]);
         m.root = sqyre_next_domain::root_loop(vec![
             Action::new(ActionKind::timed_wait(ScalarValue::Int(5))),
-            Action::new(ActionKind::Click {
-                button: MouseButton::Left,
-                state: PressState::Down,
-            }),
+            Action::new(ActionKind::Press(Press::new(
+                PressInput::Button(MouseButton::Left),
+                PressState::Down,
+            ))),
         ]);
         let map = encode_macro_to_map(&m).unwrap();
         let restored = decode_macro_from_map(&Value::Mapping(map)).unwrap();

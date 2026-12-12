@@ -596,16 +596,18 @@ impl FieldCheck<'_> {
         ValidateError::Message(format!("{}: {text}", self.action.label()))
     }
 
-    /// `spec`'s value, inside row `n` of the `rows` field when `row` is set.
+    /// `spec`'s value, inside the `outer` field when it is set: in its row
+    /// `n` for rows, in the mapping itself for a nested one.
     fn field(
         &self,
         spec: &'static FieldSpec,
         value: FieldRef<'_>,
-        row: Option<(&'static FieldSpec, usize)>,
+        outer: Option<(&'static FieldSpec, Option<usize>)>,
     ) -> Result<()> {
-        let at = match row {
+        let at = match outer {
             None => spec.label.to_string(),
-            Some((rows, n)) => format!("{} in {} {n}", spec.label, rows.label),
+            Some((rows, Some(n))) => format!("{} in {} {n}", spec.label, rows.label),
+            Some((nested, None)) => format!("{} in {}", spec.label, nested.label),
         };
         if spec.needed && is_empty(value) {
             let reference = matches!(
@@ -673,12 +675,21 @@ impl FieldCheck<'_> {
                     let mut first = Ok(());
                     row_value.visit(&mut |s, v| {
                         if first.is_ok() && !row_value.ignores(s.key) {
-                            first = self.field(s, v, Some((spec, i + 1)));
+                            first = self.field(s, v, Some((spec, Some(i + 1))));
                         }
                     });
                     first?;
                 }
                 Ok(())
+            }
+            (FieldKind::Nested(_), FieldRef::Nested(fields)) => {
+                let mut first = Ok(());
+                fields.visit(&mut |s, v| {
+                    if first.is_ok() && !fields.ignores(s.key) {
+                        first = self.field(s, v, Some((spec, None)));
+                    }
+                });
+                first
             }
             _ => Ok(()),
         }
@@ -769,7 +780,12 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         FieldRef::Keys(k) => k.is_empty(),
         FieldRef::Rows(rows) => rows.is_empty(),
         FieldRef::Actions(a) => a.is_empty(),
-        FieldRef::Bool(_) | FieldRef::Int(_) | FieldRef::Float(_) | FieldRef::Enum(_) => false,
+        FieldRef::Bool(_)
+        | FieldRef::Int(_)
+        | FieldRef::Float(_)
+        | FieldRef::Enum(_)
+        | FieldRef::Input(_)
+        | FieldRef::Nested(_) => false,
     }
 }
 

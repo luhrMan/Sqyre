@@ -55,9 +55,8 @@ macro_rules! define_action_wire_keys {
 
 define_action_wire_keys! {
     Move => "move",
-    Click => "click",
+    Press => "press",
     Scroll => "scroll",
-    Key => "key",
     Type => "type",
     ImageSearch => "imagesearch",
     Ocr => "ocr",

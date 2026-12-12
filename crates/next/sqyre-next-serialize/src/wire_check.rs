@@ -65,14 +65,23 @@ impl Checker {
             if action_type && key == "type" {
                 continue;
             }
-            match fields().find(|f| f.key == key) {
+            match fields().find_map(|f| written_as(f, key)) {
                 Some(f) => self.field(v, f, &at),
                 None => self.report(&at, format!("unknown key \"{key}\"")),
             }
         }
-        for f in fields().filter(|f| f.required) {
-            if !map.contains_key(f.key) {
-                self.report(path, format!("missing required key \"{}\"", f.key));
+        for f in fields() {
+            let written: Vec<&str> = f.wire_keys().filter(|k| map.contains_key(*k)).collect();
+            let keys = || f.wire_keys().collect::<Vec<_>>().join(", ");
+            match (written.len(), f.kind) {
+                (0, FieldKind::OneOf(_)) if f.required => {
+                    self.report(path, format!("missing one of: {}", keys()))
+                }
+                (0, _) if f.required => {
+                    self.report(path, format!("missing required key \"{}\"", f.key))
+                }
+                (2.., _) => self.report(path, format!("only one of: {}", keys())),
+                _ => {}
             }
         }
     }
@@ -146,6 +155,10 @@ impl Checker {
                     self.object(item, &[rows], &format!("{path}/{i}"), false);
                 }
             }
+            FieldKind::Nested(fields) => self.object(v, &[fields], path, false),
+            // Never written under its own key: `Self::object` checks each
+            // alternative under the alternative's key.
+            FieldKind::OneOf(_) => {}
             FieldKind::Actions => {
                 for (i, item) in self.items(v, path) {
                     self.action(item, &format!("{path}/{i}"));
@@ -167,6 +180,15 @@ impl Checker {
         if !ok {
             self.report(path, message);
         }
+    }
+}
+
+/// The spec a mapping key `key` is checked against, when `f` is written
+/// under it: `f` itself, or the alternative of a [`FieldKind::OneOf`].
+fn written_as<'f>(f: &'f FieldSpec, key: &str) -> Option<&'f FieldSpec> {
+    match f.kind {
+        FieldKind::OneOf(alternatives) => alternatives.iter().find(|a| a.key == key),
+        _ => (f.key == key).then_some(f),
     }
 }
 
@@ -214,14 +236,29 @@ mod tests {
                 "unknown action type \"nope\"",
             ),
             (
-                "type: click",
+                "type: press",
                 "/root/subactions/0",
-                "missing required key \"button\"",
+                "missing one of: key, button",
             ),
             (
-                "type: click\n      button: thumb",
+                "type: press\n      key: a\n      button: left",
+                "/root/subactions/0",
+                "only one of: key, button",
+            ),
+            (
+                "type: press\n      button: thumb",
                 "/root/subactions/0/button",
                 "expected one of: left, right, middle",
+            ),
+            (
+                "type: navigateselect\n      select: {key: [a]}",
+                "/root/subactions/0/select/key",
+                "expected a string",
+            ),
+            (
+                "type: navigateselect\n      select: {button: left, how: hard}",
+                "/root/subactions/0/select/how",
+                "unknown key \"how\"",
             ),
             (
                 "type: wait\n      passthrough: 3",

@@ -7,7 +7,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_yaml::{Mapping, Value};
-use sqyre_next_domain::{Action, ActionType, FieldRef, Visit, ACTION_COMMON_FIELDS};
+use sqyre_next_domain::{
+    Action, ActionType, FieldRef, FieldSpec, PressInput, Visit, ACTION_COMMON_FIELDS,
+};
 use sqyre_next_serialize::decode_macro_from_yaml;
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
@@ -16,6 +18,21 @@ macro_rules! yaml {
     ($v:expr) => {
         serde_yaml::to_value($v).expect("serialize")
     };
+}
+
+/// The key a visited field is written under, and its value.
+fn visited_entry(spec: &FieldSpec, v: FieldRef<'_>) -> (String, Value) {
+    let (key, value) = match v {
+        FieldRef::Input(PressInput::Key(k)) => ("key", yaml!(&k)),
+        FieldRef::Input(PressInput::Button(b)) => ("button", Value::from(b.as_str())),
+        other => (spec.key, visited_value(other)),
+    };
+    assert!(
+        spec.wire_keys().any(|k| k == key),
+        "{} is written as {key}, which its spec does not list",
+        spec.key
+    );
+    (key.into(), value)
 }
 
 fn visited_value(v: FieldRef<'_>) -> Value {
@@ -35,6 +52,8 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Enum(e) => Value::from(e.wire()),
         FieldRef::Key(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
+        FieldRef::Input(_) => unreachable!("visited_entry writes an input under its own key"),
+        FieldRef::Nested(fields) => Value::Mapping(visited_map(fields)),
         FieldRef::Rows(rows) => Value::Sequence(
             (0..rows.len())
                 .map(|i| Value::Mapping(visited_map(rows.row(i))))
@@ -47,8 +66,9 @@ fn visited_value(v: FieldRef<'_>) -> Value {
 fn visited_map(row: &dyn Visit) -> Mapping {
     let mut map = Mapping::new();
     row.visit(&mut |spec, v| {
+        let (key, value) = visited_entry(spec, v);
         assert!(
-            map.insert(spec.key.into(), visited_value(v)).is_none(),
+            map.insert(key.into(), value).is_none(),
             "{} visited twice",
             spec.key
         );
@@ -77,6 +97,9 @@ fn assert_written_matches(visited: &Mapping, written: &Mapping, at: &str) {
             panic!("{at}: serde writes {k}, which no field visits");
         };
         match (v, w) {
+            (Value::Mapping(v), Value::Mapping(w)) => {
+                assert_written_matches(v, w, &format!("{at}/{k}"))
+            }
             (Value::Sequence(vs), Value::Sequence(ws)) if vs.len() == ws.len() => {
                 for (i, (v, w)) in vs.iter().zip(ws).enumerate() {
                     match (v, w) {
@@ -109,8 +132,9 @@ fn every_written_key_is_a_visited_field_with_its_value() {
         }
         let mut visited = Mapping::new();
         action.kind.visit(|spec, v| {
+            let (key, value) = visited_entry(spec, v);
             assert!(
-                visited.insert(spec.key.into(), visited_value(v)).is_none(),
+                visited.insert(key.into(), value).is_none(),
                 "{ty}: {} visited twice",
                 spec.key
             );
@@ -130,7 +154,7 @@ fn every_written_key_is_a_visited_field_with_its_value() {
             let missing: Vec<_> = t
                 .fields()
                 .iter()
-                .map(|f| f.key)
+                .flat_map(FieldSpec::wire_keys)
                 .filter(|k| !written.contains(*k))
                 .collect();
             (!missing.is_empty()).then(|| format!("{}: {}", t.key(), missing.join(", ")))

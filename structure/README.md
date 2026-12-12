@@ -259,7 +259,9 @@ Copies of today's domain, serialize and validate, then:
 4. **Action types**, one family per commit with its maps and golden
    fixtures, written with the derive:
    - `Press { input: Key | Button, state }` for Click, Key and Navigate
-     Select's select.
+     Select's select: written `key:` or `button:` (exactly one), `state`
+     Tap unless Down or Up, a new Press the left button; the select is a
+     nested `select:` press (decided 2026-12-12).
    - `Scroll { direction }`.
    - `Loop { name, count: Option<Count>, condition, subactions }` absorbs
      While.

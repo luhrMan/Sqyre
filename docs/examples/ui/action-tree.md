@@ -53,6 +53,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 ### Action types
 
 - Each behaviour has one action type. A press of a key or a mouse button is one Press action, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll action.
+- A new Press taps the left mouse button; the user picks a key or another button in the editor. A press names exactly one key or one mouse button, and Tap is what it does unless it says Down or Up.
 - Loop repeats its actions up to its count, and while its condition holds when it has clauses; the condition is checked before each pass. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error, and anything else is reported by validation. There is no separate While.
 - A name is optional on every action that has one.
 
@@ -136,8 +137,15 @@ Right-click an action to add an Else branch when that action has one, or to disa
 
 ### Action types
 
-- the one where a Click names the wheel, a Scroll names no direction, and one says "up" or "left" → the Click does not load; the Scroll turns down, then up; "left" does not load  
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::scroll_is_its_own_action_not_a_click_button`
+- the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  
+  `Test: crates/next/sqyre-next-domain/src/action/model.rs::scroll_is_its_own_action_not_a_pressed_button`
+
+- the one where Add Action inserts a Press → it taps the left mouse button and has no release paired below it  
+  `Test: crates/next/sqyre-next-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
+- the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  
+  `Test: crates/next/sqyre-next-domain/src/action/press.rs::a_press_names_one_key_or_one_button`
+- the one where a Navigate Select's select presses E down → it is saved as a key and a state under Select, and a select left as the left button tapped is not saved at all  
+  `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_navigate_select_saves_its_select_as_a_press`
 
 ### Loop counts
 

@@ -56,10 +56,10 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<PromptQuestion>(&["kind"]);
     check_default::<NavChords>(&[]);
     check_default::<NavOptions>(&[]);
-    check_default::<NavSelectAction>(&["selectpressmode"]);
+    check_default::<Press>(&["button"]);
     check_default::<NavInputs>(&[]);
     check_default::<NavOutputs>(&[]);
-    check_default::<NavigateSelectData>(&["selectpressmode"]);
+    check_default::<NavigateSelectData>(&[]);
     check_default::<VariableDecl>(&["type"]);
 }
 

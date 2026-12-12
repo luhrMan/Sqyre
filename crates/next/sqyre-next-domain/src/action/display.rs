@@ -52,13 +52,8 @@ impl ActionKind {
                 }
             }
             Self::Move { point, .. } => format!("Move {}", point.display_label()),
-            Self::Click { button, state } => {
-                format!("Click {button} {state}")
-            }
+            Self::Press(press) => format!("Press {press}"),
             Self::Scroll { direction } => format!("Scroll {direction}"),
-            Self::Key { key, state } => {
-                format!("Key {key} {state}")
-            }
             Self::Type { text, .. } => format!("Type {text}"),
             Self::SetVariable { assignments } => {
                 let names: Vec<&str> = assignments
@@ -152,10 +147,7 @@ mod tests {
                 ScalarValue::Int(DEFAULT_WAIT_TIME_MS).as_display()
             )
         );
-        let click = kind("click").display_name();
-        assert!(click.starts_with("Click "), "{click}");
-        let key = kind("key").display_name();
-        assert!(key.starts_with("Key "), "{key}");
+        assert_eq!(kind("press").display_name(), "Press Left button Tap");
         assert_eq!(
             ActionKind::FocusWindow {
                 process_path: String::new(),

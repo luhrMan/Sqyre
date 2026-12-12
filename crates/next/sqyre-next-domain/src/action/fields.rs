@@ -17,10 +17,11 @@ use super::model::{
     Action, ActionKind, ConditionBlock, ConditionClause, ConditionOperator, CoordinateOutputs,
     DetectionBranch, FindPixelData, HorizontalOrder, ImageSearchData, ItemSortBy, ItemSortThen,
     ListColumn, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MatchOrder, MouseButton,
-    NavChords, NavInputs, NavOptions, NavOutputs, NavPressMode, NavSelectAction, NavSelectDevice,
-    NavigateSelectData, OcrData, PressState, PromptQuestion, PromptQuestionKind, RepeatMode,
-    ScrollDirection, VariableAssignment, VerticalOrder, WaitMode, WaitTilFoundConfig,
+    NavChords, NavInputs, NavOptions, NavOutputs, NavigateSelectData, OcrData, PressState,
+    PromptQuestion, PromptQuestionKind, RepeatMode, ScrollDirection, VariableAssignment,
+    VerticalOrder, WaitMode, WaitTilFoundConfig,
 };
+use super::press::{Press, PressInput};
 use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
@@ -88,6 +89,11 @@ pub enum FieldKind {
     TagFilters,
     /// Rows, each with these fields.
     Rows(&'static [FieldSpec]),
+    /// A mapping with these fields.
+    Nested(&'static [FieldSpec]),
+    /// Written under exactly one of these keys, with that key's value; the
+    /// field's own key is not written.
+    OneOf(&'static [FieldSpec]),
     /// A single action (the macro's `root`).
     Action,
     /// Nested actions (`subactions` / `elseactions`).
@@ -153,6 +159,16 @@ impl FieldSpec {
             show: Show::Tip,
             ..self
         }
+    }
+
+    /// The keys this field is written under: its own, or for a
+    /// [`FieldKind::OneOf`] each of its alternatives'.
+    pub fn wire_keys(&self) -> impl Iterator<Item = &'static str> + use<> {
+        let (own, alternatives) = match self.kind {
+            FieldKind::OneOf(alternatives) => (None, alternatives),
+            _ => (Some(self.key), &[][..]),
+        };
+        own.into_iter().chain(alternatives.iter().map(|f| f.key))
     }
 
     /// Rows nested under this field, if it holds rows.
@@ -307,6 +323,8 @@ field_types! {
     Vec<TagFilter> => FieldKind::TagFilters;
     ColorSource => FieldKind::Color;
     Option<Count> => FieldKind::Count;
+    PressInput => FieldKind::OneOf(&PRESS_INPUTS);
+    Press => FieldKind::Nested(<Press as Fields>::FIELDS);
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
@@ -351,7 +369,9 @@ pub enum FieldRef<'a> {
     Enum(&'a dyn WireEnum),
     Key(Option<Key>),
     Keys(&'a [Key]),
+    Input(PressInput),
     Rows(&'a dyn RowList),
+    Nested(&'a dyn Visit),
     Actions(&'a [Action]),
 }
 
@@ -377,7 +397,9 @@ pub enum FieldMut<'a> {
     Key(&'a mut Key),
     OptionalKey(&'a mut Option<Key>),
     Keys(&'a mut Vec<Key>),
+    Input(&'a mut PressInput),
     Rows(&'a mut dyn RowList),
+    Nested(&'a mut dyn Visit),
     Actions(&'a mut Vec<Action>),
 }
 
@@ -417,7 +439,18 @@ field_value! {
     Key => Key(v => Some(*v)), Key;
     Option<Key> => Key(v => *v), OptionalKey;
     Vec<Key> => Keys(v => v), Keys;
+    PressInput => Input(v => *v), Input;
     Vec<Action> => Actions(v => v), Actions;
+}
+
+/// A press is a mapping of its own fields.
+impl FieldValue for Press {
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Nested(self)
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Nested(self)
+    }
 }
 
 /// A name reads as its spelling and edits through [`NameMut`].
@@ -497,8 +530,6 @@ enum_field_values!(
     MatchMethod,
     MatchMode,
     MouseButton,
-    NavPressMode,
-    NavSelectDevice,
     OcrMatchMode,
     PlaneFlip,
     PressState,
@@ -893,12 +924,16 @@ field_list! {
     }
 }
 
+/// The keys a [`PressInput`] is written under.
+const PRESS_INPUTS: [FieldSpec; 2] = [
+    f("key", "Key", Key),
+    f("button", "Button", Enum(MouseButton::KEYS)),
+];
+
 field_list! {
-    impl NavSelectAction {
-        device: (f("selectdevice", "Select device", Enum(NavSelectDevice::KEYS))),
-        button: (f("selectbutton", "Select button", Enum(MouseButton::KEYS))),
-        key: (f("selectkey", "Select key", Key)),
-        press_mode: (f("selectpressmode", "Select press mode", Enum(NavPressMode::KEYS))),
+    impl Press {
+        input: (f("input", "Input", OneOf(&PRESS_INPUTS)).required().tree()),
+        state: (f("state", "State", Enum(PressState::KEYS)).tree()),
     }
 }
 
@@ -931,7 +966,7 @@ field_list! {
         atlas: (f("atlas", "Atlas", Ref(EntityKind::Of(ProgramEntityKind::Atlas))).tree()),
         chords: [NavChords],
         options: [NavOptions],
-        select: [NavSelectAction],
+        select: (f("select", "Select", Nested(<Press as Fields>::FIELDS))),
         inputs: [NavInputs],
         outputs: [NavOutputs],
         subactions: (SUBACTIONS),
@@ -995,16 +1030,9 @@ action_fields! {
         .unit("ms")
         .tip()),
     },
-    Click {
-        button: (f("button", "Button", Enum(MouseButton::KEYS)).required().tree()),
-        state: (f("state", "State", Enum(PressState::KEYS)).tree()),
-    },
+    Press(Press),
     Scroll {
         direction: (f("direction", "Direction", Enum(ScrollDirection::KEYS)).tree()),
-    },
-    Key {
-        key: (f("key", "Key", Key).required().tree()),
-        state: (f("state", "State", Enum(PressState::KEYS)).tree()),
     },
     Type {
         text: (f("text", "Text", Text).tree()),
@@ -1132,10 +1160,13 @@ mod tests {
 
     #[test]
     fn visit_mut_sets_through_the_field() {
-        let mut kind = ActionKind::blank(ActionType::Click);
+        let mut kind = ActionKind::blank(ActionType::Press);
         kind.visit_mut(|f, v| match (f.key, v) {
-            ("state", FieldMut::Enum(e)) => assert!(e.set_wire("up")),
-            ("button", FieldMut::Enum(e)) => assert!(!e.set_wire("nope")),
+            ("state", FieldMut::Enum(e)) => {
+                assert!(!e.set_wire("nope"));
+                assert!(e.set_wire("up"));
+            }
+            ("input", FieldMut::Input(input)) => *input = PressInput::Key(Key::A),
             _ => {}
         });
         let mut state = None;
@@ -1145,6 +1176,10 @@ mod tests {
             }
         });
         assert_eq!(state, Some(PressState::Up.as_str()));
+        assert_eq!(
+            kind,
+            ActionKind::Press(Press::new(PressInput::Key(Key::A), PressState::Up))
+        );
     }
 
     #[test]
@@ -1163,8 +1198,8 @@ mod tests {
     #[test]
     fn keys_are_unique_within_a_type() {
         for &t in ActionType::ALL {
-            let mut keys: Vec<_> = t.fields().iter().map(|f| f.key).collect();
-            keys.extend(ACTION_COMMON_FIELDS.iter().map(|f| f.key));
+            let mut keys: Vec<_> = t.fields().iter().flat_map(FieldSpec::wire_keys).collect();
+            keys.extend(ACTION_COMMON_FIELDS.iter().flat_map(FieldSpec::wire_keys));
             let n = keys.len();
             keys.sort_unstable();
             keys.dedup();
