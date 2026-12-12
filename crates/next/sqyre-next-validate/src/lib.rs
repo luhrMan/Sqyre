@@ -621,6 +621,7 @@ impl FieldCheck<'_> {
                 let verb = match value {
                     FieldRef::Key(_) | FieldRef::Keys(_) => "record",
                     FieldRef::Rows(_)
+                    | FieldRef::Keyed(_)
                     | FieldRef::Strings(_)
                     | FieldRef::Tags(_)
                     | FieldRef::TagFilters(_)
@@ -796,10 +797,13 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         | FieldRef::Int(_)
         | FieldRef::Float(_)
         | FieldRef::Enum(_)
-        | FieldRef::Input(_)
         | FieldRef::Nested(_) => false,
         FieldRef::Toggle(fields) => fields.is_none(),
         FieldRef::OptionalBool(b) => b.is_none(),
+        FieldRef::OneOf(chosen) => is_empty(chosen.chosen().1),
+        FieldRef::Keyed(rows) => rows.is_empty(),
+        FieldRef::FixedColor(c) => c.is_none(),
+        FieldRef::Positive(_) => false,
         FieldRef::Action(_) => false,
     }
 }

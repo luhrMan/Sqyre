@@ -30,6 +30,7 @@ pub struct Macro {
     pub root: Action,
     /// The pause after every action, in milliseconds.
     #[serde(rename = "globaldelay", default)]
+    #[field(kind = Bounded(Bounded::MACRO_DELAY))]
     pub global_delay: i32,
     /// The pause after each key press or typed text, in milliseconds.
     #[serde(
@@ -37,6 +38,7 @@ pub struct Macro {
         default = "KeyboardDelay::value",
         skip_serializing_if = "KeyboardDelay::is"
     )]
+    #[field(kind = Bounded(Bounded::MACRO_DELAY))]
     pub keyboard_delay: i32,
     /// The pause after each mouse press, scroll or move, in milliseconds.
     #[serde(
@@ -44,6 +46,7 @@ pub struct Macro {
         default = "MouseDelay::value",
         skip_serializing_if = "MouseDelay::is"
     )]
+    #[field(kind = Bounded(Bounded::MACRO_DELAY))]
     pub mouse_delay: i32,
     /// The keys that start the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

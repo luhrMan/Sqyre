@@ -82,8 +82,22 @@ impl YamlValidateReport {
     }
 }
 
-/// Schema-only check on a parsed YAML document.
+/// Schema-only check on a parsed macro document.
 fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
+    schema_report(value, crate::wire_check::check_macro_document)
+}
+
+/// Schema-only check on a parsed program document: the keys, value shapes
+/// and ranges the program entity types allow.
+pub fn report_program_yaml_schema(value: &YamlValue) -> YamlValidateReport {
+    schema_report(value, crate::wire_check::check_program_document)
+}
+
+/// The nesting check, then `check`'s problems, as schema errors.
+fn schema_report(
+    value: &YamlValue,
+    check: fn(&YamlValue) -> Vec<crate::wire_check::WireProblem>,
+) -> YamlValidateReport {
     if let Err(e) = check_yaml_nesting_depth(value) {
         return YamlValidateReport {
             errors: vec![YamlSchemaError {
@@ -93,7 +107,7 @@ fn validate_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
             }],
         };
     }
-    let errors = crate::wire_check::check_macro_document(value)
+    let errors = check(value)
         .into_iter()
         .map(|p| YamlSchemaError {
             path: p.path,

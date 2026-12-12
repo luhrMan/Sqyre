@@ -280,7 +280,15 @@ Copies of today's domain, serialize and validate, then:
 6. **Program entities:** serde domain types with the derive and
    `wire_check`; `MonitorSlot`, `GridSize` (`NonZeroU32`), one atlas
    member list with `enabled`, coordinates as `Resolution → { scale,
-   points, search_areas }`.
+   points, search_areas }`. Each entity is written only under its name, as
+   its kind's mapping key (`Entities<K, T>`, name order; a name written
+   twice fails to read, case-only twins read for the library to report);
+   a key the format does not define is reported, never kept through a
+   save; items write `rows` / `cols` like search areas; the overlay
+   button is built here too (decided 2026-12-12). A one-of is one field
+   value (`FieldRef::OneOf`), which the derive gives any enum of
+   alternatives: Press's input and an atlas member's `point` /
+   `searcharea`.
 7. **`RunOptions`** (`Bounded`), stored in settings. No sentinels: "use
    the default" is `None` of an `Option<NonZeroU32>`
    (`while_max_iterations`, `close_matches_distance`,

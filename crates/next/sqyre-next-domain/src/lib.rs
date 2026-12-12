@@ -29,7 +29,9 @@ mod match_method;
 mod names;
 mod native_keys;
 mod ocr_match;
+mod overlay_button;
 mod plane_flip;
+mod program;
 mod program_entity;
 mod scalar;
 mod set_value;
@@ -50,7 +52,7 @@ pub use sqyre_next_fields_derive::Fields;
 pub mod __private {
     pub use crate::action::fields::concat;
     pub use crate::{
-        BindingRole, Bounded, FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType,
+        BindingRole, Bounded, Chosen, FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType,
         FieldValue, Fields, Show, Unused, Visit,
     };
 }
@@ -91,7 +93,12 @@ pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,
 };
 pub use ocr_match::OcrMatchMode;
+pub use overlay_button::{OverlayButton, ShowWhenFound};
 pub use plane_flip::PlaneFlip;
+pub use program::{
+    Atlas, AtlasMember, AtlasMemberError, AtlasTarget, Coordinates, Entities, GridSize, Item, Mask,
+    MonitorSlot, Point, Program, Resolution, ResolutionError, SearchArea,
+};
 pub use program_entity::{
     EntityKind, FileLayout, KindSpec, NameRule, ProgramEntityKind, ReservedName,
 };

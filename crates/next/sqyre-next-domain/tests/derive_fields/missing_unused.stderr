@@ -12,12 +12,12 @@ help: the trait `Unused` is not implemented for `Store`
   = note: write `impl Unused for Store {}` when none of its fields ever is
   = help: the following other types implement trait `Unused`:
             ActionFlags
+            AtlasMember
             Condition
             ConditionClause
             CoordinateOutputs
+            Coordinates
             DetectionBranch
             ListColumn
-            MatchOrder
-            NavChords
           and $N others
   = note: this error originates in the derive macro `Fields` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -1,16 +1,20 @@
 //! Locks each field list to serde: on the every-action fixture, every key
 //! serde writes for an action is a field it visits, with the same value, and
-//! across the fixture each type writes every key its spec lists. A visit that
+//! across the fixture each type writes every key its spec lists. The
+//! every-entity fixture locks the program's fields the same way. A visit that
 //! pairs a spec with the wrong struct field, or a list that misses or adds a
 //! key, fails here.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_yaml::{Mapping, Value};
-use sqyre_next_domain::{Action, ActionType, FieldRef, FieldSpec, PressInput, Visit};
-use sqyre_next_serialize::decode_macro_from_yaml;
+use sqyre_next_domain::{
+    Action, ActionType, FieldKind, FieldRef, FieldSpec, Fields, Program, Visit,
+};
+use sqyre_next_serialize::{decode_macro_from_yaml, decode_program_from_yaml};
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
+const EVERY_ENTITY: &str = include_str!("fixtures/every_entity.yaml");
 
 macro_rules! yaml {
     ($v:expr) => {
@@ -19,11 +23,13 @@ macro_rules! yaml {
 }
 
 /// Puts a visited field into `map` under each key it is written under: an
-/// input under its own key, a toggle's fields (when on) beside the others.
+/// one-of under its alternative's key, a toggle's fields (when on) beside the others.
 fn insert_visited(map: &mut Mapping, spec: &FieldSpec, v: FieldRef<'_>) {
     let (key, value) = match v {
-        FieldRef::Input(PressInput::Key(k)) => ("key", yaml!(&k)),
-        FieldRef::Input(PressInput::Button(b)) => ("button", Value::from(b.as_str())),
+        FieldRef::OneOf(chosen) => {
+            let (alt, v) = chosen.chosen();
+            (alt.key, visited_value(v))
+        }
         FieldRef::Toggle(on) => {
             if let Some(fields) = on {
                 fields.visit(&mut |inner, v| insert_visited(map, inner, v));
@@ -60,7 +66,19 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Enum(e) => Value::from(e.wire()),
         FieldRef::Key(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
-        FieldRef::Input(_) | FieldRef::Toggle(_) => {
+        FieldRef::Positive(n) => Value::from(n),
+        FieldRef::FixedColor(c) => yaml!(&c),
+        FieldRef::Keyed(rows) => Value::Mapping(
+            (0..rows.len())
+                .map(|i| {
+                    (
+                        Value::from(rows.key(i)),
+                        Value::Mapping(visited_map(rows.row(i))),
+                    )
+                })
+                .collect(),
+        ),
+        FieldRef::OneOf(_) | FieldRef::Toggle(_) => {
             unreachable!("insert_visited writes these under their own keys")
         }
         FieldRef::Nested(fields) => Value::Mapping(visited_map(fields)),
@@ -161,5 +179,56 @@ fn every_written_key_is_a_visited_field_with_its_value() {
         missing.is_empty(),
         "fixtures/every_action.yaml never writes these keys; set them to non-defaults:\n{}",
         missing.join("\n")
+    );
+}
+
+/// Every key under every mapping in `v`, names and resolutions included.
+fn keys_in(v: &Value, out: &mut BTreeSet<String>) {
+    match v {
+        Value::Mapping(m) => {
+            for (k, v) in m {
+                out.extend(k.as_str().map(str::to_string));
+                keys_in(v, out);
+            }
+        }
+        Value::Sequence(s) => s.iter().for_each(|v| keys_in(v, out)),
+        _ => {}
+    }
+}
+
+/// Every wire key of `fields` and of the fields under them.
+fn spec_keys(fields: &[FieldSpec], out: &mut BTreeSet<&'static str>) {
+    for f in fields {
+        out.extend(f.wire_keys());
+        match f.kind {
+            FieldKind::Rows(inner)
+            | FieldKind::Keyed(_, inner)
+            | FieldKind::Nested(inner)
+            | FieldKind::OneOf(inner)
+            | FieldKind::Toggle(inner) => spec_keys(inner, out),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn every_written_program_key_is_a_visited_field_with_its_value() {
+    let program = decode_program_from_yaml(EVERY_ENTITY).expect("decode fixture");
+    let Value::Mapping(written) = yaml!(&program) else {
+        panic!("a program is a mapping");
+    };
+    assert_written_matches(&visited_map(&program), &written, "program");
+    let mut written_keys = BTreeSet::new();
+    keys_in(&Value::Mapping(written), &mut written_keys);
+    let mut listed = BTreeSet::new();
+    spec_keys(<Program as Fields>::FIELDS, &mut listed);
+    let missing: Vec<_> = listed
+        .into_iter()
+        .filter(|k| !written_keys.contains(*k))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "fixtures/every_entity.yaml never writes these keys; set them to non-defaults: {}",
+        missing.join(", ")
     );
 }

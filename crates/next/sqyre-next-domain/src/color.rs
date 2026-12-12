@@ -39,6 +39,21 @@ impl fmt::Display for Rgb {
     }
 }
 
+/// Written as its wire text; reading anything but a colour fails.
+impl Serialize for Rgb {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_wire())
+    }
+}
+
+impl<'de> Deserialize<'de> for Rgb {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse(&text)
+            .ok_or_else(|| serde::de::Error::custom(format!("\"{text}\" is not a colour")))
+    }
+}
+
 /// A colour field: a literal colour or one whole `{variable}` whose value
 /// is a colour when the macro runs. Reading cannot fail: other text is
 /// kept as written in [`ColorSource::Malformed`] for validate to report.

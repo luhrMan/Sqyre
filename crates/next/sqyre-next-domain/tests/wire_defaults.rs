@@ -61,6 +61,15 @@ fn every_default_writes_only_the_keys_without_one() {
     check_default::<NavOutputs>(&[]);
     check_default::<NavigateSelect>(&[]);
     check_default::<VariableDecl>(&["type"]);
+    check_default::<Program>(&[]);
+    check_default::<Coordinates>(&[]);
+    check_default::<Point>(&["x", "y"]);
+    check_default::<SearchArea>(&["leftx", "topy", "rightx", "bottomy"]);
+    check_default::<Item>(&[]);
+    check_default::<Mask>(&[]);
+    check_default::<Atlas>(&[]);
+    check_default::<OverlayButton>(&[]);
+    check_default::<ShowWhenFound>(&["showwhenfound"]);
 }
 
 /// A field emptied by the user is not its default: it is written and read

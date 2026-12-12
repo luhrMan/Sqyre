@@ -6,8 +6,8 @@ mod press;
 mod tree;
 
 pub use fields::{
-    FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields, RowList,
-    Show, Toggled, Unused, Visit, WireEnum,
+    Chosen, FieldId, FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, FieldValue, Fields,
+    KeyedRows, MapKey, RowList, Show, Toggled, Unused, Visit, WireEnum,
 };
 pub use model::*;
 pub use press::{Press, PressError, PressInput};

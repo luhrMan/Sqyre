@@ -8,6 +8,7 @@
 mod action;
 mod macro_codec;
 mod macro_yaml;
+mod program_codec;
 mod wire_check;
 mod yaml_guard;
 
@@ -17,8 +18,12 @@ pub use macro_codec::{
     MAX_MACRO_YAML_BYTES,
 };
 pub use macro_yaml::{
-    prepare_import_macro_yaml, prepare_macro_yaml, report_macro_yaml, strip_yaml_fences,
-    MacroYamlError, YamlSchemaError, YamlValidateLayer, YamlValidateReport,
+    prepare_import_macro_yaml, prepare_macro_yaml, report_macro_yaml, report_program_yaml_schema,
+    strip_yaml_fences, MacroYamlError, YamlSchemaError, YamlValidateLayer, YamlValidateReport,
+};
+pub use program_codec::{
+    decode_program_from_map, decode_program_from_yaml, encode_program_to_map,
+    encode_program_to_yaml, MAX_PROGRAM_YAML_BYTES,
 };
 pub use yaml_guard::check_yaml_safety;
 

@@ -74,8 +74,12 @@ impl Bounded {
     /// Smooth move speed curve ends (fractions of the path per step).
     pub const SMOOTH_LOW: Self = Self::new("smooth low", 0.0, 1.0);
     pub const SMOOTH_HIGH: Self = Self::new("smooth high", 0.0, 1.0);
+    /// A colour's opacity, 0 (clear) to 255 (opaque).
+    pub const OPACITY: Self = Self::new("opacity", 0.0, 255.0);
+    /// How often an overlay button looks for its items, in milliseconds.
+    pub const GATE_INTERVAL: Self = Self::new("interval (ms)", 100.0, 60_000.0);
 
-    /// Every action field range.
+    /// Every field range.
     pub const ALL: &'static [Self] = &[
         Self::BLUR,
         Self::MATCH_SCALE_PERCENT,
@@ -90,6 +94,9 @@ impl Bounded {
         Self::MAX_ITERATIONS,
         Self::SMOOTH_LOW,
         Self::SMOOTH_HIGH,
+        Self::MACRO_DELAY,
+        Self::OPACITY,
+        Self::GATE_INTERVAL,
     ];
 
     /// Whether `v` lies in the range (NaN does not).

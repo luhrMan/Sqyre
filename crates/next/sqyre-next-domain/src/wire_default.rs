@@ -44,6 +44,7 @@ macro_rules! same_as_written_by_eq {
 same_as_written_by_eq!(
     Option<crate::Count>,
     bool,
+    u8,
     i32,
     f64,
     String,

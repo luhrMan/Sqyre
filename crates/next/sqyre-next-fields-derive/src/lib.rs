@@ -21,9 +21,11 @@
 //! asks the type's `Unused` rule about its own fields and or-s in the rules
 //! of its flattened members.
 //!
-//! On an enum whose variants each hold one value, it derives only the
-//! alternatives a `OneOf` field is written under: one entry per variant,
-//! keyed by the variant's name in snake case.
+//! On an enum whose variants each hold one value, it derives the
+//! alternatives a `OneOf` field is written under (one entry per variant,
+//! keyed by serde's `rename` or the variant's name in lowercase, as serde's
+//! `rename_all = "lowercase"` writes it), and the enum's field value: the
+//! chosen alternative's spec and value.
 //!
 //! Generated code names the domain only through
 //! `::sqyre_next_domain::__private`.
@@ -213,10 +215,11 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
 /// An enum whose variants each hold one value: its alternatives, the
 /// fields a `OneOf` field is written under, exactly one at a time. Each
-/// alternative's key is its variant's name in snake case, its kind and unit
-/// its value's `FieldType`, its label the variant's name (or `label`), its
-/// help the variant's doc comment. Only `Fields` is derived: the value is
-/// one field of whatever holds it.
+/// alternative's key is serde's `rename` or its variant's name in
+/// lowercase, its kind and unit its value's `FieldType`, its label the
+/// variant's name (or `label`), its help the variant's doc comment. The
+/// enum is one `OneOf` field of whatever holds it: `FieldType`,
+/// `FieldValue` and `Chosen` say which alternative it holds.
 fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result<TokenStream2> {
     container(&input.attrs)?;
     let p = quote!(::sqyre_next_domain::__private);
@@ -233,7 +236,7 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
         };
         let mut f = Field {
             label: label_of(&variant.ident),
-            key: snake_of(&variant.ident),
+            key: variant.ident.to_string().to_lowercase(),
             ident: variant.ident.clone(),
             span: ty.span(),
             ty,
@@ -249,8 +252,12 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
             advanced: false,
             summary: Summary::Never,
         };
-        for attr in variant.attrs.iter().filter(|a| a.path().is_ident("field")) {
-            field_attr(attr, &mut f)?;
+        for attr in &variant.attrs {
+            if attr.path().is_ident("serde") {
+                serde_attr(attr, &mut f)?;
+            } else if attr.path().is_ident("field") {
+                field_attr(attr, &mut f)?;
+            }
         }
         if f.skip {
             return Err(syn::Error::new(
@@ -270,27 +277,43 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
         specs.push(spec(&f, &p));
     }
     let name = &input.ident;
+    let variants: Vec<_> = data.variants.iter().map(|v| &v.ident).collect();
+    let index = 0..variants.len();
+    let index_mut = index.clone();
     Ok(quote! {
         impl #p::Fields for #name {
             const FIELDS: &'static [#p::FieldSpec] = &[#(#specs),*];
         }
-    })
-}
 
-/// `MouseButton` → `mouse_button`, an alternative's wire key.
-fn snake_of(ident: &Ident) -> String {
-    let mut out = String::new();
-    for (i, c) in ident.to_string().chars().enumerate() {
-        if c.is_uppercase() {
-            if i > 0 {
-                out.push('_');
-            }
-            out.extend(c.to_lowercase());
-        } else {
-            out.push(c);
+        impl #p::FieldType for #name {
+            const KIND: #p::FieldKind =
+                #p::FieldKind::OneOf(<Self as #p::Fields>::FIELDS);
         }
-    }
-    out
+
+        impl #p::FieldValue for #name {
+            fn field_ref(&self) -> #p::FieldRef<'_> {
+                #p::FieldRef::OneOf(self)
+            }
+            fn field_mut(&mut self) -> #p::FieldMut<'_> {
+                #p::FieldMut::OneOf(self)
+            }
+        }
+
+        impl #p::Chosen for #name {
+            fn chosen(&self) -> (&'static #p::FieldSpec, #p::FieldRef<'_>) {
+                let fields = <Self as #p::Fields>::FIELDS;
+                match self {
+                    #(Self::#variants(value) => (&fields[#index], #p::FieldValue::field_ref(value)),)*
+                }
+            }
+            fn chosen_mut(&mut self) -> (&'static #p::FieldSpec, #p::FieldMut<'_>) {
+                let fields = <Self as #p::Fields>::FIELDS;
+                match self {
+                    #(Self::#variants(value) => (&fields[#index_mut], #p::FieldValue::field_mut(value)),)*
+                }
+            }
+        }
+    })
 }
 
 /// `a, b, c` binding every field, so a field added to the struct is bound
@@ -535,12 +558,6 @@ mod tests {
     fn labels_come_from_field_names() {
         assert_eq!(label_of(&format_ident!("variable_name")), "Variable name");
         assert_eq!(label_of(&format_ident!("kind")), "Kind");
-    }
-
-    #[test]
-    fn alternative_keys_are_variant_names_in_snake_case() {
-        assert_eq!(snake_of(&format_ident!("Key")), "key");
-        assert_eq!(snake_of(&format_ident!("MouseButton")), "mouse_button");
     }
 
     #[test]

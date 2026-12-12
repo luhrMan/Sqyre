@@ -30,19 +30,19 @@ use crate::Type;
 use crate::Wait;
 use std::fmt::Debug;
 use std::marker::PhantomData;
+use std::num::NonZeroU32;
 use std::ops::Deref;
 
 use super::model::{
-    Action, ActionKind, Condition, ConditionOperator, FindPixel, HorizontalOrder, ImageSearch,
-    ItemSortBy, ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MouseButton,
-    NavigateSelect, Ocr, PressState, PromptQuestionKind, RepeatMode, ScrollDirection,
-    VerticalOrder, WaitMode,
+    Action, ActionKind, ConditionOperator, FindPixel, HorizontalOrder, ImageSearch, ItemSortBy,
+    ItemSortThen, LoopJumpMode, MatchGrouping, MatchMethod, MatchMode, MouseButton, NavigateSelect,
+    Ocr, PressState, PromptQuestionKind, RepeatMode, ScrollDirection, VerticalOrder, WaitMode,
 };
-use super::press::{Press, PressInput};
+use super::press::Press;
 use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
-    EntityName, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, ScalarValue,
+    EntityName, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb, ScalarValue,
     TagFilter, TagName, VarName,
 };
 
@@ -84,6 +84,10 @@ pub enum FieldKind {
     Number,
     /// Number limited to the range.
     Bounded(Bounded),
+    /// A whole number from 1.
+    Positive,
+    /// An opaque colour, or unset for the default.
+    FixedColor,
     /// Name of one entity of this kind.
     Ref(EntityKind),
     /// A colour, or one variable holding one.
@@ -106,6 +110,9 @@ pub enum FieldKind {
     TagFilters,
     /// Rows, each with these fields.
     Rows(&'static [FieldSpec]),
+    /// A mapping whose keys are of this kind and whose values have these
+    /// fields.
+    Keyed(MapKey, &'static [FieldSpec]),
     /// A mapping with these fields.
     Nested(&'static [FieldSpec]),
     /// Written under exactly one of these keys, with that key's value; the
@@ -131,6 +138,16 @@ impl FieldKind {
             _ => panic!("a field flattened through `with` must be a OneOf or a Toggle"),
         }
     }
+}
+
+/// What the keys of a [`FieldKind::Keyed`] mapping are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapKey {
+    /// The name of each entity of this kind, which is written only as the
+    /// key.
+    Name(EntityKind),
+    /// A screen resolution, `1920x1080`.
+    Resolution,
 }
 
 /// Where a field's value shows outside the editor.
@@ -264,6 +281,26 @@ impl<T: Visit> RowList for Vec<T> {
     }
 }
 
+/// The rows of a [`FieldKind::Keyed`] field, in key order.
+pub trait KeyedRows: Debug {
+    fn len(&self) -> usize;
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    /// Row `i`'s key, as written.
+    fn key(&self, i: usize) -> String;
+    fn row(&self, i: usize) -> &dyn Visit;
+    fn row_mut(&mut self, i: usize) -> &mut dyn Visit;
+}
+
+/// A [`FieldKind::OneOf`] value: which alternative it holds, and that
+/// alternative's value. `#[derive(Fields)]` on an enum of alternatives
+/// implements it.
+pub trait Chosen: Debug {
+    fn chosen(&self) -> (&'static FieldSpec, FieldRef<'_>);
+    fn chosen_mut(&mut self) -> (&'static FieldSpec, FieldMut<'_>);
+}
+
 /// A field's type: the kind a `#[derive(Fields)]` field of it has unless it
 /// says otherwise, and the unit its value shows with. A type that holds
 /// several kinds (a coordinate, a list of references, a variable name) has
@@ -292,6 +329,7 @@ field_types! {
     String => FieldKind::Text;
     bool => FieldKind::Bool;
     i32 => FieldKind::Number;
+    u8 => FieldKind::Number;
     f64 => FieldKind::Number;
     ScalarValue => FieldKind::Value;
     Key => FieldKind::Key;
@@ -304,9 +342,8 @@ field_types! {
     Vec<TagFilter> => FieldKind::TagFilters;
     ColorSource => FieldKind::Color;
     Option<Count> => FieldKind::Count;
-    PressInput => FieldKind::OneOf(<PressInput as Fields>::FIELDS);
     Press => FieldKind::Nested(<Press as Fields>::FIELDS);
-    Option<Condition> => FieldKind::Toggle(<Condition as Fields>::FIELDS);
+    Option<Rgb> => FieldKind::FixedColor;
     Vec<String> => panic!("a list of names says what it names: `#[field(kind = Refs(..))]`");
     VarName => panic!("a variable name says what it does: `#[field(output = ..)]` when the action sets it, `#[field(kind = Text)]` when it reads it");
 }
@@ -322,6 +359,11 @@ impl<K: Kind> FieldType for EntityName<K> {
 #[diagnostic::do_not_recommend]
 impl<T: Fields + Visit> FieldType for Vec<T> {
     const KIND: FieldKind = FieldKind::Rows(T::FIELDS);
+}
+
+/// Fields on or off together.
+impl<T: Fields + Visit + Default> FieldType for Option<T> {
+    const KIND: FieldKind = FieldKind::Toggle(T::FIELDS);
 }
 
 /// A string enum field's value, read and set by its wire string.
@@ -351,8 +393,12 @@ pub enum FieldRef<'a> {
     Enum(&'a dyn WireEnum),
     Key(Option<Key>),
     Keys(&'a [Key]),
-    Input(PressInput),
+    /// A [`FieldKind::OneOf`]: the alternative it holds.
+    OneOf(&'a dyn Chosen),
+    Positive(u32),
+    FixedColor(Option<Rgb>),
     Rows(&'a dyn RowList),
+    Keyed(&'a dyn KeyedRows),
     Nested(&'a dyn Visit),
     /// A [`FieldKind::Toggle`]'s fields when on.
     Toggle(Option<&'a dyn Visit>),
@@ -385,8 +431,12 @@ pub enum FieldMut<'a> {
     Key(&'a mut Key),
     OptionalKey(&'a mut Option<Key>),
     Keys(&'a mut Vec<Key>),
-    Input(&'a mut PressInput),
+    OneOf(&'a mut dyn Chosen),
+    Positive(&'a mut NonZeroU32),
+    FixedColor(&'a mut Option<Rgb>),
+    Byte(&'a mut u8),
     Rows(&'a mut dyn RowList),
+    Keyed(&'a mut dyn KeyedRows),
     Nested(&'a mut dyn Visit),
     Toggle(&'a mut dyn Toggled),
     OptionalBool(&'a mut Option<bool>),
@@ -430,7 +480,7 @@ field_value! {
     Key => Key(v => Some(*v)), Key;
     Option<Key> => Key(v => *v), OptionalKey;
     Vec<Key> => Keys(v => v), Keys;
-    PressInput => Input(v => *v), Input;
+    Option<Rgb> => FixedColor(v => *v), FixedColor;
     Option<bool> => OptionalBool(v => *v), OptionalBool;
     Action => Action(v => v), Action;
     Vec<Action> => Actions(v => v), Actions;
@@ -461,13 +511,21 @@ impl<T: Visit + Default> Toggled for Option<T> {
     }
 }
 
-/// A Loop's condition is a toggle.
-impl FieldValue for Option<Condition> {
+impl<T: Fields + Visit + Default> FieldValue for Option<T> {
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Toggle(Toggled::on(self))
     }
     fn field_mut(&mut self) -> FieldMut<'_> {
         FieldMut::Toggle(self)
+    }
+}
+
+impl FieldValue for u8 {
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Int(i32::from(*self))
+    }
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Byte(self)
     }
 }
 
@@ -550,6 +608,7 @@ macro_rules! enum_field_values {
 
 enum_field_values!(
     crate::HotkeyTrigger,
+    crate::MaskShape,
     VariableType,
     HorizontalOrder,
     ConditionOperator,
@@ -714,15 +773,40 @@ action_fields! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PressInput;
+
+    /// Every field saved anywhere: the macro's, every action's and the
+    /// program's, nested ones included.
+    fn every_field() -> Vec<&'static FieldSpec> {
+        fn walk(fields: &'static [FieldSpec], out: &mut Vec<&'static FieldSpec>) {
+            for f in fields {
+                out.push(f);
+                match f.kind {
+                    FieldKind::Rows(inner)
+                    | FieldKind::Keyed(_, inner)
+                    | FieldKind::Nested(inner)
+                    | FieldKind::OneOf(inner)
+                    | FieldKind::Toggle(inner) => walk(inner, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(<crate::Macro as Fields>::FIELDS, &mut out);
+        walk(<crate::ActionFlags as Fields>::FIELDS, &mut out);
+        walk(<crate::Program as Fields>::FIELDS, &mut out);
+        for t in ActionType::ALL {
+            walk(t.fields(), &mut out);
+        }
+        out
+    }
 
     /// Every bounded number is advertised with its range somewhere.
     #[test]
     fn every_bounded_field_has_a_field() {
+        let fields = every_field();
         for b in Bounded::ALL {
-            let used = ActionType::ALL
-                .iter()
-                .flat_map(|t| t.fields())
-                .any(|f| f.kind == FieldKind::Bounded(*b));
+            let used = fields.iter().any(|f| f.kind == FieldKind::Bounded(*b));
             assert!(used, "{b:?} has no field");
         }
     }
@@ -750,7 +834,12 @@ mod tests {
                 assert!(!e.set_wire("nope"));
                 assert!(e.set_wire("up"));
             }
-            ("input", FieldMut::Input(input)) => *input = PressInput::Key(Key::A),
+            ("input", FieldMut::OneOf(input)) => match input.chosen_mut() {
+                (alt, FieldMut::Enum(button)) if alt.key == "button" => {
+                    assert!(button.set_wire("right"))
+                }
+                (alt, _) => panic!("a blank press holds a button, not a {}", alt.key),
+            },
             _ => {}
         });
         let mut state = None;
@@ -762,7 +851,10 @@ mod tests {
         assert_eq!(state, Some(PressState::Up.as_str()));
         assert_eq!(
             kind,
-            ActionKind::Press(Press::new(PressInput::Key(Key::A), PressState::Up))
+            ActionKind::Press(Press::new(
+                PressInput::Button(MouseButton::Right),
+                PressState::Up
+            ))
         );
     }
 

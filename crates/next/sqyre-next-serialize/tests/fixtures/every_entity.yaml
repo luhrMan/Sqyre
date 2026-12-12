@@ -1,0 +1,70 @@
+processpath: /usr/bin/game
+windowtitle: Game Window
+tags:
+- Farm/Wheat
+items:
+  Bag:
+    mask: Round
+    stackmax: 20
+    rows: 2
+    cols: 3
+    tags:
+    - Loot/Gold
+coordinates:
+  1920x1080:
+    scale: 1.25
+    points:
+      Close:
+        monitor: 2
+        x: 10
+        y: ${offset}
+    searchareas:
+      Inventory:
+        monitor: 2
+        leftx: 100
+        topy: 200
+        rightx: 500
+        bottomy: 600
+        rows: 4
+        cols: 5
+masks:
+  Box:
+    base: 30
+    height: 20
+  Round:
+    shape: circle
+    centerx: 40
+    centery: 60
+    radius: 10
+    inverse: true
+atlases:
+  Shop:
+    members:
+    - searcharea: Inventory
+    - point: Close
+      enabled: false
+overlaybuttons:
+  Farm Loop:
+    enabled: false
+    icon: lightning
+    point: Game~Close
+    x: 12.5
+    y: 40.0
+    size: 32.0
+    cornerradius: 4.0
+    borderwidth: 2.0
+    bordercolor: ff0000
+    borderalpha: 128
+    bgcolor: '000000'
+    bgalpha: 200
+    iconcolor: ffffff
+    iconalpha: 100
+    iconhovercolor: 00ff00
+    showwhenfound:
+    - Game~Bag
+    searcharea: Game~Inventory
+    tolerance: 0.8
+    blur: 3
+    matchscalepercent: 50
+    matchmethod: sqdiff_normed
+    interval: 500

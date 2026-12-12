@@ -31,6 +31,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
 - An icon variant is renamed from its row menu (Rename), and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([app-shell.md](app-shell.md#macro-page)).
+- A program's entities are saved under their names only, each name once, in name order. A program that holds one name twice, spelled the same way, does not load; one that holds two spellings of one name ("Bag" and "bag") loads both, for the library to report.
 
 ### Belonging
 
@@ -78,6 +79,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
 - the one where a macro named "demo" is imported while "DEMO" exists → it is saved as "demo 2"  
   `Test: crates/next/sqyre-next-serialize/src/macro_yaml.rs::prepare_import_uniquifies`
+- the one where a program holds items "bag", "Apple" and "Bag" → they load in the order Apple, Bag, bag, and Bag and bag are reported as one name twice; an item written as "Bag" twice does not load  
+  `Test: crates/next/sqyre-next-domain/src/program.rs::entities_keep_name_order_and_report_twins`  
+  `Test: crates/next/sqyre-next-domain/src/program.rs::a_name_is_read_once_and_written_only_as_the_key`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
   `Test: crates/next/sqyre-next-domain/src/names.rs::tag_paths_key_segment_by_segment`
 - the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  

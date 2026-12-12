@@ -1,10 +1,14 @@
-//! Locks the macro YAML wire format: every action type with every field set
-//! to a non-default value must decode and re-encode byte-for-byte.
+//! Locks the macro and program YAML wire formats: every action type, and
+//! every program entity kind, with every field set to a non-default value
+//! must decode and re-encode byte-for-byte.
 
 use sqyre_next_domain::ActionType;
-use sqyre_next_serialize::{decode_macro_from_yaml, encode_macro_to_yaml};
+use sqyre_next_serialize::{
+    decode_macro_from_yaml, decode_program_from_yaml, encode_macro_to_yaml, encode_program_to_yaml,
+};
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
+const EVERY_ENTITY: &str = include_str!("fixtures/every_entity.yaml");
 
 #[test]
 fn every_action_fixture_reencodes_byte_for_byte() {
@@ -22,4 +26,11 @@ fn every_action_fixture_covers_every_type() {
             "fixtures/every_action.yaml has no {t:?}; add one with non-default fields"
         );
     }
+}
+
+#[test]
+fn every_entity_fixture_reencodes_byte_for_byte() {
+    let program = decode_program_from_yaml(EVERY_ENTITY).expect("decode fixture");
+    let encoded = encode_program_to_yaml(&program).expect("encode fixture");
+    assert_eq!(encoded, EVERY_ENTITY);
 }

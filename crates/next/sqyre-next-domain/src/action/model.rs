@@ -301,8 +301,8 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum MaskShape {
         #[default]
-        Rectangle = "rectangle",
-        Circle = "circle",
+        Rectangle = "rectangle" => "Rectangle",
+        Circle = "circle" => "Circle",
     }
 }
 

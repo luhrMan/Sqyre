@@ -1,9 +1,12 @@
-//! Checks a parsed macro document against the `sqyre_next_domain` field tables: allowed and required keys, value shapes, enum values and
-//! number ranges. Each action is checked against its own `type`, so a
+//! Checks a parsed macro or program document against the
+//! `sqyre_next_domain` field tables: allowed and required keys, value
+//! shapes, enum values and number ranges. Each action is checked against its own `type`, so a
 //! problem is reported at its exact path (`/root/subactions/0/blur`).
 
 use serde_yaml::Value;
-use sqyre_next_domain::{ActionFlags, ActionType, FieldKind, FieldSpec, Fields, Macro};
+use sqyre_next_domain::{
+    ActionFlags, ActionType, FieldKind, FieldSpec, Fields, Macro, MapKey, Program, Resolution, Rgb,
+};
 
 /// Stop collecting after this many problems; the first ones are what matter.
 const MAX_PROBLEMS: usize = 32;
@@ -19,6 +22,14 @@ pub(crate) struct WireProblem {
 pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
     let mut c = Checker::default();
     c.object(doc, &[<Macro as Fields>::FIELDS], "", false);
+    c.problems
+}
+
+/// Every problem in a program document `doc` (capped at [`MAX_PROBLEMS`]),
+/// in document order.
+pub(crate) fn check_program_document(doc: &Value) -> Vec<WireProblem> {
+    let mut c = Checker::default();
+    c.object(doc, &[<Program as Fields>::FIELDS], "", false);
     c.problems
 }
 
@@ -153,6 +164,17 @@ impl Checker {
                 "expected a count",
             ),
             FieldKind::Color => self.expect(v.is_string(), path, "expected a colour"),
+            FieldKind::FixedColor => self.expect(
+                v.as_str().is_some_and(|s| Rgb::parse(s).is_some()),
+                path,
+                "expected a colour",
+            ),
+            FieldKind::Positive => self.expect(
+                v.as_u64()
+                    .is_some_and(|n| n >= 1 && u32::try_from(n).is_ok()),
+                path,
+                "expected a whole number from 1",
+            ),
             FieldKind::Coord(_) => {
                 self.expect(v.is_string() || v.is_null(), path, "expected a reference")
             }
@@ -173,6 +195,24 @@ impl Checker {
             FieldKind::Rows(rows) => {
                 for (i, item) in self.items(v, path) {
                     self.object(item, &[rows], &format!("{path}/{i}"), false);
+                }
+            }
+            FieldKind::Keyed(key, fields) => {
+                let Some(map) = v.as_mapping() else {
+                    self.report(path, "expected a mapping");
+                    return;
+                };
+                for (k, row) in map {
+                    let Some(k) = k.as_str() else {
+                        self.report(path, "keys must be text");
+                        continue;
+                    };
+                    let at = format!("{path}/{k}");
+                    if key == MapKey::Resolution && k.parse::<Resolution>().is_err() {
+                        self.report(&at, "expected a resolution such as 1920x1080");
+                        continue;
+                    }
+                    self.object(row, &[fields], &at, false);
                 }
             }
             FieldKind::Nested(fields) => self.object(v, &[fields], path, false),
@@ -403,5 +443,82 @@ mod tests {
         let many: String = (0..40).map(|i| format!("\n      k{i}: 1")).collect();
         let p = problems(&doc(&format!("type: wait{many}")));
         assert_eq!(p.len(), MAX_PROBLEMS);
+    }
+
+    fn program_problems(yaml: &str) -> Vec<(String, String)> {
+        check_program_document(&serde_yaml::from_str(yaml).unwrap())
+            .into_iter()
+            .map(|p| (p.path, p.message))
+            .collect()
+    }
+
+    #[test]
+    fn the_every_entity_fixture_passes() {
+        let fixture = include_str!("../tests/fixtures/every_entity.yaml");
+        assert_eq!(program_problems(fixture), vec![]);
+    }
+
+    #[test]
+    fn reports_each_program_problem_at_its_path() {
+        let cases = [
+            ("bogus: 1", "/bogus", "unknown key \"bogus\""),
+            (
+                "coordinates: {big: {}}",
+                "/coordinates/big",
+                "expected a resolution such as 1920x1080",
+            ),
+            (
+                "coordinates: {1920x1080: {points: {P: {x: 1}}}}",
+                "/coordinates/1920x1080/points/P",
+                "missing required key \"y\"",
+            ),
+            (
+                "coordinates: {1920x1080: {points: {P: {monitor: 0, x: 1, y: 2}}}}",
+                "/coordinates/1920x1080/points/P/monitor",
+                "expected a whole number from 1",
+            ),
+            (
+                "items: {Bag: {rows: 0}}",
+                "/items/Bag/rows",
+                "expected a whole number from 1",
+            ),
+            (
+                "items: {Bag: {name: Bag}}",
+                "/items/Bag/name",
+                "unknown key \"name\"",
+            ),
+            (
+                "atlases: {A: {members: [{enabled: false}]}}",
+                "/atlases/A/members/0",
+                "missing one of: point, searcharea",
+            ),
+            (
+                "atlases: {A: {members: [{point: P, searcharea: S}]}}",
+                "/atlases/A/members/0",
+                "only one of: point, searcharea",
+            ),
+            (
+                "overlaybuttons: {M: {bordercolor: nope}}",
+                "/overlaybuttons/M/bordercolor",
+                "expected a colour",
+            ),
+            (
+                "overlaybuttons: {M: {bgalpha: 300}}",
+                "/overlaybuttons/M/bgalpha",
+                "must be between 0 and 255",
+            ),
+            (
+                "overlaybuttons: {M: {blur: 3}}",
+                "/overlaybuttons/M",
+                "missing required key \"showwhenfound\"",
+            ),
+        ];
+        for (yaml, path, message) in cases {
+            assert_eq!(
+                program_problems(yaml),
+                vec![(path.to_string(), message.to_string())],
+                "{yaml}"
+            );
+        }
     }
 }
