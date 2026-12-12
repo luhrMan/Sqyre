@@ -33,6 +33,7 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - The editor labels every field with the same words its checks and pick buttons use, so a check's field is the one the editor shows by that name. A condition's clauses read Left, Operator and Right, and how they combine is a Match choice of "All clauses" or "Any clause".
 - A check names the action and the field as the UI labels them: "Mouse Move: set Point", "Image Search: Blur must be between 0 and 99". A field inside a row names the row: "Prompt: set Variable in Questions 1".
 - A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: the row is marked and the macro won't run until it is set. Any other required field refuses saving.
+- Run Macro runs the macro it names only if that macro would run on its own. One that won't stops the run with an error naming it, before any of its actions.
 
 ### Unused fields
 
@@ -113,6 +114,8 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-validate/src/lib.rs::validate_move_requires_point`
 - the one where a Find Pixel with no target color does not save  
   `Test: crates/sqyre-validate/src/lib.rs::validate_find_pixel_requires_color`
+- the one where Run Macro names a macro holding a Run Macro with no macro set → the run stops naming the invalid macro, and none of its actions ran  
+  `Test: crates/sqyre-executor/src/actions/mod.rs::run_macro_refuses_an_invalid_target_before_running_it`
 - the one where every action type opens in the editor, filled, blank, as a Continue Key Wait and as a Focus Window on the previous window, and each point, search area and cell range is picked by a button named "Pick ‹field›…"  
   `Test: crates/sqyre-ui/src/action_tooltip/edit/every_type_test.rs::every_type_opens_its_editor`
 

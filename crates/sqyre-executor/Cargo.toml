@@ -19,6 +19,7 @@ sqyre-match = { path = "../sqyre-match" }
 sqyre-vision = { path = "../sqyre-vision" }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
 sqyre-ports = { path = "../sqyre-ports" }
+sqyre-validate = { path = "../sqyre-validate" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

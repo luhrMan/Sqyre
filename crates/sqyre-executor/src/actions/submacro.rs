@@ -46,6 +46,10 @@ pub(crate) fn execute_run_macro(
         )))
     })?)
     .clone();
+    sqyre_validate::validate_macro(&target).map_err(|source| ExecError::InvalidMacro {
+        name: macro_name.to_string(),
+        source,
+    })?;
     if !matches!(target.root.kind, ActionKind::Loop { .. }) {
         return Err(ExecError::Message(format!(
             "run macro: macro {macro_name:?} has no root"

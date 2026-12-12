@@ -386,6 +386,41 @@ mod tests {
     }
 
     #[test]
+    fn run_macro_refuses_an_invalid_target_before_running_it() {
+        use crate::test_support::MapMacroLookup;
+        use std::collections::BTreeMap;
+        use std::sync::Arc;
+
+        let mut helper = Macro::new("helper", 0, vec![]);
+        helper.root = root_loop(vec![
+            Action::new(ActionKind::timed_wait(ScalarValue::Int(7))),
+            Action::new(ActionKind::RunMacro {
+                macro_name: String::new(),
+            }),
+        ]);
+        let lookup = MapMacroLookup {
+            macros: BTreeMap::from([("helper".into(), Arc::new(helper))]),
+        };
+
+        let mut backend = RecordingBackend::default();
+        let mut macro_ = Macro::new("caller", 0, vec![]);
+        macro_.root = root_loop(vec![Action::new(ActionKind::RunMacro {
+            macro_name: "helper".into(),
+        })]);
+        let err = execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).macros(&lookup))
+            .unwrap_err();
+
+        assert!(
+            matches!(&err, crate::error::ExecError::InvalidMacro { name, .. } if name == "helper"),
+            "{err:?}"
+        );
+        assert!(
+            !backend.log.iter().any(|e| e == "sleep:7"),
+            "the invalid macro ran"
+        );
+    }
+
+    #[test]
     fn run_macro_rejects_nesting_beyond_max_depth() {
         use crate::test_support::MapMacroLookup;
         use std::collections::BTreeMap;

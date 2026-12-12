@@ -54,6 +54,13 @@ pub enum ExecError {
     /// `{name}`-reference resolution / scalar coercion failure.
     #[error(transparent)]
     Resolve(#[from] ResolveError),
+    /// Run Macro named a macro that does not validate; it is not run.
+    #[error("run macro: macro {name:?} is invalid")]
+    InvalidMacro {
+        name: String,
+        #[source]
+        source: sqyre_validate::ValidateError,
+    },
     /// Domain / macro-configuration failure with no typed port error behind it.
     #[error("{0}")]
     Message(String),
