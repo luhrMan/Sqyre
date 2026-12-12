@@ -33,7 +33,27 @@ Right-click an action to add an Else branch when that action has one, or to disa
 - The editor labels every field with the same words its checks and pick buttons use, so a check's field is the one the editor shows by that name. A condition's clauses read Left, Operator and Right, and how they combine is a Match choice of "All clauses" or "Any clause".
 - A check names the action and the field as the UI labels them: "Mouse Move: set Point", "Image Search: Blur must be between 0 and 99". A field inside a row names the row: "Prompt: set Variable in Questions 1".
 - A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: the row is marked and the macro won't run until it is set. Any other required field refuses saving.
-- A field the action does not use in its current mode is not checked: Wait's time in Continue Key mode, its continue keys in Timed mode, Focus Window's app and title when it focuses the previous window, Mouse Move's smooth low, high and delay while Smooth is off (the editor hides them then too), and a clause's right side for "is set" and "is empty".
+
+### Unused fields
+
+- A field the action does not use in its current mode is unused: the editor hides it, checks skip it, the run ignores it, and it keeps its value, so switching back shows it as it was. A required field is required only while it is used.
+- The unused fields: Wait's time in Continue Key mode, and its message, continue keys and pass through in Timed mode; Focus Window's app and title when it focuses the previous window; Mouse Move's smooth low, high and delay while Smooth is off; a detection's wait seconds and interval when it searches Once, and its max iterations unless it repeats as a loop; Image Search's then-order when sorted manually, and its tag priority unless sorted by tags; a clause's right side for "is set" and "is empty".
+
+### Saved values
+
+- A field is left out of the saved file only when it holds its default. Any other value, an emptied field included, is saved as it is and reloads the same.
+- An output variable left empty writes nothing when the action runs. This holds for every output: a detection's X, Y and text, a row source's column, and Navigate Select's outputs.
+- An action's type, and every choice field of an action or a macro, holds one of its listed values. A macro holding any other value does not load: it is listed with its load error, which names the field and the values it allows ([app-shell.md](app-shell.md)), and the file keeps it as written. Nothing falls back to a default.
+
+### Where actions go
+
+- A Navigate Key goes only directly inside a Navigate Select, and a Navigate Select holds only Navigate Keys. Adding, pasting or dropping an action where it cannot go is refused, and a loaded action out of place is marked as an error on its row.
+
+### Action types
+
+- Each behaviour has one action type. A press of a key or a mouse button is one Press action, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll action.
+- Loop repeats its actions up to its count, and while its condition holds when it has clauses; the condition is checked before each pass. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. There is no separate While.
+- A name is optional on every action that has one.
 
 ### Pills and tip
 
@@ -93,10 +113,13 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-validate/src/lib.rs::validate_move_requires_point`
 - the one where a Find Pixel with no target color does not save  
   `Test: crates/sqyre-validate/src/lib.rs::validate_find_pixel_requires_color`
-- the one where a timed Wait with no continue keys, and a Continue Key Wait with a broken time, both pass  
-  `Test: crates/sqyre-validate/src/lib.rs::a_field_the_mode_does_not_use_is_not_checked`
 - the one where every action type opens in the editor, filled, blank, as a Continue Key Wait and as a Focus Window on the previous window, and each point, search area and cell range is picked by a button named "Pick ‹field›…"  
   `Test: crates/sqyre-ui/src/action_tooltip/edit/every_type_test.rs::every_type_opens_its_editor`
+
+### Unused fields
+
+- the one where a timed Wait with no continue keys, and a Continue Key Wait with a broken time, both pass  
+  `Test: crates/sqyre-validate/src/lib.rs::a_field_the_mode_does_not_use_is_not_checked`
 - the one where an "equals" clause with no right side is "While: set Right in Clauses 1", and an "is set" clause passes whatever its right side holds  
   `Test: crates/sqyre-validate/src/lib.rs::a_unary_clause_ignores_its_right_operand`
 - the one where a straight (not smooth) Mouse Move's smooth curve is out of range and still saves  
@@ -112,6 +135,11 @@ Right-click an action to add an Else branch when that action has one, or to disa
   `Test: crates/sqyre-ui/src/model/mod.rs::conditional_summary_omits_clauses_from_pills`
 - the one where an empty Focus Window title, Run Macro and continue key show "Not set"  
   `Test: crates/sqyre-ui/src/model/mod.rs::empty_non_catalog_scalars_use_not_set`
+
+## Questions
+
+- **Else on files without its flag.** "A saved action whose Else already has children stays enabled" reads files saved before Else could be disabled. Keep that rule, or store Else's state on every action that has one and drop the case? Dropping it hides the Else children of such files until re-enabled.
+- **Smooth curve order.** Must Mouse Move's smooth low be at most its smooth high? Nothing checks it today.
 
 ## Out of scope
 

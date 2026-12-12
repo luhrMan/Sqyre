@@ -153,6 +153,7 @@ One shared push-panel shell — top toolbar, collapsible left panel, middle, col
   does Settings show there: help for the hovered / focused setting, an outline of
   the active section's rows, recently changed settings, or something else?
   A: we'll decide later, it should probably have advanced settings for basic settings or something
+- **Number variables with text.** A declared Number variable whose initial value is not a number starts as text. Should the Variables view refuse that value instead?
 
 ## Out of scope
 

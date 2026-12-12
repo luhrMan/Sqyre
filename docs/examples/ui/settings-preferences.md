@@ -59,6 +59,10 @@ A preference the user changes is saved once it settles and comes back next time,
 - the one where the user revokes portal access → portal rows become needed  
   `Test: crates/sqyre-app/src/permissions/panel/desktop.rs::revoke_marks_portal_rows_needed`
 
+## Questions
+
+- **Unusable stored values.** An unknown panic key is kept as written and its row shows the error, but a number outside its range is clamped on load, and an unknown choice (hotkey trigger, hotkey while running) has no rule. Action fields keep and mark both ([action-tree.md](action-tree.md)). Should every setting keep an unusable value as written and mark its row, the way the panic key does?
+
 ## Out of scope
 
 - First-run permissions intro wizard chrome (shell lifecycle)

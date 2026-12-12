@@ -7,7 +7,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 ## Rules
 
 - Image Search, OCR, and Find Pixel wait, time out, retry and stop identically. Only their latency differs (OCR stays heavier).
-- The author's wait choice is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is an advanced option of the same wait.
+- The author's wait choice is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is an advanced option of the same wait. The wait's fields the choice does not use are unused ([action-tree.md](../ui/action-tree.md#unused-fields)).
+- An empty X, Y or text output writes nothing ([action-tree.md](../ui/action-tree.md#saved-values)).
 - After a wait times out, one final search runs.
 - A capture or resolve failure is a miss (logged, then retried), not an abort of the macro.
 - A blank detection action searches `General~Monitor 1 Center Square`: a centered square covering 25% of monitor 1's area.

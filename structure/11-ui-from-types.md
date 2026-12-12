@@ -16,13 +16,15 @@ code.
 `#[derive(Fields)]` (new proc-macro crate `sqyre-fields-derive`; `syn`,
 `quote`, `proc-macro2`) replaces `field_list!`, `action_fields!` and the
 `f(...)` rows. It generates `FIELDS`, `Visit` (destructuring without `..`,
-so every field is accounted for) and `ignores` (the mode rule stays an
-impl), as the macros do today. Everything else is read from the type:
+so every field is accounted for) and `ignores` (plan 12's rule per type
+stays an impl; the derive ORs in each flattened member's), as the macros
+do today. Everything else is read from the type:
 
 | Spec fact | From |
 |-----------|------|
 | Wire key | serde (`rename`, `rename_all`, `skip`, `flatten`); unsupported serde attributes are derive errors; a drift test against serde stays permanently |
-| Kind | the field type's `FieldType` impl (`bool` → `Bool`, `Vec<Key>` → `Keys`, a `WireEnum` → `Enum`, `EntityName<K>` → `Ref(K)`, `Vec<T: Fields>` → `Rows`, …), with `#[diagnostic::on_unimplemented]` |
+| Default | serde `default`, which plan 12's `wire_default!` makes equal to `Default`; the derive generates the test that `T::default()` writes only required keys |
+| Kind | the field type's `FieldType` impl (`bool` → `Bool`, `Vec<Key>` → `Keys`, a `WireEnum` → `Enum`, `EntityName<K>` → `Ref(K)`, `CoordRef<K>` → `Coord(K)`, `Vec<T: Fields>` → `Rows`, …), with `#[diagnostic::on_unimplemented]` |
 | Label | the field name made readable (`continue_key` → "Continue key") |
 | Help (tooltip) | the field's `///` doc comment; an editable field without one is a derive error |
 | Order in a form | declaration order (YAML output follows it) |
@@ -32,12 +34,16 @@ impl), as the macros do today. Everything else is read from the type:
 
 The attribute set is closed: kind narrowing where one type carries several
 kinds (`kind = number_expr | number | bounded(..)`, `output = Role`,
-`coord = Point | Area`, each checked against the type by a generated
-`const` assert naming the field), `label = ".."` to override, `advanced` on
+each checked against the type by a generated `const` assert naming the
+field), `label = ".."` to override, `advanced` on
 a group, `summary` (the fields a row, tip and pill show), `skip`, and
 `place` on the root's fields. A special case becomes a new type mapped onto
 an existing widget, never a new attribute. `String`s whose kind matters
-become `#[serde(transparent)]` newtypes: `EntityName<K>`, `VarName`.
+become `#[serde(transparent)]` newtypes: `EntityName<K>`; `VarName`, for
+every variable a field names (Save Variable's variable and Navigate
+Select's inputs included); `CoordRef<K>` (`Point`, `Area`, `Cells`:
+program, name and cells parsed once); and `Rgb`, with `ColorSource` where
+a variable may stand in for the colour.
 
 ## 2. The tree
 
@@ -196,7 +202,8 @@ true.
 1. `sqyre-fields-derive` with `FieldType`, kind inference and `fits`, and
    key, label, help, order and groups from the type; `trybuild` cases for
    each derive error, asserting our messages, not rustc's.
-2. `EntityName<K>` and `VarName` (golden round-trip unchanged).
+2. `EntityName<K>`, `VarName`, `CoordRef<K>` and `Rgb` (golden round-trip
+   unchanged).
 3. Row and nested structs, then `ActionKind`; delete `field_list!`,
    `action_fields!` and the `f(...)` rows. Golden YAML re-blessed once for
    declaration order.

@@ -40,6 +40,10 @@ New crates: `sqyre-bridges`, `sqyre-theme` (plan 06), `sqyre-fields-derive`
 7. **UI from types.** The type of each value decides its view: the spec is
    derived from the type, the whole UI is one walk over the app's root
    value, and the renderer is the only code that draws.
+8. **One rule per model fact.** Each rule about a value is stated once on
+   its type: one default per field, one relevance rule (`ignores`), enums
+   for closed sets, type facts read from the field table, and one action
+   type per behaviour.
 
 ## Invariants
 
@@ -64,3 +68,7 @@ New crates: `sqyre-bridges`, `sqyre-theme` (plan 06), `sqyre-fields-derive`
 | I17 | Every error and warning is a `Problem` shown as an icon at its path and at every reference to it. | 05 | Type: `Problems` is the only report API |
 | I18 | Every surface is a `Surface` whose kind, derived from what opened it, decides opening, keys, closing and size. | 11 | Type: exhaustive matches over `SurfaceKind`; raw windows only in `surface/` |
 | I19 | egui is a dependency only of `sqyre-ui` and `sqyre-overlay`. | 11 | `cargo deny` wrappers on the egui crates |
+| I20 | A field's `Default`, wire default and skip predicate are one value; every value round-trips, an emptied one included. | 12 | `wire_default!`; test per `Fields` type that `T::default()` writes only required keys; round-trip property test |
+| I21 | Whether a field is used in its value's mode has one answer, `ignores`; an ignored field is unread, unchecked, hidden and kept. | 12 | Type: `ActionKind::ignores` generated from the per-type rules; the walk hides by it. Test: editor shows a field exactly when it is not ignored |
+| I22 | A field holding one of a fixed list of words is an enum; an unknown word is a decode error; option lists come only from the enum. | 12 | Type: `string_enum!`; `combo_str` deleted |
+| I23 | Facts about an action type (branch, else, children, metadata, where it may go) are read from its field table or one exhaustive match. | 12 | Type: `const fn` over `ActionType::fields()`, no wildcard arms |

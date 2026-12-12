@@ -31,6 +31,10 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - A drag works on the selection from when the pointer went down ([dismissal.md](dismissal.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own selection stroke inside the cell.
 
+### Masks
+
+- A circle mask's base and height, and a rectangle mask's radius, are unused the way an action's unused fields are ([action-tree.md](action-tree.md#unused-fields)): hidden, not checked, kept.
+
 ### Overlay buttons
 
 - Overlay buttons are stored in their program.
@@ -84,6 +88,10 @@ An overlay button belongs to a program and starts one macro; how it is named aft
   `Test: crates/sqyre-ui/src/data_editor/persist.rs::new_overlay_button_takes_the_first_macro_without_one`
 - the one where General is seeded → it has the Quick Access Hub  
   `Test: crates/sqyre-persist/src/library/tests.rs::recorded_points_replace_the_temporary_program_and_general_seeds_once`
+
+## Questions
+
+- **Image masks.** An item's mask can be an image on disk, a circle or a rectangle, and the image wins whenever it exists. Should the mask say which it is, so a circle's or rectangle's geometry is unused while an image is set?
 
 ## Out of scope
 

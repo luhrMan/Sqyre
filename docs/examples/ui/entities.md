@@ -163,7 +163,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ## Questions
 
-None open. (Keep both on a rename onto a taken name: no, decided 2026-12-09; the prompt offers Overwrite, Clear and Cancel.)
+- **Program-less coordinate references.** A stored point or search-area reference may still name its entity without its program. Is that form still made anywhere, or can every reference name its program?
+
+(Keep both on a rename onto a taken name: no, decided 2026-12-09; the prompt offers Overwrite, Clear and Cancel.)
 
 ## Out of scope
 

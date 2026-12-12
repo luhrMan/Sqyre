@@ -12,7 +12,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 ### Wait
 
-- Wait has two modes: **Timed** (sleep **Time** ms) and **Continue key** (**Message**, **Continue keys**, **Pass through**). Each mode hides the other's fields; Continue key requires a chord.
+- Wait has two modes: **Timed** (sleep **Time** ms) and **Continue key** (**Message**, **Continue keys**, **Pass through**). The other mode's fields are unused ([action-tree.md](../ui/action-tree.md#unused-fields)); Continue key requires a chord.
 - Blank Wait seeds Timed with the default duration.
 - Continue key passes the chord through when asked and uses the Android continue path on Android.
 
