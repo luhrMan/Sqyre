@@ -91,16 +91,16 @@ impl View for StatusView {
 }
 
 /// The Macros page: list left, tree centre, the selected action's
-/// form right. Field order is panel order (egui panels reserve
-/// before the centre panel shows): left, right, then centre.
+/// form right. Field order is reading order only; the derive shows
+/// placed fields in panel-safe order (centre last).
 #[derive(View)]
 pub struct MacroPageView<'a> {
     #[field(place = Left)]
     pub list: MacroListView<'a>,
-    #[field(place = Right)]
-    pub form: ActionFormView<'a>,
     #[field(place = Center)]
     pub center: MacroCenterView<'a>,
+    #[field(place = Right)]
+    pub form: ActionFormView<'a>,
 }
 
 pub struct MacroListView<'a> {

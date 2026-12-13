@@ -5,7 +5,9 @@ use crate::widgets::tree::TreeMove;
 
 /// Where a node's view sits in the shell (I15 depth → place). A view
 /// type's `#[derive(View)]` fields say their place; the walk switches
-/// on it exhaustively.
+/// on it exhaustively. Show order is not declaration order: the
+/// derive emits placed fields toolbar, status, left, right, centre,
+/// window (see `layout`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     /// The toolbar: run state, undo/redo, page commands.

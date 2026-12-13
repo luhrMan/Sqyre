@@ -30,6 +30,8 @@
 //! Generated code names the domain only through
 //! `::sqyre_next_domain::__private`.
 
+use std::collections::HashSet;
+
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{quote, quote_spanned};
@@ -52,7 +54,11 @@ pub fn derive_fields(input: TokenStream) -> TokenStream {
 /// field carries no `place`), an enum shows its one held value. Its
 /// only attribute is `place`; a saved type's `#[derive(Fields)]`
 /// attributes are rejected here, and `Fields` rejects `place`.
-/// Generated code names `::sqyre_next_ui::__private` only.
+/// Placed fields show in panel-safe order (toolbar, status, left,
+/// right, then unplaced fields, then centre, then window) whatever
+/// the declaration order: egui panels reserve as they show, so the
+/// centre panel must come after every side panel. Generated code
+/// names `::sqyre_next_ui::__private` only.
 #[proc_macro_derive(View, attributes(field))]
 pub fn derive_view(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -84,7 +90,7 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     "`#[derive(View)]` is for structs with named fields, or enums of variants",
                 ));
             };
-            let calls = named
+            let entries = named
                 .named
                 .iter()
                 .map(|f| {
@@ -92,15 +98,74 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     let raw = ident.to_string();
                     let segment = raw.strip_prefix("r#").unwrap_or(&raw).to_string();
                     let segment = quote!(#p::Segment::Named(#segment));
-                    match view_place(f)? {
-                        Some(place) => {
+                    let place = view_place(f)?;
+                    let call = match &place {
+                        Some((_, place)) => {
                             let place = quote!(#p::Place::#place);
-                            Ok(quote!(cx.place(#place, #segment, &mut self.#ident);))
+                            quote!(cx.place(#place, #segment, &mut self.#ident);)
                         }
-                        None => Ok(quote!(cx.show_child(#segment, &mut self.#ident);)),
-                    }
+                        None => quote!(cx.show_child(#segment, &mut self.#ident);),
+                    };
+                    Ok((place, call))
                 })
                 .collect::<syn::Result<Vec<_>>>()?;
+            // One panel per place per view (Window repeats: its id
+            // is the field's path). A second literal-id panel would
+            // share the first one's persisted state under an egui
+            // id-clash warning; reject it here instead.
+            let mut seen: HashSet<ViewPlace> = HashSet::new();
+            for (place, _) in &entries {
+                let Some((kind, ident)) = place else {
+                    continue;
+                };
+                if *kind == ViewPlace::Window {
+                    continue;
+                }
+                if !seen.insert(*kind) {
+                    return Err(syn::Error::new(
+                        ident.span(),
+                        format!(
+                            "duplicate `place = {}`: a view shows one panel per place \
+                             (Window may repeat)",
+                            kind.name()
+                        ),
+                    ));
+                }
+            }
+            // Panel-safe order: side panels first (toolbar, status,
+            // left, right), then unplaced fields (their placed
+            // descendants still land before the centre), then the
+            // centre panel, then windows. Declaration order only
+            // breaks ties within one rank.
+            let mut panels: Vec<(u8, TokenStream2)> = entries
+                .iter()
+                .filter_map(|(place, call)| {
+                    let rank = place.as_ref().map(|(kind, _)| kind.rank())?;
+                    (rank < ViewPlace::Center.rank()).then_some((rank, call.clone()))
+                })
+                .collect();
+            panels.sort_by_key(|(rank, _)| *rank);
+            let unplaced = entries
+                .iter()
+                .filter(|(place, _)| place.is_none())
+                .map(|(_, call)| call.clone());
+            let centre = entries.iter().filter(|(place, _)| {
+                place
+                    .as_ref()
+                    .is_some_and(|(kind, _)| *kind == ViewPlace::Center)
+            });
+            let windows = entries.iter().filter(|(place, _)| {
+                place
+                    .as_ref()
+                    .is_some_and(|(kind, _)| kind.rank() > ViewPlace::Center.rank())
+            });
+            let calls: Vec<TokenStream2> = panels
+                .into_iter()
+                .map(|(_, call)| call)
+                .chain(unplaced)
+                .chain(centre.map(|(_, call)| call.clone()))
+                .chain(windows.map(|(_, call)| call.clone()))
+                .collect();
             quote!(#(#calls)*)
         }
         Data::Enum(data) => {
@@ -139,9 +204,61 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
     })
 }
 
+const VIEW_PLACES: &str = "Toolbar, Status, Left, Center, Right, Window";
+
+/// A validated `place` name, with its panel-safe show rank: side
+/// panels in outermost-first order, then the centre, then windows.
+/// Parses once in `view_place`, so ordering and duplicate checks
+/// never see an unknown name.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum ViewPlace {
+    Toolbar,
+    Status,
+    Left,
+    Center,
+    Right,
+    Window,
+}
+
+impl ViewPlace {
+    fn from_ident(place: &Ident) -> Option<Self> {
+        match place.to_string().as_str() {
+            "Toolbar" => Some(Self::Toolbar),
+            "Status" => Some(Self::Status),
+            "Left" => Some(Self::Left),
+            "Center" => Some(Self::Center),
+            "Right" => Some(Self::Right),
+            "Window" => Some(Self::Window),
+            _ => None,
+        }
+    }
+
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Toolbar => 0,
+            Self::Status => 1,
+            Self::Left => 2,
+            Self::Right => 3,
+            Self::Center => 4,
+            Self::Window => 5,
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Toolbar => "Toolbar",
+            Self::Status => "Status",
+            Self::Left => "Left",
+            Self::Center => "Center",
+            Self::Right => "Right",
+            Self::Window => "Window",
+        }
+    }
+}
+
 /// The `place` of one view field, if it carries one. Any other
 /// `#[field(...)]` attribute is a `Fields` attribute and is rejected.
-fn view_place(f: &syn::Field) -> syn::Result<Option<Ident>> {
+fn view_place(f: &syn::Field) -> syn::Result<Option<(ViewPlace, Ident)>> {
     let mut place = None;
     for attr in &f.attrs {
         if !attr.path().is_ident("field") {
@@ -161,7 +278,13 @@ fn view_place(f: &syn::Field) -> syn::Result<Option<Ident>> {
             match name.as_str() {
                 "place" => {
                     let ident: Ident = meta.value()?.parse()?;
-                    place = Some(ident);
+                    let Some(kind) = ViewPlace::from_ident(&ident) else {
+                        return Err(syn::Error::new(
+                            ident.span(),
+                            format!("unknown place `{ident}`; expected one of: {VIEW_PLACES}"),
+                        ));
+                    };
+                    place = Some((kind, ident));
                     Ok(())
                 }
                 other => Err(meta.error(format!(

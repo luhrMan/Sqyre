@@ -3,11 +3,10 @@
 //! Panel placement (I15 depth → place): the only module that names
 //! egui panels. This is a thin match over egui's native panels —
 //! top, bottom, left, right, then the centre panel last — with no
-//! machinery of our own around them. A page's views show their
-//! panels from the root `Ui` in that order; egui's own panel state
-//! does the rest.
-
-use sqyre_next_theme::Size;
+//! machinery of our own around them. The `View` derive emits a
+//! view's placed fields in that order, so panels show from the root
+//! `Ui` panel-safely whatever the declaration order; egui's own
+//! panel state does the rest.
 
 use crate::intent::Place;
 use crate::path::{Path, Segment};
@@ -59,17 +58,13 @@ pub(crate) fn show_place(
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
 fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut egui::Ui)) {
-    let total = ui.available_width();
-    panel
-        .default_size(Size::SidePanel.points())
-        .resizable(true)
-        .min_size((total * 0.15).max(Size::SidePanelMin.points().min(total)))
-        .max_size(total * 0.35)
-        .show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, contents);
-        });
+    // Sizing is egui's: its default width and persisted panel state
+    // decide, with no range of our own to fight them.
+    panel.show(ui, |ui| {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, contents);
+    });
 }
 
 /// A window's title from its path's last named segment.

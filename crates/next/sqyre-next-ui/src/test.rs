@@ -379,6 +379,74 @@ mod tests {
         }
     }
 
+    /// Declaration order must not matter: the derive shows placed
+    /// fields panel-safely (centre last) whatever the order written.
+    #[derive(crate::View)]
+    struct OutOfOrderRoot {
+        #[field(place = Center)]
+        center: LeafList,
+        #[field(place = Right)]
+        form: LeafList,
+        #[field(place = Left)]
+        list: LeafList,
+    }
+
+    struct OutOfOrderApp {
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl OutOfOrderApp {
+        fn new() -> Self {
+            Self {
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for OutOfOrderApp {
+        type Root<'a> = OutOfOrderRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: OutOfOrderRoot {
+                    center: LeafList("Center field"),
+                    form: LeafList("Form field"),
+                    list: LeafList("List field"),
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn derived_places_show_panel_safely_in_any_declaration_order() {
+        let mut harness = Harness::new(OutOfOrderApp::new());
+        harness.run();
+        let list = harness.label_rect("List field").expect("left panel label");
+        let centre = harness
+            .label_rect("Center field")
+            .expect("centre panel label");
+        let form = harness.label_rect("Form field").expect("right panel label");
+        // Left panel hugs the left edge, centre starts after it,
+        // the right panel sits at the right edge of the 960 harness.
+        assert!(list[0] < 100.0, "left label at {list:?}");
+        assert!(centre[0] > 150.0, "centre label at {centre:?}");
+        assert!(form[0] > 600.0, "right label at {form:?}");
+    }
+
     #[test]
     fn harness_renders_and_intent_round_trips() {
         let mut harness = Harness::new(CounterApp::new());

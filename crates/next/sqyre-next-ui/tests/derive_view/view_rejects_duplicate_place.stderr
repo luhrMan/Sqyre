@@ -1,0 +1,5 @@
+error: duplicate `place = Left`: a view shows one panel per place (Window may repeat)
+  --> tests/derive_view/view_rejects_duplicate_place.rs:13:21
+   |
+13 |     #[field(place = Left)]
+   |                     ^^^^

@@ -7,5 +7,7 @@ fn derive_view_messages() {
     let t = trybuild::TestCases::new();
     t.pass("tests/derive_view/view_positive.rs");
     t.compile_fail("tests/derive_view/view_rejects_kind.rs");
+    t.compile_fail("tests/derive_view/view_rejects_bad_place.rs");
+    t.compile_fail("tests/derive_view/view_rejects_duplicate_place.rs");
     t.compile_fail("tests/derive_view/fields_rejects_place.rs");
 }

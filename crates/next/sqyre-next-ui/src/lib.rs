@@ -5,6 +5,11 @@
 //! eframe shell glue. With the overlay it is one of only two egui
 //! crates in the new tree.
 
+// The `View` derive's generated code names `::sqyre_next_ui`; inside
+// this crate that path needs the self-alias (as in sqyre-next-domain).
+#[cfg(test)]
+extern crate self as sqyre_next_ui;
+
 pub(crate) mod layout;
 pub(crate) mod surface;
 pub(crate) mod widgets;

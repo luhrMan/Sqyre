@@ -35,10 +35,6 @@ pub enum Size {
     ScrollMin,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
-    /// Smallest a side panel may be dragged to.
-    SidePanelMin,
-    /// A side panel's default width (today's shell side-panel default).
-    SidePanel,
 }
 
 impl Size {
@@ -47,8 +43,6 @@ impl Size {
             Self::Icon => 18.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
-            Self::SidePanelMin => 120.0,
-            Self::SidePanel => 200.0,
         }
     }
 }
@@ -119,7 +113,5 @@ mod tests {
         assert!(Line::Mark.width() < Line::Focus.width());
         assert!(Size::Icon.points() < Size::ScrollMin.points());
         assert!(Size::ScrollMin.points() < Size::EditorMin.points());
-        assert!(Size::EditorMin.points() < Size::SidePanelMin.points());
-        assert!(Size::SidePanelMin.points() < Size::SidePanel.points());
     }
 }
