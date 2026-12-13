@@ -15,6 +15,7 @@ mod env;
 mod error;
 mod fs;
 mod handle;
+mod history;
 mod library;
 mod op;
 
@@ -23,6 +24,7 @@ pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
 pub use dirs::{ConfigDir, DataDir, Home, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE};
 pub use error::{PersistError, Result};
 pub use handle::{Checked, LibraryHandle, LiveHolders, SaveError, Saves, Writer};
+pub use history::{UndoState, UNDO_LIMIT};
 pub use library::Library;
 pub use op::{
     ChangeReport, CommitError, Draft, Entity, Held, InMacro, InProgram, InTree, OfProgram, Op,

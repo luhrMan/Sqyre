@@ -59,7 +59,7 @@ pub enum EncodeError {
 }
 
 /// One kind's section of `db.yaml`.
-trait Section: Sized {
+pub(crate) trait Section: Sized {
     type K: Kind;
     const KEY: &'static str;
     /// The entry's format problems; its name is its key, never written

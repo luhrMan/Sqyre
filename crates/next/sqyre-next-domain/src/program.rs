@@ -135,6 +135,22 @@ impl<K: Kind, T> Entities<K, T> {
         self.entries.insert(at, entry);
         Some(old)
     }
+    /// Each entity with its identity and name, in name order.
+    pub fn entries(&self) -> impl Iterator<Item = (EntityId<K>, &EntityName<K>, &T)> {
+        self.entries.iter().map(|e| (e.id, &e.name, &e.value))
+    }
+    /// Puts `value` back as `name` with the identity `id` it had; `false`,
+    /// changing nothing, when `name`'s key or `id` is held.
+    pub fn put_back(&mut self, id: EntityId<K>, name: EntityName<K>, value: T) -> bool {
+        if self.contains(name.key()) || self.entries.iter().any(|e| e.id == id) {
+            return false;
+        }
+        let at = self
+            .entries
+            .partition_point(|e| Self::before(&e.name, &name));
+        self.entries.insert(at, Entry { id, name, value });
+        true
+    }
     /// Gives every entity a new identity: a copy's entities are not the
     /// originals.
     pub fn renew_ids(&mut self) {
@@ -871,6 +887,20 @@ mod tests {
         assert_eq!(names(&e), ["Apple", "Sack"]);
         assert_eq!(e.id(&NameKey::of("sack")), Some(bag));
         *e.by_id_mut(apple).unwrap() = 5;
+        let (name, value) = e.remove_by_id(bag).unwrap();
+        assert!(
+            e.put_back(bag, name.clone(), value),
+            "back under its identity"
+        );
+        assert!(
+            !e.put_back(bag, EntityName::new("Other"), 9),
+            "its identity is held"
+        );
+        assert!(!e.put_back(EntityId::new(), name, 9), "its name is held");
+        assert_eq!(
+            e.entries().map(|(id, _, _)| id).collect::<Vec<_>>(),
+            [apple, bag]
+        );
         assert_eq!(
             e.remove_by_id(apple).map(|(n, v)| (n.to_string(), v)),
             Some(("Apple".into(), 5))

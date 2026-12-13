@@ -512,9 +512,20 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    with the history that reads them (step 6), and a delete's files go to
    `trash/`, pruned at startup after `TRASH_KEEP_DAYS` (30), with the
    program files (step 7): no entity has files before then.
-6. **History.** Private `History`: undo and redo commit inverse ops;
-   reload, import and move clear it; outside persist it is only
-   `UndoState`. `undo`, `redo`, `undo_state` on `Writer`.
+6. **History.** Private `History`: each commit records one step, the
+   inverse of what it did: the macros and programs it changed as they
+   were, each under its identity, with the broken entries and the live
+   hotkey tag filters when it changed those. Every change lives inside a
+   macro or a program, so putting those back undoes it exactly,
+   references included, and targets still name what they named. An entry
+   counts as changed when it saves differently: names and references
+   compare by key, so a case-only rename is caught only that way.
+   `Writer::undo` / `redo(LiveHolders)` save like a commit (a failed save
+   changes nothing and keeps the step) and record the step that reverses
+   them; a new commit drops the redo steps; `UNDO_LIMIT` (100) keeps the
+   newest. `set_saves` (a move) clears it; a reload or import is a new
+   `LibraryHandle`, so it starts empty. Outside persist it is only
+   `UndoState`.
 7. **Programs** load and save through the program entity types: no
    `parse.rs` walk, no `encode.rs` merge, no `.max(1)`; `ProgramCatalog`
    keeps only indexing and files. The YAML Builder and import check

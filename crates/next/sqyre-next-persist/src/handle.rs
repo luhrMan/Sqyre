@@ -8,6 +8,7 @@
 
 use crate::error::PersistError;
 use crate::fs::atomic_write;
+use crate::history::{History, Step, UndoState};
 use crate::op::{ChangeReport, CommitError, Op, Preview};
 use crate::{DataDir, Library};
 use sqyre_next_domain::{apply_tag_change, RefEdit, TagName};
@@ -100,12 +101,13 @@ impl SaveError {
     }
 }
 
-/// A library that loaded, and where it saves.
+/// A library that loaded, where it saves, and its undo history.
 #[derive(Debug)]
 pub struct Writer {
     library: Library,
     saves: Saves,
     save_error: Option<SaveError>,
+    history: History,
 }
 
 impl Writer {
@@ -114,6 +116,7 @@ impl Writer {
             library,
             saves,
             save_error: None,
+            history: History::default(),
         }
     }
 
@@ -149,9 +152,64 @@ impl Writer {
         self.save_error.as_ref()
     }
 
-    /// Save to `saves` from now on (the data folder moved).
+    /// Save to `saves` from now on (the data folder moved). The history
+    /// goes: its steps belong to the library where it was.
     pub fn set_saves(&mut self, saves: Saves) {
         self.saves = saves;
+        self.history.clear();
+    }
+
+    /// Whether there is a commit to undo and an undo to redo.
+    pub fn undo_state(&self) -> UndoState {
+        self.history.state()
+    }
+
+    /// Undo the last commit (or redo), saving like a commit: when the save
+    /// fails, nothing changes and the step stays. Nothing to undo is no
+    /// change.
+    pub fn undo(&mut self, live: LiveHolders<'_>) -> Result<(), SaveError> {
+        let Some(step) = self.history.take_undo() else {
+            return Ok(());
+        };
+        match self.take_step(&step, live) {
+            Ok(redo) => {
+                self.history.undone(redo);
+                Ok(())
+            }
+            Err(e) => {
+                self.history.put_back_undo(step);
+                Err(e)
+            }
+        }
+    }
+
+    /// Redo the last undo, saving like a commit.
+    pub fn redo(&mut self, live: LiveHolders<'_>) -> Result<(), SaveError> {
+        let Some(step) = self.history.take_redo() else {
+            return Ok(());
+        };
+        match self.take_step(&step, live) {
+            Ok(undo) => {
+                self.history.redone(undo);
+                Ok(())
+            }
+            Err(e) => {
+                self.history.put_back_redo(step);
+                Err(e)
+            }
+        }
+    }
+
+    /// Applies `step` and saves; returns the step that reverses it.
+    fn take_step(&mut self, step: &Step, live: LiveHolders<'_>) -> Result<Step, SaveError> {
+        let inverse = step.inverse_in(&self.library, live.hotkey_tag_filters);
+        let mut library = self.library.clone();
+        let mut filters = live.hotkey_tag_filters.clone();
+        step.apply(&mut library, &mut filters);
+        self.save(&library)?;
+        self.library = library;
+        *live.hotkey_tag_filters = filters;
+        Ok(inverse)
     }
 
     /// Write `library` where the writer saves, keeping a failure until a
@@ -210,8 +268,8 @@ impl Checked<'_> {
     }
 
     /// Save the library after the ops and make it the writer's, following
-    /// the renames and deletes through `live`. When the save fails, nothing
-    /// changes.
+    /// the renames and deletes through `live`; one undo step. When the save
+    /// fails, nothing changes.
     pub fn commit(self, live: LiveHolders<'_>) -> Result<ChangeReport, SaveError> {
         let Checked {
             writer,
@@ -219,8 +277,12 @@ impl Checked<'_> {
             report,
         } = self;
         writer.save(&library)?;
+        let mut filters = live.hotkey_tag_filters.clone();
+        follow_live(&mut filters, &report.changes);
+        let step = Step::between(&writer.library, &library, live.hotkey_tag_filters, &filters);
+        writer.history.committed(step);
         writer.library = library;
-        follow_live(live.hotkey_tag_filters, &report.changes);
+        *live.hotkey_tag_filters = filters;
         Ok(report)
     }
 }

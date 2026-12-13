@@ -1,0 +1,225 @@
+//! Undo and redo: each commit is one step.
+//!
+//! A step is the inverse of a commit: the macros and programs it changed
+//! as they were before, each under its identity, with the entries that did
+//! not load and the live hotkey tag filters when it changed those. Every
+//! change lives inside a macro or a program, so putting those back undoes
+//! it exactly, references included, and the targets naming them still
+//! hold. Undoing a step records the step that redoes it, the same way.
+
+use crate::broken::BrokenEntry;
+use crate::db::Section;
+use crate::Library;
+use sqyre_next_domain::{kind, Entities, EntityId, EntityName, Kind, TagName};
+
+/// How many steps undo keeps; the oldest go first.
+pub const UNDO_LIMIT: usize = 100;
+
+/// Whether there is a step to undo and one to redo: all that is seen of
+/// the history outside the library.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UndoState {
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+/// The steps to undo, newest last, and the steps undo made to redo.
+#[derive(Debug, Default)]
+pub(crate) struct History {
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+}
+
+impl History {
+    pub(crate) fn state(&self) -> UndoState {
+        UndoState {
+            can_undo: !self.undo.is_empty(),
+            can_redo: !self.redo.is_empty(),
+        }
+    }
+
+    /// A commit's step: undoable, and nothing left to redo.
+    pub(crate) fn committed(&mut self, step: Step) {
+        if step.is_empty() {
+            return;
+        }
+        self.undo.push(step);
+        if self.undo.len() > UNDO_LIMIT {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    pub(crate) fn take_undo(&mut self) -> Option<Step> {
+        self.undo.pop()
+    }
+
+    pub(crate) fn take_redo(&mut self) -> Option<Step> {
+        self.redo.pop()
+    }
+
+    /// An undo's own inverse, to redo.
+    pub(crate) fn undone(&mut self, redo: Step) {
+        self.redo.push(redo);
+    }
+
+    /// A redo's own inverse, to undo again.
+    pub(crate) fn redone(&mut self, undo: Step) {
+        self.undo.push(undo);
+    }
+
+    /// A step that could not be saved goes back where it was.
+    pub(crate) fn put_back_undo(&mut self, step: Step) {
+        self.undo.push(step);
+    }
+
+    pub(crate) fn put_back_redo(&mut self, step: Step) {
+        self.redo.push(step);
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+}
+
+/// One entry of a kind as a step keeps it: its identity, and its name and
+/// value, or `None` where the library did not hold it.
+type Kept<K, T> = (EntityId<K>, Option<(EntityName<K>, T)>);
+
+/// What a step puts back.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Step {
+    macros: Vec<Kept<kind::Macro, sqyre_next_domain::Macro>>,
+    programs: Vec<Kept<kind::Program, sqyre_next_domain::Program>>,
+    broken_macros: Option<Vec<BrokenEntry<kind::Macro>>>,
+    broken_programs: Option<Vec<BrokenEntry<kind::Program>>>,
+    hotkey_tag_filters: Option<Vec<TagName>>,
+}
+
+impl Step {
+    fn is_empty(&self) -> bool {
+        self.macros.is_empty()
+            && self.programs.is_empty()
+            && self.broken_macros.is_none()
+            && self.broken_programs.is_none()
+            && self.hotkey_tag_filters.is_none()
+    }
+
+    /// What puts `after` back to `before`: each entry `after` changed, as
+    /// `before` held it.
+    pub(crate) fn between(
+        before: &Library,
+        after: &Library,
+        filters_before: &[TagName],
+        filters_after: &[TagName],
+    ) -> Self {
+        Self {
+            macros: changed(&before.macros, &after.macros),
+            programs: changed(&before.programs, &after.programs),
+            broken_macros: broken_changed(&before.broken_macros, &after.broken_macros),
+            broken_programs: broken_changed(&before.broken_programs, &after.broken_programs),
+            hotkey_tag_filters: (filters_before != filters_after).then(|| filters_before.to_vec()),
+        }
+    }
+
+    /// The step that puts `library` (with `filters`) back as it is now,
+    /// once this step is applied: the same entries, as they are now.
+    pub(crate) fn inverse_in(&self, library: &Library, filters: &[TagName]) -> Self {
+        Self {
+            macros: now(&library.macros, &self.macros),
+            programs: now(&library.programs, &self.programs),
+            broken_macros: self
+                .broken_macros
+                .as_ref()
+                .map(|_| library.broken_macros.clone()),
+            broken_programs: self
+                .broken_programs
+                .as_ref()
+                .map(|_| library.broken_programs.clone()),
+            hotkey_tag_filters: self.hotkey_tag_filters.as_ref().map(|_| filters.to_vec()),
+        }
+    }
+
+    /// Puts the step's entries back into `library` and `filters`.
+    pub(crate) fn apply(&self, library: &mut Library, filters: &mut Vec<TagName>) {
+        put_back(&mut library.macros, &self.macros);
+        put_back(&mut library.programs, &self.programs);
+        if let Some(broken) = &self.broken_macros {
+            library.broken_macros = broken.clone();
+        }
+        if let Some(broken) = &self.broken_programs {
+            library.broken_programs = broken.clone();
+        }
+        if let Some(kept) = &self.hotkey_tag_filters {
+            *filters = kept.clone();
+        }
+    }
+}
+
+/// Each entry of `before` that `after` does not save the same, and each one
+/// `after` added (as `None`). Names and references compare by key, so a
+/// value is compared as it saves: a change of spelling is a change. One
+/// that does not save is kept, as a step may hold more than it changed.
+fn changed<T: Section + Clone>(
+    before: &Entities<T::K, T>,
+    after: &Entities<T::K, T>,
+) -> Vec<Kept<T::K, T>> {
+    let saved = |v: &T| v.encode().ok();
+    let mut kept = Vec::new();
+    for (id, name, value) in before.entries() {
+        let same = after.by_id(id).is_some_and(|(n, v)| {
+            n.as_str() == name.as_str() && saved(v).is_some_and(|s| Some(s) == saved(value))
+        });
+        if !same {
+            kept.push((id, Some((name.clone(), value.clone()))));
+        }
+    }
+    for (id, _, _) in after.entries() {
+        if before.by_id(id).is_none() {
+            kept.push((id, None));
+        }
+    }
+    kept
+}
+
+/// The entries `step` names, as `now` holds them.
+fn now<K: Kind, T: Clone>(now: &Entities<K, T>, step: &[Kept<K, T>]) -> Vec<Kept<K, T>> {
+    step.iter()
+        .map(|(id, _)| {
+            let held = now.by_id(*id).map(|(n, v)| (n.clone(), v.clone()));
+            (*id, held)
+        })
+        .collect()
+}
+
+/// Takes out every entry `step` names, then puts back those it holds, so a
+/// rename's two names never meet.
+fn put_back<K: Kind, T: Clone>(entities: &mut Entities<K, T>, step: &[Kept<K, T>]) {
+    for (id, _) in step {
+        entities.remove_by_id(*id);
+    }
+    for (id, held) in step {
+        if let Some((name, value)) = held {
+            // The entries the step leaves alone are as they were when it
+            // was taken, so neither the name nor the identity is held.
+            let put = entities.put_back(*id, name.clone(), value.clone());
+            debug_assert!(put, "a step's entry goes back where it was");
+        }
+    }
+}
+
+fn broken_changed<K: Kind>(
+    before: &[BrokenEntry<K>],
+    after: &[BrokenEntry<K>],
+) -> Option<Vec<BrokenEntry<K>>> {
+    let names = |b: &[BrokenEntry<K>]| {
+        b.iter()
+            .map(|e| e.name().as_str().to_string())
+            .collect::<Vec<_>>()
+    };
+    (names(before) != names(after)).then(|| before.to_vec())
+}
+
+#[cfg(test)]
+mod tests;

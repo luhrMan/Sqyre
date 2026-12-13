@@ -9,7 +9,7 @@ use thiserror::Error;
 /// A `db.yaml` entry of kind `K` that does not load. It stays in the
 /// library as written: a save writes it back unchanged, key included, its
 /// name stays taken, and it is no use until its YAML is fixed.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct BrokenEntry<K: Kind> {
     /// The name its key gives it ([`BrokenEntry::name_of`]).
     name: EntityName<K>,
@@ -19,6 +19,17 @@ pub struct BrokenEntry<K: Kind> {
     yaml: Value,
     /// Why it does not load.
     error: Arc<EntryError>,
+}
+
+impl<K: Kind> Clone for BrokenEntry<K> {
+    fn clone(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            key: self.key.clone(),
+            yaml: self.yaml.clone(),
+            error: Arc::clone(&self.error),
+        }
+    }
 }
 
 /// Why one `db.yaml` entry does not load.

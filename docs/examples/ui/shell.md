@@ -29,6 +29,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 ### Builders
 
 - The AI Macro Builder's import checks its macro and refuses a whole `db.yaml`.
+- Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; moving the data folder or loading the library again clears them.
 - An AI or YAML import is a new macro ([entities.md](entities.md#names)), and a YAML Apply under a new name renames the macro; each is one save and one undo step.
 - A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once its YAML loads and checks out, under a free name, and selects it; Run Macro actions that called it follow that name.
 
@@ -48,6 +49,17 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_program_that_does_not_load_survives_and_holds_its_name`
 - the one where db.yaml is not a db.yaml → the library is empty, nothing can change it, and the file stays as written  
   `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_library_that_did_not_load_has_no_writer_and_is_not_saved_over`
+
+- the one where program Game is renamed Quest and undone → Game is back with its references and the hotkey tag filter "Game/raid"; redo makes it Quest again  
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::undo_and_redo_a_rename_put_back_names_references_live_filters_and_targets`
+- the one where Inner and then Farm (which runs Inner and has an overlay button) are deleted and both undone → both macros, the Run Macro reference and the button are back  
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::undoing_a_delete_brings_back_the_macro_its_references_and_its_buttons`
+- the one where 102 macros are made, all undone, and one more made → 100 undo, M0 and M1 stay, nothing is left to redo  
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
+- the one where an undo can't be saved → nothing changes and it can be undone again  
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::an_undo_that_can_not_be_saved_changes_nothing_and_stays`
+- the one where any run of creates, renames (a case-only one included), deletes and edits is undone → the library is as it was, every identity and live filter included  
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::undo_inverts_every_commit_and_redo_inverts_every_undo`
 
 ## Questions
 
