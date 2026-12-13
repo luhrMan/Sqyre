@@ -5,7 +5,7 @@
 
 use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, KeyedRows};
 use crate::{
-    kind, AtlasMemberId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey,
+    kind, AtlasMemberId, EntityId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey,
     OverlayButton, Percent, ScalarValue, TagName, Unused, Visit,
 };
 use serde::de::{Error as _, MapAccess, Visitor};
@@ -22,10 +22,29 @@ use thiserror::Error;
 /// under its name, the key of the kind's mapping: one spelling per entity.
 /// A name written twice fails to read; names that differ only in case both
 /// read, side by side, for the library to report ([`Entities::twins`]).
-#[derive(Clone, PartialEq)]
+/// Each entity gets an [`EntityId`] when it is read or added, kept while it
+/// is replaced under its name.
+#[derive(Clone)]
 pub struct Entities<K: Kind, T> {
     /// Sorted by name key, then by spelling.
-    entries: Vec<(EntityName<K>, T)>,
+    entries: Vec<Entry<K, T>>,
+}
+
+#[derive(Clone)]
+struct Entry<K: Kind, T> {
+    id: EntityId<K>,
+    name: EntityName<K>,
+    value: T,
+}
+
+impl<K: Kind, T> Entry<K, T> {
+    fn new(name: EntityName<K>, value: T) -> Self {
+        Self {
+            id: EntityId::new(),
+            name,
+            value,
+        }
+    }
 }
 
 impl<K: Kind, T> Entities<K, T> {
@@ -45,25 +64,38 @@ impl<K: Kind, T> Entities<K, T> {
 
     /// Each entity and its name, in name order.
     pub fn iter(&self) -> impl Iterator<Item = (&EntityName<K>, &T)> {
-        self.entries.iter().map(|(name, value)| (name, value))
+        self.entries.iter().map(|e| (&e.name, &e.value))
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&EntityName<K>, &mut T)> {
-        self.entries.iter_mut().map(|(name, value)| (&*name, value))
+        self.entries.iter_mut().map(|e| (&e.name, &mut e.value))
     }
 
     /// The entity whose name has `key`.
     pub fn get(&self, key: &NameKey) -> Option<&T> {
-        self.position(key).map(|i| &self.entries[i].1)
+        self.position(key).map(|i| &self.entries[i].value)
     }
 
     pub fn get_mut(&mut self, key: &NameKey) -> Option<&mut T> {
-        self.position(key).map(|i| &mut self.entries[i].1)
+        self.position(key).map(|i| &mut self.entries[i].value)
     }
 
     /// The name, as spelled, of the entity whose name has `key`.
     pub fn name(&self, key: &NameKey) -> Option<&EntityName<K>> {
-        self.position(key).map(|i| &self.entries[i].0)
+        self.position(key).map(|i| &self.entries[i].name)
+    }
+
+    /// The identity of the entity whose name has `key`.
+    pub fn id(&self, key: &NameKey) -> Option<EntityId<K>> {
+        self.position(key).map(|i| self.entries[i].id)
+    }
+
+    /// The entity with identity `id`, and its name.
+    pub fn by_id(&self, id: EntityId<K>) -> Option<(&EntityName<K>, &T)> {
+        self.entries
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| (&e.name, &e.value))
     }
 
     /// Whether an entity's name has `key`.
@@ -71,16 +103,16 @@ impl<K: Kind, T> Entities<K, T> {
         self.position(key).is_some()
     }
 
-    /// Adds `value` as `name`, or replaces the entity with `name`'s key
-    /// (keeping its spelling) and returns it.
+    /// Adds `value` as `name` with a new identity, or replaces the entity
+    /// with `name`'s key (keeping its spelling and identity) and returns it.
     pub fn insert(&mut self, name: EntityName<K>, value: T) -> Option<T> {
         match self.position(name.key()) {
-            Some(i) => Some(std::mem::replace(&mut self.entries[i].1, value)),
+            Some(i) => Some(std::mem::replace(&mut self.entries[i].value, value)),
             None => {
                 let at = self
                     .entries
-                    .partition_point(|(n, _)| Self::before(n, &name));
-                self.entries.insert(at, (name, value));
+                    .partition_point(|e| Self::before(&e.name, &name));
+                self.entries.insert(at, Entry::new(name, value));
                 None
             }
         }
@@ -88,7 +120,10 @@ impl<K: Kind, T> Entities<K, T> {
 
     /// Takes out the entity whose name has `key`, with its spelling.
     pub fn remove(&mut self, key: &NameKey) -> Option<(EntityName<K>, T)> {
-        self.position(key).map(|i| self.entries.remove(i))
+        self.position(key).map(|i| {
+            let e = self.entries.remove(i);
+            (e.name, e.value)
+        })
     }
 
     /// Pairs of names that differ only in case (or spacing): one entity
@@ -96,14 +131,14 @@ impl<K: Kind, T> Entities<K, T> {
     pub fn twins(&self) -> Vec<[&EntityName<K>; 2]> {
         self.entries
             .windows(2)
-            .filter(|pair| pair[0].0 == pair[1].0)
-            .map(|pair| [&pair[0].0, &pair[1].0])
+            .filter(|pair| pair[0].name == pair[1].name)
+            .map(|pair| [&pair[0].name, &pair[1].name])
             .collect()
     }
 
     fn position(&self, key: &NameKey) -> Option<usize> {
-        let at = self.entries.partition_point(|(n, _)| n.key() < key);
-        (self.entries.get(at).is_some_and(|(n, _)| n.key() == key)).then_some(at)
+        let at = self.entries.partition_point(|e| e.name.key() < key);
+        (self.entries.get(at).is_some_and(|e| e.name.key() == key)).then_some(at)
     }
 
     /// The order entries are kept in: by key, then by spelling.
@@ -113,7 +148,7 @@ impl<K: Kind, T> Entities<K, T> {
 
     fn sort(&mut self) {
         self.entries
-            .sort_by(|(a, _), (b, _)| (a.key(), a.as_str()).cmp(&(b.key(), b.as_str())));
+            .sort_by(|a, b| (a.name.key(), a.name.as_str()).cmp(&(b.name.key(), b.name.as_str())));
     }
 }
 
@@ -123,11 +158,29 @@ impl<K: Kind, T> Default for Entities<K, T> {
     }
 }
 
-/// Keeps every entry, twins included, in name order.
+/// Contents only: two collections are equal when they hold the same names,
+/// spelled the same, with equal values. Identities are who an entity is
+/// while Sqyre runs, not what it holds, so a reload equals what was saved.
+impl<K: Kind, T: PartialEq> PartialEq for Entities<K, T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries.len() == other.entries.len()
+            && self
+                .entries
+                .iter()
+                .zip(&other.entries)
+                .all(|(a, b)| a.name.as_str() == b.name.as_str() && a.value == b.value)
+    }
+}
+
+/// Keeps every entry, twins included, in name order, each with a new
+/// identity.
 impl<K: Kind, T> FromIterator<(EntityName<K>, T)> for Entities<K, T> {
     fn from_iter<I: IntoIterator<Item = (EntityName<K>, T)>>(iter: I) -> Self {
         let mut out = Self {
-            entries: iter.into_iter().collect(),
+            entries: iter
+                .into_iter()
+                .map(|(name, value)| Entry::new(name, value))
+                .collect(),
         };
         out.sort();
         out
@@ -137,7 +190,7 @@ impl<K: Kind, T> FromIterator<(EntityName<K>, T)> for Entities<K, T> {
 impl<K: Kind, T: fmt::Debug> fmt::Debug for Entities<K, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_map()
-            .entries(self.entries.iter().map(|(n, v)| (n.as_str(), v)))
+            .entries(self.entries.iter().map(|e| (e.name.as_str(), &e.value)))
             .finish()
     }
 }
@@ -145,8 +198,8 @@ impl<K: Kind, T: fmt::Debug> fmt::Debug for Entities<K, T> {
 impl<K: Kind, T: Serialize> Serialize for Entities<K, T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(self.entries.len()))?;
-        for (name, value) in &self.entries {
-            map.serialize_entry(name.as_str(), value)?;
+        for e in &self.entries {
+            map.serialize_entry(e.name.as_str(), &e.value)?;
         }
         map.end()
     }
@@ -195,13 +248,13 @@ impl<K: Kind, T: Visit + fmt::Debug> KeyedRows for Entities<K, T> {
         self.entries.len()
     }
     fn key(&self, i: usize) -> String {
-        self.entries[i].0.as_str().to_string()
+        self.entries[i].name.as_str().to_string()
     }
     fn row(&self, i: usize) -> &dyn Visit {
-        &self.entries[i].1
+        &self.entries[i].value
     }
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit {
-        &mut self.entries[i].1
+        &mut self.entries[i].value
     }
 }
 
@@ -731,6 +784,43 @@ mod tests {
         assert_eq!(names(&items), ["Apple", "Bag", "bag", "Coin"]);
         let (name, value) = items.remove(&NameKey::of("coin")).unwrap();
         assert_eq!((name.as_str(), value), ("Coin", 4));
+    }
+
+    #[test]
+    fn an_entity_keeps_its_identity_while_it_is_replaced_and_copied() {
+        let mut items: Entities<kind::Item, i32> =
+            serde_yaml::from_str("Apple: 1\nBag: 2\n").unwrap();
+        let apple = items.id(&NameKey::of("apple")).unwrap();
+        let bag = items.id(&NameKey::of("bag")).unwrap();
+        assert_ne!(apple, bag);
+
+        items.insert(EntityName::new("APPLE"), 9);
+        assert_eq!(items.id(&NameKey::of("apple")), Some(apple));
+        let (name, value) = items.by_id(apple).unwrap();
+        assert_eq!((name.as_str(), *value), ("Apple", 9));
+
+        let copy = items.clone();
+        assert_eq!(copy.id(&NameKey::of("bag")), Some(bag));
+
+        items.remove(&NameKey::of("apple"));
+        assert!(items.by_id(apple).is_none());
+        items.insert(EntityName::new("Apple"), 9);
+        assert_ne!(items.id(&NameKey::of("apple")), Some(apple));
+    }
+
+    #[test]
+    fn entities_read_again_equal_what_was_written() {
+        let items: Entities<kind::Item, i32> = serde_yaml::from_str("Apple: 1\nBag: 2\n").unwrap();
+        let again: Entities<kind::Item, i32> =
+            serde_yaml::from_str(&serde_yaml::to_string(&items).unwrap()).unwrap();
+        assert_ne!(
+            items.id(&NameKey::of("apple")),
+            again.id(&NameKey::of("apple"))
+        );
+        assert_eq!(items, again);
+        let respelled: Entities<kind::Item, i32> =
+            serde_yaml::from_str("apple: 1\nBag: 2\n").unwrap();
+        assert_ne!(items, respelled);
     }
 
     #[test]

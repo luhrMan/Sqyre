@@ -16,6 +16,7 @@ mod color;
 mod coord_ref;
 mod count;
 mod empty;
+mod entity_id;
 mod entity_refs;
 mod expr;
 mod expr_error;
@@ -71,6 +72,7 @@ pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color, ColorSourc
 pub use coord_ref::{AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget};
 pub use count::{Count, CountError};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
+pub use entity_id::EntityId;
 pub use entity_refs::{
     apply_tag_change, tag_change, EntityChange, EntityTarget, HotkeyTagFilters, RefEdit, RefHolder,
 };
