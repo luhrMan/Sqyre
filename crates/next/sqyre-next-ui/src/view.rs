@@ -312,6 +312,24 @@ impl<'a> ShowCx<'a> {
         clicked
     }
 
+    /// An icon-only button: no text is drawn, so `label` is required
+    /// as its accessible name and hover tip — never unnamed.
+    pub fn icon_button(&mut self, icon: ButtonIcon, label: &str) -> bool {
+        widgets::icon_button(self.ui, &icon, label)
+    }
+
+    /// An icon-only button with an enabled state; `tip` is the
+    /// disabled reason, or the label itself when empty.
+    pub fn icon_button_enabled(
+        &mut self,
+        icon: ButtonIcon,
+        label: &str,
+        enabled: bool,
+        tip: &str,
+    ) -> bool {
+        widgets::icon_button_enabled(self.ui, &icon, label, enabled, tip)
+    }
+
     /// An icon-first button, possibly disabled with its reason as a tip.
     pub fn button_enabled(
         &mut self,

@@ -13,7 +13,7 @@ pub mod num_entry;
 pub mod text_edit;
 pub mod tree;
 
-pub(crate) use button::{button, button_enabled, text_button};
+pub(crate) use button::{button, button_enabled, icon_button, icon_button_enabled, text_button};
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
 pub(crate) use combo::{combo, picker, picker_button_text, ref_entry};

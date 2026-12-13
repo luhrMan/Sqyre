@@ -164,6 +164,20 @@ mod tests {
             ) {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
+            if cx.icon_button(
+                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::STOP),
+                "Stop here",
+            ) {
+                cx.intent(Intent::Run(Path::root(), Command::RunMacro));
+            }
+            if cx.icon_button(
+                crate::widgets::icon::ButtonIcon::Painted(
+                    crate::widgets::icon::ActionIconSpec::Grid,
+                ),
+                "Grid icon",
+            ) {
+                cx.intent(Intent::Run(Path::root(), Command::RunMacro));
+            }
         }
     }
 
@@ -377,5 +391,15 @@ mod tests {
         harness.click_label("Paint me");
         harness.run();
         assert_eq!(harness.state().clicks, 2);
+        // Icon-only buttons draw no text but keep their label as the
+        // accessible name, for both glyph and painted forms.
+        assert!(harness.has_label("Stop here"));
+        harness.click_label("Stop here");
+        harness.run();
+        assert_eq!(harness.state().clicks, 3);
+        assert!(harness.has_label("Grid icon"));
+        harness.click_label("Grid icon");
+        harness.run();
+        assert_eq!(harness.state().clicks, 4);
     }
 }
