@@ -1,7 +1,8 @@
 //! Hex color parsing shared by vision (find-pixel), persist (settings), and
 //! UI chrome; [`Rgb`] and [`ColorSource`], the colour field types.
 
-use crate::{varref, VarName};
+use crate::varref;
+use crate::{kind, EntityName};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
@@ -63,7 +64,7 @@ pub enum ColorSource {
     #[default]
     Unset,
     Rgb(Rgb),
-    Var(VarName),
+    Var(EntityName<kind::Variable>),
     Malformed(String),
 }
 
@@ -73,7 +74,7 @@ impl ColorSource {
             return Self::Unset;
         }
         if let Some(name) = varref::whole(text) {
-            return Self::Var(VarName::new(name));
+            return Self::Var(EntityName::<kind::Variable>::new(name));
         }
         Rgb::parse(text).map_or_else(|| Self::Malformed(text.to_string()), Self::Rgb)
     }
@@ -168,7 +169,7 @@ mod tests {
         assert_eq!(Rgb::new(0, 0xab, 1).to_string(), "#00ab01");
         assert_eq!(
             ColorSource::parse("{Shade}"),
-            ColorSource::Var(VarName::new("Shade"))
+            ColorSource::Var(EntityName::<kind::Variable>::new("Shade"))
         );
         assert_eq!(ColorSource::parse("{Shade}").to_wire(), "{Shade}");
         assert_eq!(ColorSource::parse(""), ColorSource::Unset);

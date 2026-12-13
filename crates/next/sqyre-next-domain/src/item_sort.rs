@@ -1,38 +1,32 @@
 //! Item list ordering for Image Search (display + search).
 
-use crate::{ItemSortBy, ItemSortThen, NameKey, TagFilter, TagName, PROGRAM_DELIMITER};
+use crate::{Item, ItemRef, ItemSortBy, ItemSortThen, ItemTarget, NameKey, TagFilter, TagName};
 use std::cmp::Ordering;
 
-/// Catalog-facing fields used to order Image Search targets.
+/// What an Image Search target is ordered by: its item's name, how many
+/// cells the item covers, and its tags.
 #[derive(Debug, Clone)]
 pub struct ItemSortInfo {
-    pub target: String,
-    pub name: String,
-    pub footprint: i32,
-    pub tags: Vec<TagName>,
+    target: ItemRef,
+    name: NameKey,
+    footprint: u32,
+    tags: Vec<TagName>,
 }
 
 impl ItemSortInfo {
-    /// Build sort info from a target ref and optional catalog fields.
-    ///
-    /// Missing meta uses the item key as the name and a 1×1 footprint.
-    pub fn from_parts(
-        target: impl Into<String>,
-        name: impl Into<String>,
-        rows: i32,
-        cols: i32,
-        tags: Vec<TagName>,
-    ) -> Self {
-        let target = target.into();
-        let name = {
-            let n = name.into();
-            if n.is_empty() {
-                item_key_from_target(&target).to_string()
-            } else {
-                n
-            }
+    /// `target`, sized and tagged as `item` says. A target whose item is
+    /// not found (or a `{variable}`) covers one cell and has no tags.
+    pub fn new(target: ItemRef, item: Option<&Item>) -> Self {
+        let name = match &target {
+            ItemRef::Item(t) => t.item.name.key().clone(),
+            other => NameKey::of(&other.to_wire()),
         };
-        let footprint = rows.max(1).saturating_mul(cols.max(1));
+        let (footprint, tags) = item.map_or((1, Vec::new()), |item| {
+            (
+                item.rows.get().saturating_mul(item.cols.get()),
+                item.tags.clone(),
+            )
+        });
         Self {
             target,
             name,
@@ -40,17 +34,11 @@ impl ItemSortInfo {
             tags,
         }
     }
-}
 
-fn item_key_from_target(target: &str) -> &str {
-    target
-        .split_once(PROGRAM_DELIMITER)
-        .map(|(_, rest)| {
-            rest.split_once(PROGRAM_DELIMITER)
-                .map(|(base, _)| base)
-                .unwrap_or(rest)
-        })
-        .unwrap_or(target)
+    /// The target this info orders.
+    pub fn target(&self) -> &ItemRef {
+        &self.target
+    }
 }
 
 /// Earliest index in `tag_priority` that appears on the item (by tag key),
@@ -66,7 +54,7 @@ fn tag_rank(tags: &[TagName], tag_priority: &[TagName]) -> usize {
 }
 
 fn cmp_name(a: &ItemSortInfo, b: &ItemSortInfo, desc: bool) -> Ordering {
-    let ord = NameKey::of(&a.name).cmp(&NameKey::of(&b.name));
+    let ord = a.name.cmp(&b.name);
     if desc {
         ord.reverse()
     } else {
@@ -82,6 +70,7 @@ fn cmp_footprint(a: &ItemSortInfo, b: &ItemSortInfo, large_first: bool) -> Order
     }
 }
 
+/// The Then order, ties left in list order.
 fn cmp_then(
     a: &ItemSortInfo,
     b: &ItemSortInfo,
@@ -90,23 +79,23 @@ fn cmp_then(
     ib: usize,
 ) -> Ordering {
     match then {
-        ItemSortThen::NameAsc => cmp_name(a, b, false).then_with(|| ia.cmp(&ib)),
-        ItemSortThen::NameDesc => cmp_name(a, b, true).then_with(|| ia.cmp(&ib)),
-        ItemSortThen::FootprintLarge => cmp_footprint(a, b, true)
-            .then_with(|| cmp_name(a, b, false))
-            .then_with(|| ia.cmp(&ib)),
-        ItemSortThen::FootprintSmall => cmp_footprint(a, b, false)
-            .then_with(|| cmp_name(a, b, false))
-            .then_with(|| ia.cmp(&ib)),
-        ItemSortThen::ListOrder => ia.cmp(&ib),
+        ItemSortThen::NameAsc => cmp_name(a, b, false),
+        ItemSortThen::NameDesc => cmp_name(a, b, true),
+        ItemSortThen::FootprintLarge => {
+            cmp_footprint(a, b, true).then_with(|| cmp_name(a, b, false))
+        }
+        ItemSortThen::FootprintSmall => {
+            cmp_footprint(a, b, false).then_with(|| cmp_name(a, b, false))
+        }
+        ItemSortThen::ListOrder => Ordering::Equal,
     }
+    .then_with(|| ia.cmp(&ib))
 }
 
-/// Catalog entry used when expanding Image Search tag targets.
+/// An item of the catalog, with its tags, as tag filters see it.
 #[derive(Debug, Clone)]
 pub struct CatalogItemRef {
-    /// `program~item` target string.
-    pub target: String,
+    pub target: ItemTarget,
     pub tags: Vec<TagName>,
 }
 
@@ -136,40 +125,27 @@ pub fn item_matches_tag_filters(item_tags: &[TagName], filters: &[TagFilter]) ->
 /// Tag filters compare tags by key with `+` / `-` polarity:
 /// an item must have **every** include tag and **none** of the exclude tags.
 /// Explicit targets keep their stored order first; matching catalog items are
-/// appended in enumeration order (deduped).
+/// appended in enumeration order. A target already listed (names compared
+/// by key) is not listed again.
 pub fn expand_image_search_targets(
-    explicit: &[String],
+    explicit: &[ItemRef],
     target_tags: &[TagFilter],
     catalog: &[CatalogItemRef],
-) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut seen = std::collections::HashSet::<String>::new();
-
+) -> Vec<ItemRef> {
+    let mut out: Vec<ItemRef> = Vec::new();
+    let mut add = |target: ItemRef| {
+        if !out.contains(&target) {
+            out.push(target);
+        }
+    };
     for target in explicit {
-        let t = target.trim();
-        if t.is_empty() {
-            continue;
-        }
-        if seen.insert(t.to_string()) {
-            out.push(t.to_string());
-        }
+        add(target.clone());
     }
-
-    let has_include = target_tags.iter().any(|f| f.is_include() && !f.is_blank());
-    if !has_include {
-        return out;
-    }
-
-    for item in catalog {
-        if !item_matches_tag_filters(&item.tags, target_tags) {
-            continue;
-        }
-        let t = item.target.trim();
-        if t.is_empty() {
-            continue;
-        }
-        if seen.insert(t.to_string()) {
-            out.push(t.to_string());
+    if target_tags.iter().any(|f| f.is_include() && !f.is_blank()) {
+        for item in catalog {
+            if item_matches_tag_filters(&item.tags, target_tags) {
+                add(ItemRef::Item(item.target.clone()));
+            }
         }
     }
     out
@@ -177,56 +153,42 @@ pub fn expand_image_search_targets(
 
 /// Return targets ordered for search and UI display.
 ///
-/// `items` must be in the stored `targets` list order (Manual / list-order ties).
+/// `items` must be in the stored `targets` list order: ties keep it.
 pub fn ordered_item_targets(
     items: &[ItemSortInfo],
     sort_by: ItemSortBy,
     sort_then: ItemSortThen,
     tag_priority: &[TagName],
-) -> Vec<String> {
+) -> Vec<ItemRef> {
     let mut indexed: Vec<(usize, &ItemSortInfo)> = items.iter().enumerate().collect();
     match sort_by {
         ItemSortBy::Manual => {}
         ItemSortBy::Name => {
             let name_desc = matches!(sort_then, ItemSortThen::NameDesc);
             indexed.sort_by(|(ia, a), (ib, b)| {
-                let primary = cmp_name(a, b, name_desc);
-                if primary != Ordering::Equal {
-                    return primary.then_with(|| a.target.cmp(&b.target));
-                }
-                // Same name (or Then was Name*): apply Then only when it adds another key.
-                match sort_then {
-                    ItemSortThen::NameAsc | ItemSortThen::NameDesc => {
-                        a.target.cmp(&b.target).then_with(|| ia.cmp(ib))
-                    }
-                    other => cmp_then(a, b, other, *ia, *ib).then_with(|| a.target.cmp(&b.target)),
-                }
+                cmp_name(a, b, name_desc).then_with(|| match sort_then {
+                    // The Then repeats the name: only list order is left.
+                    ItemSortThen::NameAsc | ItemSortThen::NameDesc => ia.cmp(ib),
+                    other => cmp_then(a, b, other, *ia, *ib),
+                })
             });
         }
         ItemSortBy::Footprint => {
             let large_first = !matches!(sort_then, ItemSortThen::FootprintSmall);
             indexed.sort_by(|(ia, a), (ib, b)| {
-                let primary = cmp_footprint(a, b, large_first);
-                if primary != Ordering::Equal {
-                    return primary;
-                }
-                match sort_then {
+                cmp_footprint(a, b, large_first).then_with(|| match sort_then {
                     ItemSortThen::FootprintLarge | ItemSortThen::FootprintSmall => {
-                        cmp_name(a, b, false)
-                            .then_with(|| a.target.cmp(&b.target))
-                            .then_with(|| ia.cmp(ib))
+                        cmp_name(a, b, false).then_with(|| ia.cmp(ib))
                     }
-                    other => cmp_then(a, b, other, *ia, *ib).then_with(|| a.target.cmp(&b.target)),
-                }
+                    other => cmp_then(a, b, other, *ia, *ib),
+                })
             });
         }
         ItemSortBy::Tags => {
             indexed.sort_by(|(ia, a), (ib, b)| {
-                let primary = tag_rank(&a.tags, tag_priority).cmp(&tag_rank(&b.tags, tag_priority));
-                if primary != Ordering::Equal {
-                    return primary;
-                }
-                cmp_then(a, b, sort_then, *ia, *ib).then_with(|| a.target.cmp(&b.target))
+                tag_rank(&a.tags, tag_priority)
+                    .cmp(&tag_rank(&b.tags, tag_priority))
+                    .then_with(|| cmp_then(a, b, sort_then, *ia, *ib))
             });
         }
     }
@@ -276,7 +238,7 @@ pub fn ordered_catalog_items(
     items: &[ItemSortInfo],
     sort: CatalogItemSort,
     tag_priority: &[TagName],
-) -> Vec<String> {
+) -> Vec<ItemRef> {
     match sort {
         CatalogItemSort::NameAsc => {
             ordered_item_targets(items, ItemSortBy::Name, ItemSortThen::NameAsc, &[])
@@ -306,7 +268,7 @@ pub fn ordered_catalog_items(
 ///
 /// Returns `true` when `targets` / `sort_by` changed.
 pub fn apply_display_reorder(
-    targets: &mut Vec<String>,
+    targets: &mut Vec<ItemRef>,
     sort_by: &mut ItemSortBy,
     sort_then: ItemSortThen,
     tag_priority: &[TagName],
@@ -341,42 +303,65 @@ pub fn cmp_display_name(a: &str, b: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::GridSize;
+    use std::num::NonZeroU32;
 
-    fn info(target: &str, name: &str, rows: i32, cols: i32, tags: &[&str]) -> ItemSortInfo {
-        ItemSortInfo::from_parts(
-            target,
-            name,
-            rows,
-            cols,
-            tags.iter().map(|t| TagName::new(*t)).collect(),
-        )
+    fn r(text: &str) -> ItemRef {
+        ItemRef::parse(text)
+    }
+
+    fn refs(texts: &[&str]) -> Vec<ItemRef> {
+        texts.iter().map(|t| r(t)).collect()
+    }
+
+    fn grid(n: u32) -> GridSize {
+        GridSize::new(NonZeroU32::new(n).unwrap())
+    }
+
+    fn info(target: &str, rows: u32, cols: u32, tags: &[&str]) -> ItemSortInfo {
+        let item = Item {
+            rows: grid(rows),
+            cols: grid(cols),
+            tags: tags.iter().map(|t| TagName::new(*t)).collect(),
+            ..Item::default()
+        };
+        ItemSortInfo::new(r(target), Some(&item))
     }
 
     #[test]
     fn name_then_asc() {
         let items = vec![
-            info("P~b", "bravo", 1, 1, &[]),
-            info("P~a", "Alpha", 1, 1, &[]),
-            info("P~c", "charlie", 1, 1, &[]),
+            info("P~bravo", 1, 1, &[]),
+            info("P~Alpha", 1, 1, &[]),
+            info("P~charlie", 1, 1, &[]),
         ];
         assert_eq!(
             ordered_item_targets(&items, ItemSortBy::Name, ItemSortThen::NameAsc, &[]),
-            vec!["P~a", "P~b", "P~c"]
+            refs(&["P~Alpha", "P~bravo", "P~charlie"])
+        );
+    }
+
+    #[test]
+    fn a_name_in_two_programs_keeps_list_order() {
+        let items = vec![info("B~Potion", 1, 1, &[]), info("A~potion", 1, 1, &[])];
+        assert_eq!(
+            ordered_item_targets(&items, ItemSortBy::Name, ItemSortThen::NameAsc, &[]),
+            refs(&["B~Potion", "A~potion"])
         );
     }
 
     #[test]
     fn tags_then_name_asc() {
         let items = vec![
-            info("P~c", "c", 1, 1, &["other"]),
-            info("P~z", "z", 1, 1, &["heal"]),
-            info("P~a", "a", 1, 1, &["heal"]),
-            info("P~b", "b", 1, 1, &["rare"]),
+            info("P~c", 1, 1, &["other"]),
+            info("P~z", 1, 1, &["heal"]),
+            info("P~a", 1, 1, &["heal"]),
+            info("P~b", 1, 1, &["rare"]),
         ];
         let priority = vec!["rare".into(), "heal".into()];
         assert_eq!(
             ordered_item_targets(&items, ItemSortBy::Tags, ItemSortThen::NameAsc, &priority),
-            vec!["P~b", "P~a", "P~z", "P~c"]
+            refs(&["P~b", "P~a", "P~z", "P~c"])
         );
     }
 
@@ -395,21 +380,21 @@ mod tests {
     #[test]
     fn name_desc_and_list_order_thens() {
         let items = vec![
-            info("P~b", "bravo", 1, 1, &[]),
-            info("P~a", "alpha", 1, 1, &[]),
-            info("P~c", "charlie", 1, 1, &[]),
+            info("P~bravo", 1, 1, &[]),
+            info("P~alpha", 1, 1, &[]),
+            info("P~charlie", 1, 1, &[]),
         ];
         assert_eq!(
             ordered_item_targets(&items, ItemSortBy::Name, ItemSortThen::NameDesc, &[]),
-            vec!["P~c", "P~b", "P~a"]
+            refs(&["P~charlie", "P~bravo", "P~alpha"])
         );
         // ListOrder keeps stored order.
         assert_eq!(
             ordered_item_targets(&items, ItemSortBy::Tags, ItemSortThen::ListOrder, &[]),
-            vec!["P~b", "P~a", "P~c"]
+            refs(&["P~bravo", "P~alpha", "P~charlie"])
         );
         // Equal footprints fall through to the Then comparator.
-        let tied = vec![info("P~b", "b", 1, 1, &[]), info("P~a", "a", 1, 1, &[])];
+        let tied = vec![info("P~b", 1, 1, &[]), info("P~a", 1, 1, &[])];
         assert_eq!(
             ordered_item_targets(
                 &tied,
@@ -417,16 +402,16 @@ mod tests {
                 ItemSortThen::FootprintSmall,
                 &[]
             ),
-            vec!["P~a", "P~b"]
+            refs(&["P~a", "P~b"])
         );
     }
 
     #[test]
     fn footprint_then_name() {
         let items = vec![
-            info("P~small", "a", 1, 1, &[]),
-            info("P~big", "z", 2, 2, &[]),
-            info("P~mid", "m", 1, 2, &[]),
+            info("P~small", 1, 1, &[]),
+            info("P~big", 2, 2, &[]),
+            info("P~mid", 1, 2, &[]),
         ];
         assert_eq!(
             ordered_item_targets(
@@ -435,31 +420,45 @@ mod tests {
                 ItemSortThen::FootprintLarge,
                 &[]
             ),
-            vec!["P~big", "P~mid", "P~small"]
+            refs(&["P~big", "P~mid", "P~small"])
+        );
+    }
+
+    #[test]
+    fn an_item_not_found_covers_one_cell() {
+        let items = vec![
+            ItemSortInfo::new(r("P~gone"), None),
+            info("P~big", 2, 1, &[]),
+        ];
+        assert_eq!(
+            ordered_item_targets(
+                &items,
+                ItemSortBy::Footprint,
+                ItemSortThen::FootprintLarge,
+                &[]
+            ),
+            refs(&["P~big", "P~gone"])
         );
     }
 
     #[test]
     fn catalog_tags_priority_then_name() {
         let items = vec![
-            info("P~b", "b", 1, 1, &["zeta"]),
-            info("P~a", "a", 1, 1, &["alpha"]),
-            info("P~c", "c", 1, 1, &["alpha"]),
+            info("P~b", 1, 1, &["zeta"]),
+            info("P~a", 1, 1, &["alpha"]),
+            info("P~c", 1, 1, &["alpha"]),
         ];
         let priority = vec!["alpha".into()];
         assert_eq!(
             ordered_catalog_items(&items, CatalogItemSort::Tags, &priority),
-            vec!["P~a", "P~c", "P~b"]
+            refs(&["P~a", "P~c", "P~b"])
         );
     }
 
     #[test]
     fn drag_switches_to_manual() {
-        let infos = vec![
-            info("P~b", "bravo", 1, 1, &[]),
-            info("P~a", "alpha", 1, 1, &[]),
-        ];
-        let mut targets = vec!["P~b".into(), "P~a".into()];
+        let infos = vec![info("P~bravo", 1, 1, &[]), info("P~alpha", 1, 1, &[])];
+        let mut targets = refs(&["P~bravo", "P~alpha"]);
         let mut sort_by = ItemSortBy::Name;
         assert!(apply_display_reorder(
             &mut targets,
@@ -471,12 +470,15 @@ mod tests {
             1
         ));
         assert_eq!(sort_by, ItemSortBy::Manual);
-        assert_eq!(targets, vec!["P~b", "P~a"]);
+        assert_eq!(targets, refs(&["P~bravo", "P~alpha"]));
     }
 
     fn catalog(target: &str, tags: &[&str]) -> CatalogItemRef {
+        let ItemRef::Item(target) = r(target) else {
+            panic!("{target} names an item");
+        };
         CatalogItemRef {
-            target: target.into(),
+            target,
             tags: tags.iter().map(|t| TagName::new(*t)).collect(),
         }
     }
@@ -491,7 +493,7 @@ mod tests {
         ];
         assert_eq!(
             expand_image_search_targets(&[], &["+weapon".into()], &catalog),
-            vec!["Game~Sword", "Other~Axe"]
+            refs(&["Game~Sword", "Other~Axe"])
         );
     }
 
@@ -513,7 +515,7 @@ mod tests {
                 ],
                 &catalog
             ),
-            vec!["P~b"]
+            refs(&["P~b"])
         );
     }
 
@@ -525,7 +527,7 @@ mod tests {
         ];
         assert_eq!(
             expand_image_search_targets(&[], &["+weapon".into(), "+melee".into()], &catalog),
-            vec!["P~a"]
+            refs(&["P~a"])
         );
     }
 
@@ -536,11 +538,12 @@ mod tests {
             catalog("P~b", &["heal"]),
             catalog("P~c", &["other"]),
         ];
-        let explicit = vec!["P~b".into(), "P~extra".into()];
+        // "p~B" names the same item as the catalog's "P~b".
+        let explicit = refs(&["p~B", "P~extra"]);
         // Single include: only items with heal (AND semantics for multiple includes).
         assert_eq!(
             expand_image_search_targets(&explicit, &["+heal".into()], &catalog),
-            vec!["P~b", "P~extra", "P~a"]
+            refs(&["p~B", "P~extra", "P~a"])
         );
     }
 
@@ -549,7 +552,7 @@ mod tests {
         let catalog = vec![catalog("P~a", &["combat/pve"]), catalog("P~b", &["combat"])];
         assert_eq!(
             expand_image_search_targets(&[], &["+combat".into()], &catalog),
-            vec!["P~b"]
+            refs(&["P~b"])
         );
     }
 
@@ -568,27 +571,21 @@ mod tests {
         ];
         assert_eq!(
             expand_image_search_targets(&[], &["rare".into(), "-HOLY".into()], &catalog),
-            vec!["P~b"]
+            refs(&["P~b"])
         );
     }
 
     #[test]
     fn expand_then_sort_by_name() {
         let catalog = vec![catalog("P~z", &["t"]), catalog("P~a", &["t"])];
-        let expanded = expand_image_search_targets(&["P~m".into()], &["+t".into()], &catalog);
+        let expanded = expand_image_search_targets(&refs(&["P~m"]), &["+t".into()], &catalog);
         let infos: Vec<_> = expanded
-            .iter()
-            .map(|t| {
-                let name = t
-                    .rsplit_once(PROGRAM_DELIMITER)
-                    .map(|(_, n)| n)
-                    .unwrap_or(t);
-                info(t, name, 1, 1, &[])
-            })
+            .into_iter()
+            .map(|t| ItemSortInfo::new(t, None))
             .collect();
         assert_eq!(
             ordered_item_targets(&infos, ItemSortBy::Name, ItemSortThen::NameAsc, &[]),
-            vec!["P~a", "P~m", "P~z"]
+            refs(&["P~a", "P~m", "P~z"])
         );
     }
 }

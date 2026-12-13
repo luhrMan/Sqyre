@@ -9,7 +9,7 @@ use serde_yaml::{Mapping, Value};
 use sqyre_next_domain::{kind, Entities, EntityName, Kind, Macro, NameKey, Program};
 use sqyre_next_serialize::{
     check_yaml_safety, decode_macro_from_map, decode_program_from_map, encode_macro_to_map,
-    encode_program_to_map, report_macro_yaml_schema, report_program_yaml_schema, SerializeError,
+    encode_program_to_map, report_macro_entry_schema, report_program_yaml_schema, SerializeError,
     YamlValidateReport,
 };
 use thiserror::Error;
@@ -19,8 +19,6 @@ pub const MAX_DB_YAML_BYTES: usize = 32 * 1024 * 1024;
 
 const MACROS: &str = "macros";
 const PROGRAMS: &str = "programs";
-/// A macro's name inside its document; in `db.yaml` the key holds it.
-const NAME: &str = "name";
 
 /// Why `db.yaml` as a whole does not load. The library is then read-only,
 /// so the file is never saved over.
@@ -64,10 +62,10 @@ pub enum EncodeError {
 trait Section: Sized {
     type K: Kind;
     const KEY: &'static str;
-    /// The entity's document: the entry's value, with what its key holds.
-    fn document(key: &Value, value: &Value) -> Result<Value, EntryError>;
-    fn report(document: &Value) -> YamlValidateReport;
-    fn decode(document: &Value) -> Result<Self, SerializeError>;
+    /// The entry's format problems; its name is its key, never written
+    /// inside it.
+    fn report(entry: &Value) -> YamlValidateReport;
+    fn decode(entry: &Value) -> Result<Self, SerializeError>;
     fn encode(&self) -> Result<Mapping, SerializeError>;
     fn encode_error(name: EntityName<Self::K>, source: SerializeError) -> EncodeError;
 }
@@ -76,33 +74,16 @@ impl Section for Macro {
     type K = kind::Macro;
     const KEY: &'static str = MACROS;
 
-    /// The entry with its key as its `name`, first, as a macro document
-    /// holds it.
-    fn document(key: &Value, value: &Value) -> Result<Value, EntryError> {
-        let Value::Mapping(map) = value else {
-            return Ok(value.clone());
-        };
-        if map.contains_key(NAME) {
-            return Err(EntryError::NameWrittenInside);
-        }
-        let mut named = Mapping::new();
-        named.insert(NAME.into(), key.clone());
-        named.extend(map.clone());
-        Ok(Value::Mapping(named))
+    fn report(entry: &Value) -> YamlValidateReport {
+        report_macro_entry_schema(entry)
     }
 
-    fn report(document: &Value) -> YamlValidateReport {
-        report_macro_yaml_schema(document)
-    }
-
-    fn decode(document: &Value) -> Result<Self, SerializeError> {
-        decode_macro_from_map(document)
+    fn decode(entry: &Value) -> Result<Self, SerializeError> {
+        decode_macro_from_map(entry)
     }
 
     fn encode(&self) -> Result<Mapping, SerializeError> {
-        let mut map = encode_macro_to_map(self)?;
-        map.remove(NAME);
-        Ok(map)
+        encode_macro_to_map(self)
     }
 
     fn encode_error(name: EntityName<kind::Macro>, source: SerializeError) -> EncodeError {
@@ -114,17 +95,12 @@ impl Section for Program {
     type K = kind::Program;
     const KEY: &'static str = PROGRAMS;
 
-    /// A program's name is its key, never written inside it.
-    fn document(_: &Value, value: &Value) -> Result<Value, EntryError> {
-        Ok(value.clone())
+    fn report(entry: &Value) -> YamlValidateReport {
+        report_program_yaml_schema(entry)
     }
 
-    fn report(document: &Value) -> YamlValidateReport {
-        report_program_yaml_schema(document)
-    }
-
-    fn decode(document: &Value) -> Result<Self, SerializeError> {
-        decode_program_from_map(document)
+    fn decode(entry: &Value) -> Result<Self, SerializeError> {
+        decode_program_from_map(entry)
     }
 
     fn encode(&self) -> Result<Mapping, SerializeError> {
@@ -143,7 +119,7 @@ struct Read<T: Section> {
 }
 
 /// Read every entry of `T`'s section of `root`. An entry loads when its
-/// document passes the format check and decodes and its name's key is not
+/// entry passes the format check and decodes and its name's key is not
 /// one an earlier entry holds; otherwise it is kept as written.
 fn read_section<T: Section>(root: &Mapping) -> Result<Read<T>, DbError> {
     let section = match root.get(T::KEY) {
@@ -164,7 +140,7 @@ fn read_section<T: Section>(root: &Mapping) -> Result<Read<T>, DbError> {
             Some(earlier) => Err(EntryError::NameTaken {
                 earlier: earlier.as_str().to_string(),
             }),
-            None => read_entry::<T>(key, value),
+            None => read_entry::<T>(value),
         };
         match entry {
             Ok(entity) => {
@@ -176,13 +152,12 @@ fn read_section<T: Section>(root: &Mapping) -> Result<Read<T>, DbError> {
     Ok(Read { loaded, broken })
 }
 
-fn read_entry<T: Section>(key: &Value, value: &Value) -> Result<T, EntryError> {
-    let document = T::document(key, value)?;
-    let report = T::report(&document);
+fn read_entry<T: Section>(entry: &Value) -> Result<T, EntryError> {
+    let report = T::report(entry);
     if !report.is_ok() {
         return Err(EntryError::Schema(report));
     }
-    T::decode(&document).map_err(EntryError::Decode)
+    T::decode(entry).map_err(EntryError::Decode)
 }
 
 /// Read `db.yaml` text.

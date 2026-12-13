@@ -2,52 +2,15 @@
 
 use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
-use sqyre_next_domain::Loop;
-use sqyre_next_domain::{Action, ActionId, ActionKind};
-use uuid::Uuid;
+use sqyre_next_domain::Action;
 
 /// Encode an action (and subtree) to a YAML mapping.
 pub fn action_to_map(action: &Action) -> Result<Mapping> {
     value_as_mapping(serde_yaml::to_value(action)?)
 }
 
-/// Encode including `uid` on every node (for undo/clipboard snapshots).
-///
-/// Normal [`action_to_map`] omits UIDs so copy/paste gets fresh identities;
-/// undo must restore stable IDs, so this walks the live tree and injects them.
-pub fn action_to_map_with_uid(action: &Action) -> Result<Mapping> {
-    let mut m = action_to_map(action)?;
-    inject_action_uid(&mut m, action);
-    Ok(m)
-}
-
-fn inject_action_uid(m: &mut Mapping, action: &Action) {
-    if !action.id.is_root() {
-        m.insert(
-            Value::String("uid".into()),
-            Value::String(action.id.as_str()),
-        );
-    }
-    if let Some(Value::Sequence(seq)) = m.get_mut(Value::String("subactions".into())) {
-        for (i, child) in action.children().iter().enumerate() {
-            if let Some(Value::Mapping(sub)) = seq.get_mut(i) {
-                inject_action_uid(sub, child);
-            }
-        }
-    }
-    if let (Some(else_kids), Some(Value::Sequence(seq))) = (
-        action.else_children(),
-        m.get_mut(Value::String("elseactions".into())),
-    ) {
-        for (i, child) in else_kids.iter().enumerate() {
-            if let Some(Value::Mapping(sub)) = seq.get_mut(i) {
-                inject_action_uid(sub, child);
-            }
-        }
-    }
-}
-
-/// Decode an action from a YAML mapping. Assigns a new UID unless `uid` is set.
+/// Decode an action from a YAML mapping. Each action decoded is a new one,
+/// with a new identity.
 pub fn action_from_map(raw: &Mapping) -> Result<Action> {
     let type_name = raw
         .get(Value::String("type".into()))
@@ -58,26 +21,7 @@ pub fn action_from_map(raw: &Mapping) -> Result<Action> {
     }
     let value = Value::Mapping(raw.clone());
     check_yaml_nesting_depth(&value)?;
-    let mut action: Action = serde_yaml::from_value(value)?;
-    action.id = restore_uid(raw, type_name, &action.kind);
-    Ok(action)
-}
-
-fn restore_uid(raw: &Mapping, type_name: &str, kind: &ActionKind) -> ActionId {
-    if let Some(Value::String(uid)) = raw.get(Value::String("uid".into())) {
-        if let Ok(u) = Uuid::parse_str(uid) {
-            return ActionId(u);
-        }
-    }
-    if type_name == "loop" {
-        if let ActionKind::Loop(Loop { name, .. }) = kind {
-            if name == "root" {
-                return ActionId::root();
-            }
-        }
-    }
-    // Prefer id already deserialized from `uid` when present; else new.
-    ActionId::new()
+    Ok(serde_yaml::from_value(value)?)
 }
 
 fn value_as_mapping(v: Value) -> Result<Mapping> {
@@ -96,22 +40,8 @@ mod tests {
     use sqyre_next_domain::Millis;
     use sqyre_next_domain::NavigateKey;
     use sqyre_next_domain::{
-        root_loop, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelect, ScalarValue,
+        ActionKind, CoordRef, CoordinateOutputs, DetectionBranch, NavigateSelect, ScalarValue,
     };
-
-    #[test]
-    fn action_from_map_restores_wire_uid() {
-        let uid = ActionId::new();
-        let mut m = Mapping::new();
-        m.insert(Value::String("type".into()), Value::String("wait".into()));
-        m.insert(Value::String("time".into()), Value::Number(1.into()));
-        m.insert(
-            Value::String("uid".into()),
-            Value::String(uid.0.to_string()),
-        );
-        let a = action_from_map(&m).unwrap();
-        assert_eq!(a.id, uid);
-    }
 
     #[test]
     fn disabled_and_hidden_else_roundtrip() {
@@ -141,37 +71,20 @@ mod tests {
     }
 
     #[test]
-    fn action_from_map_names_root_loop_root_id() {
+    fn each_decode_is_a_new_action() {
         let mut m = Mapping::new();
-        m.insert(Value::String("type".into()), Value::String("loop".into()));
-        m.insert(Value::String("name".into()), Value::String("root".into()));
-        m.insert(Value::String("count".into()), Value::Number(1.into()));
-        let a = action_from_map(&m).unwrap();
-        assert_eq!(a.id, ActionId::root());
+        m.insert(Value::String("type".into()), Value::String("wait".into()));
+        m.insert(Value::String("time".into()), Value::Number(1.into()));
+        assert_ne!(
+            action_from_map(&m).unwrap().id,
+            action_from_map(&m).unwrap().id
+        );
     }
 
     #[test]
     fn value_as_mapping_rejects_non_mapping() {
         let err = value_as_mapping(Value::Null).unwrap_err().to_string();
         assert!(err.contains("expected mapping"), "{err}");
-    }
-
-    #[test]
-    fn action_to_map_with_uid_preserves_nested_uids() {
-        let child = Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(1))));
-        let child_id = child.id;
-        let nested = Action::new(ActionKind::Loop(Loop {
-            name: "inner".into(),
-            count: Some(sqyre_next_domain::Count::Times(1)),
-            condition: None,
-            subactions: vec![child],
-        }));
-        let nested_id = nested.id;
-        let root = root_loop(vec![nested]);
-        let m = action_to_map_with_uid(&root).unwrap();
-        let restored = action_from_map(&m).unwrap();
-        assert_eq!(restored.children()[0].id, nested_id);
-        assert_eq!(restored.children()[0].children()[0].id, child_id);
     }
 
     #[test]
@@ -183,7 +96,6 @@ mod tests {
             exit: true,
             subactions: vec![kid],
         }));
-        let branch_id = branch.id;
         let nav = Action::new(ActionKind::NavigateSelect(Box::new(NavigateSelect {
             program: "P".into(),
             atlas: "inventory".into(),
@@ -213,10 +125,8 @@ mod tests {
             },
             subactions: vec![branch],
         })));
-        let nav_id = nav.id;
-        let m = action_to_map_with_uid(&nav).unwrap();
+        let m = action_to_map(&nav).unwrap();
         let restored = action_from_map(&m).unwrap();
-        assert_eq!(restored.id, nav_id);
         assert!(restored.is_branch());
         match &restored.kind {
             ActionKind::NavigateSelect(data) => {
@@ -224,7 +134,6 @@ mod tests {
                 assert!(data.options.wrap_edges);
                 assert!(data.options.hold_repeat);
                 assert_eq!(data.subactions.len(), 1);
-                assert_eq!(data.subactions[0].id, branch_id);
                 match &data.subactions[0].kind {
                     ActionKind::NavigateKey(NavigateKey {
                         name,
@@ -244,12 +153,10 @@ mod tests {
         }
     }
 
-    /// Plain encode drops `uid` by design and decode mints fresh ids, so
-    /// normalize nested ids before comparing kinds (blank templates may carry
-    /// seeded child actions).
-    fn kind_ignoring_ids(mut a: Action) -> ActionKind {
-        a.walk_mut(&mut |n| n.id = ActionId::root());
-        a.kind
+    /// The action as written: its identities are never saved, so two
+    /// decodes of one action compare equal here.
+    fn kind_ignoring_ids(a: Action) -> Mapping {
+        action_to_map(&a).unwrap()
     }
 
     #[test]
@@ -371,7 +278,7 @@ mod tests {
                 ..Default::default()
             },
         )));
-        let map = action_to_map_with_uid(&action).unwrap();
+        let map = action_to_map(&action).unwrap();
         assert!(
             !map.contains_key(Value::String("detection".into())),
             "detection must be flattened"
@@ -382,7 +289,7 @@ mod tests {
             Some("waituntilfound")
         );
         let restored = action_from_map(&map).unwrap();
-        assert_eq!(restored.kind, action.kind);
+        assert_eq!(kind_ignoring_ids(restored), kind_ignoring_ids(action));
     }
 
     #[test]

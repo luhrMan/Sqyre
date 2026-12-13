@@ -9,105 +9,154 @@
 //! the delete does.
 
 use crate::{
-    kind, ActionKind, EntityKind, EntityName, FieldMut, FieldRef, Follow, Macro, NameKey,
-    ProgramEntityKind, TagName, Visit,
+    kind, ActionKind, Entities, EntityKind, EntityName, EntityRef, FieldMut, FieldRef, Follow,
+    Macro, NameKey, NameMut, ProgramEntityKind, TagName, Visit,
 };
 use std::fmt;
 
 /// One entity: a macro, a program, an entity inside a program, or an icon
-/// variant of a program's item.
+/// variant of a program's item, each by its typed name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntityTarget {
     Macro(EntityName<kind::Macro>),
-    Program(String),
-    Of {
-        kind: ProgramEntityKind,
-        program: String,
-        name: String,
-    },
+    Program(EntityName<kind::Program>),
+    Item(EntityRef<kind::Item>),
+    Point(EntityRef<kind::Point>),
+    SearchArea(EntityRef<kind::SearchArea>),
+    Mask(EntityRef<kind::Mask>),
+    Atlas(EntityRef<kind::Atlas>),
+    OverlayButton(EntityRef<kind::OverlayButton>),
     Variant {
-        program: String,
-        item: String,
-        name: String,
+        item: EntityRef<kind::Item>,
+        name: EntityName<kind::Variant>,
     },
 }
 
+/// `$body` with `$name` bound to the target's own name, whatever its kind.
+macro_rules! own_name {
+    ($target:expr, $name:ident => $body:expr) => {
+        match $target {
+            EntityTarget::Macro($name) => $body,
+            EntityTarget::Program($name) => $body,
+            EntityTarget::Variant { name: $name, .. } => $body,
+            EntityTarget::Item(EntityRef { name: $name, .. }) => $body,
+            EntityTarget::Point(EntityRef { name: $name, .. }) => $body,
+            EntityTarget::SearchArea(EntityRef { name: $name, .. }) => $body,
+            EntityTarget::Mask(EntityRef { name: $name, .. }) => $body,
+            EntityTarget::Atlas(EntityRef { name: $name, .. }) => $body,
+            EntityTarget::OverlayButton(EntityRef { name: $name, .. }) => $body,
+        }
+    };
+}
+
+/// `$body` with `$at` bound to the [`EntityRef`] of whichever program
+/// entity `$target` is; `$other` for a macro, a program or a variant.
+macro_rules! in_program {
+    ($target:expr, $at:ident => $body:expr, _ => $other:expr) => {
+        match $target {
+            EntityTarget::Item($at) => $body,
+            EntityTarget::Point($at) => $body,
+            EntityTarget::SearchArea($at) => $body,
+            EntityTarget::Mask($at) => $body,
+            EntityTarget::Atlas($at) => $body,
+            EntityTarget::OverlayButton($at) => $body,
+            EntityTarget::Macro(_) | EntityTarget::Program(_) | EntityTarget::Variant { .. } => {
+                $other
+            }
+        }
+    };
+}
+
 impl EntityTarget {
+    /// The program entity of `kind` named `name` in `program`.
     pub fn of(
         kind: ProgramEntityKind,
         program: impl Into<String>,
         name: impl Into<String>,
     ) -> Self {
-        Self::Of {
-            kind,
-            program: program.into(),
-            name: name.into(),
+        let (program, name) = (program.into(), name.into());
+        match kind {
+            ProgramEntityKind::Item => Self::Item(EntityRef::new(program, name)),
+            ProgramEntityKind::Point => Self::Point(EntityRef::new(program, name)),
+            ProgramEntityKind::SearchArea => Self::SearchArea(EntityRef::new(program, name)),
+            ProgramEntityKind::Mask => Self::Mask(EntityRef::new(program, name)),
+            ProgramEntityKind::Atlas => Self::Atlas(EntityRef::new(program, name)),
+            ProgramEntityKind::OverlayButton => Self::OverlayButton(EntityRef::new(program, name)),
         }
     }
-
     /// What kind of entity this target is.
     pub fn kind(&self) -> EntityKind {
         match self {
             Self::Macro(_) => EntityKind::Macro,
             Self::Program(_) => EntityKind::Program,
-            Self::Of { kind, .. } => EntityKind::Of(*kind),
             Self::Variant { .. } => EntityKind::Variant,
+            Self::Item(_) => EntityKind::Of(ProgramEntityKind::Item),
+            Self::Point(_) => EntityKind::Of(ProgramEntityKind::Point),
+            Self::SearchArea(_) => EntityKind::Of(ProgramEntityKind::SearchArea),
+            Self::Mask(_) => EntityKind::Of(ProgramEntityKind::Mask),
+            Self::Atlas(_) => EntityKind::Of(ProgramEntityKind::Atlas),
+            Self::OverlayButton(_) => EntityKind::Of(ProgramEntityKind::OverlayButton),
         }
     }
-
+    /// The program a program entity is in; `None` for a macro, a program
+    /// or a variant.
+    pub fn program(&self) -> Option<&EntityName<kind::Program>> {
+        in_program!(self, at => Some(&at.program), _ => None)
+    }
     /// The same entity, in the same owner, under the name `name`.
     pub fn renamed(&self, name: &str) -> Self {
         let mut to = self.clone();
-        match &mut to {
-            Self::Macro(n) => *n = EntityName::new(name),
-            Self::Program(n) | Self::Of { name: n, .. } | Self::Variant { name: n, .. } => {
-                *n = name.to_string();
-            }
-        }
+        to.name_mut().set(name);
         to
     }
-
+    fn name_mut(&mut self) -> NameMut<'_> {
+        own_name!(self, name => name.as_mut())
+    }
     /// The entity's own name.
     pub fn name(&self) -> &str {
-        match self {
-            Self::Macro(name) => name.as_str(),
-            Self::Program(name) | Self::Of { name, .. } | Self::Variant { name, .. } => name,
-        }
+        own_name!(self, name => name.as_str())
+    }
+    /// The entity's own name, by key.
+    pub fn key(&self) -> &NameKey {
+        own_name!(self, name => name.key())
     }
 }
-
 impl fmt::Display for EntityTarget {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} “{}”", self.kind().spec().noun, self.name())
     }
 }
-
 /// A rename or delete that references must follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntityChange {
+    /// `from` is now `to`: the same entity under its new name. Built by
+    /// [`EntityChange::renamed`].
     Renamed {
-        target: EntityTarget,
-        new_name: String,
+        from: EntityTarget,
+        to: EntityTarget,
     },
     Deleted(EntityTarget),
 }
-
 impl EntityChange {
-    /// A rename onto the same name: nothing to rewrite.
+    /// `target` renamed to `name`.
+    pub fn renamed(target: EntityTarget, name: &str) -> Self {
+        let to = target.renamed(name);
+        Self::Renamed { from: target, to }
+    }
+    /// A rename onto the same spelling: nothing to rewrite.
     pub fn is_noop(&self) -> bool {
         match self {
-            Self::Renamed { target, new_name } => target.name() == new_name,
+            Self::Renamed { from, to } => from.name() == to.name(),
             Self::Deleted(_) => false,
         }
     }
-
+    /// The entity changed, under its name before the change.
     pub fn target(&self) -> &EntityTarget {
         match self {
-            Self::Renamed { target, .. } | Self::Deleted(target) => target,
+            Self::Renamed { from: target, .. } | Self::Deleted(target) => target,
         }
     }
 }
-
 /// One reference a change rewrote or cleared: who holds it and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefEdit {
@@ -137,16 +186,16 @@ fn name_change(
         return None;
     }
     let target = change.target();
-    let in_program = |p: &str| program == Some(&NameKey::of(p));
+    let in_program = |p: &EntityName<kind::Program>| program == Some(p.key());
     let named = target.kind() == kind
-        && &NameKey::of(target.name()) == key
+        && target.key() == key
         && match target {
-            EntityTarget::Of { program: p, .. } => in_program(p),
             EntityTarget::Variant { .. } => false,
             EntityTarget::Macro(_) | EntityTarget::Program(_) => true,
+            other => other.program().is_some_and(in_program),
         };
     match change {
-        EntityChange::Renamed { new_name, .. } if named => Some(new_name.clone()),
+        EntityChange::Renamed { to, .. } if named => Some(to.name().to_string()),
         EntityChange::Deleted(_) if named => Some(String::new()),
         EntityChange::Deleted(EntityTarget::Program(p))
             if matches!(kind, EntityKind::Of(_)) && in_program(p) =>
@@ -162,7 +211,7 @@ fn name_change(
 /// not returned. Segments compare by key, so "game/Raid" follows "Game".
 pub fn tag_change(tag: &TagName, change: &EntityChange) -> Option<Option<TagName>> {
     let (EntityChange::Renamed {
-        target: EntityTarget::Program(program),
+        from: EntityTarget::Program(program),
         ..
     }
     | EntityChange::Deleted(EntityTarget::Program(program))) = change
@@ -170,14 +219,15 @@ pub fn tag_change(tag: &TagName, change: &EntityChange) -> Option<Option<TagName
         return None;
     };
     let first = tag.key().segments().first()?;
-    if first != &NameKey::of(program) {
+    if first != program.key() {
         return None;
     }
     match change {
-        EntityChange::Renamed { new_name, .. } => {
+        EntityChange::Renamed { to, .. } => {
+            let new_name = to.name();
             let rest: Vec<&str> = tag.segments().skip(1).collect();
             Some(Some(TagName::new(if rest.is_empty() {
-                new_name.clone()
+                new_name.to_string()
             } else {
                 format!("{new_name}/{}", rest.join("/"))
             })))
@@ -241,13 +291,32 @@ impl RefHolder for HotkeyTagFilters<'_> {
     }
 }
 
-impl RefHolder for Macro {
-    /// Rename or clear every reference in this macro that `change` names.
+/// Every macro holds references; each edit names the macro it is in.
+impl RefHolder for Entities<kind::Macro, Macro> {
     fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
         if change.is_noop() {
             return Vec::new();
         }
-        let holder = format!("macro “{}”", self.name);
+        let mut edits = Vec::new();
+        for (name, macro_) in self.iter_mut() {
+            let holder = format!("macro “{name}”");
+            edits.extend(macro_.follow_refs(change).into_iter().map(|site| RefEdit {
+                holder: holder.clone(),
+                site,
+            }));
+        }
+        edits
+    }
+
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        self.clone().follow(change)
+    }
+}
+
+impl Macro {
+    /// Rename or clear every reference in this macro that `change` names;
+    /// one site per edit (`Mouse Move: Point`, `tag “Game/raid”`).
+    pub fn follow_refs(&mut self, change: &EntityChange) -> Vec<String> {
         let mut sites = apply_tag_change(&mut self.tags, change);
         self.root.walk_mut(&mut |a| {
             let label = a.action_type().meta().label;
@@ -256,16 +325,6 @@ impl RefHolder for Macro {
             }
         });
         sites
-            .into_iter()
-            .map(|site| RefEdit {
-                holder: holder.clone(),
-                site,
-            })
-            .collect()
-    }
-
-    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
-        self.clone().follow(change)
     }
 }
 
@@ -344,8 +403,17 @@ mod tests {
         })))
     }
 
+    /// `change` followed through `m`, held as the macro "Farm".
+    fn follow(m: &mut Macro, change: &EntityChange) -> Vec<RefEdit> {
+        let mut macros: Entities<kind::Macro, Macro> =
+            [(EntityName::new("Farm"), m.clone())].into_iter().collect();
+        let edits = macros.follow(change);
+        *m = macros.get(&NameKey::of("Farm")).cloned().unwrap();
+        edits
+    }
+
     fn sample() -> Macro {
-        let mut m = Macro::new("Farm", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![
             move_action("Game~Spot"),
             image_search(
@@ -371,15 +439,12 @@ mod tests {
     }
 
     fn rename(kind: ProgramEntityKind, old: &str, new: &str) -> EntityChange {
-        EntityChange::Renamed {
-            target: EntityTarget::of(kind, "Game", old),
-            new_name: new.into(),
-        }
+        EntityChange::renamed(EntityTarget::of(kind, "Game", old), new)
     }
 
     #[test]
     fn programs_and_entities_share_one_kind() {
-        let program = EntityTarget::Program("Game".into());
+        let program = EntityTarget::Program(EntityName::new("Game"));
         let point = EntityTarget::of(ProgramEntityKind::Point, "Game", "Spot");
         assert_eq!(program.kind(), EntityKind::Program);
         assert_eq!(point.kind(), EntityKind::Of(ProgramEntityKind::Point));
@@ -396,18 +461,19 @@ mod tests {
     fn renames_point_item_and_search_area_refs() {
         let mut m = sample();
         assert_eq!(
-            m.follow(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
-                .len(),
+            follow(&mut m, &rename(ProgramEntityKind::Point, "Spot", "Spawn")).len(),
             1
         );
         assert_eq!(
-            m.follow(&rename(ProgramEntityKind::Item, "Potion", "Elixir"))
-                .len(),
+            follow(&mut m, &rename(ProgramEntityKind::Item, "Potion", "Elixir")).len(),
             2
         );
         assert_eq!(
-            m.follow(&rename(ProgramEntityKind::SearchArea, "Box", "Area"))
-                .len(),
+            follow(
+                &mut m,
+                &rename(ProgramEntityKind::SearchArea, "Box", "Area")
+            )
+            .len(),
             1
         );
         let (points, targets, area) = collect(&m);
@@ -419,7 +485,7 @@ mod tests {
     #[test]
     fn a_kind_only_matches_its_own_refs() {
         let mut m = sample();
-        let edits = m.follow(&rename(ProgramEntityKind::Point, "Box", "Area"));
+        let edits = follow(&mut m, &rename(ProgramEntityKind::Point, "Box", "Area"));
         assert!(edits.is_empty());
         assert_eq!(collect(&m).2, "Game~Box");
     }
@@ -427,11 +493,10 @@ mod tests {
     #[test]
     fn deleting_an_entity_clears_its_refs_and_reports_each() {
         let mut m = sample();
-        let edits = m.follow(&EntityChange::Deleted(EntityTarget::of(
-            ProgramEntityKind::Item,
-            "Game",
-            "Potion",
-        )));
+        let edits = follow(
+            &mut m,
+            &EntityChange::Deleted(EntityTarget::of(ProgramEntityKind::Item, "Game", "Potion")),
+        );
         let sites: Vec<_> = edits.iter().map(|e| e.site.as_str()).collect();
         assert_eq!(
             sites,
@@ -447,10 +512,10 @@ mod tests {
     #[test]
     fn renaming_a_program_moves_refs_and_tags() {
         let mut m = sample();
-        let edits = m.follow(&EntityChange::Renamed {
-            target: EntityTarget::Program("Game".into()),
-            new_name: "Quest".into(),
-        });
+        let edits = follow(
+            &mut m,
+            &EntityChange::renamed(EntityTarget::Program(EntityName::new("Game")), "Quest"),
+        );
         assert_eq!(spelled(&m.tags), ["Quest", "Quest/raid", "keep"]);
         let (points, targets, area) = collect(&m);
         assert_eq!(points, ["Quest~Spot"]);
@@ -462,7 +527,10 @@ mod tests {
     #[test]
     fn deleting_a_program_clears_its_refs_and_drops_its_tags() {
         let mut m = sample();
-        m.follow(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
+        follow(
+            &mut m,
+            &EntityChange::Deleted(EntityTarget::Program(EntityName::new("Game"))),
+        );
         assert_eq!(spelled(&m.tags), ["keep"]);
         let (points, targets, area) = collect(&m);
         assert_eq!(points, [""]);
@@ -508,39 +576,40 @@ mod tests {
     /// every name compares by key.
     #[test]
     fn navigate_select_follows_its_atlas_spelled_in_another_case() {
-        let mut m = Macro::new("Nav", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![navigate("game", "grid")]);
-        let edits = m.follow(&rename(ProgramEntityKind::Atlas, "Grid", "Map"));
+        let edits = follow(&mut m, &rename(ProgramEntityKind::Atlas, "Grid", "Map"));
         assert_eq!(sites(&edits), ["Navigate Select: Atlas"]);
         assert_eq!(navigate_fields(&m).1, "Map");
     }
 
     #[test]
     fn navigate_atlas_is_scoped_by_its_program() {
-        let mut m = Macro::new("Nav", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![navigate("Game", "Grid")]);
-        let other = EntityChange::Renamed {
-            target: EntityTarget::of(ProgramEntityKind::Atlas, "Other", "Grid"),
-            new_name: "Map".into(),
-        };
-        assert!(m.follow(&other).is_empty());
-        let edits = m.follow(&rename(ProgramEntityKind::Atlas, "Grid", "Map"));
+        let other = EntityChange::renamed(
+            EntityTarget::of(ProgramEntityKind::Atlas, "Other", "Grid"),
+            "Map",
+        );
+        assert!(follow(&mut m, &other).is_empty());
+        let edits = follow(&mut m, &rename(ProgramEntityKind::Atlas, "Grid", "Map"));
         assert_eq!(sites(&edits), ["Navigate Select: Atlas"]);
         // In atlas and In collection hold variable names, not entity names.
         assert_eq!(
             navigate_fields(&m),
             ("Game".into(), "Map".into(), "Grid".into(), "Spot".into())
         );
-        assert!(m
-            .follow(&rename(ProgramEntityKind::Point, "Spot", "Spawn"))
-            .is_empty());
+        assert!(follow(&mut m, &rename(ProgramEntityKind::Point, "Spot", "Spawn")).is_empty());
     }
 
     #[test]
     fn deleting_a_program_clears_navigate_program_and_atlas() {
-        let mut m = Macro::new("Nav", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![navigate("Game", "Grid")]);
-        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Program("Game".into())));
+        let edits = follow(
+            &mut m,
+            &EntityChange::Deleted(EntityTarget::Program(EntityName::new("Game"))),
+        );
         assert_eq!(
             sites(&edits),
             ["Navigate Select: Program", "Navigate Select: Atlas"]
@@ -586,7 +655,7 @@ mod tests {
                     FieldMut::Ref(mut p, EntityKind::Program) => {
                         p.set("Game");
                         if spec == field {
-                            target = Some(EntityTarget::Program("Game".into()));
+                            target = Some(EntityTarget::Program(EntityName::new("Game")));
                         }
                     }
                     FieldMut::Ref(mut m, EntityKind::Macro) if spec == field => {
@@ -633,55 +702,53 @@ mod tests {
     fn image_search_targets_follow_their_variant() {
         let mut m = sample();
         let variant = |name: &str| EntityTarget::Variant {
-            program: "Game".into(),
-            item: "Potion".into(),
-            name: name.into(),
+            item: EntityRef::new("Game", "Potion"),
+            name: EntityName::new(name),
         };
-        let edits = m.follow(&EntityChange::Renamed {
-            target: variant("v2"),
-            new_name: "v3".into(),
-        });
+        let edits = follow(&mut m, &EntityChange::renamed(variant("v2"), "v3"));
         assert_eq!(sites(&edits), ["Image Search: Items “Game~Potion~v2”"]);
         assert_eq!(
             collect(&m).1,
             ["Game~Potion", "Game~Potion~v3", "Other~Potion"]
         );
-        let edits = m.follow(&EntityChange::Deleted(variant("v3")));
+        let edits = follow(&mut m, &EntityChange::Deleted(variant("v3")));
         assert_eq!(sites(&edits), ["Image Search: Items “Game~Potion~v3”"]);
         assert_eq!(collect(&m).1, ["Game~Potion", "Other~Potion"]);
     }
 
     #[test]
     fn run_macro_follows_its_macro_spelled_in_another_case() {
-        let mut m = Macro::new("Outer", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![Action::new(ActionKind::RunMacro(RunMacro {
             macro_name: EntityName::new(" inner"),
         }))]);
-        let edits = m.follow(&EntityChange::Renamed {
-            target: EntityTarget::Macro(EntityName::new("Inner")),
-            new_name: "Core".into(),
-        });
+        let edits = follow(
+            &mut m,
+            &EntityChange::renamed(EntityTarget::Macro(EntityName::new("Inner")), "Core"),
+        );
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
-        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Macro(
-            EntityName::new("CORE"),
-        )));
+        let edits = follow(
+            &mut m,
+            &EntityChange::Deleted(EntityTarget::Macro(EntityName::new("CORE"))),
+        );
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
     }
 
     #[test]
     fn run_macro_follows_its_macro() {
-        let mut m = Macro::new("Outer", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![Action::new(ActionKind::RunMacro(RunMacro {
             macro_name: EntityName::new("Inner"),
         }))]);
-        let edits = m.follow(&EntityChange::Renamed {
-            target: EntityTarget::Macro(EntityName::new("Inner")),
-            new_name: "Core".into(),
-        });
+        let edits = follow(
+            &mut m,
+            &EntityChange::renamed(EntityTarget::Macro(EntityName::new("Inner")), "Core"),
+        );
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
-        let edits = m.follow(&EntityChange::Deleted(EntityTarget::Macro(
-            EntityName::new("Core"),
-        )));
+        let edits = follow(
+            &mut m,
+            &EntityChange::Deleted(EntityTarget::Macro(EntityName::new("Core"))),
+        );
         assert_eq!(sites(&edits), ["Run macro: Macro"]);
         m.root.walk(&mut |a| {
             if let ActionKind::RunMacro(RunMacro { macro_name }) = &a.kind {
@@ -692,12 +759,13 @@ mod tests {
 
     #[test]
     fn a_move_to_cells_follows_its_search_area() {
-        let mut m = Macro::new("Cells", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.root = root_loop(vec![move_action("Game~Box@1,1-2,2")]);
-        assert!(m
-            .follow(&rename(ProgramEntityKind::Point, "Box", "Area"))
-            .is_empty());
-        let edits = m.follow(&rename(ProgramEntityKind::SearchArea, "Box", "Area"));
+        assert!(follow(&mut m, &rename(ProgramEntityKind::Point, "Box", "Area")).is_empty());
+        let edits = follow(
+            &mut m,
+            &rename(ProgramEntityKind::SearchArea, "Box", "Area"),
+        );
         assert_eq!(sites(&edits), ["Mouse Move: Point"]);
         assert_eq!(collect(&m).0, ["Game~Area@1,1-2,2"]);
     }
@@ -710,10 +778,7 @@ mod tests {
             "OldStuff".into(),
             "New".into(),
         ];
-        let change = EntityChange::Renamed {
-            target: EntityTarget::Program("Old".into()),
-            new_name: "New".into(),
-        };
+        let change = EntityChange::renamed(EntityTarget::Program(EntityName::new("Old")), "New");
         assert_eq!(apply_tag_change(&mut tags, &change).len(), 2);
         assert_eq!(spelled(&tags), ["New", "New/raid", "OldStuff"]);
     }
@@ -721,9 +786,8 @@ mod tests {
     #[test]
     fn program_rename_moves_hotkey_tags_and_nested_paths() {
         let mut tags: Vec<TagName> = vec!["Old".into(), "Old/raid".into(), "keep".into()];
-        let rename = |old: &str, new: &str| EntityChange::Renamed {
-            target: EntityTarget::Program(old.into()),
-            new_name: new.into(),
+        let rename = |old: &str, new: &str| {
+            EntityChange::renamed(EntityTarget::Program(EntityName::new(old)), new)
         };
         let mut filters = HotkeyTagFilters(&mut tags);
         assert_eq!(filters.preview(&rename("Old", "New")).len(), 2);
@@ -739,13 +803,10 @@ mod tests {
     #[test]
     fn a_tag_follows_its_program_spelled_in_another_case() {
         let mut tags: Vec<TagName> = vec![" game / Raid".into(), "GAME".into(), "Gamer".into()];
-        let change = EntityChange::Renamed {
-            target: EntityTarget::Program("Game".into()),
-            new_name: "Quest".into(),
-        };
+        let change = EntityChange::renamed(EntityTarget::Program(EntityName::new("Game")), "Quest");
         assert_eq!(apply_tag_change(&mut tags, &change).len(), 2);
         assert_eq!(spelled(&tags), ["Quest/Raid", "Quest", "Gamer"]);
-        let delete = EntityChange::Deleted(EntityTarget::Program("QUEST".into()));
+        let delete = EntityChange::Deleted(EntityTarget::Program(EntityName::new("QUEST")));
         assert_eq!(apply_tag_change(&mut tags, &delete).len(), 2);
         assert_eq!(spelled(&tags), ["Gamer"]);
     }

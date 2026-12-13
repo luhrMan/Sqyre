@@ -1,7 +1,8 @@
 //! Declared macro variables and runtime store.
 
+use crate::{kind, EntityName};
 use crate::{
-    NameKey, ScalarValue, VarName, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW,
+    NameKey, ScalarValue, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW,
     FOREACH_ROW_BUILTIN_ROW_COUNT,
 };
 use std::collections::HashMap;
@@ -45,18 +46,22 @@ const FOREACH_CELL_BUILTIN_DESCS: &[&str] = &[
 /// Name + description for a system-provided runtime variable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuiltinVariableInfo {
-    pub name: VarName,
+    pub name: EntityName<kind::Variable>,
     pub description: &'static str,
 }
 
 /// Monitor builtin names for `num_monitors` displays (1-based).
 /// When `num_monitors < 1`, returns names for one monitor.
-pub fn monitor_builtin_var_names(num_monitors: usize) -> Vec<VarName> {
+pub fn monitor_builtin_var_names(num_monitors: usize) -> Vec<EntityName<kind::Variable>> {
     let n = num_monitors.max(1);
     let mut names = Vec::with_capacity(n * 2);
     for i in 1..=n {
-        names.push(VarName::new(format!("monitor{i}Width")));
-        names.push(VarName::new(format!("monitor{i}Height")));
+        names.push(EntityName::<kind::Variable>::new(format!(
+            "monitor{i}Width"
+        )));
+        names.push(EntityName::<kind::Variable>::new(format!(
+            "monitor{i}Height"
+        )));
     }
     names
 }
@@ -69,11 +74,11 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
     );
     for i in 1..=n {
         out.push(BuiltinVariableInfo {
-            name: VarName::new(format!("monitor{i}Width")),
+            name: EntityName::<kind::Variable>::new(format!("monitor{i}Width")),
             description: "Display width in pixels (set at macro start)",
         });
         out.push(BuiltinVariableInfo {
-            name: VarName::new(format!("monitor{i}Height")),
+            name: EntityName::<kind::Variable>::new(format!("monitor{i}Height")),
             description: "Display height in pixels (set at macro start)",
         });
     }
@@ -82,16 +87,16 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
         .zip(IMAGE_SEARCH_BUILTIN_DESCS.iter())
     {
         out.push(BuiltinVariableInfo {
-            name: VarName::new(*name),
+            name: EntityName::<kind::Variable>::new(*name),
             description,
         });
     }
     out.push(BuiltinVariableInfo {
-        name: VarName::new(FOREACH_ROW_BUILTIN_ROW),
+        name: EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW),
         description: "Current 1-based row index (ForEachRow)",
     });
     out.push(BuiltinVariableInfo {
-        name: VarName::new(FOREACH_ROW_BUILTIN_ROW_COUNT),
+        name: EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW_COUNT),
         description: "Total row count of the driving source (ForEachRow)",
     });
     for (name, description) in FOREACH_CELL_BUILTIN_VARS
@@ -99,7 +104,7 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
         .zip(FOREACH_CELL_BUILTIN_DESCS.iter())
     {
         out.push(BuiltinVariableInfo {
-            name: VarName::new(*name),
+            name: EntityName::<kind::Variable>::new(*name),
             description,
         });
     }
@@ -112,12 +117,12 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
 /// chips) via [`KnownVariableNames::iter`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KnownVariableNames {
-    by_key: HashMap<NameKey, VarName>,
+    by_key: HashMap<NameKey, EntityName<kind::Variable>>,
 }
 
 impl KnownVariableNames {
     /// Insert `name`, keeping the first-seen spelling of a key already present.
-    pub(crate) fn insert(&mut self, name: VarName) {
+    pub(crate) fn insert(&mut self, name: EntityName<kind::Variable>) {
         if name.key().is_empty() {
             return;
         }
@@ -130,7 +135,7 @@ impl KnownVariableNames {
     }
 
     /// First-seen spellings, in arbitrary order.
-    pub fn iter(&self) -> impl Iterator<Item = &VarName> {
+    pub fn iter(&self) -> impl Iterator<Item = &EntityName<kind::Variable>> {
         self.by_key.values()
     }
 
@@ -143,8 +148,8 @@ impl KnownVariableNames {
     }
 }
 
-impl FromIterator<VarName> for KnownVariableNames {
-    fn from_iter<T: IntoIterator<Item = VarName>>(iter: T) -> Self {
+impl FromIterator<EntityName<kind::Variable>> for KnownVariableNames {
+    fn from_iter<T: IntoIterator<Item = EntityName<kind::Variable>>>(iter: T) -> Self {
         let mut out = Self::default();
         for name in iter {
             out.insert(name);
@@ -154,7 +159,9 @@ impl FromIterator<VarName> for KnownVariableNames {
 }
 
 /// Known-name set for known/unknown nested variable chips.
-pub fn known_variable_set(names: impl IntoIterator<Item = VarName>) -> KnownVariableNames {
+pub fn known_variable_set(
+    names: impl IntoIterator<Item = EntityName<kind::Variable>>,
+) -> KnownVariableNames {
     names.into_iter().collect()
 }
 
@@ -165,7 +172,7 @@ pub fn is_known_variable(known: &KnownVariableNames, key: &NameKey) -> bool {
 
 /// True when `name` is a runtime builtin's (Image Search / ForEachRow /
 /// ForEachCell / monitors), by [`NameKey`].
-pub fn is_reserved_runtime_variable_name(name: &VarName) -> bool {
+pub fn is_reserved_runtime_variable_name(name: &EntityName<kind::Variable>) -> bool {
     let key = name.key();
     if key.is_empty() {
         return false;
@@ -261,7 +268,7 @@ static NEXT_STORE_REVISION: AtomicU64 = AtomicU64::new(1);
 /// get / set / delete. Keeps the spelling of a variable's first set.
 #[derive(Debug, Clone, Default)]
 pub struct VariableStore {
-    entries: HashMap<NameKey, (VarName, ScalarValue)>,
+    entries: HashMap<NameKey, (EntityName<kind::Variable>, ScalarValue)>,
     /// Bumped whenever the contents actually change; see [`Self::revision`].
     revision: u64,
 }
@@ -294,7 +301,7 @@ impl VariableStore {
         self.entries.get(key).map(|(_, v)| v)
     }
 
-    pub fn set(&mut self, name: impl Into<VarName>, value: ScalarValue) {
+    pub fn set(&mut self, name: impl Into<EntityName<kind::Variable>>, value: ScalarValue) {
         let name = name.into();
         match self.entries.get_mut(name.key()) {
             Some((_, v)) => {
@@ -324,7 +331,7 @@ impl VariableStore {
         }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&VarName, &ScalarValue)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&EntityName<kind::Variable>, &ScalarValue)> {
         self.entries.values().map(|(n, v)| (n, v))
     }
 }
@@ -348,7 +355,7 @@ mod known_tests {
         vars.delete(&NameKey::of("STRASSE"));
         assert!(vars.get(&NameKey::of("Straße")).is_none());
 
-        let known = known_variable_set(["Count", "COUNT"].map(VarName::new));
+        let known = known_variable_set(["Count", "COUNT"].map(EntityName::<kind::Variable>::new));
         assert_eq!(known.len(), 1);
         assert!(is_known_variable(&known, &NameKey::of("count")));
     }
@@ -357,13 +364,13 @@ mod known_tests {
     fn builtin_names_are_reserved_in_any_case() {
         for name in ["ROWCOUNT", " stackmax", "Monitor2WIDTH", "monitor10height"] {
             assert!(
-                is_reserved_runtime_variable_name(&VarName::new(name)),
+                is_reserved_runtime_variable_name(&EntityName::<kind::Variable>::new(name)),
                 "{name}"
             );
         }
         for name in ["monitorWidth", "monitor2", "monitorxwidth", "count", ""] {
             assert!(
-                !is_reserved_runtime_variable_name(&VarName::new(name)),
+                !is_reserved_runtime_variable_name(&EntityName::<kind::Variable>::new(name)),
                 "{name}"
             );
         }

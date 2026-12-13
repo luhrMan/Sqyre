@@ -14,7 +14,6 @@ workspace = true
 serde_yaml = { workspace = true }
 libyaml-safer = { workspace = true }
 thiserror = { workspace = true }
-uuid = { workspace = true }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-validate = { path = "../sqyre-next-validate" }
 

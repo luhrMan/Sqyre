@@ -21,7 +21,7 @@ use crate::{validate_macro, Result};
 /// # use std::sync::Arc;
 /// # use sqyre_next_domain::Macro;
 /// # use sqyre_next_validate::RunnableMacro;
-/// let runnable = RunnableMacro(Arc::new(Macro::new("m", 0, Vec::new())));
+/// let runnable = RunnableMacro(Arc::new(Macro::new(0, Vec::new())));
 /// ```
 ///
 /// nor changed after its check:
@@ -29,7 +29,7 @@ use crate::{validate_macro, Result};
 /// ```compile_fail
 /// # use sqyre_next_domain::Macro;
 /// # use sqyre_next_validate::RunnableMacro;
-/// let mut runnable = RunnableMacro::check(&Macro::new("m", 0, Vec::new())).unwrap();
+/// let mut runnable = RunnableMacro::check(&Macro::new(0, Vec::new())).unwrap();
 /// runnable.global_delay = -1;
 /// ```
 #[derive(Debug, Clone)]
@@ -59,14 +59,14 @@ mod tests {
 
     #[test]
     fn a_macro_that_passes_validation_is_runnable_as_checked() {
-        let macro_ = Macro::new("macro", 0, Vec::new());
+        let macro_ = Macro::new(0, Vec::new());
         let runnable = RunnableMacro::check(&macro_).expect("a valid macro");
         assert_eq!(*runnable, macro_);
     }
 
     #[test]
     fn a_macro_that_fails_validation_is_refused_with_its_error() {
-        let mut macro_ = Macro::new("macro", 0, Vec::new());
+        let mut macro_ = Macro::new(0, Vec::new());
         macro_.global_delay = Bounded::MACRO_DELAY.max as i32 + 1;
         assert!(matches!(
             RunnableMacro::check(&macro_),
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn a_clone_shares_the_checked_macro() {
-        let runnable = RunnableMacro::check(&Macro::new("macro", 0, Vec::new())).unwrap();
+        let runnable = RunnableMacro::check(&Macro::new(0, Vec::new())).unwrap();
         let clone = runnable.clone();
         assert!(std::ptr::eq(&*runnable, &*clone));
     }

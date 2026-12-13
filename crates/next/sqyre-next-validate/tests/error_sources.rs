@@ -3,8 +3,8 @@
 use std::error::Error;
 
 use sqyre_next_domain::test_support::blank_with;
-use sqyre_next_domain::{ActionKind, ActionType, Count, Macro};
-use sqyre_next_validate::{validate_action, validate_macro, ActionProblem, ValidateError};
+use sqyre_next_domain::{ActionKind, ActionType, Count, EntityKind};
+use sqyre_next_validate::{validate_action, validate_named, ActionProblem, ValidateError};
 
 /// Each error in `error`'s chain, outermost first, by its message.
 fn chain(error: &(dyn Error + 'static)) -> Vec<String> {
@@ -15,7 +15,7 @@ fn chain(error: &(dyn Error + 'static)) -> Vec<String> {
 
 #[test]
 fn a_bad_macro_name_keeps_the_rule_it_broke() {
-    let error = validate_macro(&Macro::new("a~b", 0, Vec::new())).unwrap_err();
+    let error = validate_named(EntityKind::Macro, "a~b").unwrap_err();
     assert!(
         matches!(error, ValidateError::InvalidName { .. }),
         "{error:?}"

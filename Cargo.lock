@@ -4981,7 +4981,6 @@ dependencies = [
  "sqyre-next-domain",
  "sqyre-next-validate",
  "thiserror 2.0.21",
- "uuid",
 ]
 
 [[package]]

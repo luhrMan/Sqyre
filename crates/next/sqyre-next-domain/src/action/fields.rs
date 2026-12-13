@@ -45,7 +45,7 @@ use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordRef, Count, EntityKind, EntityName,
     ItemRef, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb, ScalarValue,
-    TagFilter, TagName, VarName,
+    TagFilter, TagName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -437,9 +437,10 @@ field_types! {
     Vec<Action> => FieldKind::Actions, Actions(v => v), Actions(v => v);
 }
 
-/// An entity name is a reference to its kind.
+/// An entity name is a reference to its kind, for the kinds a field may
+/// name ([`Referable`](crate::Referable)).
 #[diagnostic::do_not_recommend]
-impl<K: Kind> FieldType for EntityName<K> {
+impl<K: crate::Referable> FieldType for EntityName<K> {
     const KIND: FieldKind = FieldKind::Ref(K::KIND);
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Ref(self.as_str(), K::KIND)
@@ -690,15 +691,6 @@ impl<K: Kind> AsName for EntityName<K> {
     }
 }
 
-impl AsName for VarName {
-    fn name_ref(&self) -> &str {
-        self.as_str()
-    }
-    fn name_mut(&mut self) -> NameMut<'_> {
-        self.as_mut()
-    }
-}
-
 impl AsText for String {
     fn text_ref(&self) -> FieldRef<'_> {
         FieldRef::Text(self)
@@ -709,15 +701,6 @@ impl AsText for String {
 }
 
 impl<K: Kind> AsText for EntityName<K> {
-    fn text_ref(&self) -> FieldRef<'_> {
-        FieldRef::Name(self.as_str())
-    }
-    fn text_mut(&mut self) -> FieldMut<'_> {
-        FieldMut::Name(self.as_mut())
-    }
-}
-
-impl AsText for VarName {
     fn text_ref(&self) -> FieldRef<'_> {
         FieldRef::Name(self.as_str())
     }

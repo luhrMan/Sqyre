@@ -1,9 +1,9 @@
-use sqyre_next_domain::{Fields, VarName};
+use sqyre_next_domain::{kind, EntityName, Fields};
 
 #[derive(Debug, Fields)]
 struct Store {
     /// Where the value goes.
-    target: VarName,
+    target: EntityName<kind::Variable>,
 }
 
 impl sqyre_next_domain::Unused for Store {}

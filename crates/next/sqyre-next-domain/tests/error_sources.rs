@@ -2,7 +2,9 @@
 
 use std::error::Error;
 
-use sqyre_next_domain::{assemble_atlas_nodes, AtlasMemberId, Count, CountError, VariableStore};
+use sqyre_next_domain::{
+    assemble_atlas_nodes, AtlasTarget, Count, CountError, EntityName, VariableStore,
+};
 
 /// Each error in `error`'s chain, outermost first, by its message.
 fn chain(error: &(dyn Error + 'static)) -> Vec<String> {
@@ -17,7 +19,7 @@ fn an_atlas_fault_keeps_the_count_error_that_caused_it() {
         .evaluate(&VariableStore::new())
         .unwrap_err();
     assert!(matches!(cause, CountError::Resolve(_)), "{cause:?}");
-    let members = [AtlasMemberId::search_area("Grid")];
+    let members = [AtlasTarget::SearchArea(EntityName::new("Grid"))];
     let (nodes, faults) =
         assemble_atlas_nodes(&members, |_| Err(cause.clone()), |_| Ok((0, 0, 1, 1)));
     assert!(nodes.is_empty());

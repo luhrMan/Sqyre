@@ -12,15 +12,15 @@ mod program_codec;
 mod wire_check;
 mod yaml_guard;
 
-pub use action::{action_from_map, action_to_map, action_to_map_with_uid};
+pub use action::{action_from_map, action_to_map};
 pub use macro_codec::{
-    decode_macro_from_map, decode_macro_from_yaml, encode_macro_to_map, encode_macro_to_yaml,
+    decode_macro_document, decode_macro_from_map, encode_macro_document, encode_macro_to_map,
     MAX_MACRO_YAML_BYTES,
 };
 pub use macro_yaml::{
-    prepare_import_macro_yaml, prepare_macro_yaml, report_macro_yaml, report_macro_yaml_schema,
-    report_program_yaml_schema, strip_yaml_fences, MacroYamlError, YamlProblem, YamlSchemaError,
-    YamlValidateLayer, YamlValidateReport,
+    prepare_import_macro_yaml, prepare_macro_yaml, report_macro_entry_schema, report_macro_yaml,
+    report_macro_yaml_schema, report_program_yaml_schema, strip_yaml_fences, MacroYamlError,
+    YamlProblem, YamlSchemaError, YamlValidateLayer, YamlValidateReport,
 };
 pub use program_codec::{
     decode_program_from_map, decode_program_from_yaml, encode_program_to_map,
@@ -46,10 +46,10 @@ pub enum SerializeError {
         len: usize,
         max: usize,
     },
-    #[error("macro \"{name}\": root must be a loop")]
-    RootNotALoop {
-        name: sqyre_next_domain::EntityName<sqyre_next_domain::kind::Macro>,
-    },
+    #[error("root must be a loop")]
+    RootNotALoop,
+    #[error("a macro document names its macro under \"name\"")]
+    NoName,
     #[error("expected mapping, got {got:?}")]
     NotAMapping { got: Value },
     #[error("yaml parse error: {0}")]

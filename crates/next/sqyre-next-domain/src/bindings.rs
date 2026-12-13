@@ -1,7 +1,8 @@
 //! Produced variable bindings (semantic output/value roles), independent of
 //! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, FieldRef, VarName, Visit};
+use crate::{kind, EntityName};
+use crate::{Action, ActionKind, FieldRef, Visit};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +34,7 @@ impl BindingRole {
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VariableBinding {
-    pub name: VarName,
+    pub name: EntityName<kind::Variable>,
     pub role: BindingRole,
 }
 
@@ -61,7 +62,7 @@ impl ActionKind {
 fn push_outputs(value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
     match value {
         FieldRef::Output(name, role) if !name.is_empty() => out.push(VariableBinding {
-            name: VarName::new(name),
+            name: EntityName::<kind::Variable>::new(name),
             role,
         }),
         FieldRef::Rows(rows) => {

@@ -2,13 +2,14 @@
 
 #![forbid(unsafe_code)]
 
+use sqyre_next_domain::{kind, EntityName};
+
 use sqyre_next_domain::SaveVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
     Bounded, ColorSource, CoordRef, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, NameKey,
-    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VarName, VariableStore, Visit,
-    WaitMode,
+    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VariableStore, Visit, WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
@@ -394,7 +395,9 @@ pub fn validate_variable_name(name: &str) -> Result<()> {
             "must not contain control characters",
         ));
     }
-    if sqyre_next_domain::is_reserved_runtime_variable_name(&VarName::new(name)) {
+    if sqyre_next_domain::is_reserved_runtime_variable_name(&EntityName::<kind::Variable>::new(
+        name,
+    )) {
         return Err(ValidateError::ReservedVariable { name: name.into() });
     }
     Ok(())
@@ -485,13 +488,7 @@ fn validate_expression_structure(expr: &str, macro_: Option<&Macro>) -> Result<(
 /// Runtime variables for `macro_`, falling back to declared initial values for any
 /// decl not yet present in its live store (e.g. never-initialized macros).
 fn scratch_variables(macro_: &Macro) -> VariableStore {
-    let mut vars = VariableStore::new();
-    for (name, d) in macro_.variable_decls.iter() {
-        if name.key().is_empty() || d.initial_value.trim().is_empty() {
-            continue;
-        }
-        vars.set(name.as_str().trim(), d.initial_stored_value());
-    }
+    let mut vars = macro_.initial_variables();
     for (name, val) in macro_.variables.iter() {
         vars.set(name.clone(), val.clone());
     }
@@ -905,8 +902,19 @@ fn check_child_placement(parent: ActionType, child: ActionType) -> Result<()> {
 }
 
 /// Every action in `root` whose parent cannot hold it, with the reason.
-pub fn misplaced_actions(root: &Action) -> Vec<(sqyre_next_domain::ActionId, ValidateError)> {
-    fn collect(action: &Action, out: &mut Vec<(sqyre_next_domain::ActionId, ValidateError)>) {
+pub fn misplaced_actions(
+    root: &Action,
+) -> Vec<(
+    sqyre_next_domain::EntityId<sqyre_next_domain::kind::Action>,
+    ValidateError,
+)> {
+    fn collect(
+        action: &Action,
+        out: &mut Vec<(
+            sqyre_next_domain::EntityId<sqyre_next_domain::kind::Action>,
+            ValidateError,
+        )>,
+    ) {
         let parent = action.action_type();
         for child in action.children() {
             if !sqyre_next_domain::placement_allows(parent, child.action_type()) {
@@ -960,15 +968,19 @@ fn validate_action_tree_with(
     Ok(())
 }
 
-/// Validate a macro's name and full action tree (for load / pre-run gates).
+/// `name` checked as a name of `kind`, the error naming it and keeping the
+/// rule it broke.
+pub fn validate_named(kind: EntityKind, name: &str) -> Result<()> {
+    validate_name(kind, name).map_err(|e| ValidateError::InvalidName {
+        kind,
+        name: name.into(),
+        source: Box::new(e),
+    })
+}
+
+/// Validate a macro's delays and full action tree (for load / pre-run
+/// gates). Its name is its key's, checked with [`validate_named`].
 pub fn validate_macro(macro_: &Macro) -> Result<()> {
-    validate_name(EntityKind::Macro, macro_.name.as_str()).map_err(|e| {
-        ValidateError::InvalidName {
-            kind: EntityKind::Macro,
-            name: macro_.name.as_str().into(),
-            source: Box::new(e),
-        }
-    })?;
     check_macro_delay("global delay", macro_.global_delay)?;
     check_macro_delay("keyboard delay", macro_.keyboard_delay)?;
     check_macro_delay("mouse delay", macro_.mouse_delay)?;
@@ -1122,7 +1134,7 @@ mod tests {
     #[test]
     fn macro_delays_accept_their_range_and_reject_outside_it() {
         let range = Bounded::MACRO_DELAY;
-        let mut macro_ = Macro::new("macro", 0, Vec::new());
+        let mut macro_ = Macro::new(0, Vec::new());
 
         for ok in [range.min as i32, range.max as i32] {
             macro_.global_delay = ok;
@@ -1225,7 +1237,7 @@ mod tests {
 
     #[test]
     fn unknown_variables_lists_each_once_in_order() {
-        let mut m = Macro::new("t", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.variable_decls.insert(
             sqyre_next_domain::EntityName::new("known"),
             VariableDecl {
@@ -1472,7 +1484,7 @@ mod tests {
     /// variable name and reports a malformed expression by assignment row.
     #[test]
     fn validate_action_set_checks_name_and_expression() {
-        let mut m = Macro::new("test", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.init_runtime_variables();
         let set = |name, value: &str| set_var(name, ScalarValue::String(value.into()));
         assert!(validate_action(&set("out", ""), None).is_ok());
@@ -1487,7 +1499,7 @@ mod tests {
 
     #[test]
     fn validate_set_variable_value_examples() {
-        let mut m = Macro::new("t", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.variable_decls.insert(
             sqyre_next_domain::EntityName::new("x"),
             VariableDecl {
@@ -1511,7 +1523,7 @@ mod tests {
     fn preview_calculate_examples() {
         use sqyre_next_domain::{root_loop, Action, ActionKind, VariableAssignment};
 
-        let mut m = Macro::new("t", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.variable_decls.insert(
             sqyre_next_domain::EntityName::new("count"),
             VariableDecl {
@@ -1579,7 +1591,7 @@ mod tests {
 
     #[test]
     fn validate_variable_references_warns_only() {
-        let mut m = Macro::new("t", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.variable_decls.insert(
             sqyre_next_domain::EntityName::new("x"),
             VariableDecl {

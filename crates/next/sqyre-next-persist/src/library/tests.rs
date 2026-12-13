@@ -4,13 +4,13 @@ use sqyre_next_domain::NameKey;
 
 /// A macro entry, as `db.yaml` holds it under its name.
 const WAIT: &str = concat!(
-    "    globaldelay: 0\n",
     "    root:\n",
     "      type: loop\n",
     "      name: root\n",
     "      subactions:\n",
     "      - type: wait\n",
     "        time: 5\n",
+    "    globaldelay: 0\n",
 );
 
 fn db(macros: &[(&str, &str)], programs: &str) -> String {
@@ -38,8 +38,10 @@ fn a_missing_or_empty_db_is_an_empty_library() {
 fn a_macro_is_written_under_its_name_only_and_saves_byte_stable() {
     let text = db(&[("Farm", WAIT)], "programs: {}\n");
     let library = Library::from_yaml(&text).unwrap();
-    let farm = library.macro_(&key("farm")).unwrap();
-    assert_eq!(farm.name.as_str(), "Farm");
+    assert_eq!(
+        library.macros().name(&key("farm")).unwrap().as_str(),
+        "Farm"
+    );
 
     let saved = library.to_yaml().unwrap();
     assert!(!saved.contains("name: Farm"), "{saved}");
@@ -132,10 +134,10 @@ fn names_are_looked_up_by_key() {
 fn a_name_written_inside_a_macro_entry_does_not_load() {
     let named = format!("    name: Farm\n{WAIT}");
     let library = Library::from_yaml(&db(&[("Farm", &named)], "")).unwrap();
-    assert!(matches!(
-        library.broken_macros()[0].error(),
-        EntryError::NameWrittenInside
-    ));
+    let EntryError::Schema(report) = library.broken_macros()[0].error() else {
+        panic!("{:?}", library.broken_macros()[0].error());
+    };
+    assert_eq!(report.errors[0].path, "/name", "{}", report.summary());
 }
 
 #[test]

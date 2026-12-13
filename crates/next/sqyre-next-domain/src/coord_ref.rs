@@ -11,8 +11,8 @@
 //! [`CoordRef::Malformed`], and validate reports it.
 
 use crate::{
-    kind, varref, CellSelection, EntityChange, EntityName, EntityTarget, Kind, NameKey,
-    ProgramEntityKind, VarName, PROGRAM_DELIMITER,
+    kind, varref, CellSelection, EntityChange, EntityName, EntityTarget, Kind, ProgramEntityKind,
+    PROGRAM_DELIMITER,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -77,33 +77,29 @@ impl<K: Kind> EntityRef<K> {
     /// program entity of kind `K`.
     pub(crate) fn follow(&mut self, change: &EntityChange) -> Follow {
         let target = change.target();
-        let named = match target {
-            EntityTarget::Program(program) => self.program.key() == &NameKey::of(program),
-            EntityTarget::Of {
-                kind,
-                program,
-                name,
-            } => {
-                crate::EntityKind::Of(*kind) == K::KIND
-                    && self.program.key() == &NameKey::of(program)
-                    && self.name.key() == &NameKey::of(name)
+        let named = match (target, target.program()) {
+            (EntityTarget::Program(program), _) => self.program == *program,
+            (_, Some(program)) => {
+                target.kind() == K::KIND
+                    && self.program == *program
+                    && self.name.key() == target.key()
             }
-            EntityTarget::Macro(_) | EntityTarget::Variant { .. } => false,
+            (_, None) => false,
         };
         if !named {
             return Follow::Untouched;
         }
         match change {
             EntityChange::Deleted(_) => Follow::Clear,
-            EntityChange::Renamed { target, new_name } => {
-                let mut name = match target {
+            EntityChange::Renamed { from, to } => {
+                let mut name = match from {
                     EntityTarget::Program(_) => self.program.as_mut(),
                     _ => self.name.as_mut(),
                 };
-                if name.as_str() == new_name {
+                if name.as_str() == to.name() {
                     return Follow::Untouched;
                 }
-                name.set(new_name.clone());
+                name.set(to.name());
                 Follow::Renamed
             }
         }
@@ -218,7 +214,7 @@ pub enum CoordRef<K: CoordEntity> {
     /// An entity, by program and name.
     Entity(K::Target),
     /// A whole `{variable}`; its value is parsed as a reference at run time.
-    Var(VarName),
+    Var(EntityName<kind::Variable>),
     /// Text that is not a reference, kept as written for validate to report.
     Malformed(String),
 }
@@ -233,7 +229,7 @@ impl<K: CoordEntity> CoordRef<K> {
             return Self::Unset;
         }
         if let Some(name) = varref::whole(text) {
-            return Self::Var(VarName::new(name));
+            return Self::Var(EntityName::<kind::Variable>::new(name));
         }
         if varref::contains(text) {
             return Self::Malformed(text.to_string());
@@ -360,7 +356,10 @@ mod tests {
         assert_eq!(Point::parse(""), Point::Unset);
         assert_eq!(Point::parse("  "), Point::Unset);
         assert_eq!(Point::parse("Game~Spot"), Point::point("Game", "Spot"));
-        assert_eq!(Point::parse("{Target}"), Point::Var(VarName::new("Target")));
+        assert_eq!(
+            Point::parse("{Target}"),
+            Point::Var(EntityName::<kind::Variable>::new("Target"))
+        );
         let cells = CellSelection::from_range(1, 1, 2, 2);
         assert_eq!(
             Point::parse("Game~Grid@1,1-2,2"),
@@ -434,10 +433,7 @@ mod tests {
     }
 
     fn renamed(target: EntityTarget, new_name: &str) -> EntityChange {
-        EntityChange::Renamed {
-            target,
-            new_name: new_name.into(),
-        }
+        EntityChange::renamed(target, new_name)
     }
 
     #[test]
@@ -451,7 +447,10 @@ mod tests {
         assert_eq!(r.follow(&renamed(area("Mark"), "X")), Follow::Untouched);
         assert_eq!(r.follow(&renamed(point("Mark"), "Mark")), Follow::Untouched);
         assert_eq!(
-            r.follow(&renamed(EntityTarget::Program("GAME".into()), "Farm")),
+            r.follow(&renamed(
+                EntityTarget::Program(EntityName::new("GAME")),
+                "Farm"
+            )),
             Follow::Renamed
         );
         assert_eq!(r.to_wire(), "Farm~Mark");
@@ -460,7 +459,9 @@ mod tests {
             Follow::Untouched
         );
         assert_eq!(
-            r.follow(&EntityChange::Deleted(EntityTarget::Program("farm".into()))),
+            r.follow(&EntityChange::Deleted(EntityTarget::Program(
+                EntityName::new("farm")
+            ))),
             Follow::Clear
         );
         assert_eq!(r, Point::Unset);

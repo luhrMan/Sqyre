@@ -5,8 +5,8 @@
 
 use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, KeyedRows};
 use crate::{
-    kind, AtlasMemberId, EntityId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey,
-    OverlayButton, Percent, ScalarValue, TagName, Unused, Visit,
+    kind, EntityId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey, OverlayButton,
+    Percent, ScalarValue, TagName, Unused, Visit,
 };
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::ser::SerializeMap;
@@ -692,12 +692,23 @@ pub enum AtlasTarget {
 }
 
 impl AtlasTarget {
-    /// The member's name and kind, as atlas layouts take them.
-    pub fn id(&self) -> AtlasMemberId {
+    /// The member's name, as written.
+    pub fn name(&self) -> &str {
         match self {
-            Self::Point(name) => AtlasMemberId::point(name.as_str()),
-            Self::SearchArea(name) => AtlasMemberId::search_area(name.as_str()),
+            Self::Point(name) => name.as_str(),
+            Self::SearchArea(name) => name.as_str(),
         }
+    }
+}
+
+/// "point Close", "search area Inventory": the kind's noun and the name.
+impl fmt::Display for AtlasTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let noun = match self {
+            Self::Point(_) => kind::Point::KIND.spec().noun,
+            Self::SearchArea(_) => kind::SearchArea::KIND.spec().noun,
+        };
+        write!(f, "{noun} {}", self.name())
     }
 }
 
@@ -855,7 +866,10 @@ mod tests {
     fn an_atlas_member_names_one_point_or_search_area() {
         let read = |y: &str| serde_yaml::from_str::<AtlasMember>(y).map_err(|e| e.to_string());
         let member = read("searcharea: Inventory\nenabled: false\n").unwrap();
-        assert_eq!(member.target.id(), AtlasMemberId::search_area("Inventory"));
+        assert_eq!(
+            member.target,
+            AtlasTarget::SearchArea(EntityName::new("Inventory"))
+        );
         assert!(!member.enabled);
         assert!(read("enabled: false\n")
             .unwrap_err()
@@ -872,8 +886,8 @@ mod tests {
                 },
             ],
         };
-        let walked: Vec<_> = atlas.enabled_members().map(AtlasTarget::id).collect();
-        assert_eq!(walked, [AtlasMemberId::point("Close")]);
+        let walked: Vec<_> = atlas.enabled_members().cloned().collect();
+        assert_eq!(walked, [AtlasTarget::Point(EntityName::new("Close"))]);
     }
 
     #[test]

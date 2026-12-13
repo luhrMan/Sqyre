@@ -24,10 +24,6 @@ pub struct BrokenEntry<K: Kind> {
 /// Why one `db.yaml` entry does not load.
 #[derive(Debug, Error)]
 pub enum EntryError {
-    /// An entry is named by its key alone; a `name` inside it would be a
-    /// second spelling.
-    #[error("it is named by its key; the name is not written inside it")]
-    NameWrittenInside,
     /// An entry written earlier has the same name, in another spelling.
     #[error("“{earlier}” is the same name, written before it")]
     NameTaken { earlier: String },

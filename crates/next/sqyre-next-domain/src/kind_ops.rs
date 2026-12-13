@@ -73,6 +73,15 @@ pub trait Renamable: Kind {}
 )]
 pub trait Deletable: Kind {}
 
+/// A kind a field may name: a field holding one of its names is a
+/// reference to the entity. A variable's name in a field is not: the action
+/// either sets the variable or reads it, and the field says which.
+#[diagnostic::on_unimplemented(
+    message = "a field cannot name `{Self}` entities as a reference",
+    note = "what a kind allows is its row in `kinds!` (sqyre-next-domain/src/names.rs)"
+)]
+pub trait Referable: Kind {}
+
 /// A kind whose entities can be moved under another parent.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` entities cannot be moved",

@@ -2,8 +2,8 @@
 
 use crate::RunMacro;
 use crate::{
-    kind, root_loop, Action, ActionKind, Entities, EntityName, Key, NameKey, TagName, VarName,
-    VariableDecl, VariableStore,
+    kind, root_loop, Action, ActionKind, Entities, EntityName, Key, NameKey, TagName, VariableDecl,
+    VariableStore,
 };
 use serde::{Deserialize, Serialize};
 
@@ -23,9 +23,6 @@ crate::string_enum! {
 /// A macro: its root loop of actions, and how and when it runs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct Macro {
-    /// The macro's name.
-    #[field(kind = Text)]
-    pub name: EntityName<kind::Macro>,
     /// The loop every action of the macro sits in.
     pub root: Action,
     /// The pause after every action, in milliseconds.
@@ -76,9 +73,8 @@ crate::wire_default!(KeyboardDelay: i32 = DEFAULT_KEYBOARD_DELAY);
 crate::wire_default!(MouseDelay: i32 = DEFAULT_MOUSE_DELAY);
 
 impl Macro {
-    pub fn new(name: impl Into<String>, delay: i32, hotkey: Vec<Key>) -> Self {
+    pub fn new(delay: i32, hotkey: Vec<Key>) -> Self {
         Self {
-            name: EntityName::new(name),
             root: root_loop(Vec::new()),
             global_delay: delay,
             keyboard_delay: DEFAULT_KEYBOARD_DELAY,
@@ -91,35 +87,50 @@ impl Macro {
         }
     }
 
-    pub fn init_runtime_variables(&mut self) {
+    /// The values the macro's variables start with: each declared
+    /// variable that has an initial value.
+    pub fn initial_variables(&self) -> VariableStore {
         let mut vs = VariableStore::new();
         for (name, d) in self.variable_decls.iter() {
             if name.key().is_empty() || d.initial_value.trim().is_empty() {
                 continue;
             }
-            vs.set(VarName::new(name.as_str().trim()), d.initial_stored_value());
+            vs.set(
+                EntityName::<kind::Variable>::new(name.as_str().trim()),
+                d.initial_stored_value(),
+            );
         }
-        self.variables = vs;
+        vs
+    }
+
+    pub fn init_runtime_variables(&mut self) {
+        self.variables = self.initial_variables();
     }
 
     /// True when the action tree reads the screen — an Image Search, OCR, or
     /// Find Pixel action — directly or through `Run Macro` references resolved
     /// against `macros` (matched by [`NameKey`]). Cycles and missing targets
     /// are cut like the executor's run stack.
-    pub fn uses_screen_capture<'a>(&'a self, macros: &'a [Macro]) -> bool {
+    pub fn uses_screen_capture<'a>(&'a self, macros: &'a Entities<kind::Macro, Macro>) -> bool {
         self.any_reached(macros, ActionKind::is_detection)
     }
 
     /// True when a reached detection polls faster than an accessibility screenshot
     /// ([`crate::SCREENSHOT_MIN_GAP_MS`] at the Android default interval).
-    pub fn needs_fast_capture<'a>(&'a self, macros: &'a [Macro]) -> bool {
+    pub fn needs_fast_capture<'a>(&'a self, macros: &'a Entities<kind::Macro, Macro>) -> bool {
         self.any_reached(macros, detection_needs_fast_capture)
     }
 
-    fn any_reached<'a>(&'a self, macros: &'a [Macro], pred: fn(&ActionKind) -> bool) -> bool {
+    /// Whether `pred` holds for an action of this macro or of a macro it
+    /// runs, however deep; each macro is visited once per path.
+    fn any_reached<'a>(
+        &'a self,
+        macros: &'a Entities<kind::Macro, Macro>,
+        pred: fn(&ActionKind) -> bool,
+    ) -> bool {
         fn rec<'a>(
             macro_: &'a Macro,
-            macros: &'a [Macro],
+            macros: &'a Entities<kind::Macro, Macro>,
             stack: &mut Vec<&'a NameKey>,
             pred: fn(&ActionKind) -> bool,
         ) -> bool {
@@ -136,16 +147,16 @@ impl Macro {
                 if key.is_empty() || stack.contains(&&key) {
                     return false;
                 }
-                let Some(target) = macros.iter().find(|m| m.name.key() == &key) else {
+                let (Some(name), Some(target)) = (macros.name(&key), macros.get(&key)) else {
                     return false;
                 };
-                stack.push(target.name.key());
+                stack.push(name.key());
                 let found = rec(target, macros, stack, pred);
                 stack.pop();
                 found
             })
         }
-        rec(self, macros, &mut vec![self.name.key()], pred)
+        rec(self, macros, &mut Vec::new(), pred)
     }
 }
 
@@ -163,7 +174,7 @@ mod tests {
 
     fn find_pixel(name: &str) -> Action {
         Action {
-            id: crate::ActionId::new(),
+            id: crate::EntityId::new(),
             flags: ActionFlags::default(),
             kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 name: name.into(),
@@ -175,7 +186,7 @@ mod tests {
 
     fn run_macro(name: &str) -> Action {
         Action {
-            id: crate::ActionId::new(),
+            id: crate::EntityId::new(),
             flags: ActionFlags::default(),
             kind: ActionKind::RunMacro(RunMacro {
                 macro_name: EntityName::new(name),
@@ -191,49 +202,57 @@ mod tests {
             .push(action);
     }
 
+    /// The macros, each under its name.
+    fn named(macros: &[(&str, &Macro)]) -> Entities<kind::Macro, Macro> {
+        macros
+            .iter()
+            .map(|(name, m)| (EntityName::new(*name), (*m).clone()))
+            .collect()
+    }
+
     #[test]
     fn uses_screen_capture_flags_detection_steps() {
-        let mut m = Macro::new("m", 0, vec![]);
-        assert!(!m.uses_screen_capture(&[]));
+        let mut m = Macro::new(0, vec![]);
+        assert!(!m.uses_screen_capture(&Entities::new()));
         push(&mut m, run_macro("other"));
-        assert!(!m.uses_screen_capture(&[]));
+        assert!(!m.uses_screen_capture(&Entities::new()));
         push(&mut m, find_pixel("p"));
-        assert!(m.uses_screen_capture(&[]));
+        assert!(m.uses_screen_capture(&Entities::new()));
     }
 
     #[test]
     fn uses_screen_capture_follows_run_macro() {
-        let mut caller = Macro::new("caller", 0, vec![]);
+        let mut caller = Macro::new(0, vec![]);
         push(&mut caller, run_macro("helper"));
-        let mut helper = Macro::new("helper", 0, vec![]);
+        let mut helper = Macro::new(0, vec![]);
         push(&mut helper, find_pixel("p"));
-        let macros = vec![caller.clone(), helper];
+        let macros = named(&[("caller", &caller), ("helper", &helper)]);
         assert!(caller.uses_screen_capture(&macros));
     }
 
     #[test]
     fn run_macro_reaches_its_macro_by_name_key() {
-        let mut caller = Macro::new("caller", 0, vec![]);
+        let mut caller = Macro::new(0, vec![]);
         push(&mut caller, run_macro("STRASSE"));
-        let mut helper = Macro::new("Straße", 0, vec![]);
+        let mut helper = Macro::new(0, vec![]);
         push(&mut helper, find_pixel("p"));
-        let macros = vec![caller.clone(), helper];
+        let macros = named(&[("caller", &caller), ("Straße", &helper)]);
         assert!(caller.uses_screen_capture(&macros));
     }
 
     #[test]
     fn uses_screen_capture_cuts_cycles_and_missing_targets() {
-        let mut a = Macro::new("a", 0, vec![]);
+        let mut a = Macro::new(0, vec![]);
         push(&mut a, run_macro("a"));
         push(&mut a, run_macro("missing"));
-        let macros = vec![a.clone()];
+        let macros = named(&[("a", &a)]);
         assert!(!a.uses_screen_capture(&macros));
         assert!(!a.needs_fast_capture(&macros));
     }
 
     fn fast_pixel(interval_ms: u32, seconds: Option<f64>, mode: crate::RepeatMode) -> Action {
         Action {
-            id: crate::ActionId::new(),
+            id: crate::EntityId::new(),
             flags: ActionFlags::default(),
             kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
                 name: "p".into(),
@@ -256,57 +275,57 @@ mod tests {
 
     #[test]
     fn needs_fast_capture_flags_a_sub_screenshot_gap() {
-        let mut once = Macro::new("once", 0, vec![]);
+        let mut once = Macro::new(0, vec![]);
         push(&mut once, find_pixel("p"));
-        assert!(once.uses_screen_capture(&[]));
-        assert!(!once.needs_fast_capture(&[]));
+        assert!(once.uses_screen_capture(&Entities::new()));
+        assert!(!once.needs_fast_capture(&Entities::new()));
 
-        let mut slow = Macro::new("slow", 0, vec![]);
+        let mut slow = Macro::new(0, vec![]);
         push(
             &mut slow,
             fast_pixel(0, Some(2.0), crate::RepeatMode::WaitUntilFound),
         );
-        assert!(!slow.needs_fast_capture(&[]));
+        assert!(!slow.needs_fast_capture(&Entities::new()));
 
-        let mut fast = Macro::new("fast", 0, vec![]);
+        let mut fast = Macro::new(0, vec![]);
         push(
             &mut fast,
             fast_pixel(200, Some(2.0), crate::RepeatMode::RepeatUntilFound),
         );
-        assert!(fast.needs_fast_capture(&[]));
+        assert!(fast.needs_fast_capture(&Entities::new()));
 
-        let mut capped = Macro::new("capped", 0, vec![]);
+        let mut capped = Macro::new(0, vec![]);
         push(
             &mut capped,
             fast_pixel(0, Some(0.2), crate::RepeatMode::WaitUntilFound),
         );
-        assert!(capped.needs_fast_capture(&[]));
+        assert!(capped.needs_fast_capture(&Entities::new()));
 
-        let mut wide = Macro::new("wide", 0, vec![]);
+        let mut wide = Macro::new(0, vec![]);
         push(
             &mut wide,
             fast_pixel(0, Some(0.4), crate::RepeatMode::WaitWhileFound),
         );
-        assert!(!wide.needs_fast_capture(&[]));
+        assert!(!wide.needs_fast_capture(&Entities::new()));
     }
 
     #[test]
     fn needs_fast_capture_follows_run_macro_and_ignores_a_loop_of_one_shots() {
-        let mut caller = Macro::new("caller", 0, vec![]);
+        let mut caller = Macro::new(0, vec![]);
         push(&mut caller, run_macro("helper"));
-        let mut helper = Macro::new("helper", 0, vec![]);
+        let mut helper = Macro::new(0, vec![]);
         push(
             &mut helper,
             fast_pixel(200, None, crate::RepeatMode::RepeatWhileFound),
         );
-        let macros = vec![caller.clone(), helper];
+        let macros = named(&[("caller", &caller), ("helper", &helper)]);
         assert!(caller.needs_fast_capture(&macros));
 
-        let mut looped = Macro::new("looped", 0, vec![]);
+        let mut looped = Macro::new(0, vec![]);
         push(
             &mut looped,
             Action {
-                id: crate::ActionId::new(),
+                id: crate::EntityId::new(),
                 flags: ActionFlags::default(),
                 kind: ActionKind::Loop(Loop {
                     name: "n".into(),
@@ -316,7 +335,7 @@ mod tests {
                 }),
             },
         );
-        assert!(looped.uses_screen_capture(&[]));
-        assert!(!looped.needs_fast_capture(&[]));
+        assert!(looped.uses_screen_capture(&Entities::new()));
+        assert!(!looped.needs_fast_capture(&Entities::new()));
     }
 }

@@ -14,7 +14,7 @@ use sqyre_next_domain::{
     Action, ActionType, EntityKind, FieldKind, FieldRef, FieldSpec, Fields, NumberRef, Program,
     ProgramEntityKind, Visit,
 };
-use sqyre_next_serialize::{decode_macro_from_yaml, decode_program_from_yaml};
+use sqyre_next_serialize::{decode_macro_document, decode_program_from_yaml};
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
 const EVERY_ENTITY: &str = include_str!("fixtures/every_entity.yaml");
@@ -158,7 +158,7 @@ fn assert_written_matches(visited: &Mapping, written: &Mapping, at: &str) {
 
 #[test]
 fn every_written_key_is_a_visited_field_with_its_value() {
-    let macro_ = decode_macro_from_yaml(EVERY_ACTION).expect("decode fixture");
+    let (_, macro_) = decode_macro_document(EVERY_ACTION).expect("decode fixture");
     let mut actions = Vec::new();
     walk(&macro_.root, &mut actions);
     let mut written_keys: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
@@ -343,7 +343,7 @@ fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
 
 #[test]
 fn every_visited_value_agrees_with_its_spec_kind() {
-    let macro_ = decode_macro_from_yaml(EVERY_ACTION).expect("decode fixture");
+    let (_, macro_) = decode_macro_document(EVERY_ACTION).expect("decode fixture");
     let mut actions = Vec::new();
     walk(&macro_.root, &mut actions);
     let mut seen = Seen::default();

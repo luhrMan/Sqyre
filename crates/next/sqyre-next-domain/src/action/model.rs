@@ -16,8 +16,8 @@ pub use wire_keys::ActionType;
 use super::fields::{FieldId, Unused};
 pub use crate::match_method::MatchMethod;
 use crate::{
-    kind, ColorSource, CoordRef, Count, EntityName, Key, Millis, Percent, ScalarValue, Seconds,
-    TagFilter, TagName, VarName,
+    kind, ColorSource, CoordRef, Count, EntityId, EntityName, Key, Millis, Percent, ScalarValue,
+    Seconds, TagFilter, TagName,
 };
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
@@ -25,7 +25,6 @@ use std::num::NonZeroU32;
 use super::press::Press;
 #[cfg(test)]
 use super::press::PressInput;
-use uuid::Uuid;
 
 /// Declares a C-like string enum with `ALL`, `as_str`, `try_parse`, `Display`, and serde.
 ///
@@ -139,72 +138,6 @@ macro_rules! string_enum {
             }
         }
     };
-}
-
-/// Runtime action identity. Empty UUID string marks the macro root loop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ActionId(pub Uuid);
-
-impl ActionId {
-    pub fn new() -> Self {
-        Self(Uuid::new_v4())
-    }
-
-    pub fn root() -> Self {
-        Self(Uuid::nil())
-    }
-
-    pub fn is_root(self) -> bool {
-        self.0.is_nil()
-    }
-
-    pub fn as_str(self) -> String {
-        self.to_string()
-    }
-
-    /// Stable tree id for the Else directory under a branch that has an else list.
-    ///
-    /// Xor is reversible so [`Self::else_folder_owner`] can recover the parent.
-    pub fn else_folder(parent: Self) -> Self {
-        Self(Uuid::from_u128(parent.0.as_u128() ^ ELSE_FOLDER_ID_XOR))
-    }
-
-    /// Inverse of [`Self::else_folder`].
-    pub fn else_folder_owner(else_id: Self) -> Self {
-        Self(Uuid::from_u128(else_id.0.as_u128() ^ ELSE_FOLDER_ID_XOR))
-    }
-}
-
-/// Marker xor so Else folder ids never collide with normal v4 action ids in practice.
-const ELSE_FOLDER_ID_XOR: u128 = 0xE15E_A11C_E000_0000_0000_0000_0000_0001;
-
-impl<'de> Deserialize<'de> for ActionId {
-    /// Fails on a malformed `uid` rather than silently minting a fresh id —
-    /// a corrupt id must surface as a decode error so callers (e.g.
-    /// `Library::load`) keep the macro as a broken entry, instead of
-    /// quietly renaming an action out from under the user.
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        Uuid::parse_str(&s)
-            .map(ActionId)
-            .map_err(|e| serde::de::Error::custom(format!("invalid action id {s:?}: {e}")))
-    }
-}
-
-impl std::fmt::Display for ActionId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if self.is_root() {
-            Ok(())
-        } else {
-            write!(f, "{}", self.0)
-        }
-    }
-}
-
-impl Default for ActionId {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 pub const DEFAULT_SMOOTH_LOW: f64 = 0.05;
@@ -421,10 +354,10 @@ crate::wire_default!(pub(crate) ImageBlur: i32 = 5);
 crate::wire_default!(pub(crate) MatchScalePercent: Percent<i32> = Percent(DEFAULT_MATCH_SCALE_PERCENT));
 crate::wire_default!(pub(crate) OcrBlur: i32 = 1);
 crate::wire_default!(pub(crate) Resize: f64 = 1.0);
-crate::wire_default!(pub(crate) OcrText: VarName = VarName::new("ocrText"));
+crate::wire_default!(pub(crate) OcrText: EntityName<kind::Variable> = EntityName::<kind::Variable>::new("ocrText"));
 crate::wire_default!(pub(crate) TargetColor: ColorSource = ColorSource::Rgb(crate::Rgb::WHITE));
-crate::wire_default!(pub(crate) FoundX: VarName = VarName::new("foundX"));
-crate::wire_default!(pub(crate) FoundY: VarName = VarName::new("foundY"));
+crate::wire_default!(pub(crate) FoundX: EntityName<kind::Variable> = EntityName::<kind::Variable>::new("foundX"));
+crate::wire_default!(pub(crate) FoundY: EntityName<kind::Variable> = EntityName::<kind::Variable>::new("foundY"));
 crate::wire_default!(pub(crate) SmoothLow: f64 = DEFAULT_SMOOTH_LOW);
 crate::wire_default!(pub(crate) SmoothHigh: f64 = DEFAULT_SMOOTH_HIGH);
 crate::wire_default!(pub(crate) SmoothDelay: Millis<i32> = Millis(DEFAULT_SMOOTH_DELAY_MS));
@@ -606,7 +539,7 @@ pub struct CoordinateOutputs {
         skip_serializing_if = "FoundX::is"
     )]
     #[field(label = "Output X", output = OutputX)]
-    pub output_x_variable: VarName,
+    pub output_x_variable: EntityName<kind::Variable>,
     /// The variable each match's Y position is written to.
     #[serde(
         rename = "outputyvariable",
@@ -614,7 +547,7 @@ pub struct CoordinateOutputs {
         skip_serializing_if = "FoundY::is"
     )]
     #[field(label = "Output Y", output = OutputY)]
-    pub output_y_variable: VarName,
+    pub output_y_variable: EntityName<kind::Variable>,
 }
 
 impl Unused for CoordinateOutputs {}
@@ -783,7 +716,7 @@ pub struct Ocr {
         skip_serializing_if = "OcrText::is"
     )]
     #[field(output = Output)]
-    pub output_variable: VarName,
+    pub output_variable: EntityName<kind::Variable>,
     /// How recognized text must relate to the target.
     #[serde(
         rename = "matchmode",
@@ -979,10 +912,10 @@ pub struct ListColumn {
     #[serde(
         rename = "outputvar",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(output = Output)]
-    pub output_var: VarName,
+    pub output_var: EntityName<kind::Variable>,
     /// The source names a file to read rather than holding the lines.
     #[serde(rename = "isfile", default, skip_serializing_if = "crate::is_default")]
     pub is_file: bool,
@@ -1004,10 +937,10 @@ pub struct VariableAssignment {
     #[serde(
         rename = "variablename",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(label = "Variable", output = Value, needed, summary = tree)]
-    pub variable_name: VarName,
+    pub variable_name: EntityName<kind::Variable>,
     /// What it is set to: text, a number, or arithmetic over variables.
     #[serde(default)]
     #[field(summary = tree)]
@@ -1019,7 +952,7 @@ impl Unused for VariableAssignment {}
 impl VariableAssignment {
     pub fn new(name: impl Into<String>, value: ScalarValue) -> Self {
         Self {
-            variable_name: VarName::new(name),
+            variable_name: EntityName::<kind::Variable>::new(name),
             value,
         }
     }
@@ -1050,10 +983,10 @@ pub struct PromptQuestion {
     #[serde(
         rename = "variablename",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(label = "Variable", output = Output, needed, summary = tree)]
-    pub variable_name: VarName,
+    pub variable_name: EntityName<kind::Variable>,
     /// What the answer is: free text, or a point, search area, item or
     /// atlas picked from the running program.
     #[serde(default)]
@@ -1172,25 +1105,37 @@ pub const NAV_VAR_REF: &str = "NavSelRef";
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct NavInputs {
     /// The variable holding the atlas to start in.
-    #[serde(rename = "inatlas", default, skip_serializing_if = "VarName::is_empty")]
+    #[serde(
+        rename = "inatlas",
+        default,
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
+    )]
     #[field(label = "In atlas", kind = Text)]
-    pub atlas: VarName,
+    pub atlas: EntityName<kind::Variable>,
     /// The variable holding the row to start on.
-    #[serde(rename = "inrow", default, skip_serializing_if = "VarName::is_empty")]
+    #[serde(
+        rename = "inrow",
+        default,
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
+    )]
     #[field(label = "In row", kind = Text)]
-    pub row: VarName,
+    pub row: EntityName<kind::Variable>,
     /// The variable holding the column to start on.
-    #[serde(rename = "incol", default, skip_serializing_if = "VarName::is_empty")]
+    #[serde(
+        rename = "incol",
+        default,
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
+    )]
     #[field(label = "In col", kind = Text)]
-    pub col: VarName,
+    pub col: EntityName<kind::Variable>,
     /// The variable holding the collection within the atlas to start in.
     #[serde(
         rename = "incollection",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(label = "In collection", kind = Text)]
-    pub collection: VarName,
+    pub collection: EntityName<kind::Variable>,
 }
 
 impl Unused for NavInputs {}
@@ -1214,42 +1159,42 @@ pub struct NavOutputs {
     #[serde(
         rename = "outputref",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(output = Ref)]
-    pub output_ref: VarName,
+    pub output_ref: EntityName<kind::Variable>,
     /// The variable the current atlas is written to.
     #[serde(
         rename = "outputatlas",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(output = Atlas)]
-    pub output_atlas: VarName,
+    pub output_atlas: EntityName<kind::Variable>,
     /// The variable the current row is written to.
     #[serde(
         rename = "outputrow",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(output = Row)]
-    pub output_row: VarName,
+    pub output_row: EntityName<kind::Variable>,
     /// The variable the current column is written to.
     #[serde(
         rename = "outputcol",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(output = Col)]
-    pub output_col: VarName,
+    pub output_col: EntityName<kind::Variable>,
     /// The variable the current collection within the atlas is written to.
     #[serde(
         rename = "outputcollection",
         default,
-        skip_serializing_if = "VarName::is_empty"
+        skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
     #[field(output = Collection)]
-    pub output_collection: VarName,
+    pub output_collection: EntityName<kind::Variable>,
 }
 
 impl Unused for NavOutputs {}
@@ -1626,7 +1571,7 @@ pub struct SaveVariable {
     /// The variable whose value is written.
     #[serde(rename = "variablename")]
     #[field(label = "Variable", kind = Text, needed, summary = tree)]
-    pub variable_name: VarName,
+    pub variable_name: EntityName<kind::Variable>,
     /// The file written to.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[field(needed, summary = tree)]
@@ -2011,20 +1956,6 @@ mod tests {
     }
 
     #[test]
-    fn action_id_deserialize_rejects_malformed_uuid_instead_of_reminting() {
-        let err = serde_yaml::from_str::<ActionId>("\"not-a-uuid\"").unwrap_err();
-        assert!(err.to_string().contains("invalid action id"), "{err}");
-    }
-
-    #[test]
-    fn action_id_deserialize_accepts_valid_uuid() {
-        let id = ActionId::new();
-        let yaml = format!("\"{id}\"");
-        let decoded: ActionId = serde_yaml::from_str(&yaml).unwrap();
-        assert_eq!(decoded, id);
-    }
-
-    #[test]
     fn omitted_wait_time_defaults_to_one_second() {
         let action: Action = serde_yaml::from_str("type: wait").unwrap();
         match action.kind {
@@ -2037,24 +1968,12 @@ mod tests {
     }
 
     #[test]
-    fn action_with_malformed_uid_fails_to_decode() {
-        let yaml = r#"
-uid: "not-a-uuid"
-type: wait
-time: 1
-"#;
-        let err = serde_yaml::from_str::<Action>(yaml).unwrap_err();
-        assert!(err.to_string().contains("invalid action id"), "{err}");
-    }
-
-    #[test]
     fn root_loop_is_named_root() {
         let root = root_loop(vec![]);
         match &root.kind {
             ActionKind::Loop(Loop { name, .. }) => assert_eq!(name, "root"),
             _ => panic!("expected loop"),
         }
-        assert!(root.id.is_root());
     }
 
     fn ms(n: u32) -> NonZeroU32 {
@@ -2185,10 +2104,9 @@ impl Unused for ActionFlags {}
 /// One node in a macro action tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Action {
-    /// Runtime identity. Read as `uid` when present on decode; never
-    /// written by default (see `action_to_map_with_uid` inject path).
-    #[serde(default, rename = "uid", skip_serializing)]
-    pub id: ActionId,
+    /// Who the action is while Sqyre runs: new on each load, never saved.
+    #[serde(skip)]
+    pub id: EntityId<kind::Action>,
     #[serde(flatten)]
     pub flags: ActionFlags,
     /// What the action does, with its type's own fields.
@@ -2200,7 +2118,7 @@ impl Action {
     /// New action with a fresh runtime id.
     pub fn new(kind: ActionKind) -> Self {
         Self {
-            id: ActionId::new(),
+            id: EntityId::new(),
             flags: ActionFlags::default(),
             kind,
         }
@@ -2253,9 +2171,9 @@ impl Action {
         }
     }
 
-    /// Reassign fresh [`ActionId`]s to this action and all children / Else children.
+    /// Give this action and all children / Else children new identities.
     pub fn reassign_uids(&mut self) {
-        self.id = ActionId::new();
+        self.id = EntityId::new();
         self.for_each_child_mut(|kid| kid.reassign_uids());
     }
 
@@ -2323,10 +2241,10 @@ impl Action {
     }
 }
 
-/// Creates the empty macro root loop (`name: root`, nil UID, count 1).
+/// Creates the empty macro root loop (`name: root`, count 1).
 pub fn root_loop(subactions: Vec<Action>) -> Action {
     Action {
-        id: ActionId::root(),
+        id: EntityId::new(),
         flags: ActionFlags::default(),
         kind: ActionKind::Loop(Loop {
             name: "root".into(),

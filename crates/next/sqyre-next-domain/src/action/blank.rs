@@ -1,6 +1,7 @@
 //! Starter [`ActionKind`] per [`ActionType`] (what Add Action inserts).
 
 use super::*;
+use crate::{kind, EntityName};
 use crate::{
     CoordRef, CELL_COORDINATES, DEFAULT_SEARCH_AREA, GENERAL_PROGRAM, IMAGE_SEARCH_REFERENCE,
 };
@@ -128,7 +129,7 @@ impl ActionKind {
                 subactions: move_children(general_point(CELL_COORDINATES)),
             }),
             ActionType::SaveVariable => ActionKind::SaveVariable(SaveVariable {
-                variable_name: VarName::default(),
+                variable_name: EntityName::<kind::Variable>::default(),
                 destination: String::new(),
                 append: false,
                 append_newline: false,
@@ -227,7 +228,7 @@ mod tests {
         for &t in ActionType::ALL {
             let a = Action::blank(t);
             assert_eq!(a.action_type(), t);
-            assert!(!a.id.is_root());
+            assert_ne!(a.id, Action::blank(t).id, "each blank is its own action");
         }
     }
 
@@ -267,7 +268,6 @@ mod tests {
             ),
             other => panic!("expected seeded Move child, got {other:?}"),
         }
-        assert!(!subactions[0].id.is_root());
     }
 
     #[test]

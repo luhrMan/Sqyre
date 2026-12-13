@@ -69,12 +69,13 @@ pub trait Kind: sealed::Sealed + 'static {
 /// The marker types of the entity kinds.
 ///
 /// Each row of `kinds!` is one kind: its marker, its [`EntityKind`] and the
-/// changes it allows. A row gives the marker its capability traits
+/// changes it allows, `referable` when a field may name its entities. A
+/// row gives the marker its capability traits
 /// ([`Creatable`](crate::Creatable), [`Renamable`](crate::Renamable), …) and [`EntityKind::ops`] its list, so
 /// what the type system allows and what a menu offers are one fact.
 pub mod kind {
     use super::{sealed, EntityKind, Kind, OpKind, ProgramEntityKind};
-    use crate::kind_ops::{Creatable, Deletable, Duplicable, Movable, Renamable};
+    use crate::kind_ops::{Creatable, Deletable, Duplicable, Movable, Referable, Renamable};
 
     macro_rules! allows {
         (New, $Marker:ident) => {
@@ -94,8 +95,14 @@ pub mod kind {
         };
     }
 
+    macro_rules! referable {
+        (referable, $Marker:ident) => {
+            impl Referable for $Marker {}
+        };
+    }
+
     macro_rules! kinds {
-        ($($(#[$doc:meta])* $Marker:ident = ($($kind:tt)+): $($op:ident),+;)+) => {
+        ($($(#[$doc:meta])* $Marker:ident = ($($kind:tt)+) $($flag:ident)?: $($op:ident),+;)+) => {
             $(
                 $(#[$doc])*
                 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -109,6 +116,7 @@ pub mod kind {
                 }
 
                 $(allows!($op, $Marker);)+
+                $(referable!($flag, $Marker);)?
             )+
 
             impl EntityKind {
@@ -126,30 +134,30 @@ pub mod kind {
 
     kinds! {
         /// A macro.
-        Macro = (EntityKind::Macro): New, Duplicate, Rename, Delete;
+        Macro = (EntityKind::Macro) referable: New, Duplicate, Rename, Delete;
         /// An action of a macro. Its name is a field, so a new name is an
         /// edit, not a rename.
-        Action = (EntityKind::Action): New, Duplicate, Delete, Move;
+        Action = (EntityKind::Action) referable: New, Duplicate, Delete, Move;
         /// A variable of a macro.
         Variable = (EntityKind::Variable): New, Rename, Delete;
         /// A program.
-        Program = (EntityKind::Program): New, Duplicate, Rename, Delete;
+        Program = (EntityKind::Program) referable: New, Duplicate, Rename, Delete;
         /// An item of a program.
-        Item = (EntityKind::Of(ProgramEntityKind::Item)): New, Duplicate, Rename, Delete;
+        Item = (EntityKind::Of(ProgramEntityKind::Item)) referable: New, Duplicate, Rename, Delete;
         /// A point of a program.
-        Point = (EntityKind::Of(ProgramEntityKind::Point)): New, Duplicate, Rename, Delete;
+        Point = (EntityKind::Of(ProgramEntityKind::Point)) referable: New, Duplicate, Rename, Delete;
         /// A search area of a program.
-        SearchArea = (EntityKind::Of(ProgramEntityKind::SearchArea)): New, Duplicate, Rename, Delete;
+        SearchArea = (EntityKind::Of(ProgramEntityKind::SearchArea)) referable: New, Duplicate, Rename, Delete;
         /// A mask of a program.
-        Mask = (EntityKind::Of(ProgramEntityKind::Mask)): New, Duplicate, Rename, Delete;
+        Mask = (EntityKind::Of(ProgramEntityKind::Mask)) referable: New, Duplicate, Rename, Delete;
         /// An atlas of a program.
-        Atlas = (EntityKind::Of(ProgramEntityKind::Atlas)): New, Duplicate, Rename, Delete;
+        Atlas = (EntityKind::Of(ProgramEntityKind::Atlas)) referable: New, Duplicate, Rename, Delete;
         /// An overlay button of a program. Its name is its macro's, so it
         /// is renamed only with its macro, and a program holds one per
         /// macro, so it is not duplicated.
-        OverlayButton = (EntityKind::Of(ProgramEntityKind::OverlayButton)): New, Delete;
+        OverlayButton = (EntityKind::Of(ProgramEntityKind::OverlayButton)) referable: New, Delete;
         /// One image of an item.
-        Variant = (EntityKind::Variant): New, Duplicate, Rename, Delete;
+        Variant = (EntityKind::Variant) referable: New, Duplicate, Rename, Delete;
     }
 }
 
@@ -350,19 +358,6 @@ impl<K: Kind> EntityName<K> {
 
     /// The kind this name belongs to.
     pub const KIND: EntityKind = K::KIND;
-}
-
-/// The name of a variable.
-pub struct VarName {
-    spelled: Spelled,
-}
-
-spelled_name!(VarName);
-
-impl VarName {
-    fn from_spelled(spelled: Spelled) -> Self {
-        Self { spelled }
-    }
 }
 
 /// The key of a tag path: one [`NameKey`] per non-empty `/` segment.
@@ -736,7 +731,7 @@ mod tests {
         let mut name = EntityName::<kind::Macro>::new("Farm");
         name.edit(|s| s.push_str(" Two"));
         assert_eq!(name, EntityName::new("FARM two"));
-        let mut var = VarName::new("n");
+        let mut var = EntityName::<kind::Variable>::new("n");
         var.edit(|s| *s = "Count".into());
         assert_eq!(var.key(), &NameKey::of("count"));
     }
@@ -757,11 +752,20 @@ mod tests {
     fn hash_and_order_follow_the_key() {
         use std::collections::HashSet;
         let names = ["b", "A", "a", "B"];
-        let hashed: HashSet<VarName> = names.iter().map(|n| VarName::new(*n)).collect();
+        let hashed: HashSet<EntityName<kind::Variable>> = names
+            .iter()
+            .map(|n| EntityName::<kind::Variable>::new(*n))
+            .collect();
         assert_eq!(hashed.len(), 2);
-        let mut sorted: Vec<VarName> = names.iter().map(|n| VarName::new(*n)).collect();
+        let mut sorted: Vec<EntityName<kind::Variable>> = names
+            .iter()
+            .map(|n| EntityName::<kind::Variable>::new(*n))
+            .collect();
         sorted.sort();
-        let sorted: Vec<&str> = sorted.iter().map(VarName::as_str).collect();
+        let sorted: Vec<&str> = sorted
+            .iter()
+            .map(EntityName::<kind::Variable>::as_str)
+            .collect();
         // Sorted by key; a stable sort keeps one key's spellings in order.
         assert_eq!(sorted, ["A", "a", "b", "B"]);
     }
@@ -807,9 +811,8 @@ mod tests {
             format!("{:?}", EntityName::<kind::Program>::new("P")),
             "EntityName(\"P\")"
         );
-        assert_eq!(format!("{:?}", VarName::new("n")), "VarName(\"n\")");
         assert_eq!(format!("{:?}", NameKey::of("N")), "NameKey(\"n\")");
-        assert!(VarName::new("a") < VarName::new("B"));
+        assert!(EntityName::<kind::Variable>::new("a") < EntityName::<kind::Variable>::new("B"));
         assert!(TagName::default().is_empty());
         assert_eq!(format!("{:?}", TagName::new("A/b")), "TagName(\"A/b\")");
         assert_eq!(TagName::new("A/b").to_string(), "A/b");

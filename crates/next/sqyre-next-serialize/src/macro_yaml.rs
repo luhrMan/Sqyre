@@ -1,13 +1,14 @@
 //! The pasted / edited single-macro YAML pipeline behind Validate, Apply and
 //! Import: text checks, generated JSON Schema (`additionalProperties: false`),
-//! serde decode, then [`sqyre_next_validate::validate_macro`].
+//! serde decode, then the name ([`sqyre_next_validate::validate_named`]) and
+//! the macro ([`sqyre_next_validate::validate_macro`]).
 
 use crate::{
-    check_yaml_nesting_depth, check_yaml_safety, decode_macro_from_yaml, wire_check::WireFault,
+    check_yaml_nesting_depth, check_yaml_safety, decode_macro_document, wire_check::WireFault,
     SerializeError, MAX_MACRO_YAML_BYTES,
 };
 use serde_yaml::Value as YamlValue;
-use sqyre_next_domain::{EntityName, Macro, NameKey};
+use sqyre_next_domain::{kind, EntityKind, EntityName, Macro, NameKey};
 use sqyre_next_validate::ValidateError;
 use thiserror::Error;
 
@@ -127,6 +128,18 @@ pub fn report_macro_yaml_schema(value: &YamlValue) -> YamlValidateReport {
     schema_report(value, crate::wire_check::check_macro_document)
 }
 
+/// Schema-only check on a macro's entry in `db.yaml`: a macro document's
+/// keys without its name, which is the entry's key.
+pub fn report_macro_entry_schema(value: &YamlValue) -> YamlValidateReport {
+    schema_report(value, crate::wire_check::check_macro_entry)
+}
+
+/// The macro's name, then the macro.
+fn check_named_macro(name: &EntityName<kind::Macro>, macro_: &Macro) -> Result<(), ValidateError> {
+    sqyre_next_validate::validate_named(EntityKind::Macro, name.as_str())?;
+    sqyre_next_validate::validate_macro(macro_)
+}
+
 /// Schema-only check on a parsed program document: the keys, value shapes
 /// and ranges the program entity types allow.
 pub fn report_program_yaml_schema(value: &YamlValue) -> YamlValidateReport {
@@ -160,7 +173,7 @@ fn check_macro_yaml_text(yaml: &str) -> Result<(), MacroYamlError> {
 }
 
 /// Schema + decode + semantic validation. Does not uniquify the name.
-fn validate_macro_yaml(yaml: &str) -> Result<Macro, MacroYamlError> {
+fn validate_macro_yaml(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro), MacroYamlError> {
     let trimmed = yaml.trim();
     if trimmed.is_empty() {
         return Err(MacroYamlError::Empty);
@@ -171,9 +184,9 @@ fn validate_macro_yaml(yaml: &str) -> Result<Macro, MacroYamlError> {
     if !report.is_ok() {
         return Err(MacroYamlError::Schema(report));
     }
-    let macro_ = decode_macro_from_yaml(trimmed).map_err(MacroYamlError::Decode)?;
-    sqyre_next_validate::validate_macro(&macro_).map_err(MacroYamlError::Semantic)?;
-    Ok(macro_)
+    let (name, macro_) = decode_macro_document(trimmed).map_err(MacroYamlError::Decode)?;
+    check_named_macro(&name, &macro_).map_err(MacroYamlError::Semantic)?;
+    Ok((name, macro_))
 }
 
 /// Full validate report for the editor (collects first failure layer).
@@ -195,18 +208,18 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
     if !schema_report.is_ok() {
         return schema_report;
     }
-    let macro_ = match decode_macro_from_yaml(trimmed) {
-        Ok(m) => m,
+    let (name, macro_) = match decode_macro_document(trimmed) {
+        Ok(doc) => doc,
         Err(e) => return YamlValidateReport::one(YamlProblem::Decode(e)),
     };
-    if let Err(e) = sqyre_next_validate::validate_macro(&macro_) {
+    if let Err(e) = check_named_macro(&name, &macro_) {
         return YamlValidateReport::one(YamlProblem::Semantic(e));
     }
     YamlValidateReport::ok()
 }
 
 /// Strip markdown fences, reject db.yaml wrappers, then validate.
-pub fn prepare_macro_yaml(raw: &str) -> Result<Macro, MacroYamlError> {
+pub fn prepare_macro_yaml(raw: &str) -> Result<(EntityName<kind::Macro>, Macro), MacroYamlError> {
     let yaml = strip_yaml_fences(raw);
     if looks_like_db_yaml(&yaml) {
         return Err(MacroYamlError::WholeDatabase);
@@ -219,13 +232,12 @@ pub fn prepare_macro_yaml(raw: &str) -> Result<Macro, MacroYamlError> {
 pub fn prepare_import_macro_yaml(
     raw: &str,
     taken: impl Fn(&NameKey) -> bool,
-) -> Result<Macro, MacroYamlError> {
-    let mut macro_ = prepare_macro_yaml(raw)?;
-    macro_.name = EntityName::new(sqyre_next_validate::unique_name(
-        macro_.name.as_str(),
-        |n| taken(&NameKey::of(n)),
-    ));
-    Ok(macro_)
+) -> Result<(EntityName<kind::Macro>, Macro), MacroYamlError> {
+    let (name, macro_) = prepare_macro_yaml(raw)?;
+    let name = EntityName::new(sqyre_next_validate::unique_name(name.as_str(), |n| {
+        taken(&NameKey::of(n))
+    }));
+    Ok((name, macro_))
 }
 
 /// Strip common markdown fences from pasted YAML.
@@ -268,7 +280,7 @@ mod tests {
     // Local helper: encode blank actions via domain + serialize.
     fn encode_blank(type_key: &str) -> String {
         let action = Action::blank(ActionType::from_key(type_key).expect(type_key));
-        let mut m = Macro::new("stub", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         // Root must stay a loop; nest blank under root for non-loop types.
         if matches!(action.kind, ActionKind::Loop(_)) && type_key == "loop" {
             m.root = action;
@@ -279,7 +291,7 @@ mod tests {
         } else {
             m.root = sqyre_next_domain::root_loop(vec![action]);
         }
-        crate::encode_macro_to_yaml(&m).unwrap()
+        crate::encode_macro_document(&EntityName::new("stub"), &m).unwrap()
     }
 
     #[test]
@@ -411,7 +423,7 @@ root:
                 "blank {key} schema failed: {}",
                 report.summary()
             );
-            decode_macro_from_yaml(&yaml).unwrap_or_else(|e| panic!("blank {key} decode: {e}"));
+            decode_macro_document(&yaml).unwrap_or_else(|e| panic!("blank {key} decode: {e}"));
         }
     }
 
@@ -428,15 +440,16 @@ root:
         let taken = |names: &'static [&'static str]| {
             move |key: &NameKey| names.iter().any(|n| &NameKey::of(n) == key)
         };
-        let m = prepare_import_macro_yaml(yaml, taken(&["demo"])).unwrap();
-        assert_eq!(m.name.as_str(), "demo 2");
-        let m3 = prepare_import_macro_yaml(yaml, taken(&["demo", "demo 2"])).unwrap();
-        assert_eq!(m3.name.as_str(), "demo 3");
+        let name = |taken_names| {
+            prepare_import_macro_yaml(yaml, taken(taken_names))
+                .unwrap()
+                .0
+        };
+        assert_eq!(name(&["demo"]).as_str(), "demo 2");
+        assert_eq!(name(&["demo", "demo 2"]).as_str(), "demo 3");
         // A name taken in another case is taken.
-        let m4 = prepare_import_macro_yaml(yaml, taken(&["DEMO"])).unwrap();
-        assert_eq!(m4.name.as_str(), "demo 2");
-        let same = prepare_import_macro_yaml(yaml, taken(&[])).unwrap();
-        assert_eq!(same.name.as_str(), "demo");
+        assert_eq!(name(&["DEMO"]).as_str(), "demo 2");
+        assert_eq!(name(&[]).as_str(), "demo");
     }
 
     #[test]

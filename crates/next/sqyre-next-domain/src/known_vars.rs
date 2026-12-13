@@ -1,7 +1,8 @@
 //! Known-variable-name collection for a macro (leaf over `Macro` + `variables`).
 
+use crate::{kind, EntityName};
 use crate::{
-    monitor_builtin_var_names, Action, ActionKind, KnownVariableNames, Macro, VarName,
+    monitor_builtin_var_names, Action, ActionKind, KnownVariableNames, Macro,
     FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT,
     IMAGE_SEARCH_BUILTIN_VARS,
 };
@@ -28,7 +29,7 @@ pub fn collect_known_variable_names_with_monitors(
     let mut has_for_each_cell = false;
 
     for (name, _) in macro_.variable_decls.iter() {
-        known.insert(VarName::new(name.as_str()));
+        known.insert(name.clone());
     }
 
     macro_.root.walk(&mut |action: &Action| {
@@ -45,16 +46,18 @@ pub fn collect_known_variable_names_with_monitors(
 
     if has_image_search {
         for n in IMAGE_SEARCH_BUILTIN_VARS {
-            known.insert(VarName::new(*n));
+            known.insert(EntityName::<kind::Variable>::new(*n));
         }
     }
     if has_for_each_row {
-        known.insert(VarName::new(FOREACH_ROW_BUILTIN_ROW));
-        known.insert(VarName::new(FOREACH_ROW_BUILTIN_ROW_COUNT));
+        known.insert(EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW));
+        known.insert(EntityName::<kind::Variable>::new(
+            FOREACH_ROW_BUILTIN_ROW_COUNT,
+        ));
     }
     if has_for_each_cell {
         for n in FOREACH_CELL_BUILTIN_VARS {
-            known.insert(VarName::new(*n));
+            known.insert(EntityName::<kind::Variable>::new(*n));
         }
     }
 
@@ -74,7 +77,7 @@ mod tests {
 
     #[test]
     fn collect_includes_decls_bindings_and_builtins() {
-        let mut m = Macro::new("m", 0, vec![]);
+        let mut m = Macro::new(0, vec![]);
         m.variable_decls
             .insert(EntityName::new("Seed"), VariableDecl::default());
         m.root = root_loop(vec![
@@ -102,7 +105,7 @@ mod tests {
 
     #[test]
     fn monitors_extend_known_names() {
-        let known = collect_known_variable_names_with_monitors(&Macro::new("m", 0, vec![]), 2);
+        let known = collect_known_variable_names_with_monitors(&Macro::new(0, vec![]), 2);
         assert!(is_known_variable(&known, &NameKey::of("monitor2Width")));
     }
 }

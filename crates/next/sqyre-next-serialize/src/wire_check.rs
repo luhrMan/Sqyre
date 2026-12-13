@@ -10,6 +10,8 @@ use sqyre_next_domain::{
 };
 use thiserror::Error;
 
+use crate::macro_codec::NAME;
+
 /// Stop collecting after this many problems; the first ones are what matter.
 const MAX_PROBLEMS: usize = 32;
 
@@ -51,10 +53,29 @@ fn expected(expected: &'static str) -> WireFault {
     WireFault::Expected { expected }
 }
 
-/// Every problem in `doc` (capped at [`MAX_PROBLEMS`]), in document order.
-pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
+/// Every problem in a macro's entry `entry` (capped at [`MAX_PROBLEMS`]),
+/// in document order.
+pub(crate) fn check_macro_entry(entry: &Value) -> Vec<WireProblem> {
     let mut c = Checker::default();
-    c.object(doc, &[<Macro as Fields>::FIELDS], "", false);
+    c.object(entry, &[<Macro as Fields>::FIELDS], "", false);
+    c.problems
+}
+
+/// Every problem in a macro document `doc`: its entry's, then its name's.
+pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
+    let Some(map) = untagged(doc).as_mapping() else {
+        return check_macro_entry(doc);
+    };
+    let mut entry = map.clone();
+    let name = entry.remove(NAME);
+    let mut c = Checker {
+        problems: check_macro_entry(&Value::Mapping(entry)),
+    };
+    match name {
+        None => c.report("", WireFault::MissingKey { key: NAME }),
+        Some(Value::String(_)) => {}
+        Some(_) => c.report(&format!("/{NAME}"), expected("text")),
+    }
     c.problems
 }
 

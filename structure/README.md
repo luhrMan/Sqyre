@@ -134,7 +134,7 @@ the kept crates are reached through `sqyre-next-adapters`.
 | I3 | One load path, one commit door, one save-failure report. | Type: `Database` `pub(crate)`; `Library::load` the only constructor | `next-library` (carried); `next-ui` (the report) |
 | I4 | A macro runs only through one validating gate, from any origin. Sub-macro cycle and depth limits stay runtime checks (they depend on the lookup). | Type: `RunnableMacro(Arc<Macro>)` has a private field and is read-only; built once at load and at each commit that changes the macro, never on lookup; executor and `MacroLookup` use it | `next-model` (the type), `next-library` (kept per macro), `next-run` (the gate) |
 | I5 | Each run tunable has one definition and type. | Type: one `RunOptions` | `next-model`, `next-run` |
-| I6 | No two names in one scope share a `NameKey`; every lookup and comparison uses it. Names are entity names, variable names and tags. | Type: private names (`EntityName<K>`, `VarName`, `TagName`); lookups take `&NameKey` | `next-model`, `next-library` |
+| I6 | No two names in one scope share a `NameKey`; every lookup and comparison uses it. Names are entity names, variable names and tags. | Type: private names (`EntityName<K>`, a variable's `EntityName<kind::Variable>`, `TagName`); lookups take `&NameKey` | `next-model`, `next-library` |
 | I7 | Window membership has one answer on every OS. | Type: `WindowFocuser` only lists and activates | `next-run`; after the switch-over (capture) |
 | I8 | Every template search runs the same code. | `cargo deny`: only vision depends on match | `next-run`; the row after the switch-over |
 | I9 | No crate installs wiring into a global another crate reads. | Type: no `host::install`; test: no `static` `dyn` outside FFI slots | `next-skeleton` (test), `next-run`, `next-ui`, `next-app` |
@@ -224,7 +224,7 @@ state enums), S52 (Loop and While differ only in their stop test), S54
 Copies of today's domain, serialize and validate, then:
 
 1. **Names.** `NameKey::of(&str)` (`caseless`, trimmed, no locale) is the
-   only name comparison. `EntityName<K>`, `VarName` and `TagName` hold
+   only name comparison. `EntityName<K>` (a variable's too) and `TagName` hold
    their name privately and give its key. `K` is one of domain's sealed
    `kind` markers (`kind::Macro`, `kind::Item`, …), one per `EntityKind`:
    domain types name them, so they cannot live in persist. Program and
@@ -398,17 +398,17 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
 
    ```rust
    kinds! {
-       Macro         = (EntityKind::Macro): New, Duplicate, Rename, Delete;
-       Action        = (EntityKind::Action): New, Duplicate, Delete, Move;
+       Macro         = (EntityKind::Macro) referable: New, Duplicate, Rename, Delete;
+       Action        = (EntityKind::Action) referable: New, Duplicate, Delete, Move;
        Variable      = (EntityKind::Variable): New, Rename, Delete;
-       Program       = (EntityKind::Program): New, Duplicate, Rename, Delete;
-       Item          = (…): New, Duplicate, Rename, Delete;
-       Point         = (…): New, Duplicate, Rename, Delete;
-       SearchArea    = (…): New, Duplicate, Rename, Delete;
-       Mask          = (…): New, Duplicate, Rename, Delete;
-       Atlas         = (…): New, Duplicate, Rename, Delete;
-       OverlayButton = (…): New, Delete;   // its name is its macro's
-       Variant       = (EntityKind::Variant): New, Duplicate, Rename, Delete;
+       Program       = (EntityKind::Program) referable: New, Duplicate, Rename, Delete;
+       Item          = (…) referable: New, Duplicate, Rename, Delete;
+       Point         = (…) referable: New, Duplicate, Rename, Delete;
+       SearchArea    = (…) referable: New, Duplicate, Rename, Delete;
+       Mask          = (…) referable: New, Duplicate, Rename, Delete;
+       Atlas         = (…) referable: New, Duplicate, Rename, Delete;
+       OverlayButton = (…) referable: New, Delete;   // its name is its macro's
+       Variant       = (EntityKind::Variant) referable: New, Duplicate, Rename, Delete;
    }
 
    ```
@@ -425,6 +425,30 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    gives the ids: a macro's declared variables too, saved as a mapping
    from each variable's name like a program's entities (owner,
    2026-12-12).
+   One idea, one type (owner, 2026-12-12):
+   - **Macro name.** A macro's name is only its key in the library, like a
+     program's: `Macro` holds no name. A macro document on its own
+     (export, import, the YAML builder) carries `name:` first, read by
+     `decode_macro_document`.
+   - **Actions.** An action's identity is an `EntityId<kind::Action>`,
+     never saved (no `uid` on the wire); the root is known by its place.
+     A list in the tree is a `TreeNodeRef`: an action's children or its
+     Else list. Insert and move slots name real siblings, so no Else
+     folder id exists.
+   - **Variable names.** One type, `EntityName<kind::Variable>`. A field
+     may hold a name as a reference only for a kind its `kinds!` row marks
+     `referable` (the sealed `Referable`): a variable is not, so a field
+     naming one still says whether the action sets it (`output = ..`) or
+     reads it (`kind = Text`).
+   - **Targets.** Two shapes: `Target<K>`, by id, for an op; and
+     `EntityTarget`, by name, for a rename or delete references follow,
+     one variant per kind holding its typed name or `EntityRef<K>`. A
+     rename is `EntityChange::renamed(from, name)`: the same target before
+     and after.
+   - **Atlas members** are `AtlasTarget`s; a kind's spec says nothing of
+     coordinates beyond `per_resolution`. Image-search targets are
+     `ItemRef`s and catalog items `ItemTarget`s, never text. A macro's
+     starting values are `Macro::initial_variables()`, the one source.
 4. **Typed ops.** `Op` (`#[must_use]`) has private fields and a
    constructor only for what a kind allows; action and variable ops;
    `MacroMeta`. The capability traits and their impls come from domain's
@@ -441,7 +465,7 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
        pub fn rename<K: Renamable>(t: Target<K>, to: Name<K>) -> Op;
        pub fn delete<K: Deletable>(t: Target<K>) -> Op;
        pub fn update<E: Entity>(d: Draft<E>) -> Op;   // sealed, one per kind
-       pub fn move_action(t: Target<Action>, parent: ActionId, index: usize) -> Op;
+       pub fn move_action(t: Target<Action>, parent: TreeNodeRef, index: usize) -> Op;
    }
    ```
 5. **Checked commit.** `Writer::preview(ops) -> Result<Checked<'_>,
@@ -583,7 +607,7 @@ it.
    ```
 
    - **Path → identity:** segments are identities, never names or tree
-     positions: entities by `EntityId<K>`, actions by `ActionId`, flat
+     positions: entities and actions by `EntityId<K>`, flat
      (an action's path does not hold its parents). A rename or a move
      changes no path. The path is the egui `Id` (`ui.push_id(path, …)`),
      so widget state lives in egui's memory under it and the renderer
@@ -637,6 +661,9 @@ it.
      panels; only whether each side is open is saved.
    - **Trees:** the action tree and every grouped list are
      `egui_ltreeview` views: its rows, keys and drag and drop, not ours.
+     The Else folder row is the tree view's own: a drop on, above or below
+     it becomes a `TreeNodeRef::ElseFolder` list and a slot in it, never a
+     domain id.
    - **One widget per kind:** `edit(FieldMut)` is one exhaustive match over
      the kind-carrying `FieldMut` (`deny(clippy::wildcard_enum_match_arm)`
      in its module); leaf controls private to `widgets/`. The walk hides

@@ -1,8 +1,6 @@
 //! The kinds of named entity Sqyre stores, and the facts about each kind.
 
-use crate::{
-    CoordKind, GENERAL_PROGRAM, ORIGINAL_VARIANT, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM,
-};
+use crate::{GENERAL_PROGRAM, ORIGINAL_VARIANT, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM};
 
 /// How a name of a kind is checked (`sqyre_next_validate::validate_name`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,8 +79,6 @@ pub struct KindSpec {
     pub title_plural: &'static str,
     /// Stored per screen resolution.
     pub per_resolution: bool,
-    /// The coordinate kind of this entity (points and search areas; what atlases hold).
-    pub coord_kind: Option<CoordKind>,
     /// The kind an entity of this kind belongs to; `None` for top-level kinds.
     pub owner: Option<EntityKind>,
     /// How a name is checked.
@@ -108,7 +104,6 @@ impl KindSpec {
             title,
             title_plural,
             per_resolution: false,
-            coord_kind: None,
             owner: None,
             name_rule: NameRule::FileName,
             reserved: &[],
@@ -157,10 +152,9 @@ impl KindSpec {
         }
     }
 
-    const fn coordinate(self, kind: CoordKind) -> Self {
+    const fn per_resolution(self) -> Self {
         Self {
             per_resolution: true,
-            coord_kind: Some(kind),
             ..self
         }
     }
@@ -202,11 +196,11 @@ const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items")
     });
 const POINT: KindSpec = KindSpec::named("point", "points", "Point", "Points")
     .of(IN_PROGRAM)
-    .coordinate(CoordKind::Point);
+    .per_resolution();
 const SEARCH_AREA: KindSpec =
     KindSpec::named("search area", "search areas", "Search Area", "Search Areas")
         .of(IN_PROGRAM)
-        .coordinate(CoordKind::SearchArea)
+        .per_resolution()
         .with_files(FileLayout::per_program(
             "SearchAreas",
             "search areas",
@@ -344,14 +338,6 @@ mod tests {
                 .filter(|k| **k == EntityKind::Of(kind))
                 .count();
             assert_eq!(n, 1, "{kind}");
-        }
-    }
-
-    #[test]
-    fn coordinate_kinds_are_the_per_resolution_kinds() {
-        for kind in ProgramEntityKind::ALL {
-            let spec = kind.spec();
-            assert_eq!(spec.per_resolution, spec.coord_kind.is_some(), "{kind}");
         }
     }
 }

@@ -62,10 +62,7 @@ pub mod __private {
 pub use action::meta::{
     action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
 };
-pub use atlas::{
-    assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasMemberId, AtlasNode, AtlasPos,
-    CoordKind, NavDir,
-};
+pub use atlas::{assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasNode, AtlasPos, NavDir};
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
 pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color, ColorSource, Rgb};
@@ -90,13 +87,13 @@ pub use keys::{
     failsafe_modifiers_held, is_failsafe_chord, join_keys, validate_continue_key,
     validate_not_failsafe, Key, KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
 };
-pub use kind_ops::{Creatable, Deletable, Duplicable, Movable, OpKind, Renamable};
+pub use kind_ops::{Creatable, Deletable, Duplicable, Movable, OpKind, Referable, Renamable};
 pub use known_vars::*;
 pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use names::{
-    kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey, TagName, VarName,
+    kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey, TagName,
 };
 pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,

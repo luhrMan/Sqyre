@@ -53,7 +53,7 @@ same_as_written_by_eq!(
     crate::ColorSource
 );
 
-impl SameAsWritten for crate::VarName {
+impl<K: crate::Kind> SameAsWritten for crate::EntityName<K> {
     fn same_as_written(&self, other: &Self) -> bool {
         self.as_str() == other.as_str()
     }

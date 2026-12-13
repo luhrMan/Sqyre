@@ -10,8 +10,7 @@
 //! [`ItemRef::Malformed`], and validate reports it.
 
 use crate::{
-    kind, varref, EntityChange, EntityName, EntityRef, EntityTarget, Follow, NameKey, VarName,
-    PROGRAM_DELIMITER,
+    kind, varref, EntityChange, EntityName, EntityRef, EntityTarget, Follow, PROGRAM_DELIMITER,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -30,7 +29,7 @@ pub enum ItemRef {
     Item(ItemTarget),
     /// A whole `{variable}`; its value is item references, one per line,
     /// read when the search runs.
-    Var(VarName),
+    Var(EntityName<kind::Variable>),
     /// Text that is not a reference, kept as written for validate to report.
     Malformed(String),
 }
@@ -39,7 +38,7 @@ impl ItemRef {
     /// `text` read as a reference; see the module docs.
     pub fn parse(text: &str) -> Self {
         if let Some(name) = varref::whole(text) {
-            return Self::Var(VarName::new(name));
+            return Self::Var(EntityName::<kind::Variable>::new(name));
         }
         if varref::contains(text) {
             return Self::Malformed(text.to_string());
@@ -94,7 +93,6 @@ impl ItemRef {
             return Follow::Untouched;
         };
         let EntityTarget::Variant {
-            program,
             item: of_item,
             name,
         } = change.target()
@@ -104,19 +102,17 @@ impl ItemRef {
         let Some(variant) = variant else {
             return Follow::Untouched;
         };
-        let named = item.program.key() == &NameKey::of(program)
-            && item.name.key() == &NameKey::of(of_item)
-            && variant.key() == &NameKey::of(name);
+        let named = item == of_item && variant == name;
         if !named {
             return Follow::Untouched;
         }
         match change {
             EntityChange::Deleted(_) => Follow::Clear,
-            EntityChange::Renamed { new_name, .. } => {
-                if variant.as_str() == new_name {
+            EntityChange::Renamed { to, .. } => {
+                if variant.as_str() == to.name() {
                     return Follow::Untouched;
                 }
-                variant.as_mut().set(new_name.clone());
+                variant.as_mut().set(to.name());
                 Follow::Renamed
             }
         }
@@ -171,16 +167,12 @@ mod tests {
     #[test]
     fn a_target_follows_its_program_item_and_variant_by_key() {
         let mut target = ItemRef::parse("game~bag~gold");
-        let rename = |target: EntityTarget, new_name: &str| EntityChange::Renamed {
-            target,
-            new_name: new_name.into(),
-        };
+        let rename = |target: EntityTarget, new_name: &str| EntityChange::renamed(target, new_name);
         let item = EntityTarget::of(crate::ProgramEntityKind::Item, "Game", "Bag");
         assert_eq!(target.follow(&rename(item, "Sack")), Follow::Renamed);
         let variant = EntityTarget::Variant {
-            program: "GAME".into(),
-            item: "SACK".into(),
-            name: "GOLD".into(),
+            item: EntityRef::new("GAME", "SACK"),
+            name: EntityName::new("GOLD"),
         };
         assert_eq!(
             target.follow(&rename(variant.clone(), "Amber")),
@@ -189,19 +181,18 @@ mod tests {
         assert_eq!(target.to_wire(), "game~Sack~Amber");
         assert_eq!(
             target.follow(&EntityChange::Deleted(EntityTarget::Variant {
-                program: "Game".into(),
-                item: "Sack".into(),
-                name: "amber".into(),
+                item: EntityRef::new("Game", "Sack"),
+                name: EntityName::new("amber"),
             })),
             Follow::Clear
         );
-        let program = EntityTarget::Program("GAME".into());
+        let program = EntityTarget::Program(EntityName::new("GAME"));
         assert_eq!(
             ItemRef::item("game", "Bag").follow(&EntityChange::Deleted(program)),
             Follow::Clear
         );
         let mut var = ItemRef::parse("{Items}");
-        let any = EntityTarget::Program("Items".into());
+        let any = EntityTarget::Program(EntityName::new("Items"));
         assert_eq!(var.follow(&EntityChange::Deleted(any)), Follow::Untouched);
     }
 }
