@@ -35,11 +35,15 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
         "sqyre-next-app",
         &[
             "sqyre-next-ui",
+            "sqyre-next-theme",
             "sqyre-next-persist",
             "sqyre-next-bridges",
             "sqyre-next-overlay",
             "sqyre-next-executor",
             "sqyre-next-adapters",
+            "sqyre-next-domain",
+            "sqyre-next-ports",
+            "sqyre-next-validate",
         ],
     ),
     (
@@ -81,6 +85,16 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
         &["sqyre-next-validate", "sqyre-next-domain"],
     ),
     ("sqyre-next-validate", &["sqyre-next-domain"]),
+    ("sqyre-next-theme", &[]),
+    (
+        "sqyre-next-ui",
+        &[
+            "sqyre-next-theme",
+            "sqyre-next-domain",
+            "sqyre-next-ports",
+            "sqyre-next-fields-derive",
+        ],
+    ),
 ];
 
 fn workspace_root() -> PathBuf {

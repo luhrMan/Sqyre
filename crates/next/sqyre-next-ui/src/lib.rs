@@ -1,0 +1,44 @@
+#![forbid(unsafe_code)]
+
+//! The renderer (I15–I19): one generic walk over the app's root value,
+//! four egui surfaces, leaf widgets private to `widgets/`, and the
+//! eframe shell glue. With the overlay it is one of only two egui
+//! crates in the new tree.
+
+pub(crate) mod layout;
+pub(crate) mod surface;
+pub(crate) mod widgets;
+
+mod intent;
+mod jobs;
+mod path;
+mod problem;
+mod services;
+mod shell;
+mod view;
+mod walk;
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;
+
+pub use intent::{Command, Intent, Place};
+pub use jobs::{JobId, Jobs};
+pub use path::{Path, Segment};
+pub use problem::{Problem, Problems, Severity};
+pub use services::{Capability, Services};
+pub use shell::{run, RunError, ShellOptions};
+pub use view::{App, Frame, FrameCx, RefOption, RefOptions, ShowCx, View, ViewCx};
+pub use widgets::icon::ActionIconSpec;
+pub use widgets::tree::{TreeMove, TreeNode, TreeOutcome, TreeRow};
+
+/// `#[derive(View)]` for view-state types; see the derive's docs.
+pub use sqyre_next_fields_derive::View;
+
+/// Support paths for `#[derive(View)]`'s generated code. Only the
+/// derive names them.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::intent::Place;
+    pub use crate::path::Segment;
+    pub use crate::view::{ShowCx, View};
+}

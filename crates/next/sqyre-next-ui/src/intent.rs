@@ -1,0 +1,65 @@
+//! Intents the walk emits and commands they dispatch.
+
+use crate::path::Path;
+
+/// Where a node's view sits in the shell (I15 depth → place). A view
+/// type's `#[derive(View)]` fields say their place; the walk switches
+/// on it exhaustively.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// The toolbar: run state, undo/redo, page commands.
+    Toolbar,
+    /// The status line: the problems summary.
+    Status,
+    /// The page area: the current page.
+    Pages,
+    /// A page's first level: its list panel.
+    Left,
+    /// The selected node: the centre panel.
+    Center,
+    /// Its child: the right panel.
+    Right,
+    /// Deeper than the right panel: a `Window` surface.
+    Window,
+}
+
+/// One user command, dispatched from `Intent::Run` however it was
+/// offered (button, menu, shortcut, palette).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    New,
+    Duplicate,
+    Rename,
+    Delete,
+    Move,
+    Save,
+    Revert,
+    Undo,
+    Redo,
+    /// Run the macro the intent's path names.
+    RunMacro,
+}
+
+/// What a frame asks the app to do, applied after the frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Intent {
+    Select(Path),
+    Open(Path),
+    Close(Path),
+    Run(Path, Command),
+    Confirm(Path),
+    /// A widget changed a draft at `path`; derived data recomputes
+    /// before the next frame.
+    Edited(Path),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intents_carry_their_path() {
+        let p = Path::named("macros");
+        assert_eq!(Intent::Select(p.clone()), Intent::Select(p));
+    }
+}

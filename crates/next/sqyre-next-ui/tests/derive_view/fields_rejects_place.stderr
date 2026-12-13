@@ -1,0 +1,5 @@
+error: `place` is #[derive(View)]'s; a saved field shows by its type, not by place
+ --> tests/derive_view/fields_rejects_place.rs:6:13
+  |
+6 |     #[field(place = Toolbar)]
+  |             ^^^^^

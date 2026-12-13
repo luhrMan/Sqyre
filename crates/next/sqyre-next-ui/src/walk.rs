@@ -1,0 +1,596 @@
+//! The form walk (I15, I21): a saved type's `Visit` table rendered
+//! field by field, one exhaustive match over the kind-carrying
+//! [`FieldMut`]. Ignored fields are hidden (checked against the
+//! type's own `Unused` rule before any() editing); advanced fields
+//! gather in one Advanced block; every edit emits `Edited`.
+
+use std::collections::HashSet;
+use std::num::NonZeroU32;
+
+use sqyre_next_domain::{
+    Action, Bounded, ColorSource, CoordRef, Count, FieldMut, FieldSpec, Key, KeyedRows,
+    ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
+};
+
+use crate::intent::Intent;
+use crate::path::Segment;
+use crate::shell::to_egui_color;
+use crate::surface;
+use crate::view::{RefOption, ShowCx};
+use crate::widgets::{self, Choice};
+
+impl ShowCx<'_> {
+    /// Render a saved value's fields as a form, editing it in place.
+    pub fn form<T: Visit>(&mut self, value: &mut T) {
+        show_form_dyn(self, value);
+    }
+
+    /// Render one macro action: its flags, then its kind's fields.
+    pub fn action_form(&mut self, action: &mut Action) {
+        show_action_form(self, action);
+    }
+}
+
+/// Run `f` on a descendant context scoped by `segment` in egui's id
+/// stack, so widget state keys by path.
+fn scoped<T>(cx: &mut ShowCx<'_>, segment: Segment, f: impl FnOnce(&mut ShowCx<'_>) -> T) -> T {
+    let path = cx.child_path(segment);
+    let (ui, view_cx, intents, theme, place) = cx.parts();
+    ui.push_id(path.clone(), |ui| {
+        let mut inner = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place);
+        f(&mut inner)
+    })
+    .inner
+}
+
+fn ignored_keys(value: &dyn Visit) -> HashSet<&'static str> {
+    let mut ignored = HashSet::new();
+    value.visit(&mut |spec, _| {
+        if value.ignores(spec) {
+            ignored.insert(spec.key);
+        }
+    });
+    ignored
+}
+
+fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
+    let ignored = ignored_keys(value);
+    let mut has_advanced = false;
+    value.visit(&mut |spec, _| {
+        if spec.advanced && !ignored.contains(spec.key) {
+            has_advanced = true;
+        }
+    });
+    value.visit_mut(&mut |spec, field| {
+        if !ignored.contains(spec.key) && !spec.advanced {
+            edit_field(cx, spec, field);
+        }
+    });
+    if has_advanced {
+        let path = cx.path().clone();
+        let (ui, view_cx, intents, theme, place) = cx.parts();
+        ui.collapsing("Advanced", |ui| {
+            let mut inner = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place);
+            value.visit_mut(&mut |spec, field| {
+                if !ignored.contains(spec.key) && spec.advanced {
+                    edit_field(&mut inner, spec, field);
+                }
+            });
+        });
+    }
+}
+
+/// One action's form: Disabled, the Else toggle when the kind has an
+/// Else branch, then the kind's own fields. Returns whether a flag
+/// changed (field edits emit their own `Edited` intents).
+fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
+    let mut changed = false;
+    changed |= scoped(cx, Segment::Field("disabled"), |cx| {
+        cx.horizontal(|row| {
+            row.ui().label("Disabled");
+            widgets::checkbox(row.ui(), "", &mut action.flags.disabled, "Disabled")
+        })
+    });
+    if action.has_else() {
+        changed |= scoped(cx, Segment::Field("elseenabled"), |cx| {
+            cx.horizontal(|row| {
+                row.ui().label("Else");
+                let mut on = action.else_folder_visible();
+                let toggled = widgets::checkbox(row.ui(), "", &mut on, "Else");
+                if toggled {
+                    if on {
+                        action.enable_else_folder();
+                    } else {
+                        action.disable_else_folder();
+                    }
+                }
+                toggled
+            })
+        });
+    }
+    show_form_dyn(cx, &mut action.kind);
+    changed
+}
+
+/// Label, problem mark, and the one editor for a field. Emits
+/// `Edited(path)` when the value changed.
+#[deny(clippy::wildcard_enum_match_arm)]
+fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) {
+    let path = cx.child_path(Segment::Field(spec.key));
+    let problems = cx.problems_at(&path);
+    let changed = scoped(cx, Segment::Field(spec.key), |cx| {
+        cx.horizontal(|row| {
+            let label = row.ui().label(spec.label);
+            surface::tooltip(&label, spec.help);
+            if !problems.is_empty() {
+                let danger = to_egui_color(row.theme().palette().danger);
+                let joined = problems
+                    .iter()
+                    .map(|p| p.message.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let mark = row.ui().colored_label(danger, "⚠");
+                surface::tooltip(&mark, &joined);
+            }
+            edit_value(row, spec, field)
+        })
+    });
+    if changed {
+        cx.intent(Intent::Edited(path));
+    }
+}
+
+#[deny(clippy::wildcard_enum_match_arm)]
+fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) -> bool {
+    match field {
+        FieldMut::Text(value) => widgets::singleline(cx.ui(), spec.label, value),
+        FieldMut::Name(mut value) => {
+            let mut text = value.as_str().to_string();
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                value.set(text);
+            }
+            changed
+        }
+        FieldMut::Ref(mut value, kind) => {
+            let mut text = value.as_str().to_string();
+            let mut changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let options = cx.ref_options(kind);
+            if let Some(wire) = widgets::picker(cx.ui(), spec.label, &text, &options) {
+                text = wire;
+                changed = true;
+            }
+            if changed {
+                value.set(text);
+            }
+            changed
+        }
+        FieldMut::Output(mut value, _) => {
+            let mut text = value.as_str().to_string();
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                value.set(text);
+            }
+            changed
+        }
+        FieldMut::Bool(value) => widgets::checkbox(cx.ui(), "", value, spec.label),
+        FieldMut::OptionalBool(value) => cx.horizontal(|row| {
+            let mut on = matches!(value, Some(true));
+            let mut changed = widgets::checkbox(row.ui(), "", &mut on, spec.label);
+            if changed {
+                *value = Some(on);
+            }
+            if value.is_some() && widgets::button(row.ui(), "clear") {
+                *value = None;
+                changed = true;
+            }
+            changed
+        }),
+        FieldMut::Number(number) => match number {
+            sqyre_next_domain::NumberMut::Int(value) => widgets::unbounded_i64(cx.ui(), value),
+            sqyre_next_domain::NumberMut::Float(value) => widgets::unbounded_f64(cx.ui(), value),
+            sqyre_next_domain::NumberMut::Byte(value) => stepper_u8(cx.ui(), value),
+            sqyre_next_domain::NumberMut::Positive(value) => stepper_nonzero(cx.ui(), value),
+            sqyre_next_domain::NumberMut::OptionalPositive(value) => {
+                let range = Bounded::new(spec.label, 1.0, 1_000_000.0);
+                widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
+            }
+            sqyre_next_domain::NumberMut::OptionalFloat(value) => {
+                let range = Bounded::new(spec.label, 0.0, 1_000_000.0);
+                widgets::bounded_optional_f64(cx.ui(), spec.label, value, &range, spec.unit)
+            }
+        },
+        FieldMut::Bounded(number, range) => match number {
+            sqyre_next_domain::NumberMut::Int(value) => {
+                widgets::bounded_i64(cx.ui(), spec.label, value, &range, spec.unit)
+            }
+            sqyre_next_domain::NumberMut::Float(value) => {
+                widgets::bounded_f64(cx.ui(), spec.label, value, &range, spec.unit)
+            }
+            sqyre_next_domain::NumberMut::Byte(value) => {
+                let mut tmp = i32::from(*value);
+                let changed =
+                    widgets::bounded_i64(cx.ui(), spec.label, &mut tmp, &range, spec.unit);
+                if changed {
+                    *value = tmp.clamp(0, 255) as u8;
+                }
+                changed
+            }
+            sqyre_next_domain::NumberMut::Positive(value) => {
+                let mut tmp = value.get() as i32;
+                let changed =
+                    widgets::bounded_i64(cx.ui(), spec.label, &mut tmp, &range, spec.unit);
+                if changed {
+                    *value = NonZeroU32::new(tmp.max(1) as u32).expect("clamped positive");
+                }
+                changed
+            }
+            sqyre_next_domain::NumberMut::OptionalPositive(value) => {
+                widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
+            }
+            sqyre_next_domain::NumberMut::OptionalFloat(value) => {
+                widgets::bounded_optional_f64(cx.ui(), spec.label, value, &range, spec.unit)
+            }
+        },
+        FieldMut::Positive(value) => stepper_nonzero(cx.ui(), value),
+        FieldMut::OptionalPositive(value) => {
+            let range = Bounded::new(spec.label, 1.0, 1_000_000.0);
+            widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
+        }
+        FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
+            let mut text = value.as_display();
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                *value = ScalarValue::parse_edit(&text);
+            }
+            changed
+        }
+        FieldMut::Point(value) => coord_edit(cx, spec, &value.to_wire(), |wire| {
+            *value = CoordRef::parse(wire);
+        }),
+        FieldMut::Area(value) => coord_edit(cx, spec, &value.to_wire(), |wire| {
+            *value = CoordRef::parse(wire);
+        }),
+        FieldMut::Color(value) => {
+            let mut text = value.to_wire();
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                *value = ColorSource::parse(&text);
+            }
+            changed
+        }
+        FieldMut::Count(value) => {
+            let mut text = match value.as_ref() {
+                None => String::new(),
+                Some(Count::Times(n)) => n.to_string(),
+                Some(Count::Expr(s) | Count::Malformed(s)) => s.clone(),
+            };
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                *value = if text.trim().is_empty() {
+                    None
+                } else {
+                    Some(Count::parse(&text))
+                };
+            }
+            changed
+        }
+        FieldMut::ItemRefs(value) => item_refs_edit(cx, spec, value),
+        FieldMut::Tags(value) => {
+            let mut text = value
+                .iter()
+                .map(|t| t.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                *value = text
+                    .split(',')
+                    .map(|part| TagName::new(part.trim()))
+                    .filter(|t| !t.is_empty())
+                    .collect();
+            }
+            changed
+        }
+        FieldMut::TagFilters(value) => {
+            let mut text = value
+                .iter()
+                .map(|t| t.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            if changed {
+                *value = text
+                    .split(',')
+                    .map(|part| TagFilter::new(part.trim()))
+                    .filter(|t| !t.is_blank())
+                    .collect();
+            }
+            changed
+        }
+        FieldMut::Enum(value) => {
+            let choices: Vec<Choice> = value
+                .choices()
+                .iter()
+                .map(|choice| Choice {
+                    wire: choice.wire,
+                    label: choice.label,
+                })
+                .collect();
+            match widgets::combo(cx.ui(), spec.label, value.label(), &choices) {
+                Some(wire) => value.set_wire(wire),
+                None => false,
+            }
+        }
+        FieldMut::Key(value) => {
+            let options = key_options();
+            match widgets::picker(cx.ui(), spec.label, value.as_str(), &options) {
+                Some(wire) => match Key::try_parse(&wire) {
+                    Some(key) => {
+                        *value = key;
+                        true
+                    }
+                    None => false,
+                },
+                None => false,
+            }
+        }
+        FieldMut::OptionalKey(value) => {
+            let mut options = vec![RefOption::new("Not set", "")];
+            options.extend(key_options());
+            let current = value.map_or("", |k| k.as_str());
+            match widgets::picker(cx.ui(), spec.label, current, &options) {
+                Some(wire) => {
+                    *value = if wire.is_empty() {
+                        None
+                    } else {
+                        Key::try_parse(&wire)
+                    };
+                    true
+                }
+                None => false,
+            }
+        }
+        FieldMut::Keys(value) => key_list_edit(cx, spec, value),
+        FieldMut::FixedColor(value) => fixed_color_edit(cx.ui(), spec, value),
+        FieldMut::OneOf(value) => {
+            let (alt_spec, alt_field) = value.chosen_mut();
+            edit_value(cx, alt_spec, alt_field)
+        }
+        FieldMut::Rows(value) => rows_edit(cx, spec, value),
+        FieldMut::Keyed(value) => keyed_edit(cx, spec, value),
+        FieldMut::Nested(value) => {
+            show_form_dyn(cx, value);
+            false
+        }
+        FieldMut::Toggle(value) => {
+            let changed = cx.horizontal(|row| {
+                let mut on = value.on().is_some();
+                let toggled = widgets::checkbox(row.ui(), "", &mut on, spec.label);
+                if toggled {
+                    value.set_on(on);
+                }
+                toggled
+            });
+            if value.on_mut().is_some() {
+                cx.vertical(|inner| {
+                    if let Some(inner_value) = value.on_mut() {
+                        show_form_dyn(inner, inner_value);
+                    }
+                });
+            }
+            changed
+        }
+        FieldMut::Action(value) => show_action_form(cx, value),
+        FieldMut::Actions(_) => {
+            // The action tree owns subactions (centre panel); a form
+            // never duplicates the tree as fields.
+            cx.text("(shown in the action tree)");
+            false
+        }
+    }
+}
+
+fn coord_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    current: &str,
+    mut set: impl FnMut(&str),
+) -> bool {
+    let mut text = current.to_string();
+    let mut changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+    let kind = match spec.kind {
+        sqyre_next_domain::FieldKind::Coord(kind) => sqyre_next_domain::EntityKind::Of(kind),
+        _ => return changed,
+    };
+    let options = cx.ref_options(kind);
+    if let Some(wire) = widgets::picker(cx.ui(), spec.label, &text, &options) {
+        set(&wire);
+        changed = true;
+    } else if changed {
+        set(&text);
+    }
+    changed
+}
+
+fn item_refs_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    value: &mut Vec<sqyre_next_domain::ItemRef>,
+) -> bool {
+    let mut changed = false;
+    let mut remove_at = None;
+    for (index, item) in value.iter_mut().enumerate() {
+        let row_label = format!("{} {}", spec.label, index + 1);
+        let mut text = item.to_wire();
+        cx.ui().horizontal(|ui| {
+            if widgets::singleline(ui, &row_label, &mut text) {
+                *item = sqyre_next_domain::ItemRef::parse(&text);
+                changed = true;
+            }
+            if widgets::button(ui, "Remove") {
+                remove_at = Some(index);
+            }
+        });
+    }
+    if let Some(index) = remove_at {
+        value.remove(index);
+        changed = true;
+    }
+    let options = cx.ref_options(sqyre_next_domain::EntityKind::Of(ProgramEntityKind::Item));
+    let ui = cx.ui();
+    if let Some(wire) = widgets::picker(ui, spec.label, "", &options) {
+        value.push(sqyre_next_domain::ItemRef::parse(&wire));
+        changed = true;
+    }
+    changed
+}
+
+fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Key>) -> bool {
+    let mut changed = false;
+    let mut remove_at = None;
+    for (index, key) in value.iter_mut().enumerate() {
+        let row_label = format!("{} {}", spec.label, index + 1);
+        let mut text = key.as_str().to_string();
+        cx.ui().horizontal(|ui| {
+            if widgets::singleline(ui, &row_label, &mut text) {
+                if let Some(parsed) = Key::try_parse(&text) {
+                    *key = parsed;
+                    changed = true;
+                }
+            }
+            if widgets::button(ui, "Remove") {
+                remove_at = Some(index);
+            }
+        });
+    }
+    if let Some(index) = remove_at {
+        value.remove(index);
+        changed = true;
+    }
+    let options = key_options();
+    if let Some(wire) = widgets::picker(cx.ui(), spec.label, "", &options) {
+        if let Some(key) = Key::try_parse(&wire) {
+            value.push(key);
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn fixed_color_edit(ui: &mut egui::Ui, spec: &'static FieldSpec, value: &mut Option<Rgb>) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let mut on = value.is_some();
+        if widgets::checkbox(ui, "", &mut on, spec.label) {
+            *value = on.then_some(Rgb::WHITE);
+            changed = true;
+        }
+        if let Some(rgb) = value.as_mut() {
+            let mut text = rgb.to_wire();
+            if widgets::singleline(ui, spec.label, &mut text) {
+                if let Some(parsed) = Rgb::parse(&text) {
+                    *rgb = parsed;
+                    changed = true;
+                }
+            }
+        }
+    });
+    changed
+}
+
+fn rows_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn RowList) -> bool {
+    let mut changed = false;
+    let mut remove_at = None;
+    for index in 0..value.len() {
+        scoped(cx, Segment::Index(index), |cx| {
+            if cx.horizontal(|row| widgets::button(row.ui(), "Remove")) {
+                remove_at = Some(index);
+            }
+            show_form_dyn(cx, value.row_mut(index));
+        });
+    }
+    if let Some(index) = remove_at {
+        value.remove(index);
+        changed = true;
+    }
+    changed
+}
+
+fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn KeyedRows) -> bool {
+    for index in 0..value.len() {
+        let key = value.key(index);
+        cx.text(&key);
+        scoped(cx, Segment::Index(index), |cx| {
+            show_form_dyn(cx, value.row_mut(index));
+        });
+    }
+    false
+}
+
+fn stepper_u8(ui: &mut egui::Ui, value: &mut u8) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        if widgets::button(ui, "−") {
+            *value = value.saturating_sub(1);
+            changed = true;
+        }
+        ui.label(value.to_string());
+        if widgets::button(ui, "+") {
+            *value = value.saturating_add(1);
+            changed = true;
+        }
+    });
+    changed
+}
+
+fn stepper_nonzero(ui: &mut egui::Ui, value: &mut NonZeroU32) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        if widgets::button(ui, "−") {
+            if let Some(next) = NonZeroU32::new(value.get().saturating_sub(1)) {
+                *value = next;
+            }
+            changed = true;
+        }
+        ui.label(value.to_string());
+        if widgets::button(ui, "+") {
+            *value = NonZeroU32::new(value.get().saturating_add(1)).expect("positive + 1");
+            changed = true;
+        }
+    });
+    changed
+}
+
+fn key_options() -> Vec<RefOption> {
+    Key::ALL
+        .iter()
+        .map(|key| RefOption::new(key.as_str(), key.as_str()))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use sqyre_next_domain::{Action, ActionKind, ImageSearch};
+
+    use super::*;
+
+    #[test]
+    fn ignored_keys_follow_the_types_unused_rule() {
+        let search = ImageSearch {
+            sort_by: sqyre_next_domain::ItemSortBy::Name,
+            ..Default::default()
+        };
+        // sort_then is used unless Manual (name sort uses it), tag_priority unused unless Tags.
+        let ignored = ignored_keys(&search);
+        assert!(ignored.contains("tagpriority"), "got {ignored:?}");
+        assert!(!ignored.contains("sortthen"));
+    }
+
+    #[test]
+    fn action_form_kinds_visit_their_fields() {
+        let action = Action::new(ActionKind::ImageSearch(Box::default()));
+        assert!(action.has_else());
+        assert!(!action.else_folder_visible());
+    }
+}

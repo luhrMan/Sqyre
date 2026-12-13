@@ -5040,6 +5040,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-theme"
+version = "0.1.0"
+
+[[package]]
+name = "sqyre-next-ui"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui-phosphor",
+ "egui_kittest",
+ "egui_ltreeview",
+ "parking_lot 0.13.0",
+ "sqyre-next-domain",
+ "sqyre-next-fields-derive",
+ "sqyre-next-ports",
+ "sqyre-next-theme",
+ "thiserror 2.0.21",
+ "trybuild",
+]
+
+[[package]]
 name = "sqyre-next-validate"
 version = "0.1.0"
 dependencies = [

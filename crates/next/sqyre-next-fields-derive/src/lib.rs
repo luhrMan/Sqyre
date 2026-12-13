@@ -46,6 +46,133 @@ pub fn derive_fields(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// Derives the renderer's `View` for a view-state type (the root value,
+/// a page, a list row): a struct shows each field in its
+/// `#[field(place = …)]` place (or inherits the current place when a
+/// field carries no `place`), an enum shows its one held value. Its
+/// only attribute is `place`; a saved type's `#[derive(Fields)]`
+/// attributes are rejected here, and `Fields` rejects `place`.
+/// Generated code names `::sqyre_next_ui::__private` only.
+#[proc_macro_derive(View, attributes(field))]
+pub fn derive_view(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    expand_view(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+const VIEW_ATTRIBUTES: &str = "place";
+const FIELDS_ONLY_ATTRIBUTES: &[&str] = &[
+    "kind", "output", "label", "advanced", "summary", "needed", "skip",
+];
+
+fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
+    if input.attrs.iter().any(|attr| attr.path().is_ident("field")) {
+        return Err(syn::Error::new(
+            input.ident.span(),
+            "`#[field(...)]` belongs on fields, not the type",
+        ));
+    }
+    let p = quote!(::sqyre_next_ui::__private);
+    let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
+    let name = &input.ident;
+    let show = match &input.data {
+        Data::Struct(data) => {
+            let Fields::Named(named) = &data.fields else {
+                return Err(syn::Error::new(
+                    input.ident.span(),
+                    "`#[derive(View)]` is for structs with named fields, or enums of variants",
+                ));
+            };
+            let calls = named
+                .named
+                .iter()
+                .map(|f| {
+                    let ident = f.ident.as_ref().expect("named field");
+                    let raw = ident.to_string();
+                    let segment = raw.strip_prefix("r#").unwrap_or(&raw).to_string();
+                    let segment = quote!(#p::Segment::Named(#segment));
+                    match view_place(f)? {
+                        Some(place) => {
+                            let place = quote!(#p::Place::#place);
+                            Ok(quote!(cx.place(#place, #segment, &mut self.#ident);))
+                        }
+                        None => Ok(quote!(cx.show_child(#segment, &mut self.#ident);)),
+                    }
+                })
+                .collect::<syn::Result<Vec<_>>>()?;
+            quote!(#(#calls)*)
+        }
+        Data::Enum(data) => {
+            let arms = data
+                .variants
+                .iter()
+                .map(|variant| {
+                    let ident = &variant.ident;
+                    match &variant.fields {
+                        Fields::Unnamed(one) if one.unnamed.len() == 1 => {
+                            Ok(quote!(Self::#ident(inner) => inner.show(cx),))
+                        }
+                        Fields::Unit => Ok(quote!(Self::#ident => {},)),
+                        _ => Err(syn::Error::new(
+                            variant.ident.span(),
+                            "a view variant holds one value, or none: `Variant(Type)`",
+                        )),
+                    }
+                })
+                .collect::<syn::Result<Vec<_>>>()?;
+            quote!(match self { #(#arms)* })
+        }
+        Data::Union(_) => {
+            return Err(syn::Error::new(
+                input.ident.span(),
+                "`#[derive(View)]` is for structs with named fields, or enums of variants",
+            ))
+        }
+    };
+    Ok(quote! {
+        impl #impl_generics #p::View for #name #ty_generics #where_clause {
+            fn show(&mut self, cx: &mut #p::ShowCx<'_>) {
+                #show
+            }
+        }
+    })
+}
+
+/// The `place` of one view field, if it carries one. Any other
+/// `#[field(...)]` attribute is a `Fields` attribute and is rejected.
+fn view_place(f: &syn::Field) -> syn::Result<Option<Ident>> {
+    let mut place = None;
+    for attr in &f.attrs {
+        if !attr.path().is_ident("field") {
+            continue;
+        }
+        attr.parse_nested_meta(|meta| {
+            let Some(name) = meta.path.get_ident().map(Ident::to_string) else {
+                return Err(meta.error(format!(
+                    "unknown `field` attribute; expected one of: {VIEW_ATTRIBUTES}"
+                )));
+            };
+            if FIELDS_ONLY_ATTRIBUTES.contains(&name.as_str()) {
+                return Err(meta.error(format!(
+                    "`{name}` is #[derive(Fields)]'s; a view field takes only `place`"
+                )));
+            }
+            match name.as_str() {
+                "place" => {
+                    let ident: Ident = meta.value()?.parse()?;
+                    place = Some(ident);
+                    Ok(())
+                }
+                other => Err(meta.error(format!(
+                    "unknown `field` attribute `{other}`; expected one of: {VIEW_ATTRIBUTES}"
+                ))),
+            }
+        })?;
+    }
+    Ok(place)
+}
+
 const FIELD_ATTRIBUTES: &str = "kind, output, label, advanced, summary, needed, skip";
 
 /// Where a field shows outside the editor.
@@ -573,6 +700,11 @@ fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
             "output" => out.output = Some(meta.value()?.parse()?),
             "label" => out.label = meta.value()?.parse::<LitStr>()?.value(),
             "advanced" => out.advanced = true,
+            "place" => {
+                return Err(meta.error(
+                    "`place` is #[derive(View)]'s; a saved field shows by its type, not by place",
+                ))
+            }
             "needed" => out.needed = true,
             "skip" => out.skip = true,
             "summary" => {

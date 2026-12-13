@@ -1,0 +1,365 @@
+//! The walk's vocabulary: [`View`], [`ShowCx`], [`ViewCx`], the
+//! app-facing [`App`]/[`Frame`] pair, and reference-picker options.
+//!
+//! A view type's fields say their [`Place`](crate::Place); the walk
+//! reads derived data (through `Root`, built by the app) and never
+//! computes it. Intents emitted during a frame are applied by the app
+//! after the frame.
+
+use sqyre_next_domain::EntityKind;
+use sqyre_next_theme::Theme;
+
+use crate::intent::{Command, Intent, Place};
+use crate::jobs::Jobs;
+use crate::layout;
+use crate::path::{Path, Segment};
+use crate::problem::Problem;
+use crate::services::{Capability, Services};
+use crate::widgets;
+
+/// One view in the walk. Derived for view-state types
+/// (`#[derive(View)]`), written by hand only where drawing is the
+/// content, and provided for saved types by the form walk in
+/// `walk.rs` (`ShowCx::form`).
+pub trait View {
+    fn show(&mut self, cx: &mut ShowCx<'_>);
+}
+
+/// What one frame's rendering may ask: which capabilities exist, what
+/// problems sit at a path, and which references a picker may offer.
+pub trait ViewCx: Send + Sync {
+    fn unavailable(&self, capability: Capability) -> Option<&'static str> {
+        let _ = capability;
+        None
+    }
+
+    fn problems_at(&self, path: &Path) -> Vec<Problem> {
+        let _ = path;
+        Vec::new()
+    }
+
+    fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
+        let _ = kind;
+        Vec::new()
+    }
+}
+
+/// One pickable reference: its label and its wire text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefOption {
+    pub label: String,
+    pub wire: String,
+}
+
+impl RefOption {
+    pub fn new(label: impl Into<String>, wire: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            wire: wire.into(),
+        }
+    }
+}
+
+/// Reference options by kind, precomputed by the app when its source
+/// changes (derived data reaches the walk already made).
+#[derive(Clone, Debug, Default)]
+pub struct RefOptions {
+    by_kind: Vec<(EntityKind, Vec<RefOption>)>,
+}
+
+impl RefOptions {
+    pub fn new(by_kind: Vec<(EntityKind, Vec<RefOption>)>) -> Self {
+        Self { by_kind }
+    }
+
+    pub fn for_kind(&self, kind: EntityKind) -> &[RefOption] {
+        self.by_kind
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map_or(&[], |(_, options)| options)
+    }
+}
+
+/// The `ViewCx` the shell hands the walk: services capability answers,
+/// the session problems, and the app's reference options. Owned
+/// `Arc`s, so the app can store it by value and `frame()` can hand
+/// out `&dyn ViewCx` into itself; the problems sit behind a mutex the
+/// app reports through.
+pub struct FrameCx {
+    services: std::sync::Arc<Services>,
+    problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
+    options: std::sync::Arc<RefOptions>,
+}
+
+impl FrameCx {
+    pub fn new(
+        services: std::sync::Arc<Services>,
+        problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
+        options: std::sync::Arc<RefOptions>,
+    ) -> Self {
+        Self {
+            services,
+            problems,
+            options,
+        }
+    }
+}
+
+impl ViewCx for FrameCx {
+    fn unavailable(&self, capability: Capability) -> Option<&'static str> {
+        self.services.unavailable_reason(capability)
+    }
+
+    fn problems_at(&self, path: &Path) -> Vec<Problem> {
+        self.problems.lock().at(path).cloned().collect()
+    }
+
+    fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
+        self.options.for_kind(kind).to_vec()
+    }
+}
+
+/// One frame's rendering context: the egui `Ui`, this node's path,
+/// the `ViewCx`, the theme, and the intents collected so far.
+pub struct ShowCx<'a> {
+    ui: &'a mut egui::Ui,
+    path: Path,
+    cx: &'a dyn ViewCx,
+    intents: &'a mut Vec<Intent>,
+    theme: &'a Theme,
+    place: Place,
+}
+
+impl<'a> ShowCx<'a> {
+    pub(crate) fn new(
+        ui: &'a mut egui::Ui,
+        path: Path,
+        cx: &'a dyn ViewCx,
+        intents: &'a mut Vec<Intent>,
+        theme: &'a Theme,
+    ) -> Self {
+        Self {
+            ui,
+            path,
+            cx,
+            intents,
+            theme,
+            place: Place::Pages,
+        }
+    }
+
+    pub const fn theme(&self) -> &'a Theme {
+        self.theme
+    }
+
+    /// A context on an existing `Ui` (a panel body or a pushed scope),
+    /// sharing this frame's services, theme and intent sink.
+    pub(crate) fn new_for_walk(
+        ui: &'a mut egui::Ui,
+        path: Path,
+        cx: &'a dyn ViewCx,
+        intents: &'a mut Vec<Intent>,
+        theme: &'a Theme,
+        place: Place,
+    ) -> Self {
+        Self {
+            ui,
+            path,
+            cx,
+            intents,
+            theme,
+            place,
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn child_path(&self, segment: Segment) -> Path {
+        self.path.child(segment)
+    }
+
+    pub const fn place_now(&self) -> Place {
+        self.place
+    }
+
+    pub(crate) fn ui(&mut self) -> &mut egui::Ui {
+        self.ui
+    }
+
+    /// The pieces a descendant context needs, so callers can build one
+    /// on a child `Ui` without holding a borrow of this context.
+    pub(crate) fn parts(
+        &mut self,
+    ) -> (
+        &mut egui::Ui,
+        &'a dyn ViewCx,
+        &mut Vec<Intent>,
+        &'a Theme,
+        Place,
+    ) {
+        (
+            &mut *self.ui,
+            self.cx,
+            &mut *self.intents,
+            self.theme,
+            self.place,
+        )
+    }
+
+    /// Run `f` on a context wrapping a horizontal row's child `Ui`.
+    pub(crate) fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, cx, intents, theme, place) = self.parts();
+        ui.horizontal(|ui| {
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place);
+            f(&mut inner)
+        })
+        .inner
+    }
+
+    /// Run `f` on a context wrapping a vertical stack's child `Ui`.
+    pub(crate) fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, cx, intents, theme, place) = self.parts();
+        ui.vertical(|ui| {
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place);
+            f(&mut inner)
+        })
+        .inner
+    }
+
+    /// Queue an intent for the app to apply after this frame.
+    pub fn intent(&mut self, intent: Intent) {
+        self.intents.push(intent);
+    }
+
+    /// Whether `capability` is missing, and why (the field then shows
+    /// read-only with its reason).
+    pub fn unavailable(&self, capability: Capability) -> Option<&'static str> {
+        self.cx.unavailable(capability)
+    }
+
+    /// Problems reported exactly at `path`.
+    pub fn problems_at(&self, path: &Path) -> Vec<Problem> {
+        self.cx.problems_at(path)
+    }
+
+    /// Reference options of `kind` for a picker.
+    pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
+        self.cx.ref_options(kind)
+    }
+
+    /// Show a child view in the container `place` picks, under its
+    /// path segment.
+    pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
+        let path = self.path.child(segment);
+        let (ui, cx, intents, theme, _current) = self.parts();
+        layout::show_place(ui, place, theme, &path, |ui| {
+            ui.push_id(path.clone(), |ui| {
+                let mut child = ShowCx::new_for_walk(ui, path.clone(), cx, intents, theme, place);
+                view.show(&mut child);
+            });
+        });
+    }
+
+    /// Show a child view in the current container, under its segment.
+    pub fn show_child<V: View>(&mut self, segment: Segment, view: &mut V) {
+        let path = self.path.child(segment);
+        let cx = self.cx;
+        let intents = &mut *self.intents;
+        let theme = self.theme;
+        let place = self.place;
+        self.ui.push_id(path.clone(), |ui| {
+            let mut child = ShowCx {
+                ui,
+                path,
+                cx,
+                intents,
+                theme,
+                place,
+            };
+            view.show(&mut child);
+        });
+    }
+
+    /// A plain text label.
+    pub fn text(&mut self, text: &str) {
+        self.ui.label(text);
+    }
+
+    /// A text button; `true` when clicked this frame.
+    pub fn button(&mut self, label: &str) -> bool {
+        widgets::button(self.ui, label)
+    }
+
+    /// A button that emits `Intent::Run(path, command)` when clicked.
+    pub fn command_button(&mut self, path: &Path, command: Command, label: &str) -> bool {
+        let clicked = widgets::button(self.ui, label);
+        if clicked {
+            self.intent(Intent::Run(path.clone(), command));
+        }
+        clicked
+    }
+
+    /// A button (possibly disabled with its reason as a tip).
+    pub fn button_enabled(&mut self, label: &str, enabled: bool, tip: &str) -> bool {
+        widgets::button_enabled(self.ui, label, enabled, tip)
+    }
+
+    /// The action tree over `rows` (app-cached, in pre-order),
+    /// scrolled in its own area and keyed by this node's path.
+    pub fn tree_view(
+        &mut self,
+        rows: &[widgets::tree::TreeRow],
+        selected: Option<sqyre_next_domain::EntityId<sqyre_next_domain::kind::Action>>,
+    ) -> widgets::tree::TreeOutcome {
+        let path = self.path.clone();
+        self.ui
+            .push_id(path.clone(), |ui| {
+                widgets::tree_view(
+                    ui,
+                    &path,
+                    rows,
+                    selected,
+                    sqyre_next_theme::Size::Icon.points(),
+                )
+            })
+            .inner
+    }
+}
+
+/// One frame of the app: its root value and the context it renders
+/// against, in a single borrow (a `root()` beside a `cx()` cannot both
+/// be held).
+pub struct Frame<'a, R> {
+    pub root: R,
+    pub cx: &'a dyn ViewCx,
+    pub jobs: Jobs,
+}
+
+/// The app the shell drives: builds the root value each frame and
+/// applies the intents the walk emitted.
+pub trait App {
+    type Root: View;
+
+    fn frame(&mut self) -> Frame<'_, Self::Root>;
+    fn apply(&mut self, intents: Vec<Intent>);
+    fn jobs(&self) -> &Jobs;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ref_options_lookup_by_kind() {
+        let options = RefOptions::new(vec![(
+            EntityKind::Macro,
+            vec![RefOption::new("Farm", "Farm")],
+        )]);
+        assert_eq!(options.for_kind(EntityKind::Macro).len(), 1);
+        assert!(options.for_kind(EntityKind::Program).is_empty());
+    }
+}

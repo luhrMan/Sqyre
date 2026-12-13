@@ -174,35 +174,59 @@ wrappers = [
 # the new crates that may depend on it; a crate created later adds itself.
 # A crate gets its row with its first dependent (an empty list bans it).
 [[bans.deny]]
+name = "sqyre-next-adapters"
+wrappers = [
+  "sqyre-next-app",
+]
+
+[[bans.deny]]
 name = "sqyre-next-bridges"
 wrappers = [
   "sqyre-next-adapters",
+  "sqyre-next-app",
 ]
 
 [[bans.deny]]
 name = "sqyre-next-domain"
 wrappers = [
   "sqyre-next-adapters",
+  "sqyre-next-app",
   "sqyre-next-bridges",
   "sqyre-next-executor",
   "sqyre-next-persist",
   "sqyre-next-ports",
   "sqyre-next-serialize",
+  "sqyre-next-ui",
   "sqyre-next-validate",
+]
+
+[[bans.deny]]
+name = "sqyre-next-executor"
+wrappers = [
+  "sqyre-next-app",
 ]
 
 [[bans.deny]]
 name = "sqyre-next-fields-derive"
 wrappers = [
   "sqyre-next-domain",
+  "sqyre-next-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-next-persist"
+wrappers = [
+  "sqyre-next-app",
 ]
 
 [[bans.deny]]
 name = "sqyre-next-ports"
 wrappers = [
   "sqyre-next-adapters",
+  "sqyre-next-app",
   "sqyre-next-bridges",
   "sqyre-next-executor",
+  "sqyre-next-ui",
 ]
 
 [[bans.deny]]
@@ -212,8 +236,22 @@ wrappers = [
 ]
 
 [[bans.deny]]
+name = "sqyre-next-theme"
+wrappers = [
+  "sqyre-next-app",
+  "sqyre-next-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-next-ui"
+wrappers = [
+  "sqyre-next-app",
+]
+
+[[bans.deny]]
 name = "sqyre-next-validate"
 wrappers = [
+  "sqyre-next-app",
   "sqyre-next-executor",
   "sqyre-next-persist",
   "sqyre-next-ports",
