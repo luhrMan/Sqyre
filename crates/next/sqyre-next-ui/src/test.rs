@@ -285,6 +285,234 @@ mod tests {
         assert!(harness.has_label("Deep content"));
     }
 
+    struct PromptRoot<'a> {
+        behind: &'a mut String,
+        prompt_text: &'a mut String,
+        open: bool,
+    }
+
+    impl View for PromptRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text_edit("Behind", self.behind);
+            if self.open {
+                let id = cx.ui().make_persistent_id("recorder-prompt");
+                crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
+                    crate::widgets::singleline(ui, "Prompt keys", self.prompt_text);
+                });
+            }
+        }
+    }
+
+    struct PromptApp {
+        behind: String,
+        prompt_text: String,
+        open: bool,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl PromptApp {
+        fn new() -> Self {
+            Self {
+                behind: String::new(),
+                prompt_text: String::new(),
+                open: true,
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for PromptApp {
+        type Root<'a> = PromptRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: PromptRoot {
+                    behind: &mut self.behind,
+                    prompt_text: &mut self.prompt_text,
+                    open: self.open,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// The recorder Prompt: shown while its state is open, takes the
+    /// typing (the field behind it does not), gone when closed.
+    #[test]
+    fn prompt_surface_shows_takes_typing_and_closes_with_its_state() {
+        let mut harness = Harness::new(PromptApp::new());
+        harness.run();
+        assert!(
+            harness.has_label("Prompt keys"),
+            "recorder prompt contents render"
+        );
+        harness.type_into_label("Prompt keys", "abc");
+        harness.run();
+        assert_eq!(harness.state().prompt_text, "abc");
+        assert!(
+            harness.state().behind.is_empty(),
+            "typing went to the prompt, not the field behind it"
+        );
+        harness.state_mut().open = false;
+        harness.run();
+        assert!(
+            !harness.has_label("Prompt keys"),
+            "closing the state closes the prompt"
+        );
+    }
+
+    struct PopupRoot<'a> {
+        picked: &'a mut Option<&'static str>,
+    }
+
+    impl View for PopupRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let anchor = crate::widgets::icon_only_response(
+                cx.ui(),
+                &crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLUS),
+                "Open choices",
+                true,
+            );
+            let id = cx.ui().make_persistent_id("choice-menu");
+            crate::surface::Surface::menu(id, &anchor).show(cx.ui(), |ui| {
+                if crate::widgets::button(
+                    ui,
+                    &crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::CHECK),
+                    "Choice A",
+                ) {
+                    *self.picked = Some("a");
+                    crate::surface::close_popups(ui.ctx());
+                }
+            });
+        }
+    }
+
+    struct PopupApp {
+        picked: Option<&'static str>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl PopupApp {
+        fn new() -> Self {
+            Self {
+                picked: None,
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for PopupApp {
+        type Root<'a> = PopupRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: PopupRoot {
+                    picked: &mut self.picked,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn popup_surface_opens_on_its_anchor_and_a_pick_lands() {
+        let mut harness = Harness::new(PopupApp::new());
+        harness.run();
+        assert!(!harness.has_label("Choice A"), "menu starts closed");
+        harness.click_label("Open choices");
+        harness.run();
+        assert!(
+            harness.has_label("Choice A"),
+            "the anchor opens the menu surface"
+        );
+        harness.click_label("Choice A");
+        harness.run();
+        assert_eq!(harness.state().picked, Some("a"));
+    }
+
+    struct TooltipRoot;
+
+    impl View for TooltipRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let response = cx.ui().label("Hover me");
+            crate::surface::Surface::tooltip(&response).show(cx.ui(), |ui| {
+                ui.label("Tip text");
+            });
+        }
+    }
+
+    struct TooltipApp {
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for TooltipApp {
+        type Root<'a> = TooltipRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: TooltipRoot,
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn tooltip_surface_shows_on_hover() {
+        let mut harness = Harness::new(TooltipApp {
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run();
+        assert!(!harness.has_label("Tip text"), "no tip before hover");
+        harness.inner.get_by_label("Hover me").hover();
+        harness.run();
+        assert!(
+            harness.has_label("Tip text"),
+            "hovering the anchor shows its tooltip"
+        );
+    }
+
     struct RightPanelRoot {
         list: LeafList,
         form: LeafList,

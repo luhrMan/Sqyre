@@ -1,50 +1,215 @@
-//! Surfaces over egui's own containers (I18 subset for the slice):
-//! each is the plain egui container used as egui ships it — opening,
-//! closing, keys, layer order and size are egui's. This module is the
-//! only one that names raw egui containers; behaviour egui already
-//! gives needs no rule or test of ours. The `SurfaceKind` enum and
-//! the Prompt kind arrive complete with commit 3 of the milestone.
+#![deny(clippy::wildcard_enum_match_arm)]
 
-/// A hover tip on `response` when `text` is non-empty.
-pub(crate) fn tooltip(response: &egui::Response, text: &str) {
-    if !text.is_empty() {
-        response.clone().on_hover_text(text);
+//! Surfaces over egui's own containers (I18): every surface is a
+//! [`Surface`] whose kind, derived from what opened it, picks the
+//! egui container that does its opening, closing, keys, layer order
+//! and size — the plain container used as egui ships it, with nothing
+//! beside it. This module is the only one that names raw egui
+//! containers; behaviour egui already gives needs no rule or test of
+//! ours (owner, 2026-12-12). What Sqyre decides is which kind a thing
+//! is (`surfaces.md`).
+
+/// The four surface kinds, by what opened them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SurfaceKind {
+    /// Hovering help, elided text, or an action's view tip.
+    Tooltip,
+    /// A choice, a suggestion list, a row menu.
+    Popup,
+    /// A command that asks first, or a recorder.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the recorder prompt's first production caller is next-app's recorder page; the Harness fixture exercises it until then"
+        )
+    )]
+    Prompt,
+    /// A node deeper than the right panel.
+    Window,
+}
+
+/// One surface to show: its kind and what that kind's container
+/// needs. Constructors set only what their kind reads, so a surface
+/// cannot be built with the wrong container's parts.
+pub(crate) struct Surface<'a> {
+    kind: SurfaceKind,
+    id: Option<egui::Id>,
+    title: &'a str,
+    anchor: Option<&'a egui::Response>,
+    /// A tooltip for a disabled widget (egui shows those only while
+    /// disabled, never while enabled, and vice versa).
+    disabled_tip: bool,
+}
+
+impl<'a> Surface<'a> {
+    /// A hover tip on `anchor`: help, elided text, a view tip.
+    pub(crate) fn tooltip(anchor: &'a egui::Response) -> Self {
+        Self {
+            kind: SurfaceKind::Tooltip,
+            id: None,
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: false,
+        }
+    }
+
+    /// The hover tip of a disabled widget: its reason, shown only
+    /// while it is disabled.
+    pub(crate) fn tooltip_disabled(anchor: &'a egui::Response) -> Self {
+        Self {
+            kind: SurfaceKind::Tooltip,
+            id: None,
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: true,
+        }
+    }
+
+    /// A menu popup hanging from `anchor`, keyed by `id`: choices,
+    /// suggestions, row menus. Callers pass
+    /// `ui.make_persistent_id(path)`, so the path is the egui `Id`.
+    pub(crate) fn menu(id: egui::Id, anchor: &'a egui::Response) -> Self {
+        Self {
+            kind: SurfaceKind::Popup,
+            id: Some(id),
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: false,
+        }
+    }
+
+    /// A prompt: one untitled blocking question whose body ends in
+    /// its buttons (`Modal`; the map's prompts carry no title).
+    /// Opening and closing are the caller's state; `show` renders
+    /// while called.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the recorder prompt's first production caller is next-app's recorder page; the Harness fixture exercises it until then"
+        )
+    )]
+    pub(crate) fn prompt(id: egui::Id) -> Self {
+        Self {
+            kind: SurfaceKind::Prompt,
+            id: Some(id),
+            title: "",
+            anchor: None,
+            disabled_tip: false,
+        }
+    }
+
+    /// The recorder's prompt: the same `Modal`, opened by recording.
+    /// Every key reaching the UI while it is open is the recorder's
+    /// (the bridges own that routing); the surface is its display.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the recorder prompt's first production caller is next-app's recorder page; the Harness fixture exercises it until then"
+        )
+    )]
+    pub(crate) fn recorder(id: egui::Id) -> Self {
+        Self::prompt(id)
+    }
+
+    /// A titled window keyed by `id`, for a node deeper than the
+    /// right panel.
+    pub(crate) fn window(id: egui::Id, title: &'a str) -> Self {
+        Self {
+            kind: SurfaceKind::Window,
+            id: Some(id),
+            title,
+            anchor: None,
+            disabled_tip: false,
+        }
+    }
+
+    /// Show `contents` in the container this surface's kind picks.
+    /// Returns whether it showed this frame.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "raw egui containers belong to surface/ (a permitted site)"
+    )]
+    pub(crate) fn show<F: FnOnce(&mut egui::Ui)>(&self, ui: &mut egui::Ui, contents: F) -> bool {
+        match self.kind {
+            SurfaceKind::Tooltip => {
+                let Some(anchor) = self.anchor else {
+                    return false;
+                };
+                let shown = anchor.hovered();
+                // The width guard egui's own hover text sets, so a
+                // long tip never widens past the tooltip width.
+                let contents = |ui: &mut egui::Ui| {
+                    ui.set_max_width(ui.spacing().tooltip_width);
+                    contents(ui);
+                };
+                if self.disabled_tip {
+                    anchor.clone().on_disabled_hover_ui(contents);
+                } else {
+                    anchor.clone().on_hover_ui(contents);
+                }
+                shown
+            }
+            SurfaceKind::Popup => {
+                let (Some(id), Some(anchor)) = (self.id, self.anchor) else {
+                    return false;
+                };
+                egui::Popup::menu(anchor).id(id).show(contents).is_some()
+            }
+            SurfaceKind::Prompt => {
+                let Some(id) = self.id else {
+                    return false;
+                };
+                egui::Modal::new(id).show(ui.ctx(), contents);
+                true
+            }
+            SurfaceKind::Window => {
+                let Some(id) = self.id else {
+                    return false;
+                };
+                egui::Window::new(self.title)
+                    .id(id)
+                    .show(ui.ctx(), contents)
+                    .is_some()
+            }
+        }
     }
 }
 
-/// A menu popup hanging from `anchor`, keyed by `id` (callers pass
-/// `ui.make_persistent_id(path)`, so the path is the egui `Id`).
-/// Returns whether it showed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "raw egui containers belong to surface/ (a permitted site)"
-)]
-pub(crate) fn popup_menu<F>(
-    _ui: &mut egui::Ui,
-    id: egui::Id,
-    anchor: &egui::Response,
-    contents: F,
-) -> bool
-where
-    F: FnOnce(&mut egui::Ui),
-{
-    egui::Popup::menu(anchor)
-        .id(id)
-        .show(|ui| contents(ui))
-        .is_some()
+/// Close every popup (a pick in a menu closes it, egui's own rule
+/// for the next opener).
+pub(crate) fn close_popups(ctx: &egui::Context) {
+    egui::Popup::close_all(ctx);
 }
 
-/// A titled window keyed by `id`. Returns whether it showed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "raw egui containers belong to surface/ (a permitted site)"
-)]
-pub(crate) fn window<F>(ui: &mut egui::Ui, id: egui::Id, title: &str, contents: F) -> bool
-where
-    F: FnOnce(&mut egui::Ui),
-{
-    egui::Window::new(title)
-        .id(id)
-        .show(ui.ctx(), |ui| contents(ui))
-        .is_some()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constructors_set_their_kind() {
+        let ctx = egui::Context::default();
+        let mut captured = None;
+        let mut captured_id = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            captured_id = Some(ui.make_persistent_id("surface-test"));
+            captured = Some(ui.label("x"));
+        })
+        .drop_without_applying_deltas();
+        let response = captured.expect("the label's response");
+        let id = captured_id.expect("the persistent id");
+        assert_eq!(Surface::tooltip(&response).kind, SurfaceKind::Tooltip);
+        assert_eq!(
+            Surface::tooltip_disabled(&response).kind,
+            SurfaceKind::Tooltip
+        );
+        assert_eq!(Surface::menu(id, &response).kind, SurfaceKind::Popup);
+        assert_eq!(Surface::prompt(id).kind, SurfaceKind::Prompt);
+        assert_eq!(Surface::recorder(id).kind, SurfaceKind::Prompt);
+        assert_eq!(Surface::window(id, "Deep").kind, SurfaceKind::Window);
+        assert!(Surface::tooltip_disabled(&response).disabled_tip);
+        assert!(!Surface::tooltip(&response).disabled_tip);
+    }
 }

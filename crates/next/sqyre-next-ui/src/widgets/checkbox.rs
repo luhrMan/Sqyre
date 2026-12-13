@@ -12,7 +12,9 @@ pub(crate) fn checkbox(ui: &mut egui::Ui, label: &str, value: &mut bool, tip: &s
     if label.is_empty() {
         super::selected(&response, egui::WidgetType::Checkbox, true, *value, tip);
     } else if !tip.is_empty() {
-        response.clone().on_hover_text(tip);
+        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+            ui.label(tip);
+        });
     }
     response.changed()
 }

@@ -122,7 +122,12 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
     let changed = scoped(cx, Segment::Field(spec.key), |cx| {
         cx.horizontal(|row| {
             let label = row.ui().label(spec.label);
-            surface::tooltip(&label, spec.help);
+            if !spec.help.is_empty() {
+                let help = spec.help;
+                surface::Surface::tooltip(&label).show(row.ui(), |ui| {
+                    ui.label(help);
+                });
+            }
             if !problems.is_empty() {
                 let danger = to_egui_color(row.theme().palette().danger);
                 let joined = problems
@@ -131,7 +136,9 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                     .collect::<Vec<_>>()
                     .join("\n");
                 let mark = row.ui().colored_label(danger, "⚠");
-                surface::tooltip(&mark, &joined);
+                surface::Surface::tooltip(&mark).show(row.ui(), |ui| {
+                    ui.label(&joined);
+                });
             }
             edit_value(row, spec, field)
         })

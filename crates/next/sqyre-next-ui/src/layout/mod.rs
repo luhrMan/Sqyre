@@ -48,7 +48,7 @@ pub(crate) fn show_place(
         Place::Window => {
             let title = place_title(path);
             let id = ui.make_persistent_id(path);
-            surface::window(ui, id, &title, contents);
+            surface::Surface::window(id, &title).show(ui, contents);
         }
     }
 }

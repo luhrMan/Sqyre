@@ -35,7 +35,7 @@ pub(crate) fn button_enabled(
         }
         ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false),
     };
-    disabled_tip(&response, label, enabled, tip, false);
+    disabled_tip(ui, &response, label, enabled, tip, false);
     response.clicked()
 }
 
@@ -56,7 +56,7 @@ pub(crate) fn icon_button_enabled(
     tip: &str,
 ) -> bool {
     let response = icon_only_response(ui, icon, label, enabled);
-    disabled_tip(&response, label, enabled, tip, true);
+    disabled_tip(ui, &response, label, enabled, tip, true);
     response.clicked()
 }
 
@@ -75,22 +75,36 @@ pub(crate) fn icon_only_response(
     };
     let response = painted_row(ui, &spec, label, enabled, false, true);
     if enabled {
-        crate::surface::tooltip(&response, label);
+        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+            ui.label(label);
+        });
     }
     response
 }
 
 /// The disabled reason as a tip; an icon-only button falls back to
 /// its label, so hovering a disabled icon button still names it.
-fn disabled_tip(response: &egui::Response, label: &str, enabled: bool, tip: &str, icon_only: bool) {
+fn disabled_tip(
+    ui: &mut egui::Ui,
+    response: &egui::Response,
+    label: &str,
+    enabled: bool,
+    tip: &str,
+    icon_only: bool,
+) {
     if enabled {
         return;
     }
-    if !tip.is_empty() {
-        response.clone().on_disabled_hover_text(tip);
+    let text = if !tip.is_empty() {
+        tip
     } else if icon_only {
-        response.clone().on_disabled_hover_text(label);
-    }
+        label
+    } else {
+        return;
+    };
+    crate::surface::Surface::tooltip_disabled(response).show(ui, |ui| {
+        ui.label(text);
+    });
 }
 
 /// A button row (icon box, then label unless `show_text` is off),

@@ -748,7 +748,11 @@ the palette is used in), and panels are egui's in show order and
 sizing (`#[derive(View)]` places them panel-safely, unknown or
 duplicate places are compile errors). Commit 2's remaining piece
 landed too: the app's `Frame` carries its `Theme` and the shell
-installs it when it changes, not only at startup. 0d stays deferred
+installs it when it changes, not only at startup. Commit 3 landed
+after it: every surface is a `Surface` whose kind picks its egui
+container (tooltip, including disabled tips; popup menu; prompt and
+recorder over `Modal`; window), with one Harness fixture per kind.
+0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

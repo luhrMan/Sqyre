@@ -36,12 +36,12 @@ pub(crate) fn combo(
     super::labeled(&response, egui::WidgetType::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-next-combo", label));
     let mut picked = None;
-    surface::popup_menu(ui, id, &response, |ui| {
+    surface::Surface::menu(id, &response).show(ui, |ui| {
         for choice in choices {
             let row = ui.add(egui::Button::new(choice.label));
             if row.clicked() {
                 picked = Some(choice.wire);
-                egui::Popup::close_all(ui.ctx());
+                surface::close_popups(ui.ctx());
             }
         }
     });
@@ -86,12 +86,12 @@ pub(crate) fn picker_slot(ui: &mut egui::Ui, label: &str, options: &[RefOption])
     );
     let id = ui.make_persistent_id(("sqyre-next-picker-slot", label));
     let mut picked = None;
-    surface::popup_menu(ui, id, &anchor, |ui| {
+    surface::Surface::menu(id, &anchor).show(ui, |ui| {
         for option in options {
             let row = ui.add(egui::Button::new(option.label.clone()));
             if row.clicked() {
                 picked = Some(option.wire.clone());
-                egui::Popup::close_all(ui.ctx());
+                surface::close_popups(ui.ctx());
             }
         }
     });
@@ -123,12 +123,12 @@ pub(crate) fn picker(
     super::labeled(&response, egui::WidgetType::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-next-picker", label));
     let mut picked = None;
-    surface::popup_menu(ui, id, &response, |ui| {
+    surface::Surface::menu(id, &response).show(ui, |ui| {
         for option in options {
             let row = ui.add(egui::Button::new(option.label.clone()));
             if row.clicked() {
                 picked = Some(option.wire.clone());
-                egui::Popup::close_all(ui.ctx());
+                surface::close_popups(ui.ctx());
             }
         }
     });
