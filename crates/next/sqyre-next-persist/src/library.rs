@@ -1,5 +1,5 @@
 //! The library: the macros and programs `db.yaml` holds, with the entries
-//! that did not load kept beside them.
+//! that did not load kept beside them, and each macro as checked.
 
 use crate::broken::BrokenEntry;
 use crate::db::{self, DbError, EncodeError};
@@ -9,7 +9,14 @@ use crate::DataDir;
 use sqyre_next_domain::{
     kind, Entities, EntityId, EntityKind, EntityName, Macro, NameKey, Program,
 };
+use sqyre_next_validate::{RunnableMacro, ValidateError};
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// A macro as checked: runnable, or why it is not. The error is shared, as
+/// the library is cloned for each preview and `ValidateError` is not
+/// `Clone`.
+pub type MacroCheck = std::result::Result<RunnableMacro, Arc<ValidateError>>;
 
 /// The macros and programs, each kind's names unique by [`NameKey`]: two
 /// spellings of one name are one name, and only one entity holds it, loaded
@@ -22,6 +29,9 @@ pub struct Library {
     pub(crate) broken_programs: Vec<BrokenEntry<kind::Program>>,
     /// Each item's icon variants, as its folder holds them.
     pub(crate) variants: BTreeMap<EntityId<kind::Item>, Entities<kind::Variant, ()>>,
+    /// Each loaded macro as checked, kept true by every change that saves
+    /// it differently.
+    pub(crate) runnable: BTreeMap<EntityId<kind::Macro>, MacroCheck>,
 }
 
 impl Library {
@@ -39,7 +49,10 @@ impl Library {
     /// [`BrokenEntry`]; the file as a whole fails only when it is not a
     /// `db.yaml` at all.
     pub fn from_yaml(text: &str) -> std::result::Result<Self, DbError> {
-        db::from_yaml(text)
+        let mut library = db::from_yaml(text)?;
+        let ids: Vec<_> = library.macros.entries().map(|(id, _, _)| id).collect();
+        library.recheck(ids);
+        Ok(library)
     }
 
     /// The library as `db.yaml` text.
@@ -85,6 +98,38 @@ impl Library {
     /// The name, as spelled, of the program holding `key`, loaded or not.
     pub fn program_holding(&self, key: &NameKey) -> Option<&EntityName<kind::Program>> {
         db::holder(&self.programs, &self.broken_programs, key)
+    }
+
+    /// Macro `id` as checked; `None` when the library holds no such macro.
+    pub fn runnable(&self, id: EntityId<kind::Macro>) -> Option<&MacroCheck> {
+        self.runnable.get(&id)
+    }
+
+    /// Each macro that loaded but cannot run, in name order, with why:
+    /// listed beside the broken entries.
+    pub fn unrunnable(&self) -> impl Iterator<Item = (&EntityName<kind::Macro>, &ValidateError)> {
+        self.macros
+            .entries()
+            .filter_map(|(id, name, _)| match self.runnable.get(&id) {
+                Some(Err(e)) => Some((name, &**e)),
+                _ => None,
+            })
+    }
+
+    /// Checks each macro of `ids` again, and forgets those the library no
+    /// longer holds.
+    pub(crate) fn recheck(&mut self, ids: impl IntoIterator<Item = EntityId<kind::Macro>>) {
+        for id in ids {
+            match self.macros.by_id(id) {
+                Some((_, m)) => {
+                    self.runnable
+                        .insert(id, RunnableMacro::check(m).map_err(Arc::new));
+                }
+                None => {
+                    self.runnable.remove(&id);
+                }
+            }
+        }
     }
 
     /// The icon variants of item `item`, in name order; `None` when the

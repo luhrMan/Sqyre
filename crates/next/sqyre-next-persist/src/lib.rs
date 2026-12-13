@@ -27,7 +27,7 @@ pub use error::{PersistError, Result};
 pub use files::{prune_trash, FileAction, FileError, TRASH_KEEP_DAYS};
 pub use handle::{Checked, LibraryHandle, LiveHolders, SaveError, Saves, Writer};
 pub use history::{UndoState, UNDO_LIMIT};
-pub use library::Library;
+pub use library::{Library, MacroCheck};
 pub use op::{
     ChangeReport, CommitError, Draft, Entity, Held, InItem, InMacro, InProgram, InTree, Made,
     OfProgram, Op, Replace, Target, VariantImage,

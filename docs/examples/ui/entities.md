@@ -52,6 +52,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - An item reference (an Image Search target, an overlay button's item) names its program and its item, `Program~Item`, with `~Variant` for one of the item's icons, or is one whole `{variable}` whose value, when the search runs, is item references, one per line. Its names compare by key. A target without its program, with an empty part, or with a variable inside other text (`Game~{x}`: set a variable to the reference and use `{that}` instead) is reported by validation, saving included, names nothing, and is kept as written.
 - Rename rewrites every reference to the entity and to what belongs to it.
 - Delete clears every reference to the entity and to what belongs to it. A single field is left empty and validation reports it; an entry in a list (an Image Search target, a tag) is removed.
+- The library keeps each macro checked: every change and every undo checks again each macro it saves differently. A macro that loads but fails its check is unrunnable; it stays in the library and is listed with why, beside the entries that did not load.
 - A change is all or nothing: when saving fails, nothing changes.
 
 ### Renaming onto a taken name
@@ -133,6 +134,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::live_tag_filters_follow_a_program_rename_and_show_in_its_preview`
 - the one where "game~spot" is followed through a rename of point Spot to Mark, then of program GAME to Farm, then a delete of program farm → "game~Mark", then "Farm~Mark", then cleared; a cell of search area "grid" follows its search area, not a point of that name  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
+- the one where point Close is deleted while Farm's Move names "Game~Close" → the Move's point is cleared and Farm is listed as unrunnable; undo gives Close back and Farm runs again  
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone`
+- the one where db.yaml holds a macro whose Move has no point → it loads and is listed as unrunnable with "Mouse Move: set Point"  
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_loads_invalid_is_listed_as_unrunnable`
 
 ### Belonging
 

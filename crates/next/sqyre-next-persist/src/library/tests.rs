@@ -270,3 +270,21 @@ fn a_db_that_cannot_be_read_names_its_file() {
         "{err}"
     );
 }
+
+/// A macro that loads but fails its check (a Move with no point) is held,
+/// and listed as unrunnable beside the broken entries.
+#[test]
+fn a_macro_that_loads_invalid_is_listed_as_unrunnable() {
+    let nowhere = WAIT.replace("type: wait\n        time: 5", "type: move");
+    let text = db(&[("Farm", WAIT), ("Nowhere", &nowhere)], "");
+    let library = Library::from_yaml(&text).unwrap();
+
+    let farm = library.macros().id(&key("farm")).unwrap();
+    assert!(matches!(library.runnable(farm), Some(Ok(_))));
+    let unrunnable: Vec<_> = library.unrunnable().collect();
+    assert_eq!(unrunnable.len(), 1);
+    let (name, error) = unrunnable[0];
+    assert!(library.broken_macros().is_empty(), "it loaded");
+    assert_eq!(name.as_str(), "Nowhere");
+    assert_eq!(error.to_string(), "Mouse Move: set Point");
+}

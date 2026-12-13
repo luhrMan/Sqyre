@@ -159,6 +159,7 @@ impl Step {
     /// Puts the step's entries back into `library` and `filters`.
     pub(crate) fn apply(&self, library: &mut Library, filters: &mut Vec<TagName>) {
         put_back(&mut library.macros, &self.macros);
+        library.recheck(self.macros.iter().map(|(id, _)| *id));
         put_back(&mut library.programs, &self.programs);
         if let Some(variants) = &self.variants {
             library.variants = variants.clone();
@@ -175,30 +176,43 @@ impl Step {
     }
 }
 
-/// Each entry of `before` that `after` does not save the same, and each one
-/// `after` added (as `None`). Names and references compare by key, so a
-/// value is compared as it saves: a change of spelling is a change. One
-/// that does not save is kept, as a step may hold more than it changed.
+/// Each entry of `before` that `after` does not save the same, as `before`
+/// held it, and each one `after` added (as `None`).
 fn changed<T: Section + Clone>(
     before: &Entities<T::K, T>,
     after: &Entities<T::K, T>,
 ) -> Vec<Kept<T::K, T>> {
+    changed_ids(before, after)
+        .into_iter()
+        .map(|id| (id, before.by_id(id).map(|(n, v)| (n.clone(), v.clone()))))
+        .collect()
+}
+
+/// The identity of each entry of `before` that `after` does not save the
+/// same, then of each one `after` added. Names and references compare by
+/// key, so a value is compared as it saves: a change of spelling is a
+/// change. One that does not save counts as changed, as a step may hold
+/// more than it changed.
+pub(crate) fn changed_ids<T: Section>(
+    before: &Entities<T::K, T>,
+    after: &Entities<T::K, T>,
+) -> Vec<EntityId<T::K>> {
     let saved = |v: &T| v.encode().ok();
-    let mut kept = Vec::new();
+    let mut ids = Vec::new();
     for (id, name, value) in before.entries() {
         let same = after.by_id(id).is_some_and(|(n, v)| {
             n.as_str() == name.as_str() && saved(v).is_some_and(|s| Some(s) == saved(value))
         });
         if !same {
-            kept.push((id, Some((name.clone(), value.clone()))));
+            ids.push(id);
         }
     }
     for (id, _, _) in after.entries() {
         if before.by_id(id).is_none() {
-            kept.push((id, None));
+            ids.push(id);
         }
     }
-    kept
+    ids
 }
 
 /// The icon variants when the map changed, as `before` held them.

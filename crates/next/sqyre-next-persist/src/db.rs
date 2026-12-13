@@ -190,6 +190,7 @@ pub(crate) fn from_yaml(text: &str) -> Result<Library, DbError> {
         programs: programs.loaded,
         broken_programs: programs.broken,
         variants: BTreeMap::new(),
+        runnable: BTreeMap::new(),
     })
 }
 

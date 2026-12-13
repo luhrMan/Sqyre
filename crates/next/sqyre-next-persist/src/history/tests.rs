@@ -360,3 +360,40 @@ proptest! {
         prop_assert_eq!((state(writer), filters.clone(), files(&data)), last);
     }
 }
+
+/// Deleting point Close clears Farm's Move, so Farm cannot run; undo gives
+/// the point back and Farm runs again.
+#[test]
+fn clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone() {
+    let mut handle = handle();
+    let writer = handle.writer().unwrap();
+    let mut filters = Vec::new();
+    let farm = writer.library().macros().id(&key("Farm")).unwrap();
+    let unrunnable = |writer: &Writer| {
+        writer
+            .library()
+            .unrunnable()
+            .map(|(name, _)| name.as_str().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(matches!(writer.library().runnable(farm), Some(Ok(_))));
+    assert!(unrunnable(writer).is_empty());
+
+    let game = writer.library().program(&key("Game")).unwrap();
+    let close = game
+        .coordinates
+        .values()
+        .find_map(|c| c.points.id(&key("Close")))
+        .unwrap();
+    let close = writer.library().target(close).unwrap();
+    assert!(commit(writer, &mut filters, Op::delete(close)));
+    assert!(matches!(writer.library().runnable(farm), Some(Err(_))));
+    assert_eq!(unrunnable(writer), ["Farm"]);
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert!(matches!(writer.library().runnable(farm), Some(Ok(_))));
+    assert!(unrunnable(writer).is_empty());
+
+    writer.redo(live(&mut filters)).unwrap();
+    assert_eq!(unrunnable(writer), ["Farm"]);
+}

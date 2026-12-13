@@ -125,6 +125,8 @@ impl Library {
         for op in ops {
             preview.apply(&op.change)?;
         }
+        let changed = crate::history::changed_ids(&self.macros, &preview.library.macros);
+        preview.library.recheck(changed);
         preview.report.files = preview.files.clone();
         Ok(preview)
     }

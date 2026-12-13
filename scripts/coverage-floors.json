@@ -155,6 +155,12 @@
       "path": "sqyre-next-persist/src/files.rs",
       "floor": 75.5,
       "note": "entity paths, all-or-nothing file steps, trash and prune; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-library",
+      "path": "sqyre-next-persist/src/library.rs",
+      "floor": 92.8,
+      "note": "Library: load, lookups, variant scan and each macro as checked; measured-2pp 2026-12-12"
     }
   ]
 }

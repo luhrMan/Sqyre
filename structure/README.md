@@ -544,10 +544,15 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    program document (`name:` first) checked against the generated program
    schema, as a macro document is. The YAML Builder and program import
    screens belong to `next-ui` / `next-app`, with their tests.
-8. **Runnable macros.** Each macro is checked once, at load and in each
-   commit that changes it (one whose references the commit rewrote or
-   cleared included), and the library keeps its `RunnableMacro`; an
-   invalid macro cannot run and is reported like a broken entry.
+8. **Runnable macros.** The library keeps each macro as checked, a
+   `MacroCheck` (`Result<RunnableMacro, Arc<ValidateError>>`: the library
+   is cloned per preview and `ValidateError` is not `Clone`). Load checks
+   every macro; `preview` checks again each macro the ops saved
+   differently, a reference the commit rewrote or cleared included, and
+   `Step::apply` each one an undo or redo puts back. "Saves differently"
+   is one helper, `history::changed_ids`, shared with the history.
+   `Library::runnable(id)` gives a macro's check and `unrunnable()` lists
+   the macros that cannot run, with why, beside the broken entries.
 
 **Enforced by** type; `trybuild` cases with pinned `.stderr`: one per
 missing capability, one for `Op::update` on a non-entity (a variant image
@@ -557,10 +562,11 @@ doctest. Also: the inverse-op property test (files included); load → save
 round-trip with broken entries; tests at commit and load for uniqueness; a
 `Foo` / `foo` lookup table test; file-step tests for each step kind, the
 trash and prune; variants scanned at load; commit tests that a failed file
-step or save moves everything back; tests on a broken program in import
-and the builder; a test that a commit clearing a reference makes the macro
-that held it unrunnable; coverage floors on `LibraryHandle` and the
-history.
+step or save moves everything back; a test that a commit clearing a
+reference makes the macro that held it unrunnable until undone, and one
+that a macro loaded invalid is listed; coverage floors on `LibraryHandle`,
+the history, the library and `files.rs`. Tests on a broken program in
+import and the builder are carried to `next-ui` / `next-app`.
 
 ### `next-run`
 **After** `next-library` · **Builds** `sqyre-next-ports`, `-bridges`,
