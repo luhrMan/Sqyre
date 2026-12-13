@@ -24,7 +24,7 @@ used=0
 
 rubrics_for() {
 	local sha="$1" parent="$2" path
-	local crates=0 ui=0 search=0
+	local crates=0 ui=0
 	while IFS= read -r path; do
 		case "$path" in
 		crates/*)
@@ -32,11 +32,7 @@ rubrics_for() {
 			;;
 		esac
 		case "$path" in
-		crates/sqyre-app/* | crates/sqyre-overlay/* | docs/examples/*)
-			ui=1
-			;;
-		crates/sqyre-executor/src/search/*)
-			search=1
+		crates/sqyre-app/* | crates/sqyre-overlay/* | crates/sqyre-executor/src/search/* | docs/examples/*)
 			ui=1
 			;;
 		esac
@@ -44,16 +40,9 @@ rubrics_for() {
 	if ((crates)); then
 		echo "- AGENTS.md"
 		echo "- crates/AGENTS.md"
-		echo "- .agents/skills/crate-boundaries/SKILL.md"
-		echo "- .agents/skills/cross-platform/SKILL.md"
 	fi
 	if ((ui)); then
-		echo "- .agents/skills/example-mapping/SKILL.md"
-		echo "- .agents/skills/egui-layout-gotchas/SKILL.md"
-		echo "- .agents/skills/ui-usability/SKILL.md"
-	fi
-	if ((search)); then
-		echo "- .agents/skills/search-timing-consistency/SKILL.md"
+		echo "- docs/examples/README.md"
 	fi
 }
 

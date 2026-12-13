@@ -116,7 +116,7 @@ Regenerate and commit whenever `Cargo.lock` changes.
 
 ### Parity check
 
-Treat launch as insufficient. After install on a graphical session, run `sqyre-probe` inside the Flatpak and confirm required caps (`capture.*`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`) per [linux-desktop-parity](../../../.agents/skills/linux-desktop-parity/SKILL.md). On GNOME Wayland, `windows.list` needs the host AT-SPI finish-args above.
+Treat launch as insufficient. After install on a graphical session, run `sqyre-probe` inside the Flatpak and confirm required caps (`capture.*`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`) per [Linux desktops](../../../docs/DEVELOPING.md#linux-desktops). On GNOME Wayland, `windows.list` needs the host AT-SPI finish-args above.
 
 ---
 

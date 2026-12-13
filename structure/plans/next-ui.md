@@ -26,7 +26,6 @@ behaviours, never change it and never depend on it.
 Read these files first:
 
 - [`AGENTS.md`](../../AGENTS.md) and [`crates/AGENTS.md`](../../crates/AGENTS.md): errors, logging, clippy, `#[cfg]` and git rules
-- `.agents/skills/verify-new-code`, `.agents/skills/testing`, `.agents/skills/crate-boundaries`, `.agents/skills/egui-layout-gotchas`, `.agents/skills/egui-interaction-testing`, `.agents/skills/ui-usability`, `.agents/skills/example-mapping`
 - the UI Example Maps, which are the source of truth for behaviour:
   [`surfaces.md`](../../docs/examples/ui/surfaces.md),
   [`layout.md`](../../docs/examples/ui/layout.md),
@@ -306,41 +305,53 @@ owner:
    admit theme for constructing types, or keep theme egui-free and
    have `sqyre-next-ui` build the `Style` from theme data (the theme
    then owns values and scales, the ui crate owns the egui objects)?
+A: What do you recommend? the sqyre-next-ui owning it seems intuitive.
 2. **Commit split.** One step per commit (6 commits) as proposed, or
    crate-per-commit with the walk split further (form, then lists)?
    Step 5 is the largest; splitting it is cheap if you prefer smaller
    reviews.
+A: prefer smaller reviews
 3. **Action icons.** The deferred README question: do the hand-painted
    icons in today's `icons/action.rs` (image-search lens, mouse drag,
    grid) become Phosphor glyphs (`egui-phosphor` 0.14 is already
    pinned), leaving keycap and mouse button custom-drawn — or stay
    hand-painted? Decides commit 4's icon widget.
+A: Depends on how much code it is to hand paint these
 4. **Open map Questions that touch this milestone** (each is a red card
    in its map today):
    - `action-tree.md`: Else children on files saved before Else could
      be disabled — keep the rule or store Else's state everywhere?
+A: what is less code?
    - `action-tree.md`: must Mouse Move's smooth low be ≤ its high?
+A: i think so?
    - `data-editor-forms.md`: should a mask say which kind it is
      (image/circle/rect), or does the image still win whenever present?
      (Affects commit 6's hand-written mask view.)
+A: what is less code? can this be simplified?
    - `settings-preferences.md`: should every setting keep an unusable
      stored value and mark its row, as the panic key does? (Affects
      the walk's read-only-with-reason rendering.)
+A: yes?
    - `shell.md`: what does Settings show in its right panel?
      (Mostly `next-app`; affects the `Place` examples only.)
+A: not sure yet
    - `shell.md`: should Variables refuse a non-number initial value
      for a Number variable? (`next-app` owns it; noted here so the
      walk's field validation is not designed against the wrong rule.)
+A: yes?
 5. **Audit scenes.** README's Enforced-by ends with "screenshots of
    every audit scene". Which scene list is canonical — the old
    layout-audit baseline (128 findings, `next-app` owns emptying it) —
    and do next-ui's screenshots replace it scene-for-scene, or start
    from the maps' examples?
+A: new one
 6. **egui version.** Stay on 0.36 for this milestone (the spike, the
    pinned `egui_ltreeview` 0.9 and `egui_kittest` 0.36 all target it),
    with a 0.37 bump (ltreeview 0.10) as its own later commit — or bump
    first? Proposed: stay.
+A: stay for now
 7. **Harness gating.** `sqyre_next_ui::test` behind the `test-support`
    feature (so `next-app`'s tests can use it as a dev-dependency),
    never enabled by a normal dependency — the `make check` script
    already fails if one does. Confirm.
+A: what is your recommendation?

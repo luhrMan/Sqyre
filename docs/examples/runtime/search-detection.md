@@ -39,5 +39,5 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 
 ## Out of scope
 
-- Match / OCR / pixel algorithm internals, bench budgets, and cache eviction (see the `search-timing-consistency` skill)
+- Match / OCR / pixel algorithm internals, bench budgets, and cache eviction
 - Portal / Wayland capture backend specifics

@@ -718,7 +718,8 @@ it.
    `drain`, wakes the UI) is the only way the UI starts background work.
 3. **Intents.** `Path`, `Intent`, the `App` trait the app implements
    (its dispatcher and view state are `next-app`'s), presentations,
-   `ViewCx` from `Services`. The `View` trait, `Place` and
+   `ViewCx` from `Services` (views are tested against a fake `ViewCx`
+   under `test-support`). The `View` trait, `Place` and
    `#[derive(View)]` (in `sqyre-next-fields-derive`) arrive together:
    view types with no wire format (the root `Sqyre<'a>`, `Page<'a>`)
    derive it, its only attribute is `place`, and each derive rejects the

@@ -47,6 +47,8 @@ Release builds (`make release`, `make release-bundle`, `make release-bundle-dhat
 
 Run `make help` for the full target list. Workspace layout: [RUST.md](./RUST.md).
 
+Linux `make` targets add `--features portal-capture` (Wayland capture and input); a plain `cargo build` / `cargo clippy -p sqyre-app` skips that code. New shared dependencies go in `[workspace.dependencies]` (`default-features = false` when the defaults are heavy). Features unify across the workspace, so a native-only dependency goes under a target `cfg`.
+
 Build caches (all gitignored):
 
 | Path | Role |
@@ -167,6 +169,12 @@ Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>
 
 OCR models are embedded at compile time from `assets/ocr-models/`; `SQYRE_OCR_MODELS` overrides them with a directory (see above).
 
+When a build or packaging requirement changes (Make targets, Dockerfiles, CI release jobs, native libraries, linkers, OCR models, release features), the devcontainer must still build every Linux-host release target (`make release`, `appimage`, `flatpak`, `windows`):
+
+- New host tools go in `.devcontainer/Dockerfile`, installed with `cargo install --locked` when they are Rust tools; it is also the CI Linux image. A tool used only inside a nested build image stays in that image.
+- Targets that run Docker (`make windows`, AppImage/Flatpak fallbacks) need Docker-outside-of-Docker in both devcontainer.json files; nested `docker run -v` mounts go through `scripts/lib/docker-host-path.sh`.
+- A toolchain bump changes `rust-toolchain.toml`, `ARG RUST_VERSION` in `.devcontainer/Dockerfile` and `scripts/windows/Dockerfile`, and every `dtolnay/rust-toolchain@…` in `.github/workflows/main.yml` together.
+
 ---
 
 ## Manual setup (without dev container)
@@ -239,6 +247,46 @@ SQYRE_LAYOUT_AUDIT=1 cargo nextest run -p sqyre-app -E 'binary(layout_sweep)'
 ```
 
 Audit mode writes scene PNGs, annotated PNGs, and `findings.jsonl` under `target/layout-audit/`. The known-findings list is `crates/sqyre-app/tests/layout_baseline.txt`; update it with `SQYRE_UPDATE_LAYOUT_BASELINE=1` before the same nextest command. The list should only shrink as findings are fixed.
+
+---
+
+## Debugging
+
+Logs live in `~/.sqyre` (`~/.sqyre-next` for `sqyre-next` until the switch-over):
+
+| File | Written | Use for |
+|------|---------|---------|
+| `last_site.txt` | Always (`mark_site`) | Hard abort or hang: the last code site reached |
+| `crash.log` | On panic | Location, payload, backtrace, last site |
+| `diag.log` | With `SQYRE_DIAG=1` | Timeline of `note` / `event_log` / `cap_log` lines |
+| `mem.log` | With `SQYRE_MEM=1` or Settings → Diagnostics (`SQYRE_MEM_INTERVAL_MS`, default 5000) | RSS and search-cache samples; `SQYRE_MEM=grow` marks growth |
+
+Stderr always carries `sqyre: …` diag lines. Macro and action problems show in the app's action log, not `diag.log`. Allocation stacks: `make release-bundle-dhat`, run `SQYRE_MEM=1 ./bin/sqyre-bundle-dhat/sqyre`, quit cleanly, and open the `dhat-heap.json` written to the working directory in [dh_view](https://nnethercote.github.io/dh_view/dh_view.html).
+
+Desktop, capture, input or hotkey problems on Linux: run the probe first (see Linux desktops below).
+
+## Linux desktops
+
+`make probe` builds `./bin/sqyre-probe` with `portal-capture` (a plain `cargo build -p sqyre-probe` leaves the portal capabilities `pending`). `./bin/sqyre-probe --json` reports `parity_tier`, each capability's status and backend, and `permissions_needed`; `--human` adds a stderr summary, `--wait-permissions <secs>` waits for grants, and `--require a,b` replaces the required list (default: `capture.open`, `capture.rect`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`).
+
+Exit `0` means every required capability is `ok` or `skip`, `1` that one failed, `2` a probe error. Exit `0` alone does not prove parity: check that each capability the change touches is `ok` (for GlobalShortcuts, `portal.global_shortcuts`, since `hotkeys.start` can pass through evdev). Headless smoke tests passing is not evidence either; on a graphical session run `cargo test -p sqyre-probe --test linux_desktop_parity -- --ignored --nocapture`.
+
+| Permission | GNOME | Plasma | Cosmic |
+|------------|-------|--------|--------|
+| Screen recording | Settings → Privacy → Screen Recording | System Settings → Privacy & Security → Screen Recording | COSMIC Settings → Privacy → Screen Capture |
+| Synthetic input | RemoteDesktop prompt → Allow Remote Interaction | same | same |
+| evdev hotkeys | `sudo usermod -aG input $USER`, then log in again | same | same |
+| Global shortcuts | Portal / Settings → Keyboard | Portal / System Settings | Portal (evolving) |
+
+| Capability (Wayland) | Backend | Gaps |
+|----------------------|---------|------|
+| Capture | portal ScreenCast + PipeWire (`portal-capture`) | — |
+| Window list / focus | foreign-toplevel, AT-SPI fallback | GNOME has no foreign-toplevel |
+| Input | portal RemoteDesktop EIS | needs Allow Remote Interaction; no uinput fallback |
+| Hotkeys | portal GlobalShortcuts, evdev fallback | evdev needs `/dev/input` access |
+| Outline / grab | wlr-layer-shell | not on GNOME |
+
+Portal grants persist through restore tokens; the app id `com.sqyre.app` must match the Flatpak id.
 
 ---
 
