@@ -605,10 +605,23 @@ called from six places), S23 (Linux-only types at the top of ports)
    `Backend { op, source: BackendCause }` variant, the one named
    exception to the `dyn Error` ban, which ends at the switch-over (owner,
    2026-12-12). `test-support` has a fake for every trait.
-2. **Bridges** (written fresh, hotkeys a reference: its bridges use the
-   old `Key`): pure hook↔UI bridges, `StopFlag`,
-   chords (`format_hotkey`), latches. The executor depends on bridges,
-   not hotkeys.
+2. **Bridges.** `sqyre-next-bridges` is written fresh over the new
+   `Key` (hotkeys a reference). A backend only turns native events into
+   `HookEvent`s; `Router::route` settles each key where it lands, one
+   branch per `runtime/global-keys.md` rule, and `Effects::run` raises the
+   stop before the continue wait, the chords and the recording see the
+   key, returning what fired as values (`Fired`), never through
+   callbacks. `StopFlag` is the one writable stop; a run holds only its
+   `StopSignal`. Each bridge is a shared value with no global behind it:
+   `ContinueWait` implements the `ContinueWaiter` port on a condvar a
+   test drives, `MacroChords`, `Recording`, `ScreenClick`, `PopupEscape`,
+   `PointerButtons` and `PanicKey`. Their "wants moves" checks stay
+   lock-free per bridge, not in a static. The UI gets status as values
+   (`RecordingStatus`, `ScreenClickDraft`, `Picked`) and writes its own
+   text. `Chord` (display `ctrl + a`) and `partition_pending`, the
+   chooser groups, live here. The old Linux rule that dropped `cmd` from
+   a chord holding `ctrl` read data saved by an old egui, so it is gone.
+   No threads, no OS calls. The executor depends on bridges, not hotkeys.
 3. **Runnable macros.** The `RunnableMacro` the library keeps is the only
    thing the executor runs. `MacroLookup::get(&NameKey) ->
    Result<RunnableMacro, LookupError>` (`Missing`, `Invalid { name, source
@@ -637,8 +650,11 @@ called from six places), S23 (Linux-only types at the top of ports)
 E0308); a table test (hotkey, toolbar, launch and Run Macro agree; the
 error names the invalid sub-macro); a search parity test on a fixture,
 and the gate's tick cost does not grow; a table test per clause of the
-window rule (`window-focus.md`); coverage floors on the ports crate,
-`RunnableMacro`, `WindowBinding` and `search`.
+window rule (`window-focus.md`); a router test per `global-keys.md` rule
+and per chooser rule, each cited in its map; the `cargo deny` rows and
+layer edges of ports and bridges; coverage floors on the ports and
+bridges crates, the router, the continue wait, `RunnableMacro`,
+`WindowBinding` and `search`.
 
 ### `next-ui`
 **After** `next-run` (ports), `next-maps` · **Builds** `sqyre-next-theme`,

@@ -61,6 +61,7 @@ else
 		-p sqyre-next-validate \
 		-p sqyre-next-persist \
 		-p sqyre-next-ports \
+		-p sqyre-next-bridges \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

@@ -4936,6 +4936,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-bridges"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
+]
+
+[[package]]
 name = "sqyre-next-domain"
 version = "0.1.0"
 dependencies = [

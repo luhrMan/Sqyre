@@ -35,6 +35,15 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - Macros that share a chord and trigger are offered together in one chooser; different triggers stay separate groups and repeated pending names show once.
 - Overlay macros without a hotkey start directly, not through the chooser.
 
+## Examples
+
+### Hotkey chooser
+
+- the one where Farm and Mine are both `ctrl+f1` on press, Fish is `ctrl+f1` on release, and Farm is queued twice → one group offers Farm and Mine, Fish is its own group, Farm shows once  
+  `Test: crates/next/sqyre-next-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
+- the one where Sell has no hotkey and Gone is not in the library → both start directly, by name, not through the chooser  
+  `Test: crates/next/sqyre-next-bridges/src/pending/tests.rs::macros_without_a_hotkey_start_directly`
+
 ## Out of scope
 
 - Right-click context menu on Wayland and the hotkey chooser on Windows (follow-up)

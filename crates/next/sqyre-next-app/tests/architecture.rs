@@ -42,6 +42,10 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
             "sqyre-next-adapters",
         ],
     ),
+    (
+        "sqyre-next-bridges",
+        &["sqyre-next-ports", "sqyre-next-domain"],
+    ),
     ("sqyre-next-domain", &["sqyre-next-fields-derive"]),
     (
         "sqyre-next-persist",

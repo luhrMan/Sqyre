@@ -5,7 +5,7 @@
 //! not an error, so it is an outcome.
 
 use crate::{BackendCause, StopSignal};
-use sqyre_next_domain::{Key, PromptQuestion};
+use sqyre_next_domain::{Key, KeyError, PromptQuestion};
 use thiserror::Error;
 
 /// How a wait ended.
@@ -30,6 +30,13 @@ pub struct ChordWait {
 pub enum WaitError {
     #[error("key wait: no chord to wait for")]
     NoChords,
+    /// A chord is one the wait may not take (the failsafe).
+    #[error("key wait: a chord is not allowed")]
+    Chord(#[source] KeyError),
+    /// Nothing here can end this wait: no global keys, or several chords
+    /// where only a single continue signal reaches Sqyre.
+    #[error("key wait: global keys are not available here")]
+    Unavailable,
     /// The hook backend failed; `op` names the step.
     #[error("key wait failed: {op}")]
     Backend {

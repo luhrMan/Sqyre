@@ -173,6 +173,24 @@
       "path": "sqyre-next-ports/src/window_binding.rs",
       "floor": 98.0,
       "note": "WindowBinding: one window-match rule on every OS (I7, S7); measured-2pp 2026-12-12"
+    },
+    {
+      "name": "sqyre-next-bridges",
+      "path": "/sqyre-next-bridges/",
+      "floor": 97.4,
+      "note": "whole crate (hook router and bridges; new tree); measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-router",
+      "path": "sqyre-next-bridges/src/router.rs",
+      "floor": 98.0,
+      "note": "Router: one rule per global-keys.md line, every OS; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-continue-wait",
+      "path": "sqyre-next-bridges/src/continue_wait.rs",
+      "floor": 97.1,
+      "note": "ContinueWait: Pause / Navigate Key wait over the hook's keys; measured-2pp 2026-12-12"
     }
   ]
 }
