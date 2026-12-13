@@ -43,6 +43,14 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "sqyre-next-adapters",
+        &[
+            "sqyre-next-bridges",
+            "sqyre-next-domain",
+            "sqyre-next-ports",
+        ],
+    ),
+    (
         "sqyre-next-bridges",
         &["sqyre-next-ports", "sqyre-next-domain"],
     ),
@@ -290,8 +298,13 @@ fn i24_no_new_crate_depends_on_old_or_kept_and_no_old_or_kept_depends_on_new() {
         let source_is_adapters = source == "sqyre-next-adapters";
 
         for dep in package_dependencies(&package) {
+            // Decision 11 (`structure/plans/next-run.md`): until the
+            // switch-over the adapters alone name the old domain and
+            // ports types the kept crates' API speaks.
+            let old_exception =
+                source_is_adapters && matches!(dep.as_str(), "sqyre-domain" | "sqyre-ports");
             assert!(
-                !OLD_CRATES.contains(&dep.as_str()),
+                !OLD_CRATES.contains(&dep.as_str()) || old_exception,
                 "I24: new crate `{source}` depends on old crate `{dep}`"
             );
             assert!(

@@ -214,7 +214,19 @@
       "name": "vision-search",
       "path": "sqyre-vision/src/search.rs",
       "floor": 88.7,
-      "note": "search: the one template search (blur, scale, cache, match, peaks); measured-2pp 2026-12-12"
+      "note": "search: the one template search (blur, scale, cache, match, peaks); measured−2pp 2026-12-12"
+    },
+    {
+      "name": "next-adapters-map",
+      "path": "sqyre-next-adapters/src/map.rs",
+      "floor": 98.0,
+      "note": "every kept/old type mapped to its new one, errors as typed sources; measured−2pp 2026-12-13"
+    },
+    {
+      "name": "next-adapters-search",
+      "path": "sqyre-next-adapters/src/search.rs",
+      "floor": 91.3,
+      "note": "template and pixel search over vision: one region per capture, the matcher's own close distance when unset; measured−2pp 2026-12-13"
     }
   ]
 }

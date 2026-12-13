@@ -27,7 +27,8 @@ pub use template_match::{
 
 pub use ocr_engine::{shared_ocrs, OcrsEngine};
 pub use ocr_preprocess::{
-    preprocess_for_ocr, preprocess_for_ocr_with_steps, OcrPreprocessOptions, OcrPreprocessStep,
+    preprocess_for_ocr, preprocess_for_ocr_with_steps, OcrPreprocessOptions, OcrPreprocessStage,
+    OcrPreprocessStep,
 };
 pub use search::{search, SearchError, SearchInput, SearchOutput, SearchRegion};
 pub use search_cache::{
@@ -36,3 +37,7 @@ pub use search_cache::{
     reset_search_cache_for_testing, search_cache_stats, with_search_cache_test_lock,
     SearchCacheStats,
 };
+/// The image type every function here reads, and the matcher's own
+/// close-match distance, so a caller need not depend on `sqyre-match`
+/// to build one or to fall back to its default.
+pub use sqyre_match::{ImageBuf, DEFAULT_CLOSE_MATCHES_DISTANCE};

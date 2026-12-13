@@ -27,7 +27,8 @@ pub struct SearchInput<'a> {
     pub scale: Percent<u32>,
     /// The least score a hit needs (the action's tolerance).
     pub threshold: f64,
-    /// Hits closer than this are one hit; `None` for the matcher's own.
+    /// Hits within this many pixels of a kept hit are one hit; `None`
+    /// for the matcher's own distance.
     pub close_distance: Option<NonZeroU32>,
 }
 
@@ -65,9 +66,6 @@ pub enum SearchError {
         #[source]
         source: BackendCause,
     },
-    /// The template is larger than the region at the scale asked.
-    #[error("the icon is larger than the search area")]
-    TemplateTooLarge,
     /// The matcher failed; `op` names the step.
     #[error("image search failed: {op}")]
     Backend {
@@ -89,8 +87,8 @@ pub struct PixelInput<'a> {
     pub color: Rgb,
     /// How far a pixel may differ and still count.
     pub tolerance: Percent<u32>,
-    /// Matching pixels closer than this are one find; `None` for the
-    /// matcher's own distance.
+    /// Matching pixels within this many pixels of a kept pixel are one
+    /// find; `None` for the matcher's own distance.
     pub close_distance: Option<NonZeroU32>,
 }
 

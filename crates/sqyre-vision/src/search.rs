@@ -77,8 +77,8 @@ pub struct SearchOutput {
     /// Each find's top-left, in the region's pixels at full size, best
     /// first.
     pub hits: Vec<(Point, f32)>,
-    /// The best score in the map, on a miss only (a hit's extra scan would
-    /// be wasted); `None` too when no score is finite.
+    /// The best score in the map, hit or not (on a hit, the first hit's);
+    /// `None` when no score is finite.
     pub best: Option<f32>,
     /// The template's size, in the region's pixels.
     pub template_size: (usize, usize),
@@ -185,7 +185,7 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         Err(e) => return Err(SearchError::Match(e)),
     };
     let peaks = find_peaks_for_method(&map, input.threshold, input.close_distance, input.method);
-    let hits: Vec<(Point, f32)> = peaks
+    let mut hits: Vec<(Point, f32)> = peaks
         .into_iter()
         .map(|p| {
             let at = p.y.max(0) as usize * map.width + p.x.max(0) as usize;
@@ -193,10 +193,16 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
             (remap_point_to_source(p, scale), score)
         })
         .collect();
-    let best = if hits.is_empty() {
-        best_score(&map, input.method)
+    if input.method.higher_is_better() {
+        hits.sort_by(|a, b| b.1.total_cmp(&a.1));
     } else {
-        None
+        hits.sort_by(|a, b| a.1.total_cmp(&b.1));
+    }
+    // The best score anywhere is a peak whenever anything passed, so a hit
+    // needs no second scan of the map.
+    let best = match hits.first() {
+        Some(&(_, score)) => Some(score),
+        None => best_score(&map, input.method),
     };
     Ok(SearchOutput {
         hits,

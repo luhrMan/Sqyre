@@ -101,13 +101,19 @@ fn search_finds_what_the_old_composition_found_for_every_choice() {
                         })
                         .expect("searches");
                         let case = format!("{method:?} {percent}% mask={masked} blur={blur}");
-                        let peaks: Vec<Point> = out.hits.iter().map(|(p, _)| *p).collect();
+                        let mut peaks: Vec<Point> = out.hits.iter().map(|(p, _)| *p).collect();
+                        let mut old_peaks = old_peaks;
+                        let by_place = |p: &Point| (p.y, p.x);
+                        // `search` orders hits by score; the set is the same.
+                        peaks.sort_by_key(by_place);
+                        old_peaks.sort_by_key(by_place);
                         assert_eq!(peaks, old_peaks, "{case}");
                         assert_eq!(out.map.scores, old_scores, "{case}");
                         assert_eq!(out.template_size, (16, 12), "{case}");
                         assert!(!out.mask_missing, "{case}");
                         if method == MatchMethod::CcoeffNormed && percent == 100 && blur == 0 {
-                            assert_eq!(peaks.first().map(|p| (p.x, p.y)), Some((40, 18)), "{case}");
+                            let first = out.hits.first().map(|(p, _)| (p.x, p.y));
+                            assert_eq!(first, Some((40, 18)), "{case}");
                         }
                     }
                 }
@@ -117,7 +123,7 @@ fn search_finds_what_the_old_composition_found_for_every_choice() {
 }
 
 #[test]
-fn a_miss_reports_the_best_score_and_a_hit_its_own() {
+fn hits_come_best_first_and_the_best_score_is_reported_hit_or_miss() {
     with_search_cache_test_lock(|| {
         let f = fixture();
         let region = SearchRegion::new(f.search.clone(), 0).expect("region");
@@ -131,9 +137,12 @@ fn a_miss_reports_the_best_score_and_a_hit_its_own() {
             threshold,
             close_distance: 0,
         };
-        let hit = search(input(0.9)).expect("searches");
-        assert!(hit.best.is_none());
+        let hit = search(input(0.3)).expect("searches");
+        assert!(hit.hits.len() > 1, "{:?}", hit.hits);
+        assert!(hit.hits.windows(2).all(|w| w[0].1 >= w[1].1), "best first");
+        assert_eq!(hit.best, Some(hit.hits[0].1));
         assert!(hit.hits[0].1 > 0.99, "{:?}", hit.hits[0]);
+        assert_eq!((hit.hits[0].0.x, hit.hits[0].0.y), (40, 18));
         let miss = search(input(1.5)).expect("searches");
         assert!(miss.hits.is_empty());
         assert!(miss.best.is_some_and(|b| b > 0.99));

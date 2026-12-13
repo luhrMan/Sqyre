@@ -1,0 +1,33 @@
+[package]
+name = "sqyre-next-adapters"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The new tree's ports over the kept crates: the one new crate that names them"
+
+[lints]
+workspace = true
+
+[dependencies]
+parking_lot = { workspace = true }
+thiserror = { workspace = true }
+sqyre-next-domain = { path = "../sqyre-next-domain" }
+sqyre-next-ports = { path = "../sqyre-next-ports" }
+# The kept crates.
+sqyre-capture = { path = "../../sqyre-capture" }
+sqyre-input = { path = "../../sqyre-input" }
+sqyre-vision = { path = "../../sqyre-vision" }
+# The old types the kept crates' API speaks (next-run decision 11; ends at
+# the switch-over).
+sqyre-domain = { path = "../../sqyre-domain" }
+sqyre-ports = { path = "../../sqyre-ports" }
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+sqyre-next-bridges = { path = "../sqyre-next-bridges" }
+sqyre-hotkeys = { path = "../../sqyre-hotkeys", features = ["hooks"] }
+
+[dev-dependencies]
+image = { workspace = true }
+tempfile = { workspace = true }

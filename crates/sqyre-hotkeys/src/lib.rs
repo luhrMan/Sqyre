@@ -42,17 +42,29 @@ mod linux_evdev;
 #[cfg(feature = "hooks")]
 mod router;
 
+#[cfg(feature = "hooks")]
+pub use router::HookEvent;
+
+#[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
+mod tap;
+
+#[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
+pub use tap::HookTap;
+
 #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
 mod linux_portal_shortcuts;
 
 #[cfg(all(feature = "hooks", target_os = "linux"))]
-pub use hooks::{linux_can_open_evdev, linux_evdev_watching, linux_uses_evdev_grab, OsHotkeys};
+pub use hooks::{
+    linux_can_open_evdev, linux_evdev_watching, linux_uses_evdev_grab, OsHotkeys, TapError,
+    TapHandle,
+};
 
 #[cfg(all(feature = "hooks", target_os = "windows"))]
 mod win_hooks;
 
 #[cfg(all(feature = "hooks", target_os = "windows"))]
-pub use win_hooks::OsHotkeys;
+pub use win_hooks::{OsHotkeys, TapError, TapHandle};
 
 /// Default hotkeys + bridges (continue-wait, screen-click, macro record, chords).
 pub fn default_hotkeys() -> (

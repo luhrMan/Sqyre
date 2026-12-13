@@ -11,6 +11,7 @@ use crate::macro_record::MacroRecordBridge;
 use crate::router::{Bridges, HookEvent, HookRouter};
 use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
+use crate::HookTap;
 use parking_lot::Mutex;
 use sqyre_capture::linux::x11::record::{self, RecordedInput};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -88,40 +89,102 @@ fn route_now(router: &mut HookRouter, event: HookEvent) {
     }
 }
 
+/// Why a Linux watch ended, for the router's warnings and a tap's
+/// [`HookTap::on_end`].
+#[derive(Debug, thiserror::Error)]
+pub enum TapError {
+    #[error("cannot open /dev/input: global keys need seat access to the input devices")]
+    NoInputDevices,
+    #[error("the evdev input watch failed")]
+    Evdev(#[source] HotkeyError),
+    #[error("the X11 input watch failed")]
+    Record(#[source] record::RecordError),
+    #[error("the X11 input watch panicked")]
+    Panicked,
+    #[error("cannot start the hook thread")]
+    Spawn(#[source] std::io::Error),
+}
+
+/// Watch the session's input (evdev on Wayland, RECORD on X11) until
+/// `stop`, handing each event to `on_event`.
+fn watch(stop: Arc<AtomicBool>, on_event: &mut dyn FnMut(HookEvent)) -> Result<(), TapError> {
+    if linux_uses_evdev_grab() {
+        if !linux_can_open_evdev() {
+            return Err(TapError::NoInputDevices);
+        }
+        return crate::linux_evdev::watch_events(stop, on_event).map_err(TapError::Evdev);
+    }
+    let watch_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        record::watch_input(&stop, |input| on_event(hook_event(input)))
+    }));
+    match watch_result {
+        Ok(result) => result.map_err(TapError::Record),
+        Err(_) => Err(TapError::Panicked),
+    }
+}
+
 fn run_hook_loop(
     mut router: HookRouter,
     stop: Arc<AtomicBool>,
     on_warn: Arc<dyn Fn(String) + Send + Sync>,
 ) {
-    if linux_uses_evdev_grab() {
-        if !linux_can_open_evdev() {
-            (on_warn)(
-                "sqyre-hotkeys: evdev watch skipped (cannot open /dev/input). \
-                 Global hotkeys need seat access to input devices (logind ACL), or: \
-                 sudo usermod -aG input $USER, then re-login."
-                    .into(),
-            );
-            return;
-        }
-        match crate::linux_evdev::watch_events(stop, |event| route_now(&mut router, event)) {
-            Ok(()) => {}
-            Err(e) => {
-                (on_warn)(format!(
-                    "sqyre-hotkeys: evdev watch failed ({e}). \
-                     Ensure /dev/input is readable (seat ACL or: sudo usermod -aG input $USER, then re-login)"
-                ));
-            }
-        }
-        return;
+    match watch(stop, &mut |event| route_now(&mut router, event)) {
+        Ok(()) | Err(TapError::Spawn(_)) => {}
+        Err(TapError::NoInputDevices) => (on_warn)(
+            "sqyre-hotkeys: evdev watch skipped (cannot open /dev/input). \
+             Global hotkeys need seat access to input devices (logind ACL), or: \
+             sudo usermod -aG input $USER, then re-login."
+                .into(),
+        ),
+        Err(TapError::Evdev(e)) => (on_warn)(format!(
+            "sqyre-hotkeys: evdev watch failed ({e}). \
+             Ensure /dev/input is readable (seat ACL or: sudo usermod -aG input $USER, then re-login)"
+        )),
+        Err(TapError::Record(e)) => (on_warn)(format!("sqyre-hotkeys: X11 input watch failed ({e})")),
+        Err(TapError::Panicked) => (on_warn)("sqyre-hotkeys: X11 input watch panicked".into()),
     }
+}
 
-    let watch_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        record::watch_input(&stop, |input| route_now(&mut router, hook_event(input)))
-    }));
-    match watch_result {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => (on_warn)(format!("sqyre-hotkeys: X11 input watch failed ({e})")),
-        Err(_) => (on_warn)("sqyre-hotkeys: X11 input watch panicked".into()),
+/// A running tap; dropping it stops the watch and waits for its thread.
+pub struct TapHandle {
+    stop: Arc<AtomicBool>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl Drop for TapHandle {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // Both watches poll with a short timeout, so the thread ends soon.
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+}
+
+impl OsHotkeys {
+    /// Watch the OS hooks and hand every event to `tap` instead of the
+    /// bridges, until the handle is dropped.
+    pub fn tap(tap: HookTap) -> Result<TapHandle, TapError> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let join = thread::Builder::new()
+            .name("sqyre-hotkeys-tap".into())
+            .spawn(move || {
+                let mut on_event = |event: HookEvent| {
+                    if matches!(event, HookEvent::Move { .. }) && !(tap.wants_moves)() {
+                        return;
+                    }
+                    (tap.on_event)(event);
+                };
+                if let Err(e) = watch(thread_stop, &mut on_event) {
+                    (tap.on_end)(e);
+                }
+            })
+            .map_err(TapError::Spawn)?;
+        Ok(TapHandle {
+            stop,
+            join: Some(join),
+        })
     }
 }
 

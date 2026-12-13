@@ -117,7 +117,11 @@ fn scripted_searches_answer_in_order_then_find_nothing() {
     assert_eq!(pixels.find(&input), [(5, 5)]);
     assert!(pixels.find(&input).is_empty());
 
-    let ocr = ScriptedOcr::new(vec![Err(OcrError::ModelsMissing)]);
+    let cause: crate::BackendCause = std::sync::Arc::new(std::fmt::Error);
+    let ocr = ScriptedOcr::new(vec![Err(OcrError::Backend {
+        op: "read",
+        source: cause,
+    })]);
     let input = OcrInput {
         region: &region,
         prepare: OcrPrepare {
@@ -131,7 +135,7 @@ fn scripted_searches_answer_in_order_then_find_nothing() {
     };
     assert!(matches!(
         ocr.recognize(&input, false),
-        Err(OcrError::ModelsMissing)
+        Err(OcrError::Backend { op: "read", .. })
     ));
     assert!(ocr
         .recognize(&input, false)

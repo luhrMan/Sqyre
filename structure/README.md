@@ -667,9 +667,15 @@ called from six places), S23 (Linux-only types at the top of ports)
    port, which `sqyre-next-adapters` implements (I24; owner, 2026-12-12);
    only vision depends on match in the new tree (I8).
 6. **Adapters.** `sqyre-next-adapters` implements the new ports over the
-   kept crates (capture, input, hotkeys' OS hooks, android, vision,
-   update), mapping their old domain and ports types; it is the only new
-   crate that names a kept one.
+   kept crates: `OsCapture` (capture, session and monitors) over capture,
+   `OsInput` and `OsHeldInputs` over input, `OsWindows` (list, active,
+   activate) over capture, `VisionSearch` (template and pixel) and
+   `VisionOcr` over vision, and `OsHooks` feeding the OS hooks' tap
+   (`OsHotkeys::tap`, additive in `sqyre-hotkeys`) into the bridges'
+   router. Android reaches it through capture's and input's own android
+   edges; update waits for its milestone (decision 12). It maps their
+   old domain and ports types in `map.rs` (decision 11); it is the only
+   new crate that names a kept one.
 
 **Enforced by** type; a `trybuild` case (a plain `&Macro` does not run,
 E0308); a table test (hotkey, toolbar, launch and Run Macro agree; the
@@ -681,7 +687,10 @@ and per chooser rule, each cited in its map; a detection test per rule of
 clock, and the delay order of `playback-input.md`, each cited; the `cargo
 deny` rows and layer edges of ports, bridges and the executor; coverage
 floors on the ports, bridges and executor crates, the router, the continue
-wait, `run`, `RunKit`, `RunnableMacro`, `WindowBinding` and `search`.
+wait, `run`, `RunKit`, `RunnableMacro`, `WindowBinding` and `search`;
+for the adapters, a mapping table test per mapped type and error, the
+tap feeding a `Router` to the bridges' own effects, and coverage
+floors on `map.rs` and `search.rs`.
 
 ### `next-ui`
 **After** `next-run` (ports), `next-maps` · **Builds** `sqyre-next-theme`,

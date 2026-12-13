@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 /// One input event from a global hook, already in Sqyre's vocabulary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HookEvent {
+pub enum HookEvent {
     Key {
         key: Key,
         pressed: bool,

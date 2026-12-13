@@ -69,7 +69,9 @@ external-default-features = "allow"
 # sqyre-next-adapters for kept, no old sources for any new crate, no new
 # sources for old/kept) are also checked in crates/next/.../architecture.rs.
 # Existing `wrappers` preserve every currently allowed old/kept edge; only
-# sqyre-next-adapters is added for kept crates, never for old ones.
+# sqyre-next-adapters is added for kept crates, and (next-run decision 11,
+# until the switch-over) for the old `sqyre-domain` and `sqyre-ports` types
+# the kept crates' API speaks. No other new crate is added for an old one.
 
 # egui is limited to sqyre-next-ui / sqyre-next-overlay in the new tree.
 # The old frozen tree and external egui hosts remain explicitly allowed.
@@ -126,6 +128,7 @@ wrappers = [
   "sqyre-hotkeys",
   "sqyre-input",
   "sqyre-match",
+  "sqyre-next-adapters",
   "sqyre-overlay",
   "sqyre-persist",
   "sqyre-ports",
@@ -171,8 +174,15 @@ wrappers = [
 # the new crates that may depend on it; a crate created later adds itself.
 # A crate gets its row with its first dependent (an empty list bans it).
 [[bans.deny]]
+name = "sqyre-next-bridges"
+wrappers = [
+  "sqyre-next-adapters",
+]
+
+[[bans.deny]]
 name = "sqyre-next-domain"
 wrappers = [
+  "sqyre-next-adapters",
   "sqyre-next-bridges",
   "sqyre-next-executor",
   "sqyre-next-persist",
@@ -190,6 +200,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-next-ports"
 wrappers = [
+  "sqyre-next-adapters",
   "sqyre-next-bridges",
   "sqyre-next-executor",
 ]
@@ -231,6 +242,7 @@ wrappers = [
   "sqyre-executor",
   "sqyre-hotkeys",
   "sqyre-input",
+  "sqyre-next-adapters",
   "sqyre-overlay",
   "sqyre-persist",
   "sqyre-probe",

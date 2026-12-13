@@ -84,9 +84,6 @@ pub struct OcrFinds {
 /// Why recognition could not run. Reading no text is not an error.
 #[derive(Debug, Clone, Error)]
 pub enum OcrError {
-    /// The OCR models are not in this build.
-    #[error("text recognition is not available: its models are missing")]
-    ModelsMissing,
     /// A Regex target is not a pattern.
     #[error("the OCR target is not a valid pattern")]
     Pattern(#[source] BackendCause),

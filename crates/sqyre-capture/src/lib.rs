@@ -48,7 +48,7 @@ pub use pixel_convert::{
     crop_packed_rgba, crop_packed_rgba_to_rgb, strip_rgba_row_to_rgb, swizzle_row_to_rgba,
     zpixmap_to_rgb, zpixmap_to_rgba, PixelConvertError, RgbaSrcFormat, PARALLEL_ROW_GATE,
 };
-pub use ports_bridge::wire_ports_capture_status;
+pub use ports_bridge::{portal_stream_frames, wire_ports_capture_status};
 pub use selection_grab::GrabPoll;
 pub use stub::NullCapturer;
 

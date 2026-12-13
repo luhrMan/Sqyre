@@ -106,6 +106,16 @@ they still apply:
     title matches when it is empty. Windows gains the fallbacks. There is
     no per-OS path rule. The rule goes into a new runtime map,
     `window-focus.md`.
+11. **The adapters name the old types directly** (owner, 2026-12-12). The
+    kept crates' API speaks old `sqyre_domain` and `sqyre_ports` types and
+    traits (`AutomationBackend`, `Key`, `MouseButton`, `WindowInfo`,
+    `MatchMethod`, `PlaneFlip`). `sqyre-next-adapters` alone depends on
+    `sqyre-domain` and `sqyre-ports` until the switch-over. This is a named
+    exception to I24, written there and in the deny rows; no kept crate
+    re-exports old types for it.
+12. **Update waits for its milestone** (owner, 2026-12-12). A run never
+    updates, and ports has no update port, so the Update port and adapter
+    land with the milestone that shows updates (`next-app` / `next-ui`).
 
 ## Commits
 
@@ -296,8 +306,10 @@ floor on `search.rs`.
 ### 5. `next-run: adapters map the kept crates onto the ports`
 
 Create `sqyre-next-adapters`. It is the only new crate that names a kept
-crate (I24). Its edges are capture, input, hotkeys, vision, update,
-android (Android target only), ports and bridges. It maps each kept type to
+crate (I24). Its edges are capture, input, hotkeys and vision, ports and
+bridges, plus the old `sqyre-domain` and `sqyre-ports` (decision 11);
+android reaches it through capture and input, which carry their own
+android edges. It maps each kept type to
 the new one in one place (`map.rs`), with a table test for each mapping
 (`Key`, `MouseButton`, `PlaneFlip`, `MatchMethod`, `DesktopRect`, errors).
 
@@ -309,7 +321,8 @@ The adapters, one module each:
 - `TemplateSearch` and `Ocr` over vision.
 - The OS hotkey hooks over hotkeys (decision 5: the additive
   `OsHotkeys::tap` in the kept crate, in this commit).
-- Update.
+
+Update is not here (decision 12).
 
 There are no new globals. Wherever the kept crate keeps a global of its
 own (`shared_capturer`), the adapter holds the handle it returns.

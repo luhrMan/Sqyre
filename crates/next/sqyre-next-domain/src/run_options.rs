@@ -39,8 +39,8 @@ pub struct RunOptions {
     )]
     #[field(label = "Run Macro depth", kind = Bounded(Bounded::RUN_MACRO_DEPTH))]
     pub run_macro_depth: NonZeroU32,
-    /// Matches closer than this many pixels are one match; unset for the
-    /// matcher's own distance.
+    /// Matches within this many pixels of each other are one match;
+    /// unset for the matcher's own distance.
     #[serde(
         rename = "closematchdistance",
         default,

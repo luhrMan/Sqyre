@@ -63,6 +63,7 @@ else
 		-p sqyre-next-ports \
 		-p sqyre-next-bridges \
 		-p sqyre-next-executor \
+		-p sqyre-next-adapters \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

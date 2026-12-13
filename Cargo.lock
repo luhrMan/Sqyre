@@ -4929,6 +4929,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-adapters"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "parking_lot 0.13.0",
+ "sqyre-capture",
+ "sqyre-domain",
+ "sqyre-hotkeys",
+ "sqyre-input",
+ "sqyre-next-bridges",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
+ "sqyre-ports",
+ "sqyre-vision",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sqyre-next-app"
 version = "0.1.0"
 dependencies = [

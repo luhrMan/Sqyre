@@ -97,7 +97,7 @@ impl Bounded {
     pub const LOOP_LIMIT: Self = Self::new("loop limit", 1.0, Self::MAX_ITERATIONS.max);
     /// How deep Run Macro may nest, the running macro included.
     pub const RUN_MACRO_DEPTH: Self = Self::new("run macro depth", 1.0, 256.0);
-    /// Matches closer than this, in pixels, are one match.
+    /// Matches within this many pixels of each other, in pixels, are one match.
     pub const CLOSE_MATCH_DISTANCE: Self = Self::new("close match distance (px)", 1.0, 100.0);
     /// The longest edge of an image kept in the action log, in pixels.
     pub const LOG_IMAGE_EDGE: Self = Self::new("log image edge (px)", 64.0, 8_192.0);

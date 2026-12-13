@@ -7,7 +7,20 @@ use sqyre_ports::PortError;
 #[derive(Debug, Clone)]
 pub struct OcrPreprocessStep {
     pub label: String,
+    /// Which step this is, for a caller that names steps itself.
+    pub stage: OcrPreprocessStage,
     pub image: ImageBuf,
+}
+
+/// The steps of OCR preprocessing, in the order they run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrPreprocessStage {
+    Grayscale,
+    Blur,
+    Threshold,
+    Resize,
+    /// The image OCR reads.
+    Ready,
 }
 
 /// Options for OCR capture preprocessing.
@@ -92,6 +105,7 @@ pub fn preprocess_for_ocr_with_steps(
             step_n += 1;
             steps.push(OcrPreprocessStep {
                 label: format!("{step_n}. Grayscale"),
+                stage: OcrPreprocessStage::Grayscale,
                 image: g.clone(),
             });
         }
@@ -112,6 +126,7 @@ pub fn preprocess_for_ocr_with_steps(
             step_n += 1;
             steps.push(OcrPreprocessStep {
                 label: format!("{step_n}. Blur (amount={})", opts.blur_amount),
+                stage: OcrPreprocessStage::Blur,
                 image: cur.clone(),
             });
         }
@@ -142,6 +157,7 @@ pub fn preprocess_for_ocr_with_steps(
             };
             steps.push(OcrPreprocessStep {
                 label,
+                stage: OcrPreprocessStage::Threshold,
                 image: cur.clone(),
             });
         }
@@ -155,6 +171,7 @@ pub fn preprocess_for_ocr_with_steps(
             step_n += 1;
             steps.push(OcrPreprocessStep {
                 label: format!("{step_n}. Resize ×{scale:.2}"),
+                stage: OcrPreprocessStage::Resize,
                 image: cur.clone(),
             });
         }
@@ -169,6 +186,7 @@ pub fn preprocess_for_ocr_with_steps(
         step_n += 1;
         steps.push(OcrPreprocessStep {
             label: format!("{step_n}. Ready for OCR"),
+            stage: OcrPreprocessStage::Ready,
             image: cur.clone(),
         });
     }
@@ -357,6 +375,15 @@ mod tests {
         assert!(steps[0].label.contains("Grayscale"));
         assert!(steps.iter().any(|s| s.label.contains("Threshold")));
         assert!(steps.last().unwrap().label.contains("Ready for OCR"));
+        let stages: Vec<OcrPreprocessStage> = steps.iter().map(|s| s.stage).collect();
+        assert_eq!(
+            stages,
+            [
+                OcrPreprocessStage::Grayscale,
+                OcrPreprocessStage::Threshold,
+                OcrPreprocessStage::Ready
+            ]
+        );
         let (_, _, none) = preprocess_for_ocr_with_steps(&img, opts, false).unwrap();
         assert!(none.is_empty());
     }
