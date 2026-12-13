@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Image Search builtins set inside sub-actions.
-pub const IMAGE_SEARCH_BUILTIN_VARS: &[&str] = &[
+pub const IMAGE_SEARCH_BUILTIN_VARS: [&str; 7] = [
     "StackMax",
     "Cols",
     "Rows",

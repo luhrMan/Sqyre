@@ -621,21 +621,39 @@ called from six places), S23 (Linux-only types at the top of ports)
    text. `Chord` (display `ctrl + a`) and `partition_pending`, the
    chooser groups, live here. The old Linux rule that dropped `cmd` from
    a chord holding `ctrl` read data saved by an old egui, so it is gone.
-   No threads, no OS calls. The executor depends on bridges, not hotkeys.
-3. **Runnable macros.** The `RunnableMacro` the library keeps is the only
-   thing the executor runs. `MacroLookup::get(&NameKey) ->
-   Result<RunnableMacro, LookupError>` (`Missing`, `Invalid { name, source
-   }`) returns the kept value and never validates (edge `ports →
-   validate`). Run state leaves `Macro`: runtime variables and
-   monitor-scaled coordinates live in the executor, so
-   `execute_macro_with(&mut Macro, …)` becomes `run(&RunnableMacro, …)`.
-   Cycle and depth limits stay runtime checks.
-   Run Macro errors: `NoRoot`, `Cycle { stack }`, `DepthExceeded { max }`,
-   `InvalidMacro { name, source }`.
-4. **Run kit.** `RunOptions` replaces the run scalars in `RunKit` and
-   `ExecDeps`; `RunServices` from `Services` replaces `ExecDeps`;
-   `RunKit::new` takes values (`RunOptions`, `RunServices`, the library),
-   and both launch sites call it.
+   No threads, no OS calls. The executor reaches the bridges only through
+   the ports they implement (`ContinueWaiter`, `StopSignal`), never
+   hotkeys, so its edges are ports, validate and domain.
+3. **Runnable macros.** `sqyre-next-executor` runs only the
+   `RunnableMacro` the library keeps: `run(&name, &RunnableMacro,
+   &RunKit)`, and a plain `&Macro` does not compile.
+   `MacroLookup::get(&NameKey) -> Result<NamedMacro, LookupError>`
+   (`Missing`, `Invalid { name, source }`) returns the kept value with its
+   name as spelled and never validates (edge `ports → validate`). Run
+   state is the executor's own: its variables, the Run Macro stack, the
+   window it focused from, the frame memo; nothing writes the macro.
+   Points and search areas are placed on the live desktop here
+   (`coords.rs`): the recording at the primary monitor's resolution, else
+   the first that holds the name, scaled by the live display scale over
+   the recorded one, plus the monitor's origin; a position that reads a
+   `{variable}` is already live. Cycle and depth stay runtime checks.
+   Errors: `MissingMacro`, `InvalidMacro { name, source }`, `NoRoot`,
+   `Cycle { stack }`, `DepthExceeded { max }`, and `Action { macro_,
+   action, kind, source }` for one action's typed failure. Break,
+   Continue and a stop are flow, never errors: a stop ends the run with
+   `Ok`, and held inputs are let go however it ends.
+4. **Run kit.** `RunKit::new(RunOptions, RunServices, MacroLookup,
+   RunCatalog)` takes values, and every launch site calls
+   `RunKit::launch(Launch, &name)`: a hotkey, the toolbar, an overlay
+   button and Run Macro give one error for a macro that cannot run.
+   `RunServices` holds one port per service, the run's `Clock` (a test's
+   never sleeps), its `StopSignal`, the variables folder and the
+   platform's poll interval. One detection shell serves Image Search, OCR
+   and Find Pixel (`search-detection.md`, `waiting-actions.md`); OCR's
+   target matching is the `Ocr::find` port, so the executor names no
+   pattern engine. **Open:** no new crate seeds General's well-known
+   entities yet (the old `ensure_general_program`: Monitor 1 Center
+   Square, Image Search Reference), which blank detection actions name.
 5. **One search.** `sqyre_vision::search(SearchInput) -> SearchOutput`,
    additive in the kept crate. The new executor, Match Check and the
    overlay gate reach it through the `TemplateSearch` port, which
@@ -651,10 +669,12 @@ E0308); a table test (hotkey, toolbar, launch and Run Macro agree; the
 error names the invalid sub-macro); a search parity test on a fixture,
 and the gate's tick cost does not grow; a table test per clause of the
 window rule (`window-focus.md`); a router test per `global-keys.md` rule
-and per chooser rule, each cited in its map; the `cargo deny` rows and
-layer edges of ports and bridges; coverage floors on the ports and
-bridges crates, the router, the continue wait, `RunnableMacro`,
-`WindowBinding` and `search`.
+and per chooser rule, each cited in its map; a detection test per rule of
+`search-detection.md` and `waiting-actions.md` "Detection waits" on a fake
+clock, and the delay order of `playback-input.md`, each cited; the `cargo
+deny` rows and layer edges of ports, bridges and the executor; coverage
+floors on the ports, bridges and executor crates, the router, the continue
+wait, `run`, `RunKit`, `RunnableMacro`, `WindowBinding` and `search`.
 
 ### `next-ui`
 **After** `next-run` (ports), `next-maps` · **Builds** `sqyre-next-theme`,

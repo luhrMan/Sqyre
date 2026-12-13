@@ -55,6 +55,29 @@ impl ImageBuf {
     }
 
     /// The pixel at `(x, y)`; `None` outside the image.
+    /// The pixels inside `rect` (in this image's pixels), clipped to the
+    /// image; `None` when nothing of it lies inside.
+    pub fn crop(&self, rect: DesktopRect) -> Option<ImageBuf> {
+        let clip = |start: i32, len: i32, max: u32| {
+            let a = start.max(0) as i64;
+            let b = (i64::from(start) + i64::from(len)).min(i64::from(max));
+            (b > a).then_some((a as usize, (b - a) as usize))
+        };
+        let (x, w) = clip(rect.x, rect.w, self.width)?;
+        let (y, h) = clip(rect.y, rect.h, self.height)?;
+        let stride = self.width as usize * 3;
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for row in y..y + h {
+            let at = row * stride + x * 3;
+            rgb.extend_from_slice(&self.rgb[at..at + w * 3]);
+        }
+        Some(Self {
+            width: w as u32,
+            height: h as u32,
+            rgb: rgb.into(),
+        })
+    }
+
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 3]> {
         if x >= self.width || y >= self.height {
             return None;

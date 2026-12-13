@@ -144,9 +144,13 @@ only, if it is needed. Check `cargo deny`.
     Result<SearchOutput, SearchError>`. `SearchInput` and `SearchOutput`
     are ports values in new-domain types. They mirror commit 4's vision
     types.
-  - `Ocr`: `recognize(&ImageBuf) -> Result<OcrRecognition, OcrError>`.
-  - `MacroLookup`: `get(&NameKey) -> Result<RunnableMacro, LookupError>`.
-    It returns the kept value and never validates (README step 3).
+  - `Ocr`: `recognize(&OcrInput, keep_steps) -> Result<OcrOutput,
+    OcrError>`, and `find(&[OcrWord], &OcrTarget) -> Result<OcrFinds,
+    OcrError>`: the target's match modes live in the adapter, so the
+    executor names no pattern engine (commit 3).
+  - `MacroLookup`: `get(&NameKey) -> Result<NamedMacro, LookupError>`, the
+    macro with its name as spelled. It returns the kept value and never
+    validates (README step 3).
   - `RunCatalog` (decision 4).
   - `ContinueWaiter` and `RunPrompt`: over a `&StopSignal` (below), not
     `&AtomicBool`.

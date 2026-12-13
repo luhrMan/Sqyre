@@ -18,7 +18,8 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 ## Examples
 
 - the one where a run moves, clicks, scrolls, presses a key, types and waits → the mouse delay follows the move, click and scroll, the keyboard delay the key and the text, and neither the wait  
-  `Test: crates/next/sqyre-next-domain/src/action/meta.rs::the_delay_after_an_action_comes_from_the_action`
+  `Test: crates/next/sqyre-next-domain/src/action/meta.rs::the_delay_after_an_action_comes_from_the_action`  
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::the_delays_follow_each_action_by_its_kind`
 
 ## Out of scope
 

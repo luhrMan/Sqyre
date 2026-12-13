@@ -175,6 +175,7 @@ wrappers = [
 name = "sqyre-next-domain"
 wrappers = [
   "sqyre-next-bridges",
+  "sqyre-next-executor",
   "sqyre-next-persist",
   "sqyre-next-ports",
   "sqyre-next-serialize",
@@ -191,6 +192,7 @@ wrappers = [
 name = "sqyre-next-ports"
 wrappers = [
   "sqyre-next-bridges",
+  "sqyre-next-executor",
 ]
 
 [[bans.deny]]
@@ -202,6 +204,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-next-validate"
 wrappers = [
+  "sqyre-next-executor",
   "sqyre-next-persist",
   "sqyre-next-ports",
   "sqyre-next-serialize",

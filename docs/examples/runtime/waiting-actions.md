@@ -33,6 +33,14 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 ## Examples
 
+### Every wait
+
+- the one where a run is stopped during a 10-second timed Wait, then at a continue-key Wait → each ends the run at once, without an error, and the actions after it do not run  
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_stop_during_a_timed_wait_ends_the_run_without_an_error`  
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_stop_during_a_continue_key_wait_ends_the_run`
+- the one where a Prompt is answered, then cancelled → the answer is in its variable (and not in the log), then the run stops  
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_prompt_writes_its_answers_and_cancel_stops_the_run`
+
 ### Detection waits
 
 - the one where a Wait Until Found has no seconds, then 0.5, then 0 → it waits with no time limit, then for half a second, then looks once  
@@ -41,6 +49,14 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_repeat_without_a_cap_runs_to_the_loop_limit`
 - the one where run options name a loop limit, Run Macro depth, close-match distance or log image edge of 0 → they do not load  
   `Test: crates/next/sqyre-next-domain/src/run_options.rs::zero_is_never_read_as_a_limit`
+- the one where a Find Pixel waits with no seconds for a target that shows on the 31st look, then waits 0 seconds → it looks past any limit until found, then looks once and never sleeps  
+  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_wait_without_seconds_has_no_limit_and_zero_seconds_looks_once`
+- the one where a wait sets a 30 ms interval, then none → it pauses 30 ms between looks, then the platform's own  
+  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::the_pause_between_looks_is_the_actions_else_the_platforms`
+- the one where a Repeat Until Found never finds, with max iterations 3, then none under a loop limit of 4 → it looks 3 times, then 4  
+  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
+- the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  
+  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_stop_ends_a_detection_wait_promptly`
 
 ## Out of scope
 

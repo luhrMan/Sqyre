@@ -24,4 +24,6 @@ fn the_text_is_the_words_in_order() {
 #[test]
 fn missing_models_say_so() {
     assert!(OcrError::ModelsMissing.to_string().contains("models"));
+    let cause: crate::BackendCause = std::sync::Arc::new(std::fmt::Error);
+    assert!(OcrError::Pattern(cause).to_string().contains("pattern"));
 }

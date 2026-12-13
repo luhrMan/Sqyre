@@ -191,6 +191,24 @@
       "path": "sqyre-next-bridges/src/continue_wait.rs",
       "floor": 97.1,
       "note": "ContinueWait: Pause / Navigate Key wait over the hook's keys; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "sqyre-next-executor",
+      "path": "/sqyre-next-executor/",
+      "floor": 90.7,
+      "note": "whole crate (runs a RunnableMacro over ports; new tree); measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-run",
+      "path": "sqyre-next-executor/src/run.rs",
+      "floor": 92.6,
+      "note": "run: the Run Macro stack, dispatch, delays and flow; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-run-kit",
+      "path": "sqyre-next-executor/src/kit.rs",
+      "floor": 98.0,
+      "note": "RunKit: every launch site's one entry; measured-2pp 2026-12-12"
     }
   ]
 }

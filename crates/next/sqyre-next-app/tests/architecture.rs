@@ -48,6 +48,14 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
     ),
     ("sqyre-next-domain", &["sqyre-next-fields-derive"]),
     (
+        "sqyre-next-executor",
+        &[
+            "sqyre-next-ports",
+            "sqyre-next-validate",
+            "sqyre-next-domain",
+        ],
+    ),
+    (
         "sqyre-next-persist",
         &[
             "sqyre-next-serialize",

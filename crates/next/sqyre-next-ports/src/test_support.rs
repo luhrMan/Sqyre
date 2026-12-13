@@ -5,14 +5,14 @@ use crate::Capture;
 use crate::{
     CaptureError, CaptureSession, CaptureStatus, ChordWait, ContinueWaiter, CursorSource,
     DesktopRect, FocusError, FrameToken, Freshness, HeldInputs, ImageBuf, Input, InputError,
-    LookupError, MacroLookup, Monitor, MonitorLayout, Motion, Ocr, OcrError, OcrInput, OcrOutput,
-    PixelInput, PixelSearch, PromptError, PromptOutcome, RunCatalog, RunPrompt, ScreenCapturer,
-    SearchError, SearchInput, SearchOutput, SessionWarning, StopSignal, Stroke, TemplateSearch,
-    WaitError, WaitOutcome, WindowFocuser, WindowInfo,
+    LookupError, MacroLookup, Monitor, MonitorLayout, Motion, NamedMacro, Ocr, OcrError, OcrFinds,
+    OcrInput, OcrOutput, OcrTarget, OcrWord, PixelInput, PixelSearch, PromptError, PromptOutcome,
+    RunCatalog, RunPrompt, ScreenCapturer, SearchError, SearchInput, SearchOutput, SessionWarning,
+    StopSignal, Stroke, TemplateSearch, WaitError, WaitOutcome, WindowFocuser, WindowInfo,
 };
 use parking_lot::Mutex;
 use sqyre_next_domain::{
-    kind, Entities, Key, MonitorSlot, MouseButton, NameKey, Program, PromptQuestion,
+    kind, Entities, EntityName, Key, MonitorSlot, MouseButton, NameKey, Program, PromptQuestion,
     ScrollDirection,
 };
 use sqyre_next_validate::RunnableMacro;
@@ -362,6 +362,29 @@ impl Ocr for ScriptedOcr {
             })
         })
     }
+
+    /// The words that hold the target, ignoring case unless asked: a
+    /// stand-in for the real matcher's modes.
+    fn find(&self, words: &[OcrWord], target: &OcrTarget<'_>) -> Result<OcrFinds, OcrError> {
+        let fold = |s: &str| {
+            if target.case_sensitive {
+                s.to_string()
+            } else {
+                s.to_lowercase()
+            }
+        };
+        let want = fold(target.text);
+        let rects = words
+            .iter()
+            .filter(|w| fold(&w.text).contains(&want))
+            .map(|w| w.rect)
+            .collect();
+        let text: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        Ok(OcrFinds {
+            rects,
+            in_text: fold(&text.join(" ")).contains(&want),
+        })
+    }
 }
 
 /// Chord waits answered in order; after the script, the wait is stopped.
@@ -416,23 +439,27 @@ impl RunPrompt for ScriptedPrompt {
 }
 
 /// Macros by name, each already checked or refused.
-#[derive(Debug, Default)]
-pub struct MapLookup(BTreeMap<NameKey, Result<RunnableMacro, LookupError>>);
+#[derive(Debug, Clone, Default)]
+pub struct MapLookup(BTreeMap<NameKey, Result<NamedMacro, LookupError>>);
 
 impl MapLookup {
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// `name` answers `macro_`.
+    /// `name` answers `macro_`, under its spelling.
     pub fn with(mut self, name: &str, macro_: Result<RunnableMacro, LookupError>) -> Self {
-        self.0.insert(NameKey::of(name), macro_);
+        let named = macro_.map(|macro_| NamedMacro {
+            name: EntityName::new(name),
+            macro_,
+        });
+        self.0.insert(NameKey::of(name), named);
         self
     }
 }
 
 impl MacroLookup for MapLookup {
-    fn get(&self, name: &NameKey) -> Result<RunnableMacro, LookupError> {
+    fn get(&self, name: &NameKey) -> Result<NamedMacro, LookupError> {
         self.0
             .get(name)
             .cloned()
@@ -441,7 +468,7 @@ impl MacroLookup for MapLookup {
 }
 
 /// Programs held in memory, with image files named by hand.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct MapCatalog {
     pub programs: Entities<kind::Program, Program>,
     pub variant_files: BTreeMap<(NameKey, NameKey), Vec<PathBuf>>,

@@ -26,12 +26,21 @@ pub enum LookupError {
     },
 }
 
+/// A macro as a run gets it: its name as spelled, which the macro itself
+/// does not hold (a macro's name is its library key), and the macro as the
+/// library checked it.
+#[derive(Debug, Clone)]
+pub struct NamedMacro {
+    pub name: EntityName<kind::Macro>,
+    pub macro_: RunnableMacro,
+}
+
 /// Macros by name, as the library checked them.
 ///
 /// It gives the [`RunnableMacro`] the library keeps and never checks a macro
 /// itself (I4): one gate, built at load and at each commit.
 pub trait MacroLookup: Send + Sync {
-    fn get(&self, name: &NameKey) -> Result<RunnableMacro, LookupError>;
+    fn get(&self, name: &NameKey) -> Result<NamedMacro, LookupError>;
 }
 
 /// The programs a run reads, and where their image files are.

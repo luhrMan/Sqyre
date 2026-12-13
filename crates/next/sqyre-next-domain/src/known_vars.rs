@@ -46,7 +46,7 @@ pub fn collect_known_variable_names_with_monitors(
 
     if has_image_search {
         for n in IMAGE_SEARCH_BUILTIN_VARS {
-            known.insert(EntityName::<kind::Variable>::new(*n));
+            known.insert(EntityName::<kind::Variable>::new(n));
         }
     }
     if has_for_each_row {

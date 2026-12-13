@@ -4960,6 +4960,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-executor"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
+ "sqyre-next-validate",
+ "tempfile",
+ "thiserror 2.0.21",
+ "trybuild",
+]
+
+[[package]]
 name = "sqyre-next-fields-derive"
 version = "0.1.0"
 dependencies = [

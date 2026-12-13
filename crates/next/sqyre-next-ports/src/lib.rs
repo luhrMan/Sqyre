@@ -42,8 +42,10 @@ pub use geometry::{DesktopRect, Monitor};
 pub use highlight::{Highlight, HighlightSnapshot, Highlighter, SharedHighlighter};
 pub use image::{Capture, FrameToken, Freshness, ImageBuf, ImageSizeError};
 pub use input::{HeldInputs, Input, InputError, Motion, Stroke};
-pub use lookup::{LookupError, MacroLookup, RunCatalog};
-pub use ocr::{Ocr, OcrError, OcrInput, OcrOutput, OcrPrepare, OcrStep, OcrWord};
+pub use lookup::{LookupError, MacroLookup, NamedMacro, RunCatalog};
+pub use ocr::{
+    Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrPrepare, OcrStep, OcrTarget, OcrWord,
+};
 pub use run_log::{
     ActionId, ActionLogger, FindContext, ImageAnnotation, ItemCard, LogEntry, LogFind, LogImage,
     SharedActionLog, MAX_ENTRIES_PER_ACTION,

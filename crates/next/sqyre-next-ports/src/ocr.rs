@@ -1,6 +1,7 @@
 //! Text recognition over captured pixels.
 
 use crate::{BackendCause, DesktopRect, ImageBuf};
+use sqyre_next_domain::OcrMatchMode;
 use thiserror::Error;
 
 /// How a region is prepared before recognition: the OCR action's own
@@ -61,12 +62,34 @@ impl OcrOutput {
     }
 }
 
+/// What an OCR action looks for in the words it read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OcrTarget<'a> {
+    pub text: &'a str,
+    pub mode: OcrMatchMode,
+    pub case_sensitive: bool,
+}
+
+/// Where a target was read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OcrFinds {
+    /// Each place the target was read, in the region's pixels, in reading
+    /// order.
+    pub rects: Vec<DesktopRect>,
+    /// The page's text holds the target even where no word box does (a
+    /// target split across boxes the reader merged).
+    pub in_text: bool,
+}
+
 /// Why recognition could not run. Reading no text is not an error.
 #[derive(Debug, Clone, Error)]
 pub enum OcrError {
     /// The OCR models are not in this build.
     #[error("text recognition is not available: its models are missing")]
     ModelsMissing,
+    /// A Regex target is not a pattern.
+    #[error("the OCR target is not a valid pattern")]
+    Pattern(#[source] BackendCause),
     /// The engine failed; `op` names the step.
     #[error("text recognition failed: {op}")]
     Backend {
@@ -80,6 +103,9 @@ pub enum OcrError {
 pub trait Ocr: Send + Sync {
     /// `keep_steps` keeps each preparation step's image for the run log.
     fn recognize(&self, input: &OcrInput<'_>, keep_steps: bool) -> Result<OcrOutput, OcrError>;
+
+    /// Where `target` was read among `words`, by the target's match mode.
+    fn find(&self, words: &[OcrWord], target: &OcrTarget<'_>) -> Result<OcrFinds, OcrError>;
 }
 
 #[cfg(test)]

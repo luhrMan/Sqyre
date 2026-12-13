@@ -138,6 +138,28 @@ fn scripted_searches_answer_in_order_then_find_nothing() {
         .expect("no text")
         .words
         .is_empty());
+    let words = [
+        crate::OcrWord {
+            text: "Start".into(),
+            rect: DesktopRect::new(1, 1, 5, 2),
+        },
+        crate::OcrWord {
+            text: "Game".into(),
+            rect: DesktopRect::new(8, 1, 5, 2),
+        },
+    ];
+    let target = |text, case_sensitive| crate::OcrTarget {
+        text,
+        mode: sqyre_next_domain::OcrMatchMode::Contains,
+        case_sensitive,
+    };
+    let finds = ocr.find(&words, &target("start", false)).expect("find");
+    assert_eq!(finds.rects, [DesktopRect::new(1, 1, 5, 2)]);
+    assert!(finds.in_text);
+    let finds = ocr.find(&words, &target("start", true)).expect("find");
+    assert!(finds.rects.is_empty() && !finds.in_text);
+    let finds = ocr.find(&words, &target("t Game", false)).expect("find");
+    assert!(finds.rects.is_empty() && finds.in_text, "across two words");
 }
 
 #[test]
@@ -182,7 +204,13 @@ fn scripted_waits_end_stopped_when_stopped_or_out_of_answers() {
 
 #[test]
 fn a_map_lookup_misses_unknown_names() {
-    let lookup = MapLookup::new().with("Farm", Err(LookupError::Missing));
+    let checked =
+        RunnableMacro::check(&sqyre_next_domain::Macro::new(0, Vec::new())).expect("valid");
+    let lookup = MapLookup::new()
+        .with("Farm", Err(LookupError::Missing))
+        .with("Mine", Ok(checked));
+    let mine = lookup.get(&NameKey::of("MINE")).expect("found");
+    assert_eq!(mine.name.as_str(), "Mine", "the name as spelled");
     assert!(matches!(
         lookup.get(&NameKey::of("farm")),
         Err(LookupError::Missing)
