@@ -20,6 +20,7 @@ use sqyre_next_domain::{kind, Action, EntityId, EntityName, MacroMeta, TagName};
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{DataDir, Draft, LibraryHandle, LiveHolders, Op, PersistError};
 use sqyre_next_ports::InputError;
+use sqyre_next_theme::Theme;
 use sqyre_next_ui::{
     App, Command, Frame, FrameCx, Intent, JobId, Jobs, Path, Problems, Segment, Severity,
 };
@@ -75,6 +76,9 @@ pub struct SqyreApp {
     macro_names: Vec<(EntityId<kind::Macro>, String, bool)>,
     tree_rows: Vec<sqyre_next_ui::TreeRow>,
     recomputes: u64,
+    /// The app's look, carried per frame; settings will rebuild it
+    /// from the persisted appearance preferences.
+    theme: Theme,
 }
 
 impl SqyreApp {
@@ -120,6 +124,7 @@ impl SqyreApp {
             macro_names: Vec::new(),
             tree_rows: Vec::new(),
             recomputes: 0,
+            theme: Theme::brand(),
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -656,6 +661,7 @@ impl App for SqyreApp {
             },
             cx: &self.cx,
             jobs: self.jobs.clone(),
+            theme: self.theme,
         }
     }
 

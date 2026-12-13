@@ -746,9 +746,11 @@ pastels and the var-ref fill as palette data, every stroke the shell
 installs a `Line` step, contrast tests over the text/background pairs
 the palette is used in), and panels are egui's in show order and
 sizing (`#[derive(View)]` places them panel-safely, unknown or
-duplicate places are compile errors). 0d stays deferred by the
-owner's decision (2026-12-13); the commits after the slice complete
-it in order.
+duplicate places are compile errors). Commit 2's remaining piece
+landed too: the app's `Frame` carries its `Theme` and the shell
+installs it when it changes, not only at startup. 0d stays deferred
+by the owner's decision (2026-12-13); the commits after the slice
+complete it in order.
 
 1. **Theme.** `Space`, `Size`, `Line`, `Radius`, `Color`, `TextRole`,
    `Tint` built only there, in ordered scales from an inventory of today's

@@ -14,8 +14,7 @@ use crate::view::App;
 
 struct Fixture<A: App> {
     app: A,
-    theme: Theme,
-    installed: bool,
+    installed: Option<Theme>,
     frames: u32,
 }
 
@@ -39,15 +38,13 @@ impl<A: App> Harness<A> {
                     run_frame(
                         ui,
                         &mut fixture.app,
-                        &fixture.theme,
                         &mut fixture.installed,
                         &mut fixture.frames,
                     );
                 },
                 Fixture {
                     app,
-                    theme: Theme::brand(),
-                    installed: false,
+                    installed: None,
                     frames: 0,
                 },
             );
@@ -208,6 +205,7 @@ mod tests {
             Frame {
                 root: ButtonRoot,
                 jobs: self.jobs.clone(),
+                theme: Theme::brand(),
                 cx: &self.cx,
             }
         }
@@ -268,6 +266,7 @@ mod tests {
             Frame {
                 root: WindowRoot,
                 jobs: self.jobs.clone(),
+                theme: Theme::brand(),
                 cx: &self.cx,
             }
         }
@@ -353,6 +352,7 @@ mod tests {
                     center: LeafList("Center field"),
                 },
                 jobs: self.jobs.clone(),
+                theme: Theme::brand(),
                 cx: &self.cx,
             }
         }
@@ -420,6 +420,7 @@ mod tests {
                     list: LeafList("List field"),
                 },
                 jobs: self.jobs.clone(),
+                theme: Theme::brand(),
                 cx: &self.cx,
             }
         }

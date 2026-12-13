@@ -391,6 +391,10 @@ pub struct Frame<'a, R> {
     pub root: R,
     pub cx: &'a dyn ViewCx,
     pub jobs: Jobs,
+    /// The app's look this frame. The shell installs it (the one
+    /// `egui::Style` and font definitions) when it differs from the
+    /// installed one, so a settings change lands on the next frame.
+    pub theme: Theme,
 }
 
 /// The app the shell drives: builds the root value each frame and
