@@ -142,7 +142,7 @@ pub(crate) fn run_frame<A: App>(
     // request a few extra frames so the layout the user sees is the
     // settled one, not the first frame's overlap.
     if *frames < 3 {
-        ui.ctx().request_repaint();
+        crate::Repaint::Tick.apply(ui.ctx());
     }
     *frames += 1;
     let mut intents = Vec::new();

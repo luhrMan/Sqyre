@@ -236,6 +236,13 @@ impl<'a> ShowCx<'a> {
         self.intents.push(intent);
     }
 
+    /// Ask for another frame: a ticking widget (spinner) asks
+    /// [`Repaint::Tick`](crate::Repaint::Tick) while it shows, a
+    /// paced one [`Repaint::At`](crate::Repaint::At).
+    pub fn repaint(&self, repaint: crate::Repaint) {
+        repaint.apply(self.ui.ctx());
+    }
+
     /// Whether `capability` is missing, and why (the field then shows
     /// read-only with its reason).
     pub fn unavailable(&self, capability: Capability) -> Option<&'static str> {
@@ -370,6 +377,7 @@ impl<'a> ShowCx<'a> {
         selected: Option<sqyre_next_domain::EntityId<sqyre_next_domain::kind::Action>>,
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
+        let pastels = self.theme.palette().action_pastels;
         self.ui
             .push_id(path.clone(), |ui| {
                 widgets::tree_view(
@@ -377,7 +385,8 @@ impl<'a> ShowCx<'a> {
                     &path,
                     rows,
                     selected,
-                    sqyre_next_theme::Size::Icon.points(),
+                    widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
+                    &pastels,
                 )
             })
             .inner

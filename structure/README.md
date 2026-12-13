@@ -752,7 +752,11 @@ installs it when it changes, not only at startup. Commit 3 landed
 after it: every surface is a `Surface` whose kind picks its egui
 container (tooltip, including disabled tips; popup menu; prompt and
 recorder over `Modal`; window), with one Harness fixture per kind.
-0d stays deferred
+Commit 4a landed after it: painted shapes go through one `Pen`
+(`widgets::drawn`, with the sealed `Points`/`Measured` units),
+repaints ask through `Repaint::{Tick, At}` (job wakes use it, so an
+idle window cannot drop one), the Pill leaf exists, and tree rows
+paint their category's pastel type badge. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

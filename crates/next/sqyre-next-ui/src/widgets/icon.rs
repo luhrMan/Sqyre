@@ -6,6 +6,8 @@
 
 use sqyre_next_domain::{ActionType, MouseButton};
 
+use super::drawn::{Pen, Points};
+
 /// What an action row paints: a font glyph or a painted form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionIconSpec {
@@ -70,50 +72,6 @@ pub mod glyph {
     pub const X: &str = regular::X;
 }
 
-/// A painter thin enough that icon code never names raw egui shapes
-/// outside `widgets/`.
-pub(crate) struct Pen<'a>(&'a egui::Painter);
-
-impl<'a> Pen<'a> {
-    pub(crate) fn new(painter: &'a egui::Painter) -> Self {
-        Self(painter)
-    }
-
-    fn stroke(&self, side: f32, color: egui::Color32) -> egui::Stroke {
-        egui::Stroke::new(stroke_width(side), color)
-    }
-
-    fn line(&self, points: Vec<egui::Pos2>, stroke: egui::Stroke) {
-        self.0.add(egui::Shape::line(points, stroke));
-    }
-
-    fn segment(&self, points: [egui::Pos2; 2], stroke: egui::Stroke) {
-        self.0.line_segment(points, stroke);
-    }
-
-    fn circle_stroke(&self, center: egui::Pos2, radius: f32, stroke: egui::Stroke) {
-        self.0.circle_stroke(center, radius, stroke);
-    }
-
-    fn circle_filled(&self, center: egui::Pos2, radius: f32, color: egui::Color32) {
-        self.0.circle_filled(center, radius, color);
-    }
-
-    fn rect_stroke(
-        &self,
-        rect: egui::Rect,
-        rounding: f32,
-        stroke: egui::Stroke,
-        kind: egui::StrokeKind,
-    ) {
-        self.0.rect_stroke(rect, rounding, stroke, kind);
-    }
-
-    fn rect_filled(&self, rect: egui::Rect, rounding: f32, color: egui::Color32) {
-        self.0.rect_filled(rect, rounding, color);
-    }
-}
-
 /// Stroke width relative to the icon side: thin enough that hollow
 /// features (the lens, the mouse body) stay open at fractional scales.
 fn stroke_width(side: f32) -> f32 {
@@ -153,10 +111,11 @@ pub(crate) fn paint(
 pub(crate) fn action_icon(
     ui: &mut egui::Ui,
     spec: &ActionIconSpec,
-    side: f32,
+    side: Points,
     color: egui::Color32,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(side.get(), side.get()), egui::Sense::hover());
     paint(ui.painter(), rect, spec, color);
     response
 }
@@ -165,7 +124,7 @@ fn paint_image_search(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     let s = rect.width().min(rect.height());
     let c = rect.center();
     let p = |x: f32, y: f32| egui::pos2(c.x + s * x, c.y + s * y);
-    let stroke = pen.stroke(s, color);
+    let stroke = pen.stroke(Points::measured(stroke_width(s)), color);
     // Lens radius in icon units; well above stroke/2 so the circle
     // stays hollow after antialiasing at fractional pixels-per-point.
     let lens_r = 0.20f32;
@@ -181,9 +140,9 @@ fn paint_image_search(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
         stroke,
     );
     pen.line(vec![p(-0.36, 0.12), p(-0.2, -0.1), p(-0.06, 0.06)], stroke);
-    pen.circle_filled(p(0.06, -0.22), s * 0.05, color);
+    pen.circle_filled(p(0.06, -0.22), Points::measured(s * 0.05), color);
     let lens = p(right, bottom);
-    pen.circle_stroke(lens, s * lens_r, stroke);
+    pen.circle_stroke(lens, Points::measured(s * lens_r), stroke);
     let d = std::f32::consts::FRAC_1_SQRT_2;
     pen.segment(
         [
@@ -197,12 +156,17 @@ fn paint_image_search(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
 fn paint_mouse_drag(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     let s = rect.width().min(rect.height());
     let c = rect.center();
-    let stroke = pen.stroke(s, color);
+    let stroke = pen.stroke(Points::measured(stroke_width(s)), color);
     let body = egui::Rect::from_center_size(
         egui::pos2(c.x + s * 0.18, c.y),
         egui::vec2(s * 0.42, s * 0.64),
     );
-    pen.rect_stroke(body, body.width() * 0.5, stroke, egui::StrokeKind::Middle);
+    pen.rect_stroke(
+        body,
+        Points::measured(body.width() * 0.5),
+        stroke,
+        egui::StrokeKind::Middle,
+    );
     pen.segment(
         [
             egui::pos2(body.center().x, body.top()),
@@ -222,9 +186,14 @@ fn paint_mouse_drag(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
 
 fn paint_grid(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     let s = rect.width().min(rect.height());
-    let stroke = pen.stroke(s, color);
+    let stroke = pen.stroke(Points::measured(stroke_width(s)), color);
     let grid = egui::Rect::from_center_size(rect.center(), egui::vec2(s * 0.8, s * 0.8));
-    pen.rect_stroke(grid, s * 0.08, stroke, egui::StrokeKind::Middle);
+    pen.rect_stroke(
+        grid,
+        Points::measured(s * 0.08),
+        stroke,
+        egui::StrokeKind::Middle,
+    );
     for t in [1.0 / 3.0, 2.0 / 3.0] {
         let x = grid.left() + grid.width() * t;
         let y = grid.top() + grid.height() * t;
@@ -252,7 +221,7 @@ fn paint_mouse_button(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, but
 
     let s = rect.width().min(rect.height());
     let c = rect.center();
-    let stroke = pen.stroke(s, color);
+    let stroke = pen.stroke(Points::measured(stroke_width(s)), color);
     let body = egui::Rect::from_center_size(c, egui::vec2(s * 0.6, s * 0.92));
     let r = body.width() * 0.5;
     let top_c = egui::pos2(c.x, body.top() + r);
@@ -273,17 +242,13 @@ fn paint_mouse_button(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, but
         MouseButton::Middle => None,
     };
     if let Some(points) = fill {
-        pen.0.add(egui::Shape::convex_polygon(
-            points,
-            color,
-            egui::Stroke::NONE,
-        ));
+        pen.polygon_filled(points, color);
     }
 
     let outline: Vec<egui::Pos2> = arc(top_c, r, PI, TAU)
         .chain(arc(bottom_c, r, 0.0, PI))
         .collect();
-    pen.0.add(egui::Shape::closed_line(outline, stroke));
+    pen.closed_line(outline, stroke);
     pen.segment(
         [
             egui::pos2(body.left(), split),
@@ -300,7 +265,7 @@ fn paint_mouse_button(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, but
             egui::pos2(c.x, (body.top() + split) * 0.5 + s * 0.02),
             egui::vec2(s * 0.18, s * 0.24),
         );
-        pen.rect_filled(wheel, wheel.width() * 0.5, color);
+        pen.rect_filled(wheel, Points::measured(wheel.width() * 0.5), color);
     }
 }
 
@@ -309,13 +274,13 @@ fn paint_keycap(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, label: &s
     let cap = egui::Rect::from_center_size(rect.center(), egui::vec2(s * 0.96, s * 0.84));
     let rounding = s * 0.18;
     let text_color = if pressed {
-        pen.rect_filled(cap, rounding, color);
+        pen.rect_filled(cap, Points::measured(rounding), color);
         crate::shell::readable_on(color)
     } else {
         pen.rect_stroke(
             cap,
-            rounding,
-            pen.stroke(s, color),
+            Points::measured(rounding),
+            pen.stroke(Points::measured(stroke_width(s)), color),
             egui::StrokeKind::Inside,
         );
         color
@@ -323,7 +288,7 @@ fn paint_keycap(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, label: &s
 
     let max_w = cap.width() - s * 0.2;
     let layout = |size: f32| {
-        pen.0.layout_no_wrap(
+        pen.layout_no_wrap(
             label.to_owned(),
             egui::FontId::proportional(size),
             text_color,
@@ -339,7 +304,7 @@ fn paint_keycap(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, label: &s
     } else {
         cap.center() - galley.size() * 0.5
     };
-    pen.0.galley(pos, galley, text_color);
+    pen.galley(pos, galley, text_color);
 }
 
 #[cfg(test)]

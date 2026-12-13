@@ -493,6 +493,62 @@ mod tests {
         }
     }
 
+    struct PillRoot;
+
+    impl View for PillRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            crate::widgets::pill::Pill::new("Sample pill", sqyre_next_theme::BRAND_GOLD)
+                .show(cx.ui());
+        }
+    }
+
+    struct PillApp {
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for PillApp {
+        type Root<'a> = PillRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: PillRoot,
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn pill_renders_its_text_at_a_measured_size() {
+        let mut harness = Harness::new(PillApp {
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run();
+        assert!(harness.has_label("Sample pill"), "pill text renders");
+        let rect = harness.label_rect("Sample pill").expect("pill rect");
+        assert!(
+            rect[2] - rect[0] > 20.0,
+            "pill has its measured width: {rect:?}"
+        );
+        assert!(
+            rect[3] - rect[1] > 10.0,
+            "pill has its measured height: {rect:?}"
+        );
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {

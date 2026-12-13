@@ -5,8 +5,9 @@
 //! rows in `combo` are the one place plain text acts as a button,
 //! because the text is the choice.
 
-use sqyre_next_theme::Size;
+use sqyre_next_theme::{Line, Size};
 
+use super::drawn::{Pen, Points};
 use super::icon::{paint, ActionIconSpec, ButtonIcon};
 
 /// An icon-first button; `true` when clicked this frame.
@@ -175,19 +176,16 @@ fn painted_row(
             visuals.widgets.inactive.bg_stroke,
         )
     };
+    let pen = Pen::new(ui.painter());
+    // egui's button visuals carry one uniform corner radius.
+    let radius = Points::measured(f32::from(visuals.widgets.inactive.corner_radius.nw));
     if fill != egui::Color32::TRANSPARENT || stroke.width > 0.0 {
-        ui.painter().rect(
-            rect,
-            visuals.widgets.inactive.corner_radius,
-            fill,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
+        pen.rect(rect, radius, fill, stroke, egui::StrokeKind::Inside);
     }
     if bare && response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.expand(1.5),
-            visuals.widgets.inactive.corner_radius,
+        pen.rect_stroke(
+            rect.expand(Line::Mark.width()),
+            radius,
             visuals.selection.stroke,
             egui::StrokeKind::Outside,
         );
@@ -207,7 +205,7 @@ fn painted_row(
             icon_rect.max.x + spacing.item_spacing.x,
             rect.center().y - galley.rect.height() / 2.0,
         );
-        ui.painter().galley(text_pos, galley, color);
+        pen.galley(text_pos, galley, color);
     }
     super::labeled(&response, egui::WidgetType::Button, enabled, label);
     response

@@ -8,9 +8,12 @@ use std::collections::HashMap;
 use egui_ltreeview::{
     Action as TreeAction, DirPosition, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState,
 };
-use sqyre_next_domain::{kind, EntityId, InsertSlot, TreeNodeRef};
+use sqyre_next_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
+use sqyre_next_theme::{ActionPastels, Color, Line, Radius};
 
+use super::drawn::{Pen, Points};
 use crate::path::Path;
+use crate::shell::to_egui_color;
 use crate::widgets::icon::{self, ActionIconSpec};
 
 /// One tree-view node id: an action, or an action's Else folder.
@@ -45,6 +48,9 @@ pub struct TreeRow {
     pub node: TreeNode,
     pub label: String,
     pub icon: ActionIconSpec,
+    /// The action's category: its row paints the pastel type badge
+    /// behind the icon. `None` (an Else folder row) paints plain.
+    pub category: Option<ActionCategory>,
     /// The list containing this row (where a beside-drop lands).
     pub containing_list: TreeNodeRef,
     pub depth: usize,
@@ -71,23 +77,46 @@ pub struct TreeOutcome {
 
 struct Rows<'a> {
     rows: &'a [TreeRow],
-    icon_side: f32,
+    icon_side: Points,
+    pastels: ActionPastels,
     weak_color: egui::Color32,
     text_color: egui::Color32,
+}
+
+/// The pastel fill of `category` (exhaustive: a new category is a
+/// new arm here and a new theme field).
+fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color {
+    match category {
+        ActionCategory::MouseKeyboard => pastels.mouse_keyboard,
+        ActionCategory::Detection => pastels.detection,
+        ActionCategory::Variables => pastels.variables,
+        ActionCategory::ControlFlow => pastels.control_flow,
+        ActionCategory::Wait => pastels.wait,
+        ActionCategory::Miscellaneous => pastels.miscellaneous,
+    }
 }
 
 impl Rows<'_> {
     fn label_ui(&self, row: &TreeRow) -> impl FnMut(&mut egui::Ui) {
         let icon = row.icon.clone();
         let label = row.label.clone();
+        let category = row.category;
         let side = self.icon_side;
+        let pastels = self.pastels;
         let weak = self.weak_color;
         let text = self.text_color;
         let disabled = row.disabled;
         move |ui: &mut egui::Ui| {
             let label = label.clone();
             ui.horizontal(|ui| {
-                icon::action_icon(ui, &icon, side, if disabled { weak } else { text });
+                match category {
+                    Some(category) => {
+                        paint_badge(ui, &icon, side, pastel(category, &pastels));
+                    }
+                    None => {
+                        icon::action_icon(ui, &icon, side, if disabled { weak } else { text });
+                    }
+                }
                 if disabled {
                     ui.label(egui::RichText::new(label).color(weak));
                 } else {
@@ -96,6 +125,25 @@ impl Rows<'_> {
             });
         }
     }
+}
+
+/// The pastel type badge: a rounded category fill with a hairline
+/// stroke, the row's icon centred in the fill's contrast colour
+/// (today's tree chrome, on theme steps).
+fn paint_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, side: Points, fill: Color) {
+    let (rect, _response) =
+        ui.allocate_exact_size(egui::vec2(side.get(), side.get()), egui::Sense::hover());
+    let egui_fill = to_egui_color(fill);
+    let pen = Pen::new(ui.painter());
+    pen.rect(
+        rect,
+        Points::from(Radius::Md),
+        egui_fill,
+        pen.stroke(Points::from(Line::Hairline), egui_fill.gamma_multiply(0.7)),
+        egui::StrokeKind::Outside,
+    );
+    let fg = to_egui_color(fill.readable_on());
+    icon::paint(ui.painter(), rect.expand(-1.0), spec, fg);
 }
 
 /// Show the tree in a vertical scroll area. `selected` syncs the tree
@@ -109,7 +157,8 @@ pub(crate) fn tree_view(
     path: &Path,
     rows: &[TreeRow],
     selected: Option<EntityId<kind::Action>>,
-    icon_side: f32,
+    icon_side: Points,
+    pastels: &ActionPastels,
 ) -> TreeOutcome {
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<TreeNode>::load(ui, id).unwrap_or_default();
@@ -119,7 +168,7 @@ pub(crate) fn tree_view(
             state.set_one_selected(node);
         }
     }
-    let row_height = ui.spacing().interact_size.y.max(icon_side);
+    let row_height = ui.spacing().interact_size.y.max(icon_side.get());
     let by_node: HashMap<TreeNode, usize> = rows
         .iter()
         .enumerate()
@@ -128,6 +177,7 @@ pub(crate) fn tree_view(
     let view = Rows {
         rows,
         icon_side,
+        pastels: *pastels,
         weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
     };

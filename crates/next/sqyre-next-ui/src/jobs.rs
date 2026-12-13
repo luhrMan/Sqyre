@@ -14,9 +14,20 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct JobId(u64);
 
+/// The UI handle a finished job wakes: one `Repaint::Tick`, which
+/// an idle window cannot drop (a bare `request_repaint` can be, and
+/// a lost wake would strand the result until the next user frame).
+struct Waker(egui::Context);
+
+impl Waker {
+    fn wake(&self) {
+        crate::Repaint::Tick.apply(&self.0);
+    }
+}
+
 #[derive(Default)]
 struct Inner {
-    ctx: Mutex<Option<egui::Context>>,
+    waker: Mutex<Option<Waker>>,
     next_id: AtomicU64,
     done: Mutex<Vec<(JobId, Box<dyn Any + Send>)>>,
 }
@@ -37,7 +48,7 @@ impl Jobs {
     /// `run` each frame; never stores app state in egui memory, only
     /// the repaint handle jobs need.
     pub(crate) fn attach(&self, ctx: egui::Context) {
-        *self.inner.ctx.lock() = Some(ctx);
+        *self.inner.waker.lock() = Some(Waker(ctx));
     }
 
     /// Start `work` on a new thread and return its id. The result is
@@ -56,8 +67,8 @@ impl Jobs {
         std::thread::spawn(move || {
             let result = work();
             inner.done.lock().push((id, Box::new(result)));
-            if let Some(ctx) = inner.ctx.lock().as_ref() {
-                ctx.request_repaint();
+            if let Some(waker) = inner.waker.lock().as_ref() {
+                waker.wake();
             }
         });
         id
@@ -87,6 +98,8 @@ mod tests {
     #[test]
     fn spawn_then_drain_returns_the_result() {
         let jobs = Jobs::new();
+        // Attach a context so completion takes the wake path.
+        jobs.attach(egui::Context::default());
         let id = jobs.spawn(|| 40 + 2);
         // Bounded poll on this thread: the job thread is the only wait.
         let mut result = None;

@@ -7,9 +7,11 @@
 pub mod button;
 pub mod checkbox;
 pub mod combo;
+pub mod drawn;
 pub mod icon;
 pub mod list;
 pub mod num_entry;
+pub mod pill;
 pub mod text_edit;
 pub mod tree;
 
