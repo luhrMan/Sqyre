@@ -23,7 +23,7 @@ bounded macro delays; the loop shell; clippy bans on raw `DragValue` and
 
 | Tree | Crates | What may change |
 |------|--------|-----------------|
-| Old | `sqyre-domain`, `-serialize`, `-validate`, `-persist`, `-ports`, `-executor`, `-ui`, `-app`, `-overlay` | Frozen: real bug fixes only, each adding an Example Map example the new tree must pass too |
+| Old | `sqyre-domain`, `-serialize`, `-validate`, `-persist`, `-ports`, `-executor`, `-ui`, `-app`, `-overlay` | Frozen: real bug fixes only, each adding an Example Map example the new tree must pass too; an old test that checks a map the new tree has changed is deleted (owner, 2026-12-12) |
 | New | `crates/next/`: `sqyre-next-domain`, `-fields-derive`, `-serialize`, `-validate`, `-persist`, `-ports`, `-bridges`, `-executor`, `-adapters`, `-theme`, `-ui`, `-app`, `-overlay`; binary `sqyre-next` | Everything, in final form |
 | Kept | `sqyre-capture`, `-input`, `-hotkeys`, `-android` (JNI), `-match`, `-vision`, `-update`, `-probe` | Additive API the adapters need; nothing the old tree uses changes. Moved onto the new crates at the switch-over, reshaped after it |
 
