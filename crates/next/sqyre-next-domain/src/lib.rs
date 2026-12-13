@@ -23,6 +23,7 @@ mod grid;
 mod item_ref;
 mod item_sort;
 mod keys;
+mod kind_ops;
 mod known_vars;
 mod macro_model;
 mod match_map;
@@ -87,6 +88,7 @@ pub use keys::{
     failsafe_modifiers_held, is_failsafe_chord, join_keys, validate_continue_key,
     validate_not_failsafe, Key, KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
 };
+pub use kind_ops::{Creatable, Deletable, Duplicable, Movable, OpKind, Renamable};
 pub use known_vars::*;
 pub use macro_model::*;
 pub use match_map::MatchMap;

@@ -10,6 +10,8 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 
+use crate::kind_ops::OpKind;
+
 use caseless::Caseless;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use unicode_normalization::UnicodeNormalization;
@@ -60,49 +62,94 @@ mod sealed {
 pub trait Kind: sealed::Sealed + 'static {
     /// The kind this marker stands for.
     const KIND: EntityKind;
+    /// The changes the kind allows, as [`EntityKind::ops`] gives them.
+    const OPS: &'static [OpKind];
 }
 
 /// The marker types of the entity kinds.
+///
+/// Each row of `kinds!` is one kind: its marker, its [`EntityKind`] and the
+/// changes it allows. A row gives the marker its capability traits
+/// ([`Creatable`](crate::Creatable), [`Renamable`](crate::Renamable), …) and [`EntityKind::ops`] its list, so
+/// what the type system allows and what a menu offers are one fact.
 pub mod kind {
-    use super::{sealed, EntityKind, Kind, ProgramEntityKind};
+    use super::{sealed, EntityKind, Kind, OpKind, ProgramEntityKind};
+    use crate::kind_ops::{Creatable, Deletable, Duplicable, Movable, Renamable};
+
+    macro_rules! allows {
+        (New, $Marker:ident) => {
+            impl Creatable for $Marker {}
+        };
+        (Duplicate, $Marker:ident) => {
+            impl Duplicable for $Marker {}
+        };
+        (Rename, $Marker:ident) => {
+            impl Renamable for $Marker {}
+        };
+        (Delete, $Marker:ident) => {
+            impl Deletable for $Marker {}
+        };
+        (Move, $Marker:ident) => {
+            impl Movable for $Marker {}
+        };
+    }
 
     macro_rules! kinds {
-        ($($(#[$doc:meta])* $Marker:ident => $kind:expr;)+) => {$(
-            $(#[$doc])*
-            #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-            pub enum $Marker {}
+        ($($(#[$doc:meta])* $Marker:ident = ($($kind:tt)+): $($op:ident),+;)+) => {
+            $(
+                $(#[$doc])*
+                #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+                pub enum $Marker {}
 
-            impl sealed::Sealed for $Marker {}
+                impl sealed::Sealed for $Marker {}
 
-            impl Kind for $Marker {
-                const KIND: EntityKind = $kind;
+                impl Kind for $Marker {
+                    const KIND: EntityKind = $($kind)+;
+                    const OPS: &'static [OpKind] = &[$(OpKind::$op),+];
+                }
+
+                $(allows!($op, $Marker);)+
+            )+
+
+            impl EntityKind {
+                /// The changes an entity of this kind may take, in menu
+                /// order. Per-entity refusals (a fixed name, the root loop)
+                /// are the library's to make.
+                pub const fn ops(self) -> &'static [OpKind] {
+                    match self {
+                        $($($kind)+ => <$Marker as Kind>::OPS,)+
+                    }
+                }
             }
-        )+};
+        };
     }
 
     kinds! {
         /// A macro.
-        Macro => EntityKind::Macro;
-        /// An action of a macro.
-        Action => EntityKind::Action;
+        Macro = (EntityKind::Macro): New, Duplicate, Rename, Delete;
+        /// An action of a macro. Its name is a field, so a new name is an
+        /// edit, not a rename.
+        Action = (EntityKind::Action): New, Duplicate, Delete, Move;
         /// A variable of a macro.
-        Variable => EntityKind::Variable;
+        Variable = (EntityKind::Variable): New, Rename, Delete;
         /// A program.
-        Program => EntityKind::Program;
+        Program = (EntityKind::Program): New, Duplicate, Rename, Delete;
         /// An item of a program.
-        Item => EntityKind::Of(ProgramEntityKind::Item);
+        Item = (EntityKind::Of(ProgramEntityKind::Item)): New, Duplicate, Rename, Delete;
         /// A point of a program.
-        Point => EntityKind::Of(ProgramEntityKind::Point);
+        Point = (EntityKind::Of(ProgramEntityKind::Point)): New, Duplicate, Rename, Delete;
         /// A search area of a program.
-        SearchArea => EntityKind::Of(ProgramEntityKind::SearchArea);
+        SearchArea = (EntityKind::Of(ProgramEntityKind::SearchArea)): New, Duplicate, Rename, Delete;
         /// A mask of a program.
-        Mask => EntityKind::Of(ProgramEntityKind::Mask);
+        Mask = (EntityKind::Of(ProgramEntityKind::Mask)): New, Duplicate, Rename, Delete;
         /// An atlas of a program.
-        Atlas => EntityKind::Of(ProgramEntityKind::Atlas);
-        /// An overlay button of a program; its name is its macro's.
-        OverlayButton => EntityKind::Of(ProgramEntityKind::OverlayButton);
+        Atlas = (EntityKind::Of(ProgramEntityKind::Atlas)): New, Duplicate, Rename, Delete;
+        /// An overlay button of a program. Its name is its macro's, so it
+        /// is renamed only with its macro, and a program holds one per
+        /// macro, so it is not duplicated.
+        OverlayButton = (EntityKind::Of(ProgramEntityKind::OverlayButton)): New, Delete;
         /// One image of an item.
-        Variant => EntityKind::Variant;
+        Variant = (EntityKind::Variant): New, Duplicate, Rename, Delete;
     }
 }
 

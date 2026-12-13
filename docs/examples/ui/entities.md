@@ -8,19 +8,21 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Kinds
 
-| Kind | Belongs to | Named | Fixed |
-|------|------------|-------|-------|
-| Macro | — | freely, except "Quick Access Hub" | — |
-| Action | a macro | optionally, and two may share a name: an action is known by its place in the tree | the root loop can't be moved or deleted |
-| Variable | a macro | without `$`, `{`, `}` or control characters, and not as a variable Sqyre sets while a macro runs | — |
-| Program | — | freely, except "temporary" | General can't be renamed or deleted |
-| Item | a program | freely | — |
-| Point | a program, per screen resolution | freely | — |
-| Search Area | a program, per screen resolution | freely | — |
-| Mask | a program | freely | — |
-| Atlas | a program | freely | — |
-| Overlay Button | a program | after the macro it starts | the Quick Access Hub can't be renamed or deleted |
-| Icon Variant | an item | freely; an item's first is "Original" | Original can't be renamed or deleted; an item's last variant can't be deleted |
+| Kind | Belongs to | Named | Changes | Fixed |
+|------|------------|-------|---------|-------|
+| Macro | — | freely, except "Quick Access Hub" | New, Duplicate, Rename, Delete | — |
+| Action | a macro | optionally, and two may share a name: an action is known by its place in the tree | New, Duplicate, Delete, Move | the root loop can't be moved or deleted |
+| Variable | a macro | without `$`, `{`, `}` or control characters, and not as a variable Sqyre sets while a macro runs | New, Rename, Delete | — |
+| Program | — | freely, except "temporary" | New, Duplicate, Rename, Delete | General can't be renamed or deleted |
+| Item | a program | freely | New, Duplicate, Rename, Delete | — |
+| Point | a program, per screen resolution | freely | New, Duplicate, Rename, Delete | — |
+| Search Area | a program, per screen resolution | freely | New, Duplicate, Rename, Delete | — |
+| Mask | a program | freely | New, Duplicate, Rename, Delete | — |
+| Atlas | a program | freely | New, Duplicate, Rename, Delete | — |
+| Overlay Button | a program | after the macro it starts | New, Delete | the Quick Access Hub can't be deleted |
+| Icon Variant | an item | freely; an item's first is "Original" | New, Duplicate, Rename, Delete | Original can't be renamed or deleted; an item's last variant can't be deleted |
+
+- A kind offers only the changes its row lists, wherever a change starts: its list's New, its row menus, shortcuts and the command palette. Editing an entity's fields is not one of them; every kind's fields can be edited, an action's name included.
 
 ### Names
 
@@ -70,6 +72,11 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - An icon variant is its file: when the file can't be written, moved or removed, nothing changes.
 
 ## Examples
+
+### Kinds
+
+- the one where each kind's changes are read from the Kinds table → they are the changes the kind allows: an action can be moved and not renamed, an overlay button only made and deleted  
+  `Test: crates/next/sqyre-next-domain/tests/kinds_table.rs::the_kinds_table_lists_the_changes_each_kind_allows`
 
 ### Names
 

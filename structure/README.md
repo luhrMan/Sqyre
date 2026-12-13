@@ -387,27 +387,30 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    What a kind allows is a fact about the kind, so it lives in domain
    beside the rest of them, not in persist: each row of domain's `kinds!`
    table lists its ops, and emits both the sealed capability impls on its
-   marker (which bound persist's `Op` constructors) and the spec's `ops:
-   &'static [OpKind]` (which the renderer reads to place row menus, and
+   marker (which bound persist's `Op` constructors) and `EntityKind::ops()
+   -> &'static [OpKind]` (which the renderer reads to place row menus, and
    `next-app` maps onto its `Command`, adding Save, Revert, Undo and Redo).
+   An overlay button keeps only New and Delete: its name is its macro's, so
+   a button for another macro is a new one (owner, 2026-12-12).
    Whether a delete moves files is the spec's `files`, not a second flag
    (owner, 2026-12-12). The entities map's Kinds table lists each kind's
-   changes, checked against the specs.
+   changes, checked against `EntityKind::ops()`.
 
    ```rust
    kinds! {
-       Macro         => EntityKind::Macro: New, Duplicate, Rename, Delete;
-       Action        => EntityKind::Action: New, Duplicate, Delete, Move;
-       Variable      => EntityKind::Variable: New, Rename, Delete;
-       Program       => EntityKind::Program: New, Duplicate, Rename, Delete;
-       Item          => …: New, Duplicate, Rename, Delete;
-       Point         => …: New, Duplicate, Rename, Delete;
-       SearchArea    => …: New, Duplicate, Rename, Delete;
-       Mask          => …: New, Duplicate, Rename, Delete;
-       Atlas         => …: New, Duplicate, Rename, Delete;
-       OverlayButton => …: New, Delete;   // its name is its macro's
-       Variant       => EntityKind::Variant: New, Duplicate, Rename, Delete;
+       Macro         = (EntityKind::Macro): New, Duplicate, Rename, Delete;
+       Action        = (EntityKind::Action): New, Duplicate, Delete, Move;
+       Variable      = (EntityKind::Variable): New, Rename, Delete;
+       Program       = (EntityKind::Program): New, Duplicate, Rename, Delete;
+       Item          = (…): New, Duplicate, Rename, Delete;
+       Point         = (…): New, Duplicate, Rename, Delete;
+       SearchArea    = (…): New, Duplicate, Rename, Delete;
+       Mask          = (…): New, Duplicate, Rename, Delete;
+       Atlas         = (…): New, Duplicate, Rename, Delete;
+       OverlayButton = (…): New, Delete;   // its name is its macro's
+       Variant       = (EntityKind::Variant): New, Duplicate, Rename, Delete;
    }
+
    ```
 
    Every saved kind is `Entity` (updatable). An action's `name` is a
