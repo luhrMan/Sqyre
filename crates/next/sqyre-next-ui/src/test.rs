@@ -632,6 +632,163 @@ mod tests {
         );
     }
 
+    /// A form over one saved value (the walk's `cx.form`).
+    struct FormRoot<'a>(&'a mut dyn sqyre_next_domain::Visit);
+
+    impl View for FormRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.form(self.0);
+        }
+    }
+
+    struct FormApp<T: sqyre_next_domain::Visit + 'static> {
+        value: T,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl<T: sqyre_next_domain::Visit + 'static> FormApp<T> {
+        fn new(value: T) -> Self {
+            Self {
+                value,
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl<T: sqyre_next_domain::Visit + 'static> App for FormApp<T> {
+        type Root<'a> = FormRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: FormRoot(&mut self.value),
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// Visible label counts of `value`'s form, recursing exactly as
+    /// the walk does (nested, toggled-on, chosen alternative, rows):
+    /// a field counts when its own type's `ignores` does not hide it.
+    fn visible_label_counts(
+        value: &dyn sqyre_next_domain::Visit,
+    ) -> std::collections::HashMap<String, usize> {
+        use sqyre_next_domain::FieldRef;
+
+        fn collect(
+            value: &dyn sqyre_next_domain::Visit,
+            out: &mut std::collections::HashMap<String, usize>,
+        ) {
+            value.visit(&mut |spec, field| {
+                if value.ignores(spec) {
+                    return;
+                }
+                *out.entry(spec.label.to_string()).or_default() += 1;
+                match field {
+                    FieldRef::Nested(inner) => collect(inner, out),
+                    FieldRef::Toggle(Some(inner)) => collect(inner, out),
+                    FieldRef::Toggle(None) => {}
+                    FieldRef::OneOf(chosen) => {
+                        if let FieldRef::Nested(inner) = chosen.chosen().1 {
+                            collect(inner, out);
+                        }
+                    }
+                    FieldRef::Rows(rows) => {
+                        for i in 0..rows.len() {
+                            collect(rows.row(i), out);
+                        }
+                    }
+                    FieldRef::Keyed(rows) => {
+                        for i in 0..rows.len() {
+                            collect(rows.row(i), out);
+                        }
+                    }
+                    FieldRef::Action(action) => collect(&action.kind, out),
+                    _ => {}
+                }
+            });
+        }
+        let mut counts = std::collections::HashMap::new();
+        collect(value, &mut counts);
+        counts
+    }
+
+    /// Label-node count for `label` in `harness` (text labels only,
+    /// not the widgets they name).
+    fn label_node_count<A: App>(harness: &Harness<A>, label: &str) -> usize {
+        harness
+            .inner
+            .query_all_by_role_and_label(egui::accesskit::Role::Label, label)
+            .count()
+    }
+
+    fn assert_form_labels<A: App>(
+        harness: &mut Harness<A>,
+        expected: &std::collections::HashMap<String, usize>,
+        what: &str,
+    ) {
+        if harness.has_label("Advanced") {
+            harness.click_label("Advanced");
+            harness.run_steps(2);
+        }
+        for (label, count) in expected {
+            assert_eq!(
+                label_node_count(harness, label),
+                *count,
+                "{what}: label {label:?} must render {count} time(s)"
+            );
+        }
+    }
+
+    /// Every blank action type: the walk shows each visible field's
+    /// label exactly as many times as the type has such fields, and
+    /// an ignored field's label never (I21; 5a's table test).
+    #[test]
+    fn every_blank_action_type_renders_each_visible_label_once() {
+        use sqyre_next_domain::{ActionKind, ActionType};
+
+        for ty in ActionType::ALL {
+            let blank = ActionKind::blank(*ty);
+            let expected = visible_label_counts(&blank);
+            let mut harness = Harness::new(FormApp::new(blank));
+            harness.run_steps(2);
+            assert_form_labels(&mut harness, &expected, &format!("{ty:?}"));
+        }
+    }
+
+    /// The other saved kinds the walk already renders: a macro's
+    /// meta and a program point, each label once, ignored never.
+    /// Settings groups arrive with next-app's settings types.
+    #[test]
+    fn macro_meta_and_point_forms_render_each_visible_label_once() {
+        use sqyre_next_domain::{MacroMeta, Point};
+
+        let meta = MacroMeta::default();
+        let expected = visible_label_counts(&meta);
+        let mut harness = Harness::new(FormApp::new(meta));
+        harness.run_steps(2);
+        assert_form_labels(&mut harness, &expected, "MacroMeta");
+
+        let point = Point::default();
+        let expected = visible_label_counts(&point);
+        let mut harness = Harness::new(FormApp::new(point));
+        harness.run_steps(2);
+        assert_form_labels(&mut harness, &expected, "Point");
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {

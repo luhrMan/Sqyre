@@ -8,7 +8,7 @@ use sqyre_next_domain::SaveVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
-    Bounded, ColorSource, CoordRef, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, NameKey,
+    Bounded, ColorSource, CoordRef, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, Move, NameKey,
     NameRule, ProgramEntityKind, ResolveError, ScalarValue, VariableStore, Visit, WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
@@ -843,6 +843,19 @@ impl FieldCheck<'_> {
                 validate_variable_assignment_name(variable_name.as_str())
                     .map_err(|e| self.problem(ActionProblem::SaveName(Box::new(e))))?;
             }
+            // Smooth low must not pass smooth high, on the low field
+            // in the must-be-between form (decision 4). Only while
+            // Smooth is on: off, both fields are ignored (I21) and
+            // their own ranges are not even checked. Reaching here
+            // means both values are inside their [0, 1] ranges, so
+            // the order range [0, high] is always well-formed.
+            ActionKind::Move(m) if m.smooth && m.smooth_low > m.smooth_high => {
+                return Err(ValidateError::OutOfRange {
+                    action: self.action,
+                    field: Move::SMOOTH_LOW.spec(),
+                    range: Bounded::new("smooth low", Bounded::SMOOTH_LOW.min, m.smooth_high),
+                });
+            }
             _ => {}
         }
         Ok(())
@@ -1102,10 +1115,18 @@ mod tests {
             let (t, field, range) = (case.action, case.field.key, case.range);
             for ok in [range.min, range.max] {
                 let a = with_bounded(&case, ok).expect("a value in range is held");
+                // The field's own range accepts its ends. (A cross-field
+                // rule may still reject the whole action with a different
+                // OutOfRange — smooth low past smooth high — which has its
+                // own test; it must not mask this one's promise.)
                 assert!(
                     !matches!(
                         validate_action_persist(&a, None),
-                        Err(ValidateError::OutOfRange { .. })
+                        Err(ValidateError::OutOfRange {
+                            field: f,
+                            range: r,
+                            ..
+                        }) if f == case.field && r == case.range
                     ),
                     "{t:?} {field} = {ok}"
                 );
@@ -2024,6 +2045,43 @@ mod tests {
             ),
             "an unused smooth curve is not range-checked"
         );
+    }
+
+    /// Smooth low past smooth high is a field problem on the low
+    /// field, only while Smooth is on (decision 4).
+    #[test]
+    fn smooth_low_above_high_is_rejected_only_while_smooth() {
+        use sqyre_next_domain::test_support::blank_with;
+
+        let moved = |smooth: bool, low: f64, high: f64| {
+            blank_with(ActionType::Move, |k| {
+                if let ActionKind::Move(m) = k {
+                    m.point = sqyre_next_domain::CoordRef::point("Game", "Spot");
+                    m.smooth = smooth;
+                    m.smooth_low = low;
+                    m.smooth_high = high;
+                }
+            })
+        };
+        let inverted = moved(true, 0.5, 0.2);
+        let error = validate_action(&inverted, None).expect_err("low above high");
+        assert_eq!(
+            error,
+            ValidateError::OutOfRange {
+                action: ActionType::Move,
+                field: Move::SMOOTH_LOW.spec(),
+                range: Bounded::new("smooth low", 0.0, 0.2),
+            }
+        );
+        assert_eq!(
+            error.to_string(),
+            "Mouse Move: Smooth low must be between 0 and 0.2"
+        );
+        // Equal ends are fine, and Smooth off ignores both fields.
+        assert!(validate_action(&moved(true, 0.2, 0.2), None).is_ok());
+        assert!(validate_action(&moved(false, 0.5, 0.2), None).is_ok());
+        // Persist mode rejects it too (a range problem blocks saving).
+        assert!(validate_action_persist(&inverted, None).is_err());
     }
 
     #[test]

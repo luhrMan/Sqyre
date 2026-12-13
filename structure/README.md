@@ -760,7 +760,12 @@ paint their category's pastel type badge. Commit 4b landed after
 it: the one texture store (renderer-owned, threaded through
 `ShowCx`) and the brand-S spinner on it, beside the toolbar's
 running macro; the image view leaf lands with its first consumer
-(the Data Editor's thumbnails), not before. 0d stays deferred
+(the Data Editor's thumbnails), not before. Commit 5a landed after
+it: nested field groups sit in cards, every blank action type,
+MacroMeta and Point render each visible label exactly the times
+their types hold such fields (ignored fields never), and Mouse
+Move's smooth low past its high is a field problem on the low field
+while Smooth is on. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

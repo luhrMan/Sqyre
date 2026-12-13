@@ -6,6 +6,7 @@
 
 pub mod brand_s;
 pub mod button;
+pub mod card;
 pub mod checkbox;
 pub mod combo;
 pub mod drawn;

@@ -22,7 +22,7 @@ use crate::widgets::{self, Choice};
 
 impl ShowCx<'_> {
     /// Render a saved value's fields as a form, editing it in place.
-    pub fn form<T: Visit>(&mut self, value: &mut T) {
+    pub fn form(&mut self, value: &mut dyn Visit) {
         show_form_dyn(self, value);
     }
 
@@ -373,7 +373,14 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Rows(value) => rows_edit(cx, spec, value),
         FieldMut::Keyed(value) => keyed_edit(cx, spec, value),
         FieldMut::Nested(value) => {
-            show_form_dyn(cx, value);
+            // A nested struct is a group: its fields sit in one card.
+            let path = cx.path().clone();
+            let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+            crate::widgets::card::card(ui, theme, |ui| {
+                let mut inner =
+                    ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+                show_form_dyn(&mut inner, value);
+            });
             false
         }
         FieldMut::Toggle(value) => {
