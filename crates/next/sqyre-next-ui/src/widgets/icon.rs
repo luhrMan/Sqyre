@@ -29,6 +29,45 @@ impl ActionIconSpec {
     }
 }
 
+/// What a button leads with: a Phosphor glyph or a hand-painted form.
+/// Every app-facing button requires one (`ShowCx::button` and
+/// friends), so a button cannot be built text-only; the renderer's
+/// own menu and row buttons are text, kept below `widgets/` where
+/// app views cannot reach them. The glyph is decorative — the
+/// button's label stays its accessible name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ButtonIcon {
+    /// A Phosphor (or other font) glyph shown before the label.
+    Glyph(&'static str),
+    /// A hand-painted action form shown before the label.
+    Painted(ActionIconSpec),
+}
+
+impl From<ActionIconSpec> for ButtonIcon {
+    fn from(spec: ActionIconSpec) -> Self {
+        Self::Painted(spec)
+    }
+}
+
+/// The glyphs buttons lead with (Phosphor regular), aliased so app
+/// views name a meaning without naming the font crate.
+pub mod glyph {
+    use egui_phosphor::regular;
+
+    pub const ARROW_CLOCKWISE: &str = regular::ARROW_CLOCKWISE;
+    pub const ARROW_COUNTER_CLOCKWISE: &str = regular::ARROW_COUNTER_CLOCKWISE;
+    pub const CHECK: &str = regular::CHECK;
+    pub const COPY: &str = regular::COPY;
+    pub const ERASER: &str = regular::ERASER;
+    pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
+    pub const PENCIL: &str = regular::PENCIL;
+    pub const PLAY: &str = regular::PLAY;
+    pub const PLUS: &str = regular::PLUS;
+    pub const STOP: &str = regular::STOP;
+    pub const TRASH: &str = regular::TRASH;
+    pub const X: &str = regular::X;
+}
+
 /// A painter thin enough that icon code never names raw egui shapes
 /// outside `widgets/`.
 pub(crate) struct Pen<'a>(&'a egui::Painter);

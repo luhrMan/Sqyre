@@ -150,7 +150,18 @@ mod tests {
 
     impl View for ButtonRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            if cx.button("Press me") {
+            if cx.button(
+                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLAY),
+                "Press me",
+            ) {
+                cx.intent(Intent::Run(Path::root(), Command::RunMacro));
+            }
+            if cx.button(
+                crate::widgets::icon::ButtonIcon::Painted(
+                    crate::widgets::icon::ActionIconSpec::MouseDrag,
+                ),
+                "Paint me",
+            ) {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
         }
@@ -361,5 +372,10 @@ mod tests {
         harness.click_label("Press me");
         harness.run();
         assert_eq!(harness.state().clicks, 1);
+        // The painted-icon button keeps its plain label and clicks.
+        assert!(harness.has_label("Paint me"));
+        harness.click_label("Paint me");
+        harness.run();
+        assert_eq!(harness.state().clicks, 2);
     }
 }

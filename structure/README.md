@@ -730,7 +730,10 @@ harness). 0c landed: the Macros page wired to the real library in
 `MacroLookup`/`RunCatalog` over a library snapshot, General seeding
 through a commit, one `RunKit::launch` site, and Harness fixtures
 (render, edit, Save round-trip, rename keeps selection, frames from
-cached rows, the first audit scene). 0d's live gate is pending the
+cached rows, the first audit scene). App-facing buttons lead with an
+icon by construction: `ShowCx::button` requires a `ButtonIcon`, and
+text-only buttons stay internal to `widgets/` for menu and row
+buttons. 0d's live gate is pending the
 owner's pivot decision: the copied owner data loads with every form
 broken (14 macros, 11 programs, none clean — the deferred converter's
 scope), so no copied macro can run until one is fixed by hand, and

@@ -7,7 +7,9 @@ use sqyre_next_domain::{
     kind, Action, ActionKind, EntityId, LoopJumpMode, PressInput, PressState, TreeNodeRef,
 };
 use sqyre_next_persist::{Draft, UndoState};
-use sqyre_next_ui::{ActionIconSpec, Command, Intent, Path, ShowCx, TreeNode, TreeRow, View};
+use sqyre_next_ui::{
+    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, ShowCx, TreeNode, TreeRow, View,
+};
 
 /// The root value: toolbar, status line, and the current page.
 #[derive(View)]
@@ -37,20 +39,35 @@ impl View for ToolbarView {
         cx.horizontal(|cx| {
             if let Some(name) = &self.running_macro {
                 let path = self.selected_macro.clone().unwrap_or_else(Path::root);
-                cx.command_button(&path, Command::StopRun, "Stop");
+                cx.command_button(
+                    &path,
+                    Command::StopRun,
+                    ButtonIcon::Glyph(glyph::STOP),
+                    "Stop",
+                );
                 cx.text(&format!("Running {name}"));
             } else {
                 let tip = "Select a runnable macro";
-                if cx.button_enabled("Run", self.can_run, tip) {
+                if cx.button_enabled(ButtonIcon::Glyph(glyph::PLAY), "Run", self.can_run, tip) {
                     if let Some(path) = &self.selected_macro {
                         cx.intent(Intent::Run(path.clone(), Command::RunMacro));
                     }
                 }
             }
-            if cx.button_enabled("Undo", self.undo.can_undo, "") {
+            if cx.button_enabled(
+                ButtonIcon::Glyph(glyph::ARROW_COUNTER_CLOCKWISE),
+                "Undo",
+                self.undo.can_undo,
+                "",
+            ) {
                 cx.intent(Intent::Run(Path::root(), Command::Undo));
             }
-            if cx.button_enabled("Redo", self.undo.can_redo, "") {
+            if cx.button_enabled(
+                ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+                "Redo",
+                self.undo.can_redo,
+                "",
+            ) {
                 cx.intent(Intent::Run(Path::root(), Command::Redo));
             }
         });
@@ -128,7 +145,7 @@ impl View for MacroCenterView<'_> {
             if cx.text_edit("Macro name", &mut *self.rename_text) {
                 cx.intent(Intent::Edited(macro_path.clone()));
             }
-            if cx.button("Rename") {
+            if cx.button(ButtonIcon::Glyph(glyph::PENCIL), "Rename") {
                 cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
             }
         });
@@ -168,10 +185,15 @@ impl View for ActionFormView<'_> {
         let path = Path::action(id);
         let dirty = self.dirty;
         cx.horizontal(|cx| {
-            if cx.button_enabled("Save action", dirty, "No changes to save") {
+            if cx.button_enabled(
+                ButtonIcon::Glyph(glyph::FLOPPY_DISK),
+                "Save action",
+                dirty,
+                "No changes to save",
+            ) {
                 cx.intent(Intent::Run(path.clone(), Command::Save));
             }
-            if cx.button("Revert action") {
+            if cx.button(ButtonIcon::Glyph(glyph::ERASER), "Revert action") {
                 cx.intent(Intent::Run(path, Command::Revert));
             }
         });

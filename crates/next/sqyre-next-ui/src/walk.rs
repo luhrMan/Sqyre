@@ -176,7 +176,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             if changed {
                 *value = Some(on);
             }
-            if value.is_some() && widgets::button(row.ui(), "clear") {
+            if value.is_some() && widgets::text_button(row.ui(), "clear") {
                 *value = None;
                 changed = true;
             }
@@ -426,7 +426,7 @@ fn item_refs_edit(
                 *item = sqyre_next_domain::ItemRef::parse(&text);
                 changed = true;
             }
-            if widgets::button(ui, "Remove") {
+            if widgets::text_button(ui, "Remove") {
                 remove_at = Some(index);
             }
         });
@@ -458,7 +458,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                     changed = true;
                 }
             }
-            if widgets::button(ui, "Remove") {
+            if widgets::text_button(ui, "Remove") {
                 remove_at = Some(index);
             }
         });
@@ -503,7 +503,7 @@ fn rows_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn Row
     let mut remove_at = None;
     for index in 0..value.len() {
         scoped(cx, Segment::Index(index), |cx| {
-            if cx.horizontal(|row| widgets::button(row.ui(), "Remove")) {
+            if cx.horizontal(|row| widgets::text_button(row.ui(), "Remove")) {
                 remove_at = Some(index);
             }
             show_form_dyn(cx, value.row_mut(index));
@@ -530,12 +530,12 @@ fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn Ke
 fn stepper_u8(ui: &mut egui::Ui, value: &mut u8) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if widgets::button(ui, "−") {
+        if widgets::text_button(ui, "−") {
             *value = value.saturating_sub(1);
             changed = true;
         }
         ui.label(value.to_string());
-        if widgets::button(ui, "+") {
+        if widgets::text_button(ui, "+") {
             *value = value.saturating_add(1);
             changed = true;
         }
@@ -546,14 +546,14 @@ fn stepper_u8(ui: &mut egui::Ui, value: &mut u8) -> bool {
 fn stepper_nonzero(ui: &mut egui::Ui, value: &mut NonZeroU32) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if widgets::button(ui, "−") {
+        if widgets::text_button(ui, "−") {
             if let Some(next) = NonZeroU32::new(value.get().saturating_sub(1)) {
                 *value = next;
             }
             changed = true;
         }
         ui.label(value.to_string());
-        if widgets::button(ui, "+") {
+        if widgets::text_button(ui, "+") {
             *value = NonZeroU32::new(value.get().saturating_add(1)).expect("positive + 1");
             changed = true;
         }

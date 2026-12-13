@@ -16,6 +16,7 @@ use crate::path::{Path, Segment};
 use crate::problem::Problem;
 use crate::services::{Capability, Services};
 use crate::widgets;
+use crate::widgets::icon::ButtonIcon;
 
 /// One view in the walk. Derived for view-state types
 /// (`#[derive(View)]`), written by hand only where drawing is the
@@ -289,23 +290,37 @@ impl<'a> ShowCx<'a> {
         self.ui.label(text);
     }
 
-    /// A text button; `true` when clicked this frame.
-    pub fn button(&mut self, label: &str) -> bool {
-        widgets::button(self.ui, label)
+    /// An icon-first button; `true` when clicked this frame. The
+    /// icon is required, so a button cannot be built text-only here.
+    pub fn button(&mut self, icon: ButtonIcon, label: &str) -> bool {
+        widgets::button(self.ui, &icon, label)
     }
 
-    /// A button that emits `Intent::Run(path, command)` when clicked.
-    pub fn command_button(&mut self, path: &Path, command: Command, label: &str) -> bool {
-        let clicked = widgets::button(self.ui, label);
+    /// An icon-first button that emits `Intent::Run(path, command)`
+    /// when clicked.
+    pub fn command_button(
+        &mut self,
+        path: &Path,
+        command: Command,
+        icon: ButtonIcon,
+        label: &str,
+    ) -> bool {
+        let clicked = widgets::button(self.ui, &icon, label);
         if clicked {
             self.intent(Intent::Run(path.clone(), command));
         }
         clicked
     }
 
-    /// A button (possibly disabled with its reason as a tip).
-    pub fn button_enabled(&mut self, label: &str, enabled: bool, tip: &str) -> bool {
-        widgets::button_enabled(self.ui, label, enabled, tip)
+    /// An icon-first button, possibly disabled with its reason as a tip.
+    pub fn button_enabled(
+        &mut self,
+        icon: ButtonIcon,
+        label: &str,
+        enabled: bool,
+        tip: &str,
+    ) -> bool {
+        widgets::button_enabled(self.ui, &icon, label, enabled, tip)
     }
 
     /// Run `f` inside a vertical scroll area in this node's scope.
