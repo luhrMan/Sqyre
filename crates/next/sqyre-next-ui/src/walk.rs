@@ -17,6 +17,7 @@ use crate::path::Segment;
 use crate::shell::to_egui_color;
 use crate::surface;
 use crate::view::{RefOption, ShowCx};
+use crate::widgets::icon::{glyph, ButtonIcon};
 use crate::widgets::{self, Choice};
 
 impl ShowCx<'_> {
@@ -176,17 +177,25 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             if changed {
                 *value = Some(on);
             }
-            if value.is_some() && widgets::text_button(row.ui(), "clear") {
+            if value.is_some()
+                && widgets::icon_button(row.ui(), &ButtonIcon::Glyph(glyph::X), "Clear")
+            {
                 *value = None;
                 changed = true;
             }
             changed
         }),
         FieldMut::Number(number) => match number {
-            sqyre_next_domain::NumberMut::Int(value) => widgets::unbounded_i64(cx.ui(), value),
-            sqyre_next_domain::NumberMut::Float(value) => widgets::unbounded_f64(cx.ui(), value),
-            sqyre_next_domain::NumberMut::Byte(value) => stepper_u8(cx.ui(), value),
-            sqyre_next_domain::NumberMut::Positive(value) => stepper_nonzero(cx.ui(), value),
+            sqyre_next_domain::NumberMut::Int(value) => {
+                widgets::unbounded_i64(cx.ui(), spec.label, value)
+            }
+            sqyre_next_domain::NumberMut::Float(value) => {
+                widgets::unbounded_f64(cx.ui(), spec.label, value)
+            }
+            sqyre_next_domain::NumberMut::Byte(value) => stepper_u8(cx.ui(), spec.label, value),
+            sqyre_next_domain::NumberMut::Positive(value) => {
+                stepper_nonzero(cx.ui(), spec.label, value)
+            }
             sqyre_next_domain::NumberMut::OptionalPositive(value) => {
                 let range = Bounded::new(spec.label, 1.0, 1_000_000.0);
                 widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
@@ -228,7 +237,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 widgets::bounded_optional_f64(cx.ui(), spec.label, value, &range, spec.unit)
             }
         },
-        FieldMut::Positive(value) => stepper_nonzero(cx.ui(), value),
+        FieldMut::Positive(value) => stepper_nonzero(cx.ui(), spec.label, value),
         FieldMut::OptionalPositive(value) => {
             let range = Bounded::new(spec.label, 1.0, 1_000_000.0);
             widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
@@ -426,7 +435,11 @@ fn item_refs_edit(
                 *item = sqyre_next_domain::ItemRef::parse(&text);
                 changed = true;
             }
-            if widgets::text_button(ui, "Remove") {
+            if widgets::icon_button(
+                ui,
+                &ButtonIcon::Glyph(glyph::TRASH),
+                &format!("Remove {row_label}"),
+            ) {
                 remove_at = Some(index);
             }
         });
@@ -458,7 +471,11 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                     changed = true;
                 }
             }
-            if widgets::text_button(ui, "Remove") {
+            if widgets::icon_button(
+                ui,
+                &ButtonIcon::Glyph(glyph::TRASH),
+                &format!("Remove {row_label}"),
+            ) {
                 remove_at = Some(index);
             }
         });
@@ -498,12 +515,18 @@ fn fixed_color_edit(ui: &mut egui::Ui, spec: &'static FieldSpec, value: &mut Opt
     changed
 }
 
-fn rows_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn RowList) -> bool {
+fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowList) -> bool {
     let mut changed = false;
     let mut remove_at = None;
     for index in 0..value.len() {
         scoped(cx, Segment::Index(index), |cx| {
-            if cx.horizontal(|row| widgets::text_button(row.ui(), "Remove")) {
+            if cx.horizontal(|row| {
+                widgets::icon_button(
+                    row.ui(),
+                    &ButtonIcon::Glyph(glyph::TRASH),
+                    &format!("Remove {} {}", spec.label, index + 1),
+                )
+            }) {
                 remove_at = Some(index);
             }
             show_form_dyn(cx, value.row_mut(index));
@@ -527,15 +550,23 @@ fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn Ke
     false
 }
 
-fn stepper_u8(ui: &mut egui::Ui, value: &mut u8) -> bool {
+fn stepper_u8(ui: &mut egui::Ui, label: &str, value: &mut u8) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if widgets::text_button(ui, "−") {
+        if widgets::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             *value = value.saturating_sub(1);
             changed = true;
         }
         ui.label(value.to_string());
-        if widgets::text_button(ui, "+") {
+        if widgets::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value = value.saturating_add(1);
             changed = true;
         }
@@ -543,17 +574,25 @@ fn stepper_u8(ui: &mut egui::Ui, value: &mut u8) -> bool {
     changed
 }
 
-fn stepper_nonzero(ui: &mut egui::Ui, value: &mut NonZeroU32) -> bool {
+fn stepper_nonzero(ui: &mut egui::Ui, label: &str, value: &mut NonZeroU32) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if widgets::text_button(ui, "−") {
+        if widgets::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             if let Some(next) = NonZeroU32::new(value.get().saturating_sub(1)) {
                 *value = next;
             }
             changed = true;
         }
         ui.label(value.to_string());
-        if widgets::text_button(ui, "+") {
+        if widgets::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value = NonZeroU32::new(value.get().saturating_add(1)).expect("positive + 1");
             changed = true;
         }

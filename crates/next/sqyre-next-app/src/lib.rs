@@ -858,6 +858,9 @@ mod tests {
         assert!(harness.has_label_contains("Farm"), "macro list renders");
         assert!(harness.has_label_contains("Image Search"), "tree renders");
         assert!(harness.has_label("Save action"), "form renders");
+        // The walk's number steppers are icon buttons named by field.
+        assert!(harness.has_label("Decrease Tolerance"), "stepper renders");
+        assert!(harness.has_label("Increase Tolerance"), "stepper renders");
         harness.click_label("Save action");
         harness.run();
         let app = harness.state();

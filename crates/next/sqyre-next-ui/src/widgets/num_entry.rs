@@ -6,6 +6,8 @@
 use sqyre_next_domain::Bounded;
 use std::num::NonZeroU32;
 
+use super::icon::{glyph, ButtonIcon};
+
 fn step(range: &Bounded) -> f64 {
     let step = (range.max - range.min) / 100.0;
     if step > 0.0 {
@@ -29,7 +31,11 @@ pub(crate) fn bounded_f64(
 ) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if super::button::text_button(ui, "−") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             // A stepper move is explicit entry, so it lands in range.
             *value = (*value - step(range)).clamp(range.min, range.max);
             changed = true;
@@ -41,7 +47,11 @@ pub(crate) fn bounded_f64(
         );
         super::labeled(&slider, egui::WidgetType::Slider, true, label);
         changed |= slider.changed();
-        if super::button::text_button(ui, "+") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value = (*value + step(range)).clamp(range.min, range.max);
             changed = true;
         }
@@ -63,7 +73,11 @@ pub(crate) fn bounded_i64(
     let mut changed = false;
     ui.horizontal(|ui| {
         let one = step(range).max(1.0) as i32;
-        if super::button::text_button(ui, "−") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             *value = (*value - one).clamp(min, max);
             changed = true;
         }
@@ -74,7 +88,11 @@ pub(crate) fn bounded_i64(
         );
         super::labeled(&slider, egui::WidgetType::Slider, true, label);
         changed |= slider.changed();
-        if super::button::text_button(ui, "+") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value = (*value + one).clamp(min, max);
             changed = true;
         }
@@ -123,7 +141,11 @@ fn bounded_u32(
     let mut changed = false;
     ui.horizontal(|ui| {
         let one = step(bounded).max(1.0) as u32;
-        if super::button::text_button(ui, "−") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             *value = (*value)
                 .saturating_sub(one)
                 .clamp(*range.start(), *range.end());
@@ -136,7 +158,11 @@ fn bounded_u32(
         );
         super::labeled(&slider, egui::WidgetType::Slider, true, label);
         changed |= slider.changed();
-        if super::button::text_button(ui, "+") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value = (*value + one).clamp(*range.start(), *range.end());
             changed = true;
         }
@@ -168,15 +194,23 @@ pub(crate) fn bounded_optional_f64(
 }
 
 /// Unbounded `i32` entry: steppers around the value.
-pub(crate) fn unbounded_i64(ui: &mut egui::Ui, value: &mut i32) -> bool {
+pub(crate) fn unbounded_i64(ui: &mut egui::Ui, label: &str, value: &mut i32) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if super::button::text_button(ui, "−") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             *value = value.saturating_sub(1);
             changed = true;
         }
         ui.label(value.to_string());
-        if super::button::text_button(ui, "+") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value = value.saturating_add(1);
             changed = true;
         }
@@ -185,15 +219,23 @@ pub(crate) fn unbounded_i64(ui: &mut egui::Ui, value: &mut i32) -> bool {
 }
 
 /// Unbounded `f64` entry: steppers around the value.
-pub(crate) fn unbounded_f64(ui: &mut egui::Ui, value: &mut f64) -> bool {
+pub(crate) fn unbounded_f64(ui: &mut egui::Ui, label: &str, value: &mut f64) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        if super::button::text_button(ui, "−") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MINUS),
+            &format!("Decrease {label}"),
+        ) {
             *value -= 0.1;
             changed = true;
         }
         ui.label(format!("{value:.2}"));
-        if super::button::text_button(ui, "+") {
+        if super::button::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::PLUS),
+            &format!("Increase {label}"),
+        ) {
             *value += 0.1;
             changed = true;
         }

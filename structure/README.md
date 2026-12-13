@@ -730,10 +730,11 @@ harness). 0c landed: the Macros page wired to the real library in
 `MacroLookup`/`RunCatalog` over a library snapshot, General seeding
 through a commit, one `RunKit::launch` site, and Harness fixtures
 (render, edit, Save round-trip, rename keeps selection, frames from
-cached rows, the first audit scene). App-facing buttons are
-icon-first by construction (`ShowCx::button` requires a
-`ButtonIcon`; text-only buttons stay internal to `widgets/` for menu
-and row buttons), and every slice call site uses the icon-only form:
+cached rows, the first audit scene). Buttons are icon-first by
+construction (`ShowCx::button` requires a `ButtonIcon`, as do the
+walk's own row buttons — Remove, Clear, the number steppers; only
+menu choice rows are plain text), and every slice call site uses the
+icon-only form:
 no text is drawn, and the required label is the accessible name and
 hover tip, so such a button is never unnamed. 0d's live gate is
 pending the owner's pivot decision: the copied owner data loads with every form

@@ -1,21 +1,12 @@
-//! The buttons: app-facing buttons lead with a [`ButtonIcon`] and
-//! keep their label as the accessible name; the renderer's own row
-//! and menu buttons are text-only and stay below this module.
+//! The buttons: every button leads with a [`ButtonIcon`] — with its
+//! label beside it, or icon-only with the label as its accessible
+//! name and tip. There is no text-only button; menu choice rows in
+//! `combo` are the one place plain text acts as a button, because
+//! the text is the choice.
 
 use sqyre_next_theme::Size;
 
 use super::icon::{paint, ButtonIcon};
-
-/// A text button for the renderer's own rows (steppers, Remove);
-/// `true` when clicked this frame. App views do not reach this:
-/// their buttons go through `ShowCx` and lead with an icon.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn text_button(ui: &mut egui::Ui, label: &str) -> bool {
-    ui.add(egui::Button::new(label)).clicked()
-}
 
 /// An icon-first button; `true` when clicked this frame.
 pub(crate) fn button(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> bool {
