@@ -36,8 +36,9 @@ pub use problem::{Problem, Problems, Severity};
 pub use repaint::Repaint;
 pub use services::{Capability, Services};
 pub use shell::{run, RunError, ShellOptions};
-pub use view::{App, Frame, FrameCx, RefOption, RefOptions, ShowCx, View, ViewCx};
+pub use view::{App, Frame, FrameCx, RefOption, RefOptions, RowOutcome, ShowCx, View, ViewCx};
 pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
+pub use widgets::list::{name_matches, SortDir};
 pub use widgets::tree::{TreeMove, TreeNode, TreeOutcome, TreeRow};
 
 /// `#[derive(View)]` for view-state types; see the derive's docs.

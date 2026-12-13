@@ -67,6 +67,8 @@ pub mod glyph {
     pub const PENCIL: &str = regular::PENCIL;
     pub const PLAY: &str = regular::PLAY;
     pub const PLUS: &str = regular::PLUS;
+    pub const SORT_ASCENDING: &str = regular::SORT_ASCENDING;
+    pub const SORT_DESCENDING: &str = regular::SORT_DESCENDING;
     pub const STOP: &str = regular::STOP;
     pub const TRASH: &str = regular::TRASH;
     pub const X: &str = regular::X;

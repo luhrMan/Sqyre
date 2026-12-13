@@ -4,7 +4,8 @@
 //! data; every mutation goes out as an intent.
 
 use sqyre_next_domain::{
-    kind, Action, ActionKind, EntityId, LoopJumpMode, PressInput, PressState, TreeNodeRef,
+    kind, Action, ActionKind, EntityId, EntityKind, LoopJumpMode, PressInput, PressState,
+    TreeNodeRef,
 };
 use sqyre_next_persist::{Draft, UndoState};
 use sqyre_next_ui::{
@@ -105,24 +106,38 @@ pub struct MacroPageView<'a> {
 }
 
 pub struct MacroListView<'a> {
+    /// Display rows (filtered and sorted by the app).
     pub macros: &'a [(EntityId<kind::Macro>, String, bool)],
     pub selected: Option<EntityId<kind::Macro>>,
+    pub query: &'a mut String,
+    pub sort: &'a mut sqyre_next_ui::SortDir,
 }
 
 impl View for MacroListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.search_row("macros", Some(Command::New), self.query, Some(self.sort));
         let macros = self.macros;
         let selected = self.selected;
-        cx.scroll_vertical(|cx| {
-            for (id, name, runnable) in macros {
-                let label = if *runnable {
-                    name.clone()
-                } else {
-                    format!("{name} ⚠")
-                };
-                if cx.selectable_row(&label, Some(*id) == selected) {
-                    cx.intent(Intent::Select(Path::macro_(*id)));
-                }
+        if macros.is_empty() {
+            if self.query.trim().is_empty() {
+                cx.text("No macros yet");
+            } else {
+                cx.text(&format!("No match for \"{}\"", self.query.trim()));
+            }
+            return;
+        }
+        let total = macros.len();
+        cx.virtual_rows(total, |cx, index| {
+            let (id, name, runnable) = &macros[index];
+            let label = if *runnable {
+                name.clone()
+            } else {
+                format!("{name} ⚠")
+            };
+            let path = Path::macro_(*id);
+            let outcome = cx.menu_row(&path, &label, Some(*id) == selected, EntityKind::Macro);
+            if outcome.clicked {
+                cx.intent(Intent::Select(path));
             }
         });
     }
@@ -182,20 +197,7 @@ impl View for ActionFormView<'_> {
         };
         cx.action_form(&mut draft.value);
         let path = Path::action(id);
-        let dirty = self.dirty;
-        cx.horizontal(|cx| {
-            if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::FLOPPY_DISK),
-                "Save action",
-                dirty,
-                "No changes to save",
-            ) {
-                cx.intent(Intent::Run(path.clone(), Command::Save));
-            }
-            if cx.icon_button(ButtonIcon::Glyph(glyph::ERASER), "Revert action") {
-                cx.intent(Intent::Run(path, Command::Revert));
-            }
-        });
+        cx.update_strip(&path, "action", self.dirty);
     }
 }
 

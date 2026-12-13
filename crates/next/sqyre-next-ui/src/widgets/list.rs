@@ -1,6 +1,15 @@
-//! List chrome for the walk's panels: a scrollable column and
-//! selectable rows. Rows key by the caller's `push_id` scope (their
-//! `Path`), never by position.
+//! The one list (lists.md): search row, selectable rows with row
+//! menus, and virtualized long lists. Placement is the renderer's:
+//! `New` in the search row, a row's commands in its row menu — the
+//! app hands over state and its kind, never a menu of its own.
+
+use sqyre_next_domain::{EntityKind, OpKind};
+
+use super::drawn::Points;
+use super::icon::{glyph, ButtonIcon};
+use crate::intent::Command;
+use crate::path::Path;
+use crate::surface;
 
 /// A vertical scroll area with no shrinking: the panel owns the
 /// height, the list owns the overflow.
@@ -22,4 +31,276 @@ pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::
 )]
 pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     ui.selectable_label(selected, label).clicked()
+}
+
+/// A long list over cached rows: only the visible window's rows are
+/// laid out (`ScrollArea::show_rows`), each at the interact height.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn virtual_list(
+    ui: &mut egui::Ui,
+    total_rows: usize,
+    row_height: Points,
+    mut render_row: impl FnMut(&mut egui::Ui, usize),
+) {
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show_rows(ui, row_height.get(), total_rows, |ui, range| {
+            for index in range {
+                render_row(ui, index);
+            }
+        });
+}
+
+/// Name order in a named list's search row (lists.md): A–Z by
+/// default, Z–A when chosen. Saved per list (in settings, once
+/// `next-app`'s settings types land; the choice itself lives in
+/// the app's view state either way).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortDir {
+    #[default]
+    Ascending,
+    Descending,
+}
+
+impl SortDir {
+    pub(crate) fn toggled(self) -> Self {
+        match self {
+            Self::Ascending => Self::Descending,
+            Self::Descending => Self::Ascending,
+        }
+    }
+
+    /// The sort button's accessible name: the order in effect.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Ascending => "Sorted A to Z",
+            Self::Descending => "Sorted Z to A",
+        }
+    }
+
+    fn glyph(self) -> &'static str {
+        match self {
+            Self::Ascending => glyph::SORT_ASCENDING,
+            Self::Descending => glyph::SORT_DESCENDING,
+        }
+    }
+}
+
+/// Whether `label` matches a list filter `query` (lists.md): the
+/// trimmed query, case-folded (each char lowercased, today's fuzzy
+/// subsequence exactly), appearing in order inside the label.
+pub fn name_matches(query: &str, label: &str) -> bool {
+    let needle = query.trim();
+    if needle.is_empty() {
+        return true;
+    }
+    let mut hay = label.chars().flat_map(char::to_lowercase);
+    'outer: for nc in needle.chars().flat_map(char::to_lowercase) {
+        for hc in hay.by_ref() {
+            if hc == nc {
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+/// What a search row did this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SearchRowOutcome {
+    /// The query or the sort changed.
+    pub changed: bool,
+    /// The list's `New` button was clicked.
+    pub new_clicked: bool,
+}
+
+/// The search row at a list's top (lists.md): magnifier, field,
+/// clear, then the list's actions — the sort toggle when the list
+/// is name-sorted (`sort` given), `New` when `show_new`. The row
+/// is always there, even over an empty list. The field's
+/// accessible name is `Search {list}`.
+pub(crate) fn search_row(
+    ui: &mut egui::Ui,
+    list: &str,
+    query: &mut String,
+    sort: Option<&mut SortDir>,
+    show_new: bool,
+) -> SearchRowOutcome {
+    let mut outcome = SearchRowOutcome::default();
+    ui.horizontal(|ui| {
+        // Decorative magnifier: the field itself carries the name.
+        super::icon::action_icon(
+            ui,
+            &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
+            Points::from(sqyre_next_theme::Size::Icon),
+            ui.visuals().weak_text_color(),
+        );
+        let label = format!("Search {list}");
+        // Bound the editor by the buttons actually shown beside it,
+        // so the row can never grow the panel past its edge (the
+        // slice's clipping lesson).
+        let buttons = 1
+            + usize::from(!query.is_empty())
+            + usize::from(sort.is_some())
+            + usize::from(show_new);
+        if super::singleline_bounded(
+            ui,
+            &label,
+            query,
+            super::bare_icon_width(ui) * buttons as f32,
+        ) {
+            outcome.changed = true;
+        }
+        if !query.is_empty() && super::icon_button(ui, &ButtonIcon::Glyph(glyph::X), "Clear search")
+        {
+            query.clear();
+            outcome.changed = true;
+        }
+        if let Some(sort) = sort {
+            let name = sort.name();
+            if super::icon_button(ui, &ButtonIcon::Glyph(sort.glyph()), name) {
+                *sort = sort.toggled();
+                outcome.changed = true;
+            }
+        }
+        if show_new
+            && super::icon_button(ui, &ButtonIcon::Glyph(glyph::PLUS), &format!("New {list}"))
+        {
+            outcome.new_clicked = true;
+        }
+    });
+    outcome
+}
+
+/// One entry of a row menu, built by the renderer from the row
+/// kind's ops.
+#[derive(Clone, Debug)]
+pub(crate) struct MenuItem {
+    pub command: Command,
+    pub label: &'static str,
+    pub icon: ButtonIcon,
+}
+
+/// The row-menu entries `kind` allows, in menu order: `New` lives
+/// in the search row and `Move` is drag-and-drop, never menu rows.
+pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
+    fn item(op: OpKind) -> Option<MenuItem> {
+        let (command, label, icon) = match op {
+            OpKind::Duplicate => (Command::Duplicate, "Duplicate", glyph::COPY),
+            OpKind::Rename => (Command::Rename, "Rename", glyph::PENCIL),
+            OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH),
+            OpKind::New | OpKind::Move => return None,
+        };
+        Some(MenuItem {
+            command,
+            label,
+            icon: ButtonIcon::Glyph(icon),
+        })
+    }
+    kind.ops().iter().filter_map(|&op| item(op)).collect()
+}
+
+/// Open on a secondary click on the row, or Shift+F10 while the row
+/// holds focus (surfaces.md). The anchor is the pointer for a
+/// click, the row's rect for the keyboard.
+fn row_menu_open(ui: &egui::Ui, row: &egui::Response) -> (bool, egui::PopupAnchor) {
+    let secondary = row.secondary_clicked();
+    // The event itself, not the modifiers snapshot: a pressed
+    // Shift+F10 key event is the chord, wherever it is seen.
+    let keyed = row.has_focus()
+        && ui.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::F10,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.shift
+                )
+            })
+        });
+    let anchor = if secondary {
+        egui::PopupAnchor::PointerFixed
+    } else {
+        egui::PopupAnchor::ParentRect(row.rect)
+    };
+    (secondary || keyed, anchor)
+}
+
+/// One selectable row with its row menu: returns whether the row
+/// was clicked and the picked menu command, if any. `id` is the
+/// row's `Path` as an egui `Id` (its menu state keys by it).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn menu_row(
+    ui: &mut egui::Ui,
+    path: &Path,
+    label: &str,
+    selected: bool,
+    items: &[MenuItem],
+) -> (bool, Option<Command>) {
+    let response = ui.selectable_label(selected, label);
+    let clicked = response.clicked();
+    let (open_now, anchor) = row_menu_open(ui, &response);
+    let id = ui.make_persistent_id(path);
+    let mut picked = None;
+    surface::Surface::context_menu(id, anchor, open_now).show(ui, |ui| {
+        for item in items {
+            if super::button(ui, &item.icon, item.label) {
+                picked = Some(item.command);
+                surface::close_popups(ui.ctx());
+            }
+        }
+    });
+    (clicked, picked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_matches_casefolded_subsequence_trimmed() {
+        let cases = [
+            ("", "Farm", true),
+            ("  ", "Farm", true),
+            ("fm", "Farm", true),
+            ("FM", "farm", true),
+            ("frm", "Farm", true),
+            ("farms", "Farm", false),
+            ("xyz", "Farm", false),
+            ("  fm  ", "Farm", true),
+            // Plain lowercase folding (today's fuzzy): ß does not
+            // expand to ss here — name *keys* fold fully, filters
+            // fold per char as they always have.
+            ("ss", "Straße", false),
+            ("STRASSE", "Straße", false),
+            ("straße", "Straße", true),
+        ];
+        for (query, label, want) in cases {
+            assert_eq!(
+                name_matches(query, label),
+                want,
+                "query {query:?} against {label:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn row_menu_offers_only_the_kinds_row_commands() {
+        let macro_items = row_menu_items(EntityKind::Macro);
+        let labels: Vec<&str> = macro_items.iter().map(|i| i.label).collect();
+        assert_eq!(labels, ["Duplicate", "Rename", "Delete"]);
+        let action_items = row_menu_items(EntityKind::Action);
+        let labels: Vec<&str> = action_items.iter().map(|i| i.label).collect();
+        assert_eq!(labels, ["Duplicate", "Delete"]);
+    }
 }

@@ -40,6 +40,11 @@ pub(crate) struct Surface<'a> {
     /// A tooltip for a disabled widget (egui shows those only while
     /// disabled, never while enabled, and vice versa).
     disabled_tip: bool,
+    /// A context menu's anchor and whether it opens this frame
+    /// (a secondary click, or Shift+F10 on the focused row). egui's
+    /// Popup state by id keeps it open across frames until a pick
+    /// or an outside press closes it.
+    context: Option<(egui::PopupAnchor, bool)>,
 }
 
 impl<'a> Surface<'a> {
@@ -51,6 +56,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: Some(anchor),
             disabled_tip: false,
+            context: None,
         }
     }
 
@@ -63,6 +69,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: Some(anchor),
             disabled_tip: true,
+            context: None,
         }
     }
 
@@ -76,6 +83,22 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: Some(anchor),
             disabled_tip: false,
+            context: None,
+        }
+    }
+
+    /// A context menu at `anchor` (the pointer for a secondary
+    /// click, the row's rect for Shift+F10), opening this frame when
+    /// `open_now`. egui's Popup state by `id` keeps it open until a
+    /// pick or a press outside closes it.
+    pub(crate) fn context_menu(id: egui::Id, anchor: egui::PopupAnchor, open_now: bool) -> Self {
+        Self {
+            kind: SurfaceKind::Popup,
+            id: Some(id),
+            title: "",
+            anchor: None,
+            disabled_tip: false,
+            context: Some((anchor, open_now)),
         }
     }
 
@@ -97,6 +120,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: None,
             disabled_tip: false,
+            context: None,
         }
     }
 
@@ -123,6 +147,7 @@ impl<'a> Surface<'a> {
             title,
             anchor: None,
             disabled_tip: false,
+            context: None,
         }
     }
 
@@ -153,7 +178,17 @@ impl<'a> Surface<'a> {
                 shown
             }
             SurfaceKind::Popup => {
-                let (Some(id), Some(anchor)) = (self.id, self.anchor) else {
+                let Some(id) = self.id else {
+                    return false;
+                };
+                if let Some((anchor, open_now)) = &self.context {
+                    return egui::Popup::new(id, ui.ctx().clone(), *anchor, ui.layer_id())
+                        .kind(egui::PopupKind::Menu)
+                        .open_memory(open_now.then_some(egui::SetOpenCommand::Bool(true)))
+                        .show(contents)
+                        .is_some();
+                }
+                let Some(anchor) = self.anchor else {
                     return false;
                 };
                 egui::Popup::menu(anchor).id(id).show(contents).is_some()

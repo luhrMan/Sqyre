@@ -135,6 +135,18 @@ impl<A: App> Harness<A> {
         })
     }
 
+    /// Rects of every node whose label contains `needle` (a row
+    /// with a marker suffix, today).
+    pub fn rects_containing(&self, needle: &str) -> Vec<[f32; 4]> {
+        self.inner
+            .query_all_by_label_contains(needle)
+            .map(|node| {
+                let r = node.rect();
+                [r.min.x, r.min.y, r.max.x, r.max.y]
+            })
+            .collect()
+    }
+
     /// Rects of every node labelled `label`.
     pub fn label_rects(&self, label: &str) -> Vec<[f32; 4]> {
         self.inner
@@ -787,6 +799,305 @@ mod tests {
         let mut harness = Harness::new(FormApp::new(point));
         harness.run_steps(2);
         assert_form_labels(&mut harness, &expected, "Point");
+    }
+
+    struct SearchRoot<'a> {
+        query: &'a mut String,
+        sort: &'a mut crate::SortDir,
+    }
+
+    impl View for SearchRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.search_row("things", Some(Command::New), self.query, Some(self.sort));
+        }
+    }
+
+    /// A fixture app whose sort choice persists the way settings
+    /// will: `apply` saves it when the search row reports a change,
+    /// and a fresh app loads it back.
+    struct SearchApp {
+        query: String,
+        sort: crate::SortDir,
+        persisted: Option<crate::SortDir>,
+        saved_queries: Vec<String>,
+        intents: Vec<Intent>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl SearchApp {
+        fn new(persisted: Option<crate::SortDir>) -> Self {
+            Self {
+                query: String::new(),
+                sort: persisted.unwrap_or_default(),
+                persisted,
+                saved_queries: Vec::new(),
+                intents: Vec::new(),
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for SearchApp {
+        type Root<'a> = SearchRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: SearchRoot {
+                    query: &mut self.query,
+                    sort: &mut self.sort,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            for intent in &intents {
+                if matches!(
+                    intent,
+                    Intent::Edited(path)
+                        if path.segments().iter().any(|s| matches!(s, crate::path::Segment::Field("search")))
+                ) {
+                    self.persisted = Some(self.sort);
+                    self.saved_queries.push(self.query.clone());
+                }
+            }
+            self.intents.extend(intents);
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn search_row_sorts_queries_and_saves_the_choice() {
+        let mut harness = Harness::new(SearchApp::new(None));
+        harness.run_steps(2);
+        assert!(harness.has_label("Search things"), "search field renders");
+        assert!(harness.has_label("Sorted A to Z"), "sort starts A to Z");
+        assert!(
+            harness.has_label("New things"),
+            "New sits in the search row"
+        );
+
+        harness.click_label("Sorted A to Z");
+        harness.run_steps(2);
+        assert_eq!(harness.state().sort, crate::SortDir::Descending);
+        assert_eq!(
+            harness.state().persisted,
+            Some(crate::SortDir::Descending),
+            "the toggle saved the choice (as settings will)"
+        );
+        assert!(harness.has_label("Sorted Z to A"));
+
+        harness.type_into_label("Search things", "ab");
+        harness.run_steps(2);
+        assert_eq!(harness.state().query, "ab");
+        assert_eq!(
+            harness.state().saved_queries.last().map(String::as_str),
+            Some("ab"),
+            "typing reports the search edit"
+        );
+
+        harness.click_label("New things");
+        harness.run_steps(1);
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Run(_, Command::New))),
+            "New emits its command"
+        );
+
+        // Restart: the saved choice comes back.
+        let saved = harness.state().persisted;
+        let mut restarted = Harness::new(SearchApp::new(saved));
+        restarted.run_steps(1);
+        assert!(restarted.has_label("Sorted Z to A"), "the choice survived");
+    }
+
+    struct MenuRoot {
+        id: sqyre_next_domain::EntityId<sqyre_next_domain::kind::Macro>,
+    }
+
+    impl View for MenuRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let path = Path::macro_(self.id);
+            let outcome = cx.menu_row(&path, "Farm", false, sqyre_next_domain::EntityKind::Macro);
+            if outcome.clicked {
+                cx.intent(Intent::Select(path));
+            }
+        }
+    }
+
+    struct MenuApp {
+        id: sqyre_next_domain::EntityId<sqyre_next_domain::kind::Macro>,
+        intents: Vec<Intent>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for MenuApp {
+        type Root<'a> = MenuRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: MenuRoot { id: self.id },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            self.intents.extend(intents);
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn row_menu_opens_on_secondary_click_and_picks_a_command() {
+        let mut harness = Harness::new(MenuApp {
+            id: sqyre_next_domain::EntityId::new(),
+            intents: Vec::new(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(1);
+        assert!(harness.has_label("Farm"), "the row renders");
+        assert!(!harness.has_label("Delete"), "the menu starts closed");
+        // Shift+F10 on the focused row opens it beside the row.
+        harness.inner.get_by_label("Farm").focus();
+        harness.inner.run_steps(1);
+        assert!(
+            harness.inner.get_by_label("Farm").is_focused(),
+            "the row holds focus for Shift+F10"
+        );
+        harness.inner.input_mut().events.push(egui::Event::Key {
+            key: egui::Key::F10,
+            physical_key: Some(egui::Key::F10),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::SHIFT,
+        });
+        harness.run_steps(1);
+        assert!(harness.has_label("Delete"), "Shift+F10 opens the menu");
+        harness.click_label("Duplicate");
+        harness.run_steps(1);
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Run(_, Command::Duplicate))),
+            "the keyboard-opened pick lands: {:?}",
+            harness.state().intents
+        );
+        harness.secondary_click_label("Farm");
+        harness.run_steps(1);
+        assert!(harness.has_label("Duplicate"), "the menu opens on the row");
+        assert!(harness.has_label("Delete"));
+        harness.click_label("Delete");
+        harness.run_steps(1);
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Run(_, Command::Delete))),
+            "the pick emits its command: {:?}",
+            harness.state().intents
+        );
+    }
+
+    struct StripRoot {
+        dirty: bool,
+    }
+
+    impl View for StripRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.update_strip(&Path::root(), "action", self.dirty);
+        }
+    }
+
+    struct StripApp {
+        dirty: bool,
+        intents: Vec<Intent>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for StripApp {
+        type Root<'a> = StripRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: StripRoot { dirty: self.dirty },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            self.intents.extend(intents);
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn update_strip_saves_only_while_dirty_and_names_its_target() {
+        let mut harness = Harness::new(StripApp {
+            dirty: false,
+            intents: Vec::new(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(1);
+        assert!(harness.has_label("Save action"), "strip renders named");
+        assert!(harness.has_label("Revert action"));
+        harness.click_label("Save action");
+        harness.run_steps(1);
+        assert!(
+            harness.state().intents.is_empty(),
+            "a clean draft's Save does nothing"
+        );
+        harness.state_mut().dirty = true;
+        harness.run_steps(1);
+        harness.click_label("Save action");
+        harness.run_steps(1);
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Run(_, Command::Save))),
+            "a dirty draft saves: {:?}",
+            harness.state().intents
+        );
     }
 
     #[test]

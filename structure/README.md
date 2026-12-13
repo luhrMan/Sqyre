@@ -765,7 +765,11 @@ it: nested field groups sit in cards, every blank action type,
 MacroMeta and Point render each visible label exactly the times
 their types hold such fields (ignored fields never), and Mouse
 Move's smooth low past its high is a field problem on the low field
-while Smooth is on. 0d stays deferred
+while Smooth is on. Commit 5b landed after it: the search row
+(filter, sort toggle, `New`), row menus built by the renderer from
+each kind's ops (secondary click or Shift+F10), virtualized long
+lists, and the Update strip as a renderer type — the macro list
+runs on all of it. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

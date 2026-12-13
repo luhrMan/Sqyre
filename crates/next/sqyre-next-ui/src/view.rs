@@ -16,7 +16,8 @@ use crate::path::{Path, Segment};
 use crate::problem::Problem;
 use crate::services::{Capability, Services};
 use crate::widgets;
-use crate::widgets::icon::ButtonIcon;
+use crate::widgets::icon::{glyph, ButtonIcon};
+use crate::widgets::list::SortDir;
 
 /// One view in the walk. Derived for view-state types
 /// (`#[derive(View)]`), written by hand only where drawing is the
@@ -392,6 +393,97 @@ impl<'a> ShowCx<'a> {
         widgets::list::list_row(self.ui, label, selected)
     }
 
+    /// A list's search row (lists.md): filter field, sort toggle
+    /// when `sort` is given, and the list's `New` command button
+    /// when `new` is given. Emits `Edited` at the search path when
+    /// the query or sort changes and `Run(new)` on `New`.
+    /// Returns whether the query or sort changed.
+    pub fn search_row(
+        &mut self,
+        list: &str,
+        new: Option<Command>,
+        query: &mut String,
+        sort: Option<&mut SortDir>,
+    ) -> bool {
+        let outcome = widgets::list::search_row(self.ui, list, query, sort, new.is_some());
+        if outcome.changed {
+            let path = self.child_path(Segment::Field("search"));
+            self.intent(Intent::Edited(path));
+        }
+        if outcome.new_clicked {
+            if let Some(command) = new {
+                let path = self.path.clone();
+                self.intent(Intent::Run(path, command));
+            }
+        }
+        outcome.changed
+    }
+
+    /// One selectable row with its row menu (the commands its kind
+    /// allows there, built by the renderer): a secondary click or
+    /// Shift+F10 on the focused row opens it; a pick emits
+    /// `Run(path, command)`.
+    pub fn menu_row(
+        &mut self,
+        path: &Path,
+        label: &str,
+        selected: bool,
+        kind: EntityKind,
+    ) -> RowOutcome {
+        let items = widgets::list::row_menu_items(kind);
+        let (clicked, command) = widgets::list::menu_row(self.ui, path, label, selected, &items);
+        if let Some(command) = command {
+            self.intent(Intent::Run(path.clone(), command));
+        }
+        RowOutcome { clicked, command }
+    }
+
+    /// A long list over cached rows: only the visible window is
+    /// laid out, each row scoped by its index segment.
+    pub fn virtual_rows(&mut self, total: usize, mut render: impl FnMut(&mut ShowCx<'_>, usize)) {
+        let path = self.path.clone();
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let row_height = ui.spacing().interact_size.y;
+        widgets::list::virtual_list(
+            ui,
+            total,
+            widgets::drawn::Points::measured(row_height),
+            |ui, index| {
+                let mut inner = ShowCx::new_for_walk(
+                    ui,
+                    path.child(Segment::Index(index)),
+                    view_cx,
+                    intents,
+                    theme,
+                    place,
+                    textures,
+                );
+                render(&mut inner, index);
+            },
+        );
+    }
+
+    /// The Update strip of what a draft shows (shell.md): Save and
+    /// Revert buttons naming what they save ("Save action"), Save
+    /// enabled only while `dirty`. Emits `Run(path, Save|Revert)`.
+    pub fn update_strip(&mut self, path: &Path, what: &str, dirty: bool) {
+        self.horizontal(|cx| {
+            let save_label = format!("Save {what}");
+            if cx.icon_button_enabled(
+                ButtonIcon::Glyph(glyph::FLOPPY_DISK),
+                &save_label,
+                dirty,
+                "No changes to save",
+            ) {
+                cx.intent(Intent::Run(path.clone(), Command::Save));
+            }
+            let revert_label = format!("Revert {what}");
+            if cx.icon_button(ButtonIcon::Glyph(glyph::ERASER), &revert_label) {
+                cx.intent(Intent::Run(path.clone(), Command::Revert));
+            }
+        });
+    }
+
     /// The action tree over `rows` (app-cached, in pre-order),
     /// scrolled in its own area and keyed by this node's path.
     pub fn tree_view(
@@ -414,6 +506,15 @@ impl<'a> ShowCx<'a> {
             })
             .inner
     }
+}
+
+/// What a menu row did this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowOutcome {
+    /// The row itself was clicked.
+    pub clicked: bool,
+    /// A row-menu command was picked (`Run` already emitted).
+    pub command: Option<Command>,
 }
 
 /// One frame of the app: its root value and the context it renders

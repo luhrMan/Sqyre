@@ -22,7 +22,8 @@ use sqyre_next_persist::{DataDir, Draft, LibraryHandle, LiveHolders, Op, Persist
 use sqyre_next_ports::InputError;
 use sqyre_next_theme::Theme;
 use sqyre_next_ui::{
-    App, Command, Frame, FrameCx, Intent, JobId, Jobs, Path, Problems, Segment, Severity,
+    name_matches, App, Command, Frame, FrameCx, Intent, JobId, Jobs, Path, Problems, Segment,
+    Severity, SortDir,
 };
 use sqyre_next_validate::ValidateError;
 
@@ -74,6 +75,13 @@ pub struct SqyreApp {
     running_macro: Option<EntityName<kind::Macro>>,
     running_macro_id: Option<EntityId<kind::Macro>>,
     macro_names: Vec<(EntityId<kind::Macro>, String, bool)>,
+    /// The macro list's filter query and sort (view state; the
+    /// sort choice persists per list in settings once those land).
+    macro_query: String,
+    macro_sort: SortDir,
+    /// Derived display rows: `macro_names` filtered by the query
+    /// and ordered by the sort, rebuilt on query/sort/commit.
+    macro_rows: Vec<(EntityId<kind::Macro>, String, bool)>,
     tree_rows: Vec<sqyre_next_ui::TreeRow>,
     recomputes: u64,
     /// The app's look, carried per frame; settings will rebuild it
@@ -122,6 +130,9 @@ impl SqyreApp {
             running_macro: None,
             running_macro_id: None,
             macro_names: Vec::new(),
+            macro_query: String::new(),
+            macro_sort: SortDir::Ascending,
+            macro_rows: Vec::new(),
             tree_rows: Vec::new(),
             recomputes: 0,
             theme: Theme::brand(),
@@ -236,6 +247,7 @@ impl SqyreApp {
                 self.rename_text = name.as_str().to_string();
             }
         }
+        self.recompute_macro_rows();
         self.tree_rows = self
             .selected_macro
             .and_then(|id| library.macros().by_id(id))
@@ -424,7 +436,32 @@ impl SqyreApp {
         }
     }
 
+    /// Rebuild the macro list's display rows from the full list,
+    /// the query and the sort. Called on a commit (via
+    /// `refresh_derived`) and on a search-row edit, never per frame.
+    fn recompute_macro_rows(&mut self) {
+        let mut rows: Vec<_> = self
+            .macro_names
+            .iter()
+            .filter(|(_, name, _)| name_matches(&self.macro_query, name))
+            .cloned()
+            .collect();
+        if self.macro_sort == SortDir::Descending {
+            rows.reverse();
+        }
+        self.macro_rows = rows;
+    }
+
     fn edited(&mut self, path: &Path) {
+        // The macro list's search row: query or sort changed.
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("search")))
+        {
+            self.recompute_macro_rows();
+            return;
+        }
         let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
             Segment::Action(id) => Some(*id),
             _ => None,
@@ -643,8 +680,10 @@ impl App for SqyreApp {
                 },
                 page: PageView::Macros(MacroPageView {
                     list: MacroListView {
-                        macros: &self.macro_names,
+                        macros: &self.macro_rows,
                         selected,
+                        query: &mut self.macro_query,
+                        sort: &mut self.macro_sort,
                     },
                     center: MacroCenterView {
                         rows: &self.tree_rows,
@@ -977,6 +1016,57 @@ mod tests {
                 .screenshot(&kept.join("macros-page.png"))
                 .expect("page renders to a screenshot");
         }
+    }
+
+    /// The macro list's search row filters (subsequence) and its
+    /// sort reverses the rows; the selection stays the same macro.
+    #[test]
+    fn macro_list_search_filters_and_sort_reverses() {
+        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+        let scope = Path::root();
+        let barn =
+            Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Barn"), MacroMeta::default());
+        assert!(app.commit_ops(vec![barn], &scope));
+        app.refresh_derived();
+        app.selected_macro = Some(macro_id);
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        // Farm's list label carries its unrunnable marker, so rows
+        // are found by containment.
+        let barn_first = harness.rects_containing("Barn");
+        let farm_first = harness.rects_containing("Farm");
+        assert_eq!(barn_first.len(), 1, "Barn row renders");
+        assert_eq!(farm_first.len(), 1, "Farm row renders");
+        assert!(barn_first[0][1] < farm_first[0][1], "A-Z: Barn above Farm");
+
+        harness.type_into_label("Search macros", "far");
+        harness.run_steps(2);
+        assert_eq!(harness.rects_containing("Farm").len(), 1);
+        assert!(
+            harness.rects_containing("Barn").is_empty(),
+            "the filter hides Barn"
+        );
+
+        harness.state_mut().macro_query.clear();
+        harness.state_mut().recompute_macro_rows();
+        harness.run_steps(1);
+        harness.click_label("Sorted A to Z");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(
+            state.selected_macro,
+            Some(macro_id),
+            "reversing keeps the selection on the same macro"
+        );
+        let barn_after = harness.rects_containing("Barn");
+        let farm_after = harness.rects_containing("Farm");
+        assert_eq!(barn_after.len(), 1);
+        assert_eq!(farm_after.len(), 1);
+        assert!(
+            farm_after[0][1] < barn_after[0][1],
+            "Z-A: Farm above Barn (farm {farm_after:?}, barn {barn_after:?})"
+        );
     }
 
     /// Every node of the slice form sits inside the window: a row
