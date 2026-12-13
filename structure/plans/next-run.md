@@ -2,18 +2,15 @@
 
 This plan builds the `next-run` milestone ([`../README.md`](../README.md),
 section `next-run`). It is written for an implementer working without the
-conversation that made it. A decision marked **owner** is the owner's
-(2026-12-12). A decision marked **Q** is a question for the owner's review
-of this plan, and a recommended answer is given with it. A Q is blocking:
-do not start the commit that needs it until it is answered and this file
-says the answer. When something does not fit this plan, **stop and ask
-the owner** (root [`AGENTS.md`](../../AGENTS.md): no silent exceptions, no
+conversation that made it. Every decision here is the owner's
+(2026-12-12). When something does not fit this plan, **stop and ask the
+owner** (root [`AGENTS.md`](../../AGENTS.md): no silent exceptions, no
 guessing at consequential choices).
 
 Work only in the new tree, `crates/next/sqyre-next-*`. The one exception
-is commit 5, which adds API to the kept `sqyre-vision` crate, plus the
-additive hotkeys tap in Q2. The old tree (`crates/sqyre-*` minus the kept
-crates) is frozen: read it as a reference, but never change it and never
+is the additive API in two kept crates: `sqyre_vision::search` (commit
+4) and `OsHotkeys::tap` in `sqyre-hotkeys` (commit 5). The old tree
+(`crates/sqyre-*` minus the kept crates) is frozen: read it as a reference, but never change it and never
 depend on it.
 
 ## Before you start
@@ -53,7 +50,7 @@ they still apply:
 - **No globals (I9).** No `static` holding a `dyn`, no `install_*`, no `OnceLock` service. Services arrive as values. Plain-data statics (the diag log dir) are allowed, as the `next-skeleton` test already says.
 - **Locks arrive with the code.** Each new crate's row in `NEXT_CRATE_LAYER_EDGES`, its `cargo deny` wrappers row, `#![forbid(unsafe_code)]` and the `crates/next/clippy.toml` bans are in the commit that creates the crate.
 - **Tests** are headless: no display, portal or `/dev/input`. Unit tests go in `src/<module>/tests.rs`. Each rule you add to a map, or first make true in the new tree, gets an example line citing its test as `Test: <path>::<fn>`.
-- **One idea per commit.** Gate each commit before you start the next.
+- **One crate per commit** (decision 8). Gate each commit before you start the next.
 
 ## Owner decisions (do not re-ask)
 
@@ -66,50 +63,32 @@ they still apply:
    `sqyre_domain::Key`, so a verbatim copy would not build (rewrite rule
    1). The old hotkeys code is a reference only. The README's "copied from
    hotkeys" is corrected in the commit that adds this plan.
-3. **Plan first.** No code is written until the owner has reviewed this
-   file.
-
-## Questions for the owner's review
-
-**Q1. Where does a run read macros and programs?** The executor does not
-depend on persist (README target: executor sits on ports, bridges and
-vision). *Recommended:* `sqyre-next-ports` defines `MacroLookup` (README
-step 3) and a read-only `RunCatalog`: programs' points, search areas and
-atlases, and items with their variant files. Both are traits over the new
-domain's own types. `sqyre-next-app` implements them over a `Library`
-snapshot in `next-app`. Until then, the executor's tests use
-`test-support` fakes in ports. Persist makes the one path function a run
-needs public (`Library::variant_files(item) -> impl Iterator<Item =
-PathBuf>`, built from `files.rs`). *Alternative:* the executor depends on
-persist and reads `Library` directly. That adds an edge the README target
-does not have.
-
-**Q2. How do the OS hooks reach the new bridges?** The kept
-`sqyre-hotkeys` sends its OS events into its own router and old bridges,
-which use the old `Key`. *Recommended:* add API to the kept crate:
-`OsHotkeys::tap(on_event: Arc<dyn Fn(HookEvent) + Send + Sync>)`, which
-makes the router's `HookEvent` public (key down/up, button down/up,
-motion, each in old types). The adapter maps each event to the new `Key`
-and gives it to `sqyre_next_bridges::Router`. The old router stays as it
-is for the old tree, and the new router is the one the maps describe
-("one router decides"). *Alternative:* the adapter reads the old bridges'
-outputs. That keeps the old router's decisions, so the new bridges would
-only be a copy.
-
-**Q3. Run-log and feedback types.** These are `ActionLogger`, highlights,
-click effects and the runtime-variables sink. *Recommended:* they go into
-ports now, because the executor emits them. The views that read them come
-in `next-ui`. *Alternative:* the executor owns them. Then `next-ui` would
-depend on the executor.
-
-**Q4. A diag façade for the new tree.** `AGENTS.md` says diag goes through
-the ports façade. *Recommended:* `sqyre_next_ports::diag`, ported fresh
-from `sqyre_ports::diag`, so new-tree code never names the old one. Its
-statics are plain data.
-
-**Q5. Commit split.** *Recommended:* commits 1 to 8 below, plus 9 if anything is left over. The old
-executor is about 11,000 lines, so its actions land in four commits by
-family. *Alternative:* fewer, larger commits.
+3. **Plan first.** The owner reviewed this file before any code was
+   written, and answered decisions 4 to 8.
+4. **A run reads the library through ports.** The executor does not
+   depend on persist. `sqyre-next-ports` defines `MacroLookup` (README
+   step 3) and a read-only `RunCatalog`: programs' points, search areas
+   and atlases, and items with their variant files, all in the new
+   domain's types. `next-app` implements both over a `Library` snapshot,
+   and in that milestone persist makes the variant paths public
+   (`Library::variant_files`, from `files.rs`). Until then the executor's
+   tests use the `test-support` fakes in ports.
+5. **The OS hooks reach the new bridges through a tap.** The kept
+   `sqyre-hotkeys` gains `OsHotkeys::tap(on_event: Arc<dyn Fn(HookEvent) +
+   Send + Sync>)`, and its router's `HookEvent` (key down/up, button
+   down/up, motion, in old types) becomes public. The adapter maps each
+   event to the new `Key` and gives it to `sqyre_next_bridges::Router`, the
+   one router the maps describe. The old router stays as it is for the old
+   tree.
+6. **Run-log and feedback types live in ports:** `ActionLogger`,
+   highlights, click effects and the runtime-variables sink. The executor
+   emits them, and `next-ui` reads them without depending on the
+   executor.
+7. **The new tree logs through `sqyre_next_ports::diag`,** ported fresh
+   from `sqyre_ports::diag`, so new-tree code never names the old ports
+   crate. Its statics are plain data.
+8. **One commit per crate:** ports, bridges, executor, the vision search,
+   adapters. The executor's actions land in its one commit.
 
 ## Commits
 
@@ -146,53 +125,48 @@ only, if it is needed. Check `cargo deny`.
   - `MonitorLayout`.
   - `TemplateSearch` (owner decision 1): `search(&SearchInput) ->
     Result<SearchOutput, SearchError>`. `SearchInput` and `SearchOutput`
-    are ports values in new-domain types. They mirror commit 5's vision
+    are ports values in new-domain types. They mirror commit 4's vision
     types.
   - `Ocr`: `recognize(&ImageBuf) -> Result<OcrRecognition, OcrError>`.
   - `MacroLookup`: `get(&NameKey) -> Result<RunnableMacro, LookupError>`.
     It returns the kept value and never validates (README step 3).
-  - `RunCatalog` (Q1).
+  - `RunCatalog` (decision 4).
   - `ContinueWaiter` and `RunPrompt`: over a `&StopSignal` (below), not
     `&AtomicBool`.
-  - The Q3 feedback ports.
+  - The feedback ports (decision 6).
 - **`StopSignal`.** A read-only view of the stop flag, so the run can only
-  read it. The bridges own `StopFlag` (commit 3), and the executor and the
+  read it. The bridges own `StopFlag` (commit 2), and the executor and the
   waits read a `StopSignal`. This way ports does not depend on bridges.
 - **`linux` module.** `LinuxSessionKind`, the portal remote input and the
   X11 input traits move under `sqyre_next_ports::linux` (S23). Nothing
   Linux-only sits at the root.
-- **`diag`** (Q4).
+- **`diag`** (decision 7).
 - **`test-support` feature.** Fakes for every trait (a `SolidCapturer`, a
   recording `Input`, a map-backed `MacroLookup` and `RunCatalog`, a scripted
   `TemplateSearch`). Normal deps never turn it on.
-
-**Tests:** the errors' `Display`; `DesktopRect` geometry, ported with its
-tests; each fake behaves as its trait documents. Extend the `next-skeleton`
-"no `static` `dyn`" test to cover ports.
-
-### 2. `next-run: a window binding has one answer on every OS`
-
-In ports. This fixes S7.
-
-- `WindowBinding { process_path, window_title }` is built from the domain's
-  `FocusWindow` fields. Then:
-  - `WindowBinding::matches(&WindowInfo) -> bool`.
-  - `pick(&[WindowInfo]) -> Option<&WindowInfo>`, ported from
+- **Window binding** (fixes S7, in `window_binding.rs`):
+  - `WindowBinding { process_path, window_title }` is built from the
+    domain's `FocusWindow` fields, with
+    `WindowBinding::matches(&WindowInfo) -> bool` and `pick(&[WindowInfo])
+    -> Option<&WindowInfo>`, ported from
     `sqyre-capture/src/window_match.rs`: the title first, then the first
     path match.
-- Path comparison takes a `PathCase` value (`Sensitive` or `Insensitive`,
-  where `Insensitive` also folds `\` to `/`). `PathCase::NATIVE` is the one
-  `#[cfg]` const, in a `#[cfg]` module beside the shared logic, so tests run
-  both cases on any OS.
-- `pub fn focus(focuser: &dyn WindowFocuser, binding: &WindowBinding) ->
-  Result<(), FocusError>`, which lists, picks and activates. It is the
-  only way to focus a binding.
+  - Path comparison takes a `PathCase` value (`Sensitive` or
+    `Insensitive`, where `Insensitive` also folds `\` to `/`).
+    `PathCase::NATIVE` is the one `#[cfg]` const, in a `#[cfg]` module
+    beside the shared logic, so tests run both cases on any OS.
+  - `pub fn focus(focuser: &dyn WindowFocuser, binding: &WindowBinding) ->
+    Result<(), FocusError>`, which lists, picks and activates. It is the
+    only way to focus a binding.
 
-**Tests:** a table of binding × window × `PathCase`; the title preferred
-over the path; nothing found gives `FocusError::NotFound`. Coverage floor
-on `window_binding.rs` (README).
+**Tests:** the errors' `Display`; `DesktopRect` geometry, ported with its
+tests; each fake behaves as its trait documents; a table of binding ×
+window × `PathCase`, the title preferred over the path, and nothing found
+gives `FocusError::NotFound`. Extend the `next-skeleton` "no `static`
+`dyn`" test to cover ports. Coverage floor on `window_binding.rs`
+(README).
 
-### 3. `next-run: hook events reach the UI through pure bridges`
+### 2. `next-run: hook events reach the UI through pure bridges`
 
 Create `sqyre-next-bridges` (owner decision 2). Its edges are
 `sqyre-next-ports` (for `StopSignal`) and `sqyre-next-domain`.
@@ -216,7 +190,7 @@ Create `sqyre-next-bridges` (owner decision 2). Its edges are
 **Tests:** one per `global-keys.md` rule, each cited in the map. Also one
 per `overlay-buttons.md` "Hotkey chooser" rule, the pending groups.
 
-### 4. `next-run: the executor runs only a RunnableMacro`
+### 3. `next-run: the executor runs only a RunnableMacro`
 
 Create `sqyre-next-executor`. Its edges are ports, bridges, validate and
 domain. It is written fresh: the old executor runs `&mut Macro` and old
@@ -230,7 +204,7 @@ domain types.
   `RunError::NoRoot`, `Cycle { stack: Vec<EntityName<kind::Macro>> }`,
   `DepthExceeded { max: NonZeroU32 }` (from `RunOptions::run_macro_depth`)
   and `InvalidMacro { name, #[source] source }`. This fixes S3 and S18.
-- **Actions in this commit:** Loop, Conditional, LoopJump, SetVariable,
+- **Flow and wait actions:** Loop, Conditional, LoopJump, SetVariable,
   SaveVariable, Wait (timed and continue key), Prompt and RunMacro. Each
   blocking wait returns promptly on stop (`waiting-actions.md` "Every
   wait"), and cancelling a Prompt stops the run.
@@ -244,12 +218,42 @@ domain types.
 - **Trybuild:** `tests/run/a_plain_macro_does_not_run.rs` (`run(&Macro,
   …)`, E0308), with the `.stderr` pinned.
 
-**Tests:** the README's table test, where every `Launch` origin of an
-invalid macro gives the same error and names the invalid sub-macro; a
-cycle and the depth limit; a stop during each wait; the Prompt cancel. Add
-a coverage floor on the file that holds `RunKit` and `run`.
+- **Input actions:** Move, Press, Scroll, Type and FocusWindow.
+  FocusWindow goes through `ports::focus` (commit 1).
+- The delays follow `playback-input.md`: the global delay, then the mouse
+  delay or the keyboard delay. The domain's `meta.rs` already answers which
+  one applies, so the executor reads that answer.
+- One Scroll turns three notches.
+- When the macro ends, however it ends, `release_held_inputs` calls
+  `HeldInputs::release_all`.
+- **Detection actions:** ImageSearch, OCR, FindPixel, ForEachRow,
+  ForEachCell, NavigateSelect and NavigateKey. They call `TemplateSearch`,
+  `Ocr` and `ScreenCapturer` through ports.
+- One detection loop is shared by all three searches
+  (`search-detection.md`):
+  - Once, Until appears and Until disappears.
+  - One final search after a timeout.
+  - A capture or resolve failure is a miss that is logged and retried.
+  - A frame and region that have not changed reuse the last result, and
+    input forces a fresh frame.
+  - A blank action searches `General~Monitor 1 Center Square`.
+- The limits follow `waiting-actions.md` "Detection waits": Wait seconds,
+  Interval, Max iterations and the loop limit.
+- `{var}` expands before refs and targets resolve.
 
-### 5. `next-run: one search, in vision`
+**Tests:**
+- Core: the README's table test, where every `Launch` origin of an invalid
+  macro gives the same error and names the invalid sub-macro; a cycle and
+  the depth limit; a stop during each wait; the Prompt cancel.
+- Input: a recording `Input` fake checks the sequence and the delays for
+  the map's "moves, clicks, scrolls, presses a key, types and waits"
+  example. The citation goes beside the domain one.
+- Detection: one per rule of `search-detection.md` and `waiting-actions.md`
+  "Detection waits", each with a scripted `TemplateSearch` and a fake clock
+  (no sleeps), each cited in the map.
+- A coverage floor on the file that holds `RunKit` and `run`.
+
+### 4. `next-run: one search, in vision`
 
 This commit is in the kept `sqyre-vision` and is additive. It changes
 nothing the old tree uses.
@@ -272,44 +276,7 @@ scores as the old composition (`match_template_file` plus
 `find_peaks_for_method`) for each method, scale and mask. Add a coverage
 floor on `search.rs`.
 
-### 6. `next-run: input actions and Focus Window`
-
-In the executor. The actions are Move, Press, Scroll, Type and FocusWindow.
-FocusWindow goes through `ports::focus` (commit 2).
-
-- The delays follow `playback-input.md`: the global delay, then the mouse
-  delay or the keyboard delay. The domain's `meta.rs` already answers which
-  one applies, so the executor reads that answer.
-- One Scroll turns three notches.
-- When the macro ends, however it ends, `release_held_inputs` calls
-  `HeldInputs::release_all`.
-
-**Tests:** a recording `Input` fake checks the sequence and the delays for
-the map's "moves, clicks, scrolls, presses a key, types and waits"
-example. The citation goes beside the domain one.
-
-### 7. `next-run: detection actions wait, retry and stop alike`
-
-In the executor. The actions are ImageSearch, OCR, FindPixel, ForEachRow,
-ForEachCell, NavigateSelect and NavigateKey. They call `TemplateSearch`,
-`Ocr` and `ScreenCapturer` through ports.
-
-- One detection loop is shared by all three searches
-  (`search-detection.md`):
-  - Once, Until appears and Until disappears.
-  - One final search after a timeout.
-  - A capture or resolve failure is a miss that is logged and retried.
-  - A frame and region that have not changed reuse the last result, and
-    input forces a fresh frame.
-  - A blank action searches `General~Monitor 1 Center Square`.
-- The limits follow `waiting-actions.md` "Detection waits": Wait seconds,
-  Interval, Max iterations and the loop limit.
-- `{var}` expands before refs and targets resolve.
-
-**Tests:** one per rule of both maps, each with a scripted
-`TemplateSearch` and a fake clock (no sleeps), each cited in the map.
-
-### 8. `next-run: adapters map the kept crates onto the ports`
+### 5. `next-run: adapters map the kept crates onto the ports`
 
 Create `sqyre-next-adapters`. It is the only new crate that names a kept
 crate (I24). Its edges are capture, input, hotkeys, vision, update,
@@ -323,7 +290,7 @@ The adapters, one module each:
 - `Input` and `HeldInputs` over input.
 - `WindowFocuser` and `MonitorLayout` over capture.
 - `TemplateSearch` and `Ocr` over vision.
-- The OS hotkey hooks over hotkeys (Q2: this needs the additive
+- The OS hotkey hooks over hotkeys (decision 5: the additive
   `OsHotkeys::tap` in the kept crate, in this commit).
 - Update.
 
@@ -336,23 +303,19 @@ own (`shared_capturer`), the adapter holds the handle it returns.
 same effects as the bridges' own tests (headless, by calling the tap
 directly).
 
-### 9. `next-run: the README describes what is built`
+## After each commit
 
-Update `structure/README.md` `next-run` to say what is true, which type or
-test enforces it, and what moved to `next-ui` or `next-app`, in the style
-of `next-library`. Keep `**Enforced by**` true: the trybuild case, the
-table test, search parity, and the coverage floors on `RunnableMacro`,
-`WindowBinding` and `search`. If the guidance tables changed, update
-`AGENTS.md` too.
-
-Commits 1 to 8 each update the README step they make true, as in
-`next-library`. Commit 9 is only needed if something is left over. Skip it
-if nothing is.
+Update `structure/README.md` `next-run` to say what is now true, which
+type or test enforces it, and what moved to `next-ui` or `next-app`, in
+the style of `next-library`. Keep `**Enforced by**` true: the trybuild
+case, the table test, search parity, and the coverage floors on
+`RunnableMacro`, `WindowBinding` and `search`. If the guidance tables
+changed, update `AGENTS.md` too.
 
 ## Not in this milestone
 
-- Implementing `MacroLookup` and `RunCatalog` over the library, and the
-  two launch sites: `next-app`.
+- Implementing `MacroLookup` and `RunCatalog` over the library, making
+  persist's variant paths public, and the two launch sites: `next-app`.
 - Match Check and the overlay gate calling `TemplateSearch`: `next-ui` and
   `next-overlay`. The port and the vision function exist after this
   milestone.
@@ -362,11 +325,11 @@ if nothing is.
 
 ## Done
 
-`next-run` is done when commits 1 to 8 are in, each one gated, and the
+`next-run` is done when commits 1 to 5 are in, each one gated, and the
 README's `next-run` section describes only what exists. Report to the
 owner:
 
 - the commits
 - the test count from `make test`
-- the bench numbers from commit 5
-- each Q, with the answer it got
+- the bench numbers from commit 4
+- any question you had to ask, and its answer
