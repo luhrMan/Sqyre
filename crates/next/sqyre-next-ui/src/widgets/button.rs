@@ -1,12 +1,13 @@
 //! The buttons: every button leads with a [`ButtonIcon`] — with its
-//! label beside it, or icon-only with the label as its accessible
-//! name and tip. There is no text-only button; menu choice rows in
-//! `combo` are the one place plain text acts as a button, because
-//! the text is the choice.
+//! label beside it in a frame, or icon-only and bare at rest (the
+//! old app's look, simplified: the frame shows only on hover, press,
+//! or keyboard focus). There is no text-only button; menu choice
+//! rows in `combo` are the one place plain text acts as a button,
+//! because the text is the choice.
 
 use sqyre_next_theme::Size;
 
-use super::icon::{paint, ButtonIcon};
+use super::icon::{paint, ActionIconSpec, ButtonIcon};
 
 /// An icon-first button; `true` when clicked this frame.
 pub(crate) fn button(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> bool {
@@ -26,18 +27,16 @@ pub(crate) fn button_enabled(
     enabled: bool,
     tip: &str,
 ) -> bool {
-    let clicked = match icon {
+    let response = match icon {
         ButtonIcon::Glyph(glyph) => {
             let response = ui.add_enabled(enabled, egui::Button::new(format!("{glyph} {label}")));
             super::labeled(&response, egui::WidgetType::Button, enabled, label);
-            if !enabled && !tip.is_empty() {
-                response.clone().on_disabled_hover_text(tip);
-            }
-            response.clicked()
+            response
         }
-        ButtonIcon::Painted(spec) => painted_button(ui, spec, label, enabled, tip, true),
+        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false),
     };
-    clicked
+    disabled_tip(&response, label, enabled, tip, false);
+    response.clicked()
 }
 
 /// An icon-only button: no text is drawn, so `label` is required as
@@ -49,10 +48,6 @@ pub(crate) fn icon_button(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> 
 
 /// An icon-only button with an enabled state; `tip` is the disabled
 /// reason, or the label itself when empty.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
 pub(crate) fn icon_button_enabled(
     ui: &mut egui::Ui,
     icon: &ButtonIcon,
@@ -60,34 +55,56 @@ pub(crate) fn icon_button_enabled(
     enabled: bool,
     tip: &str,
 ) -> bool {
-    match icon {
-        ButtonIcon::Glyph(glyph) => {
-            let response = ui.add_enabled(enabled, egui::Button::new(*glyph));
-            super::labeled(&response, egui::WidgetType::Button, enabled, label);
-            if enabled {
-                crate::surface::tooltip(&response, label);
-            } else if !tip.is_empty() {
-                response.clone().on_disabled_hover_text(tip);
-            } else {
-                response.clone().on_disabled_hover_text(label);
-            }
-            response.clicked()
-        }
-        ButtonIcon::Painted(spec) => painted_button(ui, spec, label, enabled, tip, false),
+    let response = icon_only_response(ui, icon, label, enabled);
+    disabled_tip(&response, label, enabled, tip, true);
+    response.clicked()
+}
+
+/// A bare icon-only button's response, for callers that anchor a
+/// popup on it (the picker slot). The label is its accessible name
+/// and hover tip; no frame shows until hover, press, or focus.
+pub(crate) fn icon_only_response(
+    ui: &mut egui::Ui,
+    icon: &ButtonIcon,
+    label: &str,
+    enabled: bool,
+) -> egui::Response {
+    let spec = match icon {
+        ButtonIcon::Glyph(glyph) => ActionIconSpec::Glyph(glyph),
+        ButtonIcon::Painted(spec) => spec.clone(),
+    };
+    let response = painted_row(ui, &spec, label, enabled, false, true);
+    if enabled {
+        crate::surface::tooltip(&response, label);
+    }
+    response
+}
+
+/// The disabled reason as a tip; an icon-only button falls back to
+/// its label, so hovering a disabled icon button still names it.
+fn disabled_tip(response: &egui::Response, label: &str, enabled: bool, tip: &str, icon_only: bool) {
+    if enabled {
+        return;
+    }
+    if !tip.is_empty() {
+        response.clone().on_disabled_hover_text(tip);
+    } else if icon_only {
+        response.clone().on_disabled_hover_text(label);
     }
 }
 
-/// A button leading with a hand-painted icon: the row (icon box,
-/// then label) is measured, allocated as one click sense, and
-/// painted over the button visuals for its state.
-fn painted_button(
+/// A button row (icon box, then label unless `show_text` is off),
+/// measured and allocated as one click sense, painted over the
+/// button visuals for its state. Bare rows (icon-only) paint no
+/// chrome at rest — only on hover, press, or keyboard focus.
+fn painted_row(
     ui: &mut egui::Ui,
-    spec: &super::icon::ActionIconSpec,
+    spec: &ActionIconSpec,
     label: &str,
     enabled: bool,
-    tip: &str,
     show_text: bool,
-) -> bool {
+    bare: bool,
+) -> egui::Response {
     let spacing = ui.spacing().clone();
     let icon_side = Size::Icon.points();
     let galley = if show_text {
@@ -119,17 +136,21 @@ fn painted_button(
     };
     let (rect, response) = ui.allocate_exact_size(desired, sense);
     let visuals = &ui.style().visuals;
-    let (fill, stroke) = if !enabled {
+    let hovered = response.hovered();
+    let down = response.is_pointer_button_down_on();
+    let (fill, stroke) = if bare && !(enabled && (hovered || down)) {
+        (egui::Color32::TRANSPARENT, egui::Stroke::NONE)
+    } else if !enabled {
         (
             visuals.widgets.inactive.weak_bg_fill,
             visuals.widgets.inactive.bg_stroke,
         )
-    } else if response.is_pointer_button_down_on() {
+    } else if down {
         (
             visuals.widgets.active.bg_fill,
             visuals.widgets.active.bg_stroke,
         )
-    } else if response.hovered() {
+    } else if hovered {
         (
             visuals.widgets.hovered.bg_fill,
             visuals.widgets.hovered.bg_stroke,
@@ -140,13 +161,23 @@ fn painted_button(
             visuals.widgets.inactive.bg_stroke,
         )
     };
-    ui.painter().rect(
-        rect,
-        visuals.widgets.inactive.corner_radius,
-        fill,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
+    if fill != egui::Color32::TRANSPARENT || stroke.width > 0.0 {
+        ui.painter().rect(
+            rect,
+            visuals.widgets.inactive.corner_radius,
+            fill,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+    if bare && response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(1.5),
+            visuals.widgets.inactive.corner_radius,
+            visuals.selection.stroke,
+            egui::StrokeKind::Outside,
+        );
+    }
     let color = if enabled {
         visuals.text_color()
     } else {
@@ -165,14 +196,5 @@ fn painted_button(
         ui.painter().galley(text_pos, galley, color);
     }
     super::labeled(&response, egui::WidgetType::Button, enabled, label);
-    if enabled {
-        if !show_text {
-            crate::surface::tooltip(&response, label);
-        }
-    } else if !tip.is_empty() {
-        response.clone().on_disabled_hover_text(tip);
-    } else if !show_text {
-        response.clone().on_disabled_hover_text(label);
-    }
-    response.clicked()
+    response
 }

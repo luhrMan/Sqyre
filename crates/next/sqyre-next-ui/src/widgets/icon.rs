@@ -60,6 +60,7 @@ pub mod glyph {
     pub const COPY: &str = regular::COPY;
     pub const ERASER: &str = regular::ERASER;
     pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
+    pub const MAGNIFYING_GLASS: &str = regular::MAGNIFYING_GLASS;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;
     pub const PLAY: &str = regular::PLAY;

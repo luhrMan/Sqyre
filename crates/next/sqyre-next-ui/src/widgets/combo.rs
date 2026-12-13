@@ -60,13 +60,42 @@ pub(crate) fn ref_entry(
     value: &mut String,
     options: &[RefOption],
 ) -> bool {
-    let reserve = super::button_width(ui, &picker_button_text(value));
+    let reserve = super::bare_icon_width(ui);
     let mut changed = super::singleline_bounded(ui, label, value, reserve);
-    if let Some(wire) = picker(ui, label, value, options) {
+    if let Some(wire) = picker_slot(ui, label, options) {
         *value = wire;
         changed = true;
     }
     changed
+}
+
+/// The picker as a bare trailing icon slot beside a text editor:
+/// a magnifier button (named `label`, its hover tip) opening the
+/// options menu — the value itself stays in the editor. Returns the
+/// picked wire text.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn picker_slot(ui: &mut egui::Ui, label: &str, options: &[RefOption]) -> Option<String> {
+    let anchor = super::icon_only_response(
+        ui,
+        &super::icon::ButtonIcon::Glyph(super::icon::glyph::MAGNIFYING_GLASS),
+        label,
+        true,
+    );
+    let id = ui.make_persistent_id(("sqyre-next-picker-slot", label));
+    let mut picked = None;
+    surface::popup_menu(ui, id, &anchor, |ui| {
+        for option in options {
+            let row = ui.add(egui::Button::new(option.label.clone()));
+            if row.clicked() {
+                picked = Some(option.wire.clone());
+                egui::Popup::close_all(ui.ctx());
+            }
+        }
+    });
+    picked
 }
 
 /// The text the picker button shows for `current`.

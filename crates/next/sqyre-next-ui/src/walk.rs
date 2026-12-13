@@ -403,14 +403,14 @@ fn coord_edit(
     mut set: impl FnMut(&str),
 ) -> bool {
     let mut text = current.to_string();
-    let reserve = widgets::button_width(cx.ui(), &widgets::picker_button_text(&text));
+    let reserve = widgets::bare_icon_width(cx.ui());
     let mut changed = widgets::singleline_bounded(cx.ui(), spec.label, &mut text, reserve);
     let kind = match spec.kind {
         sqyre_next_domain::FieldKind::Coord(kind) => sqyre_next_domain::EntityKind::Of(kind),
         _ => return changed,
     };
     let options = cx.ref_options(kind);
-    if let Some(wire) = widgets::picker(cx.ui(), spec.label, &text, &options) {
+    if let Some(wire) = widgets::picker_slot(cx.ui(), spec.label, &options) {
         set(&wire);
         changed = true;
     } else if changed {
@@ -430,7 +430,7 @@ fn item_refs_edit(
         let row_label = format!("{} {}", spec.label, index + 1);
         let mut text = item.to_wire();
         cx.ui().horizontal(|ui| {
-            let reserve = widgets::button_width(ui, "Remove");
+            let reserve = widgets::bare_icon_width(ui);
             if widgets::singleline_bounded(ui, &row_label, &mut text, reserve) {
                 *item = sqyre_next_domain::ItemRef::parse(&text);
                 changed = true;
@@ -464,7 +464,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
         let row_label = format!("{} {}", spec.label, index + 1);
         let mut text = key.as_str().to_string();
         cx.ui().horizontal(|ui| {
-            let reserve = widgets::button_width(ui, "Remove");
+            let reserve = widgets::bare_icon_width(ui);
             if widgets::singleline_bounded(ui, &row_label, &mut text, reserve) {
                 if let Some(parsed) = Key::try_parse(&text) {
                     *key = parsed;
