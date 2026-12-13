@@ -1,0 +1,60 @@
+//! The services a run uses: one OS-neutral surface of traits, values and
+//! errors (`structure/README.md`, `next-run` step 1).
+//!
+//! Services arrive as values. There are no registries: nothing here installs
+//! into a global another crate reads (I9). Platform code implements these
+//! traits in `sqyre-next-adapters` (until the switch-over, over the kept
+//! crates). Nothing here is one OS's own.
+
+#![forbid(unsafe_code)]
+
+mod backend;
+mod capture;
+mod click_fx;
+mod detection;
+pub mod diag;
+mod env;
+mod geometry;
+mod highlight;
+mod image;
+mod input;
+mod lookup;
+mod ocr;
+mod run_log;
+mod runtime_vars;
+mod search;
+mod stop;
+mod wait;
+mod window;
+mod window_binding;
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+
+pub use backend::BackendCause;
+pub use capture::{
+    capture_area, clamp_area, CaptureError, CaptureSession, CaptureStatus, CursorSource,
+    MonitorLayout, NotReady, ScreenCapturer, SessionWarning,
+};
+pub use click_fx::{ClickFx, SharedClickFx};
+pub use detection::{DetectionSpan, OverlayDetection, SpanCounter};
+pub use geometry::{DesktopRect, Monitor};
+pub use highlight::{Highlight, HighlightSnapshot, Highlighter, SharedHighlighter};
+pub use image::{Capture, FrameToken, Freshness, ImageBuf, ImageSizeError};
+pub use input::{HeldInputs, Input, InputError, Motion, Stroke};
+pub use lookup::{LookupError, MacroLookup, RunCatalog};
+pub use ocr::{Ocr, OcrError, OcrInput, OcrOutput, OcrPrepare, OcrStep, OcrWord};
+pub use run_log::{
+    ActionId, ActionLogger, FindContext, ImageAnnotation, ItemCard, LogEntry, LogFind, LogImage,
+    SharedActionLog, MAX_ENTRIES_PER_ACTION,
+};
+pub use runtime_vars::{LiveVariable, RuntimeVars, SharedRuntimeVars};
+pub use search::{
+    Hit, PixelInput, PixelSearch, SearchError, SearchInput, SearchOutput, TemplateSearch,
+};
+pub use stop::StopSignal;
+pub use wait::{
+    ChordWait, ContinueWaiter, PromptError, PromptOutcome, RunPrompt, WaitError, WaitOutcome,
+};
+pub use window::{FocusError, ProcessIcon, WindowFocuser, WindowInfo};
+pub use window_binding::{focus, WindowBinding};

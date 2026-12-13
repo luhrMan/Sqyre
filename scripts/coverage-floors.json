@@ -161,6 +161,18 @@
       "path": "sqyre-next-persist/src/library.rs",
       "floor": 92.8,
       "note": "Library: load, lookups, variant scan and each macro as checked; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "sqyre-next-ports",
+      "path": "/sqyre-next-ports/",
+      "floor": 95.5,
+      "note": "whole crate (ports values, errors, shared logs and fakes; new tree); measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-window-binding",
+      "path": "sqyre-next-ports/src/window_binding.rs",
+      "floor": 98.0,
+      "note": "WindowBinding: one window-match rule on every OS (I7, S7); measured-2pp 2026-12-12"
     }
   ]
 }

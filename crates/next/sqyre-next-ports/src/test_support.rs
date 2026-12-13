@@ -1,0 +1,471 @@
+//! Fakes for every port, for headless tests here and in the crates above.
+//! Only tests turn this module on (`test-support`).
+
+use crate::Capture;
+use crate::{
+    CaptureError, CaptureSession, CaptureStatus, ChordWait, ContinueWaiter, CursorSource,
+    DesktopRect, FocusError, FrameToken, Freshness, HeldInputs, ImageBuf, Input, InputError,
+    LookupError, MacroLookup, Monitor, MonitorLayout, Motion, Ocr, OcrError, OcrInput, OcrOutput,
+    PixelInput, PixelSearch, PromptError, PromptOutcome, RunCatalog, RunPrompt, ScreenCapturer,
+    SearchError, SearchInput, SearchOutput, SessionWarning, StopSignal, Stroke, TemplateSearch,
+    WaitError, WaitOutcome, WindowFocuser, WindowInfo,
+};
+use parking_lot::Mutex;
+use sqyre_next_domain::{
+    kind, Entities, Key, MonitorSlot, MouseButton, NameKey, Program, PromptQuestion,
+    ScrollDirection,
+};
+use sqyre_next_validate::RunnableMacro;
+use std::collections::{BTreeMap, VecDeque};
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// A window as the OS would list it, without an icon.
+pub fn window(title: &str, process_name: &str, process_path: &str) -> WindowInfo {
+    WindowInfo {
+        title: title.into(),
+        process_name: process_name.into(),
+        process_path: process_path.into(),
+        icon: None,
+    }
+}
+
+/// A desktop of one colour. Each [`Freshness::Fresh`] capture is a new frame.
+#[derive(Debug)]
+pub struct SolidCapturer {
+    bounds: DesktopRect,
+    color: [u8; 3],
+    frame: Mutex<u64>,
+}
+
+impl SolidCapturer {
+    pub fn new(bounds: DesktopRect, color: [u8; 3]) -> Self {
+        Self {
+            bounds,
+            color,
+            frame: Mutex::new(1),
+        }
+    }
+}
+
+impl ScreenCapturer for SolidCapturer {
+    fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
+        Ok(self.bounds)
+    }
+
+    fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError> {
+        let frame = {
+            let mut frame = self.frame.lock();
+            if freshness == Freshness::Fresh {
+                *frame += 1;
+            }
+            *frame
+        };
+        let (w, h) = (rect.w.max(0) as u32, rect.h.max(0) as u32);
+        let rgb: Vec<u8> = self
+            .color
+            .iter()
+            .copied()
+            .cycle()
+            .take(w as usize * h as usize * 3)
+            .collect();
+        let image = ImageBuf::new(w, h, rgb).map_err(|e| CaptureError::Backend {
+            op: "solid fill",
+            source: std::sync::Arc::new(e),
+        })?;
+        Ok(Capture {
+            image,
+            rect,
+            frame: FrameToken::new(frame),
+        })
+    }
+}
+
+/// A capture session that is ready and does nothing it is asked.
+#[derive(Debug, Default)]
+pub struct IdleSession {
+    pub warning: Option<SessionWarning>,
+}
+
+impl CaptureSession for IdleSession {
+    fn status(&self) -> CaptureStatus {
+        CaptureStatus {
+            ready: true,
+            screen_granted: true,
+            input_ready: true,
+            ..CaptureStatus::default()
+        }
+    }
+
+    fn cursor(&self, _source: CursorSource) -> Option<(i32, i32)> {
+        None
+    }
+
+    fn warning(&self) -> Option<SessionWarning> {
+        self.warning
+    }
+
+    fn request_screen_picker(&self) {}
+
+    fn revoke_grants(&self) {}
+
+    fn nudge_after_ui_hide(&self) {}
+
+    fn release_frame_cache(&self) {}
+
+    fn release_idle_frame_cache(&self, _idle: Duration) -> Option<Duration> {
+        None
+    }
+
+    fn set_suspend_on_idle(&self, _suspend: bool) {}
+
+    fn frames_delivered(&self) -> u64 {
+        0
+    }
+}
+
+/// Monitors at fixed rectangles, slot 1 first.
+#[derive(Debug)]
+pub struct FixedMonitors(Vec<Monitor>);
+
+impl FixedMonitors {
+    pub fn new(rects: Vec<DesktopRect>) -> Self {
+        Self(
+            rects
+                .into_iter()
+                .zip(1u32..)
+                .filter_map(|(rect, n)| {
+                    Some(Monitor {
+                        slot: MonitorSlot::new(NonZeroU32::new(n)?),
+                        rect,
+                    })
+                })
+                .collect(),
+        )
+    }
+}
+
+impl MonitorLayout for FixedMonitors {
+    fn monitors(&self) -> Vec<Monitor> {
+        self.0.clone()
+    }
+
+    fn primary_scale(&self) -> Option<f64> {
+        self.0.first().map(|_| 1.0)
+    }
+}
+
+/// One input a [`RecordingInput`] was sent.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sent {
+    Move { x: i32, y: i32, motion: Motion },
+    Button(MouseButton, Stroke),
+    Scroll(ScrollDirection),
+    Key(Key, Stroke),
+    Char(char),
+    Clipboard(String),
+    ReleaseAll,
+}
+
+/// Records every input in order, and follows the pointer.
+#[derive(Debug, Default)]
+pub struct RecordingInput {
+    sent: Mutex<Vec<Sent>>,
+    cursor: Mutex<Option<(i32, i32)>>,
+}
+
+impl RecordingInput {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// What was sent so far, in order.
+    pub fn sent(&self) -> Vec<Sent> {
+        self.sent.lock().clone()
+    }
+
+    fn push(&self, sent: Sent) -> Result<(), InputError> {
+        self.sent.lock().push(sent);
+        Ok(())
+    }
+}
+
+impl Input for RecordingInput {
+    fn move_to(&self, x: i32, y: i32, motion: Motion) -> Result<(), InputError> {
+        *self.cursor.lock() = Some((x, y));
+        self.push(Sent::Move { x, y, motion })
+    }
+
+    fn cursor(&self) -> Option<(i32, i32)> {
+        *self.cursor.lock()
+    }
+
+    fn button(&self, button: MouseButton, stroke: Stroke) -> Result<(), InputError> {
+        self.push(Sent::Button(button, stroke))
+    }
+
+    fn scroll(&self, direction: ScrollDirection) -> Result<(), InputError> {
+        self.push(Sent::Scroll(direction))
+    }
+
+    fn key(&self, key: Key, stroke: Stroke) -> Result<(), InputError> {
+        self.push(Sent::Key(key, stroke))
+    }
+
+    fn type_char(&self, ch: char) -> Result<(), InputError> {
+        self.push(Sent::Char(ch))
+    }
+
+    fn write_clipboard(&self, text: &str) -> Result<(), InputError> {
+        self.push(Sent::Clipboard(text.into()))
+    }
+}
+
+impl HeldInputs for RecordingInput {
+    fn release_all(&self) -> Result<(), InputError> {
+        self.push(Sent::ReleaseAll)
+    }
+}
+
+/// A fixed list of open windows; records what it activated.
+#[derive(Debug, Default)]
+pub struct ListedWindows {
+    windows: Vec<WindowInfo>,
+    active: Mutex<Option<WindowInfo>>,
+    activated: Mutex<Vec<WindowInfo>>,
+}
+
+impl ListedWindows {
+    pub fn new(windows: Vec<WindowInfo>) -> Self {
+        Self {
+            windows,
+            ..Self::default()
+        }
+    }
+
+    /// The windows activated so far, in order.
+    pub fn activated(&self) -> Vec<WindowInfo> {
+        self.activated.lock().clone()
+    }
+}
+
+impl WindowFocuser for ListedWindows {
+    fn list(&self) -> Result<Vec<WindowInfo>, FocusError> {
+        Ok(self.windows.clone())
+    }
+
+    fn active(&self) -> Result<Option<WindowInfo>, FocusError> {
+        Ok(self.active.lock().clone())
+    }
+
+    fn activate(&self, window: &WindowInfo) -> Result<(), FocusError> {
+        *self.active.lock() = Some(window.clone());
+        self.activated.lock().push(window.clone());
+        Ok(())
+    }
+}
+
+/// Answers given in order; `None` once they run out.
+#[derive(Debug)]
+struct Script<T> {
+    queue: Mutex<VecDeque<T>>,
+}
+
+impl<T> Script<T> {
+    fn new(answers: Vec<T>) -> Self {
+        Self {
+            queue: Mutex::new(answers.into()),
+        }
+    }
+
+    fn next(&self) -> Option<T> {
+        self.queue.lock().pop_front()
+    }
+}
+
+/// Template searches answered in order; after the script, nothing is found.
+#[derive(Debug)]
+pub struct ScriptedSearch {
+    script: Script<Result<SearchOutput, SearchError>>,
+    asked: Mutex<Vec<PathBuf>>,
+}
+
+impl ScriptedSearch {
+    pub fn new(answers: Vec<Result<SearchOutput, SearchError>>) -> Self {
+        Self {
+            script: Script::new(answers),
+            asked: Mutex::default(),
+        }
+    }
+
+    /// The templates searched for so far, in order.
+    pub fn asked(&self) -> Vec<PathBuf> {
+        self.asked.lock().clone()
+    }
+
+    /// An output with no hit.
+    pub fn nothing() -> SearchOutput {
+        SearchOutput {
+            hits: Vec::new(),
+            best: None,
+            template_size: (0, 0),
+            mask_missing: false,
+            map: sqyre_next_domain::MatchMap {
+                width: 0,
+                height: 0,
+                scores: Vec::new(),
+            },
+        }
+    }
+}
+
+impl TemplateSearch for ScriptedSearch {
+    fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError> {
+        self.asked.lock().push(input.template.to_path_buf());
+        self.script.next().unwrap_or_else(|| Ok(Self::nothing()))
+    }
+}
+
+/// Pixel searches answered in order; after the script, nothing is found.
+#[derive(Debug)]
+pub struct ScriptedPixels(Script<Vec<(i32, i32)>>);
+
+impl ScriptedPixels {
+    pub fn new(answers: Vec<Vec<(i32, i32)>>) -> Self {
+        Self(Script::new(answers))
+    }
+}
+
+impl PixelSearch for ScriptedPixels {
+    fn find(&self, _input: &PixelInput<'_>) -> Vec<(i32, i32)> {
+        self.0.next().unwrap_or_default()
+    }
+}
+
+/// Recognitions answered in order; after the script, no text.
+#[derive(Debug)]
+pub struct ScriptedOcr(Script<Result<OcrOutput, OcrError>>);
+
+impl ScriptedOcr {
+    pub fn new(answers: Vec<Result<OcrOutput, OcrError>>) -> Self {
+        Self(Script::new(answers))
+    }
+}
+
+impl Ocr for ScriptedOcr {
+    fn recognize(&self, _input: &OcrInput<'_>, _keep_steps: bool) -> Result<OcrOutput, OcrError> {
+        self.0.next().unwrap_or_else(|| {
+            Ok(OcrOutput {
+                words: Vec::new(),
+                steps: Vec::new(),
+            })
+        })
+    }
+}
+
+/// Chord waits answered in order; after the script, the wait is stopped.
+#[derive(Debug)]
+pub struct ScriptedWaiter(Script<Result<WaitOutcome<usize>, WaitError>>);
+
+impl ScriptedWaiter {
+    pub fn new(answers: Vec<Result<WaitOutcome<usize>, WaitError>>) -> Self {
+        Self(Script::new(answers))
+    }
+}
+
+impl ContinueWaiter for ScriptedWaiter {
+    fn wait_for_chord(
+        &self,
+        chords: &[ChordWait],
+        _pass_through: bool,
+        stop: &StopSignal,
+    ) -> Result<WaitOutcome<usize>, WaitError> {
+        if chords.is_empty() {
+            return Err(WaitError::NoChords);
+        }
+        if stop.is_stopped() {
+            return Ok(WaitOutcome::Stopped);
+        }
+        self.0.next().unwrap_or(Ok(WaitOutcome::Stopped))
+    }
+}
+
+/// Prompts answered in order; after the script, the prompt is stopped.
+#[derive(Debug)]
+pub struct ScriptedPrompt(Script<Result<PromptOutcome, PromptError>>);
+
+impl ScriptedPrompt {
+    pub fn new(answers: Vec<Result<PromptOutcome, PromptError>>) -> Self {
+        Self(Script::new(answers))
+    }
+}
+
+impl RunPrompt for ScriptedPrompt {
+    fn ask(
+        &self,
+        _message: &str,
+        _questions: &[PromptQuestion],
+        stop: &StopSignal,
+    ) -> Result<PromptOutcome, PromptError> {
+        if stop.is_stopped() {
+            return Ok(PromptOutcome::Stopped);
+        }
+        self.0.next().unwrap_or(Ok(PromptOutcome::Stopped))
+    }
+}
+
+/// Macros by name, each already checked or refused.
+#[derive(Debug, Default)]
+pub struct MapLookup(BTreeMap<NameKey, Result<RunnableMacro, LookupError>>);
+
+impl MapLookup {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `name` answers `macro_`.
+    pub fn with(mut self, name: &str, macro_: Result<RunnableMacro, LookupError>) -> Self {
+        self.0.insert(NameKey::of(name), macro_);
+        self
+    }
+}
+
+impl MacroLookup for MapLookup {
+    fn get(&self, name: &NameKey) -> Result<RunnableMacro, LookupError> {
+        self.0
+            .get(name)
+            .cloned()
+            .unwrap_or(Err(LookupError::Missing))
+    }
+}
+
+/// Programs held in memory, with image files named by hand.
+#[derive(Debug, Default)]
+pub struct MapCatalog {
+    pub programs: Entities<kind::Program, Program>,
+    pub variant_files: BTreeMap<(NameKey, NameKey), Vec<PathBuf>>,
+    pub mask_files: BTreeMap<(NameKey, NameKey), PathBuf>,
+}
+
+impl RunCatalog for MapCatalog {
+    fn programs(&self) -> &Entities<kind::Program, Program> {
+        &self.programs
+    }
+
+    fn variant_files(&self, program: &NameKey, item: &NameKey) -> Vec<PathBuf> {
+        self.variant_files
+            .get(&(program.clone(), item.clone()))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
+        self.mask_files
+            .get(&(program.clone(), mask.clone()))
+            .cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests;

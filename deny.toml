@@ -175,6 +175,7 @@ wrappers = [
 name = "sqyre-next-domain"
 wrappers = [
   "sqyre-next-persist",
+  "sqyre-next-ports",
   "sqyre-next-serialize",
   "sqyre-next-validate",
 ]
@@ -195,6 +196,7 @@ wrappers = [
 name = "sqyre-next-validate"
 wrappers = [
   "sqyre-next-persist",
+  "sqyre-next-ports",
   "sqyre-next-serialize",
 ]
 

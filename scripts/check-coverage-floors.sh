@@ -60,6 +60,7 @@ else
 		-p sqyre-next-serialize \
 		-p sqyre-next-validate \
 		-p sqyre-next-persist \
+		-p sqyre-next-ports \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

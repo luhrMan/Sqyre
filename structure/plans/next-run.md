@@ -89,6 +89,23 @@ they still apply:
    crate. Its statics are plain data.
 8. **One commit per crate:** ports, bridges, executor, the vision search,
    adapters. The executor's actions land in its one commit.
+9. **A kept crate's error travels as its typed source.** Each ports error
+   that a kept crate can cause has one `Backend { op: &'static str,
+   #[source] source: BackendCause }` variant, where `BackendCause = Arc<dyn
+   std::error::Error + Send + Sync>`. The adapter puts the kept crate's own
+   error there, so nothing is flattened to a string. This is the one named
+   exception to the `Box<dyn Error>` ban, it lives only in
+   `sqyre-next-ports`, and it ends at the switch-over, when the kept crates
+   implement the ports with typed errors of their own.
+10. **One window-match rule on every OS** (S7): today's Linux rule
+    (`sqyre_capture::window_matches_binding`). The process matches by its
+    full path ignoring case, else by the executable's base name, the
+    process name, or `wine-preloader` / `wine64-preloader` as one, else by
+    the window title when the binding stored a title as its process key.
+    A binding's title must match exactly (trimmed) when it has one, and any
+    title matches when it is empty. Windows gains the fallbacks. There is
+    no per-OS path rule. The rule goes into a new runtime map,
+    `window-focus.md`.
 
 ## Commits
 
@@ -137,9 +154,10 @@ only, if it is needed. Check `cargo deny`.
 - **`StopSignal`.** A read-only view of the stop flag, so the run can only
   read it. The bridges own `StopFlag` (commit 2), and the executor and the
   waits read a `StopSignal`. This way ports does not depend on bridges.
-- **`linux` module.** `LinuxSessionKind`, the portal remote input and the
-  X11 input traits move under `sqyre_next_ports::linux` (S23). Nothing
-  Linux-only sits at the root.
+- **No Linux-only types** (S23). The old `LinuxSessionKind`, portal
+  remote input and X11 input traits were wiring between kept crates and
+  stay there. The session warning is OS-neutral (`SessionWarning`), so
+  the ports need no `linux` module.
 - **`diag`** (decision 7).
 - **`test-support` feature.** Fakes for every trait (a `SolidCapturer`, a
   recording `Input`, a map-backed `MacroLookup` and `RunCatalog`, a scripted
@@ -147,22 +165,17 @@ only, if it is needed. Check `cargo deny`.
 - **Window binding** (fixes S7, in `window_binding.rs`):
   - `WindowBinding { process_path, window_title }` is built from the
     domain's `FocusWindow` fields, with
-    `WindowBinding::matches(&WindowInfo) -> bool` and `pick(&[WindowInfo])
-    -> Option<&WindowInfo>`, ported from
-    `sqyre-capture/src/window_match.rs`: the title first, then the first
-    path match.
-  - Path comparison takes a `PathCase` value (`Sensitive` or
-    `Insensitive`, where `Insensitive` also folds `\` to `/`).
-    `PathCase::NATIVE` is the one `#[cfg]` const, in a `#[cfg]` module
-    beside the shared logic, so tests run both cases on any OS.
+    `WindowBinding::matches(&WindowInfo) -> bool` (decision 10) and
+    `pick(&[WindowInfo]) -> Option<&WindowInfo>`, the first window that
+    matches.
   - `pub fn focus(focuser: &dyn WindowFocuser, binding: &WindowBinding) ->
     Result<(), FocusError>`, which lists, picks and activates. It is the
     only way to focus a binding.
 
 **Tests:** the errors' `Display`; `DesktopRect` geometry, ported with its
 tests; each fake behaves as its trait documents; a table of binding ×
-window × `PathCase`, the title preferred over the path, and nothing found
-gives `FocusError::NotFound`. Extend the `next-skeleton` "no `static`
+window for every clause of decision 10, each cited in `window-focus.md`,
+and nothing found gives `FocusError::NotFound`. Extend the `next-skeleton` "no `static`
 `dyn`" test to cover ports. Coverage floor on `window_binding.rs`
 (README).
 

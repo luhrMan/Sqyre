@@ -4975,6 +4975,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-ports"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "sqyre-next-domain",
+ "sqyre-next-validate",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sqyre-next-serialize"
 version = "0.1.0"
 dependencies = [

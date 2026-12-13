@@ -57,6 +57,7 @@ Runtime behaviour is the same on every platform Sqyre runs it on unless a rule n
 | Global keys: Esc order, failsafe, panic key, chords, left / right modifiers | [runtime/global-keys.md](runtime/global-keys.md) |
 | Desktop marks: the recording outline and point markers on every platform | [runtime/desktop-marks.md](runtime/desktop-marks.md) |
 | Playback input: keys, mouse and text on X11, Wayland and Windows | [runtime/playback-input.md](runtime/playback-input.md) |
+| Window focus: which open window a Focus Window or program binding means, on every OS | [runtime/window-focus.md](runtime/window-focus.md) |
 
 ## Discovery note
 

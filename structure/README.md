@@ -581,13 +581,30 @@ S13 (hotkeys mixes OS hooks with pure bridges), S17 (run limits defined
 twice; `ExecDeps` mixes tunables and services), S18 (`validate_macro`
 called from six places), S23 (Linux-only types at the top of ports)
 
-1. **Ports**, one OS-neutral surface; Linux types under
-   `sqyre_next_ports::linux`. `CaptureSession` replaces the 19
-   `CaptureStatusHooks` closures; `OverlayDetection` the detection-span
-   and omit hooks; `HeldInputs` `PROCESS_INPUT`; `WindowBinding::matches`
-   with a `WindowFocuser` that only lists and activates, and
-   `focus(&WindowBinding)` over it; `ImageBuf`. No registries: no
-   `host::install`, no `static` `dyn`.
+1. **Ports.** `sqyre-next-ports` is one OS-neutral surface of traits,
+   values and errors, and nothing in it is one OS's own (S23): the old
+   Linux-only types were wiring inside the kept crates, and
+   `SessionWarning` names the situation, not the OS. Services arrive as
+   values; there is no registry, `install_*` or `static` `dyn` (I9).
+   `ScreenCapturer` has one RGB path (`capture(rect, Freshness)` with a
+   `FrameToken`; `capture_area` clamps to the desktop); `CaptureSession`
+   replaces the 19 `CaptureStatusHooks` closures; `OverlayDetection`
+   with `SpanCounter`, the one span-nesting rule, replaces the
+   detection-span statics and the omit hooks; `HeldInputs` replaces
+   `PROCESS_INPUT`. `WindowFocuser` lists, reports the active window and
+   activates one it listed; `WindowBinding::matches` is the one window
+   rule on every OS (S7, `runtime/window-focus.md`: today's Linux rule,
+   owner 2026-12-12) and `focus` the only way to focus a binding.
+   `TemplateSearch`, `PixelSearch` and `Ocr` carry the vision work;
+   `MacroLookup` and `RunCatalog` what a run reads from the library;
+   `ContinueWaiter` and `RunPrompt` end a wait with a `Stopped` outcome,
+   never an error, over a read-only `StopSignal`. The run log, highlights,
+   click effects and live variables live here with their shared
+   implementations, and `sqyre_next_ports::diag` is the new tree's diag
+   façade. A kept crate's error travels as the typed `#[source]` of a
+   `Backend { op, source: BackendCause }` variant, the one named
+   exception to the `dyn Error` ban, which ends at the switch-over (owner,
+   2026-12-12). `test-support` has a fake for every trait.
 2. **Bridges** (written fresh, hotkeys a reference: its bridges use the
    old `Key`): pure hook↔UI bridges, `StopFlag`,
    chords (`format_hotkey`), latches. The executor depends on bridges,
@@ -619,7 +636,8 @@ called from six places), S23 (Linux-only types at the top of ports)
 **Enforced by** type; a `trybuild` case (a plain `&Macro` does not run,
 E0308); a table test (hotkey, toolbar, launch and Run Macro agree; the
 error names the invalid sub-macro); a search parity test on a fixture,
-and the gate's tick cost does not grow; coverage floors on
+and the gate's tick cost does not grow; a table test per clause of the
+window rule (`window-focus.md`); coverage floors on the ports crate,
 `RunnableMacro`, `WindowBinding` and `search`.
 
 ### `next-ui`

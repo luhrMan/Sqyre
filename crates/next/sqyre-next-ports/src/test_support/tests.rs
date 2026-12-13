@@ -1,0 +1,203 @@
+use super::*;
+use crate::{CaptureStatus, OcrPrepare, PixelInput};
+use sqyre_next_domain::{MatchMethod, Percent, PlaneFlip, Rgb};
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+fn region() -> ImageBuf {
+    ImageBuf::new(1, 1, vec![0, 0, 0]).expect("1x1")
+}
+
+#[test]
+fn recording_input_keeps_the_order_and_follows_the_pointer() {
+    let input = RecordingInput::new();
+    assert_eq!(input.cursor(), None);
+    input.move_to(3, 4, Motion::Jump).expect("move");
+    input.button(MouseButton::Left, Stroke::Down).expect("down");
+    input.scroll(ScrollDirection::Up).expect("scroll");
+    input.key(Key::Esc, Stroke::Up).expect("key");
+    input.type_char('é').expect("char");
+    input.write_clipboard("hi").expect("clipboard");
+    input.release_all().expect("release");
+    assert_eq!(input.cursor(), Some((3, 4)));
+    assert_eq!(
+        input.sent(),
+        [
+            Sent::Move {
+                x: 3,
+                y: 4,
+                motion: Motion::Jump
+            },
+            Sent::Button(MouseButton::Left, Stroke::Down),
+            Sent::Scroll(ScrollDirection::Up),
+            Sent::Key(Key::Esc, Stroke::Up),
+            Sent::Char('é'),
+            Sent::Clipboard("hi".into()),
+            Sent::ReleaseAll,
+        ]
+    );
+}
+
+#[test]
+fn an_idle_session_is_ready_and_quiet() {
+    let session = IdleSession::default();
+    assert_eq!(
+        session.status(),
+        CaptureStatus {
+            ready: true,
+            screen_granted: true,
+            input_ready: true,
+            ..CaptureStatus::default()
+        }
+    );
+    session.request_screen_picker();
+    session.revoke_grants();
+    session.nudge_after_ui_hide();
+    session.release_frame_cache();
+    session.set_suspend_on_idle(true);
+    assert_eq!(session.cursor(CursorSource::Desktop), None);
+    assert_eq!(
+        session.release_idle_frame_cache(Duration::from_secs(1)),
+        None
+    );
+    assert_eq!(session.frames_delivered(), 0);
+    let warned = IdleSession {
+        warning: Some(SessionWarning::NeedsPortal),
+    };
+    assert_eq!(warned.warning(), Some(SessionWarning::NeedsPortal));
+}
+
+#[test]
+fn listed_windows_report_the_last_activated_as_active() {
+    let windows = ListedWindows::new(vec![window("A", "a", "/a")]);
+    assert_eq!(windows.active().expect("active"), None);
+    windows.activate(&window("A", "a", "/a")).expect("activate");
+    assert_eq!(
+        windows.active().expect("active"),
+        Some(window("A", "a", "/a"))
+    );
+}
+
+#[test]
+fn scripted_searches_answer_in_order_then_find_nothing() {
+    let mut found = ScriptedSearch::nothing();
+    found.hits.push(crate::Hit {
+        x: 1,
+        y: 2,
+        score: 0.9,
+    });
+    let search = ScriptedSearch::new(vec![Ok(found.clone())]);
+    let region = region();
+    let input = SearchInput {
+        region: &region,
+        template: Path::new("Bag~Original.png"),
+        mask: None,
+        blur: 0,
+        flip: PlaneFlip::None,
+        method: MatchMethod::CcoeffNormed,
+        scale: Percent(100),
+        threshold: 0.9,
+        close_distance: None,
+    };
+    assert_eq!(search.search(&input).expect("first"), found);
+    assert_eq!(
+        search.search(&input).expect("second"),
+        ScriptedSearch::nothing()
+    );
+    assert_eq!(search.asked().len(), 2);
+
+    let pixels = ScriptedPixels::new(vec![vec![(5, 5)]]);
+    let input = PixelInput {
+        region: &region,
+        color: Rgb { r: 1, g: 2, b: 3 },
+        tolerance: Percent(0),
+        close_distance: None,
+    };
+    assert_eq!(pixels.find(&input), [(5, 5)]);
+    assert!(pixels.find(&input).is_empty());
+
+    let ocr = ScriptedOcr::new(vec![Err(OcrError::ModelsMissing)]);
+    let input = OcrInput {
+        region: &region,
+        prepare: OcrPrepare {
+            grayscale: false,
+            blur: 0,
+            min_threshold: 0,
+            threshold_otsu: false,
+            threshold_invert: false,
+            resize: 1.0,
+        },
+    };
+    assert!(matches!(
+        ocr.recognize(&input, false),
+        Err(OcrError::ModelsMissing)
+    ));
+    assert!(ocr
+        .recognize(&input, false)
+        .expect("no text")
+        .words
+        .is_empty());
+}
+
+#[test]
+fn scripted_waits_end_stopped_when_stopped_or_out_of_answers() {
+    let chord = ChordWait {
+        keys: vec![Key::Esc],
+        hold_repeat: false,
+    };
+    let waiter = ScriptedWaiter::new(vec![Ok(WaitOutcome::Done(0))]);
+    let never = StopSignal::never();
+    assert!(matches!(
+        waiter.wait_for_chord(&[], false, &never),
+        Err(WaitError::NoChords)
+    ));
+    assert_eq!(
+        waiter
+            .wait_for_chord(std::slice::from_ref(&chord), false, &never)
+            .expect("wait"),
+        WaitOutcome::Done(0)
+    );
+    assert_eq!(
+        waiter
+            .wait_for_chord(std::slice::from_ref(&chord), false, &never)
+            .expect("wait"),
+        WaitOutcome::Stopped
+    );
+    let stopped = StopSignal::of(Arc::new(AtomicBool::new(true)));
+    let prompt = ScriptedPrompt::new(vec![Ok(PromptOutcome::Cancelled)]);
+    assert_eq!(
+        prompt.ask("?", &[], &stopped).expect("ask"),
+        PromptOutcome::Stopped
+    );
+    assert_eq!(
+        prompt.ask("?", &[], &never).expect("ask"),
+        PromptOutcome::Cancelled
+    );
+    assert_eq!(
+        prompt.ask("?", &[], &never).expect("ask"),
+        PromptOutcome::Stopped
+    );
+}
+
+#[test]
+fn a_map_lookup_misses_unknown_names() {
+    let lookup = MapLookup::new().with("Farm", Err(LookupError::Missing));
+    assert!(matches!(
+        lookup.get(&NameKey::of("farm")),
+        Err(LookupError::Missing)
+    ));
+    assert!(matches!(
+        lookup.get(&NameKey::of("Other")),
+        Err(LookupError::Missing)
+    ));
+    let catalog = MapCatalog::default();
+    assert!(catalog.programs().is_empty());
+    assert!(catalog
+        .variant_files(&NameKey::of("P"), &NameKey::of("I"))
+        .is_empty());
+    assert_eq!(
+        catalog.mask_file(&NameKey::of("P"), &NameKey::of("M")),
+        None
+    );
+}
