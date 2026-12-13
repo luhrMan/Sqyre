@@ -38,9 +38,6 @@ pub struct FileLayout {
     /// `{name}~….png` files belong to the entity too (an item's icon
     /// variants).
     pub with_suffixes: bool,
-    /// A delete moves the files to the program's screen-cap trash rather
-    /// than removing them.
-    pub trash_on_delete: bool,
     /// What one file is, for warnings ("item icon").
     pub file_label: &'static str,
     /// What the per-program folder holds, for warnings ("icons").
@@ -57,12 +54,17 @@ impl FileLayout {
             folder,
             per_program: true,
             with_suffixes: false,
-            trash_on_delete: false,
             file_label,
             folder_label,
         }
     }
 }
+
+/// An item's icons: the files of every icon variant, and so the item's too.
+const ICONS: FileLayout = FileLayout {
+    with_suffixes: true,
+    ..FileLayout::per_program("icons", "icons", "item icon")
+};
 
 /// What is true of every entity of one kind: how it is named in messages and
 /// headings and how it is stored. [`EntityKind::spec`] is the one place these
@@ -193,11 +195,7 @@ const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Pro
     });
 const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items")
     .of(IN_PROGRAM)
-    .with_files(FileLayout {
-        with_suffixes: true,
-        trash_on_delete: true,
-        ..FileLayout::per_program("icons", "icons", "item icon")
-    });
+    .with_files(ICONS);
 const POINT: KindSpec = KindSpec::named("point", "points", "Point", "Points")
     .of(IN_PROGRAM)
     .per_resolution();
@@ -230,7 +228,8 @@ const VARIANT: KindSpec = KindSpec::named(
     "Icon Variants",
 )
 .of(EntityKind::Of(ProgramEntityKind::Item))
-.fixing(&[ORIGINAL_VARIANT]);
+.fixing(&[ORIGINAL_VARIANT])
+.with_files(ICONS);
 
 /// Kind of named entity a program stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -314,6 +313,20 @@ impl EntityKind {
             Self::Program => &PROGRAM,
             Self::Of(kind) => kind.spec(),
             Self::Variant => &VARIANT,
+        }
+    }
+
+    /// The image files that go with an entity of this kind, if any: a
+    /// variant's are the item's, one image per variant.
+    pub const fn files(self) -> Option<&'static FileLayout> {
+        match self {
+            // An item's files are its variants', so both rows name one
+            // layout and a change to it changes both.
+            Self::Of(ProgramEntityKind::Item) | Self::Variant => Some(&ICONS),
+            _ => match &self.spec().files {
+                Some(files) => Some(files),
+                None => None,
+            },
         }
     }
 }

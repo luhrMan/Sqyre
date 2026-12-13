@@ -24,6 +24,10 @@ pub enum PersistError {
     /// The data-folder pointer names a folder by a relative path.
     #[error("{}: the data folder it names, {}, is not an absolute path", pointer.display(), named.display())]
     RelativePointer { pointer: PathBuf, named: PathBuf },
+    /// A file that goes with an entity could not be moved, written or
+    /// trashed.
+    #[error(transparent)]
+    File(#[from] crate::FileError),
 }
 
 pub type Result<T> = std::result::Result<T, PersistError>;

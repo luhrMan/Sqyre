@@ -19,12 +19,13 @@ pub use macro_codec::{
 };
 pub use macro_yaml::{
     prepare_import_macro_yaml, prepare_macro_yaml, report_macro_entry_schema, report_macro_yaml,
-    report_macro_yaml_schema, report_program_yaml_schema, strip_yaml_fences, MacroYamlError,
-    YamlProblem, YamlSchemaError, YamlValidateLayer, YamlValidateReport,
+    report_macro_yaml_schema, report_program_entry_schema, report_program_yaml_schema,
+    strip_yaml_fences, MacroYamlError, YamlProblem, YamlSchemaError, YamlValidateLayer,
+    YamlValidateReport,
 };
 pub use program_codec::{
-    decode_program_from_map, decode_program_from_yaml, encode_program_to_map,
-    encode_program_to_yaml, MAX_PROGRAM_YAML_BYTES,
+    decode_program_document, decode_program_from_map, decode_program_from_yaml,
+    encode_program_document, encode_program_to_map, encode_program_to_yaml, MAX_PROGRAM_YAML_BYTES,
 };
 pub use wire_check::WireFault;
 pub use yaml_guard::check_yaml_safety;
@@ -50,6 +51,11 @@ pub enum SerializeError {
     RootNotALoop,
     #[error("a macro document names its macro under \"name\"")]
     NoName,
+    #[error("a program document names its program under \"name\"")]
+    NoProgramName,
+    /// A document that breaks its kind's generated schema.
+    #[error("{}", .0.summary())]
+    Schema(YamlValidateReport),
     #[error("expected mapping, got {got:?}")]
     NotAMapping { got: Value },
     #[error("yaml parse error: {0}")]

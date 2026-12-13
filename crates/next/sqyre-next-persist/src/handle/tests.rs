@@ -1,5 +1,6 @@
 use super::*;
-use crate::op::Replace;
+use crate::op::{InItem, Replace, VariantImage};
+use crate::Target;
 use sqyre_next_domain::{kind, EntityName, MacroMeta, NameKey};
 
 const DB: &str = r#"macros:
@@ -182,4 +183,391 @@ fn live_tag_filters_follow_a_program_rename_and_show_in_its_preview() {
     );
     checked.commit(live).unwrap();
     assert_eq!(filters, [TagName::new("Quest/raid"), TagName::new("Other")]);
+}
+
+const PROGRAM: &str = "macros: {}\nprograms:\n  Game:\n    items:\n      Bag: {}\n";
+
+fn live(filters: &mut Vec<TagName>) -> LiveHolders<'_> {
+    LiveHolders {
+        hotkey_tag_filters: filters,
+    }
+}
+
+/// The op committed, refused never.
+fn commit(writer: &mut Writer, filters: &mut Vec<TagName>, ops: Vec<Op>) {
+    let held = live(filters);
+    writer.preview(ops, &held).unwrap().commit(held).unwrap();
+}
+
+/// The item Bag of program Game.
+fn bag_of(handle: &LibraryHandle) -> Target<kind::Item> {
+    let program = handle.library().programs().id(&key("Game")).unwrap();
+    let id = handle
+        .library()
+        .programs()
+        .by_id(program)
+        .unwrap()
+        .1
+        .items
+        .id(&key("Bag"))
+        .unwrap();
+    handle.library().target(id).unwrap()
+}
+
+fn variant(library: &Library, item: Target<kind::Item>, name: &str) -> Target<kind::Variant> {
+    let id = library.variants(item.id()).unwrap().id(&key(name)).unwrap();
+    library.target(id).unwrap()
+}
+
+fn new_variant(item: Target<kind::Item>, name: &str, png: &[u8]) -> Op {
+    Op::create(
+        InItem {
+            item,
+            name: EntityName::new(name),
+            overwrite: false,
+        },
+        VariantImage::png(png.to_vec()),
+    )
+}
+
+fn content(data: &DataDir, relative: &str) -> Option<Vec<u8>> {
+    std::fs::read(data.path().join(relative)).ok()
+}
+
+/// Every file under `data`, relative to it, with its bytes: `db.yaml` and
+/// `trash/` left out.
+fn listing(data: &DataDir) -> Vec<(String, Vec<u8>)> {
+    fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.filter_map(|entry| entry.ok()).collect();
+        entries.sort_by_key(|entry| entry.path());
+        for entry in entries {
+            let path = entry.path();
+            let relative = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if relative == "db.yaml" || relative == "trash" || relative.starts_with("trash/") {
+                continue;
+            }
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.push((relative, std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(data.path(), data.path(), &mut out);
+    out
+}
+
+/// Whether a file under this commit's trash has `relative`'s tail and the
+/// bytes.
+fn trashed(data: &DataDir, relative: &str, bytes: &[u8]) -> bool {
+    let Ok(entries) = std::fs::read_dir(data.path().join("trash")) else {
+        return false;
+    };
+    entries
+        .filter_map(|entry| entry.ok())
+        .any(|entry| std::fs::read(entry.path().join(relative)).is_ok_and(|found| found == bytes))
+}
+
+/// An item's first variant is Original, whatever name the New gives; the
+/// rest are written under their names. Rename, duplicate and delete move
+/// their files, and undo puts each one back.
+#[test]
+fn a_variants_file_is_written_renamed_duplicated_and_deleted_and_undo_restores_it() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let bag = bag_of(&handle);
+    let mut filters = no_live();
+    let empty = listing(&data);
+    let writer = handle.writer().unwrap();
+
+    commit(writer, &mut filters, vec![new_variant(bag, "Gold", b"one")]);
+    assert_eq!(
+        content(&data, "images/icons/Game/Bag~Original.png").as_deref(),
+        Some(&b"one"[..])
+    );
+    assert!(writer
+        .library()
+        .variants(bag.id())
+        .unwrap()
+        .contains(&key("Original")));
+    assert!(!writer
+        .library()
+        .variants(bag.id())
+        .unwrap()
+        .contains(&key("Gold")));
+
+    commit(
+        writer,
+        &mut filters,
+        vec![new_variant(bag, "Gold", b"gold")],
+    );
+    assert_eq!(
+        content(&data, "images/icons/Game/Bag~Gold.png").as_deref(),
+        Some(&b"gold"[..])
+    );
+
+    let gold = variant(writer.library(), bag, "Gold");
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::rename(gold, EntityName::new("Shiny"), None)],
+    );
+    assert!(content(&data, "images/icons/Game/Bag~Gold.png").is_none());
+    assert_eq!(
+        content(&data, "images/icons/Game/Bag~Shiny.png").as_deref(),
+        Some(&b"gold"[..])
+    );
+
+    let shiny = variant(writer.library(), bag, "Shiny");
+    commit(writer, &mut filters, vec![Op::duplicate(shiny)]);
+    assert_eq!(
+        content(&data, "images/icons/Game/Bag~Shiny 2.png").as_deref(),
+        Some(&b"gold"[..])
+    );
+
+    let copy = variant(writer.library(), bag, "Shiny 2");
+    commit(writer, &mut filters, vec![Op::delete(copy)]);
+    assert!(content(&data, "images/icons/Game/Bag~Shiny 2.png").is_none());
+    assert!(trashed(&data, "images/icons/Game/Bag~Shiny 2.png", b"gold"));
+
+    for _ in 0..5 {
+        writer.undo(live(&mut filters)).unwrap();
+    }
+    assert_eq!(listing(&data), empty);
+    assert!(writer
+        .library()
+        .variants(bag.id())
+        .is_none_or(|variants| variants.is_empty()));
+}
+
+/// A New under a taken name replaces that variant's image when it says
+/// overwrite: the old bytes wait in the trash, and undo brings them back.
+#[test]
+fn overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restores_them() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let bag = bag_of(&handle);
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+    commit(
+        writer,
+        &mut filters,
+        vec![new_variant(bag, "Original", b"one")],
+    );
+
+    let overwrite = Op::create(
+        InItem {
+            item: bag,
+            name: EntityName::new("Original"),
+            overwrite: true,
+        },
+        VariantImage::png(b"two".to_vec()),
+    );
+    let checked = writer
+        .preview(vec![overwrite], &live(&mut filters))
+        .unwrap();
+    let goes: Vec<String> = checked
+        .report()
+        .files()
+        .map(|path| path.display().to_string())
+        .collect();
+    assert_eq!(goes, ["images/icons/Game/Bag~Original.png"]);
+    checked.commit(live(&mut filters)).unwrap();
+    assert_eq!(
+        content(&data, "images/icons/Game/Bag~Original.png").as_deref(),
+        Some(&b"two"[..])
+    );
+    assert!(trashed(&data, "images/icons/Game/Bag~Original.png", b"one"));
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(
+        content(&data, "images/icons/Game/Bag~Original.png").as_deref(),
+        Some(&b"one"[..])
+    );
+
+    let taken = writer
+        .preview(
+            vec![new_variant(bag, "Original", b"three")],
+            &live(&mut filters),
+        )
+        .unwrap_err();
+    assert!(matches!(taken, CommitError::Taken(_)), "{taken}");
+}
+
+/// Original can't be renamed or deleted, and an item keeps its last variant,
+/// loaded from disk without one.
+#[test]
+fn original_is_fixed_and_an_items_last_variant_is_kept() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let bag = bag_of(&handle);
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+    commit(
+        writer,
+        &mut filters,
+        vec![new_variant(bag, "Original", b"one")],
+    );
+
+    let original = variant(writer.library(), bag, "Original");
+    let err = writer
+        .preview(vec![Op::delete(original)], &live(&mut filters))
+        .unwrap_err();
+    assert!(matches!(err, CommitError::Fixed(_)), "{err}");
+
+    let (_tmp2, only_gold) = data_with(PROGRAM);
+    let icons = only_gold.path().join("images/icons/Game");
+    std::fs::create_dir_all(&icons).unwrap();
+    std::fs::write(icons.join("Bag~Gold.png"), b"gold").unwrap();
+    let mut handle = LibraryHandle::load(&only_gold);
+    let only_gold_bag = bag_of(&handle);
+    let gold = variant(handle.library(), only_gold_bag, "Gold");
+    let writer = handle.writer().unwrap();
+    let err = writer
+        .preview(vec![Op::delete(gold)], &live(&mut filters))
+        .unwrap_err();
+    assert!(matches!(err, CommitError::LastVariant(_)), "{err}");
+}
+
+/// Renaming a program moves its icon folders and its process icon; undo
+/// moves them back.
+#[test]
+fn renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back() {
+    let (_tmp, data) = data_with(PROGRAM);
+    std::fs::create_dir_all(data.path().join("images/icons/Game")).unwrap();
+    std::fs::write(
+        data.path().join("images/icons/Game/Bag~Original.png"),
+        b"one",
+    )
+    .unwrap();
+    std::fs::create_dir_all(data.path().join("images/process")).unwrap();
+    std::fs::write(data.path().join("images/process/Game.png"), b"icon").unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let game = handle.library().programs().id(&key("Game")).unwrap();
+    let game = handle.library().target(game).unwrap();
+    let mut filters = no_live();
+    let before = listing(&data);
+    let writer = handle.writer().unwrap();
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::rename(game, EntityName::new("Quest"), None)],
+    );
+    assert_eq!(
+        content(&data, "images/icons/Quest/Bag~Original.png").as_deref(),
+        Some(&b"one"[..])
+    );
+    assert_eq!(
+        content(&data, "images/process/Quest.png").as_deref(),
+        Some(&b"icon"[..])
+    );
+    assert!(content(&data, "images/icons/Game/Bag~Original.png").is_none());
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(listing(&data), before);
+}
+
+/// A file step that fails changes nothing: the folder moves before it are
+/// undone, `db.yaml` is untouched and the library does not change.
+#[test]
+fn a_failed_file_step_moves_every_file_back_and_saves_nothing() {
+    let (_tmp, data) = data_with(PROGRAM);
+    std::fs::create_dir_all(data.path().join("images/icons/Game")).unwrap();
+    std::fs::write(
+        data.path().join("images/icons/Game/Bag~Original.png"),
+        b"one",
+    )
+    .unwrap();
+    std::fs::create_dir_all(data.path().join("images/process")).unwrap();
+    std::fs::write(data.path().join("images/process/Game.png"), b"icon").unwrap();
+    let db = std::fs::read(data.db_file()).unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let game = handle.library().programs().id(&key("Game")).unwrap();
+    let game = handle.library().target(game).unwrap();
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+    // `images/icons/Quest` is a file: the folder move cannot take the name.
+    std::fs::write(data.path().join("images/icons/Quest"), b"in the way").unwrap();
+    let before = listing(&data);
+
+    let err = writer
+        .preview(
+            vec![Op::rename(
+                game,
+                EntityName::new("Quest"),
+                Some(Replace::Clear),
+            )],
+            &live(&mut filters),
+        )
+        .unwrap()
+        .commit(live(&mut filters))
+        .unwrap_err();
+    assert!(err.to_string().contains("already exists"), "{err}");
+    assert_eq!(listing(&data), before);
+    assert_eq!(std::fs::read(data.db_file()).unwrap(), db);
+    assert!(writer.library().program(&key("quest")).is_none());
+}
+
+/// A `db.yaml` save that fails after the files moved puts them back.
+#[test]
+fn a_failed_save_after_the_files_moved_puts_them_back() {
+    let (tmp, data) = data_with(PROGRAM);
+    let icons = data.path().join("images/icons/Game");
+    std::fs::create_dir_all(&icons).unwrap();
+    std::fs::write(icons.join("Bag~Original.png"), b"one").unwrap();
+    std::fs::write(icons.join("Bag~Gold.png"), b"gold").unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let bag = bag_of(&handle);
+    let gold = variant(handle.library(), bag, "Gold");
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+
+    let blocked = DataDir::at(tmp.path().join("blocked"));
+    blocked.create().unwrap();
+    std::fs::create_dir_all(blocked.path().join("images/icons/Game")).unwrap();
+    std::fs::write(
+        blocked.path().join("images/icons/Game/Bag~Original.png"),
+        b"one",
+    )
+    .unwrap();
+    std::fs::write(
+        blocked.path().join("images/icons/Game/Bag~Gold.png"),
+        b"gold",
+    )
+    .unwrap();
+    // `db.yaml` is a folder: the save cannot replace it.
+    std::fs::create_dir_all(blocked.db_file()).unwrap();
+    writer.set_saves(Saves::To(blocked.clone()));
+
+    let err = writer
+        .preview(
+            vec![Op::rename(gold, EntityName::new("Shiny"), None)],
+            &live(&mut filters),
+        )
+        .unwrap()
+        .commit(live(&mut filters))
+        .unwrap_err();
+    assert!(
+        err.to_string().starts_with("the library was not saved"),
+        "{err}"
+    );
+    assert_eq!(
+        content(&blocked, "images/icons/Game/Bag~Gold.png").as_deref(),
+        Some(&b"gold"[..])
+    );
+    assert!(content(&blocked, "images/icons/Game/Bag~Shiny.png").is_none());
+    assert!(writer
+        .library()
+        .variants(bag.id())
+        .unwrap()
+        .contains(&key("Gold")));
 }

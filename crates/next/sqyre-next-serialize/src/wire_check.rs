@@ -79,11 +79,29 @@ pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
     c.problems
 }
 
-/// Every problem in a program document `doc` (capped at [`MAX_PROBLEMS`]),
+/// Every problem in a program's entry `entry` (capped at [`MAX_PROBLEMS`]),
 /// in document order.
-pub(crate) fn check_program_document(doc: &Value) -> Vec<WireProblem> {
+pub(crate) fn check_program_entry(entry: &Value) -> Vec<WireProblem> {
     let mut c = Checker::default();
-    c.object(doc, &[<Program as Fields>::FIELDS], "", false);
+    c.object(entry, &[<Program as Fields>::FIELDS], "", false);
+    c.problems
+}
+
+/// Every problem in a program document `doc`: its entry's, then its name's.
+pub(crate) fn check_program_document(doc: &Value) -> Vec<WireProblem> {
+    let Some(map) = untagged(doc).as_mapping() else {
+        return check_program_entry(doc);
+    };
+    let mut entry = map.clone();
+    let name = entry.remove(NAME);
+    let mut c = Checker {
+        problems: check_program_entry(&Value::Mapping(entry)),
+    };
+    match name {
+        None => c.report("", WireFault::MissingKey { key: NAME }),
+        Some(Value::String(_)) => {}
+        Some(_) => c.report(&format!("/{NAME}"), expected("text")),
+    }
     c.problems
 }
 
@@ -483,8 +501,8 @@ mod tests {
         assert_eq!(p.len(), MAX_PROBLEMS);
     }
 
-    fn program_problems(yaml: &str) -> Vec<(String, String)> {
-        check_program_document(&serde_yaml::from_str(yaml).unwrap())
+    fn entry_problems(yaml: &str) -> Vec<(String, String)> {
+        check_program_entry(&serde_yaml::from_str(yaml).unwrap())
             .into_iter()
             .map(|p| (p.path, p.fault.to_string()))
             .collect()
@@ -493,7 +511,26 @@ mod tests {
     #[test]
     fn the_every_entity_fixture_passes() {
         let fixture = include_str!("../tests/fixtures/every_entity.yaml");
-        assert_eq!(program_problems(fixture), vec![]);
+        assert_eq!(entry_problems(fixture), vec![]);
+    }
+
+    #[test]
+    fn a_program_document_names_its_program() {
+        let problems = |yaml: &str| {
+            check_program_document(&serde_yaml::from_str(yaml).unwrap())
+                .into_iter()
+                .map(|p| (p.path, p.fault.to_string()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            problems("items: {}"),
+            vec![("/".to_string(), "missing required key \"name\"".to_string())]
+        );
+        assert_eq!(problems("name: Game\nitems: {}"), vec![]);
+        assert_eq!(
+            problems("name: 3\nitems: {}"),
+            vec![("/name".to_string(), "expected text".to_string())]
+        );
     }
 
     #[test]
@@ -553,7 +590,7 @@ mod tests {
         ];
         for (yaml, path, message) in cases {
             assert_eq!(
-                program_problems(yaml),
+                entry_problems(yaml),
                 vec![(path.to_string(), message.to_string())],
                 "{yaml}"
             );

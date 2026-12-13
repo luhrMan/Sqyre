@@ -2,21 +2,21 @@
 //! allows.
 //!
 //! A [`Target<K>`] names the entity an op changes by its identity, so it
-//! still names it after a rename. An [`Entity`] is a value a form edits in a
-//! [`Draft`]: a macro's and a program's own settings, or a whole program
-//! entity, variable or action. What an entity holds (a macro's actions and
-//! variables, a program's entities, an action's children) is not part of
-//! it: those change by their own ops. Each op constructor is bounded by the
-//! capability its kind's row in `kinds!` gives, so an op a kind does not
-//! allow does not compile. Icon variants have no ops yet: they come with
-//! the program files (next-library step 7).
+//! still names it after a rename. A [`Made`] is a value a New creates; an
+//! [`Entity`] is a value a form edits in a [`Draft`]: a macro's and a
+//! program's own settings, or a whole program entity, variable or action.
+//! What an entity holds (a macro's actions and variables, a program's
+//! entities, an action's children) is not part of it: those change by their
+//! own ops. Each op constructor is bounded by the capability its kind's row
+//! in `kinds!` gives, so an op a kind does not allow does not compile. An
+//! icon variant's image is create-only: it is a [`Made`], never a [`Draft`].
 
 mod apply;
 mod place;
 
 pub(crate) use apply::Preview;
 pub use apply::{ChangeReport, CommitError};
-pub use place::{InMacro, InProgram, InTree, OfProgram};
+pub use place::{InItem, InMacro, InProgram, InTree, OfProgram};
 
 use crate::Library;
 use sqyre_next_domain::{
@@ -25,6 +25,7 @@ use sqyre_next_domain::{
     VariableDecl,
 };
 use std::fmt;
+use std::sync::Arc;
 
 /// The entity an op changes, by its identity. Built by [`Library::target`]
 /// from an identity the library holds.
@@ -57,13 +58,23 @@ impl<K: Kind> fmt::Debug for Target<K> {
     }
 }
 
-/// A kind the library holds entities of: every kind but the icon variant,
-/// whose entities come with the program files.
-#[diagnostic::on_unimplemented(
-    message = "the library holds no `{Self}` entities",
-    note = "icon variants come with the program files (next-library step 7)"
-)]
+/// A kind the library holds entities of.
+#[diagnostic::on_unimplemented(message = "the library holds no `{Self}` entities")]
 pub trait Held: Kind + sealed::Held {}
+
+/// A value a New creates: its kind, where it goes, and how it is made.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a value a New creates",
+    note = "a new value is a macro's or program's settings, a program entity, a variable, an action or a variant image"
+)]
+pub trait Made: sealed::Made + Clone {
+    /// The kind of entity it makes.
+    type Kind: Held;
+    /// Where a new one goes, and under which name.
+    type Place;
+    /// The op that makes `value` at `place`.
+    fn created(place: Self::Place, value: Self) -> Op;
+}
 
 /// A value a form edits and an [`Op::update`] saves: what an entity of its
 /// kind is, without what it holds.
@@ -71,7 +82,12 @@ pub trait Held: Kind + sealed::Held {}
     message = "`{Self}` is not an entity a form edits",
     note = "an entity's draft is its own fields: `MacroMeta`, `ProgramMeta`, a program entity, a `VariableDecl` or an `Action`"
 )]
-pub trait Entity: sealed::Entity + Clone {}
+pub trait Entity: Made + sealed::Entity {
+    /// The op that saves `value` to `id`.
+    fn updated(id: EntityId<Self::Kind>, value: Self) -> Op;
+    /// The entity's value as the library holds it.
+    fn read(library: &Library, id: EntityId<Self::Kind>) -> Option<Self>;
+}
 
 /// An entity's value, being edited, and the entity it is saved to.
 #[derive(Debug, Clone, PartialEq)]
@@ -85,6 +101,30 @@ impl<E: Entity> Draft<E> {
     /// The entity the draft saves to.
     pub fn target(&self) -> Target<E::Kind> {
         self.target
+    }
+}
+
+/// The PNG bytes of one icon variant. Create-only: replacing a variant's
+/// image is a New under its name with overwrite, so no draft edits it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VariantImage {
+    png: Arc<[u8]>,
+}
+
+impl VariantImage {
+    /// The bytes of an encoded PNG.
+    pub fn png(bytes: impl Into<Arc<[u8]>>) -> Self {
+        Self { png: bytes.into() }
+    }
+
+    /// The encoded PNG.
+    pub fn bytes(&self) -> &[u8] {
+        &self.png
+    }
+
+    /// The bytes, shared with a commit's file step.
+    pub(crate) fn shared(&self) -> Arc<[u8]> {
+        self.png.clone()
     }
 }
 
@@ -112,7 +152,7 @@ impl Op {
     /// A new entity, made from `value` at `place`. A named kind takes the
     /// place's name, or "New ‹Kind›" when it is blank, with a counter while
     /// that name is taken or reserved.
-    pub fn create<E: Entity>(place: E::Place, value: E) -> Op
+    pub fn create<E: Made>(place: E::Place, value: E) -> Op
     where
         E::Kind: Creatable,
     {
@@ -191,6 +231,7 @@ pub(crate) enum AnyTarget {
     Mask(EntityId<kind::Mask>),
     Atlas(EntityId<kind::Atlas>),
     OverlayButton(EntityId<kind::OverlayButton>),
+    Variant(EntityId<kind::Variant>),
 }
 
 /// A new entity of each kind, and its place.
@@ -206,6 +247,7 @@ pub(crate) enum Created {
     Mask(InProgram<kind::Mask>, Mask),
     Atlas(InProgram<kind::Atlas>, Atlas),
     OverlayButton(InProgram<kind::OverlayButton>, OverlayButton),
+    Variant(InItem, VariantImage),
 }
 
 /// A saved draft of each kind, and its entity.
@@ -252,15 +294,11 @@ pub(crate) mod sealed {
         fn held(library: &Library, id: EntityId<Self>) -> bool;
     }
 
-    pub trait Entity: Sized {
-        /// The kind of entity it is.
-        type Kind: super::Held;
-        /// Where a new one goes, and under which name.
-        type Place;
-        fn created(place: Self::Place, value: Self) -> Op;
-        fn updated(id: EntityId<Self::Kind>, value: Self) -> Op;
-        fn read(library: &Library, id: EntityId<Self::Kind>) -> Option<Self>;
-    }
+    /// A value a New creates, erased to the change it makes.
+    pub trait Made: Sized {}
+
+    /// A value a form edits, erased to the change it makes.
+    pub trait Entity: Made {}
 }
 
 macro_rules! held {
@@ -293,19 +331,23 @@ held!(
     SearchArea,
     Mask,
     Atlas,
-    OverlayButton
+    OverlayButton,
+    Variant
 );
 
 /// `$Value` is the draft of a `$Marker` entity, new at a `$Place`, read by
 /// `$read`.
 macro_rules! entity {
     ($($Value:ty => $Marker:ident at $Place:ty, read $read:path;)+) => {$(
-        impl sealed::Entity for $Value {
+        impl Made for $Value {
             type Kind = kind::$Marker;
             type Place = $Place;
             fn created(place: $Place, value: Self) -> Op {
                 Op { change: Change::Create(Created::$Marker(place, value)) }
             }
+        }
+        impl sealed::Made for $Value {}
+        impl Entity for $Value {
             fn updated(id: EntityId<kind::$Marker>, value: Self) -> Op {
                 Op { change: Change::Update(Updated::$Marker(id, value)) }
             }
@@ -313,7 +355,21 @@ macro_rules! entity {
                 $read(library, id)
             }
         }
-        impl Entity for $Value {}
+        impl sealed::Entity for $Value {}
+    )+};
+}
+
+/// `$Value` is a value a New makes that no form edits.
+macro_rules! made {
+    ($($Value:ty => $Marker:ident at $Place:ty;)+) => {$(
+        impl Made for $Value {
+            type Kind = kind::$Marker;
+            type Place = $Place;
+            fn created(place: $Place, value: Self) -> Op {
+                Op { change: Change::Create(Created::$Marker(place, value)) }
+            }
+        }
+        impl sealed::Made for $Value {}
     )+};
 }
 
@@ -328,4 +384,8 @@ entity! {
     Mask => Mask at InProgram<kind::Mask>, read apply::read_of_program;
     Atlas => Atlas at InProgram<kind::Atlas>, read apply::read_of_program;
     OverlayButton => OverlayButton at InProgram<kind::OverlayButton>, read apply::read_of_program;
+}
+
+made! {
+    VariantImage => Variant at InItem;
 }

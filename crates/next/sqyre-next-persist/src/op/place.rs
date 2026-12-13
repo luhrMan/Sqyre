@@ -23,6 +23,15 @@ pub struct InMacro {
     pub name: EntityName<kind::Variable>,
 }
 
+/// A new icon variant's place: item `item`, as `name`. `overwrite` when the
+/// name belongs to a variant whose image it replaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InItem {
+    pub item: Target<kind::Item>,
+    pub name: EntityName<kind::Variant>,
+    pub overwrite: bool,
+}
+
 /// A new program entity's place: program `program`, at `at` (a screen
 /// resolution for a point or search area, nothing for the rest), as `name`.
 pub struct InProgram<K: OfProgram> {

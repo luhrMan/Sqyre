@@ -68,8 +68,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Files
 
-- An entity's files follow it: item icons and icon variants, mask and search-area images, and a program's image folders are renamed with it and removed with it. A deleted item's icons go to the program's screen-cap trash.
-- When a file can't be moved or removed, the change still stands and the banner says what failed.
+- An entity's files follow it: item icons and icon variants, mask and search-area images, and a program's image folders are renamed with it and removed with it. A deleted entity's files go to the trash, and undo brings them back.
+- Every file an Overwrite replaces goes to the trash too. Startup empties trash older than 30 days.
+- A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
+- An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk.
 - An icon variant is its file: when the file can't be written, moved or removed, nothing changes.
 
 ## Examples
@@ -147,6 +149,25 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a program holds an item masked by Round, an atlas of point Close and an overlay button on "Game~Close", and Close, Round and the program are renamed → the member, the button's point, the mask and the tag follow; a deleted point leaves the atlas and empties the button's point
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_program_follows_changes_to_its_own_entities_and_its_name`
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied`
+
+### Files
+
+- the one where item Bag's icon files are `Bag~Original.png`, `bag~Gold.png`, `Other.png` and `Sword~Original.png` → Bag holds Gold and Original, Sword holds Original, and Other.png stays on disk
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::loading_reads_each_items_icon_variants`
+- the one where item Bag's icon files are `Bag~Gold.png` and `Bag~gold.png` → Bag holds Gold, and `Bag~gold.png` stays on disk
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::two_spellings_of_one_variant_load_the_first_in_sorted_order`
+- the one where a new image is added under an item's existing "Original" with overwrite → Original's image is the new one, the old bytes wait in the trash, and undo restores them
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restores_them`
+- the one where an item loaded from disk holds only "Gold" and it is deleted → it is refused, as Original is: an item keeps its last variant
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::original_is_fixed_and_an_items_last_variant_is_kept`
+- the one where a variant is added, renamed, duplicated and deleted, then each undone → every file is back where it was
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_variants_file_is_written_renamed_duplicated_and_deleted_and_undo_restores_it`
+- the one where program Game is renamed Quest → its icon folder and process icon move, and undo moves them back
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back`
+- the one where a program is renamed while its icon folder cannot take the new name → nothing moved, db.yaml and the library are unchanged
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_failed_file_step_moves_every_file_back_and_saves_nothing`
+- the one where db.yaml cannot be saved after the icons moved → the icons move back and the library is unchanged
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_failed_save_after_the_files_moved_puts_them_back`
 
 ### Renaming onto a taken name
 

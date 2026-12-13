@@ -1,7 +1,6 @@
 //! Scalar values and coordinate refs (serde wire: untagged YAML scalars / strings).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::path::Path;
 
 /// Operand / count / time value: literal number or string (often `{var}`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -157,21 +156,6 @@ pub const CELL_BOUNDS: &str = "Cell Bounds";
 /// start region-first instead of full-desktop.
 pub const DEFAULT_SEARCH_AREA: &str = "Monitor 1 Center Square";
 
-/// Variant suffix from an icon path stem relative to `item`.
-///
-/// `Item.png` → `""`; `Item~Blue.png` → `"Blue"`. Stems that do not follow the
-/// `item` / `item~…` convention return the raw stem (tests / ad-hoc paths).
-pub fn variant_name_from_path(path: &Path, item: &str) -> String {
-    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-        return String::new();
-    };
-    if stem == item {
-        return String::new();
-    }
-    let prefix = format!("{item}{PROGRAM_DELIMITER}");
-    stem.strip_prefix(&prefix).unwrap_or(stem).to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,16 +202,5 @@ mod tests {
         // two ULPs must register.
         assert!(f64_changed(0.9, 0.9 + f64::EPSILON));
         assert!(!f64_changed(0.9, 0.9 + f64::EPSILON / 2.0));
-    }
-
-    #[test]
-    fn variant_name_from_path_default_and_named() {
-        use std::path::Path;
-        assert_eq!(variant_name_from_path(Path::new("Item.png"), "Item"), "");
-        assert_eq!(
-            variant_name_from_path(Path::new("Item~Blue.png"), "Item"),
-            "Blue"
-        );
-        assert_eq!(variant_name_from_path(Path::new("v2.png"), "Item"), "v2");
     }
 }

@@ -7,6 +7,7 @@
 //! when the save fails, nothing changes.
 
 use crate::error::PersistError;
+use crate::files::{self, FileStep, TrashDir};
 use crate::fs::atomic_write;
 use crate::history::{History, Step, UndoState};
 use crate::op::{ChangeReport, CommitError, Op, Preview};
@@ -32,7 +33,10 @@ impl LibraryHandle {
     /// Load `db.yaml` from `data`, saving back there; read-only when it does
     /// not load.
     pub fn load(data: &DataDir) -> Self {
-        match Library::load(data) {
+        match Library::load(data).and_then(|mut library| {
+            library.scan_variants(data)?;
+            Ok(library)
+        }) {
             Ok(library) => Self::Writable(Writer::new(library, Saves::To(data.clone()))),
             Err(error) => Self::ReadOnly {
                 library: Library::default(),
@@ -135,6 +139,7 @@ impl Writer {
         let Preview {
             library,
             mut report,
+            files,
         } = self.library.preview(&ops)?;
         let mut filters = live.hotkey_tag_filters.clone();
         report
@@ -144,6 +149,7 @@ impl Writer {
             writer: self,
             library,
             report,
+            files,
         })
     }
 
@@ -200,16 +206,42 @@ impl Writer {
         }
     }
 
-    /// Applies `step` and saves; returns the step that reverses it.
+    /// Applies `step` and saves; returns the step that reverses it. The
+    /// step's file moves are carried out first: when the save fails, they
+    /// are undone too.
     fn take_step(&mut self, step: &Step, live: LiveHolders<'_>) -> Result<Step, SaveError> {
         let inverse = step.inverse_in(&self.library, live.hotkey_tag_filters);
         let mut library = self.library.clone();
         let mut filters = live.hotkey_tag_filters.clone();
         step.apply(&mut library, &mut filters);
-        self.save(&library)?;
-        self.library = library;
-        *live.hotkey_tag_filters = filters;
-        Ok(inverse)
+        let moved = match &self.saves {
+            Saves::To(_) => match files::apply_moves(&step.moved) {
+                Ok(()) => true,
+                Err(e) => return Err(self.file_error(e)),
+            },
+            Saves::Never => false,
+        };
+        match self.save(&library) {
+            Ok(()) => {
+                self.library = library;
+                *live.hotkey_tag_filters = filters;
+                Ok(inverse)
+            }
+            Err(e) => {
+                if moved {
+                    let _ = files::reverse_moves(&step.moved);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// A file step's failure, kept like a save's so the writer reports it
+    /// until a commit succeeds.
+    fn file_error(&mut self, error: files::FileError) -> SaveError {
+        let saved = SaveError(Arc::new(PersistError::File(error)));
+        self.save_error = Some(saved.clone());
+        saved
     }
 
     /// Write `library` where the writer saves, keeping a failure until a
@@ -254,6 +286,7 @@ pub struct Checked<'w> {
     writer: &'w mut Writer,
     library: Library,
     report: ChangeReport,
+    files: Vec<FileStep>,
 }
 
 impl Checked<'_> {
@@ -267,19 +300,35 @@ impl Checked<'_> {
         &self.library
     }
 
-    /// Save the library after the ops and make it the writer's, following
-    /// the renames and deletes through `live`; one undo step. When the save
-    /// fails, nothing changes.
+    /// Carry out the file steps, save the library after the ops and make it
+    /// the writer's, following the renames and deletes through `live`; one
+    /// undo step. All or nothing: when a file step or the save fails, every
+    /// file move is undone and nothing changes.
     pub fn commit(self, live: LiveHolders<'_>) -> Result<ChangeReport, SaveError> {
         let Checked {
             writer,
             library,
             report,
+            files,
         } = self;
-        writer.save(&library)?;
+        let moved = match &writer.saves {
+            Saves::To(data) => {
+                let trash = TrashDir::for_commit(data);
+                match crate::files::carry_out(data, &trash, &files) {
+                    Ok(moved) => moved,
+                    Err(e) => return Err(writer.file_error(e)),
+                }
+            }
+            Saves::Never => Vec::new(),
+        };
+        if let Err(e) = writer.save(&library) {
+            let _ = crate::files::reverse_moves(&moved);
+            return Err(e);
+        }
         let mut filters = live.hotkey_tag_filters.clone();
         follow_live(&mut filters, &report.changes);
-        let step = Step::between(&writer.library, &library, live.hotkey_tag_filters, &filters);
+        let mut step = Step::between(&writer.library, &library, live.hotkey_tag_filters, &filters);
+        step.moved = crate::files::reversed_moves(&moved);
         writer.history.committed(step);
         writer.library = library;
         *live.hotkey_tag_filters = filters;

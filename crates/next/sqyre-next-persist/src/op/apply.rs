@@ -4,12 +4,17 @@
 //! all, so the library either takes every op or none. A rename or delete
 //! follows through every reference in the copy's macros and programs.
 
-use super::{AnyTarget, Change, Created, InMacro, InProgram, InTree, OfProgram, Replace, Updated};
+use super::{
+    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, OfProgram, Replace, Updated,
+    VariantImage,
+};
+use crate::files::{self, FileStep};
 use crate::Library;
 use sqyre_next_domain::{
-    kind, Action, ActionType, EntityChange, EntityId, EntityKind, EntityName, EntityTarget,
-    InsertSlot, Kind, Macro, MacroMeta, NameKey, NameRule, Program, ProgramMeta, RefEdit,
-    RefHolder, TreeError, TreeNodeRef, VariableDecl,
+    kind, Action, ActionType, EntityChange, EntityId, EntityKind, EntityName, EntityRef,
+    EntityTarget, InsertSlot, Kind, Macro, MacroMeta, NameKey, NameRule, Program,
+    ProgramEntityKind, ProgramMeta, RefEdit, RefHolder, TreeError, TreeNodeRef, VariableDecl,
+    ORIGINAL_VARIANT,
 };
 use sqyre_next_validate::{validate_named, ValidateError};
 use thiserror::Error;
@@ -31,6 +36,10 @@ pub enum CommitError {
     /// The root loop cannot be moved, duplicated or deleted.
     #[error("the root loop can't be moved, duplicated or deleted")]
     Root,
+    /// An item must keep one icon variant: its image is what Image Search
+    /// looks for.
+    #[error("{0}'s last icon variant can't be deleted")]
+    LastVariant(EntityTarget),
     /// A rename onto a name another variable of the macro holds, without
     /// saying what becomes of it.
     #[error("variable “{0}” already exists")]
@@ -53,13 +62,14 @@ pub enum CommitError {
 
 type Result<T> = std::result::Result<T, CommitError>;
 
-/// What a change does: each rename and delete, in order, and every
-/// reference it rewrote or cleared. A preview shows it before the change;
-/// a commit returns it after.
+/// What a change does: each rename and delete, in order, every reference it
+/// rewrote or cleared, and every file it trashes. A preview shows it before
+/// the change; a commit returns it after.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChangeReport {
     pub(crate) changes: Vec<EntityChange>,
     pub(crate) edits: Vec<RefEdit>,
+    pub(crate) files: Vec<FileStep>,
 }
 
 impl ChangeReport {
@@ -72,13 +82,22 @@ impl ChangeReport {
     pub fn edits(&self) -> &[RefEdit] {
         &self.edits
     }
+    /// Every path a commit moves to the trash, one per line of a confirm.
+    pub fn files(&self) -> impl Iterator<Item = &std::path::Path> {
+        self.files.iter().filter_map(|step| match step {
+            FileStep::Trash { path, .. } => Some(path.as_path()),
+            _ => None,
+        })
+    }
 }
 
-/// The library after ops, and what they did.
+/// The library after ops, what they did, and the file changes a commit
+/// makes.
 #[derive(Debug, Clone)]
 pub(crate) struct Preview {
     pub(crate) library: Library,
     pub(crate) report: ChangeReport,
+    pub(crate) files: Vec<FileStep>,
 }
 
 #[cfg(test)]
@@ -101,10 +120,12 @@ impl Library {
         let mut preview = Preview {
             library: self.clone(),
             report: ChangeReport::default(),
+            files: Vec::new(),
         };
         for op in ops {
             preview.apply(&op.change)?;
         }
+        preview.report.files = preview.files.clone();
         Ok(preview)
     }
 
@@ -121,6 +142,10 @@ impl Library {
             AnyTarget::Mask(id) => locate(self, id).is_some(),
             AnyTarget::Atlas(id) => locate(self, id).is_some(),
             AnyTarget::OverlayButton(id) => locate(self, id).is_some(),
+            AnyTarget::Variant(id) => self
+                .variants
+                .values()
+                .any(|variants| variants.by_id(id).is_some()),
         }
     }
 
@@ -202,6 +227,39 @@ fn locate<K: OfProgram>(library: &Library, id: EntityId<K>) -> Option<Located<K>
 /// name it.
 fn target_of<K: OfProgram>(program: &EntityName<kind::Program>, name: &str) -> EntityTarget {
     EntityTarget::of(K::PROGRAM_KIND, program.as_str(), name)
+}
+
+/// Where an icon variant is: its program and item, and its name.
+struct VariantAt {
+    program_name: EntityName<kind::Program>,
+    item: EntityId<kind::Item>,
+    item_name: EntityName<kind::Item>,
+    name: EntityName<kind::Variant>,
+}
+
+fn locate_variant(library: &Library, id: EntityId<kind::Variant>) -> Option<VariantAt> {
+    library.variants.iter().find_map(|(item, variants)| {
+        let (name, ()) = variants.by_id(id)?;
+        let found = locate::<kind::Item>(library, *item)?;
+        Some(VariantAt {
+            program_name: found.program_name,
+            item: *item,
+            item_name: found.name,
+            name: name.clone(),
+        })
+    })
+}
+
+/// The variant named `name` of the item `at` names, as references name it.
+fn variant_target(
+    program: &EntityName<kind::Program>,
+    item: &EntityName<kind::Item>,
+    name: &EntityName<kind::Variant>,
+) -> EntityTarget {
+    EntityTarget::Variant {
+        item: EntityRef::new(program.as_str(), item.as_str()),
+        name: name.clone(),
+    }
 }
 
 /// `base`, or "New ‹Kind›" when it is blank, with a counter while the name
@@ -309,7 +367,52 @@ impl Preview {
             Created::Mask(place, value) => self.create_in(place, value)?,
             Created::Atlas(place, value) => self.create_in(place, value)?,
             Created::OverlayButton(place, value) => self.create_in(place, value)?,
+            Created::Variant(place, image) => self.create_variant(place, image)?,
         }
+        Ok(())
+    }
+
+    /// A new icon variant, or the item's first, which is always Original. A
+    /// taken name replaces that variant's image when `overwrite` says so.
+    fn create_variant(&mut self, place: &InItem, image: &VariantImage) -> Result<()> {
+        let found = locate::<kind::Item>(&self.library, place.item.id).ok_or(
+            CommitError::NotFound(EntityKind::Of(ProgramEntityKind::Item)),
+        )?;
+        let mut steps = Vec::new();
+        let (name, held) = {
+            let variants = self.library.variants.entry(place.item.id).or_default();
+            let name = if variants.is_empty() {
+                EntityName::new(ORIGINAL_VARIANT)
+            } else {
+                place.name.clone()
+            };
+            check_name(&name)?;
+            let held = variants.contains(name.key());
+            if !held {
+                // A free name, so `add` takes it.
+                variants.add(name.clone(), ());
+            }
+            (name, held)
+        };
+        let path = files::variant_file(&found.program_name, found.name.as_str(), name.as_str());
+        if held {
+            if !place.overwrite {
+                return Err(CommitError::Taken(variant_target(
+                    &found.program_name,
+                    &found.name,
+                    &name,
+                )));
+            }
+            steps.push(FileStep::Trash {
+                path: path.clone(),
+                required: true,
+            });
+        }
+        steps.push(FileStep::Write {
+            to: path,
+            png: image.shared(),
+        });
+        self.files.extend(steps);
         Ok(())
     }
 
@@ -368,10 +471,49 @@ impl Preview {
                     .programs
                     .by_id(id)
                     .ok_or(CommitError::NotFound(EntityKind::Program))?;
-                let (base, mut copy) = (name.as_str().to_string(), p.clone());
+                let old_name = name.clone();
+                let (base, mut copy) = (old_name.as_str().to_string(), p.clone());
+                let items: Vec<(EntityId<kind::Item>, String)> = p
+                    .items
+                    .entries()
+                    .map(|(item, name, _)| (item, name.as_str().to_string()))
+                    .collect();
                 copy.renew_ids();
-                let name = fresh(&base, |k| library.program_holding(k).is_some());
-                library.programs.add(name, copy);
+                let new_name = fresh(&base, |k| library.program_holding(k).is_some());
+                check_name(&new_name)?;
+                let new_id = library
+                    .programs
+                    .add(new_name.clone(), copy)
+                    // The name was just found free.
+                    .unwrap_or_else(|| unreachable!("fresh chose a free program name"));
+                let new_items: Vec<(EntityId<kind::Item>, String)> = library
+                    .programs
+                    .by_id(new_id)
+                    .map(|(_, p)| {
+                        p.items
+                            .entries()
+                            .map(|(item, name, _)| (item, name.as_str().to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut steps = Vec::new();
+                for (item, item_name) in &items {
+                    let Some(new_item) = new_items
+                        .iter()
+                        .find(|(_, name)| name == item_name)
+                        .map(|(id, _)| *id)
+                    else {
+                        continue;
+                    };
+                    let Some(variants) = library.variants.get(item).cloned() else {
+                        continue;
+                    };
+                    let mut copied = variants;
+                    copied.renew_ids();
+                    library.variants.insert(new_item, copied);
+                }
+                steps.extend(program_file_copies(&old_name, &new_name));
+                self.files.extend(steps);
             }
             AnyTarget::Action(id) => {
                 let m = self.action_macro_mut(id)?;
@@ -390,11 +532,12 @@ impl Preview {
                 copy.reassign_uids();
                 m.root.insert_at(list, InsertSlot::After(id), copy)?;
             }
-            AnyTarget::Item(id) => self.duplicate_in(id)?,
+            AnyTarget::Item(id) => self.duplicate_item(id)?,
             AnyTarget::Point(id) => self.duplicate_in(id)?,
             AnyTarget::SearchArea(id) => self.duplicate_in(id)?,
             AnyTarget::Mask(id) => self.duplicate_in(id)?,
             AnyTarget::Atlas(id) => self.duplicate_in(id)?,
+            AnyTarget::Variant(id) => self.duplicate_variant(id)?,
             AnyTarget::Variable(_) | AnyTarget::OverlayButton(_) => {
                 unreachable!("Op::duplicate is bounded by Duplicable, which these kinds lack")
             }
@@ -402,8 +545,77 @@ impl Preview {
         Ok(())
     }
 
+    /// A copy of item `id` under a free name, with its icon variants under
+    /// new identities and copies of their files.
+    fn duplicate_item(&mut self, id: EntityId<kind::Item>) -> Result<()> {
+        let found = locate::<kind::Item>(&self.library, id).ok_or(CommitError::NotFound(
+            EntityKind::Of(ProgramEntityKind::Item),
+        ))?;
+        let (name, new_id, copy) = {
+            let program = self
+                .library
+                .programs
+                .by_id_mut(found.program)
+                .ok_or(CommitError::NotFound(EntityKind::Program))?;
+            let name = fresh(found.name.as_str(), |key| program.items.contains(key));
+            check_name(&name)?;
+            let value = program
+                .items
+                .by_id(id)
+                .map(|(_, value)| value.clone())
+                .ok_or(CommitError::NotFound(EntityKind::Of(
+                    ProgramEntityKind::Item,
+                )))?;
+            let new_id = program.items.add(name.clone(), value);
+            let new_id = new_id.ok_or(CommitError::Taken(target_of::<kind::Item>(
+                &found.program_name,
+                name.as_str(),
+            )))?;
+            (name, new_id, self.library.variants.get(&id).cloned())
+        };
+        let mut steps = Vec::new();
+        if let Some(mut variants) = copy {
+            for (variant, _) in variants.iter() {
+                steps.push(FileStep::Copy {
+                    from: files::variant_file(
+                        &found.program_name,
+                        found.name.as_str(),
+                        variant.as_str(),
+                    ),
+                    to: files::variant_file(&found.program_name, name.as_str(), variant.as_str()),
+                    required: true,
+                });
+            }
+            variants.renew_ids();
+            self.library.variants.insert(new_id, variants);
+        }
+        self.files.extend(steps);
+        Ok(())
+    }
+
+    /// A copy of icon variant `id` in its item, under a free name.
+    fn duplicate_variant(&mut self, id: EntityId<kind::Variant>) -> Result<()> {
+        let at =
+            locate_variant(&self.library, id).ok_or(CommitError::NotFound(EntityKind::Variant))?;
+        let name = {
+            let variants = self.library.variants.entry(at.item).or_default();
+            let name = fresh(at.name.as_str(), |key| variants.contains(key));
+            check_name(&name)?;
+            // A free name, so `add` takes it.
+            variants.add(name.clone(), ());
+            name
+        };
+        self.files.push(FileStep::Copy {
+            from: files::variant_file(&at.program_name, at.item_name.as_str(), at.name.as_str()),
+            to: files::variant_file(&at.program_name, at.item_name.as_str(), name.as_str()),
+            required: true,
+        });
+        Ok(())
+    }
+
     /// A copy of a program entity under a free name, in every list that
-    /// holds it (a point at every resolution).
+    /// holds it (a point at every resolution), with a copy of its one image
+    /// when it has one.
     fn duplicate_in<K: OfProgram>(&mut self, id: EntityId<K>) -> Result<()> {
         let found = locate(&self.library, id).ok_or(CommitError::NotFound(K::KIND))?;
         let program = self
@@ -414,10 +626,21 @@ impl Preview {
         let name: EntityName<K> = fresh(found.name.as_str(), |k| {
             K::lists(program).iter().any(|(_, list)| list.contains(k))
         });
+        check_name(&name)?;
         for (_, list) in K::lists_mut(program) {
             if let Some(value) = list.get(found.name.key()).cloned() {
                 list.add(name.clone(), value);
             }
+        }
+        if let (Some(from), Some(to)) = (
+            files::entity_file(K::KIND, &found.program_name, found.name.as_str()),
+            files::entity_file(K::KIND, &found.program_name, name.as_str()),
+        ) {
+            self.files.push(FileStep::Copy {
+                from,
+                to,
+                required: false,
+            });
         }
         Ok(())
     }
@@ -438,15 +661,141 @@ impl Preview {
             AnyTarget::Macro(id) => self.rename_macro(id, EntityName::new(to), replace),
             AnyTarget::Program(id) => self.rename_program(id, EntityName::new(to), replace),
             AnyTarget::Variable(id) => self.rename_variable(id, EntityName::new(to), replace),
-            AnyTarget::Item(id) => self.rename_in(id, EntityName::new(to), replace),
+            AnyTarget::Item(id) => self.rename_item(id, EntityName::new(to), replace),
             AnyTarget::Point(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::SearchArea(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::Mask(id) => self.rename_in(id, EntityName::new(to), replace),
             AnyTarget::Atlas(id) => self.rename_in(id, EntityName::new(to), replace),
+            AnyTarget::Variant(id) => self.rename_variant(id, EntityName::new(to), replace),
             AnyTarget::Action(_) | AnyTarget::OverlayButton(_) => {
                 unreachable!("Op::rename is bounded by Renamable, which these kinds lack")
             }
         }
+    }
+
+    /// An item renamed in its program: its icon variant files move with it.
+    /// A name another item holds is taken over when `replace` says so, after
+    /// its files go to the trash.
+    fn rename_item(
+        &mut self,
+        id: EntityId<kind::Item>,
+        to: EntityName<kind::Item>,
+        replace: Option<Replace>,
+    ) -> Result<()> {
+        let found = locate::<kind::Item>(&self.library, id).ok_or(CommitError::NotFound(
+            EntityKind::Of(ProgramEntityKind::Item),
+        ))?;
+        let (program_name, old) = (found.program_name, found.name);
+        check_not_fixed(&old, || {
+            target_of::<kind::Item>(&program_name, old.as_str())
+        })?;
+        check_name(&to)?;
+        let taken = to.key() != old.key()
+            && self
+                .library
+                .programs
+                .by_id(found.program)
+                .is_some_and(|(_, program)| program.items.contains(to.key()));
+        let mut steps = Vec::new();
+        let mut cleared = None;
+        if taken {
+            let holder = target_of::<kind::Item>(&program_name, to.as_str());
+            let replace = replace.ok_or_else(|| CommitError::Taken(holder.clone()))?;
+            let holder_id = self
+                .library
+                .programs
+                .by_id(found.program)
+                .and_then(|(_, program)| program.items.id(to.key()));
+            if let Some(holder_id) = holder_id {
+                if let Some(variants) = self.library.variants.remove(&holder_id) {
+                    for (variant, _) in variants.iter() {
+                        steps.push(FileStep::Trash {
+                            path: files::variant_file(&program_name, to.as_str(), variant.as_str()),
+                            required: true,
+                        });
+                    }
+                }
+            }
+            if let Some(program) = self.library.programs.by_id_mut(found.program) {
+                program.items.remove(to.key());
+            }
+            if replace == Replace::Clear {
+                cleared = Some(EntityChange::Deleted(holder));
+            }
+        }
+        if let Some(variants) = self.library.variants.get(&id) {
+            for (variant, _) in variants.iter() {
+                steps.push(FileStep::Move {
+                    from: files::variant_file(&program_name, old.as_str(), variant.as_str()),
+                    to: files::variant_file(&program_name, to.as_str(), variant.as_str()),
+                    required: true,
+                });
+            }
+        }
+        if let Some(program) = self.library.programs.by_id_mut(found.program) {
+            program.items.rename(id, to.clone());
+        }
+        if let Some(change) = cleared {
+            self.follow(change);
+        }
+        self.follow(EntityChange::renamed(
+            target_of::<kind::Item>(&program_name, old.as_str()),
+            to.as_str(),
+        ));
+        self.files.extend(steps);
+        Ok(())
+    }
+
+    /// An icon variant renamed in its item; its file moves with it. A name
+    /// another variant of the item holds is replaced when `replace` says so.
+    fn rename_variant(
+        &mut self,
+        id: EntityId<kind::Variant>,
+        to: EntityName<kind::Variant>,
+        replace: Option<Replace>,
+    ) -> Result<()> {
+        let at =
+            locate_variant(&self.library, id).ok_or(CommitError::NotFound(EntityKind::Variant))?;
+        check_not_fixed(&at.name, || {
+            variant_target(&at.program_name, &at.item_name, &at.name)
+        })?;
+        check_name(&to)?;
+        let mut steps = Vec::new();
+        let mut cleared = None;
+        {
+            let variants = self.library.variants.entry(at.item).or_default();
+            let taken = to.key() != at.name.key() && variants.contains(to.key());
+            if taken {
+                let holder = variant_target(&at.program_name, &at.item_name, &to);
+                let replace = replace.ok_or_else(|| CommitError::Taken(holder.clone()))?;
+                if kind::Variant::KIND.spec().is_fixed(to.key()) {
+                    return Err(CommitError::Fixed(holder));
+                }
+                variants.remove(to.key());
+                steps.push(FileStep::Trash {
+                    path: files::variant_file(&at.program_name, at.item_name.as_str(), to.as_str()),
+                    required: true,
+                });
+                if replace == Replace::Clear {
+                    cleared = Some(EntityChange::Deleted(holder));
+                }
+            }
+            variants.rename(id, to.clone());
+        }
+        steps.push(FileStep::Move {
+            from: files::variant_file(&at.program_name, at.item_name.as_str(), at.name.as_str()),
+            to: files::variant_file(&at.program_name, at.item_name.as_str(), to.as_str()),
+            required: true,
+        });
+        if let Some(change) = cleared {
+            self.follow(change);
+        }
+        self.follow(EntityChange::renamed(
+            variant_target(&at.program_name, &at.item_name, &at.name),
+            to.as_str(),
+        ));
+        self.files.extend(steps);
+        Ok(())
     }
 
     fn rename_macro(
@@ -517,6 +866,7 @@ impl Preview {
             }
         }
         self.library.programs.rename(id, to.clone());
+        self.files.extend(program_moves(&old, &to));
         self.follow(EntityChange::renamed(
             EntityTarget::Program(old),
             to.as_str(),
@@ -527,7 +877,7 @@ impl Preview {
     /// Takes program `holder` out for program `survivor` to take its name.
     /// Overwrite clears only the references to its entities that the
     /// survivor has none of the same name for; Clear clears every
-    /// reference to it.
+    /// reference to it. Either way its files go to the trash.
     fn replace_program(
         &mut self,
         holder: &EntityName<kind::Program>,
@@ -536,6 +886,16 @@ impl Preview {
     ) {
         let removed = self.library.programs.remove(holder.key());
         self.library.broken_programs.retain(|b| b.name() != holder);
+        let mut steps = Vec::new();
+        if let Some((_, gone)) = &removed {
+            let items: Vec<EntityId<kind::Item>> =
+                gone.items.entries().map(|(item, _, _)| item).collect();
+            for item in items {
+                self.library.variants.remove(&item);
+            }
+        }
+        steps.extend(program_file_trash(holder));
+        self.files.extend(steps);
         match replace {
             Replace::Clear => {
                 self.follow(EntityChange::Deleted(EntityTarget::Program(holder.clone())))
@@ -593,7 +953,7 @@ impl Preview {
     }
 
     /// A program entity renamed in every list that holds it (a point at
-    /// every resolution).
+    /// every resolution), with its one image when it has one.
     fn rename_in<K: OfProgram>(
         &mut self,
         id: EntityId<K>,
@@ -614,6 +974,7 @@ impl Preview {
                 .iter()
                 .any(|(_, list)| list.contains(to.key()));
         let mut cleared = None;
+        let mut steps = Vec::new();
         if taken {
             let holder = target_of::<K>(&program_name, to.as_str());
             let replace = replace.ok_or_else(|| CommitError::Taken(holder.clone()))?;
@@ -624,6 +985,12 @@ impl Preview {
             for (_, list) in K::lists_mut(program) {
                 list.remove(to.key());
             }
+            if let Some(path) = files::entity_file(K::KIND, &program_name, to.as_str()) {
+                steps.push(FileStep::Trash {
+                    path,
+                    required: false,
+                });
+            }
             if replace == Replace::Clear {
                 cleared = Some(EntityChange::Deleted(holder));
             }
@@ -633,6 +1000,16 @@ impl Preview {
                 list.rename(entity, to.clone());
             }
         }
+        if let (Some(from), Some(to_path)) = (
+            files::entity_file(K::KIND, &program_name, old.as_str()),
+            files::entity_file(K::KIND, &program_name, to.as_str()),
+        ) {
+            steps.push(FileStep::Move {
+                from,
+                to: to_path,
+                required: false,
+            });
+        }
         if let Some(change) = cleared {
             self.follow(change);
         }
@@ -640,6 +1017,7 @@ impl Preview {
             target_of::<K>(&program_name, old.as_str()),
             to.as_str(),
         ));
+        self.files.extend(steps);
         Ok(())
     }
 
@@ -656,15 +1034,22 @@ impl Preview {
                 self.remove_macro(&name, true);
             }
             AnyTarget::Program(id) => {
-                let name = self
+                let (name, gone) = self
                     .library
                     .programs
                     .by_id(id)
-                    .map(|(name, _)| name.clone())
                     .ok_or(CommitError::NotFound(EntityKind::Program))?;
+                let name = name.clone();
                 check_not_fixed(&name, || EntityTarget::Program(name.clone()))?;
+                let items: Vec<EntityId<kind::Item>> =
+                    gone.items.entries().map(|(item, _, _)| item).collect();
+                for item in items {
+                    self.library.variants.remove(&item);
+                }
+                let steps = program_file_trash(&name);
                 self.library.programs.remove(name.key());
                 self.follow(EntityChange::Deleted(EntityTarget::Program(name)));
+                self.files.extend(steps);
             }
             AnyTarget::Action(id) => {
                 let m = self.action_macro_mut(id)?;
@@ -682,18 +1067,69 @@ impl Preview {
                     m.variable_decls.remove_by_id(id);
                 }
             }
-            AnyTarget::Item(id) => self.delete_in(id)?,
+            AnyTarget::Item(id) => self.delete_item(id)?,
             AnyTarget::Point(id) => self.delete_in(id)?,
             AnyTarget::SearchArea(id) => self.delete_in(id)?,
             AnyTarget::Mask(id) => self.delete_in(id)?,
             AnyTarget::Atlas(id) => self.delete_in(id)?,
             AnyTarget::OverlayButton(id) => self.delete_in(id)?,
+            AnyTarget::Variant(id) => self.delete_variant(id)?,
         }
         Ok(())
     }
 
+    /// An item deleted with its icon variants and their files.
+    fn delete_item(&mut self, id: EntityId<kind::Item>) -> Result<()> {
+        let found = locate::<kind::Item>(&self.library, id).ok_or(CommitError::NotFound(
+            EntityKind::Of(ProgramEntityKind::Item),
+        ))?;
+        let target = target_of::<kind::Item>(&found.program_name, found.name.as_str());
+        check_not_fixed(&found.name, || target.clone())?;
+        let mut steps = Vec::new();
+        if let Some(variants) = self.library.variants.remove(&id) {
+            for (variant, _) in variants.iter() {
+                steps.push(FileStep::Trash {
+                    path: files::variant_file(
+                        &found.program_name,
+                        found.name.as_str(),
+                        variant.as_str(),
+                    ),
+                    required: true,
+                });
+            }
+        }
+        if let Some(program) = self.library.programs.by_id_mut(found.program) {
+            program.items.remove_by_id(id);
+        }
+        self.follow(EntityChange::Deleted(target));
+        self.files.extend(steps);
+        Ok(())
+    }
+
+    /// An icon variant deleted, its file to the trash. An item keeps its
+    /// last one.
+    fn delete_variant(&mut self, id: EntityId<kind::Variant>) -> Result<()> {
+        let at =
+            locate_variant(&self.library, id).ok_or(CommitError::NotFound(EntityKind::Variant))?;
+        let target = variant_target(&at.program_name, &at.item_name, &at.name);
+        check_not_fixed(&at.name, || target.clone())?;
+        {
+            let variants = self.library.variants.entry(at.item).or_default();
+            if variants.len() <= 1 {
+                return Err(CommitError::LastVariant(target));
+            }
+            variants.remove_by_id(id);
+        }
+        self.follow(EntityChange::Deleted(target));
+        self.files.push(FileStep::Trash {
+            path: files::variant_file(&at.program_name, at.item_name.as_str(), at.name.as_str()),
+            required: true,
+        });
+        Ok(())
+    }
+
     /// A program entity deleted from every list that holds it (a point at
-    /// every resolution).
+    /// every resolution), its one image to the trash when it has one.
     fn delete_in<K: OfProgram>(&mut self, id: EntityId<K>) -> Result<()> {
         let found = locate(&self.library, id).ok_or(CommitError::NotFound(K::KIND))?;
         let target = target_of::<K>(&found.program_name, found.name.as_str());
@@ -704,6 +1140,12 @@ impl Preview {
             }
         }
         self.follow(EntityChange::Deleted(target));
+        if let Some(path) = files::entity_file(K::KIND, &found.program_name, found.name.as_str()) {
+            self.files.push(FileStep::Trash {
+                path,
+                required: false,
+            });
+        }
         Ok(())
     }
 
@@ -804,6 +1246,63 @@ impl Preview {
             .insert_at(to, slot, action)?;
         Ok(())
     }
+}
+
+/// The steps that move a program's per-program folders and its process icon
+/// from `old` to `new`.
+fn program_moves(
+    old: &EntityName<kind::Program>,
+    new: &EntityName<kind::Program>,
+) -> Vec<FileStep> {
+    let mut steps: Vec<FileStep> = files::program_folders(old)
+        .into_iter()
+        .zip(files::program_folders(new))
+        .map(|(from, to)| FileStep::MoveFolder { from, to })
+        .collect();
+    steps.push(FileStep::Move {
+        from: files::process_icon(old),
+        to: files::process_icon(new),
+        required: false,
+    });
+    steps
+}
+
+/// The steps that copy a program's folders and process icon to `new`.
+fn program_file_copies(
+    old: &EntityName<kind::Program>,
+    new: &EntityName<kind::Program>,
+) -> Vec<FileStep> {
+    let mut steps: Vec<FileStep> = files::program_folders(old)
+        .into_iter()
+        .zip(files::program_folders(new))
+        .map(|(from, to)| FileStep::Copy {
+            from,
+            to,
+            required: false,
+        })
+        .collect();
+    steps.push(FileStep::Copy {
+        from: files::process_icon(old),
+        to: files::process_icon(new),
+        required: false,
+    });
+    steps
+}
+
+/// The steps that trash a program's folders and process icon.
+fn program_file_trash(program: &EntityName<kind::Program>) -> Vec<FileStep> {
+    let mut steps: Vec<FileStep> = files::program_folders(program)
+        .into_iter()
+        .map(|path| FileStep::Trash {
+            path,
+            required: false,
+        })
+        .collect();
+    steps.push(FileStep::Trash {
+        path: files::process_icon(program),
+        required: false,
+    });
+    steps
 }
 
 /// The deletes that clear references to `gone`'s entities of `K` that

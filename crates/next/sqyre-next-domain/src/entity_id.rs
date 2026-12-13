@@ -1,6 +1,7 @@
 //! [`EntityId`]: who an entity is while Sqyre runs, whatever its name.
 
 use crate::Kind;
+use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
@@ -47,6 +48,18 @@ impl<K: Kind> PartialEq for EntityId<K> {
 }
 
 impl<K: Kind> Eq for EntityId<K> {}
+
+impl<K: Kind> PartialOrd for EntityId<K> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<K: Kind> Ord for EntityId<K> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.uuid.cmp(&other.uuid)
+    }
+}
 
 impl<K: Kind> Hash for EntityId<K> {
     fn hash<H: Hasher>(&self, state: &mut H) {

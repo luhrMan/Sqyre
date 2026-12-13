@@ -4,8 +4,12 @@
 use crate::broken::BrokenEntry;
 use crate::db::{self, DbError, EncodeError};
 use crate::error::{at, Result};
+use crate::files;
 use crate::DataDir;
-use sqyre_next_domain::{kind, Entities, EntityName, Macro, NameKey, Program};
+use sqyre_next_domain::{
+    kind, Entities, EntityId, EntityKind, EntityName, Macro, NameKey, Program,
+};
+use std::collections::BTreeMap;
 
 /// The macros and programs, each kind's names unique by [`NameKey`]: two
 /// spellings of one name are one name, and only one entity holds it, loaded
@@ -16,6 +20,8 @@ pub struct Library {
     pub(crate) broken_macros: Vec<BrokenEntry<kind::Macro>>,
     pub(crate) programs: Entities<kind::Program, Program>,
     pub(crate) broken_programs: Vec<BrokenEntry<kind::Program>>,
+    /// Each item's icon variants, as its folder holds them.
+    pub(crate) variants: BTreeMap<EntityId<kind::Item>, Entities<kind::Variant, ()>>,
 }
 
 impl Library {
@@ -79,6 +85,59 @@ impl Library {
     /// The name, as spelled, of the program holding `key`, loaded or not.
     pub fn program_holding(&self, key: &NameKey) -> Option<&EntityName<kind::Program>> {
         db::holder(&self.programs, &self.broken_programs, key)
+    }
+
+    /// The icon variants of item `item`, in name order; `None` when the
+    /// library holds no such item.
+    pub fn variants(&self, item: EntityId<kind::Item>) -> Option<&Entities<kind::Variant, ()>> {
+        self.variants.get(&item)
+    }
+
+    /// Reads each item's icon files into its variant list: `{item}~{variant}.png`
+    /// in `images/icons/{program}/`. A file whose variant name is one already
+    /// read (differing only in case) is left on disk, ignored.
+    pub(crate) fn scan_variants(&mut self, data: &DataDir) -> Result<()> {
+        self.variants.clear();
+        for (program_name, program) in self.programs.iter() {
+            let Some(folder) = files::entity_folder(
+                EntityKind::Of(sqyre_next_domain::ProgramEntityKind::Item),
+                program_name,
+            ) else {
+                continue;
+            };
+            let folder = data.path().join(folder);
+            let entries = match std::fs::read_dir(&folder) {
+                Ok(entries) => entries,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(at(&folder)(e)),
+            };
+            let mut files: Vec<String> = entries
+                .filter_map(|entry| entry.ok())
+                .filter(|entry| entry.path().is_file())
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect();
+            files.sort();
+            for file in files {
+                let Some(stem) = file.strip_suffix(".png") else {
+                    continue;
+                };
+                let Some((item, variant)) = stem.split_once('~') else {
+                    continue;
+                };
+                if !files::is_safe_fs_entity_name(item) || !files::is_safe_fs_entity_name(variant) {
+                    continue;
+                }
+                let Some(item_id) = program.items.id(&NameKey::of(item)) else {
+                    continue;
+                };
+                let variants = self.variants.entry(item_id).or_default();
+                if variants.contains(&NameKey::of(variant)) {
+                    continue;
+                }
+                variants.add(EntityName::new(variant), ());
+            }
+        }
+        Ok(())
     }
 }
 

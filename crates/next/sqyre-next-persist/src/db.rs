@@ -9,9 +9,10 @@ use serde_yaml::{Mapping, Value};
 use sqyre_next_domain::{kind, Entities, EntityName, Kind, Macro, NameKey, Program};
 use sqyre_next_serialize::{
     check_yaml_safety, decode_macro_from_map, decode_program_from_map, encode_macro_to_map,
-    encode_program_to_map, report_macro_entry_schema, report_program_yaml_schema, SerializeError,
+    encode_program_to_map, report_macro_entry_schema, report_program_entry_schema, SerializeError,
     YamlValidateReport,
 };
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// `db.yaml` bodies over this are refused before they are parsed.
@@ -96,7 +97,7 @@ impl Section for Program {
     const KEY: &'static str = PROGRAMS;
 
     fn report(entry: &Value) -> YamlValidateReport {
-        report_program_yaml_schema(entry)
+        report_program_entry_schema(entry)
     }
 
     fn decode(entry: &Value) -> Result<Self, SerializeError> {
@@ -188,6 +189,7 @@ pub(crate) fn from_yaml(text: &str) -> Result<Library, DbError> {
         broken_macros: macros.broken,
         programs: programs.loaded,
         broken_programs: programs.broken,
+        variants: BTreeMap::new(),
     })
 }
 

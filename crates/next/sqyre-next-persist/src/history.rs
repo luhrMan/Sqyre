@@ -9,8 +9,10 @@
 
 use crate::broken::BrokenEntry;
 use crate::db::Section;
+use crate::files::Moved;
 use crate::Library;
 use sqyre_next_domain::{kind, Entities, EntityId, EntityName, Kind, TagName};
+use std::collections::BTreeMap;
 
 /// How many steps undo keeps; the oldest go first.
 pub const UNDO_LIMIT: usize = 100;
@@ -87,23 +89,31 @@ impl History {
 /// value, or `None` where the library did not hold it.
 type Kept<K, T> = (EntityId<K>, Option<(EntityName<K>, T)>);
 
+/// Each item's icon variants, as a step keeps them.
+pub(crate) type Variants = BTreeMap<EntityId<kind::Item>, Entities<kind::Variant, ()>>;
+
 /// What a step puts back.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Step {
     macros: Vec<Kept<kind::Macro, sqyre_next_domain::Macro>>,
     programs: Vec<Kept<kind::Program, sqyre_next_domain::Program>>,
+    variants: Option<Variants>,
     broken_macros: Option<Vec<BrokenEntry<kind::Macro>>>,
     broken_programs: Option<Vec<BrokenEntry<kind::Program>>>,
     hotkey_tag_filters: Option<Vec<TagName>>,
+    /// The file moves this step makes when it is applied, in order.
+    pub(crate) moved: Vec<Moved>,
 }
 
 impl Step {
     fn is_empty(&self) -> bool {
         self.macros.is_empty()
             && self.programs.is_empty()
+            && self.variants.is_none()
             && self.broken_macros.is_none()
             && self.broken_programs.is_none()
             && self.hotkey_tag_filters.is_none()
+            && self.moved.is_empty()
     }
 
     /// What puts `after` back to `before`: each entry `after` changed, as
@@ -117,18 +127,22 @@ impl Step {
         Self {
             macros: changed(&before.macros, &after.macros),
             programs: changed(&before.programs, &after.programs),
+            variants: variants_changed(&before.variants, &after.variants),
             broken_macros: broken_changed(&before.broken_macros, &after.broken_macros),
             broken_programs: broken_changed(&before.broken_programs, &after.broken_programs),
             hotkey_tag_filters: (filters_before != filters_after).then(|| filters_before.to_vec()),
+            moved: Vec::new(),
         }
     }
 
     /// The step that puts `library` (with `filters`) back as it is now,
-    /// once this step is applied: the same entries, as they are now.
+    /// once this step is applied: the same entries, as they are now, and the
+    /// file moves the other way round.
     pub(crate) fn inverse_in(&self, library: &Library, filters: &[TagName]) -> Self {
         Self {
             macros: now(&library.macros, &self.macros),
             programs: now(&library.programs, &self.programs),
+            variants: self.variants.as_ref().map(|_| library.variants.clone()),
             broken_macros: self
                 .broken_macros
                 .as_ref()
@@ -138,6 +152,7 @@ impl Step {
                 .as_ref()
                 .map(|_| library.broken_programs.clone()),
             hotkey_tag_filters: self.hotkey_tag_filters.as_ref().map(|_| filters.to_vec()),
+            moved: crate::files::reversed_moves(&self.moved),
         }
     }
 
@@ -145,6 +160,9 @@ impl Step {
     pub(crate) fn apply(&self, library: &mut Library, filters: &mut Vec<TagName>) {
         put_back(&mut library.macros, &self.macros);
         put_back(&mut library.programs, &self.programs);
+        if let Some(variants) = &self.variants {
+            library.variants = variants.clone();
+        }
         if let Some(broken) = &self.broken_macros {
             library.broken_macros = broken.clone();
         }
@@ -181,6 +199,24 @@ fn changed<T: Section + Clone>(
         }
     }
     kept
+}
+
+/// The icon variants when the map changed, as `before` held them.
+fn variants_changed(before: &Variants, after: &Variants) -> Option<Variants> {
+    fn signature(map: &Variants) -> Vec<(EntityId<kind::Item>, Vec<String>)> {
+        map.iter()
+            .map(|(id, entities)| {
+                (
+                    *id,
+                    entities
+                        .iter()
+                        .map(|(name, ())| name.as_str().to_string())
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+    (signature(before) != signature(after)).then(|| before.clone())
 }
 
 /// The entries `step` names, as `now` holds them.

@@ -59,6 +59,7 @@ else
 		-p sqyre-next-domain \
 		-p sqyre-next-serialize \
 		-p sqyre-next-validate \
+		-p sqyre-next-persist \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

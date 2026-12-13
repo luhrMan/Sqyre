@@ -146,6 +146,12 @@ pub fn report_program_yaml_schema(value: &YamlValue) -> YamlValidateReport {
     schema_report(value, crate::wire_check::check_program_document)
 }
 
+/// Schema-only check on a program's entry in `db.yaml`: a program document's
+/// keys without its name, which is the entry's key.
+pub fn report_program_entry_schema(value: &YamlValue) -> YamlValidateReport {
+    schema_report(value, crate::wire_check::check_program_entry)
+}
+
 /// The nesting check, then `check`'s problems, as schema errors.
 fn schema_report(
     value: &YamlValue,

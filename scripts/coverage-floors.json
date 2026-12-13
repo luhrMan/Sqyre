@@ -149,6 +149,12 @@
       "path": "sqyre-next-persist/src/history.rs",
       "floor": 92.0,
       "note": "undo/redo steps; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "next-library-files",
+      "path": "sqyre-next-persist/src/files.rs",
+      "floor": 75.5,
+      "note": "entity paths, all-or-nothing file steps, trash and prune; measured-2pp 2026-12-12"
     }
   ]
 }

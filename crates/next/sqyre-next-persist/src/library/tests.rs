@@ -165,6 +165,79 @@ fn a_program_holding_two_spellings_of_an_item_loads_both() {
     );
 }
 
+/// Loading reads each item's icon files as its variants: `{item}~{variant}.png`
+/// belongs to the item whose key the file's item part has, whatever its
+/// spelling; other files are left on disk.
+#[test]
+fn loading_reads_each_items_icon_variants() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = DataDir::at(tmp.path());
+    let text = concat!(
+        "macros: {}\n",
+        "programs:\n",
+        "  Game:\n",
+        "    items:\n",
+        "      Bag: {}\n",
+        "      Sword: {}\n",
+    );
+    std::fs::write(data.db_file(), text).unwrap();
+    let folder = data.path().join("images/icons/Game");
+    std::fs::create_dir_all(&folder).unwrap();
+    for file in [
+        "Bag~Original.png",
+        "bag~Gold.png",
+        "Other.png",
+        "Sword~Original.png",
+    ] {
+        std::fs::write(folder.join(file), b"png").unwrap();
+    }
+
+    let mut library = Library::load(&data).unwrap();
+    library.scan_variants(&data).unwrap();
+
+    let names = |item: &str| {
+        let program = library.program(&key("game")).unwrap();
+        let id = program.items.id(&key(item)).unwrap();
+        library
+            .variants(id)
+            .unwrap()
+            .iter()
+            .map(|(name, ())| name.as_str().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names("Bag"), ["Gold", "Original"]);
+    assert_eq!(names("Sword"), ["Original"]);
+}
+
+/// Two files naming one variant in two spellings: the first in sorted
+/// order is the variant, and the other stays on disk.
+#[test]
+fn two_spellings_of_one_variant_load_the_first_in_sorted_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = DataDir::at(tmp.path());
+    let text = "macros: {}\nprograms:\n  Game:\n    items:\n      Bag: {}\n";
+    std::fs::write(data.db_file(), text).unwrap();
+    let folder = data.path().join("images/icons/Game");
+    std::fs::create_dir_all(&folder).unwrap();
+    for file in ["Bag~gold.png", "Bag~Gold.png"] {
+        std::fs::write(folder.join(file), file).unwrap();
+    }
+
+    let mut library = Library::load(&data).unwrap();
+    library.scan_variants(&data).unwrap();
+
+    let program = library.program(&key("game")).unwrap();
+    let id = program.items.id(&key("bag")).unwrap();
+    let names: Vec<_> = library
+        .variants(id)
+        .unwrap()
+        .iter()
+        .map(|(name, ())| name.as_str().to_string())
+        .collect();
+    assert_eq!(names, ["Gold"]);
+    assert!(folder.join("Bag~gold.png").exists());
+}
+
 #[test]
 fn a_db_that_is_not_a_db_does_not_load() {
     let not_a_db = [

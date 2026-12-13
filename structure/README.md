@@ -526,30 +526,41 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    newest. `set_saves` (a move) clears it; a reload or import is a new
    `LibraryHandle`, so it starts empty. Outside persist it is only
    `UndoState`.
-7. **Programs** load and save through the program entity types (true:
-   `db.rs` decodes each program entry with its codec, with no hand walk).
-   What remains is the files under `images/`, icon variants, the trash, and
-   the program document codec, all decided by the owner (2026-12-12) and
-   laid out commit by commit in [`plans/next-library-7-8.md`](plans/next-library-7-8.md).
-   In short: file steps and the `db.yaml` save are all or nothing; variants
-   are scanned at load into each item; every delete goes to `trash/`, undo
-   brings it back, and startup prunes after 30 days; a new variant's PNG
-   bytes travel in the op, and its value is create-only; every variant,
-   Original included, is `{item}~{variant}.png`.
+7. **Programs and their files.** `db.rs` decodes each program entry with
+   its codec, with no hand walk. `files.rs` gives every entity its one path
+   (`images/process/{program}.png`,
+   `images/icons/{program}/{item}~{variant}.png`,
+   `images/SearchAreas/{program}/{name}.png`,
+   `images/masks/{program}/{name}.png`) and carries a commit's steps out as
+   moves, so undo is the recorded moves reversed. A commit carries out its
+   file steps first, then saves `db.yaml`; when either fails, the moves are
+   undone and nothing changes. `LibraryHandle::load` scans each item's icon
+   files into its variants. A new variant's PNG bytes travel in the op, and
+   its value is create-only (`VariantImage` is a `Made`, not an `Entity`).
+   Every delete and every Overwrite goes to `trash/{unix_secs}-{uuid}/`;
+   undo brings it back, and `prune_trash` empties what is older than
+   `TRASH_KEEP_DAYS` (30); `next-app` calls it at startup.
+   `decode_program_document` / `encode_program_document` read and write a
+   program document (`name:` first) checked against the generated program
+   schema, as a macro document is. The YAML Builder and program import
+   screens belong to `next-ui` / `next-app`, with their tests.
 8. **Runnable macros.** Each macro is checked once, at load and in each
    commit that changes it (one whose references the commit rewrote or
    cleared included), and the library keeps its `RunnableMacro`; an
    invalid macro cannot run and is reported like a broken entry.
 
 **Enforced by** type; `trybuild` cases with pinned `.stderr`: one per
-missing capability, one for `Op::update` on a non-entity, and a held
-preview (E0499); stable rustdoc ignores the error code on a `compile_fail`
-doctest, so no lock is a doctest. Also: the inverse-op property test; load
-→ save round-trip with broken entries; tests at commit and load for
-uniqueness; a `Foo` / `foo` lookup table test; tests on a broken program
-in import and the builder; a test that a commit clearing a reference
-makes the macro that held it unrunnable; coverage floors on
-`LibraryHandle` and the history.
+missing capability, one for `Op::update` on a non-entity (a variant image
+is a `Made`, not a draft), and a held preview (E0499); stable rustdoc
+ignores the error code on a `compile_fail` doctest, so no lock is a
+doctest. Also: the inverse-op property test (files included); load → save
+round-trip with broken entries; tests at commit and load for uniqueness; a
+`Foo` / `foo` lookup table test; file-step tests for each step kind, the
+trash and prune; variants scanned at load; commit tests that a failed file
+step or save moves everything back; tests on a broken program in import
+and the builder; a test that a commit clearing a reference makes the macro
+that held it unrunnable; coverage floors on `LibraryHandle` and the
+history.
 
 ### `next-run`
 **After** `next-library` · **Builds** `sqyre-next-ports`, `-bridges`,
@@ -800,7 +811,8 @@ builds `Services`; it names no egui type and tests through
    `page-settings`; `page-macros` (list, meta, tree and action form
    one action family per commit, variables, builders, recorder);
    `page-data` (the Data Editor); `page-shell` (toolbars, status, palette,
-   logs, run prompt, permissions, startup).
+   logs, run prompt, permissions, startup, which calls
+   `sqyre_next_persist::prune_trash`).
 4. **Run.** Both launch sites call `RunKit::new`; the running mark reads
    the run session's `running_macro`.
 5. **Android shell** (`src/android/`). `ShellEvents`, one slot per FFI

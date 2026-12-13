@@ -1,5 +1,5 @@
-use crate::op::{Op, Replace};
-use crate::{LibraryHandle, LiveHolders, Saves, Writer, UNDO_LIMIT};
+use crate::op::{InItem, Op, Replace, VariantImage};
+use crate::{DataDir, LibraryHandle, LiveHolders, Saves, Writer, UNDO_LIMIT};
 use proptest::prelude::*;
 use sqyre_next_domain::{kind, EntityName, MacroMeta, NameKey, ProgramMeta, TagName};
 
@@ -22,6 +22,8 @@ programs:
   General: {}
   Game:
     tags: [Game/raid]
+    items:
+      Bag: {}
     coordinates:
       1920x1080:
         points:
@@ -36,6 +38,45 @@ fn key(name: &str) -> NameKey {
 
 fn handle() -> LibraryHandle {
     LibraryHandle::writable(crate::Library::from_yaml(DB).unwrap(), Saves::Never)
+}
+
+/// The same library, saving to `data` so its file steps are real.
+fn handle_at(data: &DataDir) -> LibraryHandle {
+    LibraryHandle::writable(
+        crate::Library::from_yaml(DB).unwrap(),
+        Saves::To(data.clone()),
+    )
+}
+
+/// Every file under `data`, relative to it, with its bytes: `db.yaml` and
+/// `trash/` left out.
+fn files(data: &DataDir) -> Vec<(String, Vec<u8>)> {
+    fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.filter_map(|entry| entry.ok()).collect();
+        entries.sort_by_key(|entry| entry.path());
+        for entry in entries {
+            let path = entry.path();
+            let relative = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if relative == "db.yaml" || relative == "trash" || relative.starts_with("trash/") {
+                continue;
+            }
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.push((relative, std::fs::read(&path).unwrap()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(data.path(), data.path(), &mut out);
+    out
 }
 
 /// The library as saved, with every macro's and program's identity: what
@@ -183,6 +224,9 @@ enum Pick {
     DeleteProgram(u8),
     MacroDelay(u8, i32),
     ProgramTitle(u8),
+    NewVariant(u8, u8),
+    RenameVariant(u8, u8),
+    DeleteVariant(u8),
 }
 
 fn picks() -> impl Strategy<Value = Pick> {
@@ -195,6 +239,9 @@ fn picks() -> impl Strategy<Value = Pick> {
         any::<u8>().prop_map(Pick::DeleteProgram),
         (any::<u8>(), 0..500i32).prop_map(|(a, d)| Pick::MacroDelay(a, d)),
         any::<u8>().prop_map(Pick::ProgramTitle),
+        (any::<u8>(), 0u8..4).prop_map(|(a, b)| Pick::NewVariant(a, b)),
+        (any::<u8>(), 0u8..4).prop_map(|(a, b)| Pick::RenameVariant(a, b)),
+        any::<u8>().prop_map(Pick::DeleteVariant),
     ]
 }
 
@@ -220,6 +267,24 @@ fn op_for(writer: &Writer, pick: &Pick) -> Option<Op> {
         })
     };
     let name = |n: u8| NAMES[usize::from(n)];
+    let items: Vec<_> = library
+        .programs()
+        .entries()
+        .flat_map(|(_, _, program)| program.items.entries().map(|(id, _, _)| id))
+        .collect();
+    let item = |i: u8| {
+        let id = *items.get(usize::from(i) % items.len().max(1))?;
+        library.target(id)
+    };
+    let variants: Vec<_> = library
+        .variants
+        .values()
+        .flat_map(|variants| variants.entries().map(|(id, _, _)| id))
+        .collect();
+    let variant_ = |i: u8| {
+        let id = *variants.get(usize::from(i) % variants.len().max(1))?;
+        library.target(id)
+    };
     Some(match pick {
         Pick::NewMacro(n) => new_macro(&format!("M{n}")),
         Pick::RenameMacro(i, n, clear) => {
@@ -244,6 +309,18 @@ fn op_for(writer: &Writer, pick: &Pick) -> Option<Op> {
             draft.value.window_title.push('x');
             Op::update(draft)
         }
+        Pick::NewVariant(i, n) => Op::create(
+            InItem {
+                item: item(*i)?,
+                name: EntityName::new(name(*n)),
+                overwrite: false,
+            },
+            VariantImage::png(vec![*n]),
+        ),
+        Pick::RenameVariant(v, n) => {
+            Op::rename(variant_(*v)?, EntityName::new(name(*n)), replace(true))
+        }
+        Pick::DeleteVariant(v) => Op::delete(variant_(*v)?),
     })
 }
 
@@ -256,10 +333,13 @@ proptest! {
     fn undo_inverts_every_commit_and_redo_inverts_every_undo(
         picks in prop::collection::vec(picks(), 1..12)
     ) {
-        let mut handle = handle();
+        let tmp = tempfile::tempdir().unwrap();
+        let data = DataDir::at(tmp.path().join("data"));
+        data.create().unwrap();
+        let mut handle = handle_at(&data);
         let writer = handle.writer().unwrap();
         let mut filters = vec![TagName::new("game/raid"), TagName::new("inner")];
-        let first = (state(writer), filters.clone());
+        let first = (state(writer), filters.clone(), files(&data));
         let mut steps = 0;
         for pick in &picks {
             if let Some(op) = op_for(writer, pick) {
@@ -268,15 +348,15 @@ proptest! {
                 }
             }
         }
-        let last = (state(writer), filters.clone());
+        let last = (state(writer), filters.clone(), files(&data));
         for _ in 0..steps {
             writer.undo(live(&mut filters)).unwrap();
         }
         prop_assert!(!writer.undo_state().can_undo);
-        prop_assert_eq!((state(writer), filters.clone()), first);
+        prop_assert_eq!((state(writer), filters.clone(), files(&data)), first);
         while writer.undo_state().can_redo {
             writer.redo(live(&mut filters)).unwrap();
         }
-        prop_assert_eq!((state(writer), filters.clone()), last);
+        prop_assert_eq!((state(writer), filters.clone(), files(&data)), last);
     }
 }
