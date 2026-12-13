@@ -450,24 +450,45 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
      `ItemRef`s and catalog items `ItemTarget`s, never text. A macro's
      starting values are `Macro::initial_variables()`, the one source.
 4. **Typed ops.** `Op` (`#[must_use]`) has private fields and a
-   constructor only for what a kind allows; action and variable ops;
-   `MacroMeta`. The capability traits and their impls come from domain's
-   `kinds!` table (step 3); the constructors are written by hand. Each capability
-   trait is sealed and says why it fails:
+   constructor only for what a kind allows. The capability traits and
+   their impls come from domain's `kinds!` table (step 3); the
+   constructors are written by hand. Each capability trait is sealed and
+   says why it fails:
 
    ```rust
    #[diagnostic::on_unimplemented(
-       message = "`{Self}` cannot be renamed",
+       message = "`{Self}` entities cannot be renamed",
        note = "what a kind allows is its row in `kinds!` (sqyre-next-domain/src/names.rs)")]
    pub trait Renamable: sealed::Sealed + Kind {}
 
    impl Op {
-       pub fn rename<K: Renamable>(t: Target<K>, to: Name<K>) -> Op;
-       pub fn delete<K: Deletable>(t: Target<K>) -> Op;
+       pub fn create<E: Entity>(place: E::Place, value: E) -> Op where E::Kind: Creatable;
+       pub fn duplicate<K: Duplicable + Held>(t: Target<K>) -> Op;
+       pub fn rename<K: Renamable + Held>(t: Target<K>, to: EntityName<K>, replace: Option<Replace>) -> Op;
+       pub fn delete<K: Deletable + Held>(t: Target<K>) -> Op;
        pub fn update<E: Entity>(d: Draft<E>) -> Op;   // sealed, one per kind
-       pub fn move_action(t: Target<Action>, parent: TreeNodeRef, index: usize) -> Op;
+       pub fn move_action(t: Target<Action>, to: TreeNodeRef, slot: InsertSlot) -> Op;
    }
    ```
+
+   An `Entity` is what a form edits, an entity's own fields only (owner,
+   2026-12-13): a macro's `MacroMeta` and a program's `ProgramMeta`
+   (each flattened into its struct, so the wire format is unchanged), a
+   whole program entity, a `VariableDecl`, or an `Action` (whose children
+   an update keeps). What an entity holds changes only by its own ops. A
+   `Place` says where a new one goes: a macro or program by name,
+   `InMacro`, `InTree` (a list and a slot), or `InProgram<K>` (a point or
+   search area at one resolution). A point or search area is one entity
+   at every resolution: rename, duplicate and delete act at all of them,
+   and New at one (owner, 2026-12-13). `Library::target(id)` checks an
+   identity the library holds; `Library::draft(target)` reads one to edit.
+   `Library::preview(&ops) -> Result<Preview, OpError>` applies the ops in
+   order to a copy, following each rename and delete through every
+   reference in the macros and programs (one walk over `Visit`; a list row
+   whose reference a delete clears is removed), and changes nothing; step
+   5 turns it into the checked commit. Icon variants are not `Held` yet:
+   their ops come with step 7, when program files load (owner,
+   2026-12-13).
 5. **Checked commit.** `Writer::preview(ops) -> Result<Checked<'_>,
    CommitError>`; `Checked<'w>` (`#[must_use]`) borrows the `Writer`
    mutably, shows its `PreviewReport`, and `Checked::commit(self,

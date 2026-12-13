@@ -20,11 +20,32 @@ crate::string_enum! {
     }
 }
 
-/// A macro: its root loop of actions, and how and when it runs.
+/// A macro: its root loop of actions, its own settings, and the variables
+/// it declares.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct Macro {
     /// The loop every action of the macro sits in.
     pub root: Action,
+    /// How and when the macro runs.
+    #[serde(flatten)]
+    pub meta: MacroMeta,
+    /// The variables the macro declares.
+    #[serde(
+        rename = "variables",
+        default,
+        skip_serializing_if = "Entities::is_empty"
+    )]
+    #[field(label = "Variables")]
+    pub variable_decls: Entities<kind::Variable, VariableDecl>,
+    /// Runtime store; never persisted.
+    #[serde(skip)]
+    pub variables: VariableStore,
+}
+
+/// A macro's own settings: how and when it runs. Its actions and variables
+/// are not among them; they change one by one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
+pub struct MacroMeta {
     /// The pause after every action, in milliseconds.
     #[serde(rename = "globaldelay", default)]
     #[field(kind = Bounded(Bounded::MACRO_DELAY))]
@@ -54,17 +75,21 @@ pub struct Macro {
     /// Tags that group the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagName>,
-    /// The variables the macro declares.
-    #[serde(
-        rename = "variables",
-        default,
-        skip_serializing_if = "Entities::is_empty"
-    )]
-    #[field(label = "Variables")]
-    pub variable_decls: Entities<kind::Variable, VariableDecl>,
-    /// Runtime store; never persisted.
-    #[serde(skip)]
-    pub variables: VariableStore,
+}
+
+impl crate::Unused for MacroMeta {}
+
+impl Default for MacroMeta {
+    fn default() -> Self {
+        Self {
+            global_delay: 0,
+            keyboard_delay: DEFAULT_KEYBOARD_DELAY,
+            mouse_delay: DEFAULT_MOUSE_DELAY,
+            hotkey: Vec::new(),
+            hotkey_trigger: HotkeyTrigger::Press,
+            tags: Vec::new(),
+        }
+    }
 }
 
 impl crate::Unused for Macro {}
@@ -74,14 +99,18 @@ crate::wire_default!(MouseDelay: i32 = DEFAULT_MOUSE_DELAY);
 
 impl Macro {
     pub fn new(delay: i32, hotkey: Vec<Key>) -> Self {
+        Self::with_meta(MacroMeta {
+            global_delay: delay,
+            hotkey,
+            ..MacroMeta::default()
+        })
+    }
+
+    /// A macro with settings `meta`, an empty root loop and no variables.
+    pub fn with_meta(meta: MacroMeta) -> Self {
         Self {
             root: root_loop(Vec::new()),
-            global_delay: delay,
-            keyboard_delay: DEFAULT_KEYBOARD_DELAY,
-            mouse_delay: DEFAULT_MOUSE_DELAY,
-            hotkey,
-            hotkey_trigger: HotkeyTrigger::Press,
-            tags: Vec::new(),
+            meta,
             variable_decls: Entities::new(),
             variables: VariableStore::new(),
         }
@@ -101,6 +130,13 @@ impl Macro {
             );
         }
         vs
+    }
+
+    /// Gives every action and variable a new identity: a copy's are not
+    /// the originals.
+    pub fn renew_ids(&mut self) {
+        self.root.reassign_uids();
+        self.variable_decls.renew_ids();
     }
 
     pub fn init_runtime_variables(&mut self) {

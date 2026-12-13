@@ -15,6 +15,8 @@ serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-serialize = { path = "../sqyre-next-serialize" }
+sqyre-next-validate = { path = "../sqyre-next-validate" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+trybuild = { workspace = true }

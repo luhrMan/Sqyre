@@ -98,6 +98,56 @@ impl<K: Kind, T> Entities<K, T> {
             .map(|e| (&e.name, &e.value))
     }
 
+    /// The entity with identity `id`, to change in place.
+    pub fn by_id_mut(&mut self, id: EntityId<K>) -> Option<&mut T> {
+        self.entries
+            .iter_mut()
+            .find(|e| e.id == id)
+            .map(|e| &mut e.value)
+    }
+    /// Adds `value` as `name` with a new identity, which it returns; `None`
+    /// when `name`'s key is taken, changing nothing.
+    pub fn add(&mut self, name: EntityName<K>, value: T) -> Option<EntityId<K>> {
+        if self.contains(name.key()) {
+            return None;
+        }
+        let entry = Entry::new(name, value);
+        let id = entry.id;
+        let at = self
+            .entries
+            .partition_point(|e| Self::before(&e.name, &entry.name));
+        self.entries.insert(at, entry);
+        Some(id)
+    }
+    /// Gives the entity with identity `id` the name `name`, keeping its
+    /// identity, and returns its old name. `None` when there is no such
+    /// entity, or another holds `name`'s key; nothing changes then.
+    pub fn rename(&mut self, id: EntityId<K>, name: EntityName<K>) -> Option<EntityName<K>> {
+        let i = self.entries.iter().position(|e| e.id == id)?;
+        if self.position(name.key()).is_some_and(|j| j != i) {
+            return None;
+        }
+        let mut entry = self.entries.remove(i);
+        let old = std::mem::replace(&mut entry.name, name);
+        let at = self
+            .entries
+            .partition_point(|e| Self::before(&e.name, &entry.name));
+        self.entries.insert(at, entry);
+        Some(old)
+    }
+    /// Gives every entity a new identity: a copy's entities are not the
+    /// originals.
+    pub fn renew_ids(&mut self) {
+        for e in &mut self.entries {
+            e.id = EntityId::new();
+        }
+    }
+    /// Takes out the entity with identity `id`, with its name.
+    pub fn remove_by_id(&mut self, id: EntityId<K>) -> Option<(EntityName<K>, T)> {
+        let i = self.entries.iter().position(|e| e.id == id)?;
+        let e = self.entries.remove(i);
+        Some((e.name, e.value))
+    }
     /// Whether an entity's name has `key`.
     pub fn contains(&self, key: &NameKey) -> bool {
         self.position(key).is_some()
@@ -406,26 +456,9 @@ crate::wire_default! {
 /// A program: the window it is, and its entities.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct Program {
-    /// The executable of the program's window, picked from a running window;
-    /// empty matches the window by the program's name.
-    #[serde(
-        rename = "processpath",
-        default,
-        skip_serializing_if = "String::is_empty"
-    )]
-    #[field(label = "Process")]
-    pub process_path: String,
-    /// The title of the window picked with the process; both must match.
-    #[serde(
-        rename = "windowtitle",
-        default,
-        skip_serializing_if = "String::is_empty"
-    )]
-    pub window_title: String,
-    /// Macro tags whose hotkeys work while the program is in front, beside
-    /// the program's own name.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<TagName>,
+    /// Which window the program is, and its tags.
+    #[serde(flatten)]
+    pub meta: ProgramMeta,
     /// The things Image Search looks for.
     #[serde(default, skip_serializing_if = "Entities::is_empty")]
     pub items: Entities<kind::Item, Item>,
@@ -448,6 +481,49 @@ pub struct Program {
 }
 
 impl Unused for Program {}
+
+impl Program {
+    /// Gives every entity of the program a new identity: a copy's entities
+    /// are not the originals.
+    pub fn renew_ids(&mut self) {
+        self.items.renew_ids();
+        self.masks.renew_ids();
+        self.atlases.renew_ids();
+        self.overlay_buttons.renew_ids();
+        for c in self.coordinates.values_mut() {
+            c.points.renew_ids();
+            c.search_areas.renew_ids();
+        }
+    }
+}
+
+/// A program's own settings: which window it is, and its tags. Its
+/// entities are not among them; they change one by one.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct ProgramMeta {
+    /// The executable of the program's window, picked from a running window;
+    /// empty matches the window by the program's name.
+    #[serde(
+        rename = "processpath",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    #[field(label = "Process")]
+    pub process_path: String,
+    /// The title of the window picked with the process; both must match.
+    #[serde(
+        rename = "windowtitle",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    pub window_title: String,
+    /// Macro tags whose hotkeys work while the program is in front, beside
+    /// the program's own name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<TagName>,
+}
+
+impl Unused for ProgramMeta {}
 
 /// A program's points and search areas at one screen resolution.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
@@ -767,6 +843,39 @@ mod tests {
 
     fn names(e: &Entities<kind::Item, i32>) -> Vec<&str> {
         e.iter().map(|(n, _)| n.as_str()).collect()
+    }
+
+    #[test]
+    fn an_entity_keeps_its_identity_through_a_rename() {
+        let mut e: Entities<kind::Item, i32> = Entities::new();
+        let bag = e.add(EntityName::new("Bag"), 1).unwrap();
+        let apple = e.add(EntityName::new("Apple"), 2).unwrap();
+        assert_eq!(
+            e.add(EntityName::new("BAG"), 3),
+            None,
+            "a taken key is refused"
+        );
+        assert_eq!(
+            e.rename(bag, EntityName::new("apple")),
+            None,
+            "onto another's key"
+        );
+        assert_eq!(
+            e.rename(bag, EntityName::new("BAG")).unwrap().as_str(),
+            "Bag"
+        );
+        assert_eq!(
+            e.rename(bag, EntityName::new("Sack")).unwrap().as_str(),
+            "BAG"
+        );
+        assert_eq!(names(&e), ["Apple", "Sack"]);
+        assert_eq!(e.id(&NameKey::of("sack")), Some(bag));
+        *e.by_id_mut(apple).unwrap() = 5;
+        assert_eq!(
+            e.remove_by_id(apple).map(|(n, v)| (n.to_string(), v)),
+            Some(("Apple".into(), 5))
+        );
+        assert_eq!(names(&e), ["Sack"]);
     }
 
     #[test]

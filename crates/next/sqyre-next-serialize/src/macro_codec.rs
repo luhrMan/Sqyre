@@ -94,7 +94,7 @@ mod tests {
         ]);
         let map = encode_macro_to_map(&m).unwrap();
         let restored = decode_macro_from_map(&Value::Mapping(map)).unwrap();
-        assert_eq!(restored.global_delay, 10);
+        assert_eq!(restored.meta.global_delay, 10);
         assert_eq!(restored.root.children().len(), 2);
     }
 

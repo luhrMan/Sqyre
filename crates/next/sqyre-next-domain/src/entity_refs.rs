@@ -9,8 +9,8 @@
 //! the delete does.
 
 use crate::{
-    kind, ActionKind, Entities, EntityKind, EntityName, EntityRef, FieldMut, FieldRef, Follow,
-    Macro, NameKey, NameMut, ProgramEntityKind, TagName, Visit,
+    kind, ActionKind, Entities, EntityKind, EntityName, EntityRef, FieldMut, FieldRef, FieldSpec,
+    Follow, Macro, NameKey, NameMut, Program, ProgramEntityKind, TagName, Visit,
 };
 use std::fmt;
 
@@ -317,7 +317,7 @@ impl Macro {
     /// Rename or clear every reference in this macro that `change` names;
     /// one site per edit (`Mouse Move: Point`, `tag “Game/raid”`).
     pub fn follow_refs(&mut self, change: &EntityChange) -> Vec<String> {
-        let mut sites = apply_tag_change(&mut self.tags, change);
+        let mut sites = apply_tag_change(&mut self.meta.tags, change);
         self.root.walk_mut(&mut |a| {
             let label = a.action_type().meta().label;
             for site in a.kind.follow_fields(change) {
@@ -330,7 +330,8 @@ impl Macro {
 
 impl ActionKind {
     /// Rename or clear every reference field that names `change`'s target;
-    /// one site (the field's label) per edit.
+    /// one site (the field's label) per edit. A program entity is looked up
+    /// in the program the action names. Child actions are the tree walk's.
     fn follow_fields(&mut self, change: &EntityChange) -> Vec<String> {
         let mut program = None;
         self.visit(&mut |_, value| {
@@ -338,38 +339,167 @@ impl ActionKind {
                 program = Some(NameKey::of(p));
             }
         });
-        let program = program.as_ref().filter(|p| !p.is_empty());
+        let program = program.filter(|p| !p.is_empty());
         let mut sites = Vec::new();
-        self.visit_mut(&mut |spec, value| match value {
-            FieldMut::Point(r) => {
-                if r.follow(change) != Follow::Untouched {
-                    sites.push(spec.label.to_string());
-                }
-            }
-            FieldMut::Area(r) => {
-                if r.follow(change) != Follow::Untouched {
-                    sites.push(spec.label.to_string());
-                }
-            }
-            FieldMut::Ref(mut name, kind) => {
-                if let Some(next) = name_change(kind, program, name.key(), change) {
-                    name.set(next);
-                    sites.push(spec.label.to_string());
-                }
-            }
-            FieldMut::ItemRefs(targets) => {
-                targets.retain_mut(|target| {
-                    let was = target.to_wire();
-                    let follow = target.follow(change);
-                    if follow != Follow::Untouched {
-                        sites.push(format!("{} “{was}”", spec.label));
-                    }
-                    follow != Follow::Clear
-                });
-            }
-            _ => {}
-        });
+        follow_value(self, program.as_ref(), change, "", &mut sites, &mut false);
         sites
+    }
+}
+
+/// Every program holds references: its tags, item masks, atlas members and
+/// overlay buttons. Each edit names the program it is in.
+impl RefHolder for Entities<kind::Program, Program> {
+    fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
+        if change.is_noop() {
+            return Vec::new();
+        }
+        let mut edits = Vec::new();
+        for (name, program) in self.iter_mut() {
+            let holder = format!("program “{name}”");
+            let mut sites = Vec::new();
+            follow_value(
+                program,
+                Some(name.key()),
+                change,
+                "",
+                &mut sites,
+                &mut false,
+            );
+            edits.extend(sites.into_iter().map(|site| RefEdit {
+                holder: holder.clone(),
+                site,
+            }));
+        }
+        edits
+    }
+
+    fn preview(&self, change: &EntityChange) -> Vec<RefEdit> {
+        self.clone().follow(change)
+    }
+}
+
+/// Rename or clear every reference in `value` that `change` names, through
+/// its nested values, rows and choices; one site per edit, `at` before the
+/// field's label (the keyed row it is in). A program entity named without
+/// its program is looked up in `program`. `cleared` is set when a
+/// reference is cleared: a row of a list that held one is removed, as an
+/// entry naming a deleted entity is; an entity, a keyed row, keeps its
+/// emptied field. Actions are left to the tree walk.
+fn follow_value(
+    value: &mut dyn Visit,
+    program: Option<&NameKey>,
+    change: &EntityChange,
+    at: &str,
+    sites: &mut Vec<String>,
+    cleared: &mut bool,
+) {
+    value.visit_mut(&mut |spec, field| {
+        follow_field(spec, field, program, change, at, sites, cleared)
+    });
+}
+
+fn follow_field(
+    spec: &'static FieldSpec,
+    field: FieldMut<'_>,
+    program: Option<&NameKey>,
+    change: &EntityChange,
+    at: &str,
+    sites: &mut Vec<String>,
+    cleared: &mut bool,
+) {
+    let site = |label: String| format!("{at}{label}");
+    match field {
+        FieldMut::Point(r) => {
+            let follow = r.follow(change);
+            if follow != Follow::Untouched {
+                *cleared |= follow == Follow::Clear;
+                sites.push(site(spec.label.to_string()));
+            }
+        }
+        FieldMut::Area(r) => {
+            let follow = r.follow(change);
+            if follow != Follow::Untouched {
+                *cleared |= follow == Follow::Clear;
+                sites.push(site(spec.label.to_string()));
+            }
+        }
+        FieldMut::Ref(mut name, kind) => {
+            if let Some(next) = name_change(kind, program, name.key(), change) {
+                *cleared |= next.is_empty();
+                name.set(next);
+                sites.push(site(spec.label.to_string()));
+            }
+        }
+        FieldMut::ItemRefs(targets) => {
+            targets.retain_mut(|target| {
+                let was = target.to_wire();
+                let follow = target.follow(change);
+                if follow != Follow::Untouched {
+                    sites.push(site(format!("{} “{was}”", spec.label)));
+                }
+                follow != Follow::Clear
+            });
+        }
+        FieldMut::Tags(tags) => {
+            sites.extend(apply_tag_change(tags, change).into_iter().map(site));
+        }
+        FieldMut::Nested(inner) => follow_value(inner, program, change, at, sites, cleared),
+        FieldMut::Toggle(toggled) => {
+            if let Some(inner) = toggled.on_mut() {
+                follow_value(inner, program, change, at, sites, cleared);
+            }
+        }
+        FieldMut::OneOf(chosen) => {
+            let (spec, field) = chosen.chosen_mut();
+            follow_field(spec, field, program, change, at, sites, cleared);
+        }
+        FieldMut::Rows(rows) => {
+            let mut gone = Vec::new();
+            for i in 0..rows.len() {
+                let mut row_cleared = false;
+                follow_value(
+                    rows.row_mut(i),
+                    program,
+                    change,
+                    at,
+                    sites,
+                    &mut row_cleared,
+                );
+                if row_cleared {
+                    gone.push(i);
+                }
+            }
+            for i in gone.into_iter().rev() {
+                rows.remove(i);
+            }
+        }
+        FieldMut::Keyed(rows) => {
+            for i in 0..rows.len() {
+                let at = format!("{at}{} “{}”: ", spec.label, rows.key(i));
+                follow_value(rows.row_mut(i), program, change, &at, sites, &mut false);
+            }
+        }
+        FieldMut::Text(_)
+        | FieldMut::Name(_)
+        | FieldMut::Output(..)
+        | FieldMut::Bool(_)
+        | FieldMut::OptionalBool(_)
+        | FieldMut::Number(_)
+        | FieldMut::Bounded(..)
+        | FieldMut::Positive(_)
+        | FieldMut::OptionalPositive(_)
+        | FieldMut::Value(_)
+        | FieldMut::NumberExpr(_)
+        | FieldMut::Color(_)
+        | FieldMut::Count(_)
+        | FieldMut::TagFilters(_)
+        | FieldMut::Enum(_)
+        | FieldMut::Key(_)
+        | FieldMut::OptionalKey(_)
+        | FieldMut::Keys(_)
+        | FieldMut::FixedColor(_)
+        | FieldMut::Action(_)
+        | FieldMut::Actions(_) => {}
     }
 }
 
@@ -421,7 +551,7 @@ mod tests {
                 "Game~Box",
             ),
         ]);
-        m.tags = vec!["Game".into(), "Game/raid".into(), "keep".into()];
+        m.meta.tags = vec!["Game".into(), "Game/raid".into(), "keep".into()];
         m
     }
 
@@ -516,7 +646,7 @@ mod tests {
             &mut m,
             &EntityChange::renamed(EntityTarget::Program(EntityName::new("Game")), "Quest"),
         );
-        assert_eq!(spelled(&m.tags), ["Quest", "Quest/raid", "keep"]);
+        assert_eq!(spelled(&m.meta.tags), ["Quest", "Quest/raid", "keep"]);
         let (points, targets, area) = collect(&m);
         assert_eq!(points, ["Quest~Spot"]);
         assert_eq!(targets, ["Quest~Potion", "Quest~Potion~v2", "Other~Potion"]);
@@ -531,7 +661,7 @@ mod tests {
             &mut m,
             &EntityChange::Deleted(EntityTarget::Program(EntityName::new("Game"))),
         );
-        assert_eq!(spelled(&m.tags), ["keep"]);
+        assert_eq!(spelled(&m.meta.tags), ["keep"]);
         let (points, targets, area) = collect(&m);
         assert_eq!(points, [""]);
         assert_eq!(targets, ["Other~Potion"]);
@@ -714,6 +844,110 @@ mod tests {
         let edits = follow(&mut m, &EntityChange::Deleted(variant("v3")));
         assert_eq!(sites(&edits), ["Image Search: Items “Game~Potion~v3”"]);
         assert_eq!(collect(&m).1, ["Game~Potion", "Other~Potion"]);
+    }
+
+    /// Program "Game": tag "Game/raid", item Bag masked by Round, atlas Grid
+    /// of point Close and search area Inv, and the overlay button Farm on
+    /// point "Game~Close".
+    fn game() -> Entities<kind::Program, Program> {
+        let game: Program = serde_yaml::from_str(
+            r#"
+tags: [Game/raid]
+items:
+  Bag: { mask: Round }
+masks:
+  Round: {}
+atlases:
+  Grid:
+    members:
+      - point: Close
+      - searcharea: Inv
+overlaybuttons:
+  Farm: { point: Game~Close }
+"#,
+        )
+        .unwrap();
+        [
+            (EntityName::new("Game"), game),
+            (EntityName::new("Other"), Program::default()),
+        ]
+        .into_iter()
+        .collect()
+    }
+
+    fn game_of(programs: &Entities<kind::Program, Program>, name: &str) -> Program {
+        programs.get(&NameKey::of(name)).unwrap().clone()
+    }
+
+    fn members(p: &Program) -> Vec<String> {
+        let grid = p.atlases.get(&NameKey::of("grid")).unwrap();
+        grid.members.iter().map(|m| m.target.to_string()).collect()
+    }
+
+    #[test]
+    fn a_program_follows_changes_to_its_own_entities_and_its_name() {
+        let mut programs = game();
+        let point = |p: &str, n: &str| EntityTarget::of(ProgramEntityKind::Point, p, n);
+
+        assert!(programs
+            .follow(&EntityChange::renamed(point("Other", "Close"), "X"))
+            .is_empty());
+
+        let edits = programs.follow(&EntityChange::renamed(point("game", "CLOSE"), "Exit"));
+        assert_eq!(
+            edits.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            [
+                "program “Game” — Atlases “Grid”: Point",
+                "program “Game” — Overlay buttons “Farm”: Point",
+            ]
+        );
+        let p = game_of(&programs, "Game");
+        assert_eq!(members(&p), ["point Exit", "search area Inv"]);
+        let farm = p.overlay_buttons.get(&NameKey::of("farm")).unwrap();
+        assert_eq!(farm.point.to_wire(), "Game~Exit");
+
+        programs.follow(&EntityChange::renamed(
+            EntityTarget::of(ProgramEntityKind::Mask, "Game", "round"),
+            "Oval",
+        ));
+        let p = game_of(&programs, "Game");
+        assert_eq!(
+            p.items.get(&NameKey::of("bag")).unwrap().mask.as_str(),
+            "Oval"
+        );
+
+        programs.follow(&EntityChange::renamed(
+            EntityTarget::Program(EntityName::new("GAME")),
+            "Quest",
+        ));
+        let p = game_of(&programs, "Game");
+        assert_eq!(p.meta.tags, [TagName::new("Quest/raid")]);
+        let farm = p.overlay_buttons.get(&NameKey::of("farm")).unwrap();
+        assert_eq!(farm.point.to_wire(), "Quest~Exit");
+    }
+
+    #[test]
+    fn a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied() {
+        let mut programs = game();
+        programs.follow(&EntityChange::Deleted(EntityTarget::of(
+            ProgramEntityKind::Point,
+            "Game",
+            "Close",
+        )));
+        programs.follow(&EntityChange::Deleted(EntityTarget::of(
+            ProgramEntityKind::Mask,
+            "Game",
+            "Round",
+        )));
+        let p = game_of(&programs, "Game");
+        assert_eq!(members(&p), ["search area Inv"]);
+        assert!(p
+            .overlay_buttons
+            .get(&NameKey::of("farm"))
+            .unwrap()
+            .point
+            .is_unset());
+        assert!(p.items.get(&NameKey::of("bag")).unwrap().mask.is_empty());
     }
 
     #[test]

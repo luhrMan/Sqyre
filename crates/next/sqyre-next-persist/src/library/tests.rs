@@ -145,7 +145,7 @@ fn a_program_that_does_not_load_survives_and_holds_its_name() {
     let text = "macros: {}\nprograms:\n  Game:\n    processpath: /bin/game\n  Broken:\n    unknownkey: 1\n";
     let library = Library::from_yaml(text).unwrap();
     assert_eq!(
-        library.program(&key("game")).unwrap().process_path,
+        library.program(&key("game")).unwrap().meta.process_path,
         "/bin/game"
     );
     assert_eq!(library.broken_programs()[0].name().as_str(), "Broken");

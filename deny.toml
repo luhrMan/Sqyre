@@ -194,6 +194,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-next-validate"
 wrappers = [
+  "sqyre-next-persist",
   "sqyre-next-serialize",
 ]
 

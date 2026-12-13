@@ -339,6 +339,8 @@ pub trait RowList: Debug {
     }
     fn row(&self, i: usize) -> &dyn Visit;
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit;
+    /// Takes row `i` out.
+    fn remove(&mut self, i: usize);
 }
 
 impl<T: Visit> RowList for Vec<T> {
@@ -350,6 +352,9 @@ impl<T: Visit> RowList for Vec<T> {
     }
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit {
         &mut self[i]
+    }
+    fn remove(&mut self, i: usize) {
+        Vec::remove(self, i);
     }
 }
 

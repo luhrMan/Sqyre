@@ -981,9 +981,9 @@ pub fn validate_named(kind: EntityKind, name: &str) -> Result<()> {
 /// Validate a macro's delays and full action tree (for load / pre-run
 /// gates). Its name is its key's, checked with [`validate_named`].
 pub fn validate_macro(macro_: &Macro) -> Result<()> {
-    check_macro_delay("global delay", macro_.global_delay)?;
-    check_macro_delay("keyboard delay", macro_.keyboard_delay)?;
-    check_macro_delay("mouse delay", macro_.mouse_delay)?;
+    check_macro_delay("global delay", macro_.meta.global_delay)?;
+    check_macro_delay("keyboard delay", macro_.meta.keyboard_delay)?;
+    check_macro_delay("mouse delay", macro_.meta.mouse_delay)?;
     validate_action_tree(&macro_.root, Some(macro_))
 }
 
@@ -1137,20 +1137,20 @@ mod tests {
         let mut macro_ = Macro::new(0, Vec::new());
 
         for ok in [range.min as i32, range.max as i32] {
-            macro_.global_delay = ok;
-            macro_.keyboard_delay = ok;
-            macro_.mouse_delay = ok;
+            macro_.meta.global_delay = ok;
+            macro_.meta.keyboard_delay = ok;
+            macro_.meta.mouse_delay = ok;
             assert!(validate_macro(&macro_).is_ok(), "delay {ok}");
         }
         for bad in [range.min as i32 - 1, range.max as i32 + 1] {
             for field in 0..3 {
-                macro_.global_delay = 0;
-                macro_.keyboard_delay = 0;
-                macro_.mouse_delay = 0;
+                macro_.meta.global_delay = 0;
+                macro_.meta.keyboard_delay = 0;
+                macro_.meta.mouse_delay = 0;
                 match field {
-                    0 => macro_.global_delay = bad,
-                    1 => macro_.keyboard_delay = bad,
-                    _ => macro_.mouse_delay = bad,
+                    0 => macro_.meta.global_delay = bad,
+                    1 => macro_.meta.keyboard_delay = bad,
+                    _ => macro_.meta.mouse_delay = bad,
                 }
                 assert!(
                     matches!(

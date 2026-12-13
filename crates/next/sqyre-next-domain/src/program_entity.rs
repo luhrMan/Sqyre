@@ -116,11 +116,6 @@ impl KindSpec {
         Self { fixed, ..self }
     }
 
-    /// Whether the entity called `name` can't be renamed or deleted.
-    pub fn is_fixed(&self, name: &str) -> bool {
-        self.fixed.contains(&name)
-    }
-
     const fn with_files(self, files: FileLayout) -> Self {
         Self {
             files: Some(files),
@@ -140,9 +135,18 @@ impl KindSpec {
         Self { name_rule, ..self }
     }
 
-    /// The reservation holding `name`, if any.
+    /// The reservation holding `name`, if any; names compare by key.
     pub fn reservation(&self, name: &str) -> Option<&'static ReservedName> {
-        self.reserved.iter().find(|r| r.name == name)
+        let key = crate::NameKey::of(name);
+        self.reserved
+            .iter()
+            .find(|r| crate::NameKey::of(r.name) == key)
+    }
+
+    /// Whether `name`'s entity is one Sqyre relies on, so it can't be
+    /// renamed or deleted; names compare by key.
+    pub fn is_fixed(&self, name: &crate::NameKey) -> bool {
+        self.fixed.iter().any(|f| crate::NameKey::of(f) == *name)
     }
 
     const fn of(self, owner: EntityKind) -> Self {

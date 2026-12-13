@@ -4966,8 +4966,10 @@ dependencies = [
  "serde_yaml",
  "sqyre-next-domain",
  "sqyre-next-serialize",
+ "sqyre-next-validate",
  "tempfile",
  "thiserror 2.0.21",
+ "trybuild",
 ]
 
 [[package]]

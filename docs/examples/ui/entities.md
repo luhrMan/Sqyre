@@ -42,7 +42,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - What belongs to an entity follows it: renaming a program renames the program part of every reference to its entities, and renaming an item renames its icon variants.
 - Deleting an entity deletes what belongs to it.
-- An entity named after another follows that one: an overlay button is renamed and deleted with its macro, in every program.
+- An entity named after another follows that one: an overlay button is renamed and deleted with its macro, in every program, and is made only for a macro that exists, once per program.
+- A point or search area is one entity at every screen resolution its program records it at, each resolution holding its own position: a rename, duplicate or delete changes it at every resolution, and New adds it at one, where a name taken at that resolution gets a counter.
 
 ### References
 
@@ -99,6 +100,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a macro is saved to db.yaml → it is written under its name, with no `name:` inside; an entry that writes one does not load  
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_is_written_under_its_name_only_and_saves_byte_stable`  
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_name_written_inside_a_macro_entry_does_not_load`
+- the one where New is given a blank name twice, "FARM" while "Farm" exists, and "quick access hub" → "New Macro", "New Macro 2", "FARM 2" and "quick access hub 2"; the library is unchanged until the change is made
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::new_takes_the_typed_name_or_new_kind_with_a_counter_while_taken_or_reserved`
+- the one where General is renamed, deleted, or another program is renamed onto "general" → each is refused
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
   `Test: crates/next/sqyre-next-domain/src/names.rs::tag_paths_key_segment_by_segment`
 - the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  
@@ -120,6 +125,31 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::text_that_is_not_a_reference_is_kept_as_written`
 - the one where "game~spot" is followed through a rename of point Spot to Mark, then of program GAME to Farm, then a delete of program farm → "game~Mark", then "Farm~Mark", then cleared; a cell of search area "grid" follows its search area, not a point of that name  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
+
+### Belonging
+
+- the one where macro Inner is renamed "Core" and Farm "Harvest" → Farm's Run Macro names "Core", Farm's overlay button is Harvest's, and the prompt lists "macro “Farm” — Run macro: Macro"
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_rename_follows_every_reference_and_the_overlay_buttons_named_after_it`
+- the one where Inner, then Farm, is deleted → the Run Macro naming Inner is emptied, and Farm's overlay button goes
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_deleted_macro_clears_its_references_and_takes_its_buttons`
+- the one where an overlay button is made for "INNER", for "Bake" (no such macro) and for "farm" (Game has one) → the first is named "Inner"; the others are refused
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::an_overlay_button_is_named_after_a_macro_once_per_program`
+- the one where point Close, recorded at two resolutions, is renamed "Exit" and then deleted → it is renamed at both and the Move and atlas member follow; then it goes from both, the Move is emptied and the member leaves its atlas; program Other's Close is untouched
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_renamed_and_deleted_at_every_resolution`
+- the one where point "Close", then "close", is made at a resolution Game has not recorded → "Close" joins the point at the other resolutions; the second is "close 2"
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_made_at_one_resolution_beside_its_other_positions`
+- the one where a program holds an item masked by Round, an atlas of point Close and an overlay button on "Game~Close", and Close, Round and the program are renamed → the member, the button's point, the mask and the tag follow; a deleted point leaves the atlas and empties the button's point
+  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_program_follows_changes_to_its_own_entities_and_its_name`
+  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied`
+
+### Renaming onto a taken name
+
+- the one where Inner is renamed "farm" while Farm exists → it is refused until Overwrite or Clear is chosen; Overwrite keeps Inner's fields under "farm"; Clear also clears every reference to Farm and its overlay buttons
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_rename_onto_a_taken_name_asks_and_then_overwrites_or_clears`
+- the one where program Other (with a point Close) overwrites Game (with Close, search area Inv and atlas Grid) → the Move to "Game~Close" is kept, the references to Inv and Grid are cleared, and Game's own entities go
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::overwriting_a_program_keeps_references_the_survivor_can_answer`
+- the one where variable "count" is renamed "TOTAL" while "total" exists → it is refused until a choice is made, then "total" goes
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_variable_is_renamed_within_its_macro`
 
 ## Questions
 

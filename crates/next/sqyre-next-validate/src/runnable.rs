@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn a_macro_that_fails_validation_is_refused_with_its_error() {
         let mut macro_ = Macro::new(0, Vec::new());
-        macro_.global_delay = Bounded::MACRO_DELAY.max as i32 + 1;
+        macro_.meta.global_delay = Bounded::MACRO_DELAY.max as i32 + 1;
         assert!(matches!(
             RunnableMacro::check(&macro_),
             Err(ValidateError::MacroDelayOutOfRange { .. })
