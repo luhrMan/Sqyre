@@ -1194,6 +1194,172 @@ mod tests {
         );
     }
 
+    fn png_bytes(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+        use image::ImageEncoder;
+        encoder
+            .write_image(rgba, w, h, image::ExtendedColorType::Rgba8)
+            .expect("encode test png");
+        bytes
+    }
+
+    struct MaskApp {
+        mask: sqyre_next_domain::Mask,
+        has_image: bool,
+        image_bytes: Option<Vec<u8>>,
+        preview_bytes: Option<Vec<u8>>,
+        zoom: crate::ImageViewState,
+        scrim: crate::MaskScrimState,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for MaskApp {
+        type Root<'a> = crate::MaskEditor<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: crate::MaskEditor {
+                    mask: &mut self.mask,
+                    has_image: self.has_image,
+                    image_bytes: self.image_bytes.as_deref(),
+                    preview_bytes: self.preview_bytes.as_deref(),
+                    zoom: &mut self.zoom,
+                    scrim_state: &mut self.scrim,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    fn mask_app(has_image: bool) -> MaskApp {
+        let png = png_bytes(16, 16, &vec![200u8; 16 * 16 * 4]);
+        MaskApp {
+            mask: sqyre_next_domain::Mask::default(),
+            has_image,
+            image_bytes: has_image.then(|| png.clone()),
+            preview_bytes: Some(png),
+            zoom: crate::ImageViewState::default(),
+            scrim: Default::default(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        }
+    }
+
+    #[test]
+    fn mask_editor_without_image_shows_geometry_and_preview() {
+        let mut harness = Harness::new(mask_app(false));
+        harness.run_steps(2);
+        assert!(
+            !harness.rects_containing("Inverse").is_empty(),
+            "shape fields render"
+        );
+        assert_eq!(
+            label_node_count(&harness, "Centre x"),
+            1,
+            "geometry fields render"
+        );
+        audit_shot(&mut harness, "mask-editor");
+    }
+
+    #[test]
+    fn mask_editor_with_image_hides_geometry_but_keeps_inverse() {
+        let mut harness = Harness::new(mask_app(true));
+        harness.run_steps(2);
+        assert!(
+            harness.rects_containing("Centre x").is_empty(),
+            "geometry is hidden while the image is the mask"
+        );
+        assert!(
+            !harness.rects_containing("Inverse").is_empty(),
+            "inverse still edits"
+        );
+        assert!(harness.has_label_contains("kept but not used"));
+    }
+
+    struct ImageViewRoot<'a> {
+        bytes: &'a [u8],
+        state: &'a mut crate::ImageViewState,
+    }
+
+    impl View for ImageViewRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
+            crate::widgets::image_view::image_view(
+                ui,
+                textures,
+                self.state,
+                self.bytes,
+                egui::vec2(200.0, 150.0),
+                "Preview",
+                theme,
+            );
+        }
+    }
+
+    struct ImageViewApp {
+        bytes: Vec<u8>,
+        state: crate::ImageViewState,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for ImageViewApp {
+        type Root<'a> = ImageViewRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: ImageViewRoot {
+                    bytes: &self.bytes,
+                    state: &mut self.state,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn image_view_renders_its_alt_name() {
+        let png = png_bytes(32, 32, &vec![120u8; 32 * 32 * 4]);
+        let mut harness = Harness::new(ImageViewApp {
+            bytes: png,
+            state: crate::ImageViewState::default(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(1);
+        assert!(harness.has_label("Preview"), "the preview renders named");
+        // Wheel zoom itself is unit-tested against a raw context in
+        // image_view.rs (the harness input plumbing does not carry
+        // a synthetic wheel through); here the widget renders.
+        audit_shot(&mut harness, "image-view");
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {

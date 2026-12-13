@@ -15,11 +15,6 @@ use super::texture::{TextureKey, TextureStore};
 /// tick can be dropped on an idle window, freezing the sweep.
 pub(super) const SPINNER_TICK: Duration = Duration::from_millis(50);
 
-/// Full-image UV for a texture painted whole into a rect.
-fn full_uv() -> egui::Rect {
-    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE)
-}
-
 /// The brand spinner at `side`: allocates its square, paints the
 /// sweeping S, keeps repainting at [`SPINNER_TICK`]. Its frame
 /// texture lives in `textures` (one handle, re-imaged each frame).
@@ -57,7 +52,8 @@ fn paint_trace_spinner(
         rect.center(),
         egui::vec2(brand_s::GLYPH_W * scale, brand_s::GLYPH_H * scale),
     );
-    ui.painter().image(tex.id(), glyph, full_uv(), color);
+    ui.painter()
+        .image(tex.id(), glyph, super::image_view::full_uv(), color);
 }
 
 /// This frame's S with the sweep window applied per-pixel — rebuilt
@@ -86,6 +82,7 @@ fn trace_frame_texture(
         ui.ctx(),
         TextureKey::SpinnerFrame,
         "sqyre-spinner-frame",
+        egui::TextureOptions::LINEAR,
         image,
     )
 }

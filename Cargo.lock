@@ -5064,6 +5064,7 @@ dependencies = [
  "egui-phosphor",
  "egui_kittest",
  "egui_ltreeview",
+ "image",
  "parking_lot 0.13.0",
  "sqyre-next-domain",
  "sqyre-next-fields-derive",

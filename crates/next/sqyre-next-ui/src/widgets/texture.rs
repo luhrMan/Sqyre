@@ -6,17 +6,44 @@
 //! cache, rebuilt on this store.
 
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 
 /// What a cached texture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TextureKey {
     /// The spinner's current sweep frame (rebuilt per frame).
     SpinnerFrame,
+    /// The transparency checkerboard tile.
+    Checkerboard,
+    /// A decoded image, keyed by its bytes' hash.
+    Image(u64),
 }
 
 /// Uploaded textures, kept for the app's lifetime.
 pub(crate) struct TextureStore {
     textures: HashMap<TextureKey, egui::TextureHandle>,
+}
+
+/// Refuse pathological image files before decoding (the data dir
+/// is the user's own, but a stray huge file should not stall a
+/// frame): today's bounded-decode cap, in bytes.
+const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+
+/// Decode `bytes` to unmultiplied RGBA `(width, height, pixels)`,
+/// or `None` when it is not a decodable image (or is over the cap).
+pub(crate) fn decode_rgba(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+        return None;
+    }
+    let img = image::load_from_memory(bytes).ok()?.into_rgba8();
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    Some((w, h, img.into_raw()))
+}
+
+fn content_key(bytes: &[u8]) -> TextureKey {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    TextureKey::Image(hasher.finish())
 }
 
 impl TextureStore {
@@ -26,24 +53,60 @@ impl TextureStore {
         }
     }
 
+    /// The texture for `key`, uploading `make()` on first use.
+    /// `load_texture` locks the context, so it runs here, never
+    /// inside a caller-held lock or egui memory closure.
+    pub(crate) fn get_or_load(
+        &mut self,
+        ctx: &egui::Context,
+        key: TextureKey,
+        name: &'static str,
+        options: egui::TextureOptions,
+        make: impl FnOnce() -> egui::ColorImage,
+    ) -> egui::TextureHandle {
+        if let Some(texture) = self.textures.get(&key) {
+            return texture.clone();
+        }
+        let texture = ctx.load_texture(name, make(), options);
+        self.textures.insert(key, texture.clone());
+        texture
+    }
+
     /// Replace `key`'s image in its existing handle (an animation
     /// frame), uploading on first use. The handle's id is stable, so
-    /// callers may cache it across frames. `load_texture` locks the
-    /// context, so it runs here, never inside a caller-held lock.
+    /// callers may cache it across frames.
     pub(crate) fn replace(
         &mut self,
         ctx: &egui::Context,
         key: TextureKey,
         name: &'static str,
+        options: egui::TextureOptions,
         image: egui::ColorImage,
     ) -> egui::TextureHandle {
         if let Some(texture) = self.textures.get_mut(&key) {
-            texture.set(image, egui::TextureOptions::LINEAR);
+            texture.set(image, options);
             return texture.clone();
         }
-        let texture = ctx.load_texture(name, image, egui::TextureOptions::LINEAR);
+        let texture = ctx.load_texture(name, image, options);
         self.textures.insert(key, texture.clone());
         texture
+    }
+
+    /// The decoded texture for image `bytes` (cached by content),
+    /// or `None` when they do not decode.
+    pub(crate) fn bytes(
+        &mut self,
+        ctx: &egui::Context,
+        name: &'static str,
+        bytes: &[u8],
+    ) -> Option<egui::TextureHandle> {
+        let key = content_key(bytes);
+        if let Some(texture) = self.textures.get(&key) {
+            return Some(texture.clone());
+        }
+        let (w, h, rgba) = decode_rgba(bytes)?;
+        let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+        Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
 }
 
@@ -65,15 +128,44 @@ mod tests {
             &ctx,
             TextureKey::SpinnerFrame,
             "t",
+            egui::TextureOptions::LINEAR,
             egui::ColorImage::filled([1, 1], egui::Color32::RED),
         );
         let replaced = store.replace(
             &ctx,
             TextureKey::SpinnerFrame,
             "t",
+            egui::TextureOptions::LINEAR,
             egui::ColorImage::filled([3, 3], egui::Color32::GREEN),
         );
         assert_eq!(first.id(), replaced.id(), "replace keeps the handle");
         assert_eq!(replaced.size(), [3, 3], "the new image replaced the old");
+    }
+
+    fn png_bytes(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        let encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+        use image::ImageEncoder;
+        encoder
+            .write_image(rgba, w, h, image::ExtendedColorType::Rgba8)
+            .expect("encode test png");
+        bytes
+    }
+
+    #[test]
+    fn bytes_decode_once_by_content() {
+        let ctx = egui::Context::default();
+        let mut store = TextureStore::new();
+        let red = png_bytes(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]);
+        let first = store.bytes(&ctx, "img", &red).expect("png decodes");
+        assert_eq!(first.size(), [2, 1]);
+        let again = store.bytes(&ctx, "img", &red).expect("cached");
+        assert_eq!(first.id(), again.id(), "same bytes, same texture");
+        let blue = png_bytes(1, 1, &[0, 0, 255, 255]);
+        let other = store.bytes(&ctx, "img", &blue).expect("other png");
+        assert_ne!(first.id(), other.id());
+        assert!(store.bytes(&ctx, "img", b"not an image").is_none());
+        let oversized = vec![0u8; MAX_IMAGE_BYTES + 1];
+        assert!(store.bytes(&ctx, "img", &oversized).is_none());
     }
 }

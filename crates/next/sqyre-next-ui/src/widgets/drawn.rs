@@ -139,6 +139,24 @@ impl<'a> Pen<'a> {
         Self(painter)
     }
 
+    pub(crate) fn ctx(&self) -> &egui::Context {
+        self.0.ctx()
+    }
+
+    /// A rounded rect filled with a repeating texture (the
+    /// transparency checkerboard).
+    pub(crate) fn rect_textured(
+        &self,
+        rect: egui::Rect,
+        radius: Points,
+        fill: egui::Color32,
+        tex: egui::TextureId,
+        uv: egui::Rect,
+    ) {
+        self.0
+            .add(egui::epaint::RectShape::filled(rect, radius.get(), fill).with_texture(tex, uv));
+    }
+
     /// A stroke `width` (a `Line` step at the call site) in `color`.
     pub(crate) fn stroke(&self, width: Points, color: egui::Color32) -> egui::Stroke {
         egui::Stroke::new(width.get(), color)
@@ -194,6 +212,17 @@ impl<'a> Pen<'a> {
         color: egui::Color32,
     ) -> std::sync::Arc<egui::Galley> {
         self.0.layout_no_wrap(text, font, color)
+    }
+
+    /// Paint texture `tex` stretched over `rect` (whole-image `uv`).
+    pub(crate) fn image(
+        &self,
+        tex: egui::TextureId,
+        rect: egui::Rect,
+        uv: egui::Rect,
+        tint: egui::Color32,
+    ) {
+        self.0.image(tex, rect, uv, tint);
     }
 
     /// Paint a laid-out galley at `pos`.
