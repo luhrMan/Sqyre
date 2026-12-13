@@ -526,10 +526,16 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    newest. `set_saves` (a move) clears it; a reload or import is a new
    `LibraryHandle`, so it starts empty. Outside persist it is only
    `UndoState`.
-7. **Programs** load and save through the program entity types: no
-   `parse.rs` walk, no `encode.rs` merge, no `.max(1)`; `ProgramCatalog`
-   keeps only indexing and files. The YAML Builder and import check
-   programs like macros.
+7. **Programs** load and save through the program entity types (true:
+   `db.rs` decodes each program entry with its codec, with no hand walk).
+   What remains is the files under `images/`, icon variants, the trash, and
+   the program document codec, all decided by the owner (2026-12-12) and
+   laid out commit by commit in [`plans/next-library-7-8.md`](plans/next-library-7-8.md).
+   In short: file steps and the `db.yaml` save are all or nothing; variants
+   are scanned at load into each item; every delete goes to `trash/`, undo
+   brings it back, and startup prunes after 30 days; a new variant's PNG
+   bytes travel in the op, and its value is create-only; every variant,
+   Original included, is `{item}~{variant}.png`.
 8. **Runnable macros.** Each macro is checked once, at load and in each
    commit that changes it (one whose references the commit rewrote or
    cleared included), and the library keeps its `RunnableMacro`; an
