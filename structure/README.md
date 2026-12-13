@@ -142,7 +142,7 @@ the kept crates are reached through `sqyre-next-adapters`.
 | I11 | Every persisted type has a typed wire format, schema check and round-trip test. | Type: `#[derive(Fields)]` gives the wire-check table | `next-model`, `next-library` |
 | I12 | Error causes are kept, never flattened to strings across crates. | Type: no `String` payload variants; the reviewed `Message` holds `&'static str` | every new crate; after the switch-over (kept crates) |
 | I13 | Every PR into `main` is built on Linux, Windows and Android at its tip before it merges; each commit passes the Linux gate (the commit rule). | CI on PRs into `main` | `next-skeleton` |
-| I14 | An op exists only for what its kind allows; every change is one undo step, a delete that removes files included (its files go to the trash). Placement under a parent stays a runtime check in `preview` (the tree is built at runtime). | Type: sealed capability traits from `entity_kind!` bound the `Op` constructors; private `History`, read only as `UndoState`. Test: inverse-op property test | `next-library` |
+| I14 | An op exists only for what its kind allows; every change is one undo step, a delete that removes files included (its files go to the trash). Placement under a parent stays a runtime check in `preview` (the tree is built at runtime). | Type: sealed capability traits from domain's `kinds!` table bound the `Op` constructors; private `History`, read only as `UndoState`. Test: inverse-op property test | `next-library` |
 | I15 | The UI is one walk over the root value: a node's type picks its view, its depth its egui panel, its path (identities, never names or tree positions) its egui `Id`; every interaction is an intent; each field kind has one widget; each command shows only where its node's type puts it; the walk reads derived data and never computes it. | Type: exhaustive kind matches (`deny(clippy::wildcard_enum_match_arm)` in the walk's match modules); search row, row menu and Update strip built only by the renderer; `sqyre-app` cannot name egui. Test: frames without a commit compute no derived data | `next-ui`, `next-app` |
 | I16 | Every size, space, colour, stroke, radius and text style is a theme type only the theme constructs; together they make the one `egui::Style`. | Type: private constructors in `sqyre-theme` | `next-ui` |
 | I17 | Every error and warning is a `Problem` shown as an icon at its path, on each of its tree ancestors and its entity's list row, and at every reference to it. | Type: `Problems` is the only report API | `next-ui` |
@@ -380,21 +380,34 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    key is refused naming its holder, an entity's own key is free (a
    case-only rename is allowed), and a duplicate on load is a broken
    entry. Every lookup takes `&NameKey`.
-3. **Kinds.** Measure `commit` on a large library first. `entity_kind!`,
-   capabilities and `COMMANDS`; macro-scoped targets.
+3. **Kinds.** Measured first (2026-12-12, release, 1,000 macros of 200
+   actions, a 7.4 MB `db.yaml`): load 1.3 s, a `Library` clone 40 ms, its
+   encode 328 ms. A clone costs an eighth of the save every commit already
+   makes, so `preview` applies its ops to a clone and `commit` swaps it in.
+   What a kind allows is a fact about the kind, so it lives in domain
+   beside the rest of them, not in persist: each row of domain's `kinds!`
+   table lists its ops, and emits both the sealed capability impls on its
+   marker (which bound persist's `Op` constructors) and the spec's `ops:
+   &'static [OpKind]` (which the renderer reads to place row menus, and
+   `next-app` maps onto its `Command`, adding Save, Revert, Undo and Redo).
+   Whether a delete moves files is the spec's `files`, not a second flag
+   (owner, 2026-12-12). The entities map's Kinds table lists each kind's
+   changes, checked against the specs.
 
    ```rust
-   entity_kind!(Macro:         New, Duplicate, Rename, Delete);
-   entity_kind!(Action:        New, Duplicate, Delete, Move);
-   entity_kind!(Variable:      New, Rename, Delete);
-   entity_kind!(Program:       New, Duplicate, Rename, Delete(files));
-   entity_kind!(Item:          New, Duplicate, Rename, Delete(files));
-   entity_kind!(Variant:       New, Duplicate, Rename, Delete(files));
-   entity_kind!(Point:         New, Duplicate, Rename, Delete);
-   entity_kind!(SearchArea:    New, Duplicate, Rename, Delete(files));
-   entity_kind!(Mask:          New, Duplicate, Rename, Delete(files));
-   entity_kind!(Atlas:         New, Duplicate, Rename, Delete);
-   entity_kind!(OverlayButton: New, Delete);   // its name is its macro's
+   kinds! {
+       Macro         => EntityKind::Macro: New, Duplicate, Rename, Delete;
+       Action        => EntityKind::Action: New, Duplicate, Delete, Move;
+       Variable      => EntityKind::Variable: New, Rename, Delete;
+       Program       => EntityKind::Program: New, Duplicate, Rename, Delete;
+       Item          => …: New, Duplicate, Rename, Delete;
+       Point         => …: New, Duplicate, Rename, Delete;
+       SearchArea    => …: New, Duplicate, Rename, Delete;
+       Mask          => …: New, Duplicate, Rename, Delete;
+       Atlas         => …: New, Duplicate, Rename, Delete;
+       OverlayButton => …: New, Delete;   // its name is its macro's
+       Variant       => EntityKind::Variant: New, Duplicate, Rename, Delete;
+   }
    ```
 
    Every saved kind is `Entity` (updatable). An action's `name` is a
@@ -407,14 +420,14 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    target survives a rename.
 4. **Typed ops.** `Op` (`#[must_use]`) has private fields and a
    constructor only for what a kind allows; action and variable ops;
-   `MacroMeta`. `entity_kind!` stays a table that emits the sealed
-   capability impls on domain's `kind` markers; the constructors are written by hand. Each capability
+   `MacroMeta`. The capability traits and their impls come from domain's
+   `kinds!` table (step 3); the constructors are written by hand. Each capability
    trait is sealed and says why it fails:
 
    ```rust
    #[diagnostic::on_unimplemented(
        message = "`{Self}` cannot be renamed",
-       note = "capabilities are declared in `entity_kind!` (persist/library/kinds.rs)")]
+       note = "what a kind allows is its row in `kinds!` (sqyre-next-domain/src/names.rs)")]
    pub trait Renamable: sealed::Sealed + Kind {}
 
    impl Op {
