@@ -10,6 +10,7 @@ A preference the user changes is saved once it settles and comes back next time,
 
 - **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session. A save that fails says so on the surface that made the change ("Failed to save {what}: …" on its status line); a save with no surface (window geometry, last selected macro, …) goes to the log. Nothing drops the error.
 - **Saved only when settled** — Preferences and UI layout chrome (side-panel open state, window geometry) are written on a user gesture or an explicit settled lifecycle event (window geometry is saved once the window settles) — never by unconditional per-frame writes or on idle window resize.
+- **Unusable values load as written** — A stored preference that cannot be used (a number outside its range, an unknown choice, an unknown key name) is kept as written and its row shows why, the way the panic key row does. It is never clamped or replaced on load, and saving another preference does not rewrite it. Choosing a usable value replaces it. While it is unusable the row is read-only with its reason, and the rest of the file still loads.
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
 
 ### Panic key
@@ -23,10 +24,6 @@ A preference the user changes is saved once it settles and comes back next time,
 - Default state is not-running / not-all-granted until probes say otherwise.
 - "Only needed" filtering counts rows that still require action.
 - Revoking portal permission marks related rows as needed again.
-
-## Questions
-
-- **Unusable stored values.** An unknown panic key is kept as written and its row shows the error, but a number outside its range is clamped on load, and an unknown choice (hotkey trigger, hotkey while running) has no rule. Action fields keep and mark both ([action-tree.md](action-tree.md)). Should every setting keep an unusable value as written and mark its row, the way the panic key does?
 
 ## Out of scope
 

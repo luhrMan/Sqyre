@@ -144,7 +144,7 @@ the kept crates are reached through `sqyre-next-adapters`.
 | I13 | Every PR into `main` is built on Linux, Windows and Android at its tip before it merges; each commit passes the Linux gate (the commit rule). | CI on PRs into `main` | `next-skeleton` |
 | I14 | An op exists only for what its kind allows; every change is one undo step, a delete that removes files included (its files go to the trash). Placement under a parent stays a runtime check in `preview` (the tree is built at runtime). | Type: sealed capability traits from domain's `kinds!` table bound the `Op` constructors; private `History`, read only as `UndoState`. Test: inverse-op property test | `next-library` |
 | I15 | The UI is one walk over the root value: a node's type picks its view, its depth its egui panel, its path (identities, never names or tree positions) its egui `Id`; every interaction is an intent; each field kind has one widget; each command shows only where its node's type puts it; the walk reads derived data and never computes it. | Type: exhaustive kind matches (`deny(clippy::wildcard_enum_match_arm)` in the walk's match modules); search row, row menu and Update strip built only by the renderer; `sqyre-app` cannot name egui. Test: frames without a commit compute no derived data | `next-ui`, `next-app` |
-| I16 | Every size, space, colour, stroke, radius and text style is a theme type only the theme constructs; together they make the one `egui::Style`. | Type: private constructors in `sqyre-theme` | `next-ui` |
+| I16 | Every size, space, colour, stroke, radius and text style is a theme type only the theme constructs; `sqyre-next-ui` builds the one `egui::Style` and font definitions from them (the theme names no egui type, owner, 2026-12-13). | Type: private constructors in `sqyre-theme`; I19's deny rows | `next-ui` |
 | I17 | Every error and warning is a `Problem` shown as an icon at its path, on each of its tree ancestors and its entity's list row, and at every reference to it. | Type: `Problems` is the only report API | `next-ui` |
 | I18 | Every surface is a `Surface` whose kind, derived from what opened it, picks the egui container that does its opening, keys, closing and size. | Type: exhaustive matches over `SurfaceKind` (`deny(clippy::wildcard_enum_match_arm)` in `surface/`); raw windows only in `surface/` | `next-ui` |
 | I19 | egui is a dependency only of `sqyre-ui` and `sqyre-overlay`. | `cargo deny` wrappers on the egui crates | `next-skeleton` |
@@ -164,9 +164,11 @@ Deferred, each waiting on the owner:
   for points and search areas; overlay buttons per program for macros).
   Today a rename onto a taken name offers Overwrite or Clear. It would add
   a third resolution path to every kind.
-- **Action icons:** whether the hand-painted icons in `icons/action.rs`
-  (image-search lens, mouse drag, grid) become Phosphor glyphs, leaving
-  the keycap and perhaps the mouse button custom-drawn.
+- **Action icons:** settled (owner, 2026-12-13) — the hand-painted
+  image-search lens, mouse drag and grid stay hand-painted (~70 lines,
+  no Phosphor equivalents); glyph actions keep Phosphor glyphs, and
+  the keycap and mouse button stay custom-drawn. See
+  [`plans/next-ui.md`](plans/next-ui.md) decision 3.
 - More list sort keys (created, modified, per-kind fields); created and
   modified would need timestamps stamped by `commit`.
 - **Converter:** a one-time old → new data converter. Without it, old
@@ -651,9 +653,12 @@ called from six places), S23 (Linux-only types at the top of ports)
    platform's poll interval. One detection shell serves Image Search, OCR
    and Find Pixel (`search-detection.md`, `waiting-actions.md`); OCR's
    target matching is the `Ocr::find` port, so the executor names no
-   pattern engine. **Open:** no new crate seeds General's well-known
-   entities yet (the old `ensure_general_program`: Monitor 1 Center
-   Square, Image Search Reference), which blank detection actions name.
+   pattern engine. General's well-known entities (the old
+   `ensure_general_program`: Monitor 1 Center Square, Image Search
+   Reference), which blank detection actions name, are seeded through
+   a `LibraryHandle` commit at startup — landing with `next-ui`'s
+   vertical slice (owner, 2026-12-13), since the slice runs a copied
+   macro live.
 5. **One search.** `sqyre_vision::search(SearchInput) -> SearchOutput`,
    additive in the kept crate, composes what the executor's Image Search,
    Match Check and the overlay gate each composed by hand: blur, scale,
@@ -703,12 +708,28 @@ literals), S36 (each surface implements dismissal, keys and sizing), S38
 The renderer wraps egui's own mechanisms instead of rebuilding them beside
 it.
 
+**Vertical slice first** (owner, 2026-12-13; [`plans/next-ui.md`](plans/next-ui.md)
+commit 0). Before the steps below are completed for every page, a
+final-form subset — the theme scales, surfaces, leaf widgets and form
+walk the Macros page needs for one action family (Image Search) —
+renders that page wired to the real library (`MacroLookup`/`RunCatalog`
+over a snapshot, General seeding through a commit, one `RunKit::launch`
+site, pulled forward from `next-app`), and a macro copied from the
+owner's data runs live on X11 through the new executor and adapters.
+Each slice commit is the first increment of its crate, in final form;
+nothing is built twice. The slice must pass live before the steps
+below proceed; if the walk needs per-type renderer code beyond the
+hand-written drawing views, or live input/capture/search/marks parity
+fails, work stops for the owner's pivot decision instead of growing a
+second UI mechanism (criteria and exit gate in the plan).
+
 1. **Theme.** `Space`, `Size`, `Line`, `Radius`, `Color`, `TextRole`,
    `Tint` built only there, in ordered scales from an inventory of today's
-   values; unit types for tuning. The theme builds one `egui::Style`
-   (spacing, visuals, text styles) and the font definitions, installed
-   once at startup and on a theme change; its typed values are the only
-   way in.
+   values; unit types for tuning. The theme is egui-free: it owns the
+   values and scales, and `sqyre-next-ui` builds the one `egui::Style`
+   (spacing, visuals, text styles) and the font definitions from them,
+   installed once at startup and on a theme change (owner, 2026-12-13);
+   its typed values are the only way in.
 2. **Services** (in ui): ports traits built once by the app and handed to
    the overlay and the executor. `Option` only for a capability the
    platform may lack (capturer, OCR, window focuser); sinks (logger,
@@ -864,7 +885,9 @@ renders each editable label once; a field shows exactly when it is not
 ignored; reversing a list keeps groups, pinned rows and the selection; the
 choice survives a restart); a dispatcher table test; coverage floor on
 placement; the citation check resolves row names; screenshots of every
-audit scene.
+scene in the new audit list (owner, 2026-12-13 — fixtures named for the
+maps' examples, a new baseline starting empty; the old 128-finding
+baseline is not carried over).
 
 ### `next-app`
 **After** `next-library`, `next-run`, `next-ui` · **Builds**
@@ -876,7 +899,13 @@ its own form lifecycle), S40 (egui in every UI crate)
 
 The app holds the root value and view state, dispatches intents and
 builds `Services`; it names no egui type and tests through
-`sqyre_next_ui::test::Harness`.
+`sqyre_next_ui::test::Harness`. Its first increments — root value,
+dispatcher, `MacroLookup`/`RunCatalog` over a library snapshot, General
+seeding, one launch site, and `page-macros` for one action family —
+land early in `next-ui`'s vertical slice (owner, 2026-12-13) and are
+completed here, not redone. The new settings types keep unusable stored
+values as written and mark their rows, with no clamp-on-load (owner,
+2026-12-13; `plans/next-ui.md` decision 4).
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones
@@ -888,15 +917,18 @@ builds `Services`; it names no egui type and tests through
    `Move`, `Save`, `Revert`, `Undo`, `Redo`) dispatched from
    `Intent::Run`. Forms edit a `Draft<T>`; Save is one `Update` commit; a
    draft whose target changed is rebased or shown stale.
-3. **Pages**, one per commit with its commands, each with the layout audit
-   and screenshots: `page-root` (`Sqyre`, `Page`, placement);
-   `page-settings`; `page-macros` (list, meta, tree and action form
-   one action family per commit, variables, builders, recorder);
-   `page-data` (the Data Editor); `page-shell` (toolbars, status, palette,
-   logs, run prompt, permissions, startup, which calls
-   `sqyre_next_persist::prune_trash`).
-4. **Run.** Both launch sites call `RunKit::new`; the running mark reads
-   the run session's `running_macro`.
+3. **Pages**, one per commit with its commands, each with its audit
+   scene screenshots (the new scene list, `next-ui` decision 5):
+   `page-root` (`Sqyre`, `Page`, placement); `page-settings` (whose
+   right-panel content stays deferred, owner, 2026-12-13);
+   `page-macros` (list, meta, tree and action form one action family
+   per commit — the first family lands in the vertical slice —
+   variables, builders, recorder); `page-data` (the Data Editor);
+   `page-shell` (toolbars, status, palette, logs, run prompt,
+   permissions, startup, which calls `sqyre_next_persist::prune_trash`).
+4. **Run.** Both launch sites call `RunKit::new` (the toolbar site
+   first, in the vertical slice); the running mark reads the run
+   session's `running_macro`.
 5. **Android shell** (`src/android/`). `ShellEvents`, one slot per FFI
    boundary, replaces the shell handlers and `OVERLAY_KIT`; the Android
    kit refreshes through it on change reports and settings changes, never

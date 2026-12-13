@@ -10,7 +10,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 - Each kind of field has one editor: a number, a choice, a toggle, a text, a key chord, a colour, a reference, a list of rows. A form shows its fields in its type's order, labelled by the field's label, with the field's help as its tooltip; rarely needed fields sit in its Advanced group ([layout.md](layout.md)).
 - A number with a fixed range has one range: its editor keeps it in range, the YAML schema advertises it, and a value outside it (from YAML or an import) is kept as written and reported as "‹where›: ‹field› must be between ‹min› and ‹max›", the first problem reported for it. Saving is refused until it is back in range.
-- A choice holds one of its listed values, shown by its label. A file holding any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default.
+- A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
 
 ### Checks
 

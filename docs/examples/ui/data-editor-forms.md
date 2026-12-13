@@ -34,6 +34,7 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md#unused-fields)): hidden, not checked, kept.
+- While a mask has an image, the image is the mask and every shape setting is unused: hidden, not checked, kept. Removing the image falls back to the shape settings as they were. No kind is stored on the mask saying which it is.
 
 ### Overlay buttons
 
@@ -41,10 +42,6 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
 - Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
 - The Quick Access Hub is a button in the General program. It is created with General and can be disabled.
-
-## Questions
-
-- **Image masks.** An item's mask can be an image on disk, a circle or a rectangle, and the image wins whenever it exists. Should the mask say which it is, so a circle's or rectangle's geometry is unused while an image is set?
 
 ## Out of scope
 

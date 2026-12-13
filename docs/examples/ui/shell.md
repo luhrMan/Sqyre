@@ -17,7 +17,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's foot: its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
-- **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`.
+- **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
 - **Settings:** the left panel lists the sections with the settings search; the middle is the selected section.
 
@@ -64,7 +64,6 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 ## Questions
 
 - **Settings right panel content.** Every page keeps a right panel (decided). What does Settings show there? (Owner: decide later; probably advanced settings for the basic ones.)
-- **Number variables with text.** A declared Number variable whose initial value is not a number starts as text. Should the Variables view refuse that value instead?
 
 ## Out of scope
 
