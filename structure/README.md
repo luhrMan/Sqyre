@@ -569,6 +569,8 @@ the history, the library and `files.rs`. Tests on a broken program in
 import and the builder are carried to `next-ui` / `next-app`.
 
 ### `next-run`
+Plan: [`plans/next-run.md`](plans/next-run.md).
+
 **After** `next-library` · **Builds** `sqyre-next-ports`, `-bridges`,
 `-executor`, `-adapters`; an additive `sqyre_vision::search` · **Makes
 true** I4, I5, I7 (new tree), I8 (new tree), I9 (part) · **Fixes** S3
@@ -586,7 +588,8 @@ called from six places), S23 (Linux-only types at the top of ports)
    with a `WindowFocuser` that only lists and activates, and
    `focus(&WindowBinding)` over it; `ImageBuf`. No registries: no
    `host::install`, no `static` `dyn`.
-2. **Bridges** (copied from hotkeys): pure hook↔UI bridges, `StopFlag`,
+2. **Bridges** (written fresh, hotkeys a reference: its bridges use the
+   old `Key`): pure hook↔UI bridges, `StopFlag`,
    chords (`format_hotkey`), latches. The executor depends on bridges,
    not hotkeys.
 3. **Runnable macros.** The `RunnableMacro` the library keeps is the only
@@ -604,8 +607,10 @@ called from six places), S23 (Linux-only types at the top of ports)
    `RunKit::new` takes values (`RunOptions`, `RunServices`, the library),
    and both launch sites call it.
 5. **One search.** `sqyre_vision::search(SearchInput) -> SearchOutput`,
-   additive in the kept crate; the new executor, Match Check and the
-   overlay gate call it. `make bench` before and after.
+   additive in the kept crate. The new executor, Match Check and the
+   overlay gate reach it through the `TemplateSearch` port, which
+   `sqyre-next-adapters` implements (I24; owner, 2026-12-12). `make
+   bench` before and after.
 6. **Adapters.** `sqyre-next-adapters` implements the new ports over the
    kept crates (capture, input, hotkeys' OS hooks, android, vision,
    update), mapping their old domain and ports types; it is the only new
