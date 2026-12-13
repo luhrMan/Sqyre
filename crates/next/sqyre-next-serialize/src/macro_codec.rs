@@ -98,10 +98,9 @@ keyboarddelay: 25
 mousedelay: 25
 hotkey: []
 variables:
-  - name: delay
+  delay:
     type: number
     initialvalue: "3"
-    description: ""
 root:
   type: loop
   name: root
@@ -138,7 +137,6 @@ globaldelay: 0
 keyboarddelay: 0
 mousedelay: 0
 hotkey: []
-variables: []
 root:
   type: wait
   time: 1
@@ -202,7 +200,6 @@ globaldelay: 0
 keyboarddelay: 0
 mousedelay: 0
 hotkey: []
-variables: []
 root:
   type: loop
   name: root

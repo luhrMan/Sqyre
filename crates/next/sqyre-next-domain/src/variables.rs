@@ -210,13 +210,10 @@ crate::string_enum! {
     }
 }
 
-/// User-declared macro variable (persisted).
+/// A variable a macro declares, saved under its name in the macro's
+/// `variables` mapping.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, crate::Fields)]
 pub struct VariableDecl {
-    /// The variable's name.
-    #[serde(default, skip_serializing_if = "VarName::is_empty")]
-    #[field(kind = Text)]
-    pub name: VarName,
     /// What kind of value it holds.
     #[serde(rename = "type", default)]
     #[field(label = "Type")]

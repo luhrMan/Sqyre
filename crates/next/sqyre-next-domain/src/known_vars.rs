@@ -27,8 +27,8 @@ pub fn collect_known_variable_names_with_monitors(
     let mut has_for_each_row = false;
     let mut has_for_each_cell = false;
 
-    for d in &macro_.variable_decls {
-        known.insert(d.name.clone());
+    for (name, _) in macro_.variable_decls.iter() {
+        known.insert(VarName::new(name.as_str()));
     }
 
     macro_.root.walk(&mut |action: &Action| {
@@ -70,15 +70,13 @@ mod tests {
     use super::*;
     use crate::ForEachRow;
     use crate::SetVariable;
-    use crate::{is_known_variable, root_loop, NameKey, ScalarValue, VariableDecl};
+    use crate::{is_known_variable, root_loop, EntityName, NameKey, ScalarValue, VariableDecl};
 
     #[test]
     fn collect_includes_decls_bindings_and_builtins() {
         let mut m = Macro::new("m", 0, vec![]);
-        m.variable_decls.push(VariableDecl {
-            name: "Seed".into(),
-            ..Default::default()
-        });
+        m.variable_decls
+            .insert(EntityName::new("Seed"), VariableDecl::default());
         m.root = root_loop(vec![
             Action::new(ActionKind::SetVariable(SetVariable {
                 assignments: vec![crate::VariableAssignment::new("Count", ScalarValue::Null)],

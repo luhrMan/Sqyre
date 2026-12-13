@@ -221,7 +221,7 @@ hotkey_trigger: release
 tags:
 - demo
 variables:
-- name: n
-  type: number
-  initialvalue: '2'
-  description: count
+  n:
+    type: number
+    initialvalue: '2'
+    description: count

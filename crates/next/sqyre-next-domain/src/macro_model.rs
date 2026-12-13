@@ -2,8 +2,8 @@
 
 use crate::RunMacro;
 use crate::{
-    kind, root_loop, Action, ActionKind, EntityName, Key, NameKey, TagName, VarName, VariableDecl,
-    VariableStore,
+    kind, root_loop, Action, ActionKind, Entities, EntityName, Key, NameKey, TagName, VarName,
+    VariableDecl, VariableStore,
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,9 +58,13 @@ pub struct Macro {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagName>,
     /// The variables the macro declares.
-    #[serde(rename = "variables", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        rename = "variables",
+        default,
+        skip_serializing_if = "Entities::is_empty"
+    )]
     #[field(label = "Variables")]
-    pub variable_decls: Vec<VariableDecl>,
+    pub variable_decls: Entities<kind::Variable, VariableDecl>,
     /// Runtime store; never persisted.
     #[serde(skip)]
     pub variables: VariableStore,
@@ -82,45 +86,20 @@ impl Macro {
             hotkey,
             hotkey_trigger: HotkeyTrigger::Press,
             tags: Vec::new(),
-            variable_decls: Vec::new(),
+            variable_decls: Entities::new(),
             variables: VariableStore::new(),
         }
     }
 
     pub fn init_runtime_variables(&mut self) {
         let mut vs = VariableStore::new();
-        for d in &self.variable_decls {
-            if d.name.key().is_empty() || d.initial_value.trim().is_empty() {
+        for (name, d) in self.variable_decls.iter() {
+            if name.key().is_empty() || d.initial_value.trim().is_empty() {
                 continue;
             }
-            vs.set(
-                VarName::new(d.name.as_str().trim()),
-                d.initial_stored_value(),
-            );
+            vs.set(VarName::new(name.as_str().trim()), d.initial_stored_value());
         }
         self.variables = vs;
-    }
-
-    /// Insert or replace a declaration by name ([`NameKey`]).
-    pub fn upsert_variable(&mut self, decl: VariableDecl) {
-        if decl.name.key().is_empty() {
-            return;
-        }
-        if let Some(existing) = self.variable_decls.iter_mut().find(|d| d.name == decl.name) {
-            *existing = decl;
-        } else {
-            self.variable_decls.push(decl);
-        }
-    }
-
-    /// Remove the declaration whose name has `key`. Returns true if removed.
-    pub fn remove_variable_decl(&mut self, key: &NameKey) -> bool {
-        if key.is_empty() {
-            return false;
-        }
-        let before = self.variable_decls.len();
-        self.variable_decls.retain(|d| d.name.key() != key);
-        self.variable_decls.len() != before
     }
 
     /// True when the action tree reads the screen — an Image Search, OCR, or
@@ -181,28 +160,6 @@ mod tests {
     use crate::ActionFlags;
     use crate::Loop;
     use crate::RunMacro;
-    use crate::{VariableDecl, VariableType};
-
-    #[test]
-    fn upsert_and_remove_variable_decl() {
-        let mut m = Macro::new("m", 0, vec![]);
-        m.upsert_variable(VariableDecl {
-            name: "Count".into(),
-            type_: VariableType::Number,
-            initial_value: "1".into(),
-            description: String::new(),
-        });
-        m.upsert_variable(VariableDecl {
-            name: "count".into(),
-            type_: VariableType::Number,
-            initial_value: "2".into(),
-            description: "n".into(),
-        });
-        assert_eq!(m.variable_decls.len(), 1);
-        assert_eq!(m.variable_decls[0].initial_value, "2");
-        assert!(m.remove_variable_decl(&NameKey::of("COUNT")));
-        assert!(m.variable_decls.is_empty());
-    }
 
     fn find_pixel(name: &str) -> Action {
         Action {

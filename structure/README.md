@@ -421,6 +421,10 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    in-memory identity given at load and to each new entity, never saved
    (the wire format refers by name); a `Target<K>` holds one, so an op's
    target survives a rename.
+   Every kind known by its name is held in an `Entities<K, T>`, which
+   gives the ids: a macro's declared variables too, saved as a mapping
+   from each variable's name like a program's entities (owner,
+   2026-12-12).
 4. **Typed ops.** `Op` (`#[must_use]`) has private fields and a
    constructor only for what a kind allows; action and variable ops;
    `MacroMeta`. The capability traits and their impls come from domain's

@@ -486,11 +486,11 @@ fn validate_expression_structure(expr: &str, macro_: Option<&Macro>) -> Result<(
 /// decl not yet present in its live store (e.g. never-initialized macros).
 fn scratch_variables(macro_: &Macro) -> VariableStore {
     let mut vars = VariableStore::new();
-    for d in &macro_.variable_decls {
-        if d.name.key().is_empty() || d.initial_value.trim().is_empty() {
+    for (name, d) in macro_.variable_decls.iter() {
+        if name.key().is_empty() || d.initial_value.trim().is_empty() {
             continue;
         }
-        vars.set(d.name.as_str().trim(), d.initial_stored_value());
+        vars.set(name.as_str().trim(), d.initial_stored_value());
     }
     for (name, val) in macro_.variables.iter() {
         vars.set(name.clone(), val.clone());
@@ -1226,12 +1226,14 @@ mod tests {
     #[test]
     fn unknown_variables_lists_each_once_in_order() {
         let mut m = Macro::new("t", 0, vec![]);
-        m.upsert_variable(VariableDecl {
-            name: "known".into(),
-            type_: VariableType::Number,
-            initial_value: "1".into(),
-            ..Default::default()
-        });
+        m.variable_decls.insert(
+            sqyre_next_domain::EntityName::new("known"),
+            VariableDecl {
+                type_: VariableType::Number,
+                initial_value: "1".into(),
+                ..Default::default()
+            },
+        );
         // No macro / empty text → no warning.
         assert_eq!(unknown_variables("{x}", None), None);
         assert_eq!(unknown_variables("  ", Some(&m)), None);
@@ -1486,12 +1488,14 @@ mod tests {
     #[test]
     fn validate_set_variable_value_examples() {
         let mut m = Macro::new("t", 0, vec![]);
-        m.variable_decls.push(VariableDecl {
-            name: "x".into(),
-            type_: VariableType::Number,
-            initial_value: "5".into(),
-            description: String::new(),
-        });
+        m.variable_decls.insert(
+            sqyre_next_domain::EntityName::new("x"),
+            VariableDecl {
+                type_: VariableType::Number,
+                initial_value: "5".into(),
+                description: String::new(),
+            },
+        );
         m.init_runtime_variables();
 
         assert!(!validate_set_variable_value("hello world", Some(&m)).blocks_submit());
@@ -1508,18 +1512,22 @@ mod tests {
         use sqyre_next_domain::{root_loop, Action, ActionKind, VariableAssignment};
 
         let mut m = Macro::new("t", 0, vec![]);
-        m.variable_decls.push(VariableDecl {
-            name: "count".into(),
-            type_: VariableType::Number,
-            initial_value: "5".into(),
-            description: String::new(),
-        });
-        m.variable_decls.push(VariableDecl {
-            name: "label".into(),
-            type_: VariableType::Text,
-            initial_value: String::new(),
-            description: String::new(),
-        });
+        m.variable_decls.insert(
+            sqyre_next_domain::EntityName::new("count"),
+            VariableDecl {
+                type_: VariableType::Number,
+                initial_value: "5".into(),
+                description: String::new(),
+            },
+        );
+        m.variable_decls.insert(
+            sqyre_next_domain::EntityName::new("label"),
+            VariableDecl {
+                type_: VariableType::Text,
+                initial_value: String::new(),
+                description: String::new(),
+            },
+        );
         m.root = root_loop(vec![Action::new(ActionKind::SetVariable(SetVariable {
             assignments: vec![VariableAssignment::new(
                 "result",
@@ -1572,12 +1580,14 @@ mod tests {
     #[test]
     fn validate_variable_references_warns_only() {
         let mut m = Macro::new("t", 0, vec![]);
-        m.variable_decls.push(VariableDecl {
-            name: "x".into(),
-            type_: VariableType::Number,
-            initial_value: "5".into(),
-            description: String::new(),
-        });
+        m.variable_decls.insert(
+            sqyre_next_domain::EntityName::new("x"),
+            VariableDecl {
+                type_: VariableType::Number,
+                initial_value: "5".into(),
+                description: String::new(),
+            },
+        );
         m.init_runtime_variables();
         let ok = validate_variable_references("{x}", Some(&m));
         assert!(!ok.blocks_submit());

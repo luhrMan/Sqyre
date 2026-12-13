@@ -436,9 +436,11 @@ mod tests {
 
     #[test]
     fn variable_type_is_checked_not_mistaken_for_an_action_type() {
-        let p = problems("name: n\nroot:\n  type: loop\n  name: root\nvariables:\n  - name: v\n    type: color\n");
+        let p = problems(
+            "name: n\nroot:\n  type: loop\n  name: root\nvariables:\n  v:\n    type: color\n",
+        );
         assert_eq!(p.len(), 1, "{p:?}");
-        assert_eq!(p[0].0, "/variables/0/type");
+        assert_eq!(p[0].0, "/variables/v/type");
     }
 
     #[test]
