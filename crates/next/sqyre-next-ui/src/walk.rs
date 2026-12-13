@@ -114,36 +114,93 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
     changed
 }
 
+fn label_and_mark(row: &mut ShowCx<'_>, spec: &'static FieldSpec, problems: &[crate::Problem]) {
+    let label = row.ui().label(spec.label);
+    if !spec.help.is_empty() {
+        let help = spec.help;
+        surface::Surface::tooltip(&label).show(row.ui(), |ui| {
+            ui.label(help);
+        });
+    }
+    if !problems.is_empty() {
+        let danger = to_egui_color(row.theme().palette().danger);
+        let joined = problems
+            .iter()
+            .map(|p| p.message.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mark = row.ui().colored_label(danger, "⚠");
+        surface::Surface::tooltip(&mark).show(row.ui(), |ui| {
+            ui.label(&joined);
+        });
+    }
+}
+
+/// The generic field row: label, mark, and the walk's editor.
+fn generic_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    problems: &[crate::Problem],
+    field: FieldMut<'_>,
+) -> bool {
+    scoped(cx, Segment::Field(spec.key), |cx| {
+        cx.horizontal(|row| {
+            label_and_mark(row, spec, problems);
+            edit_value(row, spec, field)
+        })
+    })
+}
+
 /// Label, problem mark, and the one editor for a field. Emits
 /// `Edited(path)` when the value changed.
 #[deny(clippy::wildcard_enum_match_arm)]
 fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) {
     let path = cx.child_path(Segment::Field(spec.key));
     let problems = cx.problems_at(&path);
-    let changed = scoped(cx, Segment::Field(spec.key), |cx| {
-        cx.horizontal(|row| {
-            let label = row.ui().label(spec.label);
-            if !spec.help.is_empty() {
-                let help = spec.help;
-                surface::Surface::tooltip(&label).show(row.ui(), |ui| {
-                    ui.label(help);
-                });
+    // A cells reference over a known area draws its cell canvas
+    // full-width below the text+picker row (in the row it would
+    // squeeze to nothing); the entity itself stays reference-only
+    // here — its geometry edits live in the Data Editor.
+    let cells_geometry = if let FieldMut::Area(value) = &field {
+        cx.area_geometry(value)
+            .filter(|_| matches!(&**value, CoordRef::Entity(target) if target.cells.is_some()))
+    } else {
+        None
+    };
+    let changed = match (field, cells_geometry) {
+        (FieldMut::Area(value), Some(geometry)) => {
+            let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
+                cx.horizontal(|row| {
+                    label_and_mark(row, spec, &problems);
+                    coord_edit(row, spec, &value.to_wire(), |wire| {
+                        *value = CoordRef::parse(wire);
+                    })
+                })
+            });
+            if let CoordRef::Entity(target) = &mut *value {
+                if let Some(cells) = &mut target.cells {
+                    let mut rect = geometry.rect;
+                    changed |= scoped(cx, Segment::Field(spec.key), |cx| {
+                        cx.vertical(|cx| {
+                            let (ui, _view_cx, _intents, theme, _place, _textures) = cx.parts();
+                            crate::widgets::coord::area_canvas(
+                                ui,
+                                theme,
+                                geometry.monitor_size,
+                                &mut rect,
+                                geometry.grid,
+                                Some(cells),
+                                "Cells",
+                            )
+                        })
+                    });
+                }
             }
-            if !problems.is_empty() {
-                let danger = to_egui_color(row.theme().palette().danger);
-                let joined = problems
-                    .iter()
-                    .map(|p| p.message.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let mark = row.ui().colored_label(danger, "⚠");
-                surface::Surface::tooltip(&mark).show(row.ui(), |ui| {
-                    ui.label(&joined);
-                });
-            }
-            edit_value(row, spec, field)
-        })
-    });
+            changed
+        }
+        (field, None) => generic_edit(cx, spec, &problems, field),
+        (field, Some(_geometry)) => generic_edit(cx, spec, &problems, field),
+    };
     if changed {
         cx.intent(Intent::Edited(path));
     }

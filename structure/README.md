@@ -781,8 +781,13 @@ store) and the mask editor view with its live scrim preview —
 while a mask has an image its geometry hides and falls back to
 the shape settings when the image goes. Commit 6b-1 landed after
 it: the Match Check preview (ported heat-map pooling and scoring,
-tolerance boxes, legend, hover probe) over a search result. 0d
-stays deferred
+tolerance boxes, legend, hover probe) over a search result.
+Commit 6b-2 landed after it: recorded-space coordinate canvases
+(search-area rect dragged by body/corners, point placed by click,
+cell selection painted over derived geometries in the walk), with
+the SearchArea/Point entity editors over them. With that,
+`next-ui` is complete; its remaining consumers are `next-app`'s
+pages. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

@@ -9,6 +9,7 @@ pub mod button;
 pub mod card;
 pub mod checkbox;
 pub mod combo;
+pub mod coord;
 pub mod drawn;
 pub mod icon;
 pub mod image_view;

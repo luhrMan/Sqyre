@@ -37,6 +37,9 @@ pub use repaint::Repaint;
 pub use services::{Capability, Services};
 pub use shell::{run, RunError, ShellOptions};
 pub use view::{App, Frame, FrameCx, RefOption, RefOptions, RowOutcome, ShowCx, View, ViewCx};
+pub use widgets::coord::{
+    AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,
+};
 pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
 pub use widgets::image_view::ImageViewState;
 pub use widgets::list::{name_matches, SortDir};

@@ -16,10 +16,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_next_bridges::{Bridges, ContinueSource};
-use sqyre_next_domain::{kind, Action, EntityId, EntityName, MacroMeta, TagName};
+use sqyre_next_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{DataDir, Draft, LibraryHandle, LiveHolders, Op, PersistError};
-use sqyre_next_ports::InputError;
+use sqyre_next_ports::{InputError, MonitorLayout};
 use sqyre_next_theme::Theme;
 use sqyre_next_ui::{
     name_matches, App, Command, Frame, FrameCx, Intent, JobId, Jobs, Path, Problems, Segment,
@@ -88,6 +88,9 @@ pub struct SqyreApp {
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
     status_seen: u64,
+    /// The live primary monitor's resolution at load: geometry
+    /// buckets recorded there win (the executor's placement rule).
+    primary_resolution: Option<Resolution>,
     tree_rows: Vec<sqyre_next_ui::TreeRow>,
     recomputes: u64,
     /// The app's look, carried per frame; settings will rebuild it
@@ -102,6 +105,7 @@ impl SqyreApp {
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
         let mut handle = LibraryHandle::load(data_dir);
         let adapters = AdapterSet::new()?;
+        let primary_resolution = adapters.capture.primary_resolution();
         let bridges = Bridges::new(ContinueSource::Keys);
         let jobs = Jobs::new();
         let shared = SharedSinks::default();
@@ -141,6 +145,7 @@ impl SqyreApp {
             macro_rows: Vec::new(),
             problem_gen: u64::MAX,
             status_seen: 0,
+            primary_resolution,
             tree_rows: Vec::new(),
             recomputes: 0,
             theme: Theme::brand(),
@@ -276,7 +281,13 @@ impl SqyreApp {
         self.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
         let options = Arc::new(build_ref_options(&library));
-        self.cx = FrameCx::new(self.services.clone(), self.problems.clone(), options);
+        let geometries = Arc::new(build_coord_geometries(&library, self.primary_resolution));
+        self.cx = FrameCx::with_geometries(
+            self.services.clone(),
+            self.problems.clone(),
+            options,
+            geometries,
+        );
         self.refresh_problem_flags();
     }
 
@@ -667,6 +678,112 @@ impl SqyreApp {
             Command::Move => {}
         }
     }
+}
+
+/// Derived coordinate geometries for the walk's canvases, from
+/// the library snapshot. Bucket choice mirrors the executor's
+/// placement rule: the bucket recorded at the primary monitor's
+/// resolution when it holds the name, else the first that does
+/// (map order). Non-literal edges have no geometry (the canvas
+/// stays hidden; numeric editing still works).
+fn build_coord_geometries(
+    library: &sqyre_next_persist::Library,
+    primary: Option<Resolution>,
+) -> sqyre_next_ui::CoordGeometries {
+    use sqyre_next_domain::{Coordinates, NameKey};
+    use sqyre_next_ui::{AreaGeometry, PointGeometry};
+
+    fn pick<'a, T>(
+        buckets: &'a std::collections::BTreeMap<Resolution, Coordinates>,
+        primary: Option<Resolution>,
+        mut at: impl FnMut(&'a Coordinates) -> Option<T>,
+    ) -> Option<(Resolution, T)>
+    where
+        T: 'a,
+    {
+        let mut first = None;
+        for (resolution, coordinates) in buckets {
+            if let Some(found) = at(coordinates) {
+                if Some(*resolution) == primary {
+                    return Some((*resolution, found));
+                }
+                if first.is_none() {
+                    first = Some((*resolution, found));
+                }
+            }
+        }
+        first
+    }
+
+    let mut geometries = sqyre_next_ui::CoordGeometries::new();
+    for (_program_id, program_name, program) in library.programs().entries() {
+        let mut area_names: Vec<(NameKey, &EntityName<kind::SearchArea>)> = Vec::new();
+        let mut point_names: Vec<(NameKey, &EntityName<kind::Point>)> = Vec::new();
+        for coordinates in program.coordinates.values() {
+            for (_id, name, _area) in coordinates.search_areas.entries() {
+                if !area_names.iter().any(|(key, _)| *key == *name.key()) {
+                    area_names.push((name.key().clone(), name));
+                }
+            }
+            for (_id, name, _point) in coordinates.points.entries() {
+                if !point_names.iter().any(|(key, _)| *key == *name.key()) {
+                    point_names.push((name.key().clone(), name));
+                }
+            }
+        }
+        for (_key, area_name) in &area_names {
+            let Some((resolution, area)) = pick(&program.coordinates, primary, |coordinates| {
+                coordinates
+                    .search_areas
+                    .entries()
+                    .find(|(_id, name, _area)| name.key() == area_name.key())
+                    .map(|(_id, _name, area)| area)
+            }) else {
+                continue;
+            };
+            let rect = (
+                area.left_x.as_literal_i32(),
+                area.top_y.as_literal_i32(),
+                area.right_x.as_literal_i32(),
+                area.bottom_y.as_literal_i32(),
+            );
+            let (Some(l), Some(t), Some(r), Some(b)) = rect else {
+                continue;
+            };
+            geometries.insert_area(
+                program_name,
+                area_name,
+                AreaGeometry {
+                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    rect: (l, t, r, b),
+                    grid: (area.rows.get(), area.cols.get()),
+                },
+            );
+        }
+        for (_key, point_name) in &point_names {
+            let Some((resolution, point)) = pick(&program.coordinates, primary, |coordinates| {
+                coordinates
+                    .points
+                    .entries()
+                    .find(|(_id, name, _point)| name.key() == point_name.key())
+                    .map(|(_id, _name, point)| point)
+            }) else {
+                continue;
+            };
+            let (Some(x), Some(y)) = (point.x.as_literal_i32(), point.y.as_literal_i32()) else {
+                continue;
+            };
+            geometries.insert_point(
+                program_name,
+                point_name,
+                PointGeometry {
+                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    point: (x, y),
+                },
+            );
+        }
+    }
+    geometries
 }
 
 fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
@@ -1216,6 +1333,28 @@ mod tests {
             problems.iter().all(|p| p.severity != Severity::Warning),
             "warnings dismissed"
         );
+    }
+
+    /// Coordinate geometries derive from the library at load:
+    /// the seeded General search area resolves (its cell canvas
+    /// in the walk can draw over it).
+    #[test]
+    fn coordinate_geometries_come_from_the_library() {
+        use sqyre_next_domain::CoordRef;
+        use sqyre_next_ui::ViewCx as _;
+
+        let (app, _dir) = fixture_app();
+        let coord: CoordRef<kind::SearchArea> = CoordRef::parse(&format!(
+            "General~{}",
+            sqyre_next_domain::DEFAULT_SEARCH_AREA
+        ));
+        let geometry = app
+            .cx
+            .area_geometry(&coord)
+            .expect("seeded General area has geometry");
+        assert!(geometry.rect.2 > geometry.rect.0, "rect has width");
+        assert!(geometry.rect.3 > geometry.rect.1, "rect has height");
+        assert!(geometry.monitor_size.0 > 0 && geometry.monitor_size.1 > 0);
     }
 
     /// Every node of the slice form sits inside the window: a row

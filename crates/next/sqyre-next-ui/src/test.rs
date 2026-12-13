@@ -1448,6 +1448,219 @@ mod tests {
         audit_shot(&mut harness, "match-check");
     }
 
+    /// Canvas-point for recorded `(x, y)` inside a labelled canvas
+    /// rect (the same fit the widget paints).
+    fn canvas_point(rect: [f32; 4], monitor: (u32, u32), x: i32, y: i32) -> egui::Pos2 {
+        let (w, h) = (rect[2] - rect[0], rect[3] - rect[1]);
+        let scale = crate::widgets::image_view::fit_scale(monitor.0 as f32, monitor.1 as f32, w, h);
+        let ox = rect[0] + (w - monitor.0 as f32 * scale) * 0.5;
+        let oy = rect[1] + (h - monitor.1 as f32 * scale) * 0.5;
+        egui::pos2(ox + x as f32 * scale, oy + y as f32 * scale)
+    }
+
+    fn pointer_drag<A: App>(harness: &mut Harness<A>, from: egui::Pos2, to: egui::Pos2) {
+        // Press, move and release land in separate frames, as a
+        // real drag's do (egui only reports drag_started across them).
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerMoved(from));
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            });
+        harness.run_steps(1);
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerMoved(to));
+        harness.run_steps(1);
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerButton {
+                pos: to,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        harness.run_steps(1);
+    }
+
+    struct SearchAreaApp {
+        area: sqyre_next_domain::SearchArea,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for SearchAreaApp {
+        type Root<'a> = crate::SearchAreaEditor<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: crate::SearchAreaEditor {
+                    area: &mut self.area,
+                    monitor_size: (200, 100),
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn search_area_canvas_drags_the_rect() {
+        use sqyre_next_domain::ScalarValue;
+        let mut harness = Harness::new(SearchAreaApp {
+            area: sqyre_next_domain::SearchArea {
+                left_x: ScalarValue::Int(20),
+                top_y: ScalarValue::Int(20),
+                right_x: ScalarValue::Int(80),
+                bottom_y: ScalarValue::Int(80),
+                ..Default::default()
+            },
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(1);
+        let rect = harness.label_rect("Search area").expect("canvas renders");
+        let from = canvas_point(rect, (200, 100), 50, 50);
+        let to = canvas_point(rect, (200, 100), 60, 50);
+        pointer_drag(&mut harness, from, to);
+        let area = &harness.state().area;
+        assert_eq!(area.left_x, ScalarValue::Int(30), "body drag moved right");
+        assert_eq!(area.right_x, ScalarValue::Int(90));
+        assert_eq!(area.top_y, ScalarValue::Int(20), "no vertical move");
+        audit_shot(&mut harness, "search-area-editor");
+    }
+
+    struct PointApp {
+        point: sqyre_next_domain::Point,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for PointApp {
+        type Root<'a> = crate::PointEditor<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: crate::PointEditor {
+                    point: &mut self.point,
+                    monitor_size: (200, 100),
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn point_canvas_click_places_the_point() {
+        use sqyre_next_domain::ScalarValue;
+        let mut harness = Harness::new(PointApp {
+            point: sqyre_next_domain::Point::default(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(1);
+        let rect = harness.label_rect("Point").expect("canvas renders");
+        let at = canvas_point(rect, (200, 100), 60, 30);
+        pointer_drag(&mut harness, at, at);
+        let point = &harness.state().point;
+        assert_eq!(point.x, ScalarValue::Int(60));
+        assert_eq!(point.y, ScalarValue::Int(30));
+    }
+
+    /// The walk's cell canvas: a ForEachCell cells reference over a
+    /// known grid drags a cell rectangle into the draft.
+    #[test]
+    fn walk_cells_canvas_drags_a_selection() {
+        use sqyre_next_domain::{
+            kind, ActionKind, ActionType, AreaTarget, CellSelection, CoordRef, EntityName,
+            EntityRef,
+        };
+
+        let mut kind_value = ActionKind::blank(ActionType::ForEachCell);
+        if let ActionKind::ForEachCell(f) = &mut kind_value {
+            f.cells = CoordRef::Entity(AreaTarget {
+                area: EntityRef::new("Game", "Grid"),
+                cells: Some(CellSelection::from_range(1, 1, 1, 1)),
+            });
+        }
+        let mut app = FormApp::new(kind_value);
+        let mut geometries = crate::CoordGeometries::new();
+        geometries.insert_area(
+            &EntityName::<kind::Program>::new("Game"),
+            &EntityName::<kind::SearchArea>::new("Grid"),
+            crate::AreaGeometry {
+                monitor_size: (200, 100),
+                rect: (0, 0, 80, 60),
+                grid: (3, 4),
+            },
+        );
+        app.cx = crate::view::FrameCx::with_geometries(
+            std::sync::Arc::new(Services::unavailable()),
+            std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+            std::sync::Arc::new(RefOptions::default()),
+            std::sync::Arc::new(geometries),
+        );
+        let mut harness = Harness::new(app);
+        harness.run_steps(2);
+        // The field's own label and the canvas share the name
+        // "Cells"; the canvas is the largest of the rects.
+        let rect = harness
+            .rects_containing("Cells")
+            .into_iter()
+            .max_by(|a, b| {
+                ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1])))
+            })
+            .expect("cell canvas renders");
+        let from = canvas_point(rect, (200, 100), 10, 10);
+        let to = canvas_point(rect, (200, 100), 50, 30);
+        pointer_drag(&mut harness, from, to);
+        let selected = match &harness.state().value {
+            ActionKind::ForEachCell(f) => match &f.cells {
+                CoordRef::Entity(target) => target.cells.as_ref().map(|c| c.len()),
+                _ => None,
+            },
+            _ => None,
+        };
+        assert_eq!(selected, Some(6), "drag unioned rows 1-2, cols 1-3");
+        audit_shot(&mut harness, "cells-canvas");
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {

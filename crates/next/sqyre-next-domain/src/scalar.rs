@@ -69,6 +69,17 @@ impl ScalarValue {
         }
     }
 
+    /// The literal integer this value is, when it is one: an
+    /// `Int`, or a `Float` rounded. Text (`{var}`, expressions)
+    /// and booleans are not literals.
+    pub fn as_literal_i32(&self) -> Option<i32> {
+        match self {
+            Self::Int(n) => i32::try_from(*n).ok(),
+            Self::Float(f) if f.is_finite() => Some(f.round() as i32),
+            Self::Float(_) | Self::String(_) | Self::Bool(_) | Self::Null => None,
+        }
+    }
+
     pub fn as_display(&self) -> String {
         match self {
             Self::Null => String::new(),

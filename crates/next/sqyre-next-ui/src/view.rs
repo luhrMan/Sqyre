@@ -6,7 +6,7 @@
 //! computes it. Intents emitted during a frame are applied by the app
 //! after the frame.
 
-use sqyre_next_domain::EntityKind;
+use sqyre_next_domain::{kind, CoordRef, EntityKind};
 use sqyre_next_theme::Theme;
 
 use crate::intent::{Command, Intent, Place};
@@ -43,6 +43,25 @@ pub trait ViewCx: Send + Sync {
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
         let _ = kind;
         Vec::new()
+    }
+
+    /// The recorded geometry of the search area `coord` names, when
+    /// the app derived it (its cell canvas draws over it).
+    fn area_geometry(
+        &self,
+        coord: &CoordRef<kind::SearchArea>,
+    ) -> Option<crate::widgets::coord::AreaGeometry> {
+        let _ = coord;
+        None
+    }
+
+    /// The recorded geometry of the point `coord` names.
+    fn point_geometry(
+        &self,
+        coord: &CoordRef<kind::Point>,
+    ) -> Option<crate::widgets::coord::PointGeometry> {
+        let _ = coord;
+        None
     }
 }
 
@@ -91,6 +110,7 @@ pub struct FrameCx {
     services: std::sync::Arc<Services>,
     problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
     options: std::sync::Arc<RefOptions>,
+    geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
 }
 
 impl FrameCx {
@@ -99,10 +119,27 @@ impl FrameCx {
         problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
         options: std::sync::Arc<RefOptions>,
     ) -> Self {
+        Self::with_geometries(
+            services,
+            problems,
+            options,
+            std::sync::Arc::new(crate::widgets::coord::CoordGeometries::new()),
+        )
+    }
+
+    /// As [`FrameCx::new`], with the app's derived coordinate
+    /// geometries (rebuilt at commit).
+    pub fn with_geometries(
+        services: std::sync::Arc<Services>,
+        problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
+        options: std::sync::Arc<RefOptions>,
+        geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
+    ) -> Self {
         Self {
             services,
             problems,
             options,
+            geometries,
         }
     }
 }
@@ -118,6 +155,32 @@ impl ViewCx for FrameCx {
 
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
         self.options.for_kind(kind).to_vec()
+    }
+
+    fn area_geometry(
+        &self,
+        coord: &CoordRef<kind::SearchArea>,
+    ) -> Option<crate::widgets::coord::AreaGeometry> {
+        match coord {
+            CoordRef::Entity(target) => self
+                .geometries
+                .area(target.area.program.key(), target.area.name.key())
+                .copied(),
+            _ => None,
+        }
+    }
+
+    fn point_geometry(
+        &self,
+        coord: &CoordRef<kind::Point>,
+    ) -> Option<crate::widgets::coord::PointGeometry> {
+        match coord {
+            CoordRef::Entity(sqyre_next_domain::PointTarget::Point(point)) => self
+                .geometries
+                .point(point.program.key(), point.name.key())
+                .copied(),
+            _ => None,
+        }
     }
 }
 
@@ -265,6 +328,22 @@ impl<'a> ShowCx<'a> {
     /// Reference options of `kind` for a picker.
     pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
         self.cx.ref_options(kind)
+    }
+
+    /// The recorded geometry of the search area `coord` names.
+    pub fn area_geometry(
+        &self,
+        coord: &CoordRef<kind::SearchArea>,
+    ) -> Option<crate::widgets::coord::AreaGeometry> {
+        self.cx.area_geometry(coord)
+    }
+
+    /// The recorded geometry of the point `coord` names.
+    pub fn point_geometry(
+        &self,
+        coord: &CoordRef<kind::Point>,
+    ) -> Option<crate::widgets::coord::PointGeometry> {
+        self.cx.point_geometry(coord)
     }
 
     /// Show a child view in the container `place` picks, under its
