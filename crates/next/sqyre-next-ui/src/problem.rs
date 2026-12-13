@@ -79,6 +79,11 @@ impl Problems {
         self.items.clear();
     }
 
+    /// Drop every problem reported at `scope` (its cause is fixed).
+    pub fn retain_not_at(&mut self, scope: &Path) {
+        self.items.retain(|p| &p.scope != scope);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }

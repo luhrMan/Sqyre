@@ -64,6 +64,9 @@ else
 		-p sqyre-next-bridges \
 		-p sqyre-next-executor \
 		-p sqyre-next-adapters \
+		-p sqyre-next-theme \
+		-p sqyre-next-ui \
+		-p sqyre-next-app \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

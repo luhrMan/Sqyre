@@ -48,6 +48,36 @@ pub(crate) fn combo(
     picked
 }
 
+/// A reference field's entry: a text editor for the wire text beside
+/// the picker button that names the current reference. The editor is
+/// bounded by the button's measured width, so the row can never be
+/// wider than the panel it sits in (an overflowing row grows the
+/// panel past its max, and egui then clips the row's left edge).
+/// Returns whether the text changed (typed or picked).
+pub(crate) fn ref_entry(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    options: &[RefOption],
+) -> bool {
+    let reserve = super::button_width(ui, &picker_button_text(value));
+    let mut changed = super::singleline_bounded(ui, label, value, reserve);
+    if let Some(wire) = picker(ui, label, value, options) {
+        *value = wire;
+        changed = true;
+    }
+    changed
+}
+
+/// The text the picker button shows for `current`.
+pub(crate) fn picker_button_text(current: &str) -> String {
+    if current.is_empty() {
+        "Not set".to_string()
+    } else {
+        current.to_string()
+    }
+}
+
 /// A reference picker entry: a button naming the current reference
 /// (or "Not set") opening its options. Returns the picked wire text.
 #[expect(
@@ -60,12 +90,7 @@ pub(crate) fn picker(
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    let button_text = if current.is_empty() {
-        "Not set".to_string()
-    } else {
-        current.to_string()
-    };
-    let response = ui.add(egui::Button::new(button_text));
+    let response = ui.add(egui::Button::new(picker_button_text(current)));
     super::labeled(&response, egui::WidgetType::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-next-picker", label));
     let mut picked = None;

@@ -1,9 +1,13 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 //! Panel placement (I15 depth → place): the only module that names
-//! egui panels. Order is egui's: top first, then sides, centre last.
+//! egui panels. This is a thin match over egui's native panels —
+//! top, bottom, left, right, then the centre panel last — with no
+//! machinery of our own around them. A page's views show their
+//! panels from the root `Ui` in that order; egui's own panel state
+//! does the rest.
 
-use sqyre_next_theme::{Size, Theme};
+use sqyre_next_theme::Size;
 
 use crate::intent::Place;
 use crate::path::{Path, Segment};
@@ -14,26 +18,21 @@ use crate::surface;
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
-pub(crate) fn show_place<R>(
+pub(crate) fn show_place(
     ui: &mut egui::Ui,
     place: Place,
-    _theme: &Theme,
     path: &Path,
-    contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+    contents: impl FnOnce(&mut egui::Ui),
+) {
     match place {
         Place::Toolbar => {
-            egui::Panel::top(ui.make_persistent_id("sqyre-next-toolbar"))
-                .show(ui, contents)
-                .inner
+            egui::Panel::top(ui.make_persistent_id("sqyre-next-toolbar")).show(ui, contents);
         }
         Place::Status => {
             egui::Panel::bottom(ui.make_persistent_id("sqyre-next-status"))
                 .resizable(false)
-                .show(ui, contents)
-                .inner
+                .show(ui, contents);
         }
-        Place::Pages | Place::Center => egui::CentralPanel::default().show(ui, contents).inner,
         Place::Left => side_panel(
             ui,
             egui::Panel::left(ui.make_persistent_id("sqyre-next-left")),
@@ -44,31 +43,33 @@ pub(crate) fn show_place<R>(
             egui::Panel::right(ui.make_persistent_id("sqyre-next-right")),
             contents,
         ),
+        Place::Center => {
+            egui::CentralPanel::default().show(ui, contents);
+        }
         Place::Window => {
             let title = place_title(path);
             let id = ui.make_persistent_id(path);
-            let mut result = None;
-            surface::window(ui, id, &title, |ui| {
-                result = Some(contents(ui));
-            });
-            result.expect("window contents ran")
+            surface::window(ui, id, &title, contents);
         }
     }
 }
 
-fn side_panel<R>(
-    ui: &mut egui::Ui,
-    panel: egui::Panel,
-    contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "renderer-owned panel placement (layout is a permitted site)"
+)]
+fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut egui::Ui)) {
     let total = ui.available_width();
     panel
         .default_size(Size::SidePanel.points())
         .resizable(true)
         .min_size((total * 0.15).max(Size::SidePanelMin.points().min(total)))
         .max_size(total * 0.35)
-        .show(ui, contents)
-        .inner
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, contents);
+        });
 }
 
 /// A window's title from its path's last named segment.

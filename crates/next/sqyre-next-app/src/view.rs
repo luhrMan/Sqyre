@@ -1,0 +1,319 @@
+//! The Macros page view types (the slice): root, toolbar, status,
+//! macro list, action tree with rename, and the selected action's
+//! form. View types carry only borrowed state and cached derived
+//! data; every mutation goes out as an intent.
+
+use sqyre_next_domain::{
+    kind, Action, ActionKind, EntityId, LoopJumpMode, PressInput, PressState, TreeNodeRef,
+};
+use sqyre_next_persist::{Draft, UndoState};
+use sqyre_next_ui::{ActionIconSpec, Command, Intent, Path, ShowCx, TreeNode, TreeRow, View};
+
+/// The root value: toolbar, status line, and the current page.
+#[derive(View)]
+pub struct SqyreRoot<'a> {
+    #[field(place = Toolbar)]
+    pub toolbar: ToolbarView,
+    #[field(place = Status)]
+    pub status: StatusView,
+    pub page: PageView<'a>,
+}
+
+#[derive(View)]
+pub enum PageView<'a> {
+    Macros(MacroPageView<'a>),
+}
+
+/// Run/Stop and Undo/Redo, from the toolbar.
+pub struct ToolbarView {
+    pub selected_macro: Option<Path>,
+    pub running_macro: Option<String>,
+    pub can_run: bool,
+    pub undo: UndoState,
+}
+
+impl View for ToolbarView {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.horizontal(|cx| {
+            if let Some(name) = &self.running_macro {
+                let path = self.selected_macro.clone().unwrap_or_else(Path::root);
+                cx.command_button(&path, Command::StopRun, "Stop");
+                cx.text(&format!("Running {name}"));
+            } else {
+                let tip = "Select a runnable macro";
+                if cx.button_enabled("Run", self.can_run, tip) {
+                    if let Some(path) = &self.selected_macro {
+                        cx.intent(Intent::Run(path.clone(), Command::RunMacro));
+                    }
+                }
+            }
+            if cx.button_enabled("Undo", self.undo.can_undo, "") {
+                cx.intent(Intent::Run(Path::root(), Command::Undo));
+            }
+            if cx.button_enabled("Redo", self.undo.can_redo, "") {
+                cx.intent(Intent::Run(Path::root(), Command::Redo));
+            }
+        });
+    }
+}
+
+/// The one status line: problem counts, worst first.
+pub struct StatusView {
+    pub errors: usize,
+    pub warnings: usize,
+    pub first: Option<String>,
+}
+
+impl View for StatusView {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if self.errors > 0 {
+            let first = self.first.as_deref().unwrap_or_default();
+            cx.text(&format!("⚠ {} problem(s): {first}", self.errors));
+        } else if self.warnings > 0 {
+            cx.text(&format!("{} warning(s)", self.warnings));
+        }
+    }
+}
+
+/// The Macros page: list left, tree centre, the selected action's
+/// form right. Field order is panel order (egui panels reserve
+/// before the centre panel shows): left, right, then centre.
+#[derive(View)]
+pub struct MacroPageView<'a> {
+    #[field(place = Left)]
+    pub list: MacroListView<'a>,
+    #[field(place = Right)]
+    pub form: ActionFormView<'a>,
+    #[field(place = Center)]
+    pub center: MacroCenterView<'a>,
+}
+
+pub struct MacroListView<'a> {
+    pub macros: &'a [(EntityId<kind::Macro>, String, bool)],
+    pub selected: Option<EntityId<kind::Macro>>,
+}
+
+impl View for MacroListView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let macros = self.macros;
+        let selected = self.selected;
+        cx.scroll_vertical(|cx| {
+            for (id, name, runnable) in macros {
+                let label = if *runnable {
+                    name.clone()
+                } else {
+                    format!("{name} ⚠")
+                };
+                if cx.selectable_row(&label, Some(*id) == selected) {
+                    cx.intent(Intent::Select(Path::macro_(*id)));
+                }
+            }
+        });
+    }
+}
+
+/// Centre: the selected macro's name row, then its action tree.
+pub struct MacroCenterView<'a> {
+    pub rows: &'a [TreeRow],
+    pub selected_action: Option<EntityId<kind::Action>>,
+    pub macro_path: Path,
+    pub rename_text: &'a mut String,
+}
+
+impl View for MacroCenterView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let macro_path = self.macro_path.clone();
+        cx.horizontal(|cx| {
+            cx.text("Name:");
+            if cx.text_edit("Macro name", &mut *self.rename_text) {
+                cx.intent(Intent::Edited(macro_path.clone()));
+            }
+            if cx.button("Rename") {
+                cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
+            }
+        });
+        let rows = self.rows;
+        let selected = self.selected_action;
+        let outcome = cx.tree_view(rows, selected);
+        if let Some(id) = outcome.selected {
+            if outcome.selected != selected {
+                cx.intent(Intent::Select(Path::action(id)));
+            }
+        }
+        if let Some(moved) = outcome.moved {
+            cx.intent(Intent::MoveAction(moved));
+        }
+    }
+}
+
+/// Right: the selected action's form over its draft, with the
+/// Save/Revert strip naming what it saves.
+pub struct ActionFormView<'a> {
+    pub draft: Option<&'a mut Draft<Action>>,
+    pub action_id: Option<EntityId<kind::Action>>,
+    pub dirty: bool,
+}
+
+impl View for ActionFormView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let Some(draft) = self.draft.as_deref_mut() else {
+            cx.text("Select an action");
+            return;
+        };
+        let Some(id) = self.action_id else {
+            cx.text("Select an action");
+            return;
+        };
+        cx.action_form(&mut draft.value);
+        let path = Path::action(id);
+        let dirty = self.dirty;
+        cx.horizontal(|cx| {
+            if cx.button_enabled("Save action", dirty, "No changes to save") {
+                cx.intent(Intent::Run(path.clone(), Command::Save));
+            }
+            if cx.button("Revert action") {
+                cx.intent(Intent::Run(path, Command::Revert));
+            }
+        });
+    }
+}
+
+/// Flatten a macro's action tree into walk rows (pre-order), with
+/// Else folders where visible and disabled inherited for display.
+pub fn build_tree_rows(root: &Action) -> Vec<TreeRow> {
+    let mut rows = Vec::new();
+    push_action(&mut rows, root, 0, TreeNodeRef::Action(root.id), false);
+    rows
+}
+
+fn push_action(
+    rows: &mut Vec<TreeRow>,
+    action: &Action,
+    depth: usize,
+    containing_list: TreeNodeRef,
+    ancestor_disabled: bool,
+) {
+    let disabled = action.flags.disabled || ancestor_disabled;
+    rows.push(TreeRow {
+        node: TreeNode::Action(action.id),
+        label: action.display_name(),
+        icon: icon_for(action),
+        containing_list,
+        depth,
+        disabled,
+        is_dir: action.is_branch() || action.else_folder_visible(),
+    });
+    if action.is_branch() {
+        for child in action.children() {
+            push_action(
+                rows,
+                child,
+                depth + 1,
+                TreeNodeRef::Action(action.id),
+                disabled,
+            );
+        }
+    }
+    if action.else_folder_visible() {
+        let kids = action.else_children().unwrap_or(&[]);
+        rows.push(TreeRow {
+            node: TreeNode::Else(action.id),
+            label: format!("Else ({})", kids.len()),
+            icon: ActionIconSpec::Glyph(""),
+            containing_list: TreeNodeRef::Action(action.id),
+            depth: depth + 1,
+            disabled,
+            is_dir: true,
+        });
+        for child in kids {
+            push_action(
+                rows,
+                child,
+                depth + 2,
+                TreeNodeRef::ElseFolder {
+                    parent_id: action.id,
+                },
+                disabled,
+            );
+        }
+    }
+}
+
+/// The icon one action row paints.
+pub fn icon_for(action: &Action) -> ActionIconSpec {
+    match &action.kind {
+        ActionKind::Press(press) => match press.input {
+            PressInput::Key(key) => ActionIconSpec::Key {
+                label: key_label(key),
+                pressed: !matches!(press.state, PressState::Up),
+            },
+            PressInput::Button(button) => ActionIconSpec::Mouse(button),
+        },
+        ActionKind::LoopJump(jump) => ActionIconSpec::Glyph(match jump.mode {
+            LoopJumpMode::Break => "⏹",
+            LoopJumpMode::Continue => "⏭",
+        }),
+        _ => ActionIconSpec::for_type(action.action_type()),
+    }
+}
+
+fn key_label(key: sqyre_next_domain::Key) -> String {
+    use sqyre_next_domain::Key;
+    let named = match key {
+        Key::Ctrl | Key::RCtrl => "Ctrl",
+        Key::Shift | Key::RShift => "Shift",
+        Key::Alt | Key::RAlt => "Alt",
+        Key::Cmd | Key::RCmd => "Super",
+        Key::PageDown => "PgDn",
+        Key::PageUp => "PgUp",
+        Key::Backspace => "Bksp",
+        Key::Delete => "Del",
+        Key::Esc => "Esc",
+        Key::Enter => "Enter",
+        Key::Space => "Spc",
+        Key::Tab => "Tab",
+        Key::Insert => "Ins",
+        Key::CapsLock => "Caps",
+        Key::Minus => "-",
+        Key::Equal => "=",
+        Key::Up => "↑",
+        Key::Down => "↓",
+        Key::Left => "←",
+        Key::Right => "→",
+        _ => {
+            let name = key.as_str();
+            let mut chars = name.chars();
+            return match chars.next() {
+                Some(first) => first.to_uppercase().chain(chars.take(3)).collect(),
+                None => "?".to_string(),
+            };
+        }
+    };
+    named.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_next_domain::{ActionKind, ImageSearch, MouseButton};
+
+    #[test]
+    fn tree_rows_include_else_folder_when_visible() {
+        let mut action = Action::new(ActionKind::ImageSearch(Box::default()));
+        action.flags.else_enabled = Some(true);
+        let rows = build_tree_rows(&action);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].node, TreeNode::Else(action.id));
+        assert_eq!(rows[1].depth, 1);
+    }
+
+    #[test]
+    fn press_icons_follow_input_and_state() {
+        let press = Action::new(ActionKind::Press(sqyre_next_domain::Press::new(
+            PressInput::Button(MouseButton::Right),
+            PressState::Down,
+        )));
+        assert_eq!(icon_for(&press), ActionIconSpec::Mouse(MouseButton::Right));
+        let _ = ImageSearch::default();
+    }
+}

@@ -16,6 +16,7 @@ struct Fixture<A: App> {
     app: A,
     theme: Theme,
     installed: bool,
+    frames: u32,
 }
 
 /// Drives one fixture app headlessly: frames, clicks, label queries
@@ -32,14 +33,22 @@ impl<A: App> Harness<A> {
     pub fn with_size(app: A, size: [f32; 2]) -> Self {
         let inner = egui_kittest::Harness::builder()
             .with_size(size)
+            .with_max_steps(128)
             .build_ui_state(
                 |ui, fixture| {
-                    run_frame(ui, &mut fixture.app, &fixture.theme, &mut fixture.installed);
+                    run_frame(
+                        ui,
+                        &mut fixture.app,
+                        &fixture.theme,
+                        &mut fixture.installed,
+                        &mut fixture.frames,
+                    );
                 },
                 Fixture {
                     app,
                     theme: Theme::brand(),
                     installed: false,
+                    frames: 0,
                 },
             );
         Self { inner }
@@ -63,18 +72,32 @@ impl<A: App> Harness<A> {
         self.inner.query_by_label(label).is_some()
     }
 
-    /// Click the node labelled `label`; panics when absent.
-    pub fn click_label(&self, label: &str) {
-        self.inner.get_by_label(label).click();
+    /// Whether any node's label contains `label`.
+    pub fn has_label_contains(&self, label: &str) -> bool {
+        self.inner.query_by_label_contains(label).is_some()
     }
 
-    /// Right-click the node labelled `label`; panics when absent.
-    pub fn secondary_click_label(&self, label: &str) {
+    /// Click the node labelled `label` via its AccessKit action
+    /// (which also reaches widgets scrolled out of view), after
+    /// scrolling it into view; panics when absent.
+    pub fn click_label(&mut self, label: &str) {
+        self.inner.get_by_label(label).scroll_to_me();
+        self.inner.run();
+        self.inner.get_by_label(label).click_accesskit();
+    }
+
+    /// Right-click the node labelled `label`, scrolling it into
+    /// view first; panics when absent.
+    pub fn secondary_click_label(&mut self, label: &str) {
+        self.inner.get_by_label(label).scroll_to_me();
+        self.inner.run();
         self.inner.get_by_label(label).click_secondary();
     }
 
-    /// Type `text` into the node labelled `label`.
-    pub fn type_into_label(&self, label: &str, text: &str) {
+    /// Focus the node labelled `label` and type `text` into it.
+    pub fn type_into_label(&mut self, label: &str, text: &str) {
+        self.inner.get_by_label(label).focus();
+        self.inner.step();
         self.inner.get_by_label(label).type_text(text);
     }
 
@@ -83,6 +106,25 @@ impl<A: App> Harness<A> {
         self.inner
             .query_by_label(label)
             .and_then(|node| node.value())
+    }
+
+    /// `[x0, y0, x1, y1]` of the node labelled `label`, if present.
+    pub fn label_rect(&self, label: &str) -> Option<[f32; 4]> {
+        self.inner.query_by_label(label).map(|node| {
+            let r = node.rect();
+            [r.min.x, r.min.y, r.max.x, r.max.y]
+        })
+    }
+
+    /// Rects of every node labelled `label`.
+    pub fn label_rects(&self, label: &str) -> Vec<[f32; 4]> {
+        self.inner
+            .query_all_by_label(label)
+            .map(|node| {
+                let r = node.rect();
+                [r.min.x, r.min.y, r.max.x, r.max.y]
+            })
+            .collect()
     }
 
     /// Render the last frame to a PNG at `path` (audit scenes).
@@ -135,9 +177,9 @@ mod tests {
     }
 
     impl App for CounterApp {
-        type Root = ButtonRoot;
+        type Root<'a> = ButtonRoot;
 
-        fn frame(&mut self) -> Frame<'_, Self::Root> {
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: ButtonRoot,
                 jobs: self.jobs.clone(),
@@ -155,6 +197,160 @@ mod tests {
 
         fn jobs(&self) -> &Jobs {
             &self.jobs
+        }
+    }
+
+    struct WindowRoot;
+
+    impl View for WindowRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            struct Leaf(&'static str);
+            impl View for Leaf {
+                fn show(&mut self, cx: &mut ShowCx<'_>) {
+                    cx.text(self.0);
+                }
+            }
+            cx.place(
+                crate::intent::Place::Window,
+                crate::path::Segment::Named("deep"),
+                &mut Leaf("Deep content"),
+            );
+        }
+    }
+
+    struct WindowApp {
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl WindowApp {
+        fn new() -> Self {
+            Self {
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for WindowApp {
+        type Root<'a> = WindowRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: WindowRoot,
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn window_place_shows_a_window_surface() {
+        let mut harness = Harness::new(WindowApp::new());
+        harness.run();
+        assert!(harness.has_label("Deep content"));
+    }
+
+    struct RightPanelRoot {
+        list: LeafList,
+        form: LeafList,
+        center: LeafList,
+    }
+
+    impl View for RightPanelRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.place(
+                crate::intent::Place::Left,
+                crate::path::Segment::Named("list"),
+                &mut self.list,
+            );
+            cx.place(
+                crate::intent::Place::Right,
+                crate::path::Segment::Named("form"),
+                &mut self.form,
+            );
+            cx.place(
+                crate::intent::Place::Center,
+                crate::path::Segment::Named("center"),
+                &mut self.center,
+            );
+        }
+    }
+
+    struct LeafList(&'static str);
+
+    impl View for LeafList {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.horizontal(|cx| {
+                cx.text("Label:");
+                let mut text = String::from("value");
+                cx.text_edit(self.0, &mut text);
+            });
+        }
+    }
+
+    struct RightPanelApp {
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl RightPanelApp {
+        fn new() -> Self {
+            Self {
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for RightPanelApp {
+        type Root<'a> = RightPanelRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: RightPanelRoot {
+                    list: LeafList("List field"),
+                    form: LeafList("Form field"),
+                    center: LeafList("Center field"),
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn right_panel_rows_are_not_clipped() {
+        let mut harness = Harness::new(RightPanelApp::new());
+        harness.run();
+        assert!(harness.has_label("Form field"));
+        if crate::env::audit_requested() {
+            let kept = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("right-panel.png"))
+                .expect("renders");
         }
     }
 

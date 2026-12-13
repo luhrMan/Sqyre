@@ -135,11 +135,20 @@ pub(crate) fn run_frame<A: App>(
     app: &mut A,
     theme: &Theme,
     installed: &mut bool,
+    frames: &mut u32,
 ) {
     if !*installed {
         install(ui.ctx(), theme);
         *installed = true;
     }
+    // egui panel rects settle over the first frames (the centre
+    // panel's rect comes from the previous frame's panel widths);
+    // request a few extra frames so the layout the user sees is the
+    // settled one, not the first frame's overlap.
+    if *frames < 3 {
+        ui.ctx().request_repaint();
+    }
+    *frames += 1;
     let mut intents = Vec::new();
     {
         let crate::view::Frame { root, cx, jobs } = app.frame();
@@ -157,11 +166,18 @@ struct ShellApp<A: App> {
     options: ShellOptions,
     app: A,
     installed: bool,
+    frames: u32,
 }
 
 impl<A: App + 'static> eframe::App for ShellApp<A> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        run_frame(ui, &mut self.app, &self.options.theme, &mut self.installed);
+        run_frame(
+            ui,
+            &mut self.app,
+            &self.options.theme,
+            &mut self.installed,
+            &mut self.frames,
+        );
     }
 
     fn persist_egui_memory(&self) -> bool {
@@ -192,6 +208,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
                 options: shell_options,
                 app,
                 installed: false,
+                frames: 0,
             }))
         }),
     )?;

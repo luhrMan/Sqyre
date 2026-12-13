@@ -723,6 +723,19 @@ hand-written drawing views, or live input/capture/search/marks parity
 fails, work stops for the owner's pivot decision instead of growing a
 second UI mechanism (criteria and exit gate in the plan).
 
+Slice status: 0a/0b landed (theme scales, renderer vocabulary,
+surfaces, leaf widgets, the form walk, the tree widget, the test
+harness). 0c landed: the Macros page wired to the real library in
+`sqyre-next-app` (root value, dispatcher, drafts, derived caches),
+`MacroLookup`/`RunCatalog` over a library snapshot, General seeding
+through a commit, one `RunKit::launch` site, and Harness fixtures
+(render, edit, Save round-trip, rename keeps selection, frames from
+cached rows, the first audit scene). 0d's live gate is pending the
+owner's pivot decision: the copied owner data loads with every form
+broken (14 macros, 11 programs, none clean — the deferred converter's
+scope), so no copied macro can run until one is fixed by hand, and
+the YAML Builder that fixes are meant to happen in does not exist yet.
+
 1. **Theme.** `Space`, `Size`, `Line`, `Radius`, `Color`, `TextRole`,
    `Tint` built only there, in ordered scales from an inventory of today's
    values; unit types for tuning. The theme is egui-free: it owns the

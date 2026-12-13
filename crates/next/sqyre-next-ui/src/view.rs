@@ -144,7 +144,7 @@ impl<'a> ShowCx<'a> {
             cx,
             intents,
             theme,
-            place: Place::Pages,
+            place: Place::Center,
         }
     }
 
@@ -209,7 +209,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// Run `f` on a context wrapping a horizontal row's child `Ui`.
-    pub(crate) fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+    pub fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
         let (ui, cx, intents, theme, place) = self.parts();
         ui.horizontal(|ui| {
@@ -220,7 +220,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// Run `f` on a context wrapping a vertical stack's child `Ui`.
-    pub(crate) fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+    pub fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
         let (ui, cx, intents, theme, place) = self.parts();
         ui.vertical(|ui| {
@@ -256,7 +256,7 @@ impl<'a> ShowCx<'a> {
     pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
         let (ui, cx, intents, theme, _current) = self.parts();
-        layout::show_place(ui, place, theme, &path, |ui| {
+        layout::show_place(ui, place, &path, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child = ShowCx::new_for_walk(ui, path.clone(), cx, intents, theme, place);
                 view.show(&mut child);
@@ -308,6 +308,27 @@ impl<'a> ShowCx<'a> {
         widgets::button_enabled(self.ui, label, enabled, tip)
     }
 
+    /// Run `f` inside a vertical scroll area in this node's scope.
+    pub fn scroll_vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, cx, intents, theme, place) = self.parts();
+        widgets::list::scroll_vertical(ui, |ui| {
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place);
+            f(&mut inner)
+        })
+    }
+
+    /// One-line text entry bound to `value`, named by `label`.
+    /// Returns whether the text changed (callers emit `Edited`).
+    pub fn text_edit(&mut self, label: &str, value: &mut String) -> bool {
+        widgets::singleline(self.ui, label, value)
+    }
+
+    /// One selectable list row; `true` when clicked.
+    pub fn selectable_row(&mut self, label: &str, selected: bool) -> bool {
+        widgets::list::list_row(self.ui, label, selected)
+    }
+
     /// The action tree over `rows` (app-cached, in pre-order),
     /// scrolled in its own area and keyed by this node's path.
     pub fn tree_view(
@@ -342,9 +363,11 @@ pub struct Frame<'a, R> {
 /// The app the shell drives: builds the root value each frame and
 /// applies the intents the walk emitted.
 pub trait App {
-    type Root: View;
+    type Root<'a>: View
+    where
+        Self: 'a;
 
-    fn frame(&mut self) -> Frame<'_, Self::Root>;
+    fn frame(&mut self) -> Frame<'_, Self::Root<'_>>;
     fn apply(&mut self, intents: Vec<Intent>);
     fn jobs(&self) -> &Jobs;
 }

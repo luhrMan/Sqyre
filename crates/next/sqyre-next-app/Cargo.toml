@@ -7,6 +7,9 @@ repository.workspace = true
 homepage.workspace = true
 description = "Sqyre next app: intents, view state, services, and run wiring"
 
+[lints]
+workspace = true
+
 [lib]
 name = "sqyre_next_app"
 path = "src/lib.rs"
@@ -15,8 +18,20 @@ path = "src/lib.rs"
 name = "sqyre-next"
 path = "src/main.rs"
 
-[lints]
-workspace = true
+[dependencies]
+parking_lot = { workspace = true }
+thiserror = { workspace = true }
+sqyre-next-adapters = { path = "../sqyre-next-adapters" }
+sqyre-next-bridges = { path = "../sqyre-next-bridges" }
+sqyre-next-domain = { path = "../sqyre-next-domain" }
+sqyre-next-executor = { path = "../sqyre-next-executor" }
+sqyre-next-persist = { path = "../sqyre-next-persist" }
+sqyre-next-ports = { path = "../sqyre-next-ports" }
+sqyre-next-ui = { path = "../sqyre-next-ui" }
+sqyre-next-validate = { path = "../sqyre-next-validate" }
 
 [dev-dependencies]
 serde_json = { workspace = true }
+tempfile = { workspace = true }
+sqyre-next-domain = { path = "../sqyre-next-domain", features = ["test-support"] }
+sqyre-next-ui = { path = "../sqyre-next-ui", features = ["test-support"] }

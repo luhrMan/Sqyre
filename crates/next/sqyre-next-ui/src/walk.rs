@@ -154,12 +154,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Ref(mut value, kind) => {
             let mut text = value.as_str().to_string();
-            let mut changed = widgets::singleline(cx.ui(), spec.label, &mut text);
             let options = cx.ref_options(kind);
-            if let Some(wire) = widgets::picker(cx.ui(), spec.label, &text, &options) {
-                text = wire;
-                changed = true;
-            }
+            let changed = widgets::ref_entry(cx.ui(), spec.label, &mut text, &options);
             if changed {
                 value.set(text);
             }
@@ -398,7 +394,8 @@ fn coord_edit(
     mut set: impl FnMut(&str),
 ) -> bool {
     let mut text = current.to_string();
-    let mut changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+    let reserve = widgets::button_width(cx.ui(), &widgets::picker_button_text(&text));
+    let mut changed = widgets::singleline_bounded(cx.ui(), spec.label, &mut text, reserve);
     let kind = match spec.kind {
         sqyre_next_domain::FieldKind::Coord(kind) => sqyre_next_domain::EntityKind::Of(kind),
         _ => return changed,
@@ -424,7 +421,8 @@ fn item_refs_edit(
         let row_label = format!("{} {}", spec.label, index + 1);
         let mut text = item.to_wire();
         cx.ui().horizontal(|ui| {
-            if widgets::singleline(ui, &row_label, &mut text) {
+            let reserve = widgets::button_width(ui, "Remove");
+            if widgets::singleline_bounded(ui, &row_label, &mut text, reserve) {
                 *item = sqyre_next_domain::ItemRef::parse(&text);
                 changed = true;
             }
@@ -453,7 +451,8 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
         let row_label = format!("{} {}", spec.label, index + 1);
         let mut text = key.as_str().to_string();
         cx.ui().horizontal(|ui| {
-            if widgets::singleline(ui, &row_label, &mut text) {
+            let reserve = widgets::button_width(ui, "Remove");
+            if widgets::singleline_bounded(ui, &row_label, &mut text, reserve) {
                 if let Some(parsed) = Key::try_parse(&text) {
                     *key = parsed;
                     changed = true;

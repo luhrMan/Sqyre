@@ -9,6 +9,8 @@ pub(crate) mod layout;
 pub(crate) mod surface;
 pub(crate) mod widgets;
 
+#[cfg(test)]
+mod env;
 mod intent;
 mod jobs;
 mod path;

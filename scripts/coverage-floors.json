@@ -227,6 +227,24 @@
       "path": "sqyre-next-adapters/src/search.rs",
       "floor": 91.3,
       "note": "template and pixel search over vision: one region per capture, the matcher's own close distance when unset; measured−2pp 2026-12-13"
+    },
+    {
+      "name": "sqyre-next-theme",
+      "path": "/sqyre-next-theme/",
+      "floor": 85.4,
+      "note": "whole crate (look as data, egui-free); measured−2pp 2026-12-13"
+    },
+    {
+      "name": "sqyre-next-ui",
+      "path": "/sqyre-next-ui/",
+      "floor": 52.7,
+      "note": "whole crate (renderer; shell/live paths stay lightly covered until the pages complete); measured−2pp 2026-12-13"
+    },
+    {
+      "name": "sqyre-next-app",
+      "path": "/sqyre-next-app/",
+      "floor": 58.6,
+      "note": "whole crate (slice app: root value, dispatcher, catalog, seeding); measured−2pp 2026-12-13"
     }
   ]
 }

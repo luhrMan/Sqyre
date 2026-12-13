@@ -18,7 +18,7 @@ eframe = { workspace = true }
 egui = { workspace = true }
 egui-phosphor = { workspace = true }
 egui_ltreeview = { workspace = true }
-egui_kittest = { workspace = true, optional = true, features = ["snapshot"] }
+egui_kittest = { workspace = true, optional = true, features = ["snapshot", "wgpu"] }
 parking_lot = { workspace = true }
 thiserror = { workspace = true }
 sqyre-next-fields-derive = { path = "../sqyre-next-fields-derive" }
@@ -28,6 +28,6 @@ sqyre-next-ports = { path = "../sqyre-next-ports" }
 
 [dev-dependencies]
 trybuild = { workspace = true }
-egui_kittest = { workspace = true, features = ["snapshot"] }
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-ports = { path = "../sqyre-next-ports", features = ["test-support"] }

@@ -4951,7 +4951,18 @@ dependencies = [
 name = "sqyre-next-app"
 version = "0.1.0"
 dependencies = [
+ "parking_lot 0.13.0",
  "serde_json",
+ "sqyre-next-adapters",
+ "sqyre-next-bridges",
+ "sqyre-next-domain",
+ "sqyre-next-executor",
+ "sqyre-next-persist",
+ "sqyre-next-ports",
+ "sqyre-next-ui",
+ "sqyre-next-validate",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
+use crate::widgets::tree::TreeMove;
 
 /// Where a node's view sits in the shell (I15 depth → place). A view
 /// type's `#[derive(View)]` fields say their place; the walk switches
@@ -11,8 +12,6 @@ pub enum Place {
     Toolbar,
     /// The status line: the problems summary.
     Status,
-    /// The page area: the current page.
-    Pages,
     /// A page's first level: its list panel.
     Left,
     /// The selected node: the centre panel.
@@ -38,6 +37,8 @@ pub enum Command {
     Redo,
     /// Run the macro the intent's path names.
     RunMacro,
+    /// Stop the running macro.
+    StopRun,
 }
 
 /// What a frame asks the app to do, applied after the frame.
@@ -51,6 +52,8 @@ pub enum Intent {
     /// A widget changed a draft at `path`; derived data recomputes
     /// before the next frame.
     Edited(Path),
+    /// A tree drag completed: move one action to its new list/slot.
+    MoveAction(TreeMove),
 }
 
 #[cfg(test)]
