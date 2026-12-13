@@ -655,10 +655,17 @@ called from six places), S23 (Linux-only types at the top of ports)
    entities yet (the old `ensure_general_program`: Monitor 1 Center
    Square, Image Search Reference), which blank detection actions name.
 5. **One search.** `sqyre_vision::search(SearchInput) -> SearchOutput`,
-   additive in the kept crate. The new executor, Match Check and the
-   overlay gate reach it through the `TemplateSearch` port, which
-   `sqyre-next-adapters` implements (I24; owner, 2026-12-12). `make
-   bench` before and after.
+   additive in the kept crate, composes what the executor's Image Search,
+   Match Check and the overlay gate each composed by hand: blur, scale,
+   cached template and mask, match, peaks, and the best score on a miss.
+   A `SearchRegion` is a frame blurred once, its prepared search built
+   once for every template searched in it, and each template takes the
+   region's kernel, so the two blurs cannot disagree. A parity test holds
+   it to the old composition for every method, scale, mask and blur; the
+   gate's eight-icon tick costs the same (`make bench`). The new executor,
+   Match Check and the overlay gate reach it through the `TemplateSearch`
+   port, which `sqyre-next-adapters` implements (I24; owner, 2026-12-12);
+   only vision depends on match in the new tree (I8).
 6. **Adapters.** `sqyre-next-adapters` implements the new ports over the
    kept crates (capture, input, hotkeys' OS hooks, android, vision,
    update), mapping their old domain and ports types; it is the only new

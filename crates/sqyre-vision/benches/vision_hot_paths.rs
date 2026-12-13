@@ -1,11 +1,20 @@
-//! Find-pixel scan and OCR preprocess benches (no model inference).
+//! Find-pixel scan, OCR preprocess and template search benches (no model
+//! inference).
 //!
 //! Run: `cargo bench -p sqyre-vision` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use sqyre_match::{cluster_points, ImageBuf};
-use sqyre_vision::{find_pixels, find_pixels_clustered, preprocess_for_ocr, OcrPreprocessOptions};
+use sqyre_domain::{MatchMethod, PlaneFlip};
+use sqyre_match::{
+    blur_image_owned, cluster_points, find_peaks_for_method, prepare_search, search_blur_kernel,
+    ImageBuf,
+};
+use sqyre_vision::{
+    find_pixels, find_pixels_clustered, match_template_file, preprocess_for_ocr, search,
+    OcrPreprocessOptions, SearchInput, SearchRegion, TemplateMatchInput,
+};
 use std::hint::black_box;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// Large flat region of the target color: matches nearly every pixel, but
@@ -72,11 +81,81 @@ fn bench_vision(c: &mut Criterion) {
     });
 }
 
+/// Eight 16x12 icon files cut from a 160x120 frame, as one gate tick or
+/// one Image Search matches its variants in one capture.
+fn icons(frame: &ImageBuf, dir: &std::path::Path) -> Vec<PathBuf> {
+    (0..8)
+        .map(|i| {
+            let (x0, y0) = (8 + i * 17, 10 + (i % 3) * 30);
+            let crop = image::RgbImage::from_fn(16, 12, |x, y| {
+                let o = frame.pixel_offset(x0 + x as usize, y0 + y as usize);
+                image::Rgb([frame.data[o], frame.data[o + 1], frame.data[o + 2]])
+            });
+            let path = dir.join(format!("icon{i}.png"));
+            crop.save(&path).expect("save icon");
+            path
+        })
+        .collect()
+}
+
+fn bench_search(c: &mut Criterion) {
+    let frame = noisy_rgb(160, 120, 5);
+    let dir = tempfile::tempdir().expect("dir");
+    let paths = icons(&frame, dir.path());
+    let method = MatchMethod::CcoeffNormed;
+    // What the gate and Image Search composed by hand before `search`.
+    c.bench_function("compose_8_variants_one_frame_160x120_t16x12", |b| {
+        b.iter(|| {
+            let kernel = search_blur_kernel(3);
+            let blurred = blur_image_owned(frame.clone(), kernel).unwrap();
+            let prep = prepare_search(&blurred);
+            let mut found = 0;
+            for path in &paths {
+                let m = match_template_file(TemplateMatchInput {
+                    search: &blurred,
+                    search_prep: Some(&prep),
+                    template_path: path,
+                    mask_path: None,
+                    blur_kernel: kernel,
+                    plane_flip: PlaneFlip::None,
+                    method,
+                    match_scale_percent: 100,
+                })
+                .unwrap();
+                found += find_peaks_for_method(&m.map.unwrap(), 0.8, 0, method).len();
+            }
+            black_box(found)
+        });
+    });
+    c.bench_function("search_8_variants_one_region_160x120_t16x12", |b| {
+        b.iter(|| {
+            let region = SearchRegion::new(frame.clone(), 3).unwrap();
+            let mut found = 0;
+            for path in &paths {
+                found += search(SearchInput {
+                    region: &region,
+                    template: path,
+                    mask: None,
+                    flip: PlaneFlip::None,
+                    method,
+                    scale_percent: 100,
+                    threshold: 0.8,
+                    close_distance: 0,
+                })
+                .unwrap()
+                .hits
+                .len();
+            }
+            black_box(found)
+        });
+    });
+}
+
 criterion_group! {
     name = benches;
     config = Criterion::default()
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
-    targets = bench_vision
+    targets = bench_vision, bench_search
 }
 criterion_main!(benches);

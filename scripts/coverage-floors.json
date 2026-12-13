@@ -209,6 +209,12 @@
       "path": "sqyre-next-executor/src/kit.rs",
       "floor": 98.0,
       "note": "RunKit: every launch site's one entry; measured-2pp 2026-12-12"
+    },
+    {
+      "name": "vision-search",
+      "path": "sqyre-vision/src/search.rs",
+      "floor": 88.7,
+      "note": "search: the one template search (blur, scale, cache, match, peaks); measured-2pp 2026-12-12"
     }
   ]
 }

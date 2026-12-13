@@ -7,6 +7,7 @@ mod ocr_boxes;
 
 mod ocr_engine;
 mod ocr_preprocess;
+mod search;
 mod search_cache;
 mod template_match;
 
@@ -28,6 +29,7 @@ pub use ocr_engine::{shared_ocrs, OcrsEngine};
 pub use ocr_preprocess::{
     preprocess_for_ocr, preprocess_for_ocr_with_steps, OcrPreprocessOptions, OcrPreprocessStep,
 };
+pub use search::{search, SearchError, SearchInput, SearchOutput, SearchRegion};
 pub use search_cache::{
     clear_search_cache, get_cached_blurred_template, get_cached_image_mask,
     get_cached_prepared_template, invalidate_search_masks_under, invalidate_search_templates_under,

@@ -164,7 +164,6 @@ name = "sqyre-match"
 wrappers = [
   "sqyre-app",
   "sqyre-executor",
-  "sqyre-next-adapters",
   "sqyre-vision",
 ]
 
