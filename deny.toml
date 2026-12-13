@@ -299,6 +299,12 @@ wrappers = [
   "sqyre-next-adapters",
 ]
 
+# Win32 goes through the `windows` crate, never `winapi`. criterion's
+# page_size is the one third-party user.
+[[bans.deny]]
+name = "winapi"
+wrappers = ["page_size"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
