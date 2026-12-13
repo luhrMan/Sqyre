@@ -47,6 +47,9 @@ impl Problem {
 pub struct Problems {
     items: Vec<Problem>,
     next_since: u64,
+    /// Bumps on every change, so derived caches (tree/list problem
+    /// flags) recompute only when problems actually moved.
+    generation: u64,
 }
 
 impl Problems {
@@ -59,6 +62,18 @@ impl Problems {
         self.next_since += 1;
         problem.since = self.next_since;
         self.items.push(problem);
+        self.generation += 1;
+    }
+
+    /// How many times the store has changed (see the field).
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The newest problem's sequence number (0 when empty): the
+    /// pop-once watermark compares against it.
+    pub fn newest_since(&self) -> u64 {
+        self.items.iter().map(|p| p.since).max().unwrap_or(0)
     }
 
     pub fn error(&mut self, scope: Path, message: impl Into<String>) {
@@ -73,15 +88,25 @@ impl Problems {
     pub fn dismiss_warnings_at(&mut self, scope: &Path) {
         self.items
             .retain(|p| p.scope != *scope || p.severity == Severity::Error);
+        self.generation += 1;
+    }
+
+    /// Drop every warning, wherever it sits (the status line's
+    /// dismiss); errors stay while their cause holds.
+    pub fn dismiss_warnings(&mut self) {
+        self.items.retain(|p| p.severity == Severity::Error);
+        self.generation += 1;
     }
 
     pub fn clear(&mut self) {
         self.items.clear();
+        self.generation += 1;
     }
 
     /// Drop every problem reported at `scope` (its cause is fixed).
     pub fn retain_not_at(&mut self, scope: &Path) {
         self.items.retain(|p| &p.scope != scope);
+        self.generation += 1;
     }
 
     pub fn is_empty(&self) -> bool {

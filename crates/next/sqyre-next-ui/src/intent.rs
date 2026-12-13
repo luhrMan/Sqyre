@@ -41,6 +41,8 @@ pub enum Command {
     RunMacro,
     /// Stop the running macro.
     StopRun,
+    /// Dismiss every warning (the status line's dismiss button).
+    DismissWarnings,
 }
 
 /// What a frame asks the app to do, applied after the frame.

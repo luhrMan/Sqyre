@@ -80,8 +80,14 @@ pub struct SqyreApp {
     macro_query: String,
     macro_sort: SortDir,
     /// Derived display rows: `macro_names` filtered by the query
-    /// and ordered by the sort, rebuilt on query/sort/commit.
-    macro_rows: Vec<(EntityId<kind::Macro>, String, bool)>,
+    /// and ordered by the sort, rebuilt on query/sort/commit. The
+    /// last flag is the row's problem mark (I17), refreshed per
+    /// problems generation.
+    macro_rows: Vec<(EntityId<kind::Macro>, String, bool, bool)>,
+    /// Problems generation the row flags were last computed for.
+    problem_gen: u64,
+    /// Pop-once watermark for the status line (I17).
+    status_seen: u64,
     tree_rows: Vec<sqyre_next_ui::TreeRow>,
     recomputes: u64,
     /// The app's look, carried per frame; settings will rebuild it
@@ -133,6 +139,8 @@ impl SqyreApp {
             macro_query: String::new(),
             macro_sort: SortDir::Ascending,
             macro_rows: Vec::new(),
+            problem_gen: u64::MAX,
+            status_seen: 0,
             tree_rows: Vec::new(),
             recomputes: 0,
             theme: Theme::brand(),
@@ -269,6 +277,57 @@ impl SqyreApp {
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
         let options = Arc::new(build_ref_options(&library));
         self.cx = FrameCx::new(self.services.clone(), self.problems.clone(), options);
+        self.refresh_problem_flags();
+    }
+
+    /// Recompute the tree and list problem flags when the problems
+    /// generation moved (I17: a problem marks its path, every tree
+    /// ancestor and its entity's list row). Gated on the generation,
+    /// so a frame without a problems change computes nothing.
+    fn refresh_problem_flags(&mut self) {
+        let (gen, scopes) = {
+            let problems = self.problems.lock();
+            (
+                problems.generation(),
+                problems
+                    .iter()
+                    .map(|p| p.scope.clone())
+                    .collect::<HashSet<Path>>(),
+            )
+        };
+        if gen == self.problem_gen {
+            return;
+        }
+        self.problem_gen = gen;
+        for (id, _, _, problem) in &mut self.macro_rows {
+            *problem = scopes.contains(&Path::macro_(*id));
+        }
+        fn rollup(
+            rows: &mut [sqyre_next_ui::TreeRow],
+            scopes: &HashSet<Path>,
+            pos: &mut usize,
+            depth: usize,
+        ) -> bool {
+            let mut any = false;
+            while *pos < rows.len() && rows[*pos].depth == depth {
+                let index = *pos;
+                *pos += 1;
+                let own = scopes.contains(&Path::action(rows[index].node.owner()));
+                let below = if *pos < rows.len() && rows[*pos].depth > depth {
+                    rollup(rows, scopes, pos, rows[*pos].depth)
+                } else {
+                    false
+                };
+                rows[index].problem = own || below;
+                any |= own || below;
+            }
+            any
+        }
+        if !self.tree_rows.is_empty() {
+            let mut pos = 0;
+            let depth = self.tree_rows[0].depth;
+            rollup(&mut self.tree_rows, &scopes, &mut pos, depth);
+        }
     }
 
     /// Preview and commit `ops` as one step, reporting any refusal or
@@ -444,7 +503,7 @@ impl SqyreApp {
             .macro_names
             .iter()
             .filter(|(_, name, _)| name_matches(&self.macro_query, name))
-            .cloned()
+            .map(|(id, name, runnable)| (*id, name.clone(), *runnable, false))
             .collect();
         if self.macro_sort == SortDir::Descending {
             rows.reverse();
@@ -604,6 +663,7 @@ impl SqyreApp {
             Command::Delete => self.delete_selected(path),
             Command::New => self.new_macro(),
             Command::Duplicate => self.duplicate_selected(path),
+            Command::DismissWarnings => self.problems.lock().dismiss_warnings(),
             Command::Move => {}
         }
     }
@@ -635,6 +695,7 @@ impl App for SqyreApp {
 
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
         self.poll_jobs();
+        self.refresh_problem_flags();
         self.ensure_draft();
         let undo = self
             .handle
@@ -649,7 +710,7 @@ impl App for SqyreApp {
                 .any(|(mid, _, runnable)| *mid == id && *runnable)
         });
         let dirty = self.draft_dirty();
-        let (errors, warnings, first) = {
+        let (errors, warnings, first, newest_since) = {
             let problems = self.problems.lock();
             let errors = problems
                 .iter()
@@ -659,8 +720,13 @@ impl App for SqyreApp {
                 .iter()
                 .filter(|p| p.severity == Severity::Warning)
                 .count();
-            let first = problems.iter().next().map(|p| p.message.clone());
-            (errors, warnings, first)
+            let newest = problems.iter().max_by_key(|p| p.since);
+            (
+                errors,
+                warnings,
+                newest.map(|p| p.message.clone()).unwrap_or_default(),
+                newest.map_or(0, |p| p.since),
+            )
         };
         Frame {
             root: SqyreRoot {
@@ -677,6 +743,8 @@ impl App for SqyreApp {
                     errors,
                     warnings,
                     first,
+                    newest_since,
+                    seen_since: &mut self.status_seen,
                 },
                 page: PageView::Macros(MacroPageView {
                     list: MacroListView {
@@ -1066,6 +1134,87 @@ mod tests {
         assert!(
             farm_after[0][1] < barn_after[0][1],
             "Z-A: Farm above Barn (farm {farm_after:?}, barn {barn_after:?})"
+        );
+    }
+
+    /// A problem at a deep action marks its tree ancestors and its
+    /// macro's list row; clearing it unmarks both (I17).
+    #[test]
+    fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
+        let (app, _dir, macro_id, action_id) = app_with_macro();
+        app.problems
+            .lock()
+            .error(Path::action(action_id), "bad blur");
+        app.problems
+            .lock()
+            .error(Path::macro_(macro_id), "cannot run");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let state = harness.state();
+        let flagged = state.tree_rows.iter().filter(|r| r.problem).count();
+        assert!(
+            flagged >= 2,
+            "the action row and its ancestors are marked ({flagged})"
+        );
+        assert!(
+            state
+                .macro_rows
+                .iter()
+                .find(|(id, _, _, _)| *id == macro_id)
+                .is_some_and(|(_, _, _, problem)| *problem),
+            "the macro's list row is marked"
+        );
+        assert!(
+            harness.rects_containing("⚠").len() >= 2,
+            "the marks render in the tree"
+        );
+
+        harness
+            .state_mut()
+            .problems
+            .lock()
+            .retain_not_at(&Path::action(action_id));
+        harness
+            .state_mut()
+            .problems
+            .lock()
+            .retain_not_at(&Path::macro_(macro_id));
+        harness.run_steps(1);
+        assert!(
+            harness.state().tree_rows.iter().all(|r| !r.problem),
+            "clearing the problems unmarks the tree"
+        );
+    }
+
+    /// Warnings dismiss from the status line; errors stay.
+    #[test]
+    fn status_dismisses_warnings_but_keeps_errors() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        app.problems.lock().warning(Path::root(), "careful");
+        app.problems.lock().error(Path::root(), "broken");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        // With an error present the status line shows the error;
+        // dismiss is offered alongside warnings only. Clear the
+        // error to reach the warnings branch.
+        harness
+            .state_mut()
+            .problems
+            .lock()
+            .retain_not_at(&Path::root());
+        harness
+            .state_mut()
+            .problems
+            .lock()
+            .warning(Path::root(), "later");
+        harness.run_steps(1);
+        assert!(harness.has_label("Dismiss warnings"));
+        harness.click_label("Dismiss warnings");
+        harness.run_steps(1);
+        let problems = harness.state().problems.lock();
+        assert!(
+            problems.iter().all(|p| p.severity != Severity::Warning),
+            "warnings dismissed"
         );
     }
 

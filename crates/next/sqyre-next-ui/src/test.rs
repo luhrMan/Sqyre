@@ -317,6 +317,7 @@ mod tests {
         let mut harness = Harness::new(WindowApp::new());
         harness.run();
         assert!(harness.has_label("Deep content"));
+        audit_shot(&mut harness, "window-surface");
     }
 
     struct PromptRoot<'a> {
@@ -394,6 +395,7 @@ mod tests {
             harness.has_label("Prompt keys"),
             "recorder prompt contents render"
         );
+        audit_shot(&mut harness, "prompt-surface");
         harness.type_into_label("Prompt keys", "abc");
         harness.run();
         assert_eq!(harness.state().prompt_text, "abc");
@@ -487,6 +489,7 @@ mod tests {
             harness.has_label("Choice A"),
             "the anchor opens the menu surface"
         );
+        audit_shot(&mut harness, "popup-surface");
         harness.click_label("Choice A");
         harness.run();
         assert_eq!(harness.state().picked, Some("a"));
@@ -581,6 +584,7 @@ mod tests {
             rect[3] - rect[1] > 10.0,
             "pill has its measured height: {rect:?}"
         );
+        audit_shot(&mut harness, "pill");
     }
 
     struct SpinnerRoot;
@@ -642,6 +646,24 @@ mod tests {
             delay <= std::time::Duration::from_millis(50),
             "an animated spinner keeps scheduling repaints, got {delay:?}"
         );
+        audit_shot(&mut harness, "spinner");
+    }
+
+    /// Keep this fixture's screenshot as an audit scene when asked
+    /// (`SQYRE_NEXT_AUDIT=1`; rendering needs a GPU adapter, so it
+    /// is opt-in like the old layout audit). The scene list is the
+    /// fixtures named for the maps: macros-page (next-app),
+    /// prompt/popup/window/tooltip surfaces, pill, spinner,
+    /// search-row, form-image-search.
+    fn audit_shot<A: App>(harness: &mut Harness<A>, name: &str) {
+        if crate::env::audit_requested() {
+            let kept = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join(format!("{name}.png")))
+                .expect("scene renders");
+        }
     }
 
     /// A form over one saved value (the walk's `cx.form`).
@@ -778,6 +800,9 @@ mod tests {
             let mut harness = Harness::new(FormApp::new(blank));
             harness.run_steps(2);
             assert_form_labels(&mut harness, &expected, &format!("{ty:?}"));
+            if *ty == ActionType::ImageSearch {
+                audit_shot(&mut harness, "form-image-search");
+            }
         }
     }
 
@@ -887,6 +912,7 @@ mod tests {
             harness.has_label("New things"),
             "New sits in the search row"
         );
+        audit_shot(&mut harness, "search-row");
 
         harness.click_label("Sorted A to Z");
         harness.run_steps(2);
@@ -1100,6 +1126,74 @@ mod tests {
         );
     }
 
+    struct PopRoot<'a> {
+        newest: u64,
+        seen: &'a mut u64,
+    }
+
+    impl View for PopRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.show_problem_once(self.newest, self.seen, "Boom");
+            cx.text("Status");
+        }
+    }
+
+    struct PopApp {
+        newest: u64,
+        seen: u64,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for PopApp {
+        type Root<'a> = PopRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: PopRoot {
+                    newest: self.newest,
+                    seen: &mut self.seen,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A new problem pops its tooltip once (I17): the frame it
+    /// appears, and not the next, and the watermark moves with it.
+    #[test]
+    fn problem_pops_once_when_it_is_new() {
+        let mut harness = Harness::new(PopApp {
+            newest: 0,
+            seen: 0,
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(1);
+        assert!(!harness.has_label("Boom"), "nothing to pop yet");
+        harness.state_mut().newest = 1;
+        harness.run_steps(1);
+        assert!(harness.has_label("Boom"), "the new problem pops");
+        assert_eq!(harness.state().seen, 1, "the watermark moved");
+        harness.run_steps(1);
+        assert!(
+            !harness.has_label("Boom"),
+            "it popped once, not every frame"
+        );
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {
@@ -1118,6 +1212,7 @@ mod tests {
             harness.has_label("Tip text"),
             "hovering the anchor shows its tooltip"
         );
+        audit_shot(&mut harness, "tooltip-surface");
     }
 
     struct RightPanelRoot {

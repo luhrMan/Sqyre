@@ -56,6 +56,10 @@ pub struct TreeRow {
     pub depth: usize,
     pub disabled: bool,
     pub is_dir: bool,
+    /// A problem sits at this row's action or below it (I17: the
+    /// mark rolls up the tree). Derived by the app per problems
+    /// generation, never computed by the walk.
+    pub problem: bool,
 }
 
 /// A completed drag move, ready to commit as one `Op::move_action`.
@@ -81,6 +85,7 @@ struct Rows<'a> {
     pastels: ActionPastels,
     weak_color: egui::Color32,
     text_color: egui::Color32,
+    danger_color: egui::Color32,
 }
 
 /// The pastel fill of `category` (exhaustive: a new category is a
@@ -105,7 +110,9 @@ impl Rows<'_> {
         let pastels = self.pastels;
         let weak = self.weak_color;
         let text = self.text_color;
+        let danger = self.danger_color;
         let disabled = row.disabled;
+        let problem = row.problem;
         move |ui: &mut egui::Ui| {
             let label = label.clone();
             ui.horizontal(|ui| {
@@ -121,6 +128,9 @@ impl Rows<'_> {
                     ui.label(egui::RichText::new(label).color(weak));
                 } else {
                     ui.label(label);
+                }
+                if problem {
+                    ui.label(egui::RichText::new("⚠").color(danger));
                 }
             });
         }
@@ -159,6 +169,7 @@ pub(crate) fn tree_view(
     selected: Option<EntityId<kind::Action>>,
     icon_side: Points,
     pastels: &ActionPastels,
+    danger_color: egui::Color32,
 ) -> TreeOutcome {
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<TreeNode>::load(ui, id).unwrap_or_default();
@@ -180,6 +191,7 @@ pub(crate) fn tree_view(
         pastels: *pastels,
         weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
+        danger_color,
     };
     let mut outcome = TreeOutcome::default();
     egui::ScrollArea::vertical()

@@ -769,7 +769,13 @@ while Smooth is on. Commit 5b landed after it: the search row
 (filter, sort toggle, `New`), row menus built by the renderer from
 each kind's ops (secondary click or Shift+F10), virtualized long
 lists, and the Update strip as a renderer type — the macro list
-runs on all of it. 0d stays deferred
+runs on all of it. Commit 5c landed after it: problems mark their
+path, every tree ancestor and their entity's list row (recomputed
+per problems generation, never per frame), warnings dismiss from
+the status line while errors stay, a new problem pops its tooltip
+once, and the audit scenes screenshot (macros page, the four
+surfaces, pill, spinner, search row, form) into a new empty
+baseline. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

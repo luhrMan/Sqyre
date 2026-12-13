@@ -308,6 +308,18 @@ impl<'a> ShowCx<'a> {
         self.ui.label(text);
     }
 
+    /// Pop a new problem's tooltip once (I17): when `newest_since`
+    /// passes the `seen_since` watermark, show `message` as a forced
+    /// tooltip at the cursor this frame only, and raise the mark.
+    pub fn show_problem_once(&mut self, newest_since: u64, seen_since: &mut u64, message: &str) {
+        if newest_since == 0 || newest_since <= *seen_since {
+            return;
+        }
+        *seen_since = newest_since;
+        let response = self.ui.label("");
+        response.show_tooltip_text(message.to_string());
+    }
+
     /// The brand loading spinner at icon size, in the theme accent:
     /// busy chrome (a running macro, a loading list). While it
     /// shows it keeps asking for frames at its pace.
@@ -493,6 +505,7 @@ impl<'a> ShowCx<'a> {
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
         let pastels = self.theme.palette().action_pastels;
+        let danger = crate::shell::to_egui_color(self.theme.palette().danger);
         self.ui
             .push_id(path.clone(), |ui| {
                 widgets::tree_view(
@@ -502,6 +515,7 @@ impl<'a> ShowCx<'a> {
                     selected,
                     widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
                     &pastels,
+                    danger,
                 )
             })
             .inner

@@ -18,7 +18,7 @@ pub struct SqyreRoot<'a> {
     #[field(place = Toolbar)]
     pub toolbar: ToolbarView,
     #[field(place = Status)]
-    pub status: StatusView,
+    pub status: StatusView<'a>,
     pub page: PageView<'a>,
 }
 
@@ -74,20 +74,34 @@ impl View for ToolbarView {
     }
 }
 
-/// The one status line: problem counts, worst first.
-pub struct StatusView {
+/// The one status line: problem counts, newest first. A new
+/// problem pops its tooltip once (I17); warnings dismiss here,
+/// errors stay while their cause holds.
+pub struct StatusView<'a> {
     pub errors: usize,
     pub warnings: usize,
-    pub first: Option<String>,
+    /// The newest problem's message.
+    pub first: String,
+    pub newest_since: u64,
+    pub seen_since: &'a mut u64,
 }
 
-impl View for StatusView {
+impl View for StatusView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         if self.errors > 0 {
-            let first = self.first.as_deref().unwrap_or_default();
+            let first = self.first.clone();
+            cx.show_problem_once(self.newest_since, self.seen_since, &first);
             cx.text(&format!("⚠ {} problem(s): {first}", self.errors));
         } else if self.warnings > 0 {
-            cx.text(&format!("{} warning(s)", self.warnings));
+            let first = self.first.clone();
+            cx.show_problem_once(self.newest_since, self.seen_since, &first);
+            let warnings = self.warnings;
+            cx.horizontal(|cx| {
+                cx.text(&format!("{warnings} warning(s)"));
+                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Dismiss warnings") {
+                    cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
+                }
+            });
         }
     }
 }
@@ -106,8 +120,9 @@ pub struct MacroPageView<'a> {
 }
 
 pub struct MacroListView<'a> {
-    /// Display rows (filtered and sorted by the app).
-    pub macros: &'a [(EntityId<kind::Macro>, String, bool)],
+    /// Display rows (filtered and sorted by the app): id, name,
+    /// runnable, has a problem.
+    pub macros: &'a [(EntityId<kind::Macro>, String, bool, bool)],
     pub selected: Option<EntityId<kind::Macro>>,
     pub query: &'a mut String,
     pub sort: &'a mut sqyre_next_ui::SortDir,
@@ -128,8 +143,8 @@ impl View for MacroListView<'_> {
         }
         let total = macros.len();
         cx.virtual_rows(total, |cx, index| {
-            let (id, name, runnable) = &macros[index];
-            let label = if *runnable {
+            let (id, name, runnable, problem) = &macros[index];
+            let label = if *runnable && !*problem {
                 name.clone()
             } else {
                 format!("{name} ⚠")
@@ -226,6 +241,7 @@ fn push_action(
         depth,
         disabled,
         is_dir: action.is_branch() || action.else_folder_visible(),
+        problem: false,
     });
     if action.is_branch() {
         for child in action.children() {
@@ -249,6 +265,7 @@ fn push_action(
             depth: depth + 1,
             disabled,
             is_dir: true,
+            problem: false,
         });
         for child in kids {
             push_action(
