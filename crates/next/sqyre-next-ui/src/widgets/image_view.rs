@@ -54,6 +54,11 @@ impl ImageViewState {
         self.zoom != IMAGE_ZOOM_DEFAULT || self.pan != egui::Vec2::ZERO
     }
 
+    /// Whether a pan drag is in flight (hover probes pause then).
+    pub(crate) fn is_pan_dragging(&self) -> bool {
+        self.pan_drag.is_some()
+    }
+
     /// Whether to show the zoom percentage (hidden at the default).
     pub fn shows_zoom_label(&self) -> bool {
         (self.zoom - IMAGE_ZOOM_DEFAULT).abs() > 0.005
@@ -76,6 +81,16 @@ pub(crate) fn fit_scale(w: f32, h: f32, max_w: f32, max_h: f32) -> f32 {
     let w = w.max(1.0);
     let h = h.max(1.0);
     (max_w / w).min(max_h / h)
+}
+
+/// Image pixels (`image_size`, origin top-left) → screen points in
+/// `display`; `.inverse()` maps pointer positions back.
+pub(crate) fn image_to_screen(
+    image_size: egui::Vec2,
+    display: egui::Rect,
+) -> egui::emath::RectTransform {
+    let image = egui::Rect::from_min_size(egui::Pos2::ZERO, image_size.max(egui::Vec2::splat(1.0)));
+    egui::emath::RectTransform::from_to(image, display)
 }
 
 /// Displayed image rect inside the viewport at `zoom`/`pan`.

@@ -14,6 +14,7 @@ pub mod icon;
 pub mod image_view;
 pub mod list;
 pub mod mask;
+pub mod match_check;
 pub mod num_entry;
 pub mod pill;
 pub mod spinner;

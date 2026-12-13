@@ -41,6 +41,7 @@ pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
 pub use widgets::image_view::ImageViewState;
 pub use widgets::list::{name_matches, SortDir};
 pub use widgets::mask::{MaskEditor, MaskScrimState};
+pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};
 pub use widgets::tree::{TreeMove, TreeNode, TreeOutcome, TreeRow};
 
 /// `#[derive(View)]` for view-state types; see the derive's docs.

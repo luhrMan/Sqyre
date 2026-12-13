@@ -77,26 +77,12 @@ impl std::ops::Mul<f32> for Points {
 }
 
 /// A size measured from laid-out content (a text galley today).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "exercised by the Pill fixture until its page consumers (tag editors, row summaries) land"
-    )
-)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Measured {
     width: Points,
     height: Points,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "exercised by the Pill fixture until its page consumers (tag editors, row summaries) land"
-    )
-)]
 impl Measured {
     /// Measure `text` one line at `font` (today's pill measuring:
     /// layout without wrapping, then read its size).
@@ -116,17 +102,20 @@ impl Measured {
         }
     }
 
+    /// A measured size from an already-laid-out galley's size.
+    pub(crate) fn from_size(size: egui::Vec2) -> Self {
+        Self {
+            width: Points::measured(size.x),
+            height: Points::measured(size.y),
+        }
+    }
+
     pub(crate) const fn width(self) -> Points {
         self.width
     }
 
     pub(crate) const fn height(self) -> Points {
         self.height
-    }
-
-    /// The size at the egui boundary.
-    pub(crate) const fn size(self) -> egui::Vec2 {
-        egui::Vec2::new(self.width.get(), self.height.get())
     }
 }
 
@@ -284,8 +273,6 @@ mod tests {
         let measured = captured.expect("measured text");
         assert!(measured.width().get() > 0.0, "width {measured:?}");
         assert!(measured.height().get() > 0.0, "height {measured:?}");
-        assert_eq!(measured.size().x, measured.width().get());
-        assert_eq!(measured.size().y, measured.height().get());
         // Wider text measures wider.
         let ctx = egui::Context::default();
         let mut wide = None;

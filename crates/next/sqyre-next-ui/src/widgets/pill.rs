@@ -13,22 +13,33 @@ use crate::shell::to_egui_color;
 
 /// Inset between a pill's edge and its text, per side: today's
 /// 4×2 pad as theme steps.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "exercised by the Pill fixture until its page consumers (tag editors, row summaries) land"
-    )
-)]
 const PAD_X: Points = Points::measured(Space::Sm.points());
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "exercised by the Pill fixture until its page consumers (tag editors, row summaries) land"
-    )
-)]
 const PAD_Y: Points = Points::measured(Space::Xs.points());
+
+/// Outer size of a pill around laid-out `text` (today's `pill_size`).
+pub(crate) fn pill_size(text: Measured) -> egui::Vec2 {
+    egui::vec2(
+        text.width().get() + PAD_X.get() * 2.0,
+        text.height().get() + PAD_Y.get() * 2.0,
+    )
+}
+
+/// Paint pill chrome at `rect` with `galley` inside, for labels
+/// placed with a painter over a canvas rather than laid out in a `Ui`.
+pub(crate) fn paint_pill_galley(
+    pen: &Pen<'_>,
+    rect: egui::Rect,
+    fill: egui::Color32,
+    galley: std::sync::Arc<egui::Galley>,
+    fg: egui::Color32,
+) {
+    pen.rect_filled(rect, Points::from(Radius::Md), fill);
+    pen.galley(
+        egui::pos2(rect.min.x + PAD_X.get(), rect.min.y + PAD_Y.get()),
+        galley,
+        fg,
+    );
+}
 
 /// A one-line text pill in `fill`.
 #[cfg_attr(

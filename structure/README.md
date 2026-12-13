@@ -779,7 +779,10 @@ baseline. Commit 6a landed after it: the zoomable image view
 (fit, wheel-zoom at cursor, pan, checkerboard from the texture
 store) and the mask editor view with its live scrim preview —
 while a mask has an image its geometry hides and falls back to
-the shape settings when the image goes. 0d stays deferred
+the shape settings when the image goes. Commit 6b-1 landed after
+it: the Match Check preview (ported heat-map pooling and scoring,
+tolerance boxes, legend, hover probe) over a search result. 0d
+stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

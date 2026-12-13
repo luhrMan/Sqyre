@@ -1360,6 +1360,94 @@ mod tests {
         audit_shot(&mut harness, "image-view");
     }
 
+    struct MatchCheckApp {
+        map: sqyre_next_domain::MatchMap,
+        hits: Vec<sqyre_next_ports::Hit>,
+        underlay: Vec<u8>,
+        zoom: crate::ImageViewState,
+        state: crate::MatchCheckState,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for MatchCheckApp {
+        type Root<'a> = crate::MatchCheckView<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: crate::MatchCheckView {
+                    map: &self.map,
+                    hits: &self.hits,
+                    template_size: (4, 4),
+                    scoring: crate::Scoring {
+                        method: sqyre_next_domain::MatchMethod::CcoeffNormed,
+                        tolerance: 0.9,
+                    },
+                    stamp: crate::HeatmapStampMap::display_space(8, 8),
+                    underlay_bytes: Some(&self.underlay),
+                    zoom: &mut self.zoom,
+                    state: &mut self.state,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn match_check_preview_shows_legend_and_hover() {
+        let mut scores = vec![0.1f32; 64];
+        scores[3 * 8 + 3] = 0.99;
+        let mut harness = Harness::new(MatchCheckApp {
+            map: sqyre_next_domain::MatchMap {
+                width: 8,
+                height: 8,
+                scores,
+            },
+            hits: vec![sqyre_next_ports::Hit {
+                x: 3,
+                y: 3,
+                score: 0.99,
+            }],
+            underlay: png_bytes(8, 8, &vec![180u8; 8 * 8 * 4]),
+            zoom: crate::ImageViewState::default(),
+            state: Default::default(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Match check"),
+            "the preview renders named"
+        );
+        assert!(
+            harness.has_label_contains("Best 99.0%"),
+            "the legend shows the best match"
+        );
+        let rect = harness.label_rect("Match check").expect("preview box");
+        let centre = egui::pos2((rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5);
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerMoved(centre));
+        harness.run_steps(1);
+        let hover = harness.state().state.hover().expect("hover probes a score");
+        assert!(hover.passes, "the centre pools the passing peak");
+        audit_shot(&mut harness, "match-check");
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {
