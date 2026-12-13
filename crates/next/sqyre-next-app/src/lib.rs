@@ -1018,7 +1018,7 @@ mod tests {
             library.broken_programs().len()
         );
         for broken in library.broken_macros() {
-            println!("broken macro: {}", broken.name());
+            println!("broken macro: {} ({})", broken.name(), broken.error());
         }
         for broken in library.broken_programs() {
             println!("broken program: {}", broken.name());
