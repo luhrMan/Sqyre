@@ -489,19 +489,29 @@ the executor (`next-run`); the data-dir names are persist's own (owner,
    5 turns it into the checked commit. Icon variants are not `Held` yet:
    their ops come with step 7, when program files load (owner,
    2026-12-13).
-5. **Checked commit.** `Writer::preview(ops) -> Result<Checked<'_>,
-   CommitError>`; `Checked<'w>` (`#[must_use]`) borrows the `Writer`
-   mutably, shows its `PreviewReport`, and `Checked::commit(self,
-   LiveHolders) -> ChangeReport` consumes it, so a second preview while
-   one is held is E0499 and a stale `Checked` cannot commit. A preview
+5. **Checked commit.** `LibraryHandle::load(&DataDir)` is writable, or
+   read-only with its load error and no `Writer`, so a library that did
+   not load is never saved over. `Writer::preview(ops, &LiveHolders) ->
+   Result<Checked<'_>, CommitError>`: `Checked<'w>` (`#[must_use]`)
+   borrows the `Writer` mutably and shows its `ChangeReport` (every
+   rename and delete, and every reference they change, the live hotkey
+   tag filters included, so the confirm lists them all), and
+   `Checked::commit(self, LiveHolders) -> Result<ChangeReport,
+   SaveError>` consumes it, so a second preview while one is held is
+   E0499 and a stale `Checked` cannot commit. A preview and a commit
+   report one thing, so they share `ChangeReport`. The commit saves
+   `db.yaml` (atomically) before the library takes the change: when the
+   save fails nothing changes, and the `Writer` keeps the `SaveError`
+   until a save succeeds (owner's rule in the entities map). A preview
    shown across frames (a delete confirm) keeps its ops and previews again
-   on Confirm; drafts stay the cross-frame value. `commit` records inverse
-   ops. Placement under a parent stays a runtime check in `preview`. A
-   delete moves its files to `trash/` (the inverse brings them back),
-   pruned at startup after `TRASH_KEEP_DAYS` (30). There is no
-   `macros_mut`: tree edits, variables, macro meta, YAML Apply and
-   recorder inserts all commit. `ChangeReport` has no `live_changed`:
-   settings save when they differ from their last save (`next-app`).
+   on Confirm; drafts stay the cross-frame value. Placement under a
+   parent stays a runtime check in `preview`. There is no `macros_mut`:
+   tree edits, variables, macro meta, YAML Apply and recorder inserts all
+   commit. `ChangeReport` has no `live_changed`: settings save when they
+   differ from their last save (`next-app`). Recording inverse ops lands
+   with the history that reads them (step 6), and a delete's files go to
+   `trash/`, pruned at startup after `TRASH_KEEP_DAYS` (30), with the
+   program files (step 7): no entity has files before then.
 6. **History.** Private `History`: undo and redo commit inverse ops;
    reload, import and move clear it; outside persist it is only
    `UndoState`. `undo`, `redo`, `undo_state` on `Writer`.

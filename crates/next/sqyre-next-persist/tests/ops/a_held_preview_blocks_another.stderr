@@ -1,0 +1,10 @@
+error[E0499]: cannot borrow `*writer` as mutable more than once at a time
+ --> tests/ops/a_held_preview_blocks_another.rs:5:18
+  |
+4 |     let first = writer.preview(a, live).unwrap();
+  |                 ------ first mutable borrow occurs here
+5 |     let second = writer.preview(b, live).unwrap();
+  |                  ^^^^^^ second mutable borrow occurs here
+6 |     drop(second);
+7 |     drop(first);
+  |          ----- first borrow later used here

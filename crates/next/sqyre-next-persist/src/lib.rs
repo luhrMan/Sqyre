@@ -14,6 +14,7 @@ mod dirs;
 mod env;
 mod error;
 mod fs;
+mod handle;
 mod library;
 mod op;
 
@@ -21,8 +22,9 @@ pub use broken::{BrokenEntry, EntryError};
 pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
 pub use dirs::{ConfigDir, DataDir, Home, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE};
 pub use error::{PersistError, Result};
+pub use handle::{Checked, LibraryHandle, LiveHolders, SaveError, Saves, Writer};
 pub use library::Library;
 pub use op::{
-    Draft, Entity, Held, InMacro, InProgram, InTree, OfProgram, Op, OpError, Preview, Replace,
-    Target,
+    ChangeReport, CommitError, Draft, Entity, Held, InMacro, InProgram, InTree, OfProgram, Op,
+    Replace, Target,
 };

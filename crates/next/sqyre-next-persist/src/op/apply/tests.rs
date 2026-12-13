@@ -241,7 +241,7 @@ fn general_can_not_be_renamed_deleted_or_replaced() {
         Op::rename(game, EntityName::new("general"), Some(Replace::Overwrite)),
     ] {
         let err = library.preview(&[op]).unwrap_err();
-        assert!(matches!(err, OpError::Fixed(_)), "{err}");
+        assert!(matches!(err, CommitError::Fixed(_)), "{err}");
     }
 }
 
@@ -393,11 +393,11 @@ fn an_overlay_button_is_named_after_a_macro_once_per_program() {
     let err = library
         .preview(&[Op::create(place("Bake"), button.clone())])
         .unwrap_err();
-    assert!(matches!(err, OpError::NoMacro(_)), "{err}");
+    assert!(matches!(err, CommitError::NoMacro(_)), "{err}");
     let err = library
         .preview(&[Op::create(place("farm"), button)])
         .unwrap_err();
-    assert!(matches!(err, OpError::Taken(_)), "{err}");
+    assert!(matches!(err, CommitError::Taken(_)), "{err}");
 }
 
 #[test]
@@ -440,7 +440,7 @@ fn an_update_saves_own_fields_and_keeps_what_the_entity_holds() {
     let mut wait = library.draft::<Action>(root).unwrap();
     wait.value = Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(1))));
     let err = library.preview(&[Op::update(wait)]).unwrap_err();
-    assert!(matches!(err, OpError::OtherType { .. }), "{err}");
+    assert!(matches!(err, CommitError::OtherType { .. }), "{err}");
 }
 
 #[test]
@@ -481,7 +481,10 @@ fn actions_are_made_duplicated_moved_and_deleted_but_never_the_root() {
         ]
     );
     for op in [Op::delete(root), Op::duplicate(root)] {
-        assert!(matches!(library.preview(&[op]).unwrap_err(), OpError::Root));
+        assert!(matches!(
+            library.preview(&[op]).unwrap_err(),
+            CommitError::Root
+        ));
     }
     let after = preview(&library, vec![Op::delete(first)]);
     assert_eq!(
@@ -517,7 +520,7 @@ fn a_variable_is_renamed_within_its_macro() {
     let err = lib
         .preview(&[Op::rename(count, EntityName::new("TOTAL"), None)])
         .unwrap_err();
-    assert!(matches!(err, OpError::VariableTaken(_)), "{err}");
+    assert!(matches!(err, CommitError::VariableTaken(_)), "{err}");
     let after = preview(
         lib,
         vec![Op::rename(
@@ -566,6 +569,9 @@ fn a_target_names_its_entity_through_a_rename_and_ops_are_all_or_nothing() {
             Op::rename(farm, EntityName::new("X"), None),
         ])
         .unwrap_err();
-    assert!(matches!(err, OpError::NotFound(EntityKind::Macro)), "{err}");
+    assert!(
+        matches!(err, CommitError::NotFound(EntityKind::Macro)),
+        "{err}"
+    );
     assert_eq!(macro_names(&library), ["Farm", "Inner"]);
 }

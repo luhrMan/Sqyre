@@ -46,6 +46,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_db_that_is_not_a_db_does_not_load`
 - the one where db.yaml holds a program that does not load beside one that does → both are kept, the broken one as written, and its name stays taken  
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_program_that_does_not_load_survives_and_holds_its_name`
+- the one where db.yaml is not a db.yaml → the library is empty, nothing can change it, and the file stays as written  
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_library_that_did_not_load_has_no_writer_and_is_not_saved_over`
 
 ## Questions
 

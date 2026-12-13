@@ -16,7 +16,7 @@ use thiserror::Error;
 
 /// Why ops were refused. Nothing changes when one is.
 #[derive(Debug, Error)]
-pub enum OpError {
+pub enum CommitError {
     /// The entity an op names is not in the library (an earlier op of the
     /// same preview may have deleted it).
     #[error("the {} is not in the library", .0.spec().noun)]
@@ -51,40 +51,56 @@ pub enum OpError {
     Tree(#[from] TreeError),
 }
 
-type Result<T> = std::result::Result<T, OpError>;
+type Result<T> = std::result::Result<T, CommitError>;
 
-/// What ops would do: the library after them, each rename and delete, and
-/// every reference they rewrote or cleared, in order.
-#[derive(Debug, Clone)]
-pub struct Preview {
-    library: Library,
-    changes: Vec<EntityChange>,
-    edits: Vec<RefEdit>,
+/// What a change does: each rename and delete, in order, and every
+/// reference it rewrote or cleared. A preview shows it before the change;
+/// a commit returns it after.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChangeReport {
+    pub(crate) changes: Vec<EntityChange>,
+    pub(crate) edits: Vec<RefEdit>,
 }
 
-impl Preview {
-    /// The library after the ops.
-    pub fn library(&self) -> &Library {
-        &self.library
-    }
+impl ChangeReport {
     /// Each rename and delete, in order.
     pub fn changes(&self) -> &[EntityChange] {
         &self.changes
     }
-    /// Every reference the changes rewrote or cleared.
+    /// Every reference the changes rewrote or cleared, one per line of a
+    /// confirm.
     pub fn edits(&self) -> &[RefEdit] {
         &self.edits
+    }
+}
+
+/// The library after ops, and what they did.
+#[derive(Debug, Clone)]
+pub(crate) struct Preview {
+    pub(crate) library: Library,
+    pub(crate) report: ChangeReport,
+}
+
+#[cfg(test)]
+impl Preview {
+    pub(crate) fn library(&self) -> &Library {
+        &self.library
+    }
+    pub(crate) fn changes(&self) -> &[EntityChange] {
+        self.report.changes()
+    }
+    pub(crate) fn edits(&self) -> &[RefEdit] {
+        self.report.edits()
     }
 }
 
 impl Library {
     /// What `ops` would do, applied in order to a copy of the library; the
     /// library itself does not change.
-    pub fn preview(&self, ops: &[super::Op]) -> Result<Preview> {
+    pub(crate) fn preview(&self, ops: &[super::Op]) -> Result<Preview> {
         let mut preview = Preview {
             library: self.clone(),
-            changes: Vec::new(),
-            edits: Vec::new(),
+            report: ChangeReport::default(),
         };
         for op in ops {
             preview.apply(&op.change)?;
@@ -220,7 +236,7 @@ fn check_not_fixed<K: Kind>(
     target: impl FnOnce() -> EntityTarget,
 ) -> Result<()> {
     if K::KIND.spec().is_fixed(name.key()) {
-        return Err(OpError::Fixed(target()));
+        return Err(CommitError::Fixed(target()));
     }
     Ok(())
 }
@@ -243,9 +259,10 @@ impl Preview {
 
     /// Follows `change` through every reference, and keeps it.
     fn follow(&mut self, change: EntityChange) {
-        self.edits.extend(self.library.macros.follow(&change));
-        self.edits.extend(self.library.programs.follow(&change));
-        self.changes.push(change);
+        let report = &mut self.report;
+        report.edits.extend(self.library.macros.follow(&change));
+        report.edits.extend(self.library.programs.follow(&change));
+        report.changes.push(change);
     }
 
     fn create(&mut self, created: &Created) -> Result<()> {
@@ -269,7 +286,7 @@ impl Preview {
                 let m = library
                     .macros
                     .by_id_mut(macro_.id)
-                    .ok_or(OpError::NotFound(EntityKind::Macro))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 let name = fresh(name.as_str(), |k| m.variable_decls.contains(k));
                 check_name(&name)?;
                 m.variable_decls.add(name, decl.clone());
@@ -277,11 +294,11 @@ impl Preview {
             Created::Action(InTree { parent, slot }, action) => {
                 let macro_ = library
                     .action_macro(parent.owner())
-                    .ok_or(OpError::NotFound(EntityKind::Action))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Action))?;
                 let m = library
                     .macros
                     .by_id_mut(macro_)
-                    .ok_or(OpError::NotFound(EntityKind::Macro))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 let mut action = action.clone();
                 action.reassign_uids();
                 m.root.insert_at(*parent, *slot, action)?;
@@ -306,7 +323,7 @@ impl Preview {
             let macro_ = library
                 .macros
                 .name(place.name.key())
-                .ok_or_else(|| OpError::NoMacro(EntityName::new(place.name.as_str())))?;
+                .ok_or_else(|| CommitError::NoMacro(EntityName::new(place.name.as_str())))?;
             Some(EntityName::<K>::new(macro_.as_str()))
         } else {
             None
@@ -316,11 +333,14 @@ impl Preview {
             .by_id(place.program.id)
             .map(|(n, _)| n.clone())
             .zip(library.programs.by_id_mut(place.program.id))
-            .ok_or(OpError::NotFound(EntityKind::Program))?;
+            .ok_or(CommitError::NotFound(EntityKind::Program))?;
         let list = K::list_at(program, place.at);
         let name = match after {
             Some(name) if list.contains(name.key()) => {
-                return Err(OpError::Taken(target_of::<K>(&program_name, name.as_str())));
+                return Err(CommitError::Taken(target_of::<K>(
+                    &program_name,
+                    name.as_str(),
+                )));
             }
             Some(name) => name,
             None => fresh(place.name.as_str(), |k| list.contains(k)),
@@ -337,7 +357,7 @@ impl Preview {
                 let (name, m) = library
                     .macros
                     .by_id(id)
-                    .ok_or(OpError::NotFound(EntityKind::Macro))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 let (base, mut copy) = (name.as_str().to_string(), m.clone());
                 copy.renew_ids();
                 let name = fresh(&base, |k| library.macro_holding(k).is_some());
@@ -347,7 +367,7 @@ impl Preview {
                 let (name, p) = library
                     .programs
                     .by_id(id)
-                    .ok_or(OpError::NotFound(EntityKind::Program))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Program))?;
                 let (base, mut copy) = (name.as_str().to_string(), p.clone());
                 copy.renew_ids();
                 let name = fresh(&base, |k| library.program_holding(k).is_some());
@@ -356,17 +376,17 @@ impl Preview {
             AnyTarget::Action(id) => {
                 let m = self.action_macro_mut(id)?;
                 if m.root.id == id {
-                    return Err(OpError::Root);
+                    return Err(CommitError::Root);
                 }
                 let list = m
                     .root
                     .containing_list(id)
-                    .ok_or(OpError::NotFound(EntityKind::Action))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Action))?;
                 let mut copy = m
                     .root
                     .find_by_id(id)
                     .cloned()
-                    .ok_or(OpError::NotFound(EntityKind::Action))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Action))?;
                 copy.reassign_uids();
                 m.root.insert_at(list, InsertSlot::After(id), copy)?;
             }
@@ -385,12 +405,12 @@ impl Preview {
     /// A copy of a program entity under a free name, in every list that
     /// holds it (a point at every resolution).
     fn duplicate_in<K: OfProgram>(&mut self, id: EntityId<K>) -> Result<()> {
-        let found = locate(&self.library, id).ok_or(OpError::NotFound(K::KIND))?;
+        let found = locate(&self.library, id).ok_or(CommitError::NotFound(K::KIND))?;
         let program = self
             .library
             .programs
             .by_id_mut(found.program)
-            .ok_or(OpError::NotFound(EntityKind::Program))?;
+            .ok_or(CommitError::NotFound(EntityKind::Program))?;
         let name: EntityName<K> = fresh(found.name.as_str(), |k| {
             K::lists(program).iter().any(|(_, list)| list.contains(k))
         });
@@ -406,11 +426,11 @@ impl Preview {
         let macro_ = self
             .library
             .action_macro(id)
-            .ok_or(OpError::NotFound(EntityKind::Action))?;
+            .ok_or(CommitError::NotFound(EntityKind::Action))?;
         self.library
             .macros
             .by_id_mut(macro_)
-            .ok_or(OpError::NotFound(EntityKind::Macro))
+            .ok_or(CommitError::NotFound(EntityKind::Macro))
     }
 
     fn rename(&mut self, target: AnyTarget, to: &str, replace: Option<Replace>) -> Result<()> {
@@ -440,13 +460,13 @@ impl Preview {
             .macros
             .by_id(id)
             .map(|(name, _)| name.clone())
-            .ok_or(OpError::NotFound(EntityKind::Macro))?;
+            .ok_or(CommitError::NotFound(EntityKind::Macro))?;
         check_not_fixed(&old, || EntityTarget::Macro(old.clone()))?;
         check_name(&to)?;
         if to.key() != old.key() {
             if let Some(holder) = self.library.macro_holding(to.key()).cloned() {
-                let replace =
-                    replace.ok_or_else(|| OpError::Taken(EntityTarget::Macro(holder.clone())))?;
+                let replace = replace
+                    .ok_or_else(|| CommitError::Taken(EntityTarget::Macro(holder.clone())))?;
                 self.remove_macro(&holder, replace == Replace::Clear);
             }
         }
@@ -485,13 +505,13 @@ impl Preview {
             .programs
             .by_id(id)
             .map(|(name, _)| name.clone())
-            .ok_or(OpError::NotFound(EntityKind::Program))?;
+            .ok_or(CommitError::NotFound(EntityKind::Program))?;
         check_not_fixed(&old, || EntityTarget::Program(old.clone()))?;
         check_name(&to)?;
         if to.key() != old.key() {
             if let Some(holder) = self.library.program_holding(to.key()).cloned() {
-                let replace =
-                    replace.ok_or_else(|| OpError::Taken(EntityTarget::Program(holder.clone())))?;
+                let replace = replace
+                    .ok_or_else(|| CommitError::Taken(EntityTarget::Program(holder.clone())))?;
                 check_not_fixed(&holder, || EntityTarget::Program(holder.clone()))?;
                 self.replace_program(&holder, id, replace);
             }
@@ -548,23 +568,23 @@ impl Preview {
         let macro_ = self
             .library
             .variable_macro(id)
-            .ok_or(OpError::NotFound(EntityKind::Variable))?;
+            .ok_or(CommitError::NotFound(EntityKind::Variable))?;
         let m = self
             .library
             .macros
             .by_id_mut(macro_)
-            .ok_or(OpError::NotFound(EntityKind::Macro))?;
+            .ok_or(CommitError::NotFound(EntityKind::Macro))?;
         let decls = &mut m.variable_decls;
         let old = decls
             .by_id(id)
             .map(|(name, _)| name.clone())
-            .ok_or(OpError::NotFound(EntityKind::Variable))?;
+            .ok_or(CommitError::NotFound(EntityKind::Variable))?;
         check_name(&to)?;
         if to.key() != old.key() && decls.contains(to.key()) {
             // A variable is named in text, not by a reference, so
             // Overwrite and Clear both just take the holder out.
             if replace.is_none() {
-                return Err(OpError::VariableTaken(to));
+                return Err(CommitError::VariableTaken(to));
             }
             decls.remove(to.key());
         }
@@ -580,7 +600,7 @@ impl Preview {
         to: EntityName<K>,
         replace: Option<Replace>,
     ) -> Result<()> {
-        let found = locate(&self.library, id).ok_or(OpError::NotFound(K::KIND))?;
+        let found = locate(&self.library, id).ok_or(CommitError::NotFound(K::KIND))?;
         let (program_name, old) = (found.program_name, found.name);
         check_not_fixed(&old, || target_of::<K>(&program_name, old.as_str()))?;
         check_name(&to)?;
@@ -588,7 +608,7 @@ impl Preview {
             .library
             .programs
             .by_id_mut(found.program)
-            .ok_or(OpError::NotFound(EntityKind::Program))?;
+            .ok_or(CommitError::NotFound(EntityKind::Program))?;
         let taken = to.key() != old.key()
             && K::lists(program)
                 .iter()
@@ -596,10 +616,10 @@ impl Preview {
         let mut cleared = None;
         if taken {
             let holder = target_of::<K>(&program_name, to.as_str());
-            let replace = replace.ok_or_else(|| OpError::Taken(holder.clone()))?;
+            let replace = replace.ok_or_else(|| CommitError::Taken(holder.clone()))?;
             let fixed = K::KIND.spec().is_fixed(to.key());
             if fixed {
-                return Err(OpError::Fixed(holder));
+                return Err(CommitError::Fixed(holder));
             }
             for (_, list) in K::lists_mut(program) {
                 list.remove(to.key());
@@ -631,7 +651,7 @@ impl Preview {
                     .macros
                     .by_id(id)
                     .map(|(name, _)| name.clone())
-                    .ok_or(OpError::NotFound(EntityKind::Macro))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 check_not_fixed(&name, || EntityTarget::Macro(name.clone()))?;
                 self.remove_macro(&name, true);
             }
@@ -641,7 +661,7 @@ impl Preview {
                     .programs
                     .by_id(id)
                     .map(|(name, _)| name.clone())
-                    .ok_or(OpError::NotFound(EntityKind::Program))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Program))?;
                 check_not_fixed(&name, || EntityTarget::Program(name.clone()))?;
                 self.library.programs.remove(name.key());
                 self.follow(EntityChange::Deleted(EntityTarget::Program(name)));
@@ -649,7 +669,7 @@ impl Preview {
             AnyTarget::Action(id) => {
                 let m = self.action_macro_mut(id)?;
                 if m.root.id == id {
-                    return Err(OpError::Root);
+                    return Err(CommitError::Root);
                 }
                 m.root.remove_by_id(id);
             }
@@ -657,7 +677,7 @@ impl Preview {
                 let macro_ = self
                     .library
                     .variable_macro(id)
-                    .ok_or(OpError::NotFound(EntityKind::Variable))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Variable))?;
                 if let Some(m) = self.library.macros.by_id_mut(macro_) {
                     m.variable_decls.remove_by_id(id);
                 }
@@ -675,7 +695,7 @@ impl Preview {
     /// A program entity deleted from every list that holds it (a point at
     /// every resolution).
     fn delete_in<K: OfProgram>(&mut self, id: EntityId<K>) -> Result<()> {
-        let found = locate(&self.library, id).ok_or(OpError::NotFound(K::KIND))?;
+        let found = locate(&self.library, id).ok_or(CommitError::NotFound(K::KIND))?;
         let target = target_of::<K>(&found.program_name, found.name.as_str());
         check_not_fixed(&found.name, || target.clone())?;
         if let Some(program) = self.library.programs.by_id_mut(found.program) {
@@ -694,24 +714,24 @@ impl Preview {
                 library
                     .macros
                     .by_id_mut(*id)
-                    .ok_or(OpError::NotFound(EntityKind::Macro))?
+                    .ok_or(CommitError::NotFound(EntityKind::Macro))?
                     .meta = meta.clone();
             }
             Updated::Program(id, meta) => {
                 library
                     .programs
                     .by_id_mut(*id)
-                    .ok_or(OpError::NotFound(EntityKind::Program))?
+                    .ok_or(CommitError::NotFound(EntityKind::Program))?
                     .meta = meta.clone();
             }
             Updated::Variable(id, decl) => {
                 let macro_ = library
                     .variable_macro(*id)
-                    .ok_or(OpError::NotFound(EntityKind::Variable))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Variable))?;
                 let m = library
                     .macros
                     .by_id_mut(macro_)
-                    .ok_or(OpError::NotFound(EntityKind::Macro))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 if let Some(d) = m.variable_decls.by_id_mut(*id) {
                     *d = decl.clone();
                 }
@@ -721,7 +741,7 @@ impl Preview {
                 let action = m
                     .root
                     .find_by_id_mut(*id)
-                    .ok_or(OpError::NotFound(EntityKind::Action))?;
+                    .ok_or(CommitError::NotFound(EntityKind::Action))?;
                 save_action(action, draft)?;
             }
             Updated::Item(id, value) => self.update_in(*id, value)?,
@@ -735,12 +755,12 @@ impl Preview {
     }
 
     fn update_in<K: OfProgram>(&mut self, id: EntityId<K>, value: &K::Value) -> Result<()> {
-        let found = locate(&self.library, id).ok_or(OpError::NotFound(K::KIND))?;
+        let found = locate(&self.library, id).ok_or(CommitError::NotFound(K::KIND))?;
         let program = self
             .library
             .programs
             .by_id_mut(found.program)
-            .ok_or(OpError::NotFound(EntityKind::Program))?;
+            .ok_or(CommitError::NotFound(EntityKind::Program))?;
         let list = K::list_at(program, found.at);
         if let Some(v) = list.by_id_mut(id) {
             *v = value.clone();
@@ -757,17 +777,17 @@ impl Preview {
         let from = self
             .library
             .action_macro(id)
-            .ok_or(OpError::NotFound(EntityKind::Action))?;
+            .ok_or(CommitError::NotFound(EntityKind::Action))?;
         let into = self
             .library
             .action_macro(to.owner())
-            .ok_or(OpError::NotFound(EntityKind::Action))?;
+            .ok_or(CommitError::NotFound(EntityKind::Action))?;
         let macros = &mut self.library.macros;
         let source = macros
             .by_id_mut(from)
-            .ok_or(OpError::NotFound(EntityKind::Macro))?;
+            .ok_or(CommitError::NotFound(EntityKind::Macro))?;
         if source.root.id == id {
-            return Err(OpError::Root);
+            return Err(CommitError::Root);
         }
         if from == into {
             source.root.move_action(id, to, slot)?;
@@ -776,10 +796,10 @@ impl Preview {
         let action = source
             .root
             .remove_by_id(id)
-            .ok_or(OpError::NotFound(EntityKind::Action))?;
+            .ok_or(CommitError::NotFound(EntityKind::Action))?;
         macros
             .by_id_mut(into)
-            .ok_or(OpError::NotFound(EntityKind::Macro))?
+            .ok_or(CommitError::NotFound(EntityKind::Macro))?
             .root
             .insert_at(to, slot, action)?;
         Ok(())
@@ -813,7 +833,7 @@ fn orphans_of<K: OfProgram>(
 /// children, which change only by their own ops.
 fn save_action(action: &mut Action, draft: &Action) -> Result<()> {
     if draft.action_type() != action.action_type() {
-        return Err(OpError::OtherType {
+        return Err(CommitError::OtherType {
             action: action.action_type(),
             draft: draft.action_type(),
         });

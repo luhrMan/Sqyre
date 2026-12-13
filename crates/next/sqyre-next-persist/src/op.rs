@@ -14,7 +14,8 @@
 mod apply;
 mod place;
 
-pub use apply::{OpError, Preview};
+pub(crate) use apply::Preview;
+pub use apply::{ChangeReport, CommitError};
 pub use place::{InMacro, InProgram, InTree, OfProgram};
 
 use crate::Library;
@@ -100,7 +101,7 @@ pub enum Replace {
 }
 
 /// One change to the library. Built only for what the entity's kind allows;
-/// [`Library::preview`] applies it.
+/// [`Writer::preview`](crate::Writer::preview) applies it.
 #[must_use]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Op {

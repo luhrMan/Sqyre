@@ -123,6 +123,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_reference_must_name_its_program_or_be_one_variable`
 - the one where text that is not a reference ("Spot", "Game~Grid@0,1-1,1") is read → it is kept as written and saved back unchanged  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::text_that_is_not_a_reference_is_kept_as_written`
+- the one where a new macro is made while db.yaml can't be written → the change says it was not saved and nothing changes; the next change that saves clears the failure  
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::when_the_save_fails_nothing_changes_and_the_failure_is_kept_until_a_save_succeeds`
+- the one where New is followed by a rename onto the name it just took → both are refused and nothing changes  
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_refused_op_commits_nothing`
+- the one where program Game is renamed "Quest" while the hotkey tag filters hold "game/raid" → the prompt lists the filter, and the filter becomes "Quest/raid"  
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::live_tag_filters_follow_a_program_rename_and_show_in_its_preview`
 - the one where "game~spot" is followed through a rename of point Spot to Mark, then of program GAME to Farm, then a delete of program farm → "game~Mark", then "Farm~Mark", then cleared; a cell of search area "grid" follows its search area, not a point of that name  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
 
