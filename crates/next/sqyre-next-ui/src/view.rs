@@ -129,6 +129,7 @@ pub struct ShowCx<'a> {
     intents: &'a mut Vec<Intent>,
     theme: &'a Theme,
     place: Place,
+    textures: &'a mut crate::widgets::texture::TextureStore,
 }
 
 impl<'a> ShowCx<'a> {
@@ -138,6 +139,7 @@ impl<'a> ShowCx<'a> {
         cx: &'a dyn ViewCx,
         intents: &'a mut Vec<Intent>,
         theme: &'a Theme,
+        textures: &'a mut crate::widgets::texture::TextureStore,
     ) -> Self {
         Self {
             ui,
@@ -146,6 +148,7 @@ impl<'a> ShowCx<'a> {
             intents,
             theme,
             place: Place::Center,
+            textures,
         }
     }
 
@@ -162,6 +165,7 @@ impl<'a> ShowCx<'a> {
         intents: &'a mut Vec<Intent>,
         theme: &'a Theme,
         place: Place,
+        textures: &'a mut crate::widgets::texture::TextureStore,
     ) -> Self {
         Self {
             ui,
@@ -170,6 +174,7 @@ impl<'a> ShowCx<'a> {
             intents,
             theme,
             place,
+            textures,
         }
     }
 
@@ -199,6 +204,7 @@ impl<'a> ShowCx<'a> {
         &mut Vec<Intent>,
         &'a Theme,
         Place,
+        &mut crate::widgets::texture::TextureStore,
     ) {
         (
             &mut *self.ui,
@@ -206,15 +212,16 @@ impl<'a> ShowCx<'a> {
             &mut *self.intents,
             self.theme,
             self.place,
+            &mut *self.textures,
         )
     }
 
     /// Run `f` on a context wrapping a horizontal row's child `Ui`.
     pub fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place) = self.parts();
+        let (ui, cx, intents, theme, place, textures) = self.parts();
         ui.horizontal(|ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place);
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
             f(&mut inner)
         })
         .inner
@@ -223,9 +230,9 @@ impl<'a> ShowCx<'a> {
     /// Run `f` on a context wrapping a vertical stack's child `Ui`.
     pub fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place) = self.parts();
+        let (ui, cx, intents, theme, place, textures) = self.parts();
         ui.vertical(|ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place);
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
             f(&mut inner)
         })
         .inner
@@ -263,10 +270,11 @@ impl<'a> ShowCx<'a> {
     /// path segment.
     pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
-        let (ui, cx, intents, theme, _current) = self.parts();
+        let (ui, cx, intents, theme, _current, textures) = self.parts();
         layout::show_place(ui, place, &path, |ui| {
             ui.push_id(path.clone(), |ui| {
-                let mut child = ShowCx::new_for_walk(ui, path.clone(), cx, intents, theme, place);
+                let mut child =
+                    ShowCx::new_for_walk(ui, path.clone(), cx, intents, theme, place, textures);
                 view.show(&mut child);
             });
         });
@@ -279,6 +287,7 @@ impl<'a> ShowCx<'a> {
         let intents = &mut *self.intents;
         let theme = self.theme;
         let place = self.place;
+        let textures = &mut *self.textures;
         self.ui.push_id(path.clone(), |ui| {
             let mut child = ShowCx {
                 ui,
@@ -287,6 +296,7 @@ impl<'a> ShowCx<'a> {
                 intents,
                 theme,
                 place,
+                textures,
             };
             view.show(&mut child);
         });
@@ -295,6 +305,19 @@ impl<'a> ShowCx<'a> {
     /// A plain text label.
     pub fn text(&mut self, text: &str) {
         self.ui.label(text);
+    }
+
+    /// The brand loading spinner at icon size, in the theme accent:
+    /// busy chrome (a running macro, a loading list). While it
+    /// shows it keeps asking for frames at its pace.
+    pub fn spinner(&mut self) {
+        let accent = crate::shell::to_egui_color(self.theme.palette().accent);
+        widgets::spinner::spinner(
+            self.ui,
+            self.textures,
+            widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
+            accent,
+        );
     }
 
     /// An icon-first button; `true` when clicked this frame. The
@@ -351,9 +374,9 @@ impl<'a> ShowCx<'a> {
     /// Run `f` inside a vertical scroll area in this node's scope.
     pub fn scroll_vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place) = self.parts();
+        let (ui, cx, intents, theme, place, textures) = self.parts();
         widgets::list::scroll_vertical(ui, |ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place);
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
             f(&mut inner)
         })
     }

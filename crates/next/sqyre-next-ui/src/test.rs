@@ -16,6 +16,7 @@ struct Fixture<A: App> {
     app: A,
     installed: Option<Theme>,
     frames: u32,
+    textures: crate::widgets::texture::TextureStore,
 }
 
 /// Drives one fixture app headlessly: frames, clicks, label queries
@@ -40,12 +41,14 @@ impl<A: App> Harness<A> {
                         &mut fixture.app,
                         &mut fixture.installed,
                         &mut fixture.frames,
+                        &mut fixture.textures,
                     );
                 },
                 Fixture {
                     app,
                     installed: None,
                     frames: 0,
+                    textures: crate::widgets::texture::TextureStore::new(),
                 },
             );
         Self { inner }
@@ -54,6 +57,12 @@ impl<A: App> Harness<A> {
     /// Run until the app settles (requests no more repaints).
     pub fn run(&mut self) {
         self.inner.run();
+    }
+
+    /// Run exactly `steps` frames (a spinner never settles, so
+    /// `run` would exceed its step budget on one).
+    pub fn run_steps(&mut self, steps: usize) {
+        self.inner.run_steps(steps);
     }
 
     pub fn state(&self) -> &A {
@@ -67,6 +76,19 @@ impl<A: App> Harness<A> {
     /// Whether exactly one node is labelled `label`.
     pub fn has_label(&self, label: &str) -> bool {
         self.inner.query_by_label(label).is_some()
+    }
+
+    /// Whether a progress indicator exists (the spinner, today).
+    pub fn has_progress_indicator(&self) -> bool {
+        self.inner
+            .query_by_role(egui::accesskit::Role::ProgressIndicator)
+            .is_some()
+    }
+
+    /// The last frame's repaint delay: an animated widget keeps it
+    /// finite (its pace), a settled frame leaves it at `MAX`.
+    pub fn repaint_delay(&self) -> std::time::Duration {
+        self.inner.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay
     }
 
     /// Whether any node's label contains `label`.
@@ -546,6 +568,67 @@ mod tests {
         assert!(
             rect[3] - rect[1] > 10.0,
             "pill has its measured height: {rect:?}"
+        );
+    }
+
+    struct SpinnerRoot;
+
+    impl View for SpinnerRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.horizontal(|cx| {
+                cx.spinner();
+                cx.text("Loading windows");
+            });
+        }
+    }
+
+    struct SpinnerApp {
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for SpinnerApp {
+        type Root<'a> = SpinnerRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: SpinnerRoot,
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// The brand spinner: a ProgressIndicator beside its message,
+    /// and while it shows it keeps scheduling repaints at its pace
+    /// (a settled frame would leave the delay at `MAX`).
+    #[test]
+    fn spinner_shows_and_keeps_repainting() {
+        let mut harness = Harness::new(SpinnerApp {
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(2);
+        assert!(harness.has_label("Loading windows"));
+        assert!(
+            harness.has_progress_indicator(),
+            "the spinner is a progress indicator"
+        );
+        let delay = harness.repaint_delay();
+        assert!(
+            delay <= std::time::Duration::from_millis(50),
+            "an animated spinner keeps scheduling repaints, got {delay:?}"
         );
     }
 

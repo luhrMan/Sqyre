@@ -4,6 +4,7 @@
 //! `layout/`/`surface/`), under reasoned clippy expects the
 //! architecture test permits in these directories.
 
+pub mod brand_s;
 pub mod button;
 pub mod checkbox;
 pub mod combo;
@@ -12,7 +13,9 @@ pub mod icon;
 pub mod list;
 pub mod num_entry;
 pub mod pill;
+pub mod spinner;
 pub mod text_edit;
+pub mod texture;
 pub mod tree;
 
 pub(crate) use button::{

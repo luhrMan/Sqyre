@@ -42,6 +42,7 @@ impl View for ToolbarView {
                 if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop") {
                     cx.intent(Intent::Run(path, Command::StopRun));
                 }
+                cx.spinner();
                 cx.text(&format!("Running {name}"));
             } else {
                 let tip = "Select a runnable macro";

@@ -136,6 +136,7 @@ pub(crate) fn run_frame<A: App>(
     app: &mut A,
     installed: &mut Option<Theme>,
     frames: &mut u32,
+    textures: &mut crate::widgets::texture::TextureStore,
 ) {
     // egui panel rects settle over the first frames (the centre
     // panel's rect comes from the previous frame's panel widths);
@@ -159,7 +160,7 @@ pub(crate) fn run_frame<A: App>(
         }
         jobs.attach(ui.ctx().clone());
         let mut root = root;
-        let mut show_cx = ShowCx::new(ui, Path::root(), cx, &mut intents, &theme);
+        let mut show_cx = ShowCx::new(ui, Path::root(), cx, &mut intents, &theme, textures);
         root.show(&mut show_cx);
     }
     if !intents.is_empty() {
@@ -171,11 +172,18 @@ struct ShellApp<A: App> {
     app: A,
     installed: Option<Theme>,
     frames: u32,
+    textures: crate::widgets::texture::TextureStore,
 }
 
 impl<A: App + 'static> eframe::App for ShellApp<A> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        run_frame(ui, &mut self.app, &mut self.installed, &mut self.frames);
+        run_frame(
+            ui,
+            &mut self.app,
+            &mut self.installed,
+            &mut self.frames,
+            &mut self.textures,
+        );
     }
 
     fn persist_egui_memory(&self) -> bool {
@@ -202,6 +210,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
                 app,
                 installed: None,
                 frames: 0,
+                textures: crate::widgets::texture::TextureStore::new(),
             }))
         }),
     )?;
@@ -273,8 +282,9 @@ mod tests {
         };
         let mut installed: Option<Theme> = None;
         let mut frames = 0;
+        let mut textures = crate::widgets::texture::TextureStore::new();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            run_frame(ui, &mut app, &mut installed, &mut frames);
+            run_frame(ui, &mut app, &mut installed, &mut frames, &mut textures);
         })
         .drop_without_applying_deltas();
         let gold = ctx.global_style().visuals.hyperlink_color;
@@ -282,7 +292,7 @@ mod tests {
 
         app.theme = Theme::with_accent(Color::rgb(255, 0, 0));
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            run_frame(ui, &mut app, &mut installed, &mut frames);
+            run_frame(ui, &mut app, &mut installed, &mut frames, &mut textures);
         })
         .drop_without_applying_deltas();
         let red = ctx.global_style().visuals.hyperlink_color;

@@ -36,9 +36,9 @@ impl ShowCx<'_> {
 /// stack, so widget state keys by path.
 fn scoped<T>(cx: &mut ShowCx<'_>, segment: Segment, f: impl FnOnce(&mut ShowCx<'_>) -> T) -> T {
     let path = cx.child_path(segment);
-    let (ui, view_cx, intents, theme, place) = cx.parts();
+    let (ui, view_cx, intents, theme, place, textures) = cx.parts();
     ui.push_id(path.clone(), |ui| {
-        let mut inner = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place);
+        let mut inner = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
         f(&mut inner)
     })
     .inner
@@ -69,9 +69,10 @@ fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
     });
     if has_advanced {
         let path = cx.path().clone();
-        let (ui, view_cx, intents, theme, place) = cx.parts();
+        let (ui, view_cx, intents, theme, place, textures) = cx.parts();
         ui.collapsing("Advanced", |ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place);
+            let mut inner =
+                ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
             value.visit_mut(&mut |spec, field| {
                 if !ignored.contains(spec.key) && spec.advanced {
                     edit_field(&mut inner, spec, field);
