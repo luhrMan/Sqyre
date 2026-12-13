@@ -11,7 +11,7 @@ mod scale;
 mod text;
 
 pub use color::{Color, Tint, TEXT_ON_LIGHT, TEXT_STRONG};
-pub use palette::{Palette, BRAND_GOLD};
+pub use palette::{ActionPastels, Palette, BRAND_GOLD};
 pub use scale::{Line, Radius, Size, Space};
 pub use text::{GlyphFont, TextRole, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
 

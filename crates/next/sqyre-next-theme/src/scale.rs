@@ -92,6 +92,21 @@ impl Radius {
     }
 }
 
+// Scale ordering, as compile-time asserts in today's tokens.rs style:
+// a step revalued out of order fails here, not in a screenshot.
+const _: () = assert!(Space::None.points() < Space::Xs.points());
+const _: () = assert!(Space::Xs.points() < Space::Sm.points());
+const _: () = assert!(Space::Sm.points() < Space::Md.points());
+const _: () = assert!(Space::Md.points() < Space::Lg.points());
+const _: () = assert!(Space::Lg.points() < Space::Xl.points());
+const _: () = assert!(Size::Icon.points() < Size::ScrollMin.points());
+const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
+const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
+const _: () = assert!(Line::Mark.width() < Line::Focus.width());
+const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
+const _: () = assert!(Radius::Sm.points() < Radius::Md.points());
+const _: () = assert!(Radius::Md.points() < Radius::Lg.points());
+
 #[cfg(test)]
 mod tests {
     use super::*;

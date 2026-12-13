@@ -741,6 +741,14 @@ pending the owner's pivot decision: the copied owner data loads with every form
 broken (14 macros, 11 programs, none clean — the deferred converter's
 scope), so no copied macro can run until one is fixed by hand, and
 the YAML Builder that fixes are meant to happen in does not exist yet.
+Commit 1 has landed since: the theme inventory is complete (action
+pastels and the var-ref fill as palette data, every stroke the shell
+installs a `Line` step, contrast tests over the text/background pairs
+the palette is used in), and panels are egui's in show order and
+sizing (`#[derive(View)]` places them panel-safely, unknown or
+duplicate places are compile errors). 0d stays deferred by the
+owner's decision (2026-12-13); the commits after the slice complete
+it in order.
 
 1. **Theme.** `Space`, `Size`, `Line`, `Radius`, `Color`, `TextRole`,
    `Tint` built only there, in ordered scales from an inventory of today's

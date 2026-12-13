@@ -95,6 +95,50 @@ pub struct Palette {
     pub viz_fail: Color,
     /// MatchCheck secondary within tolerance (visualization only).
     pub viz_within: Color,
+
+    /// Nested `{var}` chip fill.
+    pub var_ref: Color,
+    /// Action-category fills for tree pills and picker columns
+    /// (today's built-in dark pastels; Settings → Appearance
+    /// overrides land with `next-app`'s page-settings).
+    pub action_pastels: ActionPastels,
+}
+
+/// The built-in action-category fills, one per action group. These
+/// name no domain type: `sqyre-next-ui` matches its category to a
+/// field, so the theme stays dependency-free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionPastels {
+    /// Mouse & Keyboard actions.
+    pub mouse_keyboard: Color,
+    /// Detection actions (image search, OCR, find pixel, match check).
+    pub detection: Color,
+    /// Variable actions.
+    pub variables: Color,
+    /// Control-flow actions (loops, conditions, run macro).
+    pub control_flow: Color,
+    /// Wait actions.
+    pub wait: Color,
+    /// Everything else.
+    pub miscellaneous: Color,
+    /// Fill for unset/unknown values; never a category, so it is
+    /// never overridden.
+    pub warning: Color,
+}
+
+impl ActionPastels {
+    /// Today's built-in dark pastels, verbatim.
+    pub const fn dark() -> Self {
+        Self {
+            mouse_keyboard: Color::rgb(0x5E, 0x6B, 0x4A),
+            detection: Color::rgb(0x5A, 0x4A, 0x44),
+            variables: Color::rgb(0x2A, 0x42, 0x54),
+            control_flow: Color::rgb(0x3A, 0x5A, 0x58),
+            wait: Color::rgb(0x7B, 0x4E, 0x3E),
+            miscellaneous: Color::rgb(0x8A, 0x45, 0x68),
+            warning: Color::rgb(0x8A, 0x5A, 0x2A),
+        }
+    }
 }
 
 impl Palette {
@@ -144,6 +188,8 @@ impl Palette {
             viz_pass: Color::rgb(80, 255, 120),
             viz_fail: Color::rgb(255, 200, 60),
             viz_within: Color::rgb(120, 230, 180),
+            var_ref: Color::rgb(0x46, 0x62, 0x78),
+            action_pastels: ActionPastels::dark(),
         }
     }
 
@@ -203,5 +249,76 @@ mod tests {
                 "{fg:?} on surface is below AA"
             );
         }
+        // Button-face text, captions on canvas, and text on a light
+        // fill are the other pairs body text actually sits on.
+        for fg in [p.text, p.text_strong] {
+            assert!(
+                fg.contrast_ratio(&p.control) >= 4.5,
+                "{fg:?} on control is below AA"
+            );
+        }
+        for bg in [p.canvas, p.canvas_raised] {
+            assert!(
+                p.canvas_label.contrast_ratio(&bg) >= 4.5,
+                "canvas_label on {bg:?} is below AA"
+            );
+        }
+        assert!(
+            p.text_on_light.contrast_ratio(&p.brand_cream) >= 4.5,
+            "text_on_light on brand_cream is below AA"
+        );
+    }
+
+    #[test]
+    fn status_marks_meet_their_contrast_class_on_the_surface() {
+        let p = Palette::brand();
+        for fg in [
+            p.warning,
+            p.success,
+            p.info,
+            p.syntax_literal,
+            p.accent,
+            p.run_start,
+        ] {
+            assert!(
+                fg.contrast_ratio(&p.surface) >= 4.5,
+                "{fg:?} on surface is below AA"
+            );
+        }
+        // Today's status reds sit just under AA (4.35 / 4.19): they
+        // are marks, inventoried as-is; lifting them to 4.5 would be
+        // a look change, not inventory. They still clear the 3:1
+        // graphic floor with margin.
+        for fg in [p.danger, p.run_stop] {
+            assert!(
+                fg.contrast_ratio(&p.surface) >= 4.0,
+                "{fg:?} on surface dropped under 4.0"
+            );
+        }
+    }
+
+    #[test]
+    fn action_pastels_are_distinct_and_warning_is_none_of_them() {
+        let pastels = ActionPastels::dark();
+        let fills = [
+            pastels.mouse_keyboard,
+            pastels.detection,
+            pastels.variables,
+            pastels.control_flow,
+            pastels.wait,
+            pastels.miscellaneous,
+        ];
+        for (index, fill) in fills.iter().enumerate() {
+            assert!(
+                !fills[..index].contains(fill),
+                "pastel {fill:?} repeats an earlier category fill"
+            );
+            assert_ne!(*fill, pastels.warning, "warning fill is a category fill");
+        }
+        assert_ne!(
+            Palette::brand().var_ref,
+            pastels.variables,
+            "var chip fill is not the variables pastel"
+        );
     }
 }

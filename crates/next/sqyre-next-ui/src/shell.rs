@@ -3,7 +3,7 @@
 //! applies intents after each frame. The theme names no egui type;
 //! this module is where theme values become egui objects.
 
-use sqyre_next_theme::{TextRole, Theme, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
+use sqyre_next_theme::{Line, TextRole, Theme, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
 
 use crate::path::Path;
 use crate::view::{App, ShowCx, View};
@@ -54,17 +54,18 @@ fn build_visuals(theme: &Theme) -> egui::Visuals {
     v.error_fg_color = c(p.danger);
     v.warn_fg_color = c(p.warning);
     v.selection.bg_fill = c(p.accent_selected);
-    v.selection.stroke = egui::Stroke::new(1.0, c(p.brand_cream));
-    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, c(p.accent_line));
+    v.selection.stroke = egui::Stroke::new(Line::Hairline.width(), c(p.brand_cream));
+    v.widgets.noninteractive.bg_stroke =
+        egui::Stroke::new(Line::Hairline.width(), c(p.accent_line));
     v.widgets.noninteractive.fg_stroke.color = c(p.text_muted);
-    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, c(p.accent));
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent));
     v.widgets.hovered.weak_bg_fill = c(p.accent_tint);
     v.widgets.hovered.bg_fill = c(p.accent_hover);
-    v.widgets.active.bg_stroke = egui::Stroke::new(1.0, c(p.accent));
+    v.widgets.active.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent));
     v.widgets.active.weak_bg_fill = c(p.accent_pressed);
-    v.widgets.open.bg_stroke = egui::Stroke::new(1.0, c(p.accent_line));
-    v.window_stroke = egui::Stroke::new(1.0, c(p.accent));
-    v.text_cursor.stroke = egui::Stroke::new(2.0, c(p.accent));
+    v.widgets.open.bg_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent_line));
+    v.window_stroke = egui::Stroke::new(Line::Hairline.width(), c(p.accent));
+    v.text_cursor.stroke = egui::Stroke::new(Line::Focus.width(), c(p.accent));
     v
 }
 
