@@ -1355,6 +1355,11 @@ Pile-3 ballot (owner): the surfaces shortcut gate exempts the palette
 toggle from its text-focus half (a prompt, the chooser or a recorder
 still blocks it); `surfaces.md` is amended to match, with the focus
 test pinning both halves.
+Pile-3 ballot concluded (owner): the dead pass-through flag is
+dropped everywhere (domain fields, the `ContinueWaiter` port, the
+bridges, the executor, the maps) — the hooks are passive, so
+continue keys always reach the focused app, as they always did;
+`waiting-actions.md` and `action-tree.md` are amended to match.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).

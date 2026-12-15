@@ -90,7 +90,7 @@ fn a_pause_on_a_lone_esc_resumes_and_does_not_stop() {
             keys: vec![Key::Esc],
             hold_repeat: false,
         }];
-        wait.wait_for_chord(&esc, false, &signal)
+        wait.wait_for_chord(&esc, &signal)
     });
     while !r.bridges().continue_wait.continue_is_escape() {
         thread::yield_now();
@@ -151,7 +151,7 @@ fn a_stop_is_raised_before_the_wait_chords_and_recording_see_the_key() {
             keys: vec![Key::F12],
             hold_repeat: false,
         }];
-        let outcome = wait.wait_for_chord(&f12, false, &signal);
+        let outcome = wait.wait_for_chord(&f12, &signal);
         // However the wait ended, the stop was already up.
         (outcome, signal.is_stopped())
     });

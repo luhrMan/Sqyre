@@ -166,7 +166,6 @@ impl ContinueWaiter for ContinueWait {
     fn wait_for_chord(
         &self,
         chords: &[ChordWait],
-        _pass_through: bool,
         stop: &StopSignal,
     ) -> Result<WaitOutcome<usize>, WaitError> {
         if self.source == ContinueSource::Unavailable {

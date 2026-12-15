@@ -15,7 +15,7 @@ type Waiting = JoinHandle<Result<WaitOutcome<usize>, WaitError>>;
 /// A wait on another thread, armed when this returns.
 fn start(wait: &ContinueWait, chords: Vec<ChordWait>, stop: StopSignal) -> Waiting {
     let waiter = wait.clone();
-    let handle = thread::spawn(move || waiter.wait_for_chord(&chords, false, &stop));
+    let handle = thread::spawn(move || waiter.wait_for_chord(&chords, &stop));
     while !wait.is_waiting() {
         thread::yield_now();
     }
@@ -67,7 +67,7 @@ fn a_held_hold_repeat_chord_fires_again() {
     press(&wait, &[Key::Down]);
     assert_eq!(done(waiting), WaitOutcome::Done(0));
     // Still held: the next wait fires with no new key event.
-    let again = wait.wait_for_chord(&down, false, &StopSignal::never());
+    let again = wait.wait_for_chord(&down, &StopSignal::never());
     assert_eq!(again.expect("wait"), WaitOutcome::Done(0));
 }
 
@@ -102,23 +102,23 @@ fn a_wait_nothing_can_end_is_refused() {
     let two = [chord(&[Key::Space], false), chord(&[Key::A], false)];
     let none = ContinueWait::new(ContinueSource::Unavailable);
     assert!(matches!(
-        none.wait_for_chord(&one, false, &never),
+        none.wait_for_chord(&one, &never),
         Err(WaitError::Unavailable)
     ));
     let signal = ContinueWait::new(ContinueSource::Signal);
     assert_eq!(signal.source(), ContinueSource::Signal);
     assert!(matches!(
-        signal.wait_for_chord(&two, false, &never),
+        signal.wait_for_chord(&two, &never),
         Err(WaitError::Unavailable)
     ));
     let keys = ContinueWait::new(ContinueSource::Keys);
     assert!(matches!(
-        keys.wait_for_chord(&[chord(&[], false)], false, &never),
+        keys.wait_for_chord(&[chord(&[], false)], &never),
         Err(WaitError::NoChords)
     ));
     let failsafe = [chord(&[Key::Esc, Key::Ctrl, Key::Alt, Key::RShift], false)];
     assert!(matches!(
-        keys.wait_for_chord(&failsafe, false, &never),
+        keys.wait_for_chord(&failsafe, &never),
         Err(WaitError::Chord(KeyError::WaitChordIsFailsafe))
     ));
     assert!(!keys.is_waiting());

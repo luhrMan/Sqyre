@@ -48,12 +48,12 @@ pub enum WaitError {
 
 /// Blocks until one of a set of chords is pressed.
 pub trait ContinueWaiter: Send + Sync {
-    /// The index of the chord pressed. `pass_through` lets the keys reach
-    /// the focused app too.
+    /// The index of the chord pressed. The keys themselves always
+    /// reach the focused app too: the hooks are passive, so no
+    /// wait can hold a chord back.
     fn wait_for_chord(
         &self,
         chords: &[ChordWait],
-        pass_through: bool,
         stop: &StopSignal,
     ) -> Result<WaitOutcome<usize>, WaitError>;
 }

@@ -191,11 +191,11 @@ mod tests {
         );
         // Continue-key wait with/without message.
         assert_eq!(
-            ActionKind::continue_key_wait("", Vec::new(), false).display_name(),
+            ActionKind::continue_key_wait("", Vec::new()).display_name(),
             "Wait for key"
         );
         assert_eq!(
-            ActionKind::continue_key_wait("check map", Vec::new(), false).display_name(),
+            ActionKind::continue_key_wait("check map", Vec::new()).display_name(),
             "Wait: check map"
         );
         // SetVariable lists assigned names, falls back to the bare label.

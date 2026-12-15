@@ -287,7 +287,6 @@ mod tests {
                     keys: vec![Key::Esc],
                     hold_repeat: false,
                 }],
-                false,
                 &StopSignal::never(),
             )
         });

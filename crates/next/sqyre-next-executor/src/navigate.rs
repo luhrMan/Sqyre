@@ -235,10 +235,7 @@ impl Runner<'_> {
         let waits: Vec<ChordWait> = chords.iter().map(|(w, _)| w.clone()).collect();
         loop {
             let s = &self.kit.services;
-            let index = match s
-                .waiter
-                .wait_for_chord(&waits, nav.options.pass_through, &s.stop)?
-            {
+            let index = match s.waiter.wait_for_chord(&waits, &s.stop)? {
                 WaitOutcome::Done(index) if !self.stopped() => index,
                 _ => return Ok(Flow::Stopped),
             };

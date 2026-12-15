@@ -156,22 +156,16 @@ impl ActionKind {
             time,
             message: String::new(),
             continue_key: Vec::new(),
-            pass_through: false,
         })
     }
 
     /// Wait until the continue chord is pressed (former Pause).
-    pub fn continue_key_wait(
-        message: impl Into<String>,
-        continue_key: Vec<crate::Key>,
-        pass_through: bool,
-    ) -> Self {
+    pub fn continue_key_wait(message: impl Into<String>, continue_key: Vec<crate::Key>) -> Self {
         Self::Wait(Wait {
             mode: WaitMode::ContinueKey,
             time: Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
             message: message.into(),
             continue_key,
-            pass_through,
         })
     }
 }

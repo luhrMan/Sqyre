@@ -27,7 +27,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error. There is no separate While.
 - A name is optional on every action that has one.
 - Image Search's targets list, in the form and its tooltip, is the set it will search: its picked items and the items its tag filters bring in, in the action's search order, each row tinted by whether a filter includes or excludes it ([lists.md](lists.md)). An exclude filter never drops a picked item.
-- An action's unused fields ([fields.md](fields.md)): Wait's time in Continue Key mode, and its message, continue keys and pass through in Timed mode; Focus Window's app and title when it focuses the previous window; Mouse Move's smooth low, high and delay while Smooth is off; a detection's wait seconds and interval when it searches Once, and its max iterations unless it repeats as a loop; Image Search's then-order when sorted manually, and its tag priority unless sorted by tags; a clause's right side for "is set" and "is empty".
+- An action's unused fields ([fields.md](fields.md)): Wait's time in Continue Key mode, and its message and continue keys in Timed mode; Focus Window's app and title when it focuses the previous window; Mouse Move's smooth low, high and delay while Smooth is off; a detection's wait seconds and interval when it searches Once, and its max iterations unless it repeats as a loop; Image Search's then-order when sorted manually, and its tag priority unless sorted by tags; a clause's right side for "is set" and "is empty".
 - While Smooth is on, Mouse Move's smooth low is at most its smooth high; a glide with low above high is reported on the low field and the macro does not run until it is fixed. While Smooth is off, neither is checked.
 
 ## Examples
@@ -85,7 +85,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### Unused fields
 
-- the one where a Wait stands in Timed mode, a glide stands still, or a detection searches Once → the fields those modes leave unused (Wait's message, continue keys and pass through; smooth high and delay; the wait's seconds) are unchecked until the mode uses them
+- the one where a Wait stands in Timed mode, a glide stands still, or a detection searches Once → the fields those modes leave unused (Wait's message and continue keys; smooth high and delay; the wait's seconds) are unchecked until the mode uses them
   `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
 
 ## Out of scope

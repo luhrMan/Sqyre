@@ -111,7 +111,6 @@ mod tests {
                 wrap_edges: true,
                 move_cursor_with_nav: true,
                 smooth: false,
-                pass_through: false,
                 hold_repeat: true,
             },
             select: sqyre_next_domain::Press::default(),

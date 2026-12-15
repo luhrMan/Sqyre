@@ -31,7 +31,6 @@ fn timed(ms: i64) -> Action {
         time: Millis(ScalarValue::Int(ms)),
         message: String::new(),
         continue_key: Vec::new(),
-        pass_through: false,
     }))
 }
 
@@ -353,7 +352,6 @@ fn a_stop_during_a_continue_key_wait_ends_the_run() {
         time: Millis(ScalarValue::Int(0)),
         message: "Ready {Who}".into(),
         continue_key: vec![Key::F2],
-        pass_through: false,
     }));
     h.run(vec![
         wait.clone(),

@@ -401,7 +401,6 @@ impl ContinueWaiter for ScriptedWaiter {
     fn wait_for_chord(
         &self,
         chords: &[ChordWait],
-        _pass_through: bool,
         stop: &StopSignal,
     ) -> Result<WaitOutcome<usize>, WaitError> {
         if chords.is_empty() {

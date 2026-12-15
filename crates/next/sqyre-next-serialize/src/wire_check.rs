@@ -408,7 +408,7 @@ mod tests {
             (
                 "type: wait\n      passthrough: 3",
                 "/root/subactions/0/passthrough",
-                "expected true or false",
+                "unknown key \"passthrough\"",
             ),
             (
                 "type: wait\n      continuekey: [1]",

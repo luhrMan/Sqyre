@@ -1060,13 +1060,6 @@ pub struct NavOptions {
     /// The mouse glides to each cell rather than jumping.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub smooth: bool,
-    /// The navigation keys also reach the focused app.
-    #[serde(
-        rename = "passthrough",
-        default,
-        skip_serializing_if = "crate::is_default"
-    )]
-    pub pass_through: bool,
     /// Holding a navigation key keeps moving.
     #[serde(
         rename = "holdrepeat",
@@ -1084,7 +1077,6 @@ impl Default for NavOptions {
             wrap_edges: On::value(),
             move_cursor_with_nav: On::value(),
             smooth: false,
-            pass_through: false,
             hold_repeat: false,
         }
     }
@@ -1521,13 +1513,6 @@ pub struct Wait {
     #[serde(rename = "continuekey", default, skip_serializing_if = "Vec::is_empty")]
     #[field(label = "Continue keys", needed, summary = tree)]
     pub continue_key: Vec<Key>,
-    /// The continue keys also reach the focused app.
-    #[serde(
-        rename = "passthrough",
-        default,
-        skip_serializing_if = "crate::is_default"
-    )]
-    pub pass_through: bool,
 }
 
 impl Default for Wait {
@@ -1537,7 +1522,6 @@ impl Default for Wait {
             time: WaitTime::value(),
             message: String::new(),
             continue_key: Vec::new(),
-            pass_through: false,
         }
     }
 }
@@ -1546,9 +1530,7 @@ impl Default for Wait {
 impl Unused for Wait {
     fn unused(&self, field: FieldId<Self>) -> bool {
         match self.mode {
-            WaitMode::Timed => {
-                field == Self::MESSAGE || field == Self::CONTINUE_KEY || field == Self::PASS_THROUGH
-            }
+            WaitMode::Timed => field == Self::MESSAGE || field == Self::CONTINUE_KEY,
             WaitMode::ContinueKey => field == Self::TIME,
         }
     }

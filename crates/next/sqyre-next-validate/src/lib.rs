@@ -1587,7 +1587,7 @@ mod tests {
     }
 
     fn continue_key_wait(keys: &[Key]) -> Action {
-        Action::new(ActionKind::continue_key_wait("", keys.to_vec(), false))
+        Action::new(ActionKind::continue_key_wait("", keys.to_vec()))
     }
 
     use sqyre_next_domain::test_support::{blank_with, set_var};
@@ -2410,7 +2410,7 @@ mod tests {
         };
 
         // (action, field, ignored, whether validate passes)
-        let cases: [(Action, &FieldSpec, bool, Option<bool>); 25] = [
+        let cases: [(Action, &FieldSpec, bool, Option<bool>); 23] = [
             (
                 detection(RepeatMode::Once),
                 sqyre_next_domain::WaitTilFoundConfig::WAIT_TIL_FOUND_SECONDS.spec(),
@@ -2477,12 +2477,6 @@ mod tests {
                 None,
             ),
             (waited(WaitMode::Timed), Wait::MESSAGE.spec(), true, None),
-            (
-                waited(WaitMode::Timed),
-                Wait::PASS_THROUGH.spec(),
-                true,
-                None,
-            ),
             (waited(WaitMode::ContinueKey), Wait::TIME.spec(), true, None),
             (
                 waited(WaitMode::ContinueKey),
@@ -2493,12 +2487,6 @@ mod tests {
             (
                 waited(WaitMode::ContinueKey),
                 Wait::MESSAGE.spec(),
-                false,
-                None,
-            ),
-            (
-                waited(WaitMode::ContinueKey),
-                Wait::PASS_THROUGH.spec(),
                 false,
                 None,
             ),

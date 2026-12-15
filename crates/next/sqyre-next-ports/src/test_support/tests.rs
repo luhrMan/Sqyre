@@ -175,18 +175,18 @@ fn scripted_waits_end_stopped_when_stopped_or_out_of_answers() {
     let waiter = ScriptedWaiter::new(vec![Ok(WaitOutcome::Done(0))]);
     let never = StopSignal::never();
     assert!(matches!(
-        waiter.wait_for_chord(&[], false, &never),
+        waiter.wait_for_chord(&[], &never),
         Err(WaitError::NoChords)
     ));
     assert_eq!(
         waiter
-            .wait_for_chord(std::slice::from_ref(&chord), false, &never)
+            .wait_for_chord(std::slice::from_ref(&chord), &never)
             .expect("wait"),
         WaitOutcome::Done(0)
     );
     assert_eq!(
         waiter
-            .wait_for_chord(std::slice::from_ref(&chord), false, &never)
+            .wait_for_chord(std::slice::from_ref(&chord), &never)
             .expect("wait"),
         WaitOutcome::Stopped
     );

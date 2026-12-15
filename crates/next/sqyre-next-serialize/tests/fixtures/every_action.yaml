@@ -40,7 +40,6 @@ root:
       continuekey:
       - ctrl
       - f2
-      passthrough: true
   - type: imagesearch
     name: img
     targets:
@@ -186,7 +185,6 @@ root:
     wrapedges: false
     movecursorwithnav: false
     smooth: true
-    passthrough: true
     holdrepeat: true
     select:
       key: e

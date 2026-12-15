@@ -366,7 +366,7 @@ impl<'k> Runner<'k> {
                     keys: w.continue_key.clone(),
                     hold_repeat: false,
                 }];
-                match s.waiter.wait_for_chord(&chord, w.pass_through, &s.stop)? {
+                match s.waiter.wait_for_chord(&chord, &s.stop)? {
                     WaitOutcome::Done(_) if !self.stopped() => Ok(Flow::Next),
                     _ => Ok(Flow::Stopped),
                 }
