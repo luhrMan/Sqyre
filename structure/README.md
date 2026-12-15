@@ -1270,6 +1270,12 @@ Pile-1 ballot concluded (owner): the recording macro-action and
 screen-click rules, the action-logs one-list rule and the entities
 reserved-rename rule are removed; their existing examples (the grab pick)
 stand as written.
+Pile-1 ballot concluded (owner): every runtime rule put to the ballot is
+accepted with examples citing its existing new-tree tests — the overlay
+pressing, context-menu, hub-fan, placement and tooltip rules, the waiting
+Wait-mode, blank-Wait and variable-expansion rules, the search-detection
+wait-choice rule and the playback press rule. The two links to a
+non-existent action-tree unused-fields anchor now point at the map.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).

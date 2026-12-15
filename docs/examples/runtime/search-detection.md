@@ -7,7 +7,7 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 ## Rules
 
 - Image Search, OCR, and Find Pixel wait, time out, retry and stop identically. Only their latency differs (OCR stays heavier).
-- The author's wait choice is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is an advanced option of the same wait. The wait's fields the choice does not use are unused ([action-tree.md](../ui/action-tree.md#unused-fields)).
+- The author's wait choice is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is an advanced option of the same wait. The wait's fields the choice does not use are unused ([action-tree.md](../ui/action-tree.md)).
 - An empty X, Y or text output writes nothing ([action-tree.md](../ui/action-tree.md#saved-values)).
 - After a wait times out, one final search runs.
 - A capture or resolve failure is a miss (logged, then retried), not an abort of the macro.
@@ -36,6 +36,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
 - the one where a Find Pixel's colour is "{Shade}" and Shade holds "red" → the run fails at that action  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_colour_variable_that_holds_no_colour_is_a_run_error`
+- the one where a detection's wait choice leaves its seconds and interval unused → those fields are unchecked until the mode uses them
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
 
 ## Out of scope
 

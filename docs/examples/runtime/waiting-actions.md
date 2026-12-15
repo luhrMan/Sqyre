@@ -19,7 +19,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 ### Wait
 
-- Wait has two modes: **Timed** (sleep **Time** ms) and **Continue key** (**Message**, **Continue keys**, **Pass through**). The other mode's fields are unused ([action-tree.md](../ui/action-tree.md#unused-fields)); Continue key requires a chord.
+- Wait has two modes: **Timed** (sleep **Time** ms) and **Continue key** (**Message**, **Continue keys**, **Pass through**). The other mode's fields are unused ([action-tree.md](../ui/action-tree.md)); Continue key requires a chord.
 - Blank Wait seeds Timed with the default duration.
 - Continue key passes the chord through when asked and uses the Android continue path on Android.
 
@@ -59,6 +59,18 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
 - the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_stop_ends_a_detection_wait_promptly`
+
+### Wait
+
+- the one where a Continue-key Wait holds no chord → validation requires its continue key, the other mode's fields standing unused
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::validate_action_continue_key_wait_requires_continue_key`
+- the one where a blank Wait is made → it seeds as Timed with the default duration
+  `Test: crates/next/sqyre-next-domain/src/action/model.rs::omitted_wait_time_defaults_to_one_second`
+
+### Prompt answers
+
+- the one where a consumer's setting holds a variable of item lines → the variable expands first, newline-split, before the search resolves its targets
+  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
 
 ## Out of scope
 

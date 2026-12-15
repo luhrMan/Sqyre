@@ -20,6 +20,8 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - the one where a run moves, clicks, scrolls, presses a key, types and waits → the mouse delay follows the move, click and scroll, the keyboard delay the key and the text, and neither the wait  
   `Test: crates/next/sqyre-next-domain/src/action/meta.rs::the_delay_after_an_action_comes_from_the_action`  
   `Test: crates/next/sqyre-next-executor/src/run/tests.rs::the_delays_follow_each_action_by_its_kind`
+- the one where a press says Down, Up or Tap → exactly the down, the up, or down-then-up goes out
+  `Test: crates/next/sqyre-next-executor/src/input/tests.rs::a_press_sends_down_up_or_both_and_a_smooth_move_says_so`
 
 ## Out of scope
 
