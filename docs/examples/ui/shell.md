@@ -43,6 +43,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/next/sqyre-next-app/src/lib.rs::command_enablement_table`
+- the one where a declared Number variable starts with a non-number → its row is marked, the macro does not run, and saving elsewhere does not rewrite it; an empty start is allowed  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_number_variable_start_must_be_a_number`
 - the one where db.yaml holds a macro that does not load → it stays in the library and is saved back as written  
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_does_not_load_survives_a_save_as_written`
 - the one where db.yaml is not a db.yaml (not YAML, a list, `programs:` a list, an unknown section, aliases, too large) → the load fails  

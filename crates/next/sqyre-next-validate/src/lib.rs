@@ -52,6 +52,11 @@ pub enum ValidateError {
     InvalidVariable(&'static str),
     #[error("invalid variable: {name:?} is a reserved runtime builtin name")]
     ReservedVariable { name: String },
+    /// A declared Number variable's starting value is not a number
+    /// (owner, 2026-12-13): the macro loads and saves, its row shows
+    /// the problem, and it does not run until the value is fixed.
+    #[error("variable {} is a Number but its starting value is not a number", name.as_str())]
+    NumberVariableStart { name: EntityName<kind::Variable> },
     /// Variable-reference / scalar-coercion failure while validating.
     #[error(transparent)]
     Resolve(#[from] sqyre_next_domain::ResolveError),
@@ -997,7 +1002,33 @@ pub fn validate_macro(macro_: &Macro) -> Result<()> {
     check_macro_delay("global delay", macro_.meta.global_delay)?;
     check_macro_delay("keyboard delay", macro_.meta.keyboard_delay)?;
     check_macro_delay("mouse delay", macro_.meta.mouse_delay)?;
+    check_variable_starts(macro_)?;
     validate_action_tree(&macro_.root, Some(macro_))
+}
+
+/// Whether a declaration's starting value may stand: empty (no
+/// starting value), or — for a Number variable — a number, integer
+/// or decimal. Text and Auto starting values are never checked.
+pub fn number_variable_start_ok(decl: &sqyre_next_domain::VariableDecl) -> bool {
+    use sqyre_next_domain::VariableType;
+    if decl.type_ != VariableType::Number {
+        return true;
+    }
+    let trimmed = decl.initial_value.trim();
+    trimmed.is_empty()
+        || trimmed.parse::<i64>().is_ok()
+        || trimmed.parse::<f64>().is_ok_and(|value| value.is_finite())
+}
+
+/// Every declared Number variable's starting value is empty (no
+/// starting value) or a number — integer or decimal.
+fn check_variable_starts(macro_: &Macro) -> Result<()> {
+    for (_id, name, decl) in macro_.variable_decls.entries() {
+        if !number_variable_start_ok(decl) {
+            return Err(ValidateError::NumberVariableStart { name: name.clone() });
+        }
+    }
+    Ok(())
 }
 
 fn check_macro_delay(field: &'static str, value: i32) -> Result<()> {
@@ -2283,5 +2314,45 @@ mod tests {
         // A unary clause leaves its right side unchecked.
         assert!(clause(ConditionOperator::IsEmpty).ignores(&ConditionClause::RIGHT));
         assert!(!clause(ConditionOperator::Equals).ignores(&ConditionClause::RIGHT));
+    }
+
+    /// A declared Number variable whose starting value is not a number
+    /// is a validation error on that variable; empty stays allowed, and
+    /// Text/Auto values are never checked (owner, 2026-12-13).
+    #[test]
+    fn a_number_variable_start_must_be_a_number() {
+        use sqyre_next_domain::{kind, VariableDecl, VariableType};
+        fn with_decl(decl: VariableDecl) -> Macro {
+            let mut macro_ = Macro::with_meta(sqyre_next_domain::MacroMeta::default());
+            macro_.variable_decls.add(
+                sqyre_next_domain::EntityName::<kind::Variable>::new("count"),
+                decl,
+            );
+            macro_
+        }
+        let number = |initial: &str| VariableDecl {
+            type_: VariableType::Number,
+            initial_value: initial.to_string(),
+            ..VariableDecl::default()
+        };
+        for good in ["", " ", "5", "-3", "2.5", "1e3"] {
+            assert!(
+                validate_macro(&with_decl(number(good))).is_ok(),
+                "{good:?} must pass"
+            );
+        }
+        for bad in ["abc", "1.2.3", "inf", "NaN", "five"] {
+            let error = validate_macro(&with_decl(number(bad))).expect_err("must fail");
+            assert!(
+                matches!(error, ValidateError::NumberVariableStart { .. }),
+                "{bad:?}: {error}"
+            );
+        }
+        let text = VariableDecl {
+            type_: VariableType::Text,
+            initial_value: "abc".to_string(),
+            ..VariableDecl::default()
+        };
+        assert!(validate_macro(&with_decl(text)).is_ok());
     }
 }

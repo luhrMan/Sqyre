@@ -32,8 +32,9 @@ use sqyre_next_validate::ValidateError;
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
 use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
-    broken_path, ActionFormView, MacroCenterView, MacroListRow, MacroListView, MacroPageView,
-    MetaFormView, PageKind, PageView, SqyreRoot, StatusView, ToolbarView,
+    broken_path, variable_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroListRow,
+    MacroListView, MacroPageView, MetaFormView, PageKind, PageView, RightFormView, SqyreRoot,
+    StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
 };
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -116,6 +117,22 @@ pub struct SqyreApp {
     collapsed_groups: HashSet<String>,
     /// Whether the Add Action picker is open.
     add_action_open: bool,
+    /// Which centre view shows now.
+    macro_view: MacroCenterKind,
+    /// The declared variable selected in the Variables view.
+    selected_variable: Option<EntityId<kind::Variable>>,
+    var_draft: Option<Draft<sqyre_next_domain::VariableDecl>>,
+    var_base: Option<sqyre_next_domain::VariableDecl>,
+    var_dirty: bool,
+    /// Declared-variable rows for the selected macro (derived at refresh).
+    variable_rows: Vec<VariableRow>,
+    /// Built-in catalog rows (`name — description`), monitor-count sized.
+    builtin_rows: Vec<(String, &'static str)>,
+    /// Live monitor count at load, for the built-ins catalog.
+    monitor_count: usize,
+    /// The runtime variables as last snapshotted for the Variables
+    /// view (read live there; untouched in other views).
+    runtime_snapshot: Vec<(String, String)>,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -171,6 +188,7 @@ impl SqyreApp {
         let options = Arc::new(build_ref_options(handle.library()));
         let snapshot = handle.library().clone();
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
+        let monitor_count = adapters.capture.monitors().len();
         let mut app = Self {
             handle,
             data_dir: data_dir.clone(),
@@ -215,6 +233,15 @@ impl SqyreApp {
             selected_broken: None,
             collapsed_groups: HashSet::new(),
             add_action_open: false,
+            macro_view: MacroCenterKind::Tree,
+            selected_variable: None,
+            var_draft: None,
+            var_base: None,
+            var_dirty: false,
+            variable_rows: Vec::new(),
+            builtin_rows: Vec::new(),
+            monitor_count,
+            runtime_snapshot: Vec::new(),
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -409,6 +436,104 @@ impl SqyreApp {
         };
     }
 
+    fn ensure_var_draft(&mut self) {
+        let Some(variable_id) = self.selected_variable else {
+            self.var_draft = None;
+            self.var_base = None;
+            self.var_dirty = false;
+            return;
+        };
+        if self
+            .var_draft
+            .as_ref()
+            .is_some_and(|draft| draft.target().id() == variable_id)
+        {
+            return;
+        }
+        let library = self.handle.library();
+        let Some(target) = library.target::<kind::Variable>(variable_id) else {
+            self.var_draft = None;
+            self.var_base = None;
+            self.var_dirty = false;
+            return;
+        };
+        match library.draft::<sqyre_next_domain::VariableDecl>(target) {
+            Some(draft) => {
+                self.var_base = Some(draft.value.clone());
+                self.var_draft = Some(draft);
+                self.recompute_var_dirty();
+            }
+            None => {
+                self.var_draft = None;
+                self.var_base = None;
+                self.var_dirty = false;
+            }
+        }
+    }
+
+    fn recompute_var_dirty(&mut self) {
+        self.var_dirty = match (&self.var_draft, &self.var_base) {
+            (Some(draft), Some(base)) => {
+                serde_yaml::to_string(&draft.value).unwrap_or_default()
+                    != serde_yaml::to_string(base).unwrap_or_default()
+            }
+            _ => false,
+        };
+    }
+
+    fn save_var(&mut self) {
+        let Some(variable_id) = self.selected_variable else {
+            return;
+        };
+        if !self.var_dirty {
+            return;
+        }
+        // The Number-start check is this draft's own gate: an unusable
+        // start keeps the draft for fixing (the walk shows the row's
+        // problem; saving elsewhere would not rewrite it either way).
+        if let Some(draft) = &self.var_draft {
+            if !sqyre_next_validate::number_variable_start_ok(&draft.value) {
+                let name = self
+                    .variable_rows
+                    .iter()
+                    .find(|row| row.id == variable_id)
+                    .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
+                    .unwrap_or_else(|| EntityName::new(""));
+                self.report(
+                    variable_path(variable_id),
+                    sqyre_next_validate::ValidateError::NumberVariableStart { name }.to_string(),
+                );
+                return;
+            }
+        }
+        let Some(draft) = self.var_draft.take() else {
+            return;
+        };
+        let edited_value = draft.value.clone();
+        let scope = variable_path(variable_id);
+        match self.commit_ops(vec![Op::update(draft)], &scope) {
+            true => {
+                self.problems.lock().retain_not_at(&scope);
+                self.var_base = None;
+                self.refresh_derived();
+                self.ensure_var_draft();
+            }
+            false => {
+                let library = self.handle.library();
+                if let Some(target) = library.target::<kind::Variable>(variable_id) {
+                    if let Some(mut fresh) =
+                        library.draft::<sqyre_next_domain::VariableDecl>(target)
+                    {
+                        self.var_base = Some(fresh.value.clone());
+                        fresh.value = edited_value;
+                        self.var_draft = Some(fresh);
+                        self.recompute_var_dirty();
+                    }
+                }
+            }
+        }
+    }
+
     fn save_meta(&mut self) {
         let Some(macro_id) = self.selected_macro else {
             return;
@@ -551,6 +676,63 @@ impl SqyreApp {
                 self.meta_draft = None;
                 self.meta_base = None;
                 self.meta_dirty = false;
+            }
+        }
+        // Declared-variable rows for the selected macro, with the
+        // Number-start problem marked per row.
+        self.variable_rows = self
+            .selected_macro
+            .and_then(|id| library.macros().by_id(id))
+            .map(|(_, macro_)| {
+                macro_
+                    .variable_decls
+                    .entries()
+                    .map(|(id, name, decl)| VariableRow {
+                        id,
+                        name: name.as_str().to_string(),
+                        kind_label: decl.type_.label().to_string(),
+                        problem: !sqyre_next_validate::number_variable_start_ok(decl),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if self
+            .selected_variable
+            .is_some_and(|id| !self.variable_rows.iter().any(|row| row.id == id))
+        {
+            self.selected_variable = None;
+            self.var_draft = None;
+            self.var_base = None;
+            self.var_dirty = false;
+        }
+        self.builtin_rows = sqyre_next_domain::builtin_variable_catalog(self.monitor_count)
+            .into_iter()
+            .map(|info| (info.name.as_str().to_string(), info.description))
+            .collect();
+        // The variable draft rebases like the others when its base moved.
+        if self.var_draft.is_some() {
+            let current = self.selected_variable.and_then(|id| {
+                self.selected_macro
+                    .and_then(|mid| library.macros().by_id(mid))
+                    .and_then(|(_, macro_)| macro_.variable_decls.by_id(id))
+                    .map(|(_, decl)| decl.clone())
+            });
+            match current {
+                Some(current) if self.var_base.as_ref().is_some_and(|base| base != &current) => {
+                    let scope = variable_path(self.selected_variable.expect("draft checked above"));
+                    self.var_base = Some(current);
+                    self.recompute_var_dirty();
+                    self.problems.lock().warning(
+                        scope,
+                        "This variable changed elsewhere; your edits still apply on top of the new version",
+                    );
+                }
+                None => {
+                    self.var_draft = None;
+                    self.var_base = None;
+                    self.var_dirty = false;
+                }
+                _ => {}
             }
         }
         self.live_filters = collect_live_filters(&library);
@@ -799,6 +981,12 @@ impl SqyreApp {
                     self.rename_text.clear();
                 }
             }
+            Some(Segment::Variable(id)) => {
+                self.selected_variable = Some(*id);
+                self.var_draft = None;
+                self.var_base = None;
+                self.var_dirty = false;
+            }
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
                 // offered are exactly those). Leaving a page closes its
@@ -807,6 +995,12 @@ impl SqyreApp {
                 if let Some(page) = PageKind::from_path_name(name) {
                     if PageKind::LANDED.contains(&page) {
                         self.page = page;
+                    }
+                }
+                // A centre-view tab, likewise only for landed views.
+                if let Some(kind) = MacroCenterKind::from_path_name(name) {
+                    if MacroCenterKind::LANDED.contains(&kind) {
+                        self.macro_view = kind;
                     }
                 }
             }
@@ -1020,6 +1214,35 @@ impl SqyreApp {
             .any(|segment| matches!(segment, Segment::Field("group")))
         {
             self.recompute_macro_rows();
+            return;
+        }
+        // The variable form's fields (Variables view, no action
+        // segment): dirty measure and the Number-start gate.
+        if self.macro_view == MacroCenterKind::Variables
+            && !path
+                .segments()
+                .iter()
+                .any(|segment| matches!(segment, Segment::Action(_)))
+            && self.var_draft.is_some()
+        {
+            self.recompute_var_dirty();
+            if let (Some(variable_id), Some(draft)) = (self.selected_variable, &self.var_draft) {
+                let scope = variable_path(variable_id);
+                self.problems.lock().retain_not_at(&scope);
+                if !sqyre_next_validate::number_variable_start_ok(&draft.value) {
+                    let name = self
+                        .variable_rows
+                        .iter()
+                        .find(|row| row.id == variable_id)
+                        .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
+                        .unwrap_or_else(|| EntityName::new(""));
+                    self.problems.lock().error(
+                        scope,
+                        sqyre_next_validate::ValidateError::NumberVariableStart { name }
+                            .to_string(),
+                    );
+                }
+            }
             return;
         }
         // The meta form's fields (no action segment, deeper than the
@@ -1261,13 +1484,19 @@ impl SqyreApp {
             Command::Move => self.keyboard_move(path).is_some() && self.writable() && !running,
             Command::Save => {
                 // By path: an action's strip saves its draft, a macro's
-                // strip saves the meta draft.
+                // strip the meta draft, a variable's strip the variable.
                 let has_action = path
                     .segments()
                     .iter()
                     .any(|segment| matches!(segment, Segment::Action(_)));
+                let has_variable = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
                     self.draft.is_some() && self.draft_dirty && self.writable() && !running
+                } else if has_variable {
+                    self.var_draft.is_some() && self.var_dirty && self.writable() && !running
                 } else {
                     self.meta_draft.is_some() && self.meta_dirty && self.writable() && !running
                 }
@@ -1277,8 +1506,14 @@ impl SqyreApp {
                     .segments()
                     .iter()
                     .any(|segment| matches!(segment, Segment::Action(_)));
+                let has_variable = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
                     self.draft.is_some()
+                } else if has_variable {
+                    self.var_draft.is_some()
                 } else {
                     self.meta_draft.is_some()
                 }
@@ -1451,8 +1686,14 @@ impl SqyreApp {
                     .segments()
                     .iter()
                     .any(|segment| matches!(segment, Segment::Action(_)));
+                let has_variable = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
                     self.save_draft();
+                } else if has_variable {
+                    self.save_var();
                 } else {
                     self.save_meta();
                 }
@@ -1462,12 +1703,23 @@ impl SqyreApp {
                     .segments()
                     .iter()
                     .any(|segment| matches!(segment, Segment::Action(_)));
+                let has_variable = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
                     self.draft = None;
                     self.draft_base = None;
                     self.draft_dirty = false;
                     if let Some(id) = self.selected_action {
                         self.problems.lock().retain_not_at(&Path::action(id));
+                    }
+                } else if has_variable {
+                    self.var_draft = None;
+                    self.var_base = None;
+                    self.var_dirty = false;
+                    if let Some(id) = self.selected_variable {
+                        self.problems.lock().retain_not_at(&variable_path(id));
                     }
                 } else {
                     self.meta_draft = None;
@@ -1743,6 +1995,7 @@ impl App for SqyreApp {
         self.refresh_problem_flags();
         self.ensure_draft();
         self.ensure_meta_draft();
+        self.ensure_var_draft();
         let undo = if self.running.is_some() {
             sqyre_next_persist::UndoState::default()
         } else {
@@ -1793,6 +2046,15 @@ impl App for SqyreApp {
             )
         };
         let theme = self.current_theme();
+        if self.macro_view == MacroCenterKind::Variables {
+            self.runtime_snapshot = self
+                .shared
+                .live_vars
+                .snapshot()
+                .into_iter()
+                .map(|(name, value)| (name.as_str().to_string(), value))
+                .collect();
+        }
         Frame {
             root: SqyreRoot {
                 toolbar: ToolbarView {
@@ -1821,6 +2083,7 @@ impl App for SqyreApp {
                         query: &mut self.macro_query,
                         sort: &mut self.macro_sort,
                         collapsed: &mut self.collapsed_groups,
+                        macro_view: self.macro_view,
                     },
                     center: MacroCenterView {
                         rows: &self.tree_rows,
@@ -1837,11 +2100,26 @@ impl App for SqyreApp {
                         broken,
                         broken_delete_enabled,
                         add_open: &mut self.add_action_open,
+                        view: self.macro_view,
+                        variables: VariablesCenterView {
+                            declared: &self.variable_rows,
+                            selected: self.selected_variable,
+                            runtime: &self.runtime_snapshot,
+                            builtins: &self.builtin_rows,
+                        },
                     },
-                    form: ActionFormView {
-                        draft: self.draft.as_mut(),
-                        action_id: self.selected_action,
-                        dirty,
+                    form: if self.macro_view == MacroCenterKind::Variables {
+                        RightFormView::Variable(VariableFormView {
+                            draft: self.var_draft.as_mut(),
+                            variable_id: self.selected_variable,
+                            dirty: self.var_dirty,
+                        })
+                    } else {
+                        RightFormView::Action(ActionFormView {
+                            draft: self.draft.as_mut(),
+                            action_id: self.selected_action,
+                            dirty,
+                        })
                     },
                 }),
             },
@@ -3170,6 +3448,106 @@ mod tests {
             "saved kind: {:?}",
             saved.kind
         );
+    }
+
+    /// The Variables view: declared rows (a bad Number start marked),
+    /// runtime values, built-ins; editing the start to a number saves,
+    /// while a non-number is refused at the strip.
+    #[test]
+    fn variables_view_marks_and_gates_a_number_start() {
+        use sqyre_next_domain::VariableType;
+        use sqyre_next_ports::RuntimeVars as _;
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Macro>(macro_id)
+            .expect("target");
+        let decl = sqyre_next_domain::VariableDecl {
+            type_: VariableType::Number,
+            initial_value: "abc".to_string(),
+            ..sqyre_next_domain::VariableDecl::default()
+        };
+        let created = Op::create::<sqyre_next_domain::VariableDecl>(
+            sqyre_next_persist::InMacro {
+                macro_: target,
+                name: EntityName::<kind::Variable>::new("count"),
+            },
+            decl,
+        );
+        assert!(app.commit_ops(vec![created], &Path::root()));
+        app.refresh_derived();
+        let row = &app.variable_rows[0];
+        assert_eq!(row.name, "count");
+        assert!(row.problem, "a non-number Number start is marked");
+        let variable_id = row.id;
+        // Publish a runtime value, as a run would.
+        app.shared
+            .live_vars
+            .publish(&[(EntityName::<kind::Variable>::new("count"), "41".to_string())]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Variables");
+        harness.run_steps(2);
+        assert_eq!(harness.state().macro_view, MacroCenterKind::Variables);
+        assert!(
+            harness.has_label_contains("count: Number"),
+            "declared row shows"
+        );
+        assert!(
+            harness.has_label_contains("count = 41"),
+            "runtime row shows"
+        );
+        assert!(
+            harness.has_label_contains("foundX") || harness.has_label_contains("CellX"),
+            "built-ins show"
+        );
+        harness.click_label("count: Number ⚠");
+        harness.run_steps(2);
+        let state = harness.state_mut();
+        assert_eq!(state.selected_variable, Some(variable_id));
+        state.ensure_var_draft();
+        // A non-number start is refused at Save; fixing it saves.
+        {
+            let draft = state.var_draft.as_mut().expect("var draft");
+            draft.value.initial_value = "xyz".to_string();
+        }
+        state.recompute_var_dirty();
+        state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
+        let saved = state
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .variable_decls
+            .by_id(variable_id)
+            .map(|(_, decl)| decl.initial_value.clone());
+        assert_eq!(
+            saved.as_deref(),
+            Some("abc"),
+            "refused save kept the stored value"
+        );
+        {
+            let draft = state.var_draft.as_mut().expect("var draft");
+            draft.value.initial_value = "42".to_string();
+        }
+        state.recompute_var_dirty();
+        state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
+        let saved = state
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .variable_decls
+            .by_id(variable_id)
+            .map(|(_, decl)| decl.initial_value.clone());
+        assert_eq!(saved.as_deref(), Some("42"), "fixed start saved");
     }
 
     /// Owner-copy broken count for the 0d live gate: set

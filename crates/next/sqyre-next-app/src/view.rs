@@ -158,7 +158,60 @@ impl View for StatusView<'_> {
     }
 }
 
-/// The Macros page: list left, tree centre, the selected action's
+/// What the macro page's middle shows (`shell.md`): one of the
+/// centre views, switched at the left panel's foot. A kind exists
+/// only once its view has landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MacroCenterKind {
+    Tree,
+    Variables,
+}
+
+impl MacroCenterKind {
+    /// Landed centre views, in tab order.
+    pub const LANDED: &'static [MacroCenterKind] =
+        &[MacroCenterKind::Tree, MacroCenterKind::Variables];
+
+    /// The tab's name, as a screen reader reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            MacroCenterKind::Tree => "Macro tree",
+            MacroCenterKind::Variables => "Variables",
+        }
+    }
+
+    /// The tab's icon.
+    pub fn icon(self) -> ButtonIcon {
+        match self {
+            MacroCenterKind::Tree => ButtonIcon::Glyph(glyph::TREE_STRUCTURE),
+            MacroCenterKind::Variables => ButtonIcon::Glyph(glyph::BRACKETS_SQUARE),
+        }
+    }
+
+    /// The view's path: the tab's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(match self {
+            MacroCenterKind::Tree => "macro-view-tree",
+            MacroCenterKind::Variables => "macro-view-variables",
+        })
+    }
+
+    /// The landed centre view a named path selects, if any.
+    pub fn from_path_name(name: &str) -> Option<MacroCenterKind> {
+        match name {
+            "macro-view-tree" => Some(MacroCenterKind::Tree),
+            "macro-view-variables" => Some(MacroCenterKind::Variables),
+            _ => None,
+        }
+    }
+}
+
+/// The path a variable is commanded at.
+pub fn variable_path(id: EntityId<kind::Variable>) -> Path {
+    Path::root().child(Segment::Variable(id))
+}
+
+/// The Macros page: list left, tree centre, the selected thing's
 /// form right. Field order is reading order only; the derive shows
 /// placed fields in panel-safe order (centre last).
 #[derive(View)]
@@ -168,7 +221,15 @@ pub struct MacroPageView<'a> {
     #[field(place = Center)]
     pub center: MacroCenterView<'a>,
     #[field(place = Right)]
-    pub form: ActionFormView<'a>,
+    pub form: RightFormView<'a>,
+}
+
+/// Right: the selected action's form, or — in the Variables view —
+/// the selected declared variable's form.
+#[derive(View)]
+pub enum RightFormView<'a> {
+    Action(ActionFormView<'a>),
+    Variable(VariableFormView<'a>),
 }
 
 /// One display row of the macro list, grouped by tag path
@@ -207,6 +268,8 @@ pub struct MacroListView<'a> {
     pub sort: &'a mut sqyre_next_ui::SortDir,
     /// Groups collapsed for this session, by joined segment keys.
     pub collapsed: &'a mut std::collections::HashSet<String>,
+    /// The centre view showing now (the left panel foot's tabs).
+    pub macro_view: MacroCenterKind,
 }
 
 impl View for MacroListView<'_> {
@@ -221,6 +284,7 @@ impl View for MacroListView<'_> {
             } else {
                 cx.text(&format!("No match for \"{}\"", self.query.trim()));
             }
+            self.show_view_tabs(cx);
             return;
         }
         let total = macros.len();
@@ -273,6 +337,21 @@ impl View for MacroListView<'_> {
                 }
             }
         });
+        self.show_view_tabs(cx);
+    }
+}
+
+impl MacroListView<'_> {
+    /// The centre-view tabs at the left panel's foot (`shell.md`):
+    /// icon buttons in landed order, the showing one selected.
+    fn show_view_tabs(&mut self, cx: &mut ShowCx<'_>) {
+        cx.horizontal(|cx| {
+            for kind in MacroCenterKind::LANDED {
+                if cx.tab_button(kind.icon(), kind.label(), *kind == self.macro_view) {
+                    cx.intent(Intent::Select(kind.path()));
+                }
+            }
+        });
     }
 }
 
@@ -301,6 +380,86 @@ pub struct MacroCenterView<'a> {
     pub broken_delete_enabled: bool,
     /// Whether the Add Action picker is open.
     pub add_open: &'a mut bool,
+    /// Which centre view shows now.
+    pub view: MacroCenterKind,
+    /// The Variables view's centre content.
+    pub variables: VariablesCenterView<'a>,
+}
+
+/// One declared variable in the Variables view.
+#[derive(Clone, Debug)]
+pub struct VariableRow {
+    pub id: EntityId<kind::Variable>,
+    pub name: String,
+    /// Its declared type's label ("Auto", "Text" or "Number").
+    pub kind_label: String,
+    /// Its starting value cannot be used (Number check).
+    pub problem: bool,
+}
+
+/// Centre, Variables view: declared variables (selectable), then
+/// the runtime values a run publishes, then the built-ins — each
+/// its own list, in that order (`shell.md` Variables).
+pub struct VariablesCenterView<'a> {
+    pub declared: &'a [VariableRow],
+    pub selected: Option<EntityId<kind::Variable>>,
+    /// Live `(name, value)` pairs from the running macro.
+    pub runtime: &'a [(String, String)],
+    /// Built-ins as `name — description` rows.
+    pub builtins: &'a [(String, &'a str)],
+}
+
+impl View for VariablesCenterView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.text("Declared");
+        if self.declared.is_empty() {
+            cx.text("No declared variables");
+        }
+        for row in self.declared {
+            let label = if row.problem {
+                format!("{}: {} ⚠", row.name, row.kind_label)
+            } else {
+                format!("{}: {}", row.name, row.kind_label)
+            };
+            if cx.selectable_row(&label, Some(row.id) == self.selected) {
+                cx.intent(Intent::Select(variable_path(row.id)));
+            }
+        }
+        cx.text("Runtime");
+        if self.runtime.is_empty() {
+            cx.text("No runtime variables");
+        }
+        for (name, value) in self.runtime {
+            cx.text(&format!("{name} = {value}"));
+        }
+        cx.text("Built-ins");
+        for (name, description) in self.builtins {
+            cx.text(&format!("{name} — {description}"));
+        }
+    }
+}
+
+/// Right, Variables view: the selected declared variable's form
+/// over its draft, with the Save/Revert strip naming what it saves.
+pub struct VariableFormView<'a> {
+    pub draft: Option<&'a mut Draft<sqyre_next_domain::VariableDecl>>,
+    pub variable_id: Option<EntityId<kind::Variable>>,
+    pub dirty: bool,
+}
+
+impl View for VariableFormView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let Some(draft) = self.draft.as_deref_mut() else {
+            cx.text("Select a variable");
+            return;
+        };
+        let Some(id) = self.variable_id else {
+            cx.text("Select a variable");
+            return;
+        };
+        cx.form(&mut draft.value);
+        cx.update_strip(&variable_path(id), "variable", self.dirty);
+    }
 }
 
 /// The macro's own form (delays, hotkey, tags) over its draft, with
@@ -353,6 +512,10 @@ impl View for MacroCenterView<'_> {
         });
         if let Some((path, message)) = &self.confirm_delete {
             cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+        }
+        if self.view == MacroCenterKind::Variables {
+            self.variables.show(cx);
+            return;
         }
         if let Some(meta) = self.meta.as_mut() {
             meta.show(cx);
