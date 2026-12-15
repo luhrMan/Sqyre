@@ -111,19 +111,20 @@ still blocks gate 1, by kind:
 
 - **Deferred features (owner):** the Running program rules (window
   picker, folder reveal, Android app-info), adding a variant by
-  picking an image, and the hub's Screen Cap / Show-Hide satellites
-  (see Deferred).
+  picking an image, the hub's Screen Cap / Show-Hide satellites,
+  the search row's refresh action and the move-data-folder entry
+  point (owner, 2026-12-15: both wait on the file-picker service
+  and window-list design in the new ports; a typed-path entry was
+  considered and not taken) (see Deferred).
 - **Absent behaviors (rules stand, implementation owed):** the
   rename-onto-a-taken-name prompt in the app (Overwrite/Clear
   choices, marking what Overwrite would clear, Enter, dangerous
   styling, the twelve-line limit, macro-delete listing its overlay
   buttons); list keys (↑/↓ wrap, Enter, suggestion wrap, an outside
-  selection scrolling into view) and the search row's refresh
-  action; the Logs hover outline on the desktop and the zoom
-  view's hovered-find emphasis; the cell canvas over the saved
-  image, its
-  grid control and per-cell strokes; a move-data-folder entry
-  point.
+  selection scrolling into view); the Logs hover outline on the
+  desktop and the zoom view's hovered-find emphasis; the cell
+  canvas over the saved image, its grid control and per-cell
+  strokes.
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend
@@ -228,7 +229,10 @@ Deferred, each waiting on the owner:
   row**: deferred from `next-app` commit 5 (owner, 2026-12-14). They
   wait for a file-picker service and a window list in the new ports;
   until then those controls are absent, never stubbed, and images
-  already on disk still read for thumbnails and previews.
+  already on disk still read for thumbnails and previews. The
+  **move-data-folder entry point** and a list search row's
+  **refresh action** wait on the same services (owner, 2026-12-15;
+  a typed-path entry point was considered and not taken).
 
 ## Milestones
 
