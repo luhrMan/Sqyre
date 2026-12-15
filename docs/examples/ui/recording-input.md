@@ -14,6 +14,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 - the one where a point pick is armed and the grab reports a press at (50, 60) → the pick finishes there, the grab disarms, and input returns to the hook  
   `Test: crates/next/sqyre-next-overlay/src/recording.rs::the_grab_feeds_the_bridge_and_disarms_when_the_pick_finishes`
+- the one where the macro hotkey's Record is pressed, Ctrl+A goes down, and Save is clicked → the prompt shows the chord, Save writes it to the meta form with hotkeys suspended until the chord is released, and a later Cancel changes nothing
+  `Test: crates/next/sqyre-next-app/src/lib.rs::key_recorder_records_the_hotkey_and_resumes_on_release`
 - the one where macro recording is armed with the hub fan open → the fan snaps shut that frame, and syncing the empty snapshot clears every shown overlay button
   `Test: crates/next/sqyre-next-app/src/lib.rs::capturing_snaps_the_hub_fan_shut`  
   `Test: crates/next/sqyre-next-overlay/src/macro_overlay.rs::an_empty_snapshot_clears_every_shown_button`

@@ -1237,6 +1237,12 @@ pub fn chooser_path() -> Path {
     Path::named("chooser")
 }
 
+/// The key recorder prompt's path; its Save/Cancel are its
+/// `key-record-save` / `key-record-cancel` fields.
+pub fn key_recorder_path() -> Path {
+    Path::named("key-recorder")
+}
+
 /// The run Prompt's path (its Confirm/Close).
 pub fn run_prompt_path() -> Path {
     Path::named("run-prompt")
@@ -1733,6 +1739,14 @@ impl View for LogsWindowView<'_> {
     }
 }
 
+/// The key recorder's prompt contents (`recording-input.md`):
+/// the chord last pressed in words (empty until a key goes
+/// down), and whether Save is enabled.
+pub struct KeyRecordView {
+    pub chord_text: String,
+    pub can_save: bool,
+}
+
 /// Everything that opens over a page (page-shell): the palette,
 /// the hotkey chooser, the Logs window and the run Prompt, plus
 /// the shell's own shortcuts (Ctrl/Cmd+K, undo/redo, Add Action,
@@ -1745,6 +1759,8 @@ pub struct ShellOverlaysView<'a> {
     pub palette_rows: &'a [sqyre_next_ui::PaletteRowView],
     pub palette_selected: &'a mut usize,
     pub chooser_rows: Option<&'a [ChooserRow]>,
+    /// The key recorder's prompt (`recording-input.md`), while open.
+    pub key_record: Option<KeyRecordView>,
     /// The Logs window's open state (its close button writes it).
     pub logs_open: &'a mut bool,
     pub logs: Option<LogsWindowView<'a>>,
@@ -1836,6 +1852,23 @@ impl View for ShellOverlaysView<'_> {
                 }
                 if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
                     cx.intent(Intent::Close(chooser_path()));
+                }
+            });
+        }
+        if let Some(record) = &self.key_record {
+            cx.prompt_dialog(&key_recorder_path(), |cx| {
+                if record.chord_text.is_empty() {
+                    cx.text("Press keys…");
+                } else {
+                    cx.text(&record.chord_text);
+                }
+                if cx.button_enabled(ButtonIcon::Glyph(glyph::CHECK), "Save", record.can_save, "") {
+                    let path = cx.child_path(Segment::Field("key-record-save"));
+                    cx.intent(Intent::Edited(path));
+                }
+                if cx.button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                    let path = cx.child_path(Segment::Field("key-record-cancel"));
+                    cx.intent(Intent::Edited(path));
                 }
             });
         }

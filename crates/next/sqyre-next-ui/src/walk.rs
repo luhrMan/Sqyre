@@ -472,32 +472,48 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Key(value) => {
             let options = key_options();
-            match widgets::picker(cx.ui(), spec.label, value.as_str(), &options) {
-                Some(wire) => match Key::try_parse(&wire) {
-                    Some(key) => {
+            let mut changed = false;
+            cx.horizontal(|row| {
+                if let Some(wire) = widgets::picker(row.ui(), spec.label, value.as_str(), &options)
+                {
+                    if let Some(key) = Key::try_parse(&wire) {
                         *value = key;
-                        true
+                        changed = true;
                     }
-                    None => false,
-                },
-                None => false,
-            }
+                }
+                if widgets::icon_button(
+                    row.ui(),
+                    &ButtonIcon::Glyph(glyph::RECORD),
+                    &format!("Record {}", spec.label),
+                ) {
+                    row.intent(Intent::Edited(row.child_path(Segment::Field("record"))));
+                }
+            });
+            changed
         }
         FieldMut::OptionalKey(value) => {
             let mut options = vec![RefOption::new("Not set", "")];
             options.extend(key_options());
             let current = value.map_or("", |k| k.as_str());
-            match widgets::picker(cx.ui(), spec.label, current, &options) {
-                Some(wire) => {
+            let mut changed = false;
+            cx.horizontal(|row| {
+                if let Some(wire) = widgets::picker(row.ui(), spec.label, current, &options) {
                     *value = if wire.is_empty() {
                         None
                     } else {
                         Key::try_parse(&wire)
                     };
-                    true
+                    changed = true;
                 }
-                None => false,
-            }
+                if widgets::icon_button(
+                    row.ui(),
+                    &ButtonIcon::Glyph(glyph::RECORD),
+                    &format!("Record {}", spec.label),
+                ) {
+                    row.intent(Intent::Edited(row.child_path(Segment::Field("record"))));
+                }
+            });
+            changed
         }
         FieldMut::Keys(value) => key_list_edit(cx, spec, value),
         FieldMut::FixedColor(value) => fixed_color_edit(cx.ui(), spec, value),
@@ -642,6 +658,13 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
             value.push(key);
             changed = true;
         }
+    }
+    if widgets::icon_button(
+        cx.ui(),
+        &ButtonIcon::Glyph(glyph::RECORD),
+        &format!("Record {}", spec.label),
+    ) {
+        cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
     }
     changed
 }

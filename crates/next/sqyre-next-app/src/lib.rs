@@ -102,6 +102,26 @@ struct PendingDelete {
     message: String,
 }
 
+/// Where a key recording goes when saved (`recording-input.md`):
+/// back to the form field that started it (its walk segments
+/// below that form), in the selected action's draft or the
+/// macro meta draft.
+#[derive(Clone)]
+enum KeyRecordOrigin {
+    Action(Vec<Segment>),
+    Meta(Vec<Segment>),
+}
+
+/// An open key/hotkey record (`recording-input.md`): one prompt;
+/// `chord` is the last pressed set (for single-key record, the
+/// newest key only), kept while keys are released.
+struct KeyRecord {
+    origin: KeyRecordOrigin,
+    single: bool,
+    chord: Vec<sqyre_next_domain::Key>,
+    prev_pressed: Vec<sqyre_next_domain::Key>,
+}
+
 /// The reference field whose picker is open in the right panel
 /// (`shell.md`): the action it belongs to, its field segments
 /// below that action's form (`Field`/`Index` walk segments), and
@@ -712,6 +732,13 @@ pub struct SqyreApp {
     /// The reference field whose picker shows in the right panel
     /// (`shell.md`); `None` shows the form.
     ref_picker: Option<RefPicker>,
+    /// An open key/hotkey record (`recording-input.md`); while
+    /// open (and until a saved chord is released) macro hotkeys
+    /// stay suspended.
+    key_record: Option<KeyRecord>,
+    /// A saved record's chord still held down, keeping hotkeys
+    /// suspended until it is released.
+    record_release: Option<Vec<sqyre_next_domain::Key>>,
     palette_seen_open: bool,
     palette_query: String,
     palette_selected: usize,
@@ -974,6 +1001,8 @@ impl SqyreApp {
             chooser_rows: Vec::new(),
             palette_open: false,
             ref_picker: None,
+            key_record: None,
+            record_release: None,
             palette_seen_open: false,
             palette_query: String::new(),
             palette_selected: 0,
@@ -1363,6 +1392,256 @@ impl SqyreApp {
         if self.commit_ops(vec![Op::update(draft)], &Path::action(id)) {
             self.refresh_derived();
         }
+    }
+
+    /// Open the key recorder for the field at `path` (its last
+    /// segment is the Record button's `record`): the action
+    /// form's fields resolve in the action draft, the macro
+    /// meta form's in the meta draft (`recording-input.md`).
+    /// Macro hotkeys suspend while it is open.
+    fn open_key_record(&mut self, path: &Path) {
+        let segments = path.segments();
+        let Some((_, field_path)) = segments.split_last() else {
+            return;
+        };
+        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
+        let resolved = if field_path.starts_with(form_prefix) {
+            let rest = field_path[form_prefix.len()..].to_vec();
+            let single = self
+                .draft
+                .as_ref()
+                .and_then(|draft| Self::key_field_at(&draft.value.kind, &rest));
+            single.map(|single| (KeyRecordOrigin::Action(rest), single))
+        } else if let Some(center) = field_path
+            .iter()
+            .position(|segment| matches!(segment, Segment::Named("center")))
+        {
+            let rest = field_path[center + 1..].to_vec();
+            let single = self
+                .meta_draft
+                .as_ref()
+                .and_then(|draft| Self::key_field_at(&draft.value, &rest));
+            single.map(|single| (KeyRecordOrigin::Meta(rest), single))
+        } else {
+            None
+        };
+        let Some((origin, single)) = resolved else {
+            return;
+        };
+        self.bridges.chords.suspend();
+        self.key_record = Some(KeyRecord {
+            origin,
+            single,
+            chord: Vec::new(),
+            prev_pressed: self.bridges.chords.pressed_keys(),
+        });
+    }
+
+    /// Save the open key record into its origin field
+    /// (`recording-input.md`): hotkeys stay suspended until the
+    /// saved chord is released (`poll_key_record`).
+    fn save_key_record(&mut self) {
+        let Some(record) = self.key_record.take() else {
+            return;
+        };
+        if record.chord.is_empty() {
+            self.bridges.chords.resume();
+            return;
+        }
+        match &record.origin {
+            KeyRecordOrigin::Action(segments) => {
+                if let Some(draft) = self.draft.as_mut() {
+                    if Self::set_key_field(&mut draft.value.kind, segments, &record.chord) {
+                        self.recompute_draft_dirty();
+                    }
+                }
+            }
+            KeyRecordOrigin::Meta(segments) => {
+                if let Some(draft) = self.meta_draft.as_mut() {
+                    if Self::set_key_field(&mut draft.value, segments, &record.chord) {
+                        self.recompute_meta_dirty();
+                    }
+                }
+            }
+        }
+        self.record_release = Some(record.chord);
+    }
+
+    /// Track the open record's chord from the hook's pressed set
+    /// and lift a saved record's suspend once its chord is
+    /// released (`recording-input.md`). Runs per intent batch.
+    fn poll_key_record(&mut self) {
+        if let Some(record) = &mut self.key_record {
+            let pressed = self.bridges.chords.pressed_keys();
+            if pressed != record.prev_pressed {
+                if !pressed.is_empty() {
+                    if record.single {
+                        if let Some(newest) = pressed
+                            .iter()
+                            .find(|key| !record.prev_pressed.contains(key))
+                        {
+                            record.chord = vec![*newest];
+                        }
+                    } else {
+                        record.chord = pressed.clone();
+                    }
+                }
+                record.prev_pressed = pressed;
+            }
+        }
+        if let Some(saved) = self.record_release.clone() {
+            if self.bridges.chords.released(&Chord::new(&saved)) {
+                self.record_release = None;
+                self.bridges.chords.resume();
+            }
+        }
+    }
+
+    /// Whether the field at `segments` in `fields` is a key field
+    /// (`Some(true)` single key, `Some(false)` chord list), for
+    /// the recorder's capture mode.
+    fn key_field_at(fields: &dyn sqyre_next_domain::Visit, segments: &[Segment]) -> Option<bool> {
+        let (first, rest) = segments.split_first()?;
+        let Segment::Field(key) = first else {
+            return None;
+        };
+        let mut found: Option<bool> = None;
+        fields.visit(&mut |spec, value| {
+            if found.is_some() || spec.key != *key {
+                return;
+            }
+            if rest.is_empty() {
+                found = match value {
+                    FieldRef::Key(_) | FieldRef::OptionalKey(_) => Some(true),
+                    FieldRef::Keys(_) => Some(false),
+                    FieldRef::OneOf(chosen) => match chosen.chosen().1 {
+                        FieldRef::Key(_) | FieldRef::OptionalKey(_) => Some(true),
+                        FieldRef::Keys(_) => Some(false),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                return;
+            }
+            match value {
+                FieldRef::Rows(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        if *i < rows.len() {
+                            found = Self::key_field_at(rows.row(*i), &rest[1..]);
+                        }
+                    }
+                }
+                FieldRef::Keyed(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        if *i < rows.len() {
+                            found = Self::key_field_at(rows.row(*i), &rest[1..]);
+                        }
+                    }
+                }
+                FieldRef::Nested(inner) => {
+                    found = Self::key_field_at(inner, rest);
+                }
+                FieldRef::Toggle(Some(inner)) => {
+                    found = Self::key_field_at(inner, rest);
+                }
+                FieldRef::OneOf(chosen) => {
+                    let _ = chosen;
+                }
+                _ => {}
+            }
+        });
+        found
+    }
+
+    /// Write `chord` into the key field at `segments` in
+    /// `fields` (a single-key field takes its first key).
+    fn set_key_field(
+        fields: &mut dyn sqyre_next_domain::Visit,
+        segments: &[Segment],
+        chord: &[sqyre_next_domain::Key],
+    ) -> bool {
+        let Some((first, rest)) = segments.split_first() else {
+            return false;
+        };
+        let Segment::Field(key) = first else {
+            return false;
+        };
+        let mut done = false;
+        fields.visit_mut(&mut |spec, value| {
+            if done || spec.key != *key {
+                return;
+            }
+            if rest.is_empty() {
+                match value {
+                    FieldMut::Key(slot) => {
+                        if let Some(key) = chord.first() {
+                            *slot = *key;
+                            done = true;
+                        }
+                    }
+                    FieldMut::OptionalKey(slot) => {
+                        *slot = chord.first().copied();
+                        done = true;
+                    }
+                    FieldMut::Keys(slots) => {
+                        slots.clear();
+                        slots.extend_from_slice(chord);
+                        done = true;
+                    }
+                    FieldMut::OneOf(chosen) => {
+                        let (_alt_spec, alt) = chosen.chosen_mut();
+                        match alt {
+                            FieldMut::Key(slot) => {
+                                if let Some(key) = chord.first() {
+                                    *slot = *key;
+                                    done = true;
+                                }
+                            }
+                            FieldMut::OptionalKey(slot) => {
+                                *slot = chord.first().copied();
+                                done = true;
+                            }
+                            FieldMut::Keys(slots) => {
+                                slots.clear();
+                                slots.extend_from_slice(chord);
+                                done = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            match value {
+                FieldMut::Rows(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        let i = *i;
+                        if i < rows.len() {
+                            done = Self::set_key_field(rows.row_mut(i), &rest[1..], chord);
+                        }
+                    }
+                }
+                FieldMut::Keyed(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        let i = *i;
+                        if i < rows.len() {
+                            done = Self::set_key_field(rows.row_mut(i), &rest[1..], chord);
+                        }
+                    }
+                }
+                FieldMut::Nested(inner) => {
+                    done = Self::set_key_field(inner, rest, chord);
+                }
+                FieldMut::Toggle(toggled) => {
+                    if let Some(inner) = toggled.on_mut() {
+                        done = Self::set_key_field(inner, rest, chord);
+                    }
+                }
+                _ => {}
+            }
+        });
+        done
     }
 
     /// The selected macro's known variable spellings, for
@@ -4372,6 +4651,22 @@ impl SqyreApp {
             }
             return;
         }
+        // The key recorder (`recording-input.md`): a field's
+        // Record button opens it; its prompt's Save/Cancel act on
+        // the recording it opened.
+        if field("key-record-save") {
+            self.save_key_record();
+            return;
+        }
+        if field("key-record-cancel") {
+            self.key_record = None;
+            self.bridges.chords.resume();
+            return;
+        }
+        if field("record") {
+            self.open_key_record(path);
+            return;
+        }
         // A picker pick (`shell.md`): the index under the open
         // field's path names the option; write its wire text into
         // the draft field it resolved in.
@@ -6607,6 +6902,14 @@ impl App for SqyreApp {
             palette_rows: &self.palette_row_views,
             palette_selected: &mut self.palette_selected,
             chooser_rows: (!self.chooser_rows.is_empty()).then_some(self.chooser_rows.as_slice()),
+            key_record: self.key_record.as_ref().map(|record| view::KeyRecordView {
+                chord_text: if record.chord.is_empty() {
+                    String::new()
+                } else {
+                    Chord::new(&record.chord).to_string()
+                },
+                can_save: !record.chord.is_empty(),
+            }),
             logs_open: &mut self.logs_open,
             logs: self.logs_action.map(|action_id| LogsWindowView {
                 path: Path::action(action_id).child(Segment::Named("logs")),
@@ -6622,7 +6925,9 @@ impl App for SqyreApp {
                 answers: &mut self.prompt_answers,
                 cells: &mut self.prompt_cells,
             }),
-            suspended: self.bridges.recording.status().is_some() || self.pending_delete.is_some(),
+            suspended: self.bridges.recording.status().is_some()
+                || self.pending_delete.is_some()
+                || self.key_record.is_some(),
             selected_path,
             page: self.page,
         };
@@ -6810,6 +7115,7 @@ impl App for SqyreApp {
         });
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
+        self.poll_key_record();
         self.sync_panic_key();
         self.save_settings_if_changed();
         // A settled settings change rebuilds the Android kit (its
@@ -7836,6 +8142,106 @@ mod tests {
             harness.state().yaml_text,
             "@score",
             "picking replaced just the token"
+        );
+    }
+
+    /// The macro hotkey's Record button opens the one recorder
+    /// prompt, suspended meanwhile; pressing keys shows the
+    /// chord, Save writes it back to the meta form and hotkeys
+    /// stay suspended until the chord is released; Cancel
+    /// afterwards changes nothing (`recording-input.md`).
+    #[test]
+    fn key_recorder_records_the_hotkey_and_resumes_on_release() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_button_label("Record Hotkey");
+        harness.run_steps(2);
+        assert!(harness.state().key_record.is_some(), "the recorder opened");
+        assert!(
+            harness.state().bridges.chords.is_suspended(),
+            "macro hotkeys suspend while it is open"
+        );
+        {
+            let state = harness.state_mut();
+            state
+                .bridges
+                .chords
+                .on_pressed_keys(&std::collections::HashSet::from([
+                    sqyre_next_domain::Key::Ctrl,
+                    sqyre_next_domain::Key::A,
+                ]));
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("ctrl + a"),
+            "the prompt shows the chord last pressed"
+        );
+        harness.click_button_label("Save");
+        harness.run_steps(2);
+        assert!(
+            harness.state().key_record.is_none(),
+            "Save closed the recorder"
+        );
+        {
+            let draft = harness.state().meta_draft.as_ref().expect("meta draft");
+            assert_eq!(
+                draft.value.hotkey.len(),
+                2,
+                "the chord went back to the meta form: {:?}",
+                draft.value.hotkey
+            );
+            assert!(draft.value.hotkey.contains(&sqyre_next_domain::Key::Ctrl));
+            assert!(draft.value.hotkey.contains(&sqyre_next_domain::Key::A));
+        }
+        assert!(
+            harness.state().bridges.chords.is_suspended(),
+            "still suspended while the saved chord is held"
+        );
+        {
+            let state = harness.state_mut();
+            state
+                .bridges
+                .chords
+                .on_pressed_keys(&std::collections::HashSet::new());
+            state.apply(vec![]);
+        }
+        assert!(
+            !harness.state().bridges.chords.is_suspended(),
+            "releasing the chord resumes hotkeys"
+        );
+        // Cancel discards a second recording.
+        harness.click_button_label("Record Hotkey");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            state
+                .bridges
+                .chords
+                .on_pressed_keys(&std::collections::HashSet::from([
+                    sqyre_next_domain::Key::F9,
+                ]));
+            state.apply(vec![]);
+        }
+        harness.click_button_label("Cancel");
+        harness.run_steps(2);
+        assert!(harness.state().key_record.is_none(), "Cancel closed it");
+        assert!(
+            !harness.state().bridges.chords.is_suspended(),
+            "Cancel resumes at once"
+        );
+        assert_eq!(
+            harness
+                .state()
+                .meta_draft
+                .as_ref()
+                .expect("meta draft")
+                .value
+                .hotkey
+                .len(),
+            2,
+            "Cancel saved nothing"
         );
     }
 

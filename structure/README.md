@@ -1096,7 +1096,11 @@ first, then the saved tree), shown by the walk's field marks and
 never blocking a save (`fields.md`). Log thumbnails and find rows
 share the fitted-image hover tooltip (marks, the hovered find on
 top, its screen rect in words); hover-enlarge and the desktop
-hover outline remain later (`action-logs.md`).
+hover outline remain later (`action-logs.md`). The key
+recorder prompt records chords back to their origin forms
+with hotkeys suspended until release
+(`recording-input.md`); screen-click arming from forms and
+hide-during-recording follow.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones
