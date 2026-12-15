@@ -65,6 +65,14 @@ impl Default for SharedSinks {
 /// cannot wake it (the continue wait's own poll, `next-run`).
 const STOP_POLL: Duration = Duration::from_millis(50);
 
+/// The pause between a detection's looks when it sets no Interval:
+/// the platform's own (`waiting-actions.md` — 500 ms on Android,
+/// where capturing is dear, 100 ms elsewhere).
+#[cfg(target_os = "android")]
+const PLATFORM_POLL_INTERVAL_MS: u32 = 500;
+#[cfg(not(target_os = "android"))]
+const PLATFORM_POLL_INTERVAL_MS: u32 = 100;
+
 /// One Prompt a run is blocked on, as the UI sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PendingPrompt {
@@ -240,7 +248,8 @@ pub fn build_run_services(
         clock: Arc::new(SystemClock),
         stop: bridges.stop.signal(),
         variables_dir: Some(variables_dir),
-        poll_interval: NonZeroU32::new(100).expect("100 is nonzero"),
+        poll_interval: NonZeroU32::new(PLATFORM_POLL_INTERVAL_MS)
+            .expect("the platform poll interval is nonzero"),
     }
 }
 
@@ -250,6 +259,14 @@ mod tests {
     use sqyre_next_domain::{EntityName, PromptQuestionKind};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
+
+    #[test]
+    fn an_unset_detection_interval_uses_the_platforms_own_pause() {
+        #[cfg(target_os = "android")]
+        assert_eq!(PLATFORM_POLL_INTERVAL_MS, 500);
+        #[cfg(not(target_os = "android"))]
+        assert_eq!(PLATFORM_POLL_INTERVAL_MS, 100);
+    }
 
     fn text_question() -> PromptQuestion {
         PromptQuestion {

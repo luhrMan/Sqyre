@@ -55,6 +55,8 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_wait_without_seconds_has_no_limit_and_zero_seconds_looks_once`
 - the one where a wait sets a 30 ms interval, then none → it pauses 30 ms between looks, then the platform's own  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::the_pause_between_looks_is_the_actions_else_the_platforms`
+- the one where a detection sets no Interval → it pauses 500 ms on Android, 100 ms elsewhere  
+  `Test: crates/next/sqyre-next-app/src/services.rs::an_unset_detection_interval_uses_the_platforms_own_pause`
 - the one where a Repeat Until Found never finds, with max iterations 3, then none under a loop limit of 4 → it looks 3 times, then 4  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
 - the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  

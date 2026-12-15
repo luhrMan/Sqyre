@@ -1064,7 +1064,9 @@ app id) loading `libsqyre_next_app.so` — its own manifest
 source set, so neither flavor packages the other's library and
 the default flavor is untouched — through
 `ANDROID_FLAVOR=next make android`. With 8a/8b, `next-app` is
-complete.
+complete. A later fix: the one `RunServices` builder gives an unset
+detection interval the platform's own pause — 500 ms on Android,
+100 ms elsewhere (`waiting-actions.md`).
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones
