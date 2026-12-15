@@ -22,6 +22,8 @@ Each action's log is one list of what it did, attempt by attempt: its text, the 
   `Test: crates/next/sqyre-next-app/src/lib.rs::logs_hover_shows_the_image_tooltip`
 - the one where a 720×540 logged image is painted for hover → it fits the 360×270 hover box, larger than its thumbnail fit
   `Test: crates/next/sqyre-next-ui/src/test.rs::log_hover_image_paints_at_the_hover_box`
+- the one where a logged find row is hovered, then pinned and hovered away from → while hovered it is the outlined find and its rect rides the image row as the zoom view's hot stroke; pinned, both stay after the hover leaves
+  `Test: crates/next/sqyre-next-app/src/lib.rs::hovering_a_find_outlines_it_and_marks_it_in_the_zoom`
 
 ## Out of scope
 

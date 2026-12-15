@@ -779,6 +779,9 @@ pub struct SqyreApp {
     logs_zoom_states: Vec<ImageViewState>,
     logs_expanded: Option<usize>,
     logs_pinned: Option<(usize, usize)>,
+    /// The find row under the pointer in the Logs window, for
+    /// its desktop outline (`action-logs.md`).
+    logs_hovered: Option<(usize, usize)>,
     /// The Permissions probe's rows and refresh job.
     permission_rows: Vec<sqyre_next_adapters::PermissionRow>,
     permissions_probing: bool,
@@ -1043,6 +1046,7 @@ impl SqyreApp {
             logs_zoom_states: Vec::new(),
             logs_expanded: None,
             logs_pinned: None,
+            logs_hovered: None,
             permission_rows: Vec::new(),
             permissions_probing: false,
             permissions_job: None,
@@ -4172,6 +4176,7 @@ impl SqyreApp {
             self.logs_for = Some(action_id);
             self.logs_expanded = None;
             self.logs_pinned = None;
+            self.logs_hovered = None;
             self.logs_title = self
                 .handle
                 .library()
@@ -4191,6 +4196,7 @@ impl SqyreApp {
             &self.logs_query,
             &self.logs_collapsed,
             self.logs_pinned,
+            self.logs_hovered.or(self.logs_pinned),
         );
         let images = self
             .logs_rows
@@ -4279,6 +4285,7 @@ impl SqyreApp {
                 self.logs_query.clear();
                 self.logs_expanded = None;
                 self.logs_pinned = None;
+                self.logs_hovered = None;
             }
             return;
         }
@@ -7525,6 +7532,7 @@ impl App for SqyreApp {
                 query: &mut self.logs_query,
                 expanded_image: self.logs_expanded,
                 zoom_states: &mut self.logs_zoom_states,
+                hovered: &mut self.logs_hovered,
             }),
             prompt: prompt_pending.as_ref().map(|pending| RunPromptView {
                 message: pending.message.clone(),
@@ -13702,6 +13710,94 @@ mod tests {
         assert!(
             !harness.has_label_contains("30×40"),
             "the find tooltip leaves with the hover"
+        );
+    }
+
+    /// Hovering a find row outlines it on the desktop and marks
+    /// it hot in its image's zoom view (action-logs.md): the
+    /// hovered find is the outlined one, its rect rides the
+    /// image row as `hot`, and pinning it keeps both after the
+    /// hover leaves.
+    #[test]
+    fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        use sqyre_next_ports::{
+            ActionLogger, DesktopRect, FindContext, LogEntry, LogFind, LogImage,
+        };
+        let image = LogImage::from_rgba("region".into(), 4, 2, vec![255; 32]).expect("4x2 RGBA");
+        app.shared
+            .log
+            .log(action_id, LogEntry::Section("Attempt 1".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Image(image.clone()));
+        app.shared.log.log(
+            action_id,
+            LogEntry::Finds {
+                text: "found:".into(),
+                finds: vec![LogFind {
+                    label: "Find #1".into(),
+                    detail: None,
+                    screen: DesktopRect::new(10, 20, 30, 40),
+                    context: Some(FindContext::Image {
+                        image: std::sync::Arc::new(image),
+                        rect: DesktopRect::new(1, 0, 2, 2),
+                    }),
+                }],
+            },
+        );
+        let hot_rect = |harness: &sqyre_next_ui::test::Harness<SqyreApp>| {
+            harness.state().logs_rows.iter().find_map(|row| match row {
+                LogDisplayRow::Image { hot, .. } => *hot,
+                _ => None,
+            })
+        };
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.state_mut().apply(vec![Intent::Open(
+            Path::action(action_id).child(Segment::Named("logs")),
+        )]);
+        harness.run_steps(3);
+        assert_eq!(harness.state().logs_hovered, None, "nothing hovered yet");
+        assert_eq!(hot_rect(&harness), None, "no find marked hot yet");
+
+        harness.hover_label("Find #1 screen (10,20)-(40,60)");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().logs_hovered,
+            Some((2, 0)),
+            "the hovered find is tracked for its desktop outline"
+        );
+        assert_eq!(
+            hot_rect(&harness),
+            Some(DesktopRect::new(1, 0, 2, 2)),
+            "its rect rides the image row for the zoom view"
+        );
+
+        harness.hover_largest_label_containing("region");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().logs_hovered,
+            None,
+            "the outline leaves with the hover when nothing is pinned"
+        );
+
+        harness.hover_label("Find #1 screen (10,20)-(40,60)");
+        harness.run_steps(2);
+        harness.click_label("Find #1 screen (10,20)-(40,60)");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().logs_pinned,
+            Some((2, 0)),
+            "the find pinned on click"
+        );
+        harness.hover_largest_label_containing("region");
+        harness.run_steps(2);
+        assert_eq!(harness.state().logs_hovered, None, "hover left");
+        assert_eq!(
+            hot_rect(&harness),
+            Some(DesktopRect::new(1, 0, 2, 2)),
+            "the pinned find stays marked hot in the zoom view"
         );
     }
 

@@ -97,7 +97,7 @@ impl SqyreApp {
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn sync_recording_host(&mut self) {
-        let pinned = self.pinned_find_rect();
+        let pinned = self.outlined_find_rect();
         let points: Vec<(i32, i32)> = self
             .bridges
             .recording
@@ -119,8 +119,11 @@ impl SqyreApp {
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    fn pinned_find_rect(&self) -> Option<DesktopRect> {
-        let (entry, find) = self.logs_pinned?;
+    /// The find outlined on the desktop now: the hovered one
+    /// while the pointer is on it, else the pinned (selected)
+    /// one whose outline stays (`action-logs.md`).
+    fn outlined_find_rect(&self) -> Option<DesktopRect> {
+        let (entry, find) = self.logs_hovered.or(self.logs_pinned)?;
         let entries = self.shared.log.entries_for(self.logs_action?);
         entries.get(entry)?.finds().get(find).map(|f| f.screen)
     }

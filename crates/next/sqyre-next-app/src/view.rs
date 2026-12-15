@@ -1567,11 +1567,16 @@ pub enum LogDisplayRow {
         ordinal: usize,
         image: sqyre_next_ports::LogImage,
         marks: Vec<sqyre_next_ports::DesktopRect>,
+        /// The hovered or pinned find on this image, stroked on
+        /// top of the marks in the zoom view (`action-logs.md`).
+        hot: Option<sqyre_next_ports::DesktopRect>,
     },
     Item {
         entry: usize,
         ordinal: usize,
         card: sqyre_next_ports::ItemCard,
+        /// The hovered or pinned find on this card, as `Image::hot`.
+        hot: Option<sqyre_next_ports::DesktopRect>,
     },
     Detail(String),
     FindsLine(String),
@@ -1600,11 +1605,23 @@ pub fn build_log_rows(
     query: &str,
     collapsed: &std::collections::HashSet<usize>,
     pinned: Option<(usize, usize)>,
+    hot_find: Option<(usize, usize)>,
 ) -> Vec<LogDisplayRow> {
     use sqyre_next_ports::LogEntry;
     let matches = |entry: &LogEntry| {
         query.trim().is_empty() || entry.lines().iter().any(|line| name_matches(query, line))
     };
+    // The hot find's own image (shared buffer) and rect, for the
+    // zoom view's on-top stroke (`action-logs.md`).
+    let hot_image = hot_find.and_then(|(entry_idx, find_idx)| {
+        let find = entries.get(entry_idx)?.finds().get(find_idx)?;
+        match &find.context {
+            Some(sqyre_next_ports::FindContext::Image { image, rect }) => {
+                Some((image.rgba.clone(), *rect))
+            }
+            _ => None,
+        }
+    });
     // Section sizes per entry, in log order.
     let mut counts: Vec<usize> = Vec::new();
     let mut current = 0usize;
@@ -1662,6 +1679,9 @@ pub fn build_log_rows(
                     ordinal,
                     image: image.clone(),
                     marks,
+                    hot: hot_image.as_ref().and_then(|(rgba, rect)| {
+                        std::sync::Arc::ptr_eq(rgba, &image.rgba).then_some(*rect)
+                    }),
                 });
                 ordinal += 1;
             }
@@ -1670,6 +1690,10 @@ pub fn build_log_rows(
                     entry: index,
                     ordinal,
                     card: card.clone(),
+                    hot: hot_find
+                        .filter(|(entry_idx, _)| *entry_idx == index)
+                        .and_then(|(_, find_idx)| card.finds.get(find_idx))
+                        .and_then(|find| find_context(find, Some(card)).1),
                 });
                 ordinal += 1;
                 for detail in &card.details {
@@ -1749,6 +1773,9 @@ pub struct LogsWindowView<'a> {
     pub query: &'a mut String,
     pub expanded_image: Option<usize>,
     pub zoom_states: &'a mut Vec<ImageViewState>,
+    /// The find row under the pointer, for its desktop outline
+    /// (`action-logs.md`); written here as rows paint.
+    pub hovered: &'a mut Option<(usize, usize)>,
 }
 
 impl View for LogsWindowView<'_> {
@@ -1766,6 +1793,7 @@ impl View for LogsWindowView<'_> {
         }
         let expanded = self.expanded_image;
         let mut hidden = false;
+        let mut any_hovered = false;
         cx.scroll_vertical(|cx| {
             for row in self.rows {
                 match row {
@@ -1800,11 +1828,18 @@ impl View for LogsWindowView<'_> {
                         ordinal,
                         image,
                         marks,
+                        hot,
                         ..
                     } => {
                         cx.text(&image.label);
                         if let Some(state) = self.zoom_states.get_mut(*ordinal) {
-                            if cx.log_image(image, state, expanded == Some(*ordinal), marks) {
+                            if cx.log_image(
+                                image,
+                                state,
+                                expanded == Some(*ordinal),
+                                marks,
+                                hot.as_ref(),
+                            ) {
                                 let path = self
                                     .path
                                     .child(Segment::Field("log-image"))
@@ -1813,7 +1848,9 @@ impl View for LogsWindowView<'_> {
                             }
                         }
                     }
-                    LogDisplayRow::Item { ordinal, card, .. } => {
+                    LogDisplayRow::Item {
+                        ordinal, card, hot, ..
+                    } => {
                         cx.text(&format!("{} — {}", card.title, card.summary));
                         let marks = card
                             .thumbnail
@@ -1827,6 +1864,7 @@ impl View for LogsWindowView<'_> {
                                 state,
                                 expanded == Some(*ordinal),
                                 &marks,
+                                hot.as_ref(),
                             ) {
                                 let path = self
                                     .path
@@ -1864,14 +1902,19 @@ impl View for LogsWindowView<'_> {
                             (screen.right() - screen.x).max(0),
                             (screen.bottom() - screen.y).max(0),
                         );
-                        if cx.log_find_row(
+                        let outcome = cx.log_find_row(
                             label,
                             *pinned,
                             image.as_ref(),
                             &rest,
                             hot.as_ref(),
                             &screen_text,
-                        ) {
+                        );
+                        if outcome.hovered {
+                            any_hovered = true;
+                            *self.hovered = Some((*entry, *find));
+                        }
+                        if outcome.clicked {
                             let path = self
                                 .path
                                 .child(Segment::Field("log-find"))
@@ -1883,6 +1926,9 @@ impl View for LogsWindowView<'_> {
                 }
             }
         });
+        if !any_hovered {
+            *self.hovered = None;
+        }
     }
 }
 

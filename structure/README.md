@@ -120,9 +120,8 @@ still blocks gate 1, by kind:
   rename-onto-a-taken-name prompt in the app (Overwrite/Clear
   choices, marking what Overwrite would clear, Enter, dangerous
   styling, the twelve-line limit, macro-delete listing its overlay
-  buttons); the Logs hover outline on the desktop and the zoom
-  view's hovered-find emphasis; the cell canvas over the saved
-  image, its grid control and per-cell strokes.
+  buttons); the cell canvas over the saved image, its grid
+  control and per-cell strokes.
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend

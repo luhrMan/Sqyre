@@ -500,12 +500,20 @@ pub(crate) fn paint_hover_image(
 /// the painted content. Returns whether it was clicked (the caller
 /// expands it to its zoom view) and its response (the caller's
 /// hover anchor).
+/// A log image's marks to draw: every find's rect, plus the
+/// hovered or pinned find's own rect stroked on top
+/// (`action-logs.md`).
+pub(crate) struct LogImageMarks<'a> {
+    pub marks: &'a [sqyre_next_ports::DesktopRect],
+    pub hot: Option<&'a sqyre_next_ports::DesktopRect>,
+}
+
 pub(crate) fn log_image_view(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     state: &mut ImageViewState,
     image: &sqyre_next_ports::LogImage,
-    marks: &[sqyre_next_ports::DesktopRect],
+    marks: LogImageMarks<'_>,
     box_size: egui::Vec2,
     theme: &Theme,
 ) -> (bool, egui::Response) {
@@ -531,9 +539,22 @@ pub(crate) fn log_image_view(
             image_size,
             content,
             rect,
-            marks,
+            marks.marks,
             sqyre_next_theme::Line::Mark,
         );
+        // The hovered or pinned find strokes on top of its
+        // marks in the heavier line (`action-logs.md`).
+        if let Some(hot) = marks.hot {
+            stroke_rects(
+                &pen,
+                theme,
+                image_size,
+                content,
+                rect,
+                std::slice::from_ref(hot),
+                sqyre_next_theme::Line::Focus,
+            );
+        }
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &image.label));
     let clicked = response.clicked();

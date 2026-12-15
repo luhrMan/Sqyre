@@ -1124,13 +1124,16 @@ impl<'a> ShowCx<'a> {
 
     /// One run-log frame (`image`) with its marks outlined:
     /// fitted, zoomable, expanded to its zoom view when
-    /// `expanded`. Returns whether it was clicked.
+    /// `expanded`; the hovered or pinned find's rect (`hot`)
+    /// strokes on top of its marks in the zoom view
+    /// (`action-logs.md`). Returns whether it was clicked.
     pub fn log_image(
         &mut self,
         image: &sqyre_next_ports::LogImage,
         state: &mut crate::widgets::image_view::ImageViewState,
         expanded: bool,
         marks: &[sqyre_next_ports::DesktopRect],
+        hot: Option<&sqyre_next_ports::DesktopRect>,
     ) -> bool {
         let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
         let available = ui.available_width();
@@ -1139,8 +1142,15 @@ impl<'a> ShowCx<'a> {
         } else {
             egui::vec2(available, (available * 0.75).clamp(80.0, 240.0))
         };
-        let (clicked, response) =
-            widgets::image_view::log_image_view(ui, textures, state, image, marks, box_size, theme);
+        let (clicked, response) = widgets::image_view::log_image_view(
+            ui,
+            textures,
+            state,
+            image,
+            widgets::image_view::LogImageMarks { marks, hot },
+            box_size,
+            theme,
+        );
         if response.hovered() && !expanded {
             // Hovering a thumbnail shows it larger in its tooltip,
             // marks drawn (`action-logs.md`) — the shared preview
@@ -1157,7 +1167,8 @@ impl<'a> ShowCx<'a> {
     /// row that pins on click. Hovering it shows its tooltip: the
     /// find's context image (when it has one) with its `rest`
     /// marks and its own `hot` rect stroked on top, and its screen
-    /// rect in words. Returns whether it was clicked.
+    /// rect in words. The outcome reports the click (pin) and
+    /// the hover (its desktop outline, the caller's to sync).
     pub fn log_find_row(
         &mut self,
         label: &str,
@@ -1166,10 +1177,11 @@ impl<'a> ShowCx<'a> {
         rest: &[sqyre_next_ports::DesktopRect],
         hot: Option<&sqyre_next_ports::DesktopRect>,
         screen_text: &str,
-    ) -> bool {
+    ) -> LogFindOutcome {
         let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
         let response = widgets::list::list_row_response(ui, label, pinned);
-        if response.hovered() {
+        let hovered = response.hovered();
+        if hovered {
             crate::surface::Surface::tooltip(&response).show(ui, |ui| {
                 if let Some(image) = image {
                     let hot: &[sqyre_next_ports::DesktopRect] =
@@ -1179,7 +1191,10 @@ impl<'a> ShowCx<'a> {
                 ui.label(screen_text);
             });
         }
-        response.clicked()
+        LogFindOutcome {
+            clicked: response.clicked(),
+            hovered,
+        }
     }
 
     /// The action tree over `rows` (app-cached, in pre-order),
@@ -1343,6 +1358,15 @@ pub struct SearchOutcome {
     /// The expand/collapse-all button was clicked: the caller,
     /// which owns the groups, flips them and reports the edit.
     pub expand_clicked: bool,
+}
+
+/// What a Logs-window find row did this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LogFindOutcome {
+    /// The row was clicked (pin it).
+    pub clicked: bool,
+    /// The row is hovered (outline it on the desktop).
+    pub hovered: bool,
 }
 
 /// What a menu row did this frame.

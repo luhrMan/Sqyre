@@ -773,6 +773,7 @@ mod tests {
                 self.state,
                 false,
                 &[sqyre_next_ports::DesktopRect::new(0, 0, 1, 1)],
+                None,
             ) {
                 *self.clicked = true;
             }
