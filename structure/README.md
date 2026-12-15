@@ -1102,8 +1102,10 @@ S15 (overlay depends on all of `sqyre-ui`)
 
 A copy of today's overlay platform modules, then: it takes
 `CaptureSession` and `OverlayDetection` by constructor, depends on the
-theme and never names a `sqyre-next-ui` type (`make overlay-sandbox`); its
-running mark reads the run session.
+theme and never names a `sqyre-next-ui` type; its running mark reads
+the run session. The desktop hosts are consolidated before wiring
+(`plans/next-overlay.md` Decision 1); `make overlay-sandbox` keeps
+building the old crate's sandbox until the switch-over (Decision 2).
 
 **Enforced by** the `cargo deny` row for overlay; `architecture.rs`.
 

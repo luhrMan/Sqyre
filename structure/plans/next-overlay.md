@@ -4,16 +4,20 @@ This plan builds the `next-overlay` milestone
 ([`../README.md`](../README.md), section `next-overlay`). It is written
 for an implementer working without the conversation that made it.
 Decisions marked *(owner, date)* are settled in the README or the
-plans it cites; the questions at the end are not, and implementation
-does not start until the owner answers them. The commits below are
-written to this plan's leans where a question is open; each such
-commit says so, and is amended when the answer lands.
+plans it cites.
 
-**Status: draft for the owner (2026-12-14).** `next-app` is complete
-(commits 1a–8b, tip `6b6d78a0`), so the app this crate wires into
-exists; the README's `next-overlay` **After** line is amended by the
-plan change that accompanies this file to say so. Nothing here is
-implemented.
+**Status: questions answered (owner, 2026-12-14; evidence in
+[Decisions](#decisions-from-the-owner-questions-2026-12-14)).
+Implementation may start at commit 1. Three answers go against this
+plan's original leans — the desktop hosts are consolidated first
+(commits 2a–2c, before any reshaping), the gate is simplified
+(commit 5), and the sandbox stays the old crate's until the
+switch-over (no sandbox commit, `make overlay-sandbox` unchanged)
+— and the commits below are written to the answers, not the
+leans.** `next-app` is complete (commits 1a–8b, tip `6b6d78a0`), so
+the app this crate wires into exists; the README's `next-overlay`
+**After** line is amended by the plan change that accompanies this
+file to say so. Nothing here is implemented.
 
 Scope: completion of `sqyre-next-overlay` only — a copy of today's
 overlay platform modules, reshaped, plus the marks, grab and
@@ -26,8 +30,8 @@ overlay's `CaptureSession`/`OverlayDetection` arrive by constructor
 and replace the no-op detection counters `next-app` builds today;
 the Quick Access Hub seeds through the library door (the blocker
 recorded in `sqyre-next-app/src/seed.rs`); Android overlay taps keep
-launching through `ShellEvents` (`next-app` commit 8a) while the
-Android host's own slots are decided (Question 3); and any
+launching through `ShellEvents` (`next-app` commit 8a), with the
+Android host split decided in Decision 3 below; and any
 `sqyre-next-adapters` surface the copied hosts need to reach a kept
 crate (I24). Anything else that turns out to need a neighbouring
 crate is a scope exception: stop and ask, naming it (root
@@ -64,8 +68,8 @@ What is already true and is built on, never redone:
   tap launches through the kit as `Launch::Overlay` and the next
   frame adopts it as the running run. No slot exists for overlay
   click/move/context handlers, and none may be created as a
-  placeholder (owner, 2026-12-14, `next-app` decision 8) — Question 3
-  decides whether this milestone adds real ones. The running mark
+  placeholder (owner, 2026-12-14, `next-app` decision 8) — Decision 3
+  adds the real ones in commit 8. The running mark
   already reads the run session (`running_macro` +
   `ShellEvents::active()`, independent of list selection; S8 fix,
   commit 7b). Both service builders in `services.rs` hand detection
@@ -94,7 +98,7 @@ What is already true and is built on, never redone:
   one `egui::Style`/fonts from it. The brand-"S" spinner geometry in
   `sqyre-next-ui`'s widgets is `pub(super)` and its doc comment says
   "the native shield coverage the old app shared arrives with
-  `next-overlay`" — the paint seam is Question 7.
+  `next-overlay`" — the paint seam is Decision 7.
 - **Locks already standing**: `NEXT_CRATE_LAYER_EDGES` in
   `crates/next/sqyre-next-app/tests/architecture.rs` already allows
   `sqyre-next-app -> sqyre-next-overlay`, and the `cargo deny` egui
@@ -134,8 +138,8 @@ Read these files first:
   there (click fires on release; outside-press dismiss on press;
   Wayland arms dismiss like the others), and Phases A–I — Phase I
   (one marks surface per platform, in `sqyre-capture`) is done
-  headless, its live hand-checks still owed; Question 1 decides how
-  much of the rest this milestone finishes
+  headless, its live hand-checks still owed; Decision 1 finishes
+  the consolidation first (commits 2a–2c)
 - [`docs/ANDROID.md`](../../docs/ANDROID.md), **Overlay buttons**
   and the parity table: accessibility-overlay windows owned by
   `SqyreAccessibilityService`, a host thread (not the egui frame)
@@ -207,7 +211,7 @@ Read these files first:
     `StopFlag`/`StopSignal` (read here only through ports values)
   - `sqyre-next-executor/src/coords.rs`: how points/search areas are
     placed on the live desktop (`pub(crate)` — the gate seam is
-    Question 4)
+    Decision 4)
 - old-tree reference only (inventory, never copy wholesale):
   - `crates/sqyre-overlay/` — the whole crate (~15,800 lines):
     `lib.rs` (`ButtonFace`, feature gates), `macro_overlay.rs`
@@ -254,8 +258,9 @@ These are the rules of [`next-app.md`](next-app.md) and
   for a commit touching `#[cfg(windows)]` code (`make windows`
   builds the old app, so the cargo check is what compiles the new
   host — the `next-app` precedent). Add `make android-check` for a
-  commit touching Android-reached code. `make overlay-sandbox` for
-  the sandbox commit. Report which gates ran, and say plainly when
+  commit touching Android-reached code. (There is no sandbox
+  commit — Decision 2; `make overlay-sandbox` keeps building the
+  old crate.) Report which gates ran, and say plainly when
   one was not run.
 - **Coverage.** Never lower a floor. `sqyre-next-overlay` has none
   yet: give each new file this plan creates a floor in
@@ -277,7 +282,8 @@ These are the rules of [`next-app.md`](next-app.md) and
   or `#[allow]` to make a case fit. Change the code so the case
   fits, usually by splitting the concept; if that is impossible,
   stop and ask, naming the exception and why. Two named, evidence-
-  backed candidates are already visible and are Questions below,
+  backed candidates are already visible and are settled in
+Decisions below,
   not exceptions to smuggle in: the crate's `unsafe` FFI (X11,
   layer-shell, Win32 — it cannot carry `#![forbid(unsafe_code)]`)
   and any kept-crate global an adapter must still drive until the
@@ -312,7 +318,7 @@ These are the rules of [`next-app.md`](next-app.md) and
   `sqyre-next-ui`/`sqyre-next-app`, and a `clippy.toml` for this
   crate must not grow a spawn ban its hosts cannot live under).
   What the app must never do is wait on them: clicks, moves and
-  context picks drain as values on the app's next frame (Question 7
+  context picks drain as values on the app's next frame (Decision 7
   is how the frame is woken).
 
 ## Owner decisions (do not re-ask)
@@ -321,7 +327,8 @@ These are the rules of [`next-app.md`](next-app.md) and
    today's overlay platform modules, then reshaped — it takes
    `CaptureSession` and `OverlayDetection` by constructor, depends
    on the theme, never names a `sqyre-next-ui` type
-   (`make overlay-sandbox` is the README's parenthetical proof), and
+   (the README's parenthetical `make overlay-sandbox` proof is
+   retired by Decision 2 — the sandbox stays the old crate's), and
    its running mark reads the run session (S8's fix on the overlay
    side; the app side landed in `next-app` 7b).
 2. **One template search** (I8; `next-run` commits 4–5, README
@@ -329,8 +336,8 @@ These are the rules of [`next-app.md`](next-app.md) and
    gate** reach `sqyre_vision::search` through the `TemplateSearch`
    port, which `sqyre-next-adapters` implements. The gate's old
    hand-composed capture+vision match (`gate_match.rs`) does not
-   carry over as code; its behaviour (fresh/stale, anti-stuck) is
-   Question 4.
+   carry over as code; the gate's scheduling behaviour is
+   simplified per Decision 4 (commit 5).
 3. **No globals** (I9): no `host::install`, no `static` `dyn`, no
    `install_*` into a global another crate reads. Today's overlay
    installs three: capture-status hooks (`wire_ports_capture_status`
@@ -354,22 +361,21 @@ These are the rules of [`next-app.md`](next-app.md) and
    converted through one (`Color::rgb` and friends). User-stored
    button colours are data, not literals; chrome constants copied
    out of `raster.rs` (tip panel, menu chips) become theme values
-   or are named as the exception Question 7 asks about.
+   or are named as the exception Decision 7 settles.
 6. **Android slots already landed stay landed** (owner, 2026-12-14;
    `next-app` decision 8): stop, continue, overlay-run and
    document-pick slots exist as `ShellEvents` values. This milestone
-   creates no placeholder slot for a handler it does not use; if
-   Question 3 answers "the overlay owns the Android host", the
-   click/move/context slots are created in that commit, wired to
-   real values, alongside any `ShellEvents` methods they need.
+   creates no placeholder slot for a handler it does not use; per
+   Decision 3 the Android host's click/move/context values are
+   created in commit 8, wired to real `ShellEvents` methods.
 7. **The switch-over is not this milestone.** Deleting the old
    crates, handing kept crates their adapter code, reshaping the
    kept crates onto the new ports, renaming `sqyre-next-*`, and the
    parity gate's live checks (X11/Wayland/Windows/Android by hand,
    marks surface included) are the switch-over's
    (`structure/README.md`). Step 2 explicitly does not cover the
-   overlay button hosts — what that leaves for Question 3, the
-   answer is recorded there, not assumed here.
+   overlay button hosts; Decision 3 records what that leaves for
+   Android, and the switch-over performs the rename/final moves.
 
 ## What the crate is
 
@@ -383,8 +389,9 @@ egui crate (I19) and the only other one. It holds, in final form:
   Windows layered topmost windows — sharing the copied OS-neutral
   core (`host_common` specs/queues, `host_core` fan/dismiss/press
   state, `host_press`, `hub_dismiss`, `hub_layout`, `os_popup`,
-  `popup_menu`, `context_menu`, `chooser_hit`). Question 1 decides
-  whether the remaining consolidation phases ride along.
+  `popup_menu`, `context_menu`, `chooser_hit`), consolidated to
+  one handle/spec-loop/click-path before wiring (commits 2a–2c,
+  Decision 1).
 - **The façade** (`MacroOverlay`, renamed only if the copy forces
   it): owns the button specs built from a snapshot the app hands
   it, the focus poller, the hub fan, relocate/context/chooser
@@ -393,7 +400,7 @@ egui crate (I19) and the only other one. It holds, in final form:
   constructor** — concrete ports values, never globals it installs
   (decision 3) — plus the theme, the overlay settings snapshot
   (`press_stops_run`, `buttons_in_detection`, `buttons_over_sqyre`),
-  and the run-session seams of Question 7 (running-mark reader,
+  and the run-session seams of Decision 7 (running-mark reader,
   stop raiser, wake). Its running mark reads the run session's
   name, not any list selection: busy, press-to-stop and the gate
   poller's pause all key off that one name (`NameKey` comparison,
@@ -402,33 +409,33 @@ egui crate (I19) and the only other one. It holds, in final form:
 - **The gate.** The visibility poller (`ShowWhenFound` buttons):
   round-robin scheduling on a background thread, one capture +
   one `TemplateSearch` per look through the ports, the found-map
-  the hosts map/unmap from without waiting for a frame. Question 4
-  decides which of today's stale/anti-stuck/focus rules survive
-  translation unchanged.
+  the hosts map/unmap from without waiting for a frame, under the
+  simplified gate rule of Decision 4 (commit 5): interval polls
+  only, current-window eligibility, token-reuse, immediate
+  found/not-found.
 - **Marks and click flash.** `SelectionOutline` (four gold edges),
   `PointMarkerOverlay` (one gold square per point) over a
   `MarkSurface` pool, and the click-flash worker behind
   `SharedClickFx`'s listener — the parity gate's "search-area
   outline, point markers, click flash" surface, and the paint
-  behind the Logs window's pinned find. Question 5 decides whose
-  platform windows these are (copied here, or the kept capture
-  surfaces behind an adapters seam).
+  behind the Logs window's pinned find. The platform windows stay
+  the kept capture crate's behind an adapters seam (Decision 5,
+  commit 6).
 - **The recording host.** The selection grab / frozen cover that
   owns the pointer while screen-click capture is armed, feeding
   the new bridges' `ScreenClick` values, plus the coords HUD while
-  the main window is hidden. Same Question 5 seam.
-- **Android (Question 3).** Either this crate's own host module
-  (copied `android.rs` + `button_visibility.rs`, window calls
-  through an adapters seam, taps to `ShellEvents` values) or no
-  Android code here at all, with this crate owning only the
-  OS-neutral spec/visibility logic the adapters or app consume.
+  the main window is hidden. Same Decision 5 seam.
+- **Android (Decision 3).** This crate's own host module (copied
+  `android.rs` + `button_visibility.rs` logic, window calls through
+  an adapters seam, taps to `ShellEvents` values — commit 8).
 
 ## Commits
 
-In the order below, one concern each. A commit marked *(Question N)*
-is written to that question's lean; amend it to the owner's answer
-before implementing it, and record the answer in the Questions
-section (the `next-ui`/`next-app` precedent).
+In the order below, one concern each, as amended by the owner
+answers in [Decisions](#decisions-from-the-owner-questions-2026-12-14)
+(the `next-ui`/`next-app` precedent): consolidation (2a–2c) runs
+before the reshape, the gate (5) is simplified, and there is no
+sandbox commit (10).
 
 ### 1. `next-overlay: the crate stands, host logic copied headless`
 
@@ -437,7 +444,8 @@ overlay logic (no platform windows yet): `host_common`,
 `host_core`, `host_press`, `hub_dismiss`, `hub_fan`, `hub_layout`,
 `os_popup`, `popup_menu`, `context_menu`, `chooser_hit`,
 `pending_wake`, `focus_gate`, `button_visibility`, the gate
-poller's pure tracker (`GateVisTracker`, scheduling helpers), the
+poller's scheduling helpers (`next_due`/`next_wait`; the
+anti-stuck tracker does not carry over — Decision 4), the
 outline geometry, and `raster.rs`'s pure paint (ARGB/opaque faces,
 tip/menu raster). Mechanical substitutions only, each listed in
 the commit body: old domain/persist/ports types → new ones
@@ -463,7 +471,8 @@ ports, domain); `deny.toml` wrapper rows adding the crate to
 `crates/next` bans; `#![forbid(unsafe_code)]` (no platform code
 yet — commit 2 brings the FFI exception with the FFI); no features
 but `sandbox`/`test-support` (both declared, unused code behind
-neither yet — `sandbox` gains its bin in commit 10); and an
+neither yet — `sandbox` stays declared-but-unused this milestone,
+Decision 2); and an
 architecture test asserting the crate's manifest names no
 `sqyre-next-ui` (the dependency half of decision 1's "never names
 a ui type"; the source half lands in commit 3). Coverage floors
@@ -499,12 +508,60 @@ and `architecture.rs`'s FFI-crate set gains `sqyre-next-overlay`
 in the same commit, with the reason named (X11/Wayland/Win32 FFI);
 every copied `unsafe` block keeps or gains its `// SAFETY:`
 comment (`crates/AGENTS.md`). No behaviour change: the hosts paint
-and answer exactly as copied, driven only by the sandbox or tests
-until commit 9 wires the app.
+and answer exactly as copied, driven only by tests until commit 9
+wires the app.
 
 Gate: standard + `make windows` + the windows-target cargo check
 for this crate. Coverage floors for the copied platform files at
 measured − 2 (expected low; reported, not hidden).
+
+### 2a–2c. Consolidation finished first (owner, 2026-12-14; Decision 1)
+
+Before any reshaping (commits 3+) or wiring (commit 9), the copied
+hosts are brought to
+[`overlay-host-consolidation.md`](../../docs/plans/overlay-host-consolidation.md)'s
+Done criteria. The old tree already carries much of that plan
+(`HostHandle`, `HostCore`, `reconcile_specs`, the press/release
+machine in `host_press`, `hub_dismiss::outside_press`,
+`os_popup::layout_tip`, `popup_menu`), so the first act of 2a is
+re-measuring each phase and drift against the copied `FakeHost`
+suites in the new tree: a phase whose behaviour already matches
+its rule produces no commit, and the report names the copied test
+that proves it — an empty commit is never created to claim work.
+Each remaining gap lands as its own commit, mechanical extractions
+separate from the behaviour fixes they enable, each test cited
+from `overlay-buttons.md`:
+
+- **2a. `next-overlay: one spec-update loop places every button`** —
+  Phase D completed: `reconcile_specs` is the one loop on every
+  host (hub first whatever the spec order; satellites against the
+  current hub position; dragged button keeps its live position;
+  removed buttons destroyed with drag/tooltip cancelled; tooltip
+  refreshed). Behaviour fix owned here: satellites listed before
+  the hub place correctly on X11 and Windows.
+- **2b. `next-overlay: one click path fires on release everywhere`** —
+  Phases E–F completed: the shared press/release machine decides
+  at press and fires on release over the same button (release
+  elsewhere cancels; X11 does not unmap/restack on press, Windows
+  takes capture on every press, click-through mode takes the
+  polled release — the copied per-backend notes); outside-press
+  hub dismiss arms on fan-open on every backend including
+  Wayland, through the one `hub_dismiss` helper.
+- **2c. `next-overlay: tooltips and menus paint from one layout`** —
+  Phases G–H completed: `layout_tip` is the one tooltip layout
+  (monitor under the button's centre; refresh on text/UI-scale
+  change on every host), the shared `PopupMenu` model carries
+  chooser/context hit-testing and press→release→pick, and every
+  paint change repaints (Windows `border_width`/`icon_hover`
+  included — `spec_delta` already classifies them; the host must
+  honour it). Wayland's context menu and a Windows chooser remain
+  the consolidation doc's follow-up, out of scope per the map.
+
+Gate for each: standard + `make windows` + windows-target check.
+The consolidation doc's step-17 manual check (fullscreen XWayland
+on GNOME, native layer-shell on KDE/COSMIC, borderless game on
+Windows) stays owed at the parity gate — headless `FakeHost` tests
+are this milestone's proof, live clicks are the switch-over's.
 
 ### 3. `next-overlay: services arrive by constructor, the mark reads the run session`
 
@@ -520,16 +577,16 @@ constructor values and installs nothing —
   `Arc<dyn OverlayDetection>` in commit 9) — the omit-hook
   adapters surface from commit 2 is deleted here and the hosts'
   `SetCaptureOmit`/affinity paths become the counter's hide/show
-  closures, ack-and-wait semantics preserved (Question 4 may
-  change the freshness half of this; the nesting never changes);
+  closures, ack-and-wait semantics preserved (the nesting and the
+  ack never change; Decision 4 simplifies only the gate poller);
 - the running mark as a reader value over the run session
-  (Question 7's lean: a shared `Arc<Mutex<Option<EntityName<kind::Macro>>>>`
+  (Decision 7: a shared `Arc<Mutex<Option<EntityName<kind::Macro>>>>`
   the app updates on launch/finish, handed by constructor), so
   busy/press-to-stop/gate-pause read the session's macro and
   **never a list selection** — `overlay-buttons.md`: "The running
   mark follows the macro that started the run; selecting another
   macro in the list does not move or clear it";
-- the stop raiser and the wake as plain closure values (Question 7),
+- the stop raiser and the wake as plain closure values (Decision 7),
   replacing the old `StopFlag` slot and the `egui::Context` the
   copied `sync`/`set_wake` took — this crate's public API names no
   egui type for wakeup, and no `sqyre-next-ui` type at all;
@@ -541,10 +598,9 @@ constructor values and installs nothing —
   of old configs + catalogue + a `Vec<String>` queue: clicks drain
   as typed values (macro name by `NameKey`, or a hub action),
   moves and context picks as the copied `OverlayButtonMove`/
-  context-action types over typed ids. How positions in the
-  snapshot are resolved is Question 4's second half; the lean
-  there (the app resolves, on commit/settings change, never per
-  frame here) is what this signature assumes.
+  context-action types over typed ids. Positions in the snapshot
+  are resolved by the app (on commit/settings change, never per
+  frame here) — this signature is that contract.
 
 Lands/enforces: a table test over the press decision (stop /
 busy-ignore / fire) against a fake run-session reader, cited from
@@ -570,12 +626,12 @@ with the theme's contrast test extended over any new pair.
 `spec_delta`'s repaint classification is preserved and now
 test-covered in the new tree for every paint field, including
 Windows' `border_width`/`icon_hover` (`overlay-buttons.md`: "Every
-paint change … repaints the button"). The brand-S coverage and the
-app-icon raster source are Question 7's second half; the lean
-there decides whether this commit copies the painter from the old
-`sqyre-ui` brand module into this crate, takes geometry from the
-theme, or both — no third copy is created silently beside
-`sqyre-next-ui`'s spinner geometry.
+paint change … repaints the button"). The brand-S geometry moves
+to `sqyre-next-theme` as data in this commit (Decision 7), with
+`sqyre-next-ui` switched to consume it from there in the same
+commit — one owner for the S geometry, two painters (egui shapes
+there, CPU coverage here); this crate rasterizes from the theme
+source and copies no painter wholesale from old `sqyre-ui`.
 
 Gate: standard (+ windows-target check if `win.rs` paint paths are
 touched). Coverage: raster floors kept/raised, never lowered.
@@ -593,20 +649,35 @@ through `TemplateSearch` → found/not-found. The old
 `gate_match.rs` composition (per-variant blur/scale/FFT warming)
 does not carry over; the one-search parity `next-run` commit 4
 proved is what makes this a substitution, not a behaviour change.
-Scheduling below the search — per-button interval, round-robin,
-stale retry, anti-stuck hold, pause-while-a-macro-runs with
-resume-clears-hits, focus eligibility — is Question 4; the lean
-there preserves the copied state machine translated to ports
-values (`FrameToken` equality for freshness, `WindowInfo` fields
-for the window classifiers, the run-session reader for pause), and
-its copied tests are the carry-over proof.
+The gate is **simplified** (owner, 2026-12-14; Decision 4): the
+copied state machine does not carry over. What remains is one rule
+per button — poll on its interval (round-robin across gated
+buttons) only while no macro run holds the session (the
+run-session reader pauses it) and while the button is
+focus-eligible against the **current** active window (General
+buttons always; a bound program's button only when
+`WindowBinding::matches` accepts the active window, re-derived
+over ports `WindowInfo`); a look whose `FrameToken` is unchanged
+reuses the last result, a new token searches again, and
+found/not-found applies immediately — no anti-stuck hold, no
+stale-retry lane, no needs-fresh re-arm, no last-foreign window
+carried across blips, no resume-clears-hits dance (a paused poller
+simply does not poll, and its found-map is cleared on pause so
+nothing resurfaces stale). Position/search-area resolution stays
+the app-resolved snapshot of commit 3. The copied `gate_poll`
+tests for the dropped machinery are deleted in this commit, not
+carried; the surviving scheduling tests are rewritten to the
+simple rule and cited from `overlay-buttons.md`, which gains the
+gate rule in this commit if it does not already state it. This is
+a deliberate behaviour change from the shipped app (portal-HUD
+flicker behaviour will differ) and the commit message says so.
 
 Gate: standard; `make bench` before/after recorded in the commit
 message with the gate tick not grown (the `next-run` commit 4
-rule, applied to the poller's search). Map duty: no new rule —
-`search-detection.md` is the executor's map; if any gate rule
-changes behaviour, `overlay-buttons.md` gains the rule and its
-test here, in the same commit.
+rule, applied to the poller's search). Map duty:
+`search-detection.md` is the executor's map and gains nothing;
+`overlay-buttons.md` gains the simplified gate rule and its test
+here, in the same commit, since the behaviour changed.
 
 ### 6. `next-overlay: marks, click flash and the recording grab are its hosts`
 
@@ -629,12 +700,12 @@ this commit finally paints).
   `ScreenClick`/`Recording` values (no old `ScreenClickBridge`),
   taking preview rects (recording selection, tooltip preview, a
   pinned log find) and the `CaptureSession` cursor by constructor;
-  the grab/frozen-cover and platform mark windows are Question
-  5's seam — the lean there is an adapters surface over the kept
-  capture windows, added here with its rows, so this crate copies
-  the policy and the kept crate keeps its windows until the
-  switch-over reshapes capture. The coords HUD while the main
-  window is hidden is included or split off per that answer.
+  the grab/frozen-cover and platform mark windows stay the kept
+  capture crate's (Decision 5): an adapters surface over them is
+  added here with its rows, this crate copies the policy, and the
+  kept crate keeps its windows until the switch-over reshapes
+  capture. The coords HUD while the main window is hidden rides
+  the same adapters surface and this host.
 
 Tests: rect-list-in/rects-out over a recording surface (copied),
 click-flash coalesce/expire on a fake clock, button-clearing while
@@ -655,17 +726,12 @@ name, and repairing its icon/position on load as the old code did.
 other kind gains a bypass; a trybuild-style negative test holds
 that `Op::create::<OverlayButton>` still refuses a macro-less name.
 
-*(Question 6 — if the owner defers hub seeding past this milestone,
-this commit is skipped and commit 9 wires buttons without a hub;
-the Data Editor's hub row then simply does not exist yet, as
-`seed.rs` already records.)*
-
 Gate: standard. Map duty: the hub's creation/disable rules above
 gain their citations here if they have none.
 
-### 8. `next-overlay: Android buttons run through the shell's slots` *(Question 3)*
+### 8. `next-overlay: Android buttons run through the shell's slots` *(Decision 3)*
 
-Written to the lean in Question 3: this crate owns the Android
+The hybrid split (Decision 3): this crate owns the Android
 host's logic (copied `android.rs` reconcile + `button_visibility`
 rules — foreground-package gating, gate map, editor pinning,
 clamp-to-display — reshaped onto ports `WindowInfo`/`WindowBinding`
@@ -675,10 +741,9 @@ size, fresh-frame wait) go through a new `sqyre-next-adapters`
 surface over the kept `sqyre-android` bridge, and taps/moves/context
 arrive as constructor closure values the app wires to real
 `ShellEvents` methods (overlay-run and stop already exist; move and
-context methods are added to `ShellEvents` in this commit if the
-answer needs them — values with tests, never placeholders). The
-omit/fresh-frame behaviour Question 4 settles for desktop applies
-here through the same span counter.
+context methods are added to `ShellEvents` in this commit —
+values with tests, never placeholders). The simplified gate rule
+(Decision 4) applies here through the same span counter.
 
 Gate: standard + `make android-check`. Map duty:
 `overlay-buttons.md` keeps Android out of scope; `docs/ANDROID.md`'s
@@ -686,18 +751,13 @@ Gate: standard + `make android-check`. Map duty:
 wording changes ("owned by `SqyreAccessibilityService`" stays true
 either way — the Kotlin service still creates the windows).
 
-*(If Question 3 answers "adapters/app owns the Android host", this
-commit shrinks to the adapters surface plus copies of the pure
-visibility logic where the answer puts them, and this crate gains
-no `android` module.)*
-
 ### 9. `next-overlay: the app drives the overlay from one snapshot`
 
 Wiring (I9, I15's app side; the app half of README `next-overlay`):
 `SqyreApp` builds the overlay once at startup from the same values
 `Services` is built from — theme, `CaptureSession`
 (`OsCapture`), the run-session slot, stop/wake closures over the
-bridges/Jobs (Question 7), settings — and:
+bridges/Jobs (Decision 7), settings — and:
 
 - hands the overlay's one `SpanCounter` to **both** service
   builders (`build_ui_services` and `build_run_services` in
@@ -706,10 +766,10 @@ bridges/Jobs (Question 7), settings — and:
   the settled-settings path `next-app` commit 1a built, never per
   frame);
 - syncs the overlay from the derived snapshot rebuilt on commit
-  (enabled buttons per program with resolved positions per
-  Question 4's lean, hub satellites once commit 7 lands, relocate
-  while the Data Editor's Overlay Buttons tab is the active editor
-  — Question 8), and drains its queues each frame: a click launches
+  (enabled buttons per program with resolved positions, hub
+  satellites once commit 7 lands, relocate while the Data Editor's
+  Overlay Buttons tab is active and a button is selected there —
+  Decision 8), and drains its queues each frame: a click launches
   through the one launch path as `Launch::Overlay` (the same error
   as every other origin for a macro that cannot run, I4); a move
   commits the button's new x/y as one undo step through the
@@ -719,9 +779,9 @@ bridges/Jobs (Question 7), settings — and:
   clears the buttons and snaps the fan shut for that frame, as the
   old shell did.
 
-Android wiring for commit 8's closures rides here if Question 3's
-lean needs app methods; desktop-first is the order (the parity
-gate's Android check stays a switch-over gate).
+Android wiring for commit 8's closures (the `ShellEvents`
+move/context methods) rides here; desktop-first is the order (the
+parity gate's Android check stays a switch-over gate).
 
 Gate: standard (+ `make android-check` if the Android closures
 land here). Lands/enforces: the app-side tests that a click queue
@@ -732,41 +792,16 @@ snapshot (the Android-kit generation pattern, `next-app` 8a).
 `sqyre-next-app`'s coverage floor is kept, never lowered; new app
 files get measured − 2.
 
-### 10. `next-overlay: the sandbox builds the new overlay alone` *(Question 2)*
+### 10. No sandbox commit (owner, 2026-12-14; Decision 2)
 
-Written to the lean in Question 2: port `bin/overlay_sandbox.rs`
-behind this crate's `sandbox` feature (renamed only if the port
-forces it), driven by constructor fakes (no capture, no run
-session, scripted clicks) instead of the old `MacroOverlay::new()`
-+ `sqyre_ui` fonts, and point `make overlay-sandbox` at
-`-p sqyre-next-overlay --features sandbox` in the same commit. The
-old sandbox binary remains buildable from the frozen tree by
-cargo path until the switch-over deletes it; `bin/` holds one
-`overlay_sandbox` output and it is the new crate's from this
-commit on.
-
-Gate: `make overlay-sandbox` builds; standard gate.
-
-### 11. Consolidation, only where a map rule is still violated *(Question 1)*
-
-Written to the lean in Question 1: the hosts were copied as they
-stand (already sharing `HostHandle`/`HostCore`/`host_press` after
-the old tree's Phase I work). This step is not a port of
-`overlay-host-consolidation.md` Phases A–H by rote; it is one
-commit per remaining drift the maps already rule on, each with its
-headless test cited from `overlay-buttons.md`: press/release
-everywhere (release fires the press-time decision; press elsewhere
-cancels), satellites placed against the current hub whatever the
-spec order, every paint change repainting (commit 4 may already
-close this), tooltip on the centre monitor refreshing with text
-and UI scale, hub fan arming outside-dismiss on every backend,
-one busy/running classification. Measured at implementation time
-against the copied `FakeHost` suites; a phase whose behaviour
-already matches its rule produces no commit, and the README's
-**Not covered** note on the hosts is amended only when the owner
-says the consolidation is done, not before.
-
-Gate: standard (+ windows-target check for host commits).
+There is no sandbox step in this milestone: `make overlay-sandbox`
+keeps building the old crate's `bin/overlay_sandbox.rs` from the
+frozen tree, unchanged and unported, until the switch-over deletes
+it. This crate declares the `sandbox` feature (commit 1, allowed
+by the skeleton) but ships no bin behind it in this milestone;
+hosts are exercised headlessly and through the wired app
+(commit 9). If the sandbox is ever wanted for the new crate, it is
+its own later commit, not a rider on any commit above.
 
 ## After each commit
 
@@ -786,7 +821,7 @@ from here (the plan-accompanying change may amend this section's
   `-executor`/`-persist`/`-serialize`/`-validate`, moving each kept
   crate onto the new domain/ports with its adapter code (README
   step 2 — which explicitly does not cover the overlay button
-  hosts; Question 3 records what that means for Android), deleting
+  hosts; Decision 3 records what that means for Android), deleting
   the adapters, renaming `sqyre-next-*` → `sqyre-*`, returning the
   data dir to `~/.sqyre`, and the parity gate's live checks are
   the switch-over's, not this milestone's. This milestone's proof
@@ -804,11 +839,14 @@ from here (the plan-accompanying change may amend this section's
   switch-over; a bug fixed there adds an Example Map example this
   crate must then pass (the frozen-tree rule).
 - **The Data Editor's relocate editor mode as a screen** — the map
-  puts it out of scope (`overlay-buttons.md`); Question 8 decides
-  whether the mode flag wiring (commit 9) is this milestone's or a
-  later screen's. The hosts' relocate mechanics (drag keeps the
+  puts it out of scope (`overlay-buttons.md`); commit 9 wires only
+  the mode flag from existing tab/selection state (Decision 8), no
+  new editor chrome. The hosts' relocate mechanics (drag keeps the
   grab point, release saves only if moved, cancel restores) are
-  copied host behaviour either way and are in.
+  copied host behaviour and are in.
+- **A new sandbox binary** — Decision 2: `make overlay-sandbox`
+  keeps building the old crate's bin from the frozen tree until
+  the switch-over deletes it; this crate ships no bin.
 - **Right-click context menu on Wayland and the hotkey chooser on
   Windows** — the consolidation doc's follow-up, out of scope in
   the map. The chooser that exists (X11 native; the app-side
@@ -818,18 +856,17 @@ from here (the plan-accompanying change may amend this section's
 
 ## Done
 
-`next-overlay` is done when the commits above are in (each
-conditional commit either landed as amended by its Question's
-answer, or was skipped on the owner's recorded decision), each one
-gated, and the README's `next-overlay` section describes only what
-exists. Report to the owner:
+`next-overlay` is done when the commits above are in (2a–2c landed
+or proven already-satisfied by copied tests, per Decision 1), each
+one gated, and the README's `next-overlay` section describes only
+what exists. Report to the owner:
 
-- the commits, including which conditional commits (7, 8, 10, 11)
-  landed and under which answers
+- the commits, including the 2a–2c inventory result (which phases
+  were already satisfied by the copy and which landed as commits)
 - the test count from `make test`, and which gates ran on which
-  commits (windows-target check for 2/4/6/11, `make android-check`
-  for 8, `make overlay-sandbox` for 10) — or an explicit statement
-  of any gate not run and why
+  commits (windows-target check for 2/2a–2c/4/6, `make
+  android-check` for 8) — or an explicit statement of any gate not
+  run and why
 - the coverage floors: `sqyre-next-overlay`'s entries per file at
   measured − 2, none lowered; the platform-loop numbers named as
   the live-only remainder they are
@@ -843,191 +880,58 @@ exists. Report to the owner:
   stated as owed, never claimed
 - any question you had to ask, and its answer
 
-## Questions for the owner
+## Decisions from the owner questions (2026-12-14)
 
-Evidence first, lean second; nothing below is decided by this plan.
-Answering a question amends its commit (and, where it settles
-wording, the README's `next-overlay` section) in the same change,
-per the `next-ui`/`next-app` precedent.
+Each answer records what the owner chose where it differed from
+the lean the evidence supported, and where the plan changed to
+match. The evidence for each question is the inventory in
+"Before you start" above; the maps are amended in the commits
+that change behaviour (gate rule in commit 5, hub citations in
+commit 7), per the maps' own rules.
 
-1. **Host consolidation scope.** `docs/plans/overlay-host-consolidation.md`
-   lists the drifts (X11/Windows fire on press, Wayland on release;
-   Wayland never arms outside-dismiss; Windows repaint gaps; tooltip
-   monitor/refresh; satellite ordering; per-host busy computation;
-   shutdown joins) and phases A–H to unify the hosts, with Phase I
-   (marks) done in the kept capture crate. Today's tree already
-   shares `HostHandle`, `HostCore` and `host_press` across hosts, so
-   some of that work landed before the freeze; how much remains is
-   measurable only against the copied `FakeHost` suites.
-   *Lean:* copy the hosts as they stand (commits 1–2), reshape only
-   the seams (3–6), and let commit 11 close only the drifts a map
-   rule already forbids, one commit per drift with its test —
-   finishing the consolidation as a behaviour sweep, not as a
-   prerequisite rewrite. *Alternative:* finish Phases C–H inside
-   this milestone before wiring (bigger, later, but one host
-   implementation to reason about at the switch-over, where step 2
-   does not cover these hosts).
-
-2. **The sandbox binary's fate.** `make overlay-sandbox` builds
-   `crates/sqyre-overlay`'s `bin/overlay_sandbox.rs` (104 lines,
-   eframe over the native host) so overlay work iterates without
-   building `sqyre-app`; the README names it as this crate's proof
-   (`make overlay-sandbox`), and the skeleton already allows a
-   `sandbox` feature on new crates. *Lean:* port it in commit 10
-   behind that feature, driven by constructor fakes, and repoint
-   the make target — it is the fastest live check the hosts get
-   before the app wiring, and deleting it loses that loop.
-   *Alternatives:* delete the target outright (the app is the only
-   harness), or leave the old binary building from the frozen tree
-   until the switch-over (two sandboxes, one of them frozen).
-
-3. **Android overlay ownership.** The Android host today is Rust in
-   `sqyre-overlay` (`android.rs`, 455 lines + `button_visibility.rs`):
-   its own thread upserts accessibility windows through the kept
-   `sqyre-android` bridge, installs click/move/context handlers
-   into that crate's globals, applies focus and image gates because
-   the activity stops drawing, and taps reach `request_overlay_run`
-   directly. In the new tree, `ShellEvents` (8a) already owns
-   stop/continue/overlay-run/document-pick as app values and
-   launches taps through the Android kit — but it has **no**
-   click/move/context slots, by decision 8's no-placeholders rule.
-   `overlay-buttons.md` scopes Android out ("own host"), `docs/ANDROID.md`
-   keeps the Kotlin `SqyreAccessibilityService` as window owner, and
-   README switch-over step 2 (kept crates take their adapter code)
-   explicitly does not cover the overlay button hosts — so no later
-   milestone is assigned this host by default.
-   *Lean:* hybrid — this crate owns the host logic (specs,
-   visibility/focus/gate rules, reconcile, paint), the window calls
-   go through a new adapters surface over the kept bridge (I24: only
-   adapters names `sqyre-android`), and taps/moves/context arrive as
-   constructor closures the app wires to `ShellEvents` (adding real
-   move/context methods there in commit 8). At the switch-over the
-   crate becomes `sqyre-overlay` and the adapters surface is deleted
-   when `sqyre-android` is reshaped onto the new ports — the one host
-   step 2 not covering, done here instead. *Alternatives:* the host
-   lives in adapters/`sqyre-next-app/src/android/` wholesale (this
-   crate stays desktop-only; the logic splits across two owners), or
-   this crate names the kept bridge directly (breaks I24 — would
-   need a named exception, which the rules say to stop and ask about
-   rather than assume).
-
-4. **Gate behaviour changes.** The poller (`gate_poll.rs`, 946 lines)
-   carries hard-won behaviour: per-button intervals with round-robin
-   fairness, 50 ms stale retry, a 15–60 s anti-stuck hold so portal
-   HUDs don't flicker, pause-while-a-macro-runs with resume clearing
-   stale hits, focus eligibility that keeps polling through
-   no-window/fullscreen blips via a last-foreign window, and a
-   capture that never forces a fresh grab (to avoid stealing game
-   focus) but reports whether the frame advanced. The new ports
-   change the vocabulary underneath it: freshness is a `FrameToken`
-   comparison, `Freshness::Latest` is the quiet capture, window
-   matching is `WindowBinding::matches` (I7) with no
-   our-process/transient classifiers, and search areas resolve
-   through the executor's `pub(crate)` placement code this crate
-   cannot name (I10). *Lean:* preserve the state machine exactly,
-   translated piece by piece (token equality for fresh, the
-   classifiers re-derived as pure predicates over `WindowInfo`, the
-   search area and button positions resolved by the app into the
-   snapshot on commit/settings change — the Android-kit pattern —
-   so placement logic exists once, in the executor/app), and change
-   only the search composition to the one `TemplateSearch`. *Alternatives:*
-   simplify the gate to the span counter's semantics (hidden while
-   any detection span is held, polled only in the foreground), or
-   let this crate resolve coordinates itself by copying the
-   executor's placement (a second placement implementation).
-
-5. **Marks, grab and click-flash ownership.** The platform mark
-   windows live today in the **kept** `sqyre-capture` (`MarkSurface`
-   pool: X11, layer-shell, Win32; `outline_geometry` pure logic;
-   `ClickFxHost` worker), while the policy (`SelectionOutline`,
-   `PointMarkerOverlay`, `RecordingOverlay`'s grab/frozen-cover/HUD)
-   lives in `sqyre-overlay`/`sqyre-app`. `next-run`/`next-ui` assign
-   "marks surface hosts, grabs and click-effect hosts" here, and
-   the Logs window already defers its desktop outline to this
-   crate — but the kept windows are reachable only through adapters
-   (I24), and capture's reshaping is a post-switch-over milestone.
-   *Lean:* adapters gains the marks/grab surface over the kept
-   capture windows in commit 6 (a `MarkSurface` pool value plus the
-   grab/frozen-cover handles the recording host polls), this crate
-   copies the OS-neutral policy, geometry and workers, and at the
-   switch-over the surface moves with capture's reshape. The
-   recording coords HUD (an egui viewport in old `sqyre-ui`) is
-   included in commit 6 on the same terms. *Alternative:* copy the
-   platform mark windows into this crate now (duplicating kept-crate
-   window code the switch-over then deletes twice), or leave marks
-   with capture entirely and give the app a marks port this crate
-   does not implement (contradicts the `next-ui` assignment and the
-   Logs window's deferral).
-
-6. **Hub seeding in this milestone?** `seed.rs` records that the
-   Quick Access Hub cannot be created today: a button is named
-   after its macro and no macro may hold the reserved hub name, so
-   `Op::create::<OverlayButton>` refuses it — "That needs a persist
-   change and lands with the overlay." Old persist seeded and
-   repaired the hub inside `ensure_general_program`.
-   *Lean:* yes — commit 7, the one narrow persist seam (reserved-name
-   creation + load-time repair through the commit door, negative
-   test for every other name), because without it commit 9 wires a
-   hub-less overlay and the fan — half of `overlay-buttons.md` —
-   has no button to fan from in the new tree. *Alternative:* defer
-   the hub (and the fan) past the switch-over, leaving commit 9 to
-   plain buttons; the Data Editor's hub row then stays absent, as
-   it is today.
-
-7. **Constructor seams: wake, stop, run session, brand paint.** Four
-   small seams decide whether "never names a `sqyre-next-ui` type"
-   is literal:
-   (a) *Wake.* Host threads today hold an `egui::Context` and call
-   `request_repaint` (clicks, gate flips, focus changes, recording
-   poller). The app names no egui type and cannot hand one over;
-   `Jobs`' waker is `pub(crate)` to the ui crate. *Lean:* the
-   constructor takes a plain wake closure (`Arc<dyn Fn() + Send +
-   Sync>`); the app supplies one built on `Jobs` (a one-method
-   `Jobs::wake` seam in `sqyre-next-ui`, or the closure built in
-   `next-app` if `Jobs` grows it) — hosts store the closure, never
-   a `Context`, and a bare repaint is never relied on where
-   `Repaint::Tick` semantics are needed (the idle-window drop
-   `next-ui` commit 4a fixed).
-   (b) *Stop.* Press-to-stop today calls the old `StopFlag` on the
-   host thread. *Lean:* a stop-raiser closure by constructor (the
-   app's bridges `StopFlag::raise`, or `ShellEvents::request_stop`
-   on Android) — value in, no bridges edge.
-   (c) *Run session.* *Lean:* one shared slot
-   (`Arc<Mutex<Option<EntityName<kind::Macro>>>>`) the app updates
-   on every launch/finish (desktop jobs and adopted overlay runs
-   alike, beside the mark it already keeps) and hands to the
-   constructor once; busy/press-to-stop/pause read it. No per-frame
-   setter, no selection input.
-   (d) *Brand paint.* `raster.rs` draws the busy spinner and the hub
-   shield from old `sqyre-ui` (`brand_s` stroke geometry,
-   `app_icon_rgba` shield SVG), while `sqyre-next-ui` now has its
-   own `pub(super)` copy of the S geometry for the egui spinner and
-   says the shared native coverage "arrives with `next-overlay`".
-   *Lean:* the geometry/masks move to `sqyre-next-theme` as data
-   (it is look, not egui), `sqyre-next-ui` consumes them from there
-   in a named seam commit, and this crate rasterizes from the same
-   source — one owner for the S, two painters (egui shapes here,
-   CPU coverage there) is fine, two geometries is not.
-   *Alternatives:* this crate copies the painter wholesale from old
-   `sqyre-ui` (duplicating the geometry a second time in the new
-   tree), or the theme seam is refused and the hub shield/spinner
-   paint is deferred (hub face goes blank — a visible behaviour
-   cut the maps do not sanction).
-
-8. **Relocate entry point.** Host relocate mechanics are copied
-   behaviour and in scope either way (drag keeps the grab point;
-   release saves only a moved button; cancel restores; a dragged
-   button keeps its live position under new specs —
-   `overlay-buttons.md`). What is not built in the new tree is the
-   editor mode that turns it on: the old shell enabled relocate
-   while the Overlay editor was open, and the new Data Editor's
-   Overlay Buttons tab (commit 5) has no such mode; the map lists
-   the relocate editor mode out of scope. *Lean:* commit 9 wires
-   the mode flag from existing state only — relocate while the
-   Overlay Buttons tab is active and a button is selected there
-   (the old "callers filter to that program" contract) — and moves
-   commit through the library door; no new editor chrome. *Alternative:*
-   defer the mode itself (hosts copy the mechanics, the app never
-   enables them this milestone, buttons are placed by x/y fields
-   only until a later screen lands).
-
+1. **Host consolidation finishes first** — against the lean.
+   Commits 2a–2c run before any reshaping or wiring: one
+   `reconcile_specs` loop, one press/release click path (release
+   fires, press elsewhere cancels), one tooltip/menu layout, on
+   every desktop host. Where the copied tree already satisfies a
+   phase (the copied `FakeHost` suites are the measure), no commit
+   is created for it and the report names the proving test.
+2. **The sandbox stays the old crate's until the switch-over** —
+   against the lean. No sandbox commit (section 10):
+   `make overlay-sandbox` keeps building the frozen tree's bin,
+   this crate declares the `sandbox` feature but ships no bin.
+3. **Android ownership: the hybrid split** — the lean, confirmed
+   (commit 8). This crate owns the Android host logic; window
+   calls go through a new adapters surface over the kept
+   `sqyre-android` bridge (I24 stands, no exception); taps, moves
+   and context picks arrive as constructor closures wired to real
+   `ShellEvents` methods (move/context added in commit 8/9).
+4. **The gate is simplified** — against the lean. Commit 5 drops
+   the anti-stuck hold, stale-retry lane, needs-fresh re-arm,
+   last-foreign tracking and resume-clears: interval polls only,
+   current-window eligibility, `FrameToken` reuse, found-map
+   cleared on pause, immediate found/not-found. Position and
+   search-area resolution stays app-resolved into the snapshot
+   (commit 3), the one placement implementation. The behaviour
+   change from the shipped app is stated in commit 5 and its map
+   rule lands there.
+5. **Marks/grab/click-flash: the adapters seam** — the lean,
+   confirmed (commit 6). The kept capture windows stay in
+   `sqyre-capture` behind a new adapters surface; this crate
+   copies the OS-neutral policy, geometry and workers, HUD
+   included.
+6. **Hub seeding is included** — the lean, confirmed (commit 7):
+   the one narrow persist seam (reserved-name creation + repair
+   through the commit door) lands here, closing the blocker
+   `seed.rs` recorded.
+7. **Constructor seams: the lean bundle** — confirmed. Plain wake
+   and stop-reraiser closures by constructor (hosts store no
+   `egui::Context`; a `Jobs::wake` seam in `sqyre-next-ui` if the
+   app needs one), one app-owned run-session slot for the mark,
+   and the brand-S geometry moving to `sqyre-next-theme` as data
+   consumed by both painters (commit 4 switches `sqyre-next-ui`
+   to it in the same commit).
+8. **Relocate entry point: the mode flag only** — the lean,
+   confirmed (commit 9): relocate while the Overlay Buttons tab
+   is active and a button is selected; moves commit through the
+   library door; no new editor chrome this milestone.
