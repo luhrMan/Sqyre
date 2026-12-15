@@ -4,8 +4,10 @@
 //! data; every mutation goes out as an intent.
 
 use sqyre_next_domain::{
-    kind, Action, ActionKind, Atlas, AtlasTarget, EntityId, EntityKind, Item, LoopJumpMode,
-    MacroMeta, OverlayButton, PressInput, PressState, ProgramEntityKind, ProgramMeta, TreeNodeRef,
+    kind, Action, ActionKind, Atlas, AtlasTarget, ColorSource, Condition, Count, EntityId,
+    EntityKind, FieldRef, FieldSpec, Item, LoopJumpMode, MacroMeta, MatchMode, OverlayButton,
+    PressInput, PressState, ProgramEntityKind, ProgramMeta, RepeatMode, ScalarValue, Show,
+    TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 use sqyre_next_persist::{Draft, UndoState};
 use sqyre_next_ui::{
@@ -1840,6 +1842,7 @@ fn push_action(
     ancestor_disabled: bool,
 ) {
     let disabled = action.flags.disabled || ancestor_disabled;
+    let (pills, tip) = summary_params(action);
     rows.push(TreeRow {
         node: TreeNode::Action(action.id),
         label: action.display_name(),
@@ -1852,6 +1855,8 @@ fn push_action(
         problem: false,
         has_else: action.has_else(),
         else_visible: action.else_folder_visible(),
+        pills,
+        tip,
     });
     if action.is_branch() {
         for child in action.children() {
@@ -1878,6 +1883,8 @@ fn push_action(
             problem: false,
             has_else: false,
             else_visible: false,
+            pills: Vec::new(),
+            tip: Vec::new(),
         });
         for child in kids {
             push_action(
@@ -1890,6 +1897,327 @@ fn push_action(
                 disabled,
             );
         }
+    }
+}
+
+/// One shown field for a tree row's pills and tooltip
+/// (`fields.md` pills and tips): its form label, its value as
+/// shown outside the editor, and whether it also earns a pill.
+struct SummaryParam {
+    label: &'static str,
+    value: String,
+    inline: bool,
+}
+
+/// The pills and tooltip lines one action row carries, derived at
+/// commit from its fields in form order (I15: the walk reads them,
+/// never computes them). Pills are the tree-shown fields' values
+/// (a set variable's pill is prefixed by its binding's label);
+/// the tooltip lists every shown field as `Label: value`. An
+/// empty field the thing needs shows "Not set"; other empty
+/// fields are left out. Two summaries stand for several fields:
+/// a detection's wait is one Wait mode line, and a condition's
+/// clauses are one line joined by "&" or "|" (`action-tree.md`).
+fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>) {
+    let mut params: Vec<SummaryParam> = Vec::new();
+    action.kind.visit(&mut |spec, value| {
+        if spec.show == Show::Never || action.kind.ignores(spec) {
+            return;
+        }
+        if let Some(param) = composite_summary(action, spec) {
+            params.push(param);
+            return;
+        }
+        field_summary_params(spec, value, &mut params);
+    });
+    let is_image_search = matches!(action.kind, ActionKind::ImageSearch(_));
+    let bindings: std::collections::HashMap<String, &'static str> = action
+        .variable_bindings()
+        .into_iter()
+        .filter(|binding| binding.role == sqyre_next_domain::BindingRole::Value)
+        .map(|binding| (binding.name.as_str().to_string(), binding.pill_label()))
+        .collect();
+    let pills = params
+        .iter()
+        .filter(|param| param.inline)
+        .filter(|param| {
+            // Image Search's Items/Tags are not pills; its tooltip
+            // still counts them below.
+            !is_image_search
+                || !(param.label.eq_ignore_ascii_case("Items")
+                    || param.label.eq_ignore_ascii_case("Tags"))
+        })
+        .map(|param| match bindings.get(param.value.as_str()) {
+            Some(prefix) => format!("{prefix}: {}", param.value),
+            None => param.value.clone(),
+        })
+        .collect();
+    let tip = params
+        .into_iter()
+        .map(|param| (param.label.to_string(), param.value))
+        .collect();
+    (pills, tip)
+}
+
+/// The composite summary standing in for `spec`, which anchors it:
+/// a detection's wait mode line, or a condition's clauses join.
+fn composite_summary(action: &Action, spec: &'static FieldSpec) -> Option<SummaryParam> {
+    if spec.key == "repeatmode" {
+        let detection = action.kind.detection()?;
+        return Some(SummaryParam {
+            label: spec.label,
+            value: wait_mode_line(&detection.wait),
+            inline: false,
+        });
+    }
+    if spec.key == "clauses" {
+        let condition: &Condition = match &action.kind {
+            ActionKind::Conditional(conditional) => &conditional.condition,
+            ActionKind::Loop(loop_) => loop_.condition.as_ref()?,
+            _ => return None,
+        };
+        return Some(SummaryParam {
+            label: spec.label,
+            value: condition_line(condition),
+            inline: false,
+        });
+    }
+    None
+}
+
+/// A detection's wait as one line (`action-tree.md`): its mode,
+/// with its seconds when it has a limit.
+fn wait_mode_line(wait: &WaitTilFoundConfig) -> String {
+    let seconds = wait.wait_til_found_seconds.0.map(format_float);
+    match (wait.repeat_mode, seconds) {
+        (RepeatMode::Once, _) => "instant".to_string(),
+        (RepeatMode::WaitUntilFound, Some(seconds)) => {
+            format!("{seconds} seconds or until found")
+        }
+        (RepeatMode::WaitUntilFound, None) => "wait until found".to_string(),
+        (RepeatMode::WaitWhileFound, Some(seconds)) => {
+            format!("{seconds} seconds or while found")
+        }
+        (RepeatMode::WaitWhileFound, None) => "wait while found".to_string(),
+        (RepeatMode::RepeatUntilFound, Some(seconds)) => {
+            format!("repeat until found ({seconds}s)")
+        }
+        (RepeatMode::RepeatUntilFound, None) => "repeat until found".to_string(),
+        (RepeatMode::RepeatWhileFound, Some(seconds)) => {
+            format!("repeat while found ({seconds}s)")
+        }
+        (RepeatMode::RepeatWhileFound, None) => "repeat while found".to_string(),
+    }
+}
+
+/// A condition's clauses as one line, joined by "&" (all) or "|"
+/// (any) (`action-tree.md`).
+fn condition_line(condition: &Condition) -> String {
+    let separator = match condition.match_mode {
+        MatchMode::Any => " | ",
+        MatchMode::All => " & ",
+    };
+    condition
+        .clauses
+        .iter()
+        .map(|clause| {
+            if clause.operator.is_unary() {
+                format!("{} {}", clause.left.as_display(), clause.operator)
+            } else {
+                format!(
+                    "{} {} {}",
+                    clause.left.as_display(),
+                    clause.operator,
+                    clause.right.as_display()
+                )
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(separator)
+}
+
+/// Params for one shown field: rows show their shown fields (or
+/// their count when none show, or "Not set" when empty and
+/// needed); any other field shows one value.
+fn field_summary_params(
+    spec: &'static FieldSpec,
+    value: FieldRef<'_>,
+    params: &mut Vec<SummaryParam>,
+) {
+    match value {
+        FieldRef::Output(..) => {}
+        FieldRef::Rows(rows) => {
+            if !any_row_shown((0..rows.len()).map(|i| rows.row(i))) {
+                push_summary_param(spec, rows.len().to_string(), false, params);
+                return;
+            }
+            for i in 0..rows.len() {
+                rows.row(i).visit(&mut |row_spec, row_value| {
+                    if row_spec.show != Show::Never {
+                        field_summary_params(row_spec, row_value, params);
+                    }
+                });
+            }
+            if rows.is_empty() && spec.needed {
+                push_summary_param(spec, EMPTY_NOT_SET.to_string(), false, params);
+            }
+        }
+        FieldRef::Keyed(rows) => {
+            if !any_row_shown((0..rows.len()).map(|i| rows.row(i))) {
+                push_summary_param(spec, rows.len().to_string(), false, params);
+                return;
+            }
+            for i in 0..rows.len() {
+                rows.row(i).visit(&mut |row_spec, row_value| {
+                    if row_spec.show != Show::Never {
+                        field_summary_params(row_spec, row_value, params);
+                    }
+                });
+            }
+            if rows.is_empty() && spec.needed {
+                push_summary_param(spec, EMPTY_NOT_SET.to_string(), false, params);
+            }
+        }
+        FieldRef::Nested(inner) => {
+            inner.visit(&mut |inner_spec, inner_value| {
+                if inner_spec.show != Show::Never && !inner.ignores(inner_spec) {
+                    field_summary_params(inner_spec, inner_value, params);
+                }
+            });
+        }
+        FieldRef::Toggle(Some(inner)) => {
+            inner.visit(&mut |inner_spec, inner_value| {
+                if inner_spec.show != Show::Never && !inner.ignores(inner_spec) {
+                    field_summary_params(inner_spec, inner_value, params);
+                }
+            });
+        }
+        other => {
+            let text = with_unit(spec, other, field_summary_text(spec, other));
+            let text = if text.trim().is_empty() && spec.needed {
+                EMPTY_NOT_SET.to_string()
+            } else {
+                text
+            };
+            if text.trim().is_empty() {
+                return;
+            }
+            // An unset point, search area or cell range shows its
+            // pill inline even when a set one is tooltip-only.
+            let unset_coord = matches!(
+                other,
+                FieldRef::Point(sqyre_next_domain::CoordRef::Unset)
+                    | FieldRef::Area(sqyre_next_domain::CoordRef::Unset)
+            );
+            push_summary_param(spec, text, unset_coord, params);
+        }
+    }
+}
+
+fn any_row_shown<'a>(rows: impl Iterator<Item = &'a dyn Visit>) -> bool {
+    rows.into_iter().any(|row| {
+        let mut shown = false;
+        row.visit(&mut |spec, _| {
+            if spec.show != Show::Never {
+                shown = true;
+            }
+        });
+        shown
+    })
+}
+
+fn push_summary_param(
+    spec: &'static FieldSpec,
+    value: String,
+    inline: bool,
+    params: &mut Vec<SummaryParam>,
+) {
+    params.push(SummaryParam {
+        label: spec.label,
+        value,
+        inline: inline || spec.show == Show::Tree,
+    });
+}
+
+/// A number with its spec's unit: `250 ms`, `12%`. Text (a variable
+/// or an expression) and empty values stay as they are.
+fn with_unit(spec: &FieldSpec, value: FieldRef<'_>, text: String) -> String {
+    if text.trim().is_empty() {
+        return text;
+    }
+    let number = matches!(
+        value,
+        FieldRef::Number(_)
+            | FieldRef::Bounded(..)
+            | FieldRef::Positive(_)
+            | FieldRef::OptionalPositive(_)
+    ) || matches!(
+        value,
+        FieldRef::NumberExpr(ScalarValue::Int(_) | ScalarValue::Float(_))
+            | FieldRef::Value(ScalarValue::Int(_) | ScalarValue::Float(_))
+    );
+    match (number, spec.unit) {
+        (true, Some("%")) => format!("{text}%"),
+        (true, Some(unit)) => format!("{text} {unit}"),
+        _ => text,
+    }
+}
+
+fn format_float(value: f64) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// One field's value as shown outside its editor; empty when
+/// unset (or a false bool).
+fn field_summary_text(spec: &FieldSpec, value: FieldRef<'_>) -> String {
+    match value {
+        FieldRef::Text(text) | FieldRef::Name(text) | FieldRef::Ref(text, _) => text.to_string(),
+        FieldRef::Output(text, _) => text.to_string(),
+        FieldRef::Bool(true) | FieldRef::OptionalBool(Some(true)) => spec.label.to_string(),
+        FieldRef::Bool(false)
+        | FieldRef::OptionalBool(Some(false))
+        | FieldRef::OptionalBool(None) => String::new(),
+        FieldRef::Number(number) => number.get().map_or_else(String::new, format_float),
+        FieldRef::Bounded(number, _) => number.get().map_or_else(String::new, format_float),
+        FieldRef::Positive(number) => number.to_string(),
+        FieldRef::OptionalPositive(number) => {
+            number.map_or_else(String::new, |number| number.to_string())
+        }
+        FieldRef::Value(scalar) | FieldRef::NumberExpr(scalar) => scalar.as_display(),
+        FieldRef::Point(coord) => coord.display_label(),
+        FieldRef::Area(coord) => coord.display_label(),
+        FieldRef::Color(ColorSource::Unset) => String::new(),
+        FieldRef::Color(ColorSource::Rgb(rgb)) => rgb.to_string(),
+        FieldRef::Color(ColorSource::Var(name)) => format!("{{{}}}", name.as_str()),
+        FieldRef::Color(ColorSource::Malformed(text)) => text.clone(),
+        FieldRef::Count(None) => String::new(),
+        FieldRef::Count(Some(Count::Times(times))) => times.to_string(),
+        FieldRef::Count(Some(Count::Expr(text))) => text.clone(),
+        FieldRef::Count(Some(Count::Malformed(text))) => text.clone(),
+        FieldRef::ItemRefs(items) => count_text(items.len()),
+        FieldRef::Tags(tags) => count_text(tags.len()),
+        FieldRef::TagFilters(filters) => count_text(filters.len()),
+        FieldRef::Enum(choices) => choices.label().to_string(),
+        FieldRef::Key(key) => key.as_str().to_string(),
+        FieldRef::OptionalKey(Some(key)) => key.as_str().to_string(),
+        FieldRef::OptionalKey(None) => String::new(),
+        FieldRef::Keys(keys) => sqyre_next_domain::join_keys(keys, "+"),
+        FieldRef::FixedColor(Some(color)) => color.to_string(),
+        FieldRef::FixedColor(None) => String::new(),
+        FieldRef::OneOf(_) => String::new(),
+        FieldRef::Rows(rows) => rows.len().to_string(),
+        FieldRef::Keyed(rows) => rows.len().to_string(),
+        FieldRef::Nested(_) | FieldRef::Toggle(_) | FieldRef::Action(_) => String::new(),
+        FieldRef::Actions(actions) => actions.len().to_string(),
+    }
+}
+
+fn count_text(count: usize) -> String {
+    if count == 0 {
+        String::new()
+    } else {
+        count.to_string()
     }
 }
 

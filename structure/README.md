@@ -821,7 +821,10 @@ name as a visible hint, which stays their accessible name
 (`surfaces.md`). Tree rows carry context menus (Edit, Add
 else, Disable/Enable, Delete; the Else folder's only Disable)
 and the form's enabling checkbox reads Add else while hidden
-(`action-tree.md`). 0d stays deferred
+(`action-tree.md`). Tree rows carry their fields' pills and
+hover tips, with the detection-wait and clause composites;
+Image Search target tinting in the form and tooltip still
+owed. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

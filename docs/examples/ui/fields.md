@@ -55,6 +55,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where a field references a variable the macro does not know → the field warns and shows its mark, saving still lands, and fixing the text clears the warning
   `Test: crates/next/sqyre-next-app/src/lib.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
   `Test: crates/next/sqyre-next-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
+- the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
+  `Test: crates/next/sqyre-next-app/src/lib.rs::tree_rows_carry_field_pills_and_tips`
 
 ## Out of scope
 

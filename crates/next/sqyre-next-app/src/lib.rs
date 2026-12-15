@@ -7343,6 +7343,79 @@ mod tests {
         );
     }
 
+    /// Tree rows carry their fields' pills and tooltip
+    /// (fields.md): an unset needed point pills "(unset)" and
+    /// tips as "Point: (unset)"; hovering the row shows the tip.
+    /// A blank detection's tip carries its Wait mode line and
+    /// its Blur, and no Blur pill (tip-only fields).
+    #[test]
+    fn tree_rows_carry_field_pills_and_tips() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        // The fixture's blank Image Search: tip-only fields stay
+        // out of its pills.
+        {
+            let state = harness.state();
+            let row = state
+                .tree_rows
+                .iter()
+                .find(|row| row.node == sqyre_next_ui::TreeNode::Action(action_id))
+                .expect("image search row");
+            assert!(
+                row.tip
+                    .iter()
+                    .any(|(label, value)| label == "Wait mode" && value == "instant"),
+                "wait mode line in the tip: {:?}",
+                row.tip
+            );
+            assert!(
+                row.tip
+                    .iter()
+                    .any(|(label, value)| label == "Blur" && value == "5"),
+                "blur in the tip: {:?}",
+                row.tip
+            );
+            assert!(
+                !row.pills.iter().any(|pill| pill == "5"),
+                "blur is tip-only, never a pill: {:?}",
+                row.pills
+            );
+        }
+        // Insert a blank Move: its unset Point pills "(unset)".
+        harness.click_label("Add action");
+        harness.run_steps(1);
+        harness.click_label("Mouse Move");
+        harness.run_steps(2);
+        let move_id = harness.state().selected_action.expect("move inserted");
+        {
+            let state = harness.state();
+            let row = state
+                .tree_rows
+                .iter()
+                .find(|row| row.node == sqyre_next_ui::TreeNode::Action(move_id))
+                .expect("move row");
+            assert_eq!(row.pills, ["(unset)"], "the unset point pills");
+            assert!(
+                row.tip
+                    .iter()
+                    .any(|(label, value)| label == "Point" && value == "(unset)"),
+                "and tips as unset: {:?}",
+                row.tip
+            );
+        }
+        assert!(
+            !harness.has_label("Point: (unset)"),
+            "no tip before the hover"
+        );
+        harness.hover_largest_label_containing("Move");
+        harness.run();
+        assert!(
+            harness.has_label("Point: (unset)"),
+            "hovering the row shows its fields tip"
+        );
+    }
+
     /// A field referencing a variable the macro does not know
     /// warns on the field (fields.md), and the warning never
     /// blocks the save; fixing the text clears it.

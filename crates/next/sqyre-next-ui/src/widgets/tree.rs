@@ -65,6 +65,11 @@ pub struct TreeRow {
     pub has_else: bool,
     /// The row's action's Else folder shows in the tree.
     pub else_visible: bool,
+    /// Inline summary pill texts (`fields.md` pills and tips),
+    /// derived by the app at commit.
+    pub pills: Vec<String>,
+    /// The row tooltip's `(label, value)` lines, in form order.
+    pub tip: Vec<(String, String)>,
 }
 
 /// A completed drag move, ready to commit as one `Op::move_action`.
@@ -107,6 +112,8 @@ struct Rows<'a> {
     weak_color: egui::Color32,
     text_color: egui::Color32,
     danger_color: egui::Color32,
+    /// The pill fill (the palette's accent wash).
+    pill_fill: Color,
     /// The selected action, for Shift+F10 on its row.
     selected: Option<EntityId<kind::Action>>,
     /// A context-menu pick made inside a row's `label_ui`.
@@ -143,9 +150,35 @@ impl Rows<'_> {
         let else_visible = row.else_visible;
         let is_selected = self.selected == Some(node.owner());
         let menu_pick = self.menu_pick.clone();
+        let pills = row.pills.clone();
+        let tip = row.tip.clone();
+        let pill_fill = self.pill_fill;
         move |ui: &mut egui::Ui| {
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
+            // Pills are measured first so the label elides to what
+            // room they leave (`fields.md` pills and tips).
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            let pill_fg = to_egui_color(pill_fill.readable_on());
+            let pill_galleys: Vec<(std::sync::Arc<egui::Galley>, egui::Vec2)> = {
+                let pen = Pen::new(ui.painter());
+                pills
+                    .iter()
+                    .map(|pill| {
+                        let galley = pen.layout_no_wrap(pill.clone(), font.clone(), pill_fg);
+                        let size = super::pill::pill_size(super::drawn::Measured::from_size(
+                            galley.size(),
+                        ));
+                        (galley, size)
+                    })
+                    .collect()
+            };
+            let pills_width: f32 = pill_galleys.iter().map(|(_, size)| size.x).sum();
+            let gap = if pill_galleys.is_empty() {
+                0.0
+            } else {
+                ui.spacing().item_spacing.x * pill_galleys.len() as f32
+            };
             ui.horizontal(|ui| {
                 match category {
                     Some(category) => {
@@ -158,7 +191,8 @@ impl Rows<'_> {
                 // A long row label is cut short in its row, with
                 // its whole text as its accessible name and on
                 // hover (`surfaces.md`).
-                let shown = super::elide::elided_shown(ui, &label, ui.available_width());
+                let label_max = (ui.available_width() - pills_width - gap).max(0.0);
+                let shown = super::elide::elided_shown(ui, &label, label_max);
                 let response = if disabled {
                     ui.label(egui::RichText::new(&shown).color(weak))
                 } else {
@@ -167,6 +201,20 @@ impl Rows<'_> {
                 super::labeled(&response, egui::WidgetType::Label, true, &label);
                 if shown != label {
                     super::elide::hover_shows_full(ui, &response, &label);
+                }
+                for (galley, size) in &pill_galleys {
+                    if ui.available_width() < size.x {
+                        break;
+                    }
+                    let (pill_rect, _pill_response) =
+                        ui.allocate_exact_size(*size, egui::Sense::hover());
+                    super::pill::paint_pill_galley(
+                        &Pen::new(ui.painter()),
+                        pill_rect,
+                        to_egui_color(pill_fill),
+                        galley.clone(),
+                        pill_fg,
+                    );
                 }
                 if problem {
                     ui.label(egui::RichText::new("⚠").color(danger));
@@ -256,6 +304,15 @@ impl Rows<'_> {
                     }
                 },
             );
+            // Hovering the row shows its fields in a tooltip
+            // (`fields.md` pills and tips), anchored on the row.
+            if !tip.is_empty() {
+                crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
+                    for (label, value) in &tip {
+                        ui.label(format!("{label}: {value}"));
+                    }
+                });
+            }
         }
     }
 }
@@ -279,6 +336,15 @@ fn paint_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, side: Points, fill: Col
     icon::paint(ui.painter(), rect.expand(-1.0), spec, fg);
 }
 
+/// The theme-derived colours the tree paints with, handed over
+/// by the shell in one value.
+pub(crate) struct TreeChrome {
+    pub(crate) pastels: ActionPastels,
+    pub(crate) danger: egui::Color32,
+    /// The pill fill (the palette's accent wash).
+    pub(crate) pill_fill: Color,
+}
+
 /// Show the tree in a vertical scroll area. `selected` syncs the tree
 /// view's selection to the app's; the outcome reports changes.
 #[expect(
@@ -291,8 +357,7 @@ pub(crate) fn tree_view(
     rows: &[TreeRow],
     selected: Option<EntityId<kind::Action>>,
     icon_side: Points,
-    pastels: &ActionPastels,
-    danger_color: egui::Color32,
+    chrome: &TreeChrome,
 ) -> TreeOutcome {
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<TreeNode>::load(ui, id).unwrap_or_default();
@@ -311,10 +376,11 @@ pub(crate) fn tree_view(
     let view = Rows {
         rows,
         icon_side,
-        pastels: *pastels,
+        pastels: chrome.pastels,
         weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
-        danger_color,
+        danger_color: chrome.danger,
+        pill_fill: chrome.pill_fill,
         selected,
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
     };
@@ -561,6 +627,8 @@ mod tests {
             problem: false,
             has_else: false,
             else_visible: false,
+            pills: Vec::new(),
+            tip: Vec::new(),
         }
     }
 

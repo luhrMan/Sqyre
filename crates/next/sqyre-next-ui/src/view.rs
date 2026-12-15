@@ -986,8 +986,11 @@ impl<'a> ShowCx<'a> {
                     rows,
                     selected,
                     widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
-                    &pastels,
-                    danger,
+                    &widgets::tree::TreeChrome {
+                        pastels,
+                        danger,
+                        pill_fill: self.theme.palette().accent_wash,
+                    },
                 )
             })
             .inner
