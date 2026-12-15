@@ -98,6 +98,47 @@ The switch-over starts when all of these hold:
    `com.sqyre.app` until the switch-over). Android already builds
    `sqyre-next` via `ANDROID_FLAVOR=next`.
 
+**Gate 1 audit (2026-12-15).** Every map rule was read against its
+examples. Rules whose tests existed uncited gained examples;
+implemented-but-untested clauses gained headless tests; two rules
+were amended where the map mis-stated shipped behavior
+(`fields.md` empty-needed labels, `waiting-actions.md` citing the OCR
+test for an Image Search example). The audit also found and fixed a
+live parity bug (one Scroll action scrolled three times through the
+port) and implemented `lists.md`'s filter-opens-groups clause.
+`map_citations.rs` now also fails a map with no cited examples. What
+still blocks gate 1, by kind:
+
+- **Deferred features (owner):** the Running program rules (window
+  picker, folder reveal, Android app-info), adding a variant by
+  picking an image, and the hub's Screen Cap / Show-Hide satellites
+  (see Deferred).
+- **Absent behaviors (rules stand, implementation owed):** the
+  rename-onto-a-taken-name prompt in the app (Overwrite/Clear
+  choices, marking what Overwrite would clear, Enter, dangerous
+  styling, the twelve-line limit, macro-delete listing its overlay
+  buttons); list keys (↑/↓ wrap, Enter, suggestion wrap, an outside
+  selection scrolling into view) and the search row's
+  expand/collapse and refresh actions; a filter opening a collapsed
+  Advanced group; Enter on Save/confirm outside the YAML builder; a
+  replaced prompt refocusing its search; Esc clearing a list search
+  query; pill variable-reference chips; the Logs hover outline on
+  the desktop and the zoom view's hovered-find emphasis; the cell
+  canvas over the saved image, its grid control and per-cell
+  strokes; the toolbar's macro-hotkey record entry; a
+  move-data-folder entry point.
+- **Implemented but untested clauses:** two key recorders (the
+  later wins), a failed color sample reported on its form, capture
+  polling on every page, a declared variable's form on the right,
+  tree drag-and-drop at the app layer, hover-enlarging a log
+  thumbnail.
+- **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
+  native-code dispatch and typing routing in `playback-input.md`;
+  the marks surfaces' platform windows, click-through and backend
+  choice in `desktop-marks.md`; the Android continue path's
+  platform selection; leaving relocate mode cancelling a drag in
+  the overlay hosts.
+
 ### Switch-over
 
 One PR. Each commit passes `make fmt && make check && make test`,
@@ -1360,6 +1401,14 @@ dropped everywhere (domain fields, the `ContinueWaiter` port, the
 bridges, the executor, the maps) — the hooks are passive, so
 continue keys always reach the focused app, as they always did;
 `waiting-actions.md` and `action-tree.md` are amended to match.
+Parity-gate audit (owner-requested, 2026-12-15): every rule re-read
+against its examples. Four pile-2-style commits landed (surfaces,
+layout and lists; shell and action-tree; data editor, entities and
+settings; recording, waiting and runtime) — examples citing tests
+that already proved their rules, new headless tests for
+implemented-but-untested clauses, and one implementation (a filter
+opens collapsed groups). Gate 1's remaining blockers are recorded
+under Parity gate above.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
