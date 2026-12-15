@@ -26,6 +26,24 @@ impl ShowCx<'_> {
         show_form_dyn(self, value);
     }
 
+    /// Render only the non-advanced fields (the Settings page's
+    /// basic panel; advanced fields gather on the right).
+    pub fn form_basic(&mut self, value: &mut dyn Visit) {
+        show_form_filtered(self, value, false);
+    }
+
+    /// Render only the advanced fields (the Settings page's right
+    /// panel), without the collapsing wrapper `form` gives them.
+    pub fn form_advanced(&mut self, value: &mut dyn Visit) {
+        show_form_filtered(self, value, true);
+    }
+
+    /// A key choice by name (the walk's Key picker): the chosen
+    /// key's wire name, when one was picked this frame.
+    pub fn key_choice(&mut self, label: &str, current: &str) -> Option<String> {
+        widgets::picker(self.ui(), label, current, &key_options())
+    }
+
     /// Render one macro action: its flags, then its kind's fields.
     pub fn action_form(&mut self, action: &mut Action) {
         show_action_form(self, action);
@@ -80,6 +98,17 @@ fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
             });
         });
     }
+}
+
+/// One side of the basic/advanced split (the Settings page): the
+/// fields whose `advanced` flag matches, in place, no wrapper.
+fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool) {
+    let ignored = ignored_keys(value);
+    value.visit_mut(&mut |spec, field| {
+        if !ignored.contains(spec.key) && spec.advanced == advanced {
+            edit_field(cx, spec, field);
+        }
+    });
 }
 
 /// One action's form: Disabled, the Else toggle when the kind has an

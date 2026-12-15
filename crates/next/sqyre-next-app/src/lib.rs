@@ -35,8 +35,8 @@ use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
     broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
     MacroListRow, MacroListView, MacroPageView, MetaFormView, PageKind, PageView, RightFormView,
-    SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
-    YamlBuilderView,
+    SettingsPageView, SettingsSection, SqyreRoot, StatusView, ToolbarView, VariableFormView,
+    VariableRow, VariablesCenterView, YamlBuilderView,
 };
 
 /// What the YAML Builder's text was loaded from.
@@ -154,6 +154,15 @@ pub struct SqyreApp {
     /// is their first caller; dropping stops them).
     hooks: Option<sqyre_next_adapters::OsHooks>,
     hooks_tried: bool,
+    /// The Settings section showing now, and the search over them.
+    selected_section: SettingsSection,
+    settings_query: String,
+    settings_sections: Vec<SettingsSection>,
+    /// Panic-key capture state (General section).
+    panic_capturing: bool,
+    panic_captured: Option<String>,
+    /// Settings problems currently reported, by their walk path.
+    reported_settings: Vec<(Path, String)>,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -276,6 +285,12 @@ impl SqyreApp {
             ai_import: String::new(),
             hooks: None,
             hooks_tried: false,
+            selected_section: SettingsSection::General,
+            settings_query: String::new(),
+            settings_sections: SettingsSection::ALL.to_vec(),
+            panic_capturing: false,
+            panic_captured: None,
+            reported_settings: Vec::new(),
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -290,21 +305,9 @@ impl SqyreApp {
             app.problems
                 .lock()
                 .error(Path::root(), format!("Settings did not load: {error}"));
-        } else {
-            let unusable = app.settings.unusable_rows();
-            if !unusable.is_empty() {
-                let names: Vec<&str> = unusable.iter().map(|row| row.field).collect();
-                app.problems.lock().error(
-                    Path::root(),
-                    format!(
-                        "{} setting value(s) could not be used as stored: {}",
-                        unusable.len(),
-                        names.join(", ")
-                    ),
-                );
-            }
         }
         app.sync_panic_key();
+        app.sync_settings_problems();
         app.refresh_derived();
         Ok(app)
     }
@@ -336,6 +339,178 @@ impl SqyreApp {
         let base = bounds::UI_FONT_SIZE.clamp(ui.ui_font_size) as f32;
         let mono = bounds::MONO_FONT_SIZE.clamp(ui.mono_font_size) as f32;
         Theme::new(palette, base, mono)
+    }
+
+    /// Recompute the visible settings sections from the search query
+    /// (section label/keywords, or any field's label/help in it).
+    fn recompute_settings_sections(&mut self) {
+        fn specs(section: SettingsSection) -> &'static [sqyre_next_domain::FieldSpec] {
+            match section {
+                SettingsSection::General => {
+                    <sqyre_next_persist::RuntimeSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Appearance => {
+                    <sqyre_next_persist::UiSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Overlay => {
+                    <sqyre_next_persist::OverlaySettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Sound => {
+                    <sqyre_next_persist::SoundSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Data => {
+                    <sqyre_next_persist::DataSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+            }
+        }
+        let query = self.settings_query.clone();
+        self.settings_sections = SettingsSection::ALL
+            .iter()
+            .copied()
+            .filter(|section| {
+                query.trim().is_empty()
+                    || name_matches(&query, section.label())
+                    || section.keywords().iter().any(|k| name_matches(&query, k))
+                    || specs(*section).iter().any(|spec| {
+                        name_matches(&query, spec.label) || name_matches(&query, spec.help)
+                    })
+            })
+            .collect();
+        if !self.settings_sections.contains(&self.selected_section) {
+            if let Some(first) = self.settings_sections.first() {
+                self.selected_section = *first;
+            }
+        }
+    }
+
+    /// Keep the settings problems in sync with the stored values:
+    /// one problem per unusable row, at its field's walk path,
+    /// removed when the value is fixed.
+    fn sync_settings_problems(&mut self) {
+        fn spec_for(
+            section: SettingsSection,
+            key: &str,
+        ) -> Option<&'static sqyre_next_domain::FieldSpec> {
+            let specs: &'static [sqyre_next_domain::FieldSpec] = match section {
+                SettingsSection::General => {
+                    <sqyre_next_persist::RuntimeSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Appearance => {
+                    <sqyre_next_persist::UiSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Overlay => {
+                    <sqyre_next_persist::OverlaySettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Sound => {
+                    <sqyre_next_persist::SoundSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+                SettingsSection::Data => {
+                    <sqyre_next_persist::DataSettings as sqyre_next_domain::Fields>::FIELDS
+                }
+            };
+            let _ = key;
+            specs.iter().find(|spec| spec.key == key)
+        }
+        let desired: Vec<(Path, String)> = self
+            .settings
+            .unusable_rows()
+            .iter()
+            .filter_map(|row| {
+                let (group, key) = row.field.split_once('.')?;
+                let section = match group {
+                    "runtime" => SettingsSection::General,
+                    "ui" => SettingsSection::Appearance,
+                    "overlay" => SettingsSection::Overlay,
+                    "sound" => SettingsSection::Sound,
+                    "data" => SettingsSection::Data,
+                    _ => return None,
+                };
+                let advanced = spec_for(section, key).is_some_and(|spec| spec.advanced);
+                let panel = if advanced { "advanced" } else { "basic" };
+                // The walk path's field segment is the spec key; for
+                // skipped fields (the panic key) it is the field name.
+                let field_key: &'static str = spec_for(section, key)
+                    .map(|spec| spec.key)
+                    .unwrap_or_else(|| match key {
+                        "panic_key" => "panic_key",
+                        _ => "",
+                    });
+                if field_key.is_empty() {
+                    return None;
+                }
+                Some((
+                    Path::named("page")
+                        .child(Segment::Named(panel))
+                        .child(Segment::Field(field_key)),
+                    row.message.clone(),
+                ))
+            })
+            .collect();
+        let mut problems = self.problems.lock();
+        for (path, message) in &self.reported_settings {
+            if !desired.contains(&(path.clone(), message.clone())) {
+                problems.retain_not_at(path);
+            }
+        }
+        for (path, message) in &desired {
+            if !self
+                .reported_settings
+                .iter()
+                .any(|(p, m)| p == path && m == message)
+            {
+                problems.retain_not_at(path);
+                problems.error(path.clone(), message.clone());
+            }
+        }
+        self.reported_settings = desired;
+    }
+
+    /// Reload the library from disk (Settings → Data): a fresh handle,
+    /// re-seeded, with selection, drafts and caches reset against it.
+    /// A file that still does not load keeps the current library.
+    fn reload_library(&mut self) {
+        let mut handle = LibraryHandle::load(&self.data_dir);
+        if let Some(error) = handle.load_error() {
+            let message = error.to_string();
+            self.report(
+                Path::named("page")
+                    .child(Segment::Named("basic"))
+                    .child(Segment::Field("reload")),
+                format!("Library did not load: {message}"),
+            );
+            return;
+        }
+        let mut seed_error =
+            seed::seed_general(&mut handle, &self.adapters.capture, &mut self.live_filters)
+                .err()
+                .map(|error| error.to_string());
+        if seed_error.is_none() {
+            seed_error = seed::ensure_temporary_program(&mut handle, &mut self.live_filters)
+                .err()
+                .map(|error| error.to_string());
+        }
+        self.handle = handle;
+        self.selected_macro = None;
+        self.selected_action = None;
+        self.selected_broken = None;
+        self.selected_variable = None;
+        self.draft = None;
+        self.draft_base = None;
+        self.draft_dirty = false;
+        self.meta_draft = None;
+        self.meta_base = None;
+        self.meta_dirty = false;
+        self.var_draft = None;
+        self.var_base = None;
+        self.var_dirty = false;
+        self.pending_delete = None;
+        self.yaml_source = None;
+        if let Some(message) = seed_error {
+            self.problems
+                .lock()
+                .error(Path::root(), format!("Could not seed General: {message}"));
+        }
+        self.refresh_derived();
     }
 
     /// Save the settings when they settled: after an applied intent
@@ -1398,6 +1573,10 @@ impl SqyreApp {
                         self.macro_view = kind;
                     }
                 }
+                // A settings section row.
+                if let Some(section) = SettingsSection::from_path_name(name) {
+                    self.selected_section = section;
+                }
             }
             _ => {}
         }
@@ -1592,6 +1771,32 @@ impl SqyreApp {
     }
 
     fn edited(&mut self, path: &Path) {
+        // The Settings page: its search, panic-key row and reload are
+        // its own; live field edits need nothing here (the settled
+        // save and problem sync run at the end of apply()).
+        if self.page == PageKind::Settings {
+            let has = |name: &'static str| {
+                path.segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
+            };
+            if has("search") {
+                self.recompute_settings_sections();
+            } else if has("panic-save") {
+                if let Some(wire) = self.panic_captured.take() {
+                    if let Some(key) = sqyre_next_domain::Key::try_parse(&wire) {
+                        self.settings.runtime.panic_key =
+                            Some(sqyre_next_persist::PanicKey::Key(key));
+                    }
+                }
+                self.panic_capturing = false;
+            } else if has("panic-off") {
+                self.settings.runtime.panic_key = None;
+            } else if has("settings-reload") {
+                self.reload_library();
+            }
+            return;
+        }
         // The macro list's search row: query or sort changed.
         if path
             .segments()
@@ -2546,69 +2751,82 @@ impl App for SqyreApp {
                     newest_since,
                     seen_since: &mut self.status_seen,
                 },
-                page: PageView::Macros(MacroPageView {
-                    list: MacroListView {
-                        macros: &self.macro_rows,
-                        selected,
-                        selected_broken: self.selected_broken.as_ref().map(|name| name.as_str()),
-                        query: &mut self.macro_query,
-                        sort: &mut self.macro_sort,
-                        collapsed: &mut self.collapsed_groups,
-                        macro_view: self.macro_view,
-                    },
-                    center: MacroCenterView {
-                        rows: &self.tree_rows,
-                        selected_action: self.selected_action,
-                        macro_path: macro_path.clone().unwrap_or_default(),
-                        rename_text: &mut self.rename_text,
-                        rename_enabled,
-                        confirm_delete,
-                        meta: self.meta_draft.as_mut().map(|draft| MetaFormView {
-                            draft,
-                            path: macro_path.clone().unwrap_or_default(),
-                            dirty: self.meta_dirty,
-                        }),
-                        broken,
-                        broken_delete_enabled,
-                        add_open: &mut self.add_action_open,
-                        view: self.macro_view,
-                        yaml: YamlBuilderView {
-                            text: &mut self.yaml_text,
-                            apply_path: yaml_apply_path,
-                            apply_label: yaml_apply_label,
-                            can_apply: yaml_can_apply,
+                page: match self.page {
+                    PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
+                        list: MacroListView {
+                            macros: &self.macro_rows,
+                            selected,
+                            selected_broken: self
+                                .selected_broken
+                                .as_ref()
+                                .map(|name| name.as_str()),
+                            query: &mut self.macro_query,
+                            sort: &mut self.macro_sort,
+                            collapsed: &mut self.collapsed_groups,
+                            macro_view: self.macro_view,
                         },
-                        ai: AiBuilderView {
-                            draft: &mut self.ai_draft,
-                            prompt: &self.ai_prompt,
-                            import: &mut self.ai_import,
+                        center: MacroCenterView {
+                            rows: &self.tree_rows,
+                            selected_action: self.selected_action,
+                            macro_path: macro_path.clone().unwrap_or_default(),
+                            rename_text: &mut self.rename_text,
+                            rename_enabled,
+                            confirm_delete,
+                            meta: self.meta_draft.as_mut().map(|draft| MetaFormView {
+                                draft,
+                                path: macro_path.clone().unwrap_or_default(),
+                                dirty: self.meta_dirty,
+                            }),
+                            broken,
+                            broken_delete_enabled,
+                            add_open: &mut self.add_action_open,
+                            view: self.macro_view,
+                            yaml: YamlBuilderView {
+                                text: &mut self.yaml_text,
+                                apply_path: yaml_apply_path,
+                                apply_label: yaml_apply_label,
+                                can_apply: yaml_can_apply,
+                            },
+                            ai: AiBuilderView {
+                                draft: &mut self.ai_draft,
+                                prompt: &self.ai_prompt,
+                                import: &mut self.ai_import,
+                            },
+                            recording_events: self
+                                .bridges
+                                .recording
+                                .status()
+                                .map(|status| status.events),
+                            variables: VariablesCenterView {
+                                declared: &self.variable_rows,
+                                selected: self.selected_variable,
+                                runtime: &self.runtime_snapshot,
+                                builtins: &self.builtin_rows,
+                            },
                         },
-                        recording_events: self
-                            .bridges
-                            .recording
-                            .status()
-                            .map(|status| status.events),
-                        variables: VariablesCenterView {
-                            declared: &self.variable_rows,
-                            selected: self.selected_variable,
-                            runtime: &self.runtime_snapshot,
-                            builtins: &self.builtin_rows,
+                        form: if self.macro_view == MacroCenterKind::Variables {
+                            RightFormView::Variable(VariableFormView {
+                                draft: self.var_draft.as_mut(),
+                                variable_id: self.selected_variable,
+                                dirty: self.var_dirty,
+                            })
+                        } else {
+                            RightFormView::Action(ActionFormView {
+                                draft: self.draft.as_mut(),
+                                action_id: self.selected_action,
+                                dirty,
+                            })
                         },
-                    },
-                    form: if self.macro_view == MacroCenterKind::Variables {
-                        RightFormView::Variable(VariableFormView {
-                            draft: self.var_draft.as_mut(),
-                            variable_id: self.selected_variable,
-                            dirty: self.var_dirty,
-                        })
-                    } else {
-                        RightFormView::Action(ActionFormView {
-                            draft: self.draft.as_mut(),
-                            action_id: self.selected_action,
-                            dirty,
-                        })
-                    },
-                }),
+                    })),
+                    PageKind::Settings => PageView::Settings(SettingsPageView {
+                        sections: &self.settings_sections,
+                        selected: self.selected_section,
+                        query: &mut self.settings_query,
+                        settings: &mut self.settings,
+                        panic_capturing: &mut self.panic_capturing,
+                        panic_captured: &mut self.panic_captured,
+                    }),
+                },
             },
             cx: &self.cx,
             jobs: self.jobs.clone(),
@@ -2644,6 +2862,7 @@ impl App for SqyreApp {
         });
         self.sync_panic_key();
         self.save_settings_if_changed();
+        self.sync_settings_problems();
     }
 
     fn jobs(&self) -> &Jobs {
@@ -2744,10 +2963,8 @@ mod tests {
         let problems = app.problems.lock();
         let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
         assert!(
-            messages
-                .iter()
-                .any(|m| m.contains("could not be used as stored")),
-            "{messages:?}"
+            messages.iter().any(|m| m.contains("loop limit is 0")),
+            "per-field problem at its walk path: {messages:?}"
         );
     }
 
@@ -4286,6 +4503,105 @@ mod tests {
             labels,
             ["Loop"],
             "one undo removes the recording: {labels:?}"
+        );
+    }
+
+    /// The Settings page: sections left, basic centre, advanced
+    /// right; edits are live and save when settled.
+    #[test]
+    fn settings_page_edits_live_and_saves_when_settled() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Settings);
+        for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
+            assert!(harness.has_label(label), "section {label} in nav");
+        }
+        assert!(
+            !harness.rects_containing("Loop limit").is_empty(),
+            "basic field in the centre"
+        );
+        assert!(
+            !harness.rects_containing("Worker threads").is_empty(),
+            "advanced field on the right"
+        );
+        // A live edit saves after the batch, with no draft in between.
+        {
+            let state = harness.state_mut();
+            state.settings.runtime.loop_limit = 5;
+            state.apply(vec![]);
+        }
+        harness.run_steps(1);
+        let state = harness.state();
+        let text = std::fs::read_to_string(state.data_dir.settings_file()).expect("saved");
+        assert!(text.contains("loop_limit: 5"), "{text}");
+        // The panic row shows the stored key and can turn it off.
+        assert!(harness.has_label_contains("Panic key"));
+        harness.click_label("Turn off");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(state.settings.runtime.panic_key, None);
+        assert_eq!(state.bridges.panic_key.get(), None);
+    }
+
+    /// An unusable stored value marks its row on the Settings page.
+    #[test]
+    fn settings_page_marks_an_unusable_value() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(data.settings_file(), "runtime:\n  loop_limit: 0\n").expect("settings");
+        let app = SqyreApp::load(&data).expect("app loads");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert!(
+            !harness.rects_containing("⚠").is_empty(),
+            "the unusable loop limit is marked"
+        );
+    }
+
+    /// Settings search filters sections by everyday words; the Data
+    /// section's reload reads the library from disk again.
+    #[test]
+    fn settings_search_and_reload() {
+        let (app, dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        harness.type_into_label("Search settings", "backup");
+        harness.run_steps(2);
+        assert!(harness.has_label("Data"), "backup finds Data");
+        assert!(!harness.has_label("Appearance"), "others filtered out");
+        harness.click_label("Data");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().selected_section,
+            SettingsSection::Data,
+            "section selected"
+        );
+        // External edit on disk, then reload.
+        let data_dir = DataDir::at(dir.path().join("data"));
+        std::fs::write(
+            data_dir.db_file(),
+            "macros:\n  External:\n    root:\n      type: loop\n      name: root\nprograms: {}\n",
+        )
+        .unwrap();
+        harness.state_mut().apply(vec![Intent::Edited(
+            Path::root().child(Segment::Field("settings-reload")),
+        )]);
+        assert!(
+            harness
+                .state()
+                .handle
+                .library()
+                .macro_(&NameKey::of("External"))
+                .is_some(),
+            "reloaded from disk"
         );
     }
 

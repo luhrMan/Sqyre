@@ -25,7 +25,258 @@ pub struct SqyreRoot<'a> {
 
 #[derive(View)]
 pub enum PageView<'a> {
-    Macros(MacroPageView<'a>),
+    Macros(Box<MacroPageView<'a>>),
+    Settings(SettingsPageView<'a>),
+}
+
+/// One Settings section, in nav order. Permissions joins in
+/// `page-shell` (commit 6), between Sound and Data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsSection {
+    General,
+    Appearance,
+    Overlay,
+    Sound,
+    Data,
+}
+
+impl SettingsSection {
+    /// Every section, in nav order.
+    pub const ALL: &'static [SettingsSection] = &[
+        SettingsSection::General,
+        SettingsSection::Appearance,
+        SettingsSection::Overlay,
+        SettingsSection::Sound,
+        SettingsSection::Data,
+    ];
+
+    /// The section's nav label.
+    pub fn label(self) -> &'static str {
+        match self {
+            SettingsSection::General => "General",
+            SettingsSection::Appearance => "Appearance",
+            SettingsSection::Overlay => "Overlay",
+            SettingsSection::Sound => "Sound",
+            SettingsSection::Data => "Data",
+        }
+    }
+
+    /// Everyday words the settings search finds it by.
+    pub fn keywords(self) -> &'static [&'static str] {
+        match self {
+            SettingsSection::General => &["general", "application", "behavior"],
+            SettingsSection::Appearance => &["appearance", "theme", "display"],
+            SettingsSection::Overlay => &["overlay", "buttons"],
+            SettingsSection::Sound => &["sound", "audio", "cue"],
+            SettingsSection::Data => &["data", "folder", "backup", "restore", "archive"],
+        }
+    }
+
+    /// The section's path: its nav row's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(match self {
+            SettingsSection::General => "settings-general",
+            SettingsSection::Appearance => "settings-appearance",
+            SettingsSection::Overlay => "settings-overlay",
+            SettingsSection::Sound => "settings-sound",
+            SettingsSection::Data => "settings-data",
+        })
+    }
+
+    /// The section a named path selects, if any.
+    pub fn from_path_name(name: &str) -> Option<SettingsSection> {
+        match name {
+            "settings-general" => Some(SettingsSection::General),
+            "settings-appearance" => Some(SettingsSection::Appearance),
+            "settings-overlay" => Some(SettingsSection::Overlay),
+            "settings-sound" => Some(SettingsSection::Sound),
+            "settings-data" => Some(SettingsSection::Data),
+            _ => None,
+        }
+    }
+}
+
+/// The Settings page: sections left, the selected section's basic
+/// settings centre, its advanced settings right (owner,
+/// 2026-12-14). Hand-written (not derived) so the same settings
+/// group can be borrowed basic-then-advanced in one show.
+pub struct SettingsPageView<'a> {
+    /// Sections the current search shows.
+    pub sections: &'a [SettingsSection],
+    pub selected: SettingsSection,
+    pub query: &'a mut String,
+    pub settings: &'a mut sqyre_next_persist::Settings,
+    /// Panic-key capture state (General section, basic side).
+    pub panic_capturing: &'a mut bool,
+    pub panic_captured: &'a mut Option<String>,
+}
+
+impl View for SettingsPageView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let selected = self.selected;
+        let mut sections_view = SettingsSectionsView {
+            sections: self.sections,
+            selected,
+            query: self.query,
+        };
+        cx.place(
+            sqyre_next_ui::Place::Left,
+            Segment::Named("sections"),
+            &mut sections_view,
+        );
+        let panic_setting = self.settings.runtime.panic_key.clone();
+        let group: &mut dyn sqyre_next_domain::Visit = match selected {
+            SettingsSection::General => &mut self.settings.runtime,
+            SettingsSection::Appearance => &mut self.settings.ui,
+            SettingsSection::Overlay => &mut self.settings.overlay,
+            SettingsSection::Sound => &mut self.settings.sound,
+            SettingsSection::Data => &mut self.settings.data,
+        };
+        let panic_row = if selected == SettingsSection::General {
+            Some(PanicKeyRowView {
+                setting: panic_setting,
+                capturing: self.panic_capturing,
+                captured: self.panic_captured,
+            })
+        } else {
+            None
+        };
+        let mut basic = SettingsSectionFormView {
+            group,
+            advanced: false,
+            panic: panic_row,
+            reload: selected == SettingsSection::Data,
+        };
+        cx.place(
+            sqyre_next_ui::Place::Center,
+            Segment::Named("basic"),
+            &mut basic,
+        );
+        let group: &mut dyn sqyre_next_domain::Visit = match selected {
+            SettingsSection::General => &mut self.settings.runtime,
+            SettingsSection::Appearance => &mut self.settings.ui,
+            SettingsSection::Overlay => &mut self.settings.overlay,
+            SettingsSection::Sound => &mut self.settings.sound,
+            SettingsSection::Data => &mut self.settings.data,
+        };
+        let mut advanced = SettingsSectionFormView {
+            group,
+            advanced: true,
+            panic: None,
+            reload: false,
+        };
+        cx.place(
+            sqyre_next_ui::Place::Right,
+            Segment::Named("advanced"),
+            &mut advanced,
+        );
+    }
+}
+
+/// Left: the settings search and the section nav.
+pub struct SettingsSectionsView<'a> {
+    pub sections: &'a [SettingsSection],
+    pub selected: SettingsSection,
+    pub query: &'a mut String,
+}
+
+impl View for SettingsSectionsView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.search_row("settings", None, self.query, None);
+        if self.sections.is_empty() {
+            cx.text(&format!("No match for \"{}\"", self.query.trim()));
+            return;
+        }
+        for section in self.sections {
+            if cx.selectable_row(section.label(), *section == self.selected) {
+                cx.intent(Intent::Select(section.path()));
+            }
+        }
+    }
+}
+
+/// One side (basic or advanced) of a settings section's form.
+pub struct SettingsSectionFormView<'a> {
+    pub group: &'a mut dyn sqyre_next_domain::Visit,
+    pub advanced: bool,
+    pub panic: Option<PanicKeyRowView<'a>>,
+    pub reload: bool,
+}
+
+impl View for SettingsSectionFormView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if self.advanced {
+            cx.form_advanced(self.group);
+        } else {
+            cx.form_basic(self.group);
+            if let Some(panic) = self.panic.as_mut() {
+                panic.show(cx);
+            }
+            if self.reload && cx.button(ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE), "Reload library")
+            {
+                let path = cx.child_path(Segment::Field("settings-reload"));
+                cx.intent(Intent::Edited(path));
+            }
+        }
+    }
+}
+
+/// The panic-key row (General, basic): the stored key or why there
+/// is none, record by key choice, or turn it off.
+pub struct PanicKeyRowView<'a> {
+    pub setting: Option<sqyre_next_persist::PanicKey>,
+    pub capturing: &'a mut bool,
+    pub captured: &'a mut Option<String>,
+}
+
+impl View for PanicKeyRowView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.text("Panic key");
+        match &self.setting {
+            None => {
+                cx.text("N/A");
+            }
+            Some(sqyre_next_persist::PanicKey::Key(key)) => {
+                cx.text(key.as_str());
+            }
+            Some(sqyre_next_persist::PanicKey::Unknown(word)) => {
+                cx.text(&format!(
+                    "Unknown key {word:?}: record a key or turn it off"
+                ));
+            }
+        }
+        if *self.capturing {
+            cx.text("Choose the panic key");
+            let current = self.captured.as_deref().unwrap_or("");
+            if let Some(wire) = cx.key_choice("Panic key", current) {
+                *self.captured = Some(wire);
+            }
+            if cx.icon_button_enabled(
+                ButtonIcon::Glyph(glyph::CHECK),
+                "Save",
+                self.captured.is_some(),
+                "",
+            ) {
+                let path = cx.child_path(Segment::Field("panic-save"));
+                cx.intent(Intent::Edited(path));
+            }
+            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                *self.capturing = false;
+                *self.captured = None;
+            }
+        } else {
+            cx.horizontal(|cx| {
+                if cx.button(ButtonIcon::Glyph(glyph::RECORD), "Record key") {
+                    *self.capturing = true;
+                }
+                if self.setting.is_some() && cx.icon_button(ButtonIcon::Glyph(glyph::X), "Turn off")
+                {
+                    let path = cx.child_path(Segment::Field("panic-off"));
+                    cx.intent(Intent::Edited(path));
+                }
+            });
+        }
+    }
 }
 
 /// One primary page. A variant exists only once its page has landed;
@@ -34,16 +285,18 @@ pub enum PageView<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageKind {
     Macros,
+    Settings,
 }
 
 impl PageKind {
     /// The pages that have landed, in tab order.
-    pub const LANDED: &'static [PageKind] = &[PageKind::Macros];
+    pub const LANDED: &'static [PageKind] = &[PageKind::Macros, PageKind::Settings];
 
     /// The tab's name, as a screen reader reads it.
     pub fn label(self) -> &'static str {
         match self {
             PageKind::Macros => "Macros",
+            PageKind::Settings => "Settings",
         }
     }
 
@@ -51,6 +304,7 @@ impl PageKind {
     pub fn icon(self) -> ButtonIcon {
         match self {
             PageKind::Macros => ButtonIcon::Glyph(glyph::HOUSE),
+            PageKind::Settings => ButtonIcon::Glyph(glyph::GEAR),
         }
     }
 
@@ -58,6 +312,7 @@ impl PageKind {
     pub fn path(self) -> Path {
         Path::named(match self {
             PageKind::Macros => "page-macros",
+            PageKind::Settings => "page-settings",
         })
     }
 
@@ -65,6 +320,7 @@ impl PageKind {
     pub fn from_path_name(name: &str) -> Option<PageKind> {
         match name {
             "page-macros" => Some(PageKind::Macros),
+            "page-settings" => Some(PageKind::Settings),
             _ => None,
         }
     }

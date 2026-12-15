@@ -30,6 +30,7 @@ impl sqyre_next_domain::Unused for ActionColorPrefs {}
 #[serde(default)]
 pub struct UiSettings {
     /// Outline the desktop image a hovered preview shows.
+    #[field(advanced)]
     pub preview_desktop_outline: bool,
     /// In program lists, show only the icon and child count for programs that have an icon.
     pub compact_program_headers: bool,
@@ -51,14 +52,17 @@ pub struct UiSettings {
     pub ui_scale: f64,
     /// Monospace text size in points (0 = the UI text size).
     #[field(kind = Bounded(bounds::MONO_FONT_SIZE))]
+    #[field(advanced)]
     pub mono_font_size: i32,
     /// The UI text font family.
     pub ui_font_family: Retained<super::UiFontFamily>,
     /// UI accent colour as `#rrggbb` (empty = Sqyre gold).
     pub accent_color: String,
     /// Per-category action colour overrides.
+    #[field(advanced)]
     pub action_colors: ActionColorPrefs,
     /// Data Editor item order.
+    #[field(advanced)]
     pub data_editor_items_sort: Retained<CatalogItemSort>,
     /// Tag priority when the item order sorts by tags.
     #[field(skip)]

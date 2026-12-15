@@ -65,27 +65,35 @@ pub struct RuntimeSettings {
     #[field(skip)]
     pub hotkey_tag_filters: Vec<String>,
     /// Follow the focused program's tags as the hotkey filters.
+    #[field(advanced)]
     pub hotkey_tags_while_focused: bool,
     /// The macro selected when Sqyre last ran.
     #[field(skip)]
     pub last_selected_macro: String,
     /// Worker threads for image search and capture conversion; applied at startup.
+    #[field(advanced)]
     pub worker_threads: i32,
     /// The first-start permissions intro was confirmed.
     #[field(skip)]
     pub permissions_intro_done: bool,
     /// Write diagnostics to the data directory's log.
+    #[field(advanced)]
     pub diagnostic_logging: bool,
     /// Suspend idle Wayland screen sharing until the next capture wakes it.
+    #[field(advanced)]
     pub suspend_screen_capture_when_idle: bool,
     /// Sample memory use into a log.
+    #[field(advanced)]
     pub memory_logging: bool,
     /// Milliseconds between memory samples when memory logging is on.
     #[field(kind = Bounded(bounds::MEMORY_SAMPLE_INTERVAL_MS))]
+    #[field(advanced)]
     pub memory_logging_interval_ms: i32,
     /// Reselect the macro that was selected last time.
+    #[field(advanced)]
     pub restore_last_macro: bool,
     /// Move the cursor back to where it was before a run.
+    #[field(advanced)]
     pub restore_cursor_on_end: bool,
     /// Keyboard delay seeded into newly created macros, in milliseconds.
     #[field(kind = Bounded(bounds::DEFAULT_DELAY_MS))]
@@ -102,15 +110,19 @@ pub struct RuntimeSettings {
     pub default_hotkey_trigger: Retained<HotkeyTrigger>,
     /// Idle gap in milliseconds that becomes a Wait action while recording.
     #[field(kind = Bounded(bounds::RECORD_WAIT_THRESHOLD_MS))]
+    #[field(advanced)]
     pub record_wait_threshold_ms: i32,
     /// Minimum mouse travel in pixels recorded as a point while recording.
     #[field(kind = Bounded(bounds::RECORD_MOVE_MIN_DISTANCE))]
+    #[field(advanced)]
     pub record_move_min_distance: i32,
     /// Press duration in milliseconds at or below which recording emits a tap.
     #[field(kind = Bounded(bounds::RECORD_TAP_MAX_MS))]
+    #[field(advanced)]
     pub record_tap_max_ms: i32,
     /// Snap radius in pixels to existing points while recording.
     #[field(kind = Bounded(bounds::RECORD_SNAP_POINT_PX))]
+    #[field(advanced)]
     pub record_snap_point_px: i32,
 }
 

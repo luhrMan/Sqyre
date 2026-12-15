@@ -9,12 +9,15 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct DataSettings {
     /// Zip the data directory on a schedule.
+    #[field(advanced)]
     pub backup_enabled: bool,
     /// Hours between automatic backups.
     #[field(kind = Bounded(bounds::BACKUP_INTERVAL_HOURS))]
+    #[field(advanced)]
     pub backup_interval_hours: i32,
     /// How many managed backups to keep.
     #[field(kind = Bounded(bounds::BACKUP_MAX_KEEP))]
+    #[field(advanced)]
     pub backup_max_keep: i32,
     /// When the last backup succeeded, in Unix seconds (0 = never).
     #[field(skip)]
@@ -37,6 +40,7 @@ pub struct DataSettings {
     #[field(kind = Bounded(bounds::UPDATE_CHECK_INTERVAL_HOURS))]
     pub update_check_interval_hours: i32,
     /// Include prerelease builds in update checks.
+    #[field(advanced)]
     pub update_include_prerelease: bool,
 }
 

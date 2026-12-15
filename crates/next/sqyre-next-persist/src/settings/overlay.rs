@@ -28,6 +28,7 @@ pub struct OverlaySettings {
     pub default_icon_color: String,
     /// Visibility-gate poll interval in milliseconds seeded into new buttons.
     #[field(kind = Bounded(Bounded::GATE_INTERVAL))]
+    #[field(advanced)]
     pub default_gate_interval_ms: i32,
 }
 
