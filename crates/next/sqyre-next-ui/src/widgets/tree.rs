@@ -77,6 +77,8 @@ pub struct TreeOutcome {
     pub selected: Option<EntityId<kind::Action>>,
     /// A drop completed.
     pub moved: Option<TreeMove>,
+    /// Alt+Arrow moved the selected action beside its sibling.
+    pub kbd_move: Option<TreeMove>,
 }
 
 struct Rows<'a> {
@@ -231,8 +233,72 @@ pub(crate) fn tree_view(
                 }
             }
         });
+    // Alt+Arrow moves the selected action beside its sibling, the
+    // keyboard twin of a drag drop.
+    let move_down = ui.input(|i| {
+        i.events.iter().find_map(|event| {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            {
+                if modifiers.alt {
+                    match key {
+                        egui::Key::ArrowDown => Some(true),
+                        egui::Key::ArrowUp => Some(false),
+                        _ => None,
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        })
+    });
+    if let (Some(source), Some(down)) = (selected, move_down) {
+        outcome.kbd_move = adjacent_move(rows, source, down);
+    }
     state.store(ui, id);
     outcome
+}
+
+/// The move of `source` beside its previous (up) or next (down)
+/// sibling in its own list, from the cached rows.
+fn adjacent_move(rows: &[TreeRow], source: EntityId<kind::Action>, down: bool) -> Option<TreeMove> {
+    let index = rows
+        .iter()
+        .position(|row| row.node == TreeNode::Action(source))?;
+    let row = &rows[index];
+    let (list, depth) = (row.containing_list, row.depth);
+    let sibling = |step: isize| -> Option<EntityId<kind::Action>> {
+        let mut i = index as isize + step;
+        while i >= 0 && (i as usize) < rows.len() {
+            let candidate = &rows[i as usize];
+            if candidate.depth < depth {
+                return None;
+            }
+            if candidate.depth == depth && candidate.containing_list == list {
+                if let TreeNode::Action(id) = candidate.node {
+                    return Some(id);
+                }
+            }
+            i += step;
+        }
+        None
+    };
+    let slot = if down {
+        InsertSlot::After(sibling(1)?)
+    } else {
+        InsertSlot::Before(sibling(-1)?)
+    };
+    Some(TreeMove {
+        source,
+        to: list,
+        slot,
+    })
 }
 
 fn build_level(
@@ -356,5 +422,51 @@ mod tests {
             TreeNodeRef::ElseFolder { parent_id: owner }
         );
         assert_eq!(TreeNode::Else(owner).owner(), owner);
+    }
+
+    fn row(id: EntityId<kind::Action>, depth: usize, list: TreeNodeRef) -> TreeRow {
+        TreeRow {
+            node: TreeNode::Action(id),
+            label: String::new(),
+            icon: ActionIconSpec::Glyph(""),
+            category: None,
+            containing_list: list,
+            depth,
+            disabled: false,
+            is_dir: false,
+            problem: false,
+        }
+    }
+
+    #[test]
+    fn keyboard_move_names_the_adjacent_sibling() {
+        let root = EntityId::new();
+        let (a, b, c) = (EntityId::new(), EntityId::new(), EntityId::new());
+        let list = TreeNodeRef::Action(root);
+        let rows = vec![
+            row(root, 0, TreeNodeRef::Action(root)),
+            row(a, 1, list),
+            row(b, 1, list),
+            row(c, 1, list),
+        ];
+        assert_eq!(
+            adjacent_move(&rows, b, false),
+            Some(TreeMove {
+                source: b,
+                to: list,
+                slot: InsertSlot::Before(a),
+            })
+        );
+        assert_eq!(
+            adjacent_move(&rows, b, true),
+            Some(TreeMove {
+                source: b,
+                to: list,
+                slot: InsertSlot::After(c),
+            })
+        );
+        assert_eq!(adjacent_move(&rows, a, false), None, "first has no up");
+        assert_eq!(adjacent_move(&rows, c, true), None, "last has no down");
+        assert_eq!(adjacent_move(&rows, root, true), None, "root stays");
     }
 }

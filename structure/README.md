@@ -988,6 +988,11 @@ a draft is dirty by wire bytes and rebases when its action changed
 elsewhere, and `Command::Move` moves an action beside its sibling.
 The toolbar carries a tab per landed page (Macros today; Settings
 and Data Editor join theirs as they land), in `shell.md` order.
+The macro list groups by tag path (one row per tag, nested
+headers, trailing Untagged with the macros that do not load,
+whose only command is Delete through the door by name), the
+macro's meta edits in the centre over its own draft, and
+Alt+Arrow moves an action beside its sibling.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

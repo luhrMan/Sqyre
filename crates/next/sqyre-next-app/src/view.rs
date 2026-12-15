@@ -4,12 +4,13 @@
 //! data; every mutation goes out as an intent.
 
 use sqyre_next_domain::{
-    kind, Action, ActionKind, EntityId, EntityKind, LoopJumpMode, PressInput, PressState,
-    TreeNodeRef,
+    kind, Action, ActionKind, EntityId, EntityKind, LoopJumpMode, MacroMeta, PressInput,
+    PressState, TreeNodeRef,
 };
 use sqyre_next_persist::{Draft, UndoState};
 use sqyre_next_ui::{
-    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, ShowCx, TreeNode, TreeRow, View,
+    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, Segment, ShowCx, TreeNode, TreeRow,
+    View,
 };
 
 /// The root value: toolbar, status line, and the current page.
@@ -170,13 +171,42 @@ pub struct MacroPageView<'a> {
     pub form: ActionFormView<'a>,
 }
 
+/// One display row of the macro list, grouped by tag path
+/// (`lists.md`): a group header, a loaded macro, or a macro that
+/// does not load (in the trailing Untagged group).
+#[derive(Clone, Debug, PartialEq)]
+pub enum MacroListRow {
+    Group {
+        /// Joined lower-cased segment keys: the group's identity.
+        key: String,
+        /// The segment's display spelling (the one that sorts first).
+        label: String,
+        depth: usize,
+        /// Macros in this group, subgroups included.
+        count: usize,
+        collapsed: bool,
+    },
+    Macro {
+        id: EntityId<kind::Macro>,
+        name: String,
+        runnable: bool,
+        problem: bool,
+    },
+    Broken {
+        name: String,
+    },
+}
+
 pub struct MacroListView<'a> {
-    /// Display rows (filtered and sorted by the app): id, name,
-    /// runnable, has a problem.
-    pub macros: &'a [(EntityId<kind::Macro>, String, bool, bool)],
+    /// Display rows, filtered, grouped and sorted by the app.
+    pub macros: &'a [MacroListRow],
     pub selected: Option<EntityId<kind::Macro>>,
+    /// The broken macro selected by name, if any.
+    pub selected_broken: Option<&'a str>,
     pub query: &'a mut String,
     pub sort: &'a mut sqyre_next_ui::SortDir,
+    /// Groups collapsed for this session, by joined segment keys.
+    pub collapsed: &'a mut std::collections::HashSet<String>,
 }
 
 impl View for MacroListView<'_> {
@@ -184,6 +214,7 @@ impl View for MacroListView<'_> {
         cx.search_row("macros", Some(Command::New), self.query, Some(self.sort));
         let macros = self.macros;
         let selected = self.selected;
+        let selected_broken = self.selected_broken;
         if macros.is_empty() {
             if self.query.trim().is_empty() {
                 cx.text("No macros yet");
@@ -193,23 +224,66 @@ impl View for MacroListView<'_> {
             return;
         }
         let total = macros.len();
-        cx.virtual_rows(total, |cx, index| {
-            let (id, name, runnable, problem) = &macros[index];
-            let label = if *runnable && !*problem {
-                name.clone()
-            } else {
-                format!("{name} ⚠")
-            };
-            let path = Path::macro_(*id);
-            let outcome = cx.menu_row(&path, &label, Some(*id) == selected, EntityKind::Macro);
-            if outcome.clicked {
-                cx.intent(Intent::Select(path));
+        cx.virtual_rows(total, |cx, index| match &macros[index] {
+            MacroListRow::Group {
+                key,
+                label,
+                depth,
+                count,
+                collapsed,
+            } => {
+                let icon = if *collapsed {
+                    ButtonIcon::Glyph(glyph::CARET_RIGHT)
+                } else {
+                    ButtonIcon::Glyph(glyph::CARET_DOWN)
+                };
+                let text = format!("{}{label} ({count})", "  ".repeat(*depth));
+                let key = key.clone();
+                if cx.button(icon, &text) {
+                    if !self.collapsed.remove(&key) {
+                        self.collapsed.insert(key);
+                    }
+                    let path = cx.child_path(Segment::Field("group"));
+                    cx.intent(Intent::Edited(path));
+                }
+            }
+            MacroListRow::Macro {
+                id,
+                name,
+                runnable,
+                problem,
+            } => {
+                let label = if *runnable && !*problem {
+                    name.clone()
+                } else {
+                    format!("{name} ⚠")
+                };
+                let path = Path::macro_(*id);
+                let outcome = cx.menu_row(&path, &label, Some(*id) == selected, EntityKind::Macro);
+                if outcome.clicked {
+                    cx.intent(Intent::Select(path));
+                }
+            }
+            MacroListRow::Broken { name } => {
+                let label = format!("{name} ⚠");
+                let is_selected = selected_broken == Some(name.as_str());
+                if cx.selectable_row(&label, is_selected) {
+                    let path = cx.child_path(Segment::Index(index));
+                    cx.intent(Intent::Select(path));
+                }
             }
         });
     }
 }
 
-/// Centre: the selected macro's name row, then its action tree.
+/// The path a broken macro is commanded at (its only command is Delete).
+pub fn broken_path() -> Path {
+    Path::root().child(Segment::Field("broken"))
+}
+
+/// Centre: the selected macro's name row, its meta form, then its
+/// action tree — or, for a macro that does not load, why not and
+/// its one command.
 pub struct MacroCenterView<'a> {
     pub rows: &'a [TreeRow],
     pub selected_action: Option<EntityId<kind::Action>>,
@@ -219,10 +293,47 @@ pub struct MacroCenterView<'a> {
     pub rename_enabled: bool,
     /// A delete awaiting confirmation: its path and prompt message.
     pub confirm_delete: Option<(Path, String)>,
+    /// The selected macro's meta form over its draft, if any.
+    pub meta: Option<MetaFormView<'a>>,
+    /// A selected macro that does not load: its name and load error.
+    pub broken: Option<(String, String)>,
+    /// Whether deleting the broken macro may run.
+    pub broken_delete_enabled: bool,
+}
+
+/// The macro's own form (delays, hotkey, tags) over its draft, with
+/// the Save/Revert strip naming what it saves.
+pub struct MetaFormView<'a> {
+    pub draft: &'a mut Draft<MacroMeta>,
+    pub path: Path,
+    pub dirty: bool,
+}
+
+impl View for MetaFormView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.form(&mut self.draft.value);
+        cx.update_strip(&self.path.clone(), "macro", self.dirty);
+    }
 }
 
 impl View for MacroCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if let Some((name, error)) = &self.broken {
+            cx.text(&format!("{name} does not load"));
+            cx.text(error);
+            if cx.icon_button_enabled(
+                ButtonIcon::Glyph(glyph::TRASH),
+                "Delete",
+                self.broken_delete_enabled,
+                "A macro is running, or the library is read-only",
+            ) {
+                cx.intent(Intent::Run(broken_path(), Command::Delete));
+            }
+            if let Some((path, message)) = &self.confirm_delete {
+                cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+            }
+            return;
+        }
         let macro_path = self.macro_path.clone();
         cx.horizontal(|cx| {
             cx.text("Name:");
@@ -241,6 +352,9 @@ impl View for MacroCenterView<'_> {
         if let Some((path, message)) = &self.confirm_delete {
             cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
         }
+        if let Some(meta) = self.meta.as_mut() {
+            meta.show(cx);
+        }
         let rows = self.rows;
         let selected = self.selected_action;
         let outcome = cx.tree_view(rows, selected);
@@ -251,6 +365,16 @@ impl View for MacroCenterView<'_> {
         }
         if let Some(moved) = outcome.moved {
             cx.intent(Intent::MoveAction(moved));
+        }
+        if let Some(moved) = outcome.kbd_move {
+            // The keyboard twin of a drag: the same Move command the
+            // dispatch gates and applies everywhere else.
+            let direction = match moved.slot {
+                sqyre_next_domain::InsertSlot::Before(_) => "move-up",
+                _ => "move-down",
+            };
+            let path = Path::action(moved.source).child(Segment::Field(direction));
+            cx.intent(Intent::Run(path, Command::Move));
         }
     }
 }

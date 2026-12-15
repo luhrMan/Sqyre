@@ -312,6 +312,7 @@ impl Preview {
                 replace,
             } => self.rename(*target, to, *replace),
             Change::Delete(target) => self.delete(*target),
+            Change::DeleteBroken(target) => self.delete_broken(target.clone()),
             Change::Update(updated) => self.update(updated),
             Change::Move { target, to, slot } => self.move_action(*target, *to, *slot),
         }
@@ -1076,6 +1077,50 @@ impl Preview {
             AnyTarget::Atlas(id) => self.delete_in(id)?,
             AnyTarget::OverlayButton(id) => self.delete_in(id)?,
             AnyTarget::Variant(id) => self.delete_variant(id)?,
+        }
+        Ok(())
+    }
+
+    /// A broken entry deleted by name, as written: refused when no
+    /// broken entry holds the name (a loaded entity is deleted by
+    /// target, never by name), and when the name is fixed.
+    fn delete_broken(&mut self, target: EntityTarget) -> Result<()> {
+        match target {
+            EntityTarget::Macro(name) => {
+                if !self.library.broken_macros.iter().any(|b| b.name() == &name) {
+                    return Err(CommitError::NotFound(EntityKind::Macro));
+                }
+                check_not_fixed(&name, || EntityTarget::Macro(name.clone()))?;
+                self.remove_macro(&name, true);
+            }
+            EntityTarget::Program(name) => {
+                if !self
+                    .library
+                    .broken_programs
+                    .iter()
+                    .any(|b| b.name() == &name)
+                {
+                    return Err(CommitError::NotFound(EntityKind::Program));
+                }
+                check_not_fixed(&name, || EntityTarget::Program(name.clone()))?;
+                let steps = program_file_trash(&name);
+                self.library.broken_programs.retain(|b| b.name() != &name);
+                self.follow(EntityChange::Deleted(EntityTarget::Program(name)));
+                self.files.extend(steps);
+            }
+            other => {
+                return Err(CommitError::NotFound(match other {
+                    EntityTarget::Macro(_) => EntityKind::Macro,
+                    EntityTarget::Program(_) => EntityKind::Program,
+                    EntityTarget::Item(_)
+                    | EntityTarget::Point(_)
+                    | EntityTarget::SearchArea(_)
+                    | EntityTarget::Mask(_)
+                    | EntityTarget::Atlas(_)
+                    | EntityTarget::OverlayButton(_) => EntityKind::Of(ProgramEntityKind::Item),
+                    EntityTarget::Variant { .. } => EntityKind::Variant,
+                }));
+            }
         }
         Ok(())
     }

@@ -60,6 +60,8 @@ pub mod glyph {
     pub const ARROW_COUNTER_CLOCKWISE: &str = regular::ARROW_COUNTER_CLOCKWISE;
     pub const BRACKETS_CURLY: &str = regular::BRACKETS_CURLY;
     pub const BRACKETS_SQUARE: &str = regular::BRACKETS_SQUARE;
+    pub const CARET_DOWN: &str = regular::CARET_DOWN;
+    pub const CARET_RIGHT: &str = regular::CARET_RIGHT;
     pub const CHECK: &str = regular::CHECK;
     pub const COPY: &str = regular::COPY;
     pub const ERASER: &str = regular::ERASER;

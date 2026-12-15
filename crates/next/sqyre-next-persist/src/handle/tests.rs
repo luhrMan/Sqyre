@@ -571,3 +571,40 @@ fn a_failed_save_after_the_files_moved_puts_them_back() {
         .unwrap()
         .contains(&key("Gold")));
 }
+
+/// A broken macro is deleted through the door by name, as one undoable
+/// commit; a name no broken entry holds is refused in preview.
+#[test]
+fn a_broken_macro_deletes_by_name_through_the_door() {
+    let (_tmp, data) = data_with(
+        "macros:\n  Good:\n    root:\n      type: loop\n      name: root\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
+    );
+    let mut handle = LibraryHandle::load(&data);
+    assert_eq!(handle.library().broken_macros().len(), 1);
+    let mut filters: Vec<TagName> = Vec::new();
+    let held = live(&mut filters);
+    let writer = handle.writer().unwrap();
+    let checked = writer
+        .preview(vec![Op::delete_broken_macro(EntityName::new("Bad"))], &held)
+        .unwrap();
+    assert_eq!(checked.report().changes().len(), 1);
+    checked.commit(held).unwrap();
+    assert!(handle.library().broken_macros().is_empty());
+    assert!(handle.library().macro_(&key("Good")).is_some());
+    let saved = std::fs::read_to_string(data.db_file()).unwrap();
+    assert!(!saved.contains("not_a_real_action"), "{saved}");
+    // Undo brings the broken entry back, as written.
+    let held = live(&mut filters);
+    handle.writer().unwrap().undo(held).unwrap();
+    assert_eq!(handle.library().broken_macros().len(), 1);
+    // A loaded macro is not deleted by the broken door.
+    let held = live(&mut filters);
+    assert!(handle
+        .writer()
+        .unwrap()
+        .preview(
+            vec![Op::delete_broken_macro(EntityName::new("Good"))],
+            &held,
+        )
+        .is_err());
+}

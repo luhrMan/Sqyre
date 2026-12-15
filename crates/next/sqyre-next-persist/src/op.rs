@@ -182,6 +182,24 @@ impl Op {
         <K as sealed::Held>::delete(target.id)
     }
 
+    /// The broken macro `name` deleted: the entry that does not load,
+    /// taken out as written, with its overlay button; every reference
+    /// to it is cleared. A macro that loads is not this op's business —
+    /// preview refuses when no broken entry holds the name.
+    pub fn delete_broken_macro(name: EntityName<kind::Macro>) -> Op {
+        Op {
+            change: Change::DeleteBroken(sqyre_next_domain::EntityTarget::Macro(name)),
+        }
+    }
+
+    /// The broken program `name` deleted, its files trashed like a
+    /// loaded program's.
+    pub fn delete_broken_program(name: EntityName<kind::Program>) -> Op {
+        Op {
+            change: Change::DeleteBroken(sqyre_next_domain::EntityTarget::Program(name)),
+        }
+    }
+
     /// The draft saved to its entity. What the entity holds is kept.
     pub fn update<E: Entity>(draft: Draft<E>) -> Op {
         E::updated(draft.target.id, draft.value)
@@ -210,6 +228,9 @@ pub(crate) enum Change {
         replace: Option<Replace>,
     },
     Delete(AnyTarget),
+    /// A broken macro or program entry deleted by name: it has no
+    /// identity to target, only the name its file holds it by.
+    DeleteBroken(sqyre_next_domain::EntityTarget),
     Update(Updated),
     Move {
         target: EntityId<kind::Action>,

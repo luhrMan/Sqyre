@@ -32,8 +32,8 @@ use sqyre_next_validate::ValidateError;
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
 use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
-    ActionFormView, MacroCenterView, MacroListView, MacroPageView, PageKind, PageView, SqyreRoot,
-    StatusView, ToolbarView,
+    broken_path, ActionFormView, MacroCenterView, MacroListRow, MacroListView, MacroPageView,
+    MetaFormView, PageKind, PageView, SqyreRoot, StatusView, ToolbarView,
 };
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -94,16 +94,26 @@ pub struct SqyreApp {
     running: Option<JobId>,
     running_macro: Option<EntityName<kind::Macro>>,
     running_macro_id: Option<EntityId<kind::Macro>>,
-    macro_names: Vec<(EntityId<kind::Macro>, String, bool)>,
+    /// Every loaded macro: id, name as spelled, runnable, and its tags
+    /// (the list's groups are derived from the tags at refresh).
+    macro_names: Vec<(EntityId<kind::Macro>, String, bool, Vec<TagName>)>,
     /// The macro list's filter query; its sort choice is persisted in
     /// `settings.ui.macro_sort` and mirrored here for the frame.
     macro_query: String,
     macro_sort: SortDir,
-    /// Derived display rows: `macro_names` filtered by the query
-    /// and ordered by the sort, rebuilt on query/sort/commit. The
-    /// last flag is the row's problem mark (I17), refreshed per
-    /// problems generation.
-    macro_rows: Vec<(EntityId<kind::Macro>, String, bool, bool)>,
+    /// Derived display rows: `macro_names` filtered, grouped by tag
+    /// path and ordered by the sort, rebuilt on query/sort/commit/
+    /// group toggle. A macro row's problem flag is its mark (I17),
+    /// refreshed per problems generation.
+    macro_rows: Vec<MacroListRow>,
+    /// The selected macro's meta draft and the base it edits.
+    meta_draft: Option<Draft<MacroMeta>>,
+    meta_base: Option<MacroMeta>,
+    meta_dirty: bool,
+    /// A selected macro that does not load, by its typed name.
+    selected_broken: Option<EntityName<kind::Macro>>,
+    /// List groups collapsed for this session, by joined segment keys.
+    collapsed_groups: HashSet<String>,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -197,6 +207,11 @@ impl SqyreApp {
             settings_blocked,
             pushed_panic: None,
             page: PageKind::Macros,
+            meta_draft: None,
+            meta_base: None,
+            meta_dirty: false,
+            selected_broken: None,
+            collapsed_groups: HashSet::new(),
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -345,6 +360,89 @@ impl SqyreApp {
         };
     }
 
+    fn ensure_meta_draft(&mut self) {
+        let Some(macro_id) = self.selected_macro else {
+            self.meta_draft = None;
+            self.meta_base = None;
+            self.meta_dirty = false;
+            return;
+        };
+        if self
+            .meta_draft
+            .as_ref()
+            .is_some_and(|draft| draft.target().id() == macro_id)
+        {
+            return;
+        }
+        let library = self.handle.library();
+        let Some(target) = library.target::<kind::Macro>(macro_id) else {
+            self.meta_draft = None;
+            self.meta_base = None;
+            self.meta_dirty = false;
+            return;
+        };
+        match library.draft::<MacroMeta>(target) {
+            Some(draft) => {
+                self.meta_base = Some(draft.value.clone());
+                self.meta_draft = Some(draft);
+                self.recompute_meta_dirty();
+            }
+            None => {
+                self.meta_draft = None;
+                self.meta_base = None;
+                self.meta_dirty = false;
+            }
+        }
+    }
+
+    /// The meta draft's dirty measure, over wire bytes like the action's.
+    fn recompute_meta_dirty(&mut self) {
+        self.meta_dirty = match (&self.meta_draft, &self.meta_base) {
+            (Some(draft), Some(base)) => {
+                serde_yaml::to_string(&draft.value).unwrap_or_default()
+                    != serde_yaml::to_string(base).unwrap_or_default()
+            }
+            _ => false,
+        };
+    }
+
+    fn save_meta(&mut self) {
+        let Some(macro_id) = self.selected_macro else {
+            return;
+        };
+        if !self.meta_dirty {
+            return;
+        }
+        // No whole-macro validation gate here: a macro may be unrunnable
+        // for reasons outside its meta (its actions), and persist keeps
+        // that as its check, not a refused commit. The meta fields are
+        // bounded widgets; preview refuses what is truly refused.
+        let Some(draft) = self.meta_draft.take() else {
+            return;
+        };
+        let edited_value = draft.value.clone();
+        let scope = Path::macro_(macro_id);
+        match self.commit_ops(vec![Op::update(draft)], &scope) {
+            true => {
+                self.problems.lock().retain_not_at(&scope);
+                self.meta_base = None;
+                self.refresh_derived();
+                self.ensure_meta_draft();
+            }
+            false => {
+                let library = self.handle.library();
+                if let Some(target) = library.target::<kind::Macro>(macro_id) {
+                    if let Some(mut fresh) = library.draft::<MacroMeta>(target) {
+                        self.meta_base = Some(fresh.value.clone());
+                        fresh.value = edited_value;
+                        self.meta_draft = Some(fresh);
+                        self.recompute_meta_dirty();
+                    }
+                }
+            }
+        }
+    }
+
     /// Rebuild every derived cache from the library. Called on a
     /// commit (and once at load), never per frame.
     fn refresh_derived(&mut self) {
@@ -353,20 +451,29 @@ impl SqyreApp {
         self.macro_names = library
             .macros()
             .entries()
-            .map(|(id, name, _macro)| {
+            .map(|(id, name, macro_)| {
                 (
                     id,
                     name.as_str().to_string(),
                     matches!(library.runnable(id), Some(Ok(_))),
+                    macro_.meta.tags.clone(),
                 )
             })
             .collect();
-        if !self
-            .macro_names
-            .iter()
-            .any(|(id, _, _)| Some(*id) == self.selected_macro)
+        if self
+            .selected_broken
+            .as_ref()
+            .is_some_and(|name| !library.broken_macros().iter().any(|b| b.name() == name))
         {
-            self.selected_macro = self.macro_names.first().map(|(id, _, _)| *id);
+            self.selected_broken = None;
+        }
+        if self.selected_broken.is_none()
+            && !self
+                .macro_names
+                .iter()
+                .any(|(id, _, _, _)| Some(*id) == self.selected_macro)
+        {
+            self.selected_macro = self.macro_names.first().map(|(id, _, _, _)| *id);
             self.selected_action = None;
             self.draft = None;
             self.draft_base = None;
@@ -415,6 +522,34 @@ impl SqyreApp {
                 }
             }
         }
+        // The meta draft rebases like the action draft when its base moved.
+        if self.meta_draft.is_some() {
+            if let Some(current) = self
+                .selected_macro
+                .and_then(|id| library.macros().by_id(id))
+                .map(|(_, macro_)| macro_.meta.clone())
+            {
+                if self.meta_base.as_ref().is_some_and(|base| base != &current) {
+                    let macro_path = Path::macro_(
+                        self.meta_draft
+                            .as_ref()
+                            .expect("draft checked above")
+                            .target()
+                            .id(),
+                    );
+                    self.meta_base = Some(current);
+                    self.recompute_meta_dirty();
+                    self.problems.lock().warning(
+                        macro_path,
+                        "This macro's settings changed elsewhere; your edits still apply on top of the new version",
+                    );
+                }
+            } else {
+                self.meta_draft = None;
+                self.meta_base = None;
+                self.meta_dirty = false;
+            }
+        }
         self.live_filters = collect_live_filters(&library);
         self.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
@@ -448,8 +583,10 @@ impl SqyreApp {
             return;
         }
         self.problem_gen = gen;
-        for (id, _, _, problem) in &mut self.macro_rows {
-            *problem = scopes.contains(&Path::macro_(*id));
+        for row in &mut self.macro_rows {
+            if let MacroListRow::Macro { id, problem, .. } = row {
+                *problem = scopes.contains(&Path::macro_(*id));
+            }
         }
         fn rollup(
             rows: &mut [sqyre_next_ui::TreeRow],
@@ -625,8 +762,9 @@ impl SqyreApp {
         match path.segments().last() {
             Some(Segment::Macro(id)) => {
                 let id = *id;
-                if self.selected_macro != Some(id) {
+                if self.selected_macro != Some(id) || self.selected_broken.is_some() {
                     self.selected_macro = Some(id);
+                    self.selected_broken = None;
                     self.selected_action = None;
                     self.draft = None;
                     self.draft_base = None;
@@ -643,6 +781,21 @@ impl SqyreApp {
                 self.draft_base = None;
                 self.draft_dirty = false;
             }
+            Some(Segment::Index(index)) => {
+                // A broken macro's list row, by its display-row index:
+                // it has no identity to target, only its name.
+                if let Some(MacroListRow::Broken { name }) = self.macro_rows.get(*index) {
+                    let name = EntityName::<kind::Macro>::new(name.clone());
+                    self.selected_broken = Some(name);
+                    self.selected_macro = None;
+                    self.selected_action = None;
+                    self.draft = None;
+                    self.draft_base = None;
+                    self.draft_dirty = false;
+                    self.tree_rows.clear();
+                    self.rename_text.clear();
+                }
+            }
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
                 // offered are exactly those). Leaving a page closes its
@@ -658,18 +811,190 @@ impl SqyreApp {
         }
     }
 
-    /// Rebuild the macro list's display rows from the full list,
-    /// the query and the sort. Called on a commit (via
-    /// `refresh_derived`) and on a search-row edit, never per frame.
+    /// Rebuild the macro list's display rows: grouped by tag path
+    /// (one row per tag — tags are keywords), nested as the path
+    /// nests, filtered by name, tag or group title, ordered by the
+    /// sort (reversing reverses groups too), with untagged and
+    /// broken macros in the trailing Untagged group. Called on a
+    /// commit, a search-row edit and a group toggle, never per frame.
     fn recompute_macro_rows(&mut self) {
-        let mut rows: Vec<_> = self
-            .macro_names
+        use sqyre_next_domain::NameKey;
+        use std::collections::BTreeMap;
+        struct Node {
+            label: String,
+            here: Vec<usize>,
+            children: BTreeMap<NameKey, Node>,
+        }
+        impl Node {
+            fn new(label: String) -> Self {
+                Self {
+                    label,
+                    here: Vec::new(),
+                    children: BTreeMap::new(),
+                }
+            }
+            fn insert(&mut self, keys: &[NameKey], spellings: &[&str], at: usize) {
+                if keys.is_empty() {
+                    self.here.push(at);
+                    return;
+                }
+                let child = self
+                    .children
+                    .entry(keys[0].clone())
+                    .or_insert_with(|| Node::new(spellings[0].to_string()));
+                if spellings[0] < child.label.as_str() {
+                    child.label = spellings[0].to_string();
+                }
+                child.insert(&keys[1..], &spellings[1..], at);
+            }
+            fn count(&self) -> usize {
+                // Distinct macros in this subtree: a macro tagged at
+                // several levels counts once per header.
+                let mut ids = std::collections::HashSet::new();
+                let mut stack = vec![self];
+                while let Some(node) = stack.pop() {
+                    ids.extend(node.here.iter().copied());
+                    stack.extend(node.children.values());
+                }
+                ids.len()
+            }
+        }
+        let visible = |index: usize, app: &SqyreApp| -> bool {
+            let (_, name, _, tags) = &app.macro_names[index];
+            let query = &app.macro_query;
+            if query.trim().is_empty() || name_matches(query, name) {
+                return true;
+            }
+            tags.iter().any(|tag| {
+                name_matches(query, tag.as_str())
+                    || tag
+                        .segments()
+                        .scan(String::new(), |prefix, segment| {
+                            if !prefix.is_empty() {
+                                prefix.push('/');
+                            }
+                            prefix.push_str(segment);
+                            Some(name_matches(query, prefix.as_str()))
+                        })
+                        .any(|hit| hit)
+            })
+        };
+        let mut root = Node::new(String::new());
+        let mut untagged: Vec<usize> = Vec::new();
+        for index in 0..self.macro_names.len() {
+            if !visible(index, self) {
+                continue;
+            }
+            let tags: Vec<TagName> = self.macro_names[index].3.clone();
+            let mut placed = false;
+            let mut seen: Vec<sqyre_next_domain::TagKey> = Vec::new();
+            for tag in &tags {
+                if tag.key().is_empty() || seen.contains(tag.key()) {
+                    continue;
+                }
+                seen.push(tag.key().clone());
+                placed = true;
+                let keys: Vec<NameKey> = tag.key().segments().to_vec();
+                let spellings: Vec<&str> = tag.segments().collect();
+                if keys.len() == spellings.len() {
+                    root.insert(&keys, &spellings, index);
+                }
+            }
+            if !placed {
+                untagged.push(index);
+            }
+        }
+        let descending = self.macro_sort == SortDir::Descending;
+        fn flatten(
+            node: &Node,
+            prefix: &mut Vec<NameKey>,
+            depth: usize,
+            app: &SqyreApp,
+            descending: bool,
+            out: &mut Vec<MacroListRow>,
+        ) {
+            let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
+                let (id, name, runnable, _) = &app.macro_names[index];
+                out.push(MacroListRow::Macro {
+                    id: *id,
+                    name: name.clone(),
+                    runnable: *runnable,
+                    problem: false,
+                });
+            };
+            let mut here = node.here.clone();
+            if descending {
+                here.reverse();
+            }
+            for index in here {
+                macro_row(index, out);
+            }
+            let children: Vec<(&NameKey, &Node)> = if descending {
+                node.children.iter().rev().collect()
+            } else {
+                node.children.iter().collect()
+            };
+            for (key, child) in children {
+                prefix.push(key.clone());
+                let group_key = prefix
+                    .iter()
+                    .map(|k| format!("{k:?}"))
+                    .collect::<Vec<_>>()
+                    .join("/");
+                let collapsed = app.collapsed_groups.contains(&group_key);
+                out.push(MacroListRow::Group {
+                    key: group_key,
+                    label: child.label.clone(),
+                    depth,
+                    count: child.count(),
+                    collapsed,
+                });
+                if !collapsed {
+                    flatten(child, prefix, depth + 1, app, descending, out);
+                }
+                prefix.pop();
+            }
+        }
+        let mut rows: Vec<MacroListRow> = Vec::new();
+        flatten(&root, &mut Vec::new(), 0, self, descending, &mut rows);
+        // The trailing Untagged group, always last: untagged macros in
+        // sort order, then the macros that do not load in name order.
+        let mut broken: Vec<String> = self
+            .handle
+            .library()
+            .broken_macros()
             .iter()
-            .filter(|(_, name, _)| name_matches(&self.macro_query, name))
-            .map(|(id, name, runnable)| (*id, name.clone(), *runnable, false))
+            .map(|b| b.name().as_str().to_string())
+            .filter(|name| {
+                self.macro_query.trim().is_empty() || name_matches(&self.macro_query, name)
+            })
             .collect();
-        if self.macro_sort == SortDir::Descending {
-            rows.reverse();
+        broken.sort();
+        if !untagged.is_empty() || !broken.is_empty() {
+            if descending {
+                untagged.reverse();
+            }
+            rows.push(MacroListRow::Group {
+                key: String::new(),
+                label: "Untagged".to_string(),
+                depth: 0,
+                count: untagged.len() + broken.len(),
+                collapsed: self.collapsed_groups.contains(""),
+            });
+            if !self.collapsed_groups.contains("") {
+                for index in untagged {
+                    let (id, name, runnable, _) = &self.macro_names[index];
+                    rows.push(MacroListRow::Macro {
+                        id: *id,
+                        name: name.clone(),
+                        runnable: *runnable,
+                        problem: false,
+                    });
+                }
+                for name in broken {
+                    rows.push(MacroListRow::Broken { name });
+                }
+            }
         }
         self.macro_rows = rows;
     }
@@ -682,6 +1007,28 @@ impl SqyreApp {
             .any(|segment| matches!(segment, Segment::Field("search")))
         {
             self.recompute_macro_rows();
+            return;
+        }
+        // A list group header toggled (the view already flipped the
+        // collapsed set; the rows rebuild here).
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("group")))
+        {
+            self.recompute_macro_rows();
+            return;
+        }
+        // The meta form's fields (no action segment, deeper than the
+        // macro node itself): dirty measure and validation.
+        if path.segments().len() > 1
+            && !path
+                .segments()
+                .iter()
+                .any(|segment| matches!(segment, Segment::Action(_)))
+            && self.meta_draft.is_some()
+        {
+            self.recompute_meta_dirty();
             return;
         }
         let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
@@ -748,6 +1095,42 @@ impl SqyreApp {
     /// it, and let the confirm prompt show its message. Nothing commits
     /// here.
     fn request_delete(&mut self, path: &Path) {
+        // A broken macro: preview its by-name delete the same way.
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("broken")))
+        {
+            let Some(name) = self.selected_broken.clone() else {
+                return;
+            };
+            let Some(writer) = self.handle.writer() else {
+                self.report(
+                    Path::root(),
+                    "the library did not load, so nothing was saved".to_string(),
+                );
+                return;
+            };
+            let live = LiveHolders {
+                hotkey_tag_filters: &mut self.live_filters,
+            };
+            let ops = vec![Op::delete_broken_macro(name.clone())];
+            match writer.preview(ops, &live) {
+                Ok(checked) => {
+                    let report = checked.report().clone();
+                    let mut text = format!("Delete macro {}?", name.as_str());
+                    for edit in report.edits() {
+                        text.push_str(&format!("\n{edit}"));
+                    }
+                    self.pending_delete = Some(PendingDelete {
+                        path: path.clone(),
+                        message: text,
+                    });
+                }
+                Err(error) => self.report(path.clone(), error.to_string()),
+            }
+            return;
+        }
         let Some(id) = self.macro_at(path) else {
             return;
         };
@@ -799,6 +1182,19 @@ impl SqyreApp {
             self.pending_delete = Some(pending);
             return;
         }
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("broken")))
+        {
+            let Some(name) = self.selected_broken.take() else {
+                return;
+            };
+            if self.commit_ops(vec![Op::delete_broken_macro(name)], path) {
+                self.refresh_derived();
+            }
+            return;
+        }
         let Some(id) = self.macro_at(path) else {
             return;
         };
@@ -840,17 +1236,50 @@ impl SqyreApp {
         let running = self.running.is_some();
         match command {
             Command::New => self.writable() && !running,
-            Command::Duplicate | Command::Rename | Command::Delete => {
+            Command::Duplicate | Command::Rename => {
                 self.macro_at(path)
                     .is_some_and(|id| self.handle.library().macros().by_id(id).is_some())
                     && self.writable()
                     && !running
             }
+            Command::Delete => {
+                // A broken macro's only command, and a loaded macro's
+                // delete with everything else.
+                let loaded = self
+                    .macro_at(path)
+                    .is_some_and(|id| self.handle.library().macros().by_id(id).is_some());
+                let broken = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Field("broken")))
+                    && self.selected_broken.is_some();
+                (loaded || broken) && self.writable() && !running
+            }
             Command::Move => self.keyboard_move(path).is_some() && self.writable() && !running,
             Command::Save => {
-                self.draft.is_some() && self.draft_dirty && self.writable() && !running
+                // By path: an action's strip saves its draft, a macro's
+                // strip saves the meta draft.
+                let has_action = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Action(_)));
+                if has_action {
+                    self.draft.is_some() && self.draft_dirty && self.writable() && !running
+                } else {
+                    self.meta_draft.is_some() && self.meta_dirty && self.writable() && !running
+                }
             }
-            Command::Revert => self.draft.is_some(),
+            Command::Revert => {
+                let has_action = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Action(_)));
+                if has_action {
+                    self.draft.is_some()
+                } else {
+                    self.meta_draft.is_some()
+                }
+            }
             Command::Undo => {
                 let undo = self.undo_state();
                 self.writable() && !running && undo.can_undo
@@ -864,7 +1293,7 @@ impl SqyreApp {
                     && self.macro_at(path).is_some_and(|id| {
                         self.macro_names
                             .iter()
-                            .any(|(mid, _, runnable)| *mid == id && *runnable)
+                            .any(|(mid, _, runnable, _)| *mid == id && *runnable)
                     })
             }
             Command::StopRun => running,
@@ -962,13 +1391,36 @@ impl SqyreApp {
         match command {
             Command::RunMacro => self.launch_selected(),
             Command::StopRun => self.bridges.stop.raise(),
-            Command::Save => self.save_draft(),
+            Command::Save => {
+                let has_action = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Action(_)));
+                if has_action {
+                    self.save_draft();
+                } else {
+                    self.save_meta();
+                }
+            }
             Command::Revert => {
-                self.draft = None;
-                self.draft_base = None;
-                self.draft_dirty = false;
-                if let Some(id) = self.selected_action {
-                    self.problems.lock().retain_not_at(&Path::action(id));
+                let has_action = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Action(_)));
+                if has_action {
+                    self.draft = None;
+                    self.draft_base = None;
+                    self.draft_dirty = false;
+                    if let Some(id) = self.selected_action {
+                        self.problems.lock().retain_not_at(&Path::action(id));
+                    }
+                } else {
+                    self.meta_draft = None;
+                    self.meta_base = None;
+                    self.meta_dirty = false;
+                    if let Some(id) = self.selected_macro {
+                        self.problems.lock().retain_not_at(&Path::macro_(id));
+                    }
                 }
             }
             Command::Undo => self.undo_redo(true),
@@ -1160,14 +1612,14 @@ fn build_coord_geometries(
 }
 
 fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
-    app.macro_names.iter().map(|(id, _, _)| *id).collect()
+    app.macro_names.iter().map(|(id, _, _, _)| *id).collect()
 }
 
 fn select_new_macro(app: &mut SqyreApp, before: &HashSet<EntityId<kind::Macro>>) {
-    if let Some((id, _, _)) = app
+    if let Some((id, _, _, _)) = app
         .macro_names
         .iter()
-        .find(|(id, _, _)| !before.contains(id))
+        .find(|(id, _, _, _)| !before.contains(id))
     {
         app.selected_macro = Some(*id);
         app.selected_action = None;
@@ -1188,6 +1640,7 @@ impl App for SqyreApp {
         self.poll_jobs();
         self.refresh_problem_flags();
         self.ensure_draft();
+        self.ensure_meta_draft();
         let undo = if self.running.is_some() {
             sqyre_next_persist::UndoState::default()
         } else {
@@ -1202,10 +1655,21 @@ impl App for SqyreApp {
             .pending_delete
             .as_ref()
             .map(|pending| (pending.path.clone(), pending.message.clone()));
+        let broken = self.selected_broken.as_ref().and_then(|name| {
+            self.handle
+                .library()
+                .broken_macros()
+                .iter()
+                .find(|b| b.name() == name)
+                .map(|b| (name.as_str().to_string(), b.error().to_string()))
+        });
+        let broken_delete_enabled = broken.is_some()
+            && macro_path.is_none()
+            && self.command_enabled(&broken_path(), Command::Delete);
         let can_run = selected.is_some_and(|id| {
             self.macro_names
                 .iter()
-                .any(|(mid, _, runnable)| *mid == id && *runnable)
+                .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
         let dirty = self.draft_dirty;
         let (errors, warnings, first, newest_since) = {
@@ -1251,16 +1715,25 @@ impl App for SqyreApp {
                     list: MacroListView {
                         macros: &self.macro_rows,
                         selected,
+                        selected_broken: self.selected_broken.as_ref().map(|name| name.as_str()),
                         query: &mut self.macro_query,
                         sort: &mut self.macro_sort,
+                        collapsed: &mut self.collapsed_groups,
                     },
                     center: MacroCenterView {
                         rows: &self.tree_rows,
                         selected_action: self.selected_action,
-                        macro_path: macro_path.unwrap_or_default(),
+                        macro_path: macro_path.clone().unwrap_or_default(),
                         rename_text: &mut self.rename_text,
                         rename_enabled,
                         confirm_delete,
+                        meta: self.meta_draft.as_mut().map(|draft| MetaFormView {
+                            draft,
+                            path: macro_path.clone().unwrap_or_default(),
+                            dirty: self.meta_dirty,
+                        }),
+                        broken,
+                        broken_delete_enabled,
                     },
                     form: ActionFormView {
                         draft: self.draft.as_mut(),
@@ -1819,11 +2292,10 @@ mod tests {
             "the action row and its ancestors are marked ({flagged})"
         );
         assert!(
-            state
-                .macro_rows
-                .iter()
-                .find(|(id, _, _, _)| *id == macro_id)
-                .is_some_and(|(_, _, _, problem)| *problem),
+            state.macro_rows.iter().any(|row| matches!(
+                row,
+                MacroListRow::Macro { id, problem: true, .. } if *id == macro_id
+            )),
             "the macro's list row is marked"
         );
         assert!(
@@ -2196,6 +2668,201 @@ mod tests {
         let labels_after: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
         assert!(labels_after[1].contains("Second"), "{labels_after:?}");
         assert!(labels_after[2].contains("Find"), "{labels_after:?}");
+    }
+
+    fn tagged_macro(app: &mut SqyreApp, name: &str, tags: &[&str]) {
+        let meta = MacroMeta {
+            tags: tags.iter().map(|t| TagName::new(*t)).collect(),
+            ..MacroMeta::default()
+        };
+        let created = Op::create::<MacroMeta>(EntityName::<kind::Macro>::new(name), meta);
+        assert!(app.commit_ops(vec![created], &Path::root()));
+        app.refresh_derived();
+    }
+
+    /// The macro list groups by tag path, nested, with counts; a
+    /// header click collapses its subtree for the session.
+    #[test]
+    fn macro_list_groups_by_tag_path_and_collapses() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &["Farm"]);
+        tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+        tagged_macro(&mut app, "Solo", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let farm = harness.rects_containing("Farm (2)");
+        let barley = harness.rects_containing("Barley");
+        let wheat_header = harness.rects_containing("Wheat (1)");
+        let wheat = harness.rects_containing("Wheat");
+        let untagged = harness.rects_containing("Untagged");
+        let solo = harness.rects_containing("Solo");
+        assert_eq!(farm.len(), 1, "Farm header renders once");
+        assert_eq!(barley.len(), 1, "Barley renders");
+        assert_eq!(wheat_header.len(), 1, "Wheat subgroup header renders");
+        assert_eq!(untagged.len(), 1, "Untagged header renders");
+        assert_eq!(solo.len(), 1, "Solo renders");
+        assert!(farm[0][1] < barley[0][1], "header above its rows");
+        assert!(
+            barley[0][1] < wheat[0][1],
+            "direct row above the subgroup's row"
+        );
+        assert!(untagged[0][1] < solo[0][1], "Untagged above its rows");
+        assert!(solo[0][1] > wheat[0][1], "Untagged group is trailing");
+        harness.click_label("Farm (2)");
+        harness.run_steps(2);
+        assert!(
+            harness.rects_containing("Wheat").is_empty(),
+            "collapsed group hides its rows"
+        );
+        assert!(
+            harness.rects_containing("Barley").is_empty(),
+            "collapse covers direct rows too"
+        );
+        assert_eq!(
+            harness.rects_containing("Solo").len(),
+            1,
+            "other groups stay"
+        );
+    }
+
+    #[test]
+    fn audit_scene_grouped_macro_list_screenshot() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &["Farm"]);
+        tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+        tagged_macro(&mut app, "Solo", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run();
+        assert!(harness.has_label_contains("Farm (2)"));
+        assert!(harness.has_label_contains("Untagged"));
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("macros-grouped-list.png"))
+                .expect("grouped list renders to a screenshot");
+        }
+    }
+
+    /// A macro that does not load sits in Untagged, opens its load
+    /// error, and its only command is Delete — through the confirm.
+    #[test]
+    fn a_broken_macro_lists_untagged_and_deletes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(
+            data.db_file(),
+            "macros:\n  Good:\n    root:\n      type: loop\n      name: root\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
+        )
+        .expect("db");
+        let app = SqyreApp::load(&data).expect("app loads");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(harness.has_label_contains("Bad"), "broken row renders");
+        assert!(
+            harness.has_label_contains("Untagged"),
+            "in the Untagged group"
+        );
+        harness.click_label("Bad ⚠");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.selected_broken.is_some(),
+            "selecting the row selects the broken macro"
+        );
+        assert!(
+            harness.has_label_contains("does not load"),
+            "its load error shows"
+        );
+        harness.click_label("Delete");
+        harness.run_steps(2);
+        assert!(
+            harness.state().pending_delete.is_some(),
+            "delete asks first"
+        );
+        assert!(harness.has_label_contains("Delete macro Bad?"));
+        // The prompt's Delete and the centre's Delete share a name;
+        // confirm by intent here (the prompt button itself is covered
+        // by the renderer's confirm fixture and the loaded-macro flow).
+        harness
+            .state_mut()
+            .apply(vec![Intent::Confirm(broken_path())]);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.handle.library().broken_macros().is_empty(),
+            "confirmed delete committed"
+        );
+        let saved = std::fs::read_to_string(data.db_file()).unwrap();
+        assert!(!saved.contains("not_a_real_action"), "{saved}");
+    }
+
+    /// The meta form edits a MacroMeta draft and saves it as one commit.
+    #[test]
+    fn macro_meta_saves_as_one_commit() {
+        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+        app.ensure_meta_draft();
+        {
+            let draft = app.meta_draft.as_mut().expect("meta draft");
+            draft.value.global_delay = 42;
+        }
+        app.recompute_meta_dirty();
+        assert!(app.meta_dirty);
+        let path = Path::macro_(macro_id);
+        assert!(
+            app.command_enabled(&path, Command::Save),
+            "dirty meta saves"
+        );
+        app.apply(vec![Intent::Run(path, Command::Save)]);
+        let (_, macro_) = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro");
+        assert_eq!(macro_.meta.global_delay, 42);
+        assert!(!app.meta_dirty, "clean after save");
+    }
+
+    /// Alt+ArrowDown in the tree moves the selected action beside its
+    /// sibling through Command::Move, end to end.
+    #[test]
+    fn alt_arrow_moves_the_selected_action() {
+        let (mut app, _dir, macro_id, first_id) = app_with_macro();
+        let scope = Path::root();
+        let root_id = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .id;
+        let second = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
+            name: "Second".to_string(),
+            ..Default::default()
+        })));
+        let insert = Op::create::<Action>(
+            sqyre_next_persist::InTree {
+                parent: sqyre_next_domain::TreeNodeRef::Action(root_id),
+                slot: sqyre_next_domain::InsertSlot::Last,
+            },
+            second,
+        );
+        assert!(app.commit_ops(vec![insert], &scope));
+        app.refresh_derived();
+        app.selected_macro = Some(macro_id);
+        app.selected_action = Some(first_id);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.alt_arrow(true);
+        harness.run_steps(2);
+        let state = harness.state();
+        let labels: Vec<&str> = state.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(labels[1].contains("Second"), "moved down: {labels:?}");
+        assert!(labels[2].contains("Find"), "moved down: {labels:?}");
     }
 
     /// Owner-copy broken count for the 0d live gate: set

@@ -113,6 +113,16 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).click_secondary();
     }
 
+    /// Press Alt+ArrowDown (`down`) or Alt+ArrowUp, then release.
+    pub fn alt_arrow(&mut self, down: bool) {
+        let key = if down {
+            egui::Key::ArrowDown
+        } else {
+            egui::Key::ArrowUp
+        };
+        self.inner.key_press_modifiers(egui::Modifiers::ALT, key);
+    }
+
     /// Focus the node labelled `label` and type `text` into it.
     pub fn type_into_label(&mut self, label: &str, text: &str) {
         self.inner.get_by_label(label).focus();
