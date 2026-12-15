@@ -58,10 +58,15 @@ pub mod glyph {
 
     pub const ARROW_CLOCKWISE: &str = regular::ARROW_CLOCKWISE;
     pub const ARROW_COUNTER_CLOCKWISE: &str = regular::ARROW_COUNTER_CLOCKWISE;
+    pub const BRACKETS_CURLY: &str = regular::BRACKETS_CURLY;
+    pub const BRACKETS_SQUARE: &str = regular::BRACKETS_SQUARE;
     pub const CHECK: &str = regular::CHECK;
     pub const COPY: &str = regular::COPY;
     pub const ERASER: &str = regular::ERASER;
     pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
+    pub const FOLDER: &str = regular::FOLDER;
+    pub const GEAR: &str = regular::GEAR;
+    pub const HOUSE: &str = regular::HOUSE;
     pub const MAGNIFYING_GLASS: &str = regular::MAGNIFYING_GLASS;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;
@@ -69,7 +74,9 @@ pub mod glyph {
     pub const PLUS: &str = regular::PLUS;
     pub const SORT_ASCENDING: &str = regular::SORT_ASCENDING;
     pub const SORT_DESCENDING: &str = regular::SORT_DESCENDING;
+    pub const SPARKLE: &str = regular::SPARKLE;
     pub const STOP: &str = regular::STOP;
+    pub const TREE_STRUCTURE: &str = regular::TREE_STRUCTURE;
     pub const TRASH: &str = regular::TRASH;
     pub const X: &str = regular::X;
 }

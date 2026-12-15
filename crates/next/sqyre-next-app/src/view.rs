@@ -16,7 +16,7 @@ use sqyre_next_ui::{
 #[derive(View)]
 pub struct SqyreRoot<'a> {
     #[field(place = Toolbar)]
-    pub toolbar: ToolbarView,
+    pub toolbar: ToolbarView<'a>,
     #[field(place = Status)]
     pub status: StatusView<'a>,
     pub page: PageView<'a>,
@@ -27,17 +27,68 @@ pub enum PageView<'a> {
     Macros(MacroPageView<'a>),
 }
 
-/// Run/Stop and Undo/Redo, from the toolbar.
-pub struct ToolbarView {
+/// One primary page. A variant exists only once its page has landed;
+/// the toolbar shows a tab for each landed page, in `shell.md`
+/// order (Macros, Data Editor, Settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Macros,
+}
+
+impl PageKind {
+    /// The pages that have landed, in tab order.
+    pub const LANDED: &'static [PageKind] = &[PageKind::Macros];
+
+    /// The tab's name, as a screen reader reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            PageKind::Macros => "Macros",
+        }
+    }
+
+    /// The tab's icon.
+    pub fn icon(self) -> ButtonIcon {
+        match self {
+            PageKind::Macros => ButtonIcon::Glyph(glyph::HOUSE),
+        }
+    }
+
+    /// The page's path: the tab's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(match self {
+            PageKind::Macros => "page-macros",
+        })
+    }
+
+    /// The landed page a named path selects, if any.
+    pub fn from_path_name(name: &str) -> Option<PageKind> {
+        match name {
+            "page-macros" => Some(PageKind::Macros),
+            _ => None,
+        }
+    }
+}
+
+/// Page tabs, Run/Stop and Undo/Redo, from the toolbar.
+pub struct ToolbarView<'a> {
+    /// Landed pages, in tab order.
+    pub pages: &'a [PageKind],
+    /// The page showing now.
+    pub current: PageKind,
     pub selected_macro: Option<Path>,
     pub running_macro: Option<String>,
     pub can_run: bool,
     pub undo: UndoState,
 }
 
-impl View for ToolbarView {
+impl View for ToolbarView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
+            for page in self.pages {
+                if cx.tab_button(page.icon(), page.label(), *page == self.current) {
+                    cx.intent(Intent::Select(page.path()));
+                }
+            }
             if let Some(name) = &self.running_macro {
                 let path = self.selected_macro.clone().unwrap_or_else(Path::root);
                 if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop") {

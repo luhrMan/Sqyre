@@ -24,7 +24,7 @@ pub mod texture;
 pub mod tree;
 
 pub(crate) use button::{
-    button, button_enabled, icon_button, icon_button_enabled, icon_only_response,
+    button, button_enabled, icon_button, icon_button_enabled, icon_only_response, tab_button,
 };
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;

@@ -34,9 +34,33 @@ pub(crate) fn button_enabled(
             super::labeled(&response, egui::WidgetType::Button, enabled, label);
             response
         }
-        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false),
+        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false, false),
     };
     disabled_tip(ui, &response, label, enabled, tip, false);
+    response.clicked()
+}
+
+/// An icon-only toggle tab: a bare icon button that keeps its frame
+/// while `selected`, so the current page reads at a glance. Its
+/// accessible name carries the selected state. `true` when clicked.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn tab_button(
+    ui: &mut egui::Ui,
+    icon: &ButtonIcon,
+    label: &str,
+    selected: bool,
+) -> bool {
+    let response = match icon {
+        ButtonIcon::Glyph(glyph) => ui.add(egui::Button::new(*glyph).selected(selected)),
+        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, true, false, true, selected),
+    };
+    super::selected(&response, egui::WidgetType::Button, true, selected, label);
+    crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+        ui.label(label);
+    });
     response.clicked()
 }
 
@@ -74,7 +98,7 @@ pub(crate) fn icon_only_response(
         ButtonIcon::Glyph(glyph) => ActionIconSpec::Glyph(glyph),
         ButtonIcon::Painted(spec) => spec.clone(),
     };
-    let response = painted_row(ui, &spec, label, enabled, false, true);
+    let response = painted_row(ui, &spec, label, enabled, false, true, false);
     if enabled {
         crate::surface::Surface::tooltip(&response).show(ui, |ui| {
             ui.label(label);
@@ -119,6 +143,7 @@ fn painted_row(
     enabled: bool,
     show_text: bool,
     bare: bool,
+    selected: bool,
 ) -> egui::Response {
     let spacing = ui.spacing().clone();
     let icon_side = Size::Icon.points();
@@ -153,7 +178,7 @@ fn painted_row(
     let visuals = &ui.style().visuals;
     let hovered = response.hovered();
     let down = response.is_pointer_button_down_on();
-    let (fill, stroke) = if bare && !(enabled && (hovered || down)) {
+    let (fill, stroke) = if bare && !selected && !(enabled && (hovered || down)) {
         (egui::Color32::TRANSPARENT, egui::Stroke::NONE)
     } else if !enabled {
         (

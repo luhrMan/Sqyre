@@ -986,6 +986,8 @@ applied intent batch when it differs from its last save. Every
 running, read-only), deletes preview and confirm before committing,
 a draft is dirty by wire bytes and rebases when its action changed
 elsewhere, and `Command::Move` moves an action beside its sibling.
+The toolbar carries a tab per landed page (Macros today; Settings
+and Data Editor join theirs as they land), in `shell.md` order.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

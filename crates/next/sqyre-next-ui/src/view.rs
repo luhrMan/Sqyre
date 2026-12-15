@@ -440,6 +440,12 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button(self.ui, &icon, label)
     }
 
+    /// An icon-only toggle tab (a page tab): keeps its frame while
+    /// `selected`, and its accessible name says so. `true` when clicked.
+    pub fn tab_button(&mut self, icon: ButtonIcon, label: &str, selected: bool) -> bool {
+        widgets::tab_button(self.ui, &icon, label, selected)
+    }
+
     /// An icon-only button with an enabled state; `tip` is the
     /// disabled reason, or the label itself when empty.
     pub fn icon_button_enabled(

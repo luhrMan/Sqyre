@@ -32,8 +32,8 @@ use sqyre_next_validate::ValidateError;
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
 use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
-    ActionFormView, MacroCenterView, MacroListView, MacroPageView, PageView, SqyreRoot, StatusView,
-    ToolbarView,
+    ActionFormView, MacroCenterView, MacroListView, MacroPageView, PageKind, PageView, SqyreRoot,
+    StatusView, ToolbarView,
 };
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -126,6 +126,8 @@ pub struct SqyreApp {
     settings_blocked: bool,
     /// The panic key last pushed to the bridges.
     pushed_panic: Option<Option<sqyre_next_domain::Key>>,
+    /// The page showing now; the only "is it showing" state (no back stack).
+    page: PageKind,
 }
 
 impl SqyreApp {
@@ -194,6 +196,7 @@ impl SqyreApp {
             settings,
             settings_blocked,
             pushed_panic: None,
+            page: PageKind::Macros,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -639,6 +642,17 @@ impl SqyreApp {
                 self.draft = None;
                 self.draft_base = None;
                 self.draft_dirty = false;
+            }
+            Some(Segment::Named(name)) => {
+                // A page tab: only landed pages can be selected (the tabs
+                // offered are exactly those). Leaving a page closes its
+                // surfaces first — the renderer does that when the page
+                // node changes (shell.md, surfaces.md).
+                if let Some(page) = PageKind::from_path_name(name) {
+                    if PageKind::LANDED.contains(&page) {
+                        self.page = page;
+                    }
+                }
             }
             _ => {}
         }
@@ -1216,6 +1230,8 @@ impl App for SqyreApp {
         Frame {
             root: SqyreRoot {
                 toolbar: ToolbarView {
+                    pages: PageKind::LANDED,
+                    current: self.page,
                     selected_macro: macro_path.clone(),
                     running_macro: self
                         .running_macro
@@ -1662,6 +1678,74 @@ mod tests {
                 .screenshot(&kept.join("macros-page.png"))
                 .expect("page renders to a screenshot");
         }
+    }
+
+    /// The root audit scene: toolbar (page tab, run state, undo/redo),
+    /// status line, and the Macros page, every control named.
+    #[test]
+    fn audit_scene_root_with_page_tabs_screenshot() {
+        let (app, _dir, _, _) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run();
+        assert!(harness.has_label("Macros"), "the Macros page tab renders");
+        assert!(harness.has_label("Run"), "the run button is named");
+        assert!(harness.has_label("Undo"), "undo is named");
+        assert!(harness.has_label("Redo"), "redo is named");
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("root-with-page-tabs.png"))
+                .expect("root renders to a screenshot");
+        }
+    }
+
+    /// The accessible-name walk over the root and the Macros page:
+    /// every control a screen reader can reach has its name.
+    #[test]
+    fn accessible_names_over_the_root_and_macros_page() {
+        let (app, _dir, _, _) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run();
+        // `label_rects` (not `has_label`): a field label may be borne
+        // by both a summary and its form, which is still named.
+        for label in [
+            "Macros",
+            "Run",
+            "Undo",
+            "Redo",
+            "Search macros",
+            "Sorted A to Z",
+            "New macros",
+            "Macro name",
+            "Rename",
+            "Blur",
+            "Decrease Tolerance",
+            "Increase Tolerance",
+            "Search area",
+            "Save action",
+            "Revert action",
+        ] {
+            assert!(
+                !harness.label_rects(label).is_empty(),
+                "{label} has an accessible name"
+            );
+        }
+        // "Name" is borne by both the macro name field's row and the
+        // action form's name field; both must be named.
+        assert!(
+            harness.label_rects("Name").len() >= 2,
+            "both Name fields are named"
+        );
+        // The Macros tab is labelled and clickable; selecting it keeps
+        // the Macros page showing.
+        harness.click_label("Macros");
+        harness.run();
+        assert_eq!(harness.state().page, PageKind::Macros);
+        assert!(
+            harness.has_label_contains("Farm"),
+            "macros page still shows"
+        );
     }
 
     /// The macro list's search row filters (subsequence) and its
