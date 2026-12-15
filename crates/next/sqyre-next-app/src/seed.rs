@@ -15,7 +15,6 @@
 
 use std::num::NonZeroU32;
 
-use sqyre_next_adapters::OsCapture;
 use sqyre_next_domain::{
     kind, EntityName, GridSize, MonitorSlot, NameKey, Point, ProgramMeta, Resolution, ScalarValue,
     SearchArea, TagName,
@@ -122,7 +121,7 @@ fn area_at(
 /// library (load failed) is left alone.
 pub fn seed_general(
     handle: &mut LibraryHandle,
-    capture: &OsCapture,
+    capture: &dyn MonitorLayout,
     live: &mut Vec<TagName>,
 ) -> SeedResult<()> {
     let Some(writer) = handle.writer() else {
@@ -467,6 +466,53 @@ fn is_generated_beyond(name: &str, monitor_count: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The seeded Center Square covers a quarter of its monitor
+    /// (search-detection.md): on a 1920x1080 monitor its side is 720,
+    /// centered.
+    #[test]
+    fn the_seeded_center_square_covers_a_quarter_of_the_monitor() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = sqyre_next_persist::DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        let mut handle = LibraryHandle::load(&data);
+        let monitors = sqyre_next_ports::test_support::FixedMonitors::new(vec![DesktopRect::new(
+            0, 0, 1920, 1080,
+        )]);
+        seed_general(&mut handle, &monitors, &mut Vec::new()).expect("seeds");
+        let general = handle
+            .library()
+            .program(&NameKey::of("General"))
+            .expect("General seeded");
+        let area = general
+            .coordinates
+            .values()
+            .next()
+            .expect("a bucket")
+            .search_areas
+            .get(&NameKey::of("Monitor 1 Center Square"))
+            .expect("center square seeded");
+        let edge = |value: &ScalarValue| match value {
+            ScalarValue::Int(n) => *n,
+            other => panic!("edge is a whole number: {other:?}"),
+        };
+        let (left, top, right, bottom) = (
+            edge(&area.left_x),
+            edge(&area.top_y),
+            edge(&area.right_x),
+            edge(&area.bottom_y),
+        );
+        assert_eq!(
+            (left, top, right, bottom),
+            (600, 180, 1320, 900),
+            "centered on the monitor"
+        );
+        assert_eq!(
+            (right - left) * (bottom - top),
+            1920 * 1080 / 4,
+            "a quarter of the monitor's area"
+        );
+    }
 
     #[test]
     fn generated_monitor_names_are_recognised() {

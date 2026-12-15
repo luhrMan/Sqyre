@@ -433,6 +433,26 @@ fn a_prompt_writes_its_answers_and_cancel_stops_the_run() {
     assert_eq!(h.var("Cancelled"), None);
 }
 
+/// Cancel writes nothing (waiting-actions.md): a variable the prompt
+/// would have answered keeps the value it already held.
+#[test]
+fn a_cancelled_prompt_writes_nothing() {
+    let mut h = Harness::new();
+    h.prompt = Arc::new(sqyre_next_ports::test_support::ScriptedPrompt::new(vec![
+        Ok(PromptOutcome::Cancelled),
+    ]));
+    h.run(vec![
+        set("Spot", ScalarValue::String("old".into())),
+        prompt(),
+    ])
+    .expect("cancel is a stop");
+    assert_eq!(
+        h.var("Spot").as_deref(),
+        Some("old"),
+        "the prompt's variable is untouched"
+    );
+}
+
 #[test]
 fn a_prompt_stopped_or_answered_short_does_not_write() {
     let mut h = Harness::new();

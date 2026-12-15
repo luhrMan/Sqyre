@@ -61,6 +61,8 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
 - the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_stop_ends_a_detection_wait_promptly`
+- the one where a detection saves an interval or max-iterations of 0 → it does not load; the same keys at 5 do
+  `Test: crates/next/sqyre-next-serialize/src/action/mod.rs::a_saved_zero_interval_or_max_iterations_does_not_load`
 
 ### Wait
 
@@ -69,10 +71,19 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - the one where a blank Wait is made → it seeds as Timed with the default duration
   `Test: crates/next/sqyre-next-domain/src/action/model.rs::omitted_wait_time_defaults_to_one_second`
 
+- the one where Android continue is requested while a Continue-key Wait waits → the wait ends at once
+  `Test: crates/next/sqyre-next-app/src/android/mod.rs::continue_reaches_a_waiting_run`
+
 ### Prompt answers
 
 - the one where a consumer's setting holds a variable of item lines → the variable expands first, newline-split, before the search resolves its targets
+  `Test: crates/next/sqyre-next-executor/src/text/tests.rs::item_targets_read_a_variable_line_by_line`
+- the one where a Move's point is one variable holding Game~Spot → the variable is read as the reference and the point resolves live
+  `Test: crates/next/sqyre-next-executor/src/coords/tests.rs::a_position_that_reads_a_variable_is_already_live`
+- the one where an OCR target is one variable holding gold → the variable expands before the search looks for it
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
+- the one where the prompt's variable already holds a value and the prompt is cancelled → it still holds that value
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_cancelled_prompt_writes_nothing`
 - the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with Cell 1,1, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
   `Test: crates/next/sqyre-next-app/src/lib.rs::prompt_pickers_answer_every_kind`
 - the one where Confirm is clicked while any answer is still empty → nothing is handed back and the dialog stays; once every question has its pick, Confirm hands the answers over

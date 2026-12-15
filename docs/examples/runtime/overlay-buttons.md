@@ -56,8 +56,10 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Visibility gate
 
-- the one where a gated button's item is on screen, then gone → it shows at the look that finds it and hides at the next look that misses, with no look inside its interval and no re-search while the frame is unchanged  
+- the one where a gated button's item is on screen, then gone → it shows at the look that finds it and hides at the next look that misses, with no look inside its interval, no re-search while the frame is unchanged, and no look at a bound button while another window is in front (General's buttons always look)
   `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::found_applies_immediately_and_the_interval_gates_looks`
+  `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::an_unchanged_frame_token_reuses_the_last_result`
+  `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::eligibility_follows_the_current_window`
 
 ### Hub fan
 

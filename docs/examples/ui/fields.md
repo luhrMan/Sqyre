@@ -44,6 +44,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/next/sqyre-next-validate/src/lib.rs::for_each_cell_takes_its_cells_from_a_variable`
 - the one where a saved choice holds a value its list does not offer → the file does not load, and the load error names the field and the values it allows, with nothing falling back to a default
   `Test: crates/next/sqyre-next-serialize/src/wire_check.rs::reports_each_problem_at_its_path`
+- the one where settings hold unknown choices and out-of-range numbers → they load as written, their rows are marked unusable, and saving another change writes them back unchanged
+  `Test: crates/next/sqyre-next-persist/src/settings/mod.rs::unusable_values_load_as_written_mark_their_rows_and_save_back_unchanged`
 - the one where a Mouse Move has no point, or an Image Search's Blur is out of range → the check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99")
   `Test: crates/next/sqyre-next-validate/src/message_snapshot.rs::message_snapshot_matches`
 - the one where a required field is empty → it is reported as "set", "record" or "add" by its kind, an empty reference can still save but the macro will not run, and any other required field refuses saving
@@ -62,6 +64,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
   `Test: crates/next/sqyre-next-app/src/lib.rs::brace_completion_replaces_just_the_token`
   `Test: crates/next/sqyre-next-app/src/lib.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
+- the one where a field ends in a dollar brace or a double brace → no suggestion opens
+  `Test: crates/next/sqyre-next-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
 
 ## Out of scope
 

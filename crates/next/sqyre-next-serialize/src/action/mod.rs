@@ -351,6 +351,29 @@ blur: 5
         }
     }
 
+    /// No interval or limit is a stand-in 0 (waiting-actions.md): a
+    /// saved 0 interval or 0 max-iterations does not load, while the
+    /// same keys at 5 do.
+    #[test]
+    fn a_saved_zero_interval_or_max_iterations_does_not_load() {
+        for key in ["waittilfoundintervalms", "maxiterations"] {
+            let yaml =
+                format!("type: imagesearch\nname: find\nrepeatmode: repeatuntilfound\n{key}: 5\n");
+            let value: Value = serde_yaml::from_str(&yaml).unwrap();
+            action_from_map(value.as_mapping().unwrap())
+                .unwrap_or_else(|e| panic!("{key}: 5 loads: {e}"));
+
+            let yaml =
+                format!("type: imagesearch\nname: find\nrepeatmode: repeatuntilfound\n{key}: 0\n");
+            let value: Value = serde_yaml::from_str(&yaml).unwrap();
+            let err = action_from_map(value.as_mapping().unwrap()).unwrap_err();
+            assert!(
+                err.to_string().contains("nonzero") || err.to_string().contains(key),
+                "{key}: 0 refused because: {err}"
+            );
+        }
+    }
+
     #[test]
     fn image_search_sorting_and_tag_priority_roundtrip() {
         let yaml = r#"

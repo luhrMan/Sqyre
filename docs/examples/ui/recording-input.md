@@ -25,6 +25,12 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where macro recording is armed with the hub fan open → the fan snaps shut that frame, and syncing the empty snapshot clears every shown overlay button
   `Test: crates/next/sqyre-next-app/src/lib.rs::capturing_snaps_the_hub_fan_shut`  
   `Test: crates/next/sqyre-next-overlay/src/macro_overlay.rs::an_empty_snapshot_clears_every_shown_button`
+- the one where Save is clicked before anything is pressed, then again after Ctrl+A → the first click does nothing and the recorder stays open; the second saves and closes it
+  `Test: crates/next/sqyre-next-app/src/lib.rs::key_recorder_save_stays_disabled_until_a_key_is_pressed`
+- the one where a single-key recording presses A, then A with B, then releases both → it shows only B, and keeps showing B after the release
+  `Test: crates/next/sqyre-next-app/src/lib.rs::key_record_single_key_keeps_only_the_newest`
+- the one where Esc is pressed, then Enter with it, in a chord recording, then both are released → the chord holds Esc and Enter throughout, the release included
+  `Test: crates/next/sqyre-next-app/src/lib.rs::key_record_records_esc_and_enter_and_keeps_the_chord_on_release`
 
 ## Out of scope
 

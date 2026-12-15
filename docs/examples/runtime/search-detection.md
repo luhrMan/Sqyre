@@ -32,6 +32,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_capture_or_resolve_failure_is_a_logged_miss_and_is_retried`
 - the one where a blank Find Pixel runs → it captures General's Monitor 1 Center Square  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_blank_detection_searches_the_general_center_square`
+- the one where General seeds on a 1920x1080 monitor → its Center Square is the centered 720-sided square, a quarter of the monitor
+  `Test: crates/next/sqyre-next-app/src/seed.rs::the_seeded_center_square_covers_a_quarter_of_the_monitor`
 - the one where a loop runs one Find Pixel twice with no input between, then with a Move between → the second look reuses the first frame's finds, then takes a fresh frame  
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
 - the one where a Find Pixel's colour is "{Shade}" and Shade holds "red" → the run fails at that action  

@@ -45,4 +45,5 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 sqyre-next-domain = { path = "../sqyre-next-domain", features = ["test-support"] }
+sqyre-next-ports = { path = "../sqyre-next-ports", features = ["test-support"] }
 sqyre-next-ui = { path = "../sqyre-next-ui", features = ["test-support"] }

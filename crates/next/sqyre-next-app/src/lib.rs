@@ -802,7 +802,7 @@ impl SqyreApp {
         let jobs = Jobs::new();
         let shared = SharedSinks::default();
         let mut live_filters = collect_live_filters(handle.library());
-        let mut seed_error = seed::seed_general(&mut handle, &adapters.capture, &mut live_filters)
+        let mut seed_error = seed::seed_general(&mut handle, &*adapters.capture, &mut live_filters)
             .err()
             .map(|error| error.to_string());
         if seed_error.is_none() {
@@ -2291,7 +2291,7 @@ impl SqyreApp {
             return;
         }
         let mut seed_error =
-            seed::seed_general(&mut handle, &self.adapters.capture, &mut self.live_filters)
+            seed::seed_general(&mut handle, &*self.adapters.capture, &mut self.live_filters)
                 .err()
                 .map(|error| error.to_string());
         if seed_error.is_none() {
@@ -8815,6 +8815,117 @@ mod tests {
             2,
             "Cancel saved nothing"
         );
+    }
+
+    /// Save stays disabled until something was pressed
+    /// (recording-input.md): clicking it with an empty chord keeps
+    /// the recorder open; after a press it saves and closes.
+    #[test]
+    fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_button_label("Record Hotkey");
+        harness.run_steps(2);
+        assert!(harness.state().key_record.is_some(), "the recorder opened");
+        harness.click_button_label("Save");
+        harness.run_steps(2);
+        assert!(
+            harness.state().key_record.is_some(),
+            "Save with nothing pressed does nothing"
+        );
+        {
+            let state = harness.state_mut();
+            state
+                .bridges
+                .chords
+                .on_pressed_keys(&std::collections::HashSet::from([
+                    sqyre_next_domain::Key::Ctrl,
+                    sqyre_next_domain::Key::A,
+                ]));
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        harness.click_button_label("Save");
+        harness.run_steps(2);
+        assert!(
+            harness.state().key_record.is_none(),
+            "Save after a press closes the recorder"
+        );
+    }
+
+    /// Single-key record shows only the newest key, and releasing
+    /// keys keeps it (recording-input.md).
+    #[test]
+    fn key_record_single_key_keeps_only_the_newest() {
+        use sqyre_next_domain::Key;
+        let (mut app, _dir) = fixture_app();
+        app.key_record = Some(KeyRecord {
+            origin: KeyRecordOrigin::Meta(vec![Segment::Field("hotkey")]),
+            single: true,
+            chord: Vec::new(),
+            prev_pressed: Vec::new(),
+        });
+        let press = |app: &mut SqyreApp, keys: &[Key]| {
+            app.bridges
+                .chords
+                .on_pressed_keys(&keys.iter().copied().collect());
+            app.poll_key_record();
+        };
+        press(&mut app, &[Key::A]);
+        assert_eq!(
+            app.key_record.as_ref().expect("recording").chord,
+            vec![Key::A]
+        );
+        press(&mut app, &[Key::A, Key::B]);
+        assert_eq!(
+            app.key_record.as_ref().expect("recording").chord,
+            vec![Key::B],
+            "only the newest key shows"
+        );
+        press(&mut app, &[]);
+        assert_eq!(
+            app.key_record.as_ref().expect("recording").chord,
+            vec![Key::B],
+            "releasing keeps it shown"
+        );
+    }
+
+    /// Every key is recordable, Esc and Enter included, and
+    /// releasing keys keeps the chord shown (recording-input.md).
+    #[test]
+    fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
+        use sqyre_next_domain::Key;
+        let (mut app, _dir) = fixture_app();
+        app.key_record = Some(KeyRecord {
+            origin: KeyRecordOrigin::Meta(vec![Segment::Field("hotkey")]),
+            single: false,
+            chord: Vec::new(),
+            prev_pressed: Vec::new(),
+        });
+        let press = |app: &mut SqyreApp, keys: &[Key]| {
+            app.bridges
+                .chords
+                .on_pressed_keys(&keys.iter().copied().collect());
+            app.poll_key_record();
+        };
+        press(&mut app, &[Key::Esc]);
+        assert_eq!(
+            app.key_record.as_ref().expect("recording").chord,
+            vec![Key::Esc],
+            "Esc records like any key"
+        );
+        press(&mut app, &[Key::Esc, Key::Enter]);
+        let chord = &app.key_record.as_ref().expect("recording").chord;
+        assert_eq!(
+            chord.len(),
+            2,
+            "the chord is the keys down together: {chord:?}"
+        );
+        assert!(chord.contains(&Key::Esc) && chord.contains(&Key::Enter));
+        press(&mut app, &[]);
+        let chord = &app.key_record.as_ref().expect("recording").chord;
+        assert_eq!(chord.len(), 2, "releasing keeps the chord shown: {chord:?}");
     }
 
     /// A search-area field's pick button arms a screen pick;
