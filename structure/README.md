@@ -1094,9 +1094,11 @@ rebuilds the Android kit; the audit baseline empty; the accessible-name
 walk.
 
 ### `next-overlay`
-**After** `next-run`, `next-ui` · **Builds** `sqyre-next-overlay` ·
-**Makes true** I9, I10 (part) · **Fixes** S12, S15 (overlay depends on all
-of `sqyre-ui`)
+Plan: [`plans/next-overlay.md`](plans/next-overlay.md).
+
+**After** `next-run`, `next-ui`, `next-app` · **Builds**
+`sqyre-next-overlay` · **Makes true** I9, I10 (part) · **Fixes** S12,
+S15 (overlay depends on all of `sqyre-ui`)
 
 A copy of today's overlay platform modules, then: it takes
 `CaptureSession` and `OverlayDetection` by constructor, depends on the
