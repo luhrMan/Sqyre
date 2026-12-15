@@ -15,12 +15,14 @@ pub(crate) fn button(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> bool 
     button_enabled(ui, icon, label, true, "")
 }
 
+/// An icon-first button with its response (for callers that
+/// read its keyboard focus, the list keys in `lists.md`).
+pub(crate) fn button_response(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> egui::Response {
+    button_enabled_response(ui, icon, label, true, "")
+}
+
 /// An icon-first button with an enabled state; when disabled, `tip`
 /// explains why on hover.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
 pub(crate) fn button_enabled(
     ui: &mut egui::Ui,
     icon: &ButtonIcon,
@@ -28,6 +30,20 @@ pub(crate) fn button_enabled(
     enabled: bool,
     tip: &str,
 ) -> bool {
+    button_enabled_response(ui, icon, label, enabled, tip).clicked()
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+fn button_enabled_response(
+    ui: &mut egui::Ui,
+    icon: &ButtonIcon,
+    label: &str,
+    enabled: bool,
+    tip: &str,
+) -> egui::Response {
     let response = match icon {
         ButtonIcon::Glyph(glyph) => {
             let response = ui.add_enabled(enabled, egui::Button::new(format!("{glyph} {label}")));
@@ -37,7 +53,7 @@ pub(crate) fn button_enabled(
         ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false, false),
     };
     disabled_tip(ui, &response, label, enabled, tip, false);
-    response.clicked()
+    response
 }
 
 /// An icon-only toggle tab: a bare icon button that keeps its frame

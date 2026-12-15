@@ -8789,6 +8789,80 @@ mod tests {
         }
     }
 
+    /// Suggestion keys (lists.md, fields.md): with the menu
+    /// open, ↑/↓ move its highlight wrapping at both ends and
+    /// Enter picks the highlighted name, replacing just the
+    /// token.
+    #[test]
+    fn brace_completion_arrows_wrap_and_enter_picks() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Macro>(macro_id)
+            .expect("macro target");
+        for name in ["score", "scone"] {
+            let decl = sqyre_next_domain::VariableDecl {
+                initial_value: "1".to_string(),
+                ..sqyre_next_domain::VariableDecl::default()
+            };
+            let created = Op::create::<sqyre_next_domain::VariableDecl>(
+                sqyre_next_persist::InMacro {
+                    macro_: target,
+                    name: EntityName::<kind::Variable>::new(name),
+                },
+                decl,
+            );
+            assert!(app.commit_ops(vec![created], &Path::root()));
+        }
+        app.refresh_derived();
+        app.apply(vec![Intent::Run(
+            Path::root().child(Segment::Named("Set")),
+            Command::New,
+        )]);
+        app.ensure_draft();
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            match &mut draft.value.kind {
+                ActionKind::SetVariable(set) => {
+                    set.assignments[0].value =
+                        sqyre_next_domain::ScalarValue::String("plus {sco".into());
+                }
+                other => panic!("expected Set Variable, got {other:?}"),
+            }
+            app.recompute_draft_dirty();
+        }
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        assert!(harness.has_label("score"), "the menu offers score");
+        assert!(harness.has_label("scone"), "and scone");
+        // Highlight starts on the first offer (scone, name order):
+        // down to score, down wraps back to scone, up wraps to
+        // score again; Enter picks it.
+        for key in [
+            sqyre_next_ui::test::TestKey::ArrowDown,
+            sqyre_next_ui::test::TestKey::ArrowDown,
+            sqyre_next_ui::test::TestKey::ArrowUp,
+        ] {
+            harness.press_test_key(key);
+            harness.run_steps(2);
+        }
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        let state = harness.state();
+        let draft = state.draft.as_ref().expect("draft");
+        match &draft.value.kind {
+            ActionKind::SetVariable(set) => assert_eq!(
+                set.assignments[0].value.as_display(),
+                "plus {score}",
+                "Enter picked the wrapped-to suggestion"
+            ),
+            other => panic!("expected Set Variable, got {other:?}"),
+        }
+    }
+
     /// The YAML builder completes `@` the same way (fields.md):
     /// an unfinished `@…` offers the known variables, and picking
     /// one replaces just that token.
@@ -10100,6 +10174,110 @@ mod tests {
             harness.rects_containing("Solo").len(),
             1,
             "other groups stay"
+        );
+    }
+
+    /// List keys (lists.md): with a row focused, ↑/↓ move the
+    /// selection over the selectable rows in the order shown,
+    /// wrapping at both ends and skipping group headers; Enter
+    /// opens the focused row.
+    #[test]
+    fn list_arrows_wrap_and_enter_opens_the_focused_row() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &["Farm"]);
+        tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+        tagged_macro(&mut app, "Solo", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let selected_name = |harness: &sqyre_next_ui::test::Harness<SqyreApp>| {
+            let state = harness.state();
+            state
+                .selected_macro
+                .and_then(|id| state.handle.library().macros().by_id(id))
+                .map(|(name, _)| name.as_str().to_string())
+        };
+        harness.click_label("Barley");
+        harness.run_steps(2);
+        assert_eq!(selected_name(&harness).as_deref(), Some("Barley"));
+        // Enter opens the focused row, not the selected one:
+        // select Wheat, focus Barley, press Enter.
+        harness.click_label("Wheat");
+        harness.run_steps(2);
+        assert_eq!(selected_name(&harness).as_deref(), Some("Wheat"));
+        harness.focus_label("Barley");
+        harness.run_steps(1);
+        assert!(
+            harness.label_is_focused("Barley"),
+            "the row holds the keyboard"
+        );
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        assert_eq!(
+            selected_name(&harness).as_deref(),
+            Some("Barley"),
+            "Enter opened the focused row"
+        );
+        let arrow = |harness: &mut sqyre_next_ui::test::Harness<SqyreApp>,
+                     key: sqyre_next_ui::test::TestKey| {
+            harness.press_test_key(key);
+            harness.run_steps(2);
+        };
+        arrow(&mut harness, sqyre_next_ui::test::TestKey::ArrowDown);
+        assert_eq!(
+            selected_name(&harness).as_deref(),
+            Some("Wheat"),
+            "down skips the subgroup header"
+        );
+        arrow(&mut harness, sqyre_next_ui::test::TestKey::ArrowDown);
+        assert_eq!(
+            selected_name(&harness).as_deref(),
+            Some("Solo"),
+            "down skips the Untagged header"
+        );
+        arrow(&mut harness, sqyre_next_ui::test::TestKey::ArrowDown);
+        assert_eq!(
+            selected_name(&harness).as_deref(),
+            Some("Barley"),
+            "down wraps to the first row"
+        );
+        arrow(&mut harness, sqyre_next_ui::test::TestKey::ArrowUp);
+        assert_eq!(
+            selected_name(&harness).as_deref(),
+            Some("Solo"),
+            "up wraps to the last row"
+        );
+    }
+
+    /// A selection made from outside the list scrolls it into
+    /// view once (lists.md): selecting the last of forty macros
+    /// by command brings its row into the painted window.
+    #[test]
+    fn an_outside_selection_scrolls_into_view() {
+        let (mut app, _dir) = fixture_app();
+        for index in 0..40 {
+            tagged_macro(&mut app, &format!("M{index:02}"), &[]);
+        }
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(
+            harness.rects_containing("M39").is_empty(),
+            "the last row starts below the fold"
+        );
+        let last_id = harness.state().macro_names[39].0;
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::macro_(last_id))]);
+        harness.run_steps(3);
+        let rects = harness.rects_containing("M39");
+        assert_eq!(rects.len(), 1, "the selected row painted");
+        assert!(
+            rects[0][1] >= 0.0 && rects[0][1] < 800.0,
+            "and stands in the window: {rects:?}"
+        );
+        assert_eq!(
+            harness.state().selected_macro,
+            Some(last_id),
+            "the outside selection stands"
         );
     }
 

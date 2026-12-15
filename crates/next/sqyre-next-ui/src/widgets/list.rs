@@ -49,6 +49,13 @@ pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) 
 
 /// A long list over cached rows: only the visible window's rows are
 /// laid out (`ScrollArea::show_rows`), each at the interact height.
+///
+/// Keys (`lists.md`): while a row holds the keyboard focus,
+/// ↑/↓ step the selection — the step is returned for the caller
+/// to apply over its selectable rows (wrapping, skipping
+/// headers); Enter opens the focused row by egui's own button
+/// activation. A selection that changed since last frame
+/// scrolls into view once.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
@@ -57,15 +64,45 @@ pub(crate) fn virtual_list(
     ui: &mut egui::Ui,
     total_rows: usize,
     row_height: Points,
-    mut render_row: impl FnMut(&mut egui::Ui, usize),
-) {
-    egui::ScrollArea::vertical()
+    selected: Option<usize>,
+    mut render_row: impl FnMut(&mut egui::Ui, usize) -> bool,
+) -> i32 {
+    let scroll_id = ui.make_persistent_id("virtual-list-scroll");
+    let prev_selected: Option<usize> =
+        super::coord::temp_state(ui.ctx(), scroll_id.with("selected"));
+    let mut any_focused = false;
+    let output = egui::ScrollArea::vertical()
+        .id_salt(scroll_id)
         .auto_shrink([false, false])
         .show_rows(ui, row_height.get(), total_rows, |ui, range| {
             for index in range {
-                render_row(ui, index);
+                if render_row(ui, index) {
+                    any_focused = true;
+                }
             }
         });
+    // A selection made from outside the list scrolls into view
+    // once (lists.md): centre the offset on it (this frame's
+    // paint already happened; the next frame shows the range).
+    if selected != prev_selected {
+        if let Some(index) = selected {
+            let mut state = output.state;
+            let viewport = output.inner_rect.height();
+            state.offset.y =
+                (index as f32 * row_height.get() - (viewport - row_height.get()) / 2.0).max(0.0);
+            state.store(ui.ctx(), output.id);
+        }
+        super::coord::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
+    }
+    if any_focused {
+        if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowDown)) {
+            return 1;
+        }
+        if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowUp)) {
+            return -1;
+        }
+    }
+    0
 }
 
 /// Name order in a named list's search row (lists.md): A–Z by
@@ -312,15 +349,17 @@ fn row_menu_open(ui: &egui::Ui, row: &egui::Response) -> (bool, egui::PopupAncho
 }
 
 /// One selectable row with its row menu: returns whether the row
-/// was clicked and the picked menu command, if any. `id` is the
-/// row's `Path` as an egui `Id` (its menu state keys by it).
+/// was clicked, the picked menu command if any, and whether the
+/// row holds the keyboard focus (the list's arrow keys,
+/// `lists.md`). `id` is the row's `Path` as an egui `Id` (its
+/// menu state keys by it).
 pub(crate) fn menu_row(
     ui: &mut egui::Ui,
     path: &Path,
     label: &str,
     selected: bool,
     items: &[MenuItem],
-) -> (bool, Option<Command>) {
+) -> (bool, Option<Command>, bool) {
     let response = list_row_response(ui, label, selected);
     let clicked = response.clicked();
     let (open_now, anchor) = row_menu_open(ui, &response);
@@ -334,7 +373,7 @@ pub(crate) fn menu_row(
             }
         }
     });
-    (clicked, picked)
+    (clicked, picked, response.has_focus())
 }
 
 #[cfg(test)]

@@ -80,6 +80,19 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a group is collapsed and the app is reopened over the same data → the group is expanded again, its open state never saved
   `Test: crates/next/sqyre-next-app/src/lib.rs::collapsed_groups_are_not_saved`
 
+### Selection and keys
+
+- the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
+  `Test: crates/next/sqyre-next-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+- the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
+  `Test: crates/next/sqyre-next-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+- the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window
+  `Test: crates/next/sqyre-next-app/src/lib.rs::an_outside_selection_scrolls_into_view`
+- the one where the palette stands on its last row and ↓ is pressed, then ↑ → the selection wraps to the first row and back to the last
+  `Test: crates/next/sqyre-next-ui/src/test.rs::palette_arrows_move_and_enter_picks`
+- the one where a `{sco` field offers scone and score, and ↓ ↓ ↑ Enter are pressed → the highlight wraps down to score, back to scone, up to score, and Enter picks it, leaving "plus {score}"
+  `Test: crates/next/sqyre-next-app/src/lib.rs::brace_completion_arrows_wrap_and_enter_picks`
+
 ## Out of scope
 
 - The action tree's own rules: Else branches and where actions may go (see [action-tree.md](action-tree.md))

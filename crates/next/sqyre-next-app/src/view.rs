@@ -233,14 +233,37 @@ impl View for SettingsSectionsView<'_> {
             cx.text(&format!("No match for \"{}\"", self.query.trim()));
             return;
         }
+        let mut any_focused = false;
         for section in self.sections {
             let label = if *section == SettingsSection::Permissions && self.permissions_missing {
                 format!("{} ⚠", section.label())
             } else {
                 section.label().to_string()
             };
-            if cx.selectable_row(&label, *section == self.selected) {
+            let outcome = cx.selectable_row_outcome(&label, *section == self.selected);
+            any_focused |= outcome.focused;
+            if outcome.clicked {
                 cx.intent(Intent::Select(section.path()));
+            }
+        }
+        // ↑/↓ from a focused row (lists.md): step with wrap.
+        if any_focused {
+            let presses = cx.key_presses();
+            let step = if presses.down {
+                1
+            } else if presses.up {
+                -1
+            } else {
+                0
+            };
+            if step != 0 {
+                let current = self
+                    .sections
+                    .iter()
+                    .position(|section| *section == self.selected)
+                    .unwrap_or(0);
+                let next = (current as i32 + step).rem_euclid(self.sections.len() as i32) as usize;
+                cx.intent(Intent::Select(self.sections[next].path()));
             }
         }
     }
@@ -740,12 +763,22 @@ impl View for RefPickerView {
         let current = &self.current;
         let mut picked: Option<usize> = None;
         let options = &self.options;
-        cx.virtual_rows(options.len(), |cx, index| {
-            let option = &options[index];
-            if cx.selectable_row(&option.label, option.wire == *current) {
-                picked = Some(index);
-            }
-        });
+        // Scrolls the current option into view (lists.md); its
+        // arrow step is not applied — a pick here is a click or
+        // Enter on a row, never an arrow (that would pick and
+        // close the picker mid-browse).
+        let _step = cx.virtual_rows(
+            options.len(),
+            options.iter().position(|option| option.wire == *current),
+            |cx, index| {
+                let option = &options[index];
+                let outcome = cx.selectable_row_outcome(&option.label, option.wire == *current);
+                if outcome.clicked {
+                    picked = Some(index);
+                }
+                outcome.focused
+            },
+        );
         if let Some(index) = picked {
             let path = self.path.child(Segment::Index(index));
             cx.intent(Intent::Edited(path));
@@ -849,7 +882,12 @@ impl View for MacroListView<'_> {
             return;
         }
         let total = macros.len();
-        cx.virtual_rows(total, |cx, index| match &macros[index] {
+        let selected_index = macros.iter().position(|row| match row {
+            MacroListRow::Macro { id, .. } => Some(*id) == selected,
+            MacroListRow::Broken { name } => selected_broken == Some(name.as_str()),
+            MacroListRow::Group { .. } => false,
+        });
+        let step = cx.virtual_rows(total, selected_index, |cx, index| match &macros[index] {
             MacroListRow::Group {
                 key,
                 label,
@@ -864,13 +902,15 @@ impl View for MacroListView<'_> {
                 };
                 let text = format!("{}{label} ({count})", "  ".repeat(*depth));
                 let key = key.clone();
-                if cx.button(icon, &text) {
+                let outcome = cx.button_outcome(icon, &text);
+                if outcome.clicked {
                     if !self.collapsed.remove(&key) {
                         self.collapsed.insert(key);
                     }
                     let path = cx.child_path(Segment::Field("group"));
                     cx.intent(Intent::Edited(path));
                 }
+                outcome.focused
             }
             MacroListRow::Macro {
                 id,
@@ -888,16 +928,54 @@ impl View for MacroListView<'_> {
                 if outcome.clicked {
                     cx.intent(Intent::Select(path));
                 }
+                outcome.focused
             }
             MacroListRow::Broken { name } => {
                 let label = format!("{name} ⚠");
                 let is_selected = selected_broken == Some(name.as_str());
-                if cx.selectable_row(&label, is_selected) {
+                let outcome = cx.selectable_row_outcome(&label, is_selected);
+                if outcome.clicked {
                     let path = cx.child_path(Segment::Index(index));
                     cx.intent(Intent::Select(path));
                 }
+                outcome.focused
             }
         });
+        // ↑/↓ from a focused row (lists.md): step over the
+        // selectable rows, wrapping, skipping group headers.
+        if step != 0 {
+            let selectable: Vec<usize> = macros
+                .iter()
+                .enumerate()
+                .filter_map(|(index, row)| match row {
+                    MacroListRow::Group { .. } => None,
+                    MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => Some(index),
+                })
+                .collect();
+            if !selectable.is_empty() {
+                let next = match selected_index {
+                    Some(current) => {
+                        let pos = selectable
+                            .iter()
+                            .position(|&index| index == current)
+                            .unwrap_or(0);
+                        selectable[(pos as i32 + step).rem_euclid(selectable.len() as i32) as usize]
+                    }
+                    None if step > 0 => selectable[0],
+                    None => *selectable.last().expect("nonempty selectable"),
+                };
+                match &macros[next] {
+                    MacroListRow::Macro { id, .. } => {
+                        cx.intent(Intent::Select(Path::macro_(*id)));
+                    }
+                    MacroListRow::Broken { .. } => {
+                        let path = cx.child_path(Segment::Index(next));
+                        cx.intent(Intent::Select(path));
+                    }
+                    MacroListRow::Group { .. } => {}
+                }
+            }
+        }
         self.show_view_tabs(cx);
     }
 }
@@ -2676,7 +2754,11 @@ impl View for ProgramListView<'_> {
             return;
         }
         let total = programs.len();
-        cx.virtual_rows(total, |cx, index| match &programs[index] {
+        let selected_index = programs.iter().position(|row| match row {
+            ProgramListRow::Loaded { id, .. } => Some(*id) == selected,
+            ProgramListRow::Broken { name } => selected_broken == Some(name.as_str()),
+        });
+        let step = cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
             ProgramListRow::Loaded { id, name, problem } => {
                 let label = if *problem {
                     format!("{name} ⚠")
@@ -2689,16 +2771,36 @@ impl View for ProgramListView<'_> {
                 if outcome.clicked {
                     cx.intent(Intent::Select(path));
                 }
+                outcome.focused
             }
             ProgramListRow::Broken { name } => {
                 let label = format!("{name} ⚠");
                 let is_selected = selected_broken == Some(name.as_str());
-                if cx.selectable_row(&label, is_selected) {
+                let outcome = cx.selectable_row_outcome(&label, is_selected);
+                if outcome.clicked {
                     let path = cx.child_path(Segment::Index(index));
                     cx.intent(Intent::Select(path));
                 }
+                outcome.focused
             }
         });
+        // ↑/↓ from a focused row (lists.md): step with wrap.
+        if step != 0 {
+            let next = match selected_index {
+                Some(current) => (current as i32 + step).rem_euclid(programs.len() as i32) as usize,
+                None if step > 0 => 0,
+                None => programs.len() - 1,
+            };
+            match &programs[next] {
+                ProgramListRow::Loaded { id, .. } => {
+                    cx.intent(Intent::Select(program_path(*id)));
+                }
+                ProgramListRow::Broken { .. } => {
+                    let path = cx.child_path(Segment::Index(next));
+                    cx.intent(Intent::Select(path));
+                }
+            }
+        }
         self.show_tabs(cx);
     }
 }
@@ -2797,7 +2899,10 @@ impl View for DataCenterView<'_> {
         let rows = self.rows;
         let selected = self.selected_path.clone();
         let total = rows.len();
-        cx.virtual_rows(total, |cx, index| {
+        let selected_index = rows
+            .iter()
+            .position(|row| selected.as_ref() == Some(&row.path));
+        let step = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &rows[index];
             let label = if row.problem {
                 format!("{} ⚠", row.label)
@@ -2813,7 +2918,17 @@ impl View for DataCenterView<'_> {
             if outcome.clicked {
                 cx.intent(Intent::Select(row.path.clone()));
             }
+            outcome.focused
         });
+        // ↑/↓ from a focused row (lists.md): step with wrap.
+        if step != 0 {
+            let next = match selected_index {
+                Some(current) => (current as i32 + step).rem_euclid(rows.len() as i32) as usize,
+                None if step > 0 => 0,
+                None => rows.len() - 1,
+            };
+            cx.intent(Intent::Select(rows[next].path.clone()));
+        }
         if let Some((path, message)) = &self.confirm_delete {
             if path
                 .segments()

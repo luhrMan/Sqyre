@@ -292,6 +292,13 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).type_text(text);
     }
 
+    /// Give the node labelled `label` the keyboard focus, as a
+    /// Tab or click into it would.
+    pub fn focus_label(&mut self, label: &str) {
+        self.inner.get_by_label(label).focus();
+        self.inner.run();
+    }
+
     /// Whether the node labelled `label` holds keyboard focus.
     pub fn label_is_focused(&self, label: &str) -> bool {
         self.inner
@@ -634,7 +641,8 @@ mod tests {
     }
 
     /// The palette opens focused on its search, arrows move its
-    /// keyboard selection and Enter picks it (surfaces.md).
+    /// keyboard selection wrapping at both ends, and Enter picks
+    /// it (surfaces.md, lists.md).
     #[test]
     fn palette_arrows_move_and_enter_picks() {
         let mut harness = Harness::new(PaletteApp::new());
@@ -645,9 +653,18 @@ mod tests {
         harness.press_test_key(TestKey::ArrowDown);
         harness.run_steps(2);
         assert_eq!(harness.state().selected, 1, "the selection moved");
+        harness.press_test_key(TestKey::ArrowDown);
+        harness.run_steps(2);
+        assert_eq!(harness.state().selected, 2, "and again");
+        harness.press_test_key(TestKey::ArrowDown);
+        harness.run_steps(2);
+        assert_eq!(harness.state().selected, 0, "down wraps to the first row");
+        harness.press_test_key(TestKey::ArrowUp);
+        harness.run_steps(2);
+        assert_eq!(harness.state().selected, 2, "up wraps to the last row");
         harness.press_test_key(TestKey::Enter);
         harness.run_steps(2);
-        assert_eq!(harness.state().picked, Some(1), "Enter picked the row");
+        assert_eq!(harness.state().picked, Some(2), "Enter picked the row");
     }
 
     /// Esc clears a typed query first, then closes (surfaces.md).

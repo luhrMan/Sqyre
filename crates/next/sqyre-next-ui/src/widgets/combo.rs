@@ -224,12 +224,30 @@ fn completion_menu(
         return false;
     }
     let id = ui.make_persistent_id((id_tag, anchor.id));
+    // ↑/↓ move the highlighted suggestion, wrapping (lists.md);
+    // Enter picks it. The editor keeps its focus either way —
+    // the keys are taken here, above its caret's own handling.
+    let mut selected: usize = super::coord::temp_state(ui.ctx(), id.with("selected"));
+    if selected >= suggestions.len() {
+        selected = suggestions.len() - 1;
+    }
+    if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowDown)) {
+        selected = (selected + 1) % suggestions.len();
+        super::coord::set_temp_state(ui.ctx(), id.with("selected"), selected);
+    } else if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowUp)) {
+        selected = (selected + suggestions.len() - 1) % suggestions.len();
+        super::coord::set_temp_state(ui.ctx(), id.with("selected"), selected);
+    }
     let mut picked: Option<String> = None;
+    if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter)) {
+        picked = Some(suggestions[selected].clone());
+        surface::close_popups(ui.ctx());
+    }
     surface::Surface::context_menu(id, egui::PopupAnchor::ParentRect(anchor.rect), true).show(
         ui,
         |ui| {
-            for name in &suggestions {
-                let row = ui.add(egui::Button::new(name.clone()));
+            for (index, name) in suggestions.iter().enumerate() {
+                let row = ui.add(egui::Button::new(name.clone()).selected(index == selected));
                 if row.clicked() {
                     picked = Some(name.clone());
                     surface::close_popups(ui.ctx());

@@ -572,6 +572,18 @@ impl<'a> ShowCx<'a> {
         widgets::button(self.ui, &icon, label)
     }
 
+    /// [`Self::button`] with its focus outcome (a list row's
+    /// header button reports whether it holds the keyboard,
+    /// `lists.md`).
+    pub fn button_outcome(&mut self, icon: ButtonIcon, label: &str) -> RowOutcome {
+        let response = widgets::button_response(self.ui, &icon, label);
+        RowOutcome {
+            clicked: response.clicked(),
+            command: None,
+            focused: response.has_focus(),
+        }
+    }
+
     /// An icon-first button that emits `Intent::Run(path, command)`
     /// when clicked.
     pub fn command_button(
@@ -692,6 +704,18 @@ impl<'a> ShowCx<'a> {
         widgets::list::list_row(self.ui, label, selected)
     }
 
+    /// [`Self::selectable_row`] with its focus outcome (a
+    /// virtual list's rows report whether they hold the
+    /// keyboard, `lists.md`).
+    pub fn selectable_row_outcome(&mut self, label: &str, selected: bool) -> RowOutcome {
+        let response = widgets::list::list_row_response(self.ui, label, selected);
+        RowOutcome {
+            clicked: response.clicked(),
+            command: None,
+            focused: response.has_focus(),
+        }
+    }
+
     /// A section's title row (`layout.md`): bold body-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
@@ -763,16 +787,33 @@ impl<'a> ShowCx<'a> {
         kind: EntityKind,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
-        let (clicked, command) = widgets::list::menu_row(self.ui, path, label, selected, &items);
+        let (clicked, command, focused) =
+            widgets::list::menu_row(self.ui, path, label, selected, &items);
         if let Some(command) = command {
             self.intent(Intent::Run(path.clone(), command));
         }
-        RowOutcome { clicked, command }
+        RowOutcome {
+            clicked,
+            command,
+            focused,
+        }
     }
 
     /// A long list over cached rows: only the visible window is
-    /// laid out, each row scoped by its index segment.
-    pub fn virtual_rows(&mut self, total: usize, mut render: impl FnMut(&mut ShowCx<'_>, usize)) {
+    /// laid out, each row scoped by its index segment. `render`
+    /// returns whether its row holds the keyboard focus.
+    /// `selected` is the selected row's index, for
+    /// scroll-into-view (`lists.md`). Returns the arrow step
+    /// (+1/−1) taken while a row held focus, 0 when none: the
+    /// caller applies it over its selectable rows, wrapping
+    /// and skipping what cannot be selected. Enter opens the
+    /// focused row by egui's own activation.
+    pub fn virtual_rows(
+        &mut self,
+        total: usize,
+        selected: Option<usize>,
+        mut render: impl FnMut(&mut ShowCx<'_>, usize) -> bool,
+    ) -> i32 {
         let path = self.path.clone();
         let (ui, view_cx, intents, theme, place, textures) = self.parts();
         let row_height = ui.spacing().interact_size.y;
@@ -780,6 +821,7 @@ impl<'a> ShowCx<'a> {
             ui,
             total,
             widgets::drawn::Points::measured(row_height),
+            selected,
             |ui, index| {
                 let mut inner = ShowCx::new_for_walk(
                     ui,
@@ -790,9 +832,9 @@ impl<'a> ShowCx<'a> {
                     place,
                     textures,
                 );
-                render(&mut inner, index);
+                render(&mut inner, index)
             },
-        );
+        )
     }
 
     /// The Update strip of what a draft shows (shell.md): Save and
@@ -1021,8 +1063,8 @@ impl<'a> ShowCx<'a> {
             if rows.is_empty() {
                 *selected = 0;
             } else {
-                let next = (*selected as i32 + step).clamp(0, rows.len() as i32 - 1);
-                *selected = next as usize;
+                // ↑/↓ wrap (lists.md), as every list's keys do.
+                *selected = (*selected as i32 + step).rem_euclid(rows.len() as i32) as usize;
             }
             outcome = PaletteOutcome::Moved;
         } else if enter {
@@ -1310,6 +1352,9 @@ pub struct RowOutcome {
     pub clicked: bool,
     /// A row-menu command was picked (`Run` already emitted).
     pub command: Option<Command>,
+    /// The row holds the keyboard focus (the list's arrow keys,
+    /// `lists.md`).
+    pub focused: bool,
 }
 
 /// One frame of the app: its root value and the context it renders
