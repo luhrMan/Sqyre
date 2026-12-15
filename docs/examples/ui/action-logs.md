@@ -14,6 +14,10 @@ Each action's log is one list of what it did, attempt by attempt: its text, the 
 
 - the one where a run logs an attempt with a find → the Logs window shows the attempt's lines open, the find row pins on click, collapsing the attempt hides its lines, and Clear empties the log  
   `Test: crates/next/sqyre-next-app/src/lib.rs::logs_window_sections_finds_and_clear`
+- the one where a run logs lines before its first attempt, then Attempt 1, then Attempt 2 → Start and Attempt 2 start open and Attempt 1 starts collapsed
+  `Test: crates/next/sqyre-next-app/src/lib.rs::logs_window_only_start_and_the_latest_attempt_start_open`
+- the one where a logged image's thumbnail is clicked → the image expands to its zoom view in the Logs window
+  `Test: crates/next/sqyre-next-app/src/lib.rs::logs_image_click_expands_it`
 
 ## Out of scope
 

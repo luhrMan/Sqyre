@@ -134,6 +134,30 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).click_accesskit();
     }
 
+    /// Click the largest node whose label contains `needle`
+    /// (scrolling it into view first); panics when absent. For a
+    /// captioned image, whose caption text node shares its words
+    /// with the (larger) image widget.
+    pub fn click_largest_label_containing(&mut self, needle: &str) {
+        self.inner
+            .query_all_by_label_contains(needle)
+            .max_by(|a, b| {
+                let area = |rect: egui::Rect| rect.width() * rect.height();
+                area(a.rect()).total_cmp(&area(b.rect()))
+            })
+            .unwrap_or_else(|| panic!("no node labelled containing {needle:?}"))
+            .scroll_to_me();
+        self.inner.run();
+        self.inner
+            .query_all_by_label_contains(needle)
+            .max_by(|a, b| {
+                let area = |rect: egui::Rect| rect.width() * rect.height();
+                area(a.rect()).total_cmp(&area(b.rect()))
+            })
+            .expect("label containing survives the scroll")
+            .click_accesskit();
+    }
+
     /// Toggle the checkbox labelled `label` via its AccessKit
     /// action; panics when absent. (Its field's text label shares
     /// the words, so the role has to pick the checkbox itself.)

@@ -150,6 +150,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_renamed_and_deleted_at_every_resolution`
 - the one where point "Close", then "close", is made at a resolution Game has not recorded → "Close" joins the point at the other resolutions; the second is "close 2"
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_made_at_one_resolution_beside_its_other_positions`
+- the one where point Close, recorded at two resolutions, is duplicated → a "Close 2" copy lands at both resolutions beside the original, and the other program's Close is untouched
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_duplicated_at_every_resolution`
 - the one where a program holds an item masked by Round, an atlas of point Close and an overlay button on "Game~Close", and Close, Round and the program are renamed → the member, the button's point, the mask and the tag follow; a deleted point leaves the atlas and empties the button's point
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_program_follows_changes_to_its_own_entities_and_its_name`
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied`

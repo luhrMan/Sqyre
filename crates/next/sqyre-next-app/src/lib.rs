@@ -9810,6 +9810,99 @@ mod tests {
         );
     }
 
+    /// With lines before the first attempt and two attempts, only
+    /// Start and the latest attempt start open (action-logs.md).
+    #[test]
+    fn logs_window_only_start_and_the_latest_attempt_start_open() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        use sqyre_next_ports::{ActionLogger, LogEntry};
+        app.shared
+            .log
+            .log(action_id, LogEntry::Text("booting".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Section("Attempt 1".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Text("first look".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Section("Attempt 2".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Text("second look".into()));
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.state_mut().apply(vec![Intent::Open(
+            Path::action(action_id).child(Segment::Named("logs")),
+        )]);
+        harness.run_steps(3);
+        assert!(harness.has_label_contains("Start"), "the Start group shows");
+        assert!(harness.has_label("booting"), "Start's lines are open");
+        assert!(
+            harness.has_label("second look"),
+            "the latest attempt is open"
+        );
+        assert!(
+            !harness.has_label("first look"),
+            "the earlier attempt starts collapsed"
+        );
+    }
+
+    /// Clicking a log image expands it to its zoom view, and
+    /// clicking again collapses it (action-logs.md).
+    #[test]
+    fn logs_image_click_expands_it() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        use sqyre_next_ports::{ActionLogger, LogEntry, LogImage};
+        app.shared
+            .log
+            .log(action_id, LogEntry::Section("Attempt 1".into()));
+        app.shared.log.log(
+            action_id,
+            LogEntry::Image(
+                LogImage::from_rgba("region".into(), 2, 2, vec![255; 16]).expect("2x2 RGBA"),
+            ),
+        );
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.state_mut().apply(vec![Intent::Open(
+            Path::action(action_id).child(Segment::Named("logs")),
+        )]);
+        harness.run_steps(3);
+        assert_eq!(harness.state().logs_expanded, None, "nothing expanded yet");
+        harness.click_largest_label_containing("region");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().logs_expanded,
+            Some(0),
+            "the image expanded to its zoom view"
+        );
+    }
+
+    /// While macro recording captures, the hub fan snaps shut
+    /// (recording-input.md); the buttons themselves clear through
+    /// the empty snapshot sync (overlay crate test).
+    #[test]
+    fn capturing_snaps_the_hub_fan_shut() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let state = harness.state_mut();
+        state.hub_fan_expanded = true;
+        state.bridges.recording.arm();
+        assert!(state.bridges.recording.is_armed(), "recording is armed");
+        harness.run_steps(2);
+        assert!(
+            !harness.state().hub_fan_expanded,
+            "the fan snapped shut while capturing"
+        );
+        assert!(
+            harness.state().bridges.recording.is_armed(),
+            "the frame did not consume the recording"
+        );
+    }
+
     /// Revoking the portal grants marks the portal rows needed
     /// again (settings-preferences.md).
     #[test]

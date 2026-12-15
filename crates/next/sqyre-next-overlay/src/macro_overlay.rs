@@ -1252,6 +1252,26 @@ mod tests {
         );
     }
 
+    /// Syncing the empty snapshot (what the app syncs while
+    /// recording captures) clears every shown button.
+    #[test]
+    fn an_empty_snapshot_clears_every_shown_button() {
+        let running = Arc::new(Mutex::new(None));
+        let mut overlay = MacroOverlay::new(services(running));
+        overlay.sync(&snapshot(vec![resolved("General", "Farm")]));
+        assert_eq!(
+            overlay.last_specs.as_ref().expect("specs").len(),
+            1,
+            "the button shows"
+        );
+        overlay.sync(&OverlaySnapshot::empty(OverlaySettings::default(), 1.0));
+        assert_eq!(
+            overlay.last_specs.as_ref().expect("specs").len(),
+            0,
+            "the empty snapshot cleared it"
+        );
+    }
+
     #[test]
     fn clicks_drain_as_typed_values() {
         let running = Arc::new(Mutex::new(None));

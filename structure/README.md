@@ -1294,6 +1294,10 @@ cell canvas, taken-macro overlay picks and hub disabling; and Settings
 save-failure reporting, pre-rewrite keys taking defaults, the panic-key
 row error and the permissions default, each gain a headless test and its
 Example.
+Pile-2 tests continued (test-only): recording arm snapping the hub fan
+shut with the empty-snapshot button clear, the Logs window's
+Start/latest-open sections and image-click zoom, and duplicating a
+multi-resolution point, each gain a headless test and its Example.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).

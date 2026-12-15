@@ -341,6 +341,35 @@ fn a_point_is_renamed_and_deleted_at_every_resolution() {
 }
 
 #[test]
+fn a_point_is_duplicated_at_every_resolution() {
+    let library = library();
+    let close = point_target(&library, "Game", "Close");
+    let after = preview(&library, vec![Op::duplicate(close)]);
+    let lib = after.library();
+    let game = lib.program(&key("Game")).unwrap();
+    let copies = game
+        .coordinates
+        .values()
+        .filter(|c| c.points.contains(&key("Close 2")))
+        .count();
+    assert_eq!(copies, 2, "a copy lands at every resolution");
+    assert!(
+        game.coordinates
+            .values()
+            .all(|c| c.points.contains(&key("Close"))),
+        "the original stays at every resolution"
+    );
+    let other = lib.program(&key("Other")).unwrap();
+    assert!(
+        other
+            .coordinates
+            .values()
+            .all(|c| !c.points.contains(&key("Close 2"))),
+        "the other program's Close is untouched"
+    );
+}
+
+#[test]
 fn a_point_is_made_at_one_resolution_beside_its_other_positions() {
     let library = library();
     let game = program_target(&library, "Game");
