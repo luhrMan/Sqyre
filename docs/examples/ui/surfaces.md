@@ -24,7 +24,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - Only the top surface handles Esc, Enter and its own keys. A recorder is the top surface while it is open, so every key, Esc included, is its to record ([recording-input.md](recording-input.md)).
 - Esc goes back one step: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
 - Closing a prompt or window any way but its confirm is Cancel: nothing it was editing is kept.
-- A shell shortcut (palette, zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. A shortcut that changes the macro also waits while a macro runs ([shell.md](shell.md)).
+- A shell shortcut (zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. The palette toggle (Ctrl/Cmd+K) is the exception to the focus half of that gate: it also acts while a text field holds focus, so the palette closes from its own search field; a prompt, the chooser or a recorder still blocks it. A shortcut that changes the macro also waits while a macro runs ([shell.md](shell.md)).
 - A surface whose job is type-to-filter (a picker, the palette, a searchable choice) focuses its search when it appears; one that stays open while its content is replaced (the next run prompt, Add Action after a pick) focuses it again.
 - `/` focuses the search of a page whose search takes shortcuts, unless another field there has focus.
 - A Save or confirm button takes Enter only while it is enabled, its surface is on top, and no widget in it holds the keyboard. The YAML builder's Apply is click-only.
@@ -67,7 +67,9 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-app/src/lib.rs::delete_asks_before_it_commits`
   `Test: crates/next/sqyre-next-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where Ctrl+Z, then Delete, is pressed while the macro search field holds focus → neither shortcut acts; the change stays undoable and no delete confirm opens
-  `Test: crates/next/sqyre-next-app/src/lib.rs::shell_shortcuts_do_nothing_while_a_text_field_holds_focus`
+  `Test: crates/next/sqyre-next-app/src/lib.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
+- the one where Ctrl+K is pressed while the macro search field holds focus → the palette opens anyway, and pressing it again closes the palette from its own search field
+  `Test: crates/next/sqyre-next-app/src/lib.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
 - the one where the command palette opens → its search holds focus, ready to type
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_search_is_focused_when_it_appears`
 - the one where `/` is pressed with no field holding focus → the page's search takes focus; with a field holding focus, the slash goes to that field instead

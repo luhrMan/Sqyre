@@ -9363,9 +9363,10 @@ mod tests {
     }
 
     /// A shell shortcut does nothing while a text field holds
-    /// focus (surfaces.md): undo and Delete wait for the field.
+    /// focus (surfaces.md): undo and Delete wait for the field;
+    /// the palette toggle does not.
     #[test]
-    fn shell_shortcuts_do_nothing_while_a_text_field_holds_focus() {
+    fn shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not() {
         let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
         let barn =
             Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Barn"), MacroMeta::default());
@@ -9392,6 +9393,21 @@ mod tests {
         assert!(
             harness.state().pending_delete.is_none(),
             "Delete did not act behind the focused field"
+        );
+        // The palette toggle is the exception to the focus gate
+        // (surfaces.md): it acts behind the focused field, and
+        // again from its own search field to close.
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::K);
+        harness.run_steps(2);
+        assert!(
+            harness.state().palette_open,
+            "Ctrl+K opened the palette behind the focused field"
+        );
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::K);
+        harness.run_steps(2);
+        assert!(
+            !harness.state().palette_open,
+            "Ctrl+K closed the palette from its own search field"
         );
     }
 

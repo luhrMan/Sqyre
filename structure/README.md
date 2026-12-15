@@ -1319,6 +1319,10 @@ Pile-2 tests concluded (test-only): a Prompt answering all four picker
 kinds with Confirm gated on non-empty answers, and opening OS input
 without an X server failing only at the first key press, each gain a
 headless test and its Example.
+Pile-3 ballot (owner): the surfaces shortcut gate exempts the palette
+toggle from its text-focus half (a prompt, the chooser or a recorder
+still blocks it); `surfaces.md` is amended to match, with the focus
+test pinning both halves.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
