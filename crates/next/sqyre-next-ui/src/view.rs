@@ -485,6 +485,17 @@ impl<'a> ShowCx<'a> {
         widgets::singleline(self.ui, label, value)
     }
 
+    /// A multi-line text editor bound to `value`, named by `label`.
+    /// Returns whether the text changed (callers emit `Edited`).
+    pub fn multiline_edit(&mut self, label: &str, value: &mut String, rows: usize) -> bool {
+        widgets::multiline(self.ui, label, value, rows)
+    }
+
+    /// A read-only multi-line text display named by `label`.
+    pub fn multiline_view(&mut self, label: &str, value: &str, rows: usize) {
+        widgets::multiline_view(self.ui, label, value, rows)
+    }
+
     /// One selectable list row; `true` when clicked.
     pub fn selectable_row(&mut self, label: &str, selected: bool) -> bool {
         widgets::list::list_row(self.ui, label, selected)

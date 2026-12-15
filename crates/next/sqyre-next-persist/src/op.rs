@@ -200,6 +200,26 @@ impl Op {
         }
     }
 
+    /// A whole macro document takes the place of the macro `replaces`
+    /// (loaded or broken, by name), or joins the library under `name`
+    /// when `replaces` is `None` (an import, uniquified free). The
+    /// replaced macro's identity is its name: references follow a
+    /// rename, its overlay button follows too, and nothing else is
+    /// cleared. One commit, one undo step.
+    pub fn replace_macro_document(
+        replaces: Option<EntityName<kind::Macro>>,
+        name: EntityName<kind::Macro>,
+        macro_: sqyre_next_domain::Macro,
+    ) -> Op {
+        Op {
+            change: Change::ReplaceMacroDocument {
+                replaces,
+                name,
+                macro_,
+            },
+        }
+    }
+
     /// The draft saved to its entity. What the entity holds is kept.
     pub fn update<E: Entity>(draft: Draft<E>) -> Op {
         E::updated(draft.target.id, draft.value)
@@ -231,6 +251,13 @@ pub(crate) enum Change {
     /// A broken macro or program entry deleted by name: it has no
     /// identity to target, only the name its file holds it by.
     DeleteBroken(sqyre_next_domain::EntityTarget),
+    /// A whole macro document replaces the macro it names (or joins
+    /// the library when `replaces` is `None`).
+    ReplaceMacroDocument {
+        replaces: Option<EntityName<kind::Macro>>,
+        name: EntityName<kind::Macro>,
+        macro_: sqyre_next_domain::Macro,
+    },
     Update(Updated),
     Move {
         target: EntityId<kind::Action>,

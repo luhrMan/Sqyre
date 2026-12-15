@@ -165,18 +165,23 @@ impl View for StatusView<'_> {
 pub enum MacroCenterKind {
     Tree,
     Variables,
+    YamlBuilder,
 }
 
 impl MacroCenterKind {
     /// Landed centre views, in tab order.
-    pub const LANDED: &'static [MacroCenterKind] =
-        &[MacroCenterKind::Tree, MacroCenterKind::Variables];
+    pub const LANDED: &'static [MacroCenterKind] = &[
+        MacroCenterKind::Tree,
+        MacroCenterKind::Variables,
+        MacroCenterKind::YamlBuilder,
+    ];
 
     /// The tab's name, as a screen reader reads it.
     pub fn label(self) -> &'static str {
         match self {
             MacroCenterKind::Tree => "Macro tree",
             MacroCenterKind::Variables => "Variables",
+            MacroCenterKind::YamlBuilder => "YAML Macro Builder",
         }
     }
 
@@ -185,6 +190,7 @@ impl MacroCenterKind {
         match self {
             MacroCenterKind::Tree => ButtonIcon::Glyph(glyph::TREE_STRUCTURE),
             MacroCenterKind::Variables => ButtonIcon::Glyph(glyph::BRACKETS_SQUARE),
+            MacroCenterKind::YamlBuilder => ButtonIcon::Glyph(glyph::BRACKETS_CURLY),
         }
     }
 
@@ -193,6 +199,7 @@ impl MacroCenterKind {
         Path::named(match self {
             MacroCenterKind::Tree => "macro-view-tree",
             MacroCenterKind::Variables => "macro-view-variables",
+            MacroCenterKind::YamlBuilder => "macro-view-yaml",
         })
     }
 
@@ -201,6 +208,7 @@ impl MacroCenterKind {
         match name {
             "macro-view-tree" => Some(MacroCenterKind::Tree),
             "macro-view-variables" => Some(MacroCenterKind::Variables),
+            "macro-view-yaml" => Some(MacroCenterKind::YamlBuilder),
             _ => None,
         }
     }
@@ -384,6 +392,37 @@ pub struct MacroCenterView<'a> {
     pub view: MacroCenterKind,
     /// The Variables view's centre content.
     pub variables: VariablesCenterView<'a>,
+    /// The YAML Builder's centre content.
+    pub yaml: YamlBuilderView<'a>,
+}
+
+/// Centre, YAML Builder view: the selected macro's YAML as a
+/// document (or a blank one to import), Apply/Import through the
+/// same Save command the strips emit.
+pub struct YamlBuilderView<'a> {
+    pub text: &'a mut String,
+    /// Where Save is commanded (the macro, the broken macro, root).
+    pub apply_path: Path,
+    pub apply_label: &'static str,
+    pub can_apply: bool,
+}
+
+impl View for YamlBuilderView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.text("Macro YAML");
+        if cx.multiline_edit("Macro YAML", self.text, 12) {
+            let path = cx.child_path(Segment::Field("yaml"));
+            cx.intent(Intent::Edited(path));
+        }
+        if cx.icon_button_enabled(
+            ButtonIcon::Glyph(glyph::CHECK),
+            self.apply_label,
+            self.can_apply,
+            "Nothing changed, or the library is read-only",
+        ) {
+            cx.intent(Intent::Run(self.apply_path.clone(), Command::Save));
+        }
+    }
 }
 
 /// One declared variable in the Variables view.
@@ -479,6 +518,10 @@ impl View for MetaFormView<'_> {
 
 impl View for MacroCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if self.view == MacroCenterKind::YamlBuilder {
+            self.yaml.show(cx);
+            return;
+        }
         if let Some((name, error)) = &self.broken {
             cx.text(&format!("{name} does not load"));
             cx.text(error);

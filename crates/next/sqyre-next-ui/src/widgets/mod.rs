@@ -33,7 +33,7 @@ pub(crate) use num_entry::{
     bounded_f64, bounded_i64, bounded_optional_f64, bounded_optional_u32, unbounded_f64,
     unbounded_i64,
 };
-pub(crate) use text_edit::{singleline, singleline_bounded};
+pub(crate) use text_edit::{multiline, multiline_view, singleline, singleline_bounded};
 
 /// The width a bare icon-only button takes (icon box plus button
 /// padding and the gap before it), for bounding the text editor

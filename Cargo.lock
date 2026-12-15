@@ -4960,6 +4960,7 @@ dependencies = [
  "sqyre-next-executor",
  "sqyre-next-persist",
  "sqyre-next-ports",
+ "sqyre-next-serialize",
  "sqyre-next-theme",
  "sqyre-next-ui",
  "sqyre-next-validate",

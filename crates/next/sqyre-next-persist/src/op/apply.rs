@@ -313,6 +313,11 @@ impl Preview {
             } => self.rename(*target, to, *replace),
             Change::Delete(target) => self.delete(*target),
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
+            Change::ReplaceMacroDocument {
+                replaces,
+                name,
+                macro_,
+            } => self.replace_macro_document(replaces.clone(), name.clone(), macro_.clone()),
             Change::Update(updated) => self.update(updated),
             Change::Move { target, to, slot } => self.move_action(*target, *to, *slot),
         }
@@ -1122,6 +1127,40 @@ impl Preview {
                 }));
             }
         }
+        Ok(())
+    }
+
+    /// A whole macro document under `name`, replacing `replaces` when
+    /// named: the replaced entry (loaded or broken) goes without
+    /// clearing references or its overlay button, a rename follows
+    /// references and the button like a rename does, and a taken
+    /// name is uniquified free.
+    fn replace_macro_document(
+        &mut self,
+        replaces: Option<EntityName<kind::Macro>>,
+        name: EntityName<kind::Macro>,
+        macro_: Macro,
+    ) -> Result<()> {
+        if let Some(src) = &replaces {
+            check_not_fixed(src, || EntityTarget::Macro(src.clone()))?;
+            self.library.macros.remove(src.key());
+            self.library.broken_macros.retain(|b| b.name() != src);
+            if name.key() != src.key() {
+                for (_, program) in self.library.programs.iter_mut() {
+                    let buttons = &mut program.overlay_buttons;
+                    if let Some(button) = buttons.id(src.key()) {
+                        buttons.rename(button, EntityName::new(name.as_str()));
+                    }
+                }
+                self.follow(EntityChange::renamed(
+                    EntityTarget::Macro(src.clone()),
+                    name.as_str(),
+                ));
+            }
+        }
+        let name = fresh(name.as_str(), |k| self.library.macro_holding(k).is_some());
+        check_name(&name)?;
+        self.library.macros.add(name, macro_);
         Ok(())
     }
 

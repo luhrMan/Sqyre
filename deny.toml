@@ -232,6 +232,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-next-serialize"
 wrappers = [
+  "sqyre-next-app",
   "sqyre-next-persist",
 ]
 

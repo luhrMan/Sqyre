@@ -608,3 +608,106 @@ fn a_broken_macro_deletes_by_name_through_the_door() {
         )
         .is_err());
 }
+
+/// A whole-document replace repairs a broken macro in one commit:
+/// the broken entry goes, the fixed macro loads, undo restores it.
+#[test]
+fn a_broken_macro_is_replaced_by_its_document() {
+    let (_tmp, data) =
+        data_with("macros:\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n");
+    let mut handle = LibraryHandle::load(&data);
+    assert_eq!(handle.library().broken_macros().len(), 1);
+    let fixed = sqyre_next_domain::Macro::with_meta(MacroMeta::default());
+    let mut filters: Vec<TagName> = Vec::new();
+    let held = live(&mut filters);
+    handle
+        .writer()
+        .unwrap()
+        .preview(
+            vec![Op::replace_macro_document(
+                Some(EntityName::new("Bad")),
+                EntityName::new("Bad"),
+                fixed,
+            )],
+            &held,
+        )
+        .unwrap()
+        .commit(held)
+        .unwrap();
+    assert!(handle.library().broken_macros().is_empty());
+    let id = handle.library().macros().id(&key("Bad")).unwrap();
+    assert!(
+        matches!(handle.library().runnable(id), Some(Ok(_))),
+        "the fixed macro runs"
+    );
+    let held = live(&mut filters);
+    handle.writer().unwrap().undo(held).unwrap();
+    assert_eq!(
+        handle.library().broken_macros().len(),
+        1,
+        "undo restores the broken entry as written"
+    );
+}
+
+/// Replacing under a new name renames like a rename: references follow.
+#[test]
+fn a_document_replace_under_a_new_name_follows_references() {
+    let (_tmp, data) = data_with(
+        "macros:\n  Good:\n    root:\n      type: loop\n      name: root\n  Caller:\n    root:\n      type: loop\n      name: root\n      subactions:\n      - type: runmacro\n        macroname: Good\nprograms: {}\n",
+    );
+    let mut handle = LibraryHandle::load(&data);
+    assert!(handle.library().macro_(&key("Caller")).is_some());
+    let mut filters: Vec<TagName> = Vec::new();
+    let held = live(&mut filters);
+    handle
+        .writer()
+        .unwrap()
+        .preview(
+            vec![Op::replace_macro_document(
+                Some(EntityName::new("Good")),
+                EntityName::new("Great"),
+                sqyre_next_domain::Macro::with_meta(MacroMeta::default()),
+            )],
+            &held,
+        )
+        .unwrap()
+        .commit(held)
+        .unwrap();
+    assert!(handle.library().macro_(&key("Good")).is_none());
+    assert!(handle.library().macro_(&key("Great")).is_some());
+    let saved = std::fs::read_to_string(data.db_file()).unwrap();
+    assert!(saved.contains("macroname: Great"), "{saved}");
+    assert!(!saved.contains("macroname: Good"), "{saved}");
+}
+
+/// An import (no replaced macro) uniquifies a taken name free.
+#[test]
+fn a_document_import_uniquifies_a_taken_name() {
+    let (_tmp, data) = data_with(DB);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters: Vec<TagName> = Vec::new();
+    let held = live(&mut filters);
+    handle
+        .writer()
+        .unwrap()
+        .preview(
+            vec![Op::replace_macro_document(
+                None,
+                EntityName::new("Farm"),
+                sqyre_next_domain::Macro::with_meta(MacroMeta::default()),
+            )],
+            &held,
+        )
+        .unwrap()
+        .commit(held)
+        .unwrap();
+    assert!(handle.library().macro_(&key("Farm")).is_some());
+    let imported: Vec<String> = handle
+        .library()
+        .macros()
+        .entries()
+        .map(|(_, name, _)| name.as_str().to_string())
+        .filter(|name| name != "Farm")
+        .collect();
+    assert_eq!(imported.len(), 1, "one uniquified import: {imported:?}");
+}

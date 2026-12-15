@@ -34,8 +34,15 @@ use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
     broken_path, variable_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroListRow,
     MacroListView, MacroPageView, MetaFormView, PageKind, PageView, RightFormView, SqyreRoot,
-    StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
+    StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView, YamlBuilderView,
 };
+
+/// What the YAML Builder's text was loaded from.
+#[derive(Clone, PartialEq)]
+enum YamlSource {
+    Loaded(EntityId<kind::Macro>),
+    Broken(EntityName<kind::Macro>),
+}
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
 /// are rebuilt from the path on confirm and previewed again there.
@@ -133,6 +140,10 @@ pub struct SqyreApp {
     /// The runtime variables as last snapshotted for the Variables
     /// view (read live there; untouched in other views).
     runtime_snapshot: Vec<(String, String)>,
+    /// The YAML Builder's text, and the text it was loaded with.
+    yaml_text: String,
+    yaml_loaded_text: String,
+    yaml_source: Option<YamlSource>,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -242,6 +253,9 @@ impl SqyreApp {
             builtin_rows: Vec::new(),
             monitor_count,
             runtime_snapshot: Vec::new(),
+            yaml_text: String::new(),
+            yaml_loaded_text: String::new(),
+            yaml_source: None,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -531,6 +545,108 @@ impl SqyreApp {
                     }
                 }
             }
+        }
+    }
+
+    /// Load the YAML Builder's text for the current selection when it
+    /// changed (a loaded macro's document, a broken macro as written,
+    /// or a blank document to import).
+    fn ensure_yaml_loaded(&mut self) {
+        if self.macro_view != MacroCenterKind::YamlBuilder {
+            return;
+        }
+        let source = match &self.selected_broken {
+            Some(name) => Some(YamlSource::Broken(name.clone())),
+            None => self.selected_macro.map(YamlSource::Loaded),
+        };
+        if source == self.yaml_source {
+            return;
+        }
+        let text = match &source {
+            Some(YamlSource::Loaded(id)) => self
+                .handle
+                .library()
+                .macros()
+                .by_id(*id)
+                .map(|(name, macro_)| {
+                    sqyre_next_serialize::encode_macro_document(name, macro_).unwrap_or_default()
+                })
+                .unwrap_or_default(),
+            Some(YamlSource::Broken(name)) => self
+                .handle
+                .library()
+                .broken_macros()
+                .iter()
+                .find(|b| b.name() == name)
+                .and_then(|entry| entry.yaml_text().ok())
+                .map(|value_text| {
+                    // The document as written: its name, then its value.
+                    format!("name: {}\n{value_text}", name.as_str())
+                })
+                .unwrap_or_default(),
+            None => sqyre_next_serialize::encode_macro_document(
+                &EntityName::<kind::Macro>::new("New Macro"),
+                &sqyre_next_domain::Macro::with_meta(MacroMeta::default()),
+            )
+            .unwrap_or_default(),
+        };
+        self.yaml_text = text.clone();
+        self.yaml_loaded_text = text;
+        self.yaml_source = source;
+    }
+
+    /// Apply the YAML Builder's text: decode and check it, then commit
+    /// the whole document as one step (replace, repair, or import).
+    fn apply_yaml(&mut self) {
+        let source = self.yaml_source.clone();
+        let scope = match &source {
+            Some(YamlSource::Loaded(id)) => Path::macro_(*id),
+            Some(YamlSource::Broken(_)) => broken_path(),
+            None => Path::root(),
+        };
+        let (decoded_name, decoded) =
+            match sqyre_next_serialize::decode_macro_document(&self.yaml_text) {
+                Ok(decoded) => decoded,
+                Err(error) => {
+                    self.report(scope, format!("YAML: {error}"));
+                    return;
+                }
+            };
+        if let Err(error) = sqyre_next_validate::validate_macro(&decoded) {
+            self.report(scope, format!("YAML: {error}"));
+            return;
+        }
+        let source_name: Option<EntityName<kind::Macro>> = match &source {
+            Some(YamlSource::Loaded(id)) => self
+                .handle
+                .library()
+                .macros()
+                .by_id(*id)
+                .map(|(name, _)| name.clone()),
+            Some(YamlSource::Broken(name)) => Some(name.clone()),
+            None => None,
+        };
+        // A replacement under a name another macro holds is refused;
+        // an import under a taken name is uniquified free by persist.
+        if let Some(src) = &source_name {
+            if decoded_name.key() != src.key() {
+                if let Some(holder) = self.handle.library().macro_holding(decoded_name.key()) {
+                    self.report(
+                        scope,
+                        format!("A macro named {} already exists", holder.as_str()),
+                    );
+                    return;
+                }
+            }
+        }
+        let op = Op::replace_macro_document(source_name, decoded_name.clone(), decoded);
+        if self.commit_ops(vec![op], &scope) {
+            self.selected_broken = None;
+            if let Some(id) = self.handle.library().macros().id(decoded_name.key()) {
+                self.selected_macro = Some(id);
+            }
+            self.yaml_source = None;
+            self.refresh_derived();
         }
     }
 
@@ -972,6 +1088,8 @@ impl SqyreApp {
                 if let Some(MacroListRow::Broken { name }) = self.macro_rows.get(*index) {
                     let name = EntityName::<kind::Macro>::new(name.clone());
                     self.selected_broken = Some(name);
+                    // Selecting it opens its YAML in the YAML Builder.
+                    self.macro_view = MacroCenterKind::YamlBuilder;
                     self.selected_macro = None;
                     self.selected_action = None;
                     self.draft = None;
@@ -1246,8 +1364,10 @@ impl SqyreApp {
             return;
         }
         // The meta form's fields (no action segment, deeper than the
-        // macro node itself): dirty measure and validation.
-        if path.segments().len() > 1
+        // macro node itself): dirty measure and validation. Only in
+        // the tree view — the builders' edits are their own.
+        if self.macro_view == MacroCenterKind::Tree
+            && path.segments().len() > 1
             && !path
                 .segments()
                 .iter()
@@ -1483,6 +1603,9 @@ impl SqyreApp {
             }
             Command::Move => self.keyboard_move(path).is_some() && self.writable() && !running,
             Command::Save => {
+                if self.macro_view == MacroCenterKind::YamlBuilder {
+                    return self.writable() && !running && self.yaml_text != self.yaml_loaded_text;
+                }
                 // By path: an action's strip saves its draft, a macro's
                 // strip the meta draft, a variable's strip the variable.
                 let has_action = path
@@ -1682,6 +1805,10 @@ impl SqyreApp {
             Command::RunMacro => self.launch_selected(),
             Command::StopRun => self.bridges.stop.raise(),
             Command::Save => {
+                if self.macro_view == MacroCenterKind::YamlBuilder {
+                    self.apply_yaml();
+                    return;
+                }
                 let has_action = path
                     .segments()
                     .iter()
@@ -1996,6 +2123,7 @@ impl App for SqyreApp {
         self.ensure_draft();
         self.ensure_meta_draft();
         self.ensure_var_draft();
+        self.ensure_yaml_loaded();
         let undo = if self.running.is_some() {
             sqyre_next_persist::UndoState::default()
         } else {
@@ -2055,6 +2183,17 @@ impl App for SqyreApp {
                 .map(|(name, value)| (name.as_str().to_string(), value))
                 .collect();
         }
+        let yaml_can_apply = self.yaml_text != self.yaml_loaded_text && self.writable();
+        let yaml_apply_path = match &self.yaml_source {
+            Some(YamlSource::Loaded(id)) => Path::macro_(*id),
+            Some(YamlSource::Broken(_)) => broken_path(),
+            None => Path::root(),
+        };
+        let yaml_apply_label = if self.yaml_source.is_some() {
+            "Apply"
+        } else {
+            "Import"
+        };
         Frame {
             root: SqyreRoot {
                 toolbar: ToolbarView {
@@ -2101,6 +2240,12 @@ impl App for SqyreApp {
                         broken_delete_enabled,
                         add_open: &mut self.add_action_open,
                         view: self.macro_view,
+                        yaml: YamlBuilderView {
+                            text: &mut self.yaml_text,
+                            apply_path: yaml_apply_path,
+                            apply_label: yaml_apply_label,
+                            can_apply: yaml_can_apply,
+                        },
                         variables: VariablesCenterView {
                             declared: &self.variable_rows,
                             selected: self.selected_variable,
@@ -3152,6 +3297,11 @@ mod tests {
             state.selected_broken.is_some(),
             "selecting the row selects the broken macro"
         );
+        // Selecting it opens its YAML in the YAML Builder (shell.md);
+        // back in the tree view its load error and Delete show.
+        assert_eq!(state.macro_view, MacroCenterKind::YamlBuilder);
+        harness.click_label("Macro tree");
+        harness.run_steps(2);
         assert!(
             harness.has_label_contains("does not load"),
             "its load error shows"
@@ -3548,6 +3698,138 @@ mod tests {
             .by_id(variable_id)
             .map(|(_, decl)| decl.initial_value.clone());
         assert_eq!(saved.as_deref(), Some("42"), "fixed start saved");
+    }
+
+    /// The YAML Builder loads the selected macro as a document;
+    /// Apply commits the edited document as one step.
+    #[test]
+    fn yaml_builder_applies_the_edited_document() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("YAML Macro Builder");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            assert_eq!(state.macro_view, MacroCenterKind::YamlBuilder);
+            assert!(
+                state.yaml_text.contains("name: Farm"),
+                "{}",
+                state.yaml_text
+            );
+            assert!(
+                state.yaml_text.contains("globaldelay: 0"),
+                "{}",
+                state.yaml_text
+            );
+            state.yaml_text = state.yaml_text.replace("globaldelay: 0", "globaldelay: 7");
+        }
+        harness.run_steps(1);
+        harness.click_label("Apply");
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            // Identity is the name: the document replaced the macro
+            // wholesale under the same name (a fresh internal id).
+            let macro_ = state
+                .handle
+                .library()
+                .macro_(&NameKey::of("Farm"))
+                .expect("macro under its name");
+            assert_eq!(macro_.meta.global_delay, 7, "edited document committed");
+            let _ = macro_id;
+        }
+        assert!(harness.state_mut().undo_state().can_undo, "one undo step");
+    }
+
+    /// A broken macro opens in the YAML Builder as written (selecting
+    /// its row switches views); fixing the text and applying repairs it.
+    #[test]
+    fn yaml_builder_repairs_a_broken_macro() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(
+            data.db_file(),
+            "macros:\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
+        )
+        .expect("db");
+        let app = SqyreApp::load(&data).expect("app loads");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Bad ⚠");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            assert_eq!(
+                state.macro_view,
+                MacroCenterKind::YamlBuilder,
+                "builder opens"
+            );
+            assert!(
+                state.yaml_text.contains("not_a_real_action"),
+                "as written: {}",
+                state.yaml_text
+            );
+            state.yaml_text = sqyre_next_serialize::encode_macro_document(
+                &EntityName::<kind::Macro>::new("Bad"),
+                &sqyre_next_domain::Macro::with_meta(MacroMeta::default()),
+            )
+            .expect("encode fixed");
+        }
+        harness.run_steps(1);
+        harness.click_label("Apply");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.handle.library().broken_macros().is_empty(),
+            "repaired"
+        );
+        assert!(state.handle.library().macro_(&NameKey::of("Bad")).is_some());
+    }
+
+    /// Invalid YAML is refused with a problem and commits nothing;
+    /// with no macro selected the builder imports a new one.
+    #[test]
+    fn yaml_builder_refuses_invalid_and_imports_new() {
+        let (app, _dir, macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("YAML Macro Builder");
+        harness.run_steps(2);
+        harness.state_mut().yaml_text = "root: [broken\n".to_string();
+        harness.run_steps(1);
+        harness.click_label("Apply");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.handle.library().macros().by_id(macro_id).is_some(),
+            "macro untouched"
+        );
+        let messages: Vec<String> = state
+            .problems
+            .lock()
+            .iter()
+            .map(|p| p.message.clone())
+            .collect();
+        assert!(messages.iter().any(|m| m.contains("YAML:")), "{messages:?}");
+        // Import: no selection (fresh app), blank text replaced by a doc.
+        let (mut app2, _dir2) = fixture_app();
+        app2.macro_view = MacroCenterKind::YamlBuilder;
+        app2.ensure_yaml_loaded();
+        app2.yaml_text = sqyre_next_serialize::encode_macro_document(
+            &EntityName::<kind::Macro>::new("Imported"),
+            &sqyre_next_domain::Macro::with_meta(MacroMeta::default()),
+        )
+        .expect("encode");
+        app2.apply(vec![Intent::Run(Path::root(), Command::Save)]);
+        assert!(app2
+            .handle
+            .library()
+            .macro_(&NameKey::of("Imported"))
+            .is_some());
     }
 
     /// Owner-copy broken count for the 0d live gate: set

@@ -1,5 +1,6 @@
-//! Single-line text entry. The label is the AccessKit name, so
-//! headless queries find the field exactly as a screen reader does.
+//! Text entry, single- and multi-line. The label is the AccessKit
+//! name, so headless queries find the field exactly as a screen
+//! reader does.
 
 /// Edit `value` in one line. `label` names the field for assistive
 /// tech; the visible label is drawn by the caller. Returns whether
@@ -32,4 +33,36 @@ pub(crate) fn singleline_bounded(
     let response = ui.add(egui::TextEdit::singleline(value).desired_width(desired));
     super::labeled(&response, egui::WidgetType::TextEdit, true, label);
     response.changed()
+}
+
+/// Edit `value` over about `rows` lines, monospace. Returns whether
+/// the text changed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn multiline(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) -> bool {
+    let response = ui.add(
+        egui::TextEdit::multiline(value)
+            .desired_rows(rows)
+            .font(egui::TextStyle::Monospace),
+    );
+    super::labeled(&response, egui::WidgetType::TextEdit, true, label);
+    response.changed()
+}
+
+/// Show `value` read-only over about `rows` lines, monospace.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn multiline_view(ui: &mut egui::Ui, label: &str, value: &str, rows: usize) {
+    let mut owned = value.to_string();
+    let response = ui.add(
+        egui::TextEdit::multiline(&mut owned)
+            .desired_rows(rows)
+            .interactive(false)
+            .font(egui::TextStyle::Monospace),
+    );
+    super::labeled(&response, egui::WidgetType::TextEdit, false, label);
 }
