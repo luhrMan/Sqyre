@@ -43,7 +43,8 @@ scripts/linux/packaging/flatpak/.flatpak-xdg/
 scripts/linux/packaging/flatpak/.com.sqyre.app.*.yml
 
 # Android shell build outputs (cargo-ndk + Gradle)
-/android/app/src/main/jniLibs/
+/android/app/src/default/jniLibs/
+/android/app/src/next/jniLibs/
 /android/app/src/main/assets/
 /android/.gradle/
 /android/build/

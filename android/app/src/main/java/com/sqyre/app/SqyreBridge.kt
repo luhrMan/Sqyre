@@ -36,8 +36,9 @@ object SqyreBridge {
 
     init {
         // NativeActivity dlopens the same library, but JNI only resolves `external`
-        // methods in libraries loaded through System.loadLibrary.
-        System.loadLibrary("sqyre_app")
+        // methods in libraries loaded through System.loadLibrary. The flavor picks
+        // the library (`next` loads the new tree's, build.gradle.kts).
+        System.loadLibrary(BuildConfig.NATIVE_LIB)
     }
 
     @Volatile private var appContext: Context? = null

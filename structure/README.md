@@ -1046,7 +1046,14 @@ a generation counter proves no frame rebuilds it — an overlay tap
 launching through the kit on a job the next frame adopts as the
 running run, and `android_main` plus the cdylib crate-type the
 `next` flavor loads. The overlay hosts stay `next-overlay`'s, and
-no slot exists for them.
+no slot exists for them. Commit 8b has landed: the Kotlin shell
+builds a `next` flavor (`com.sqyre.next`, the desktop binary's
+app id) loading `libsqyre_next_app.so` — its own manifest
+`lib_name`, its `BuildConfig.NATIVE_LIB`, and its own `jniLibs`
+source set, so neither flavor packages the other's library and
+the default flavor is untouched — through
+`ANDROID_FLAVOR=next make android`. With 8a/8b, `next-app` is
+complete.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

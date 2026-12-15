@@ -124,7 +124,7 @@ help:
 	@echo "  install-desktop - install .desktop + icon for GNOME/Wayland (Linux dev builds)"
 	@echo "  android      - fmt + check, then sideload APK -> $(BIN)/sqyre-debug.apk"
 	@echo "                 (arm64-v8a + x86_64; ANDROID_ABIS=…; ANDROID_FEATURES=…; ANDROID_PROFILE=release;"
-	@echo "                 see docs/ANDROID.md)"
+	@echo "                 ANDROID_FLAVOR=next builds the new tree's com.sqyre.next APK; see docs/ANDROID.md)"
 	@echo "  android-emulator - boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy"
 	@echo "                 (Docker fallback without the SDK)"
 	@echo "  android-emulator-headless - same without a window (scripts/android/emulator.sh screenshot|adb)"

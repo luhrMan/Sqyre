@@ -21,6 +21,9 @@ android {
 
     defaultConfig {
         applicationId = "com.sqyre.app"
+        // The native library this flavor loads (`SqyreBridge` dlopens it);
+        // the `next` flavor overrides it with the new tree's library.
+        buildConfigField("String", "NATIVE_LIB", "\"sqyre_app\"")
         minSdk = 29
         targetSdk = 35
         versionCode = System.getenv("RELEASE_VERSION")?.let { v ->
@@ -35,6 +38,23 @@ android {
         versionName = System.getenv("RELEASE_VERSION") ?: "0.1.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    // Two flavors, one dimension: `default` is the shipped app;
+    // `next` sideloads beside it with its own application id (the
+    // desktop binary's app_id, main.rs) against the new tree's
+    // library (src/next/AndroidManifest.xml), so the two never
+    // share app-private data.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("default") {
+            dimension = "edition"
+        }
+        create("next") {
+            dimension = "edition"
+            applicationId = "com.sqyre.next"
+            buildConfigField("String", "NATIVE_LIB", "\"sqyre_next_app\"")
         }
     }
 
@@ -58,12 +78,18 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
     // Built-in Kotlin (AGP 9) defaults jvmTarget to compileOptions.targetCompatibility.
-    // cargo-ndk writes libsqyre_app.so into the default jniLibs path
-    // (app/src/main/jniLibs/<abi>/) via scripts/android/build-apk.sh.
+    // cargo-ndk writes the flavor's library into its own jniLibs
+    // source set (default: app/src/default/jniLibs/<abi>/libsqyre_app.so;
+    // next: app/src/next/jniLibs/<abi>/libsqyre_next_app.so) via
+    // scripts/android/build-apk.sh, so no flavor packages the other's.
 }
