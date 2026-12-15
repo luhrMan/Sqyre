@@ -5,7 +5,9 @@
 # (devcontainer). Otherwise re-run inside the project Docker image when Docker
 # is available (same path CI uses).
 #
-#   SQYRE_APPIMAGE_SKIP_BUILD=1 — skip cargo; package existing $CARGO_TARGET_DIR/dist/sqyre
+#   SQYRE_APPIMAGE_SKIP_BUILD=1 — skip cargo; package existing $CARGO_TARGET_DIR/dist/<binary>
+#   SQYRE_PACKAGE=sqyre-next-app — build the new tree's sqyre-next binary
+#                                  (default: sqyre-app / sqyre)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,6 +34,32 @@ if [ -z "$APP_VERSION" ]; then
   exit 1
 fi
 export RELEASE_VERSION="$APP_VERSION"
+
+# Package to build (Gate 4, structure/README.md): default is the shipped
+# app, byte-for-byte the old behaviour; sqyre-next-app is the sideloaded
+# new tree. New crates carry no features but test-support/sandbox (the
+# next-skeleton lock), so for the new tree portal capture is enabled on
+# the kept crates selected alongside it: cargo applies each feature name
+# to the selected packages that declare it (sqyre-capture/sqyre-probe:
+# portal-capture, sqyre-hotkeys: portal-shortcuts).
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
+case "$SQYRE_PACKAGE" in
+  sqyre-app)
+    SQYRE_BINARY="sqyre"
+    SQYRE_PACKAGES="-p sqyre-app"
+    SQYRE_FEATURES="--features portal-capture"
+    ;;
+  sqyre-next-app)
+    SQYRE_BINARY="sqyre-next"
+    SQYRE_PACKAGES="-p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
+    SQYRE_FEATURES="--features portal-capture,portal-shortcuts"
+    ;;
+  *)
+    echo "SQYRE_PACKAGE must be sqyre-app or sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    exit 1
+    ;;
+esac
+export SQYRE_PACKAGE SQYRE_BINARY SQYRE_PACKAGES SQYRE_FEATURES
 
 need_native_tools() {
   have_cmd appimage-builder && have_cmd mksquashfs && have_cmd patchelf && have_cmd cargo
@@ -109,8 +137,8 @@ repack_fast_appimage() {
   local appdir="$1"
   local out_path="$2"
   local runtime payload tmp_out
-  if [ ! -x "$appdir/AppRun" ] && [ ! -x "$appdir/usr/bin/sqyre" ]; then
-    echo "AppDir incomplete (missing AppRun / usr/bin/sqyre): $appdir" >&2
+  if [ ! -x "$appdir/AppRun" ] && [ ! -x "$appdir/usr/bin/$SQYRE_BINARY" ]; then
+    echo "AppDir incomplete (missing AppRun / usr/bin/$SQYRE_BINARY): $appdir" >&2
     exit 1
   fi
   scrub_appdir_path_mappings "$appdir"
@@ -149,6 +177,9 @@ run_native() {
   trap cleanup EXIT
 
   sed -e "s#__APP_VERSION__#$APP_VERSION#g" \
+      -e "s#__SQYRE_PACKAGES__#$SQYRE_PACKAGES#g" \
+      -e "s#__SQYRE_FEATURES__#$SQYRE_FEATURES#g" \
+      -e "s#__SQYRE_BINARY__#$SQYRE_BINARY#g" \
       "$SCRIPT_DIR/AppImageBuilder.yml" > "$RECIPE_TMP"
 
   # appimage-builder calls mksquashfs with xattrs enabled; POSIX ACLs on the AppDir
@@ -242,6 +273,7 @@ run_docker() {
     -e RELEASE_VERSION="$APP_VERSION" \
     -e SQYRE_APPIMAGE_FORCE_NATIVE=1 \
     -e SQYRE_APPIMAGE_SKIP_BUILD="${SQYRE_APPIMAGE_SKIP_BUILD:-}" \
+    -e SQYRE_PACKAGE="$SQYRE_PACKAGE" \
     "$IMAGE" \
     bash -c 'set -euo pipefail; scripts/linux/packaging/appimage/build-appimage.sh'
 

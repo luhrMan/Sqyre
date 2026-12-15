@@ -2,13 +2,15 @@
 # Build a portable Linux release directory.
 #
 # Output layout (under bin/<bundle-name>/):
-#   sqyre          — release binary ($ORIGIN/lib rpath; OCR models embedded)
+#   <binary>       — release binary ($ORIGIN/lib rpath; OCR models embedded)
 #   lib/           — linked .so deps (walked via ldd)
 #
 # Env overrides:
+#   SQYRE_PACKAGE         — cargo package (default: sqyre-app; sqyre-next-app
+#                           builds the new tree's sqyre-next binary)
 #   SQYRE_BUNDLE_NAME     — directory under bin/ (default: sqyre-bundle)
 #   SQYRE_APP_FEATURES    — cargo feature flags (default: --features portal-capture)
-#   CARGO_TARGET_DIR      — where <profile>/sqyre is built
+#   CARGO_TARGET_DIR      — where <profile>/<binary> is built
 #   SQYRE_CARGO_PROFILE   — cargo profile (default: dist — LTO shipping opts)
 #   SQYRE_BUNDLE_SKIP_BUILD=1 — skip cargo; use existing binary
 #
@@ -36,13 +38,39 @@ need_cmd ldd
 need_cmd readlink
 need_cmd file
 
+# Package to build (Gate 4, structure/README.md): default is the shipped
+# app, byte-for-byte the old behaviour; sqyre-next-app is the sideloaded
+# new tree. New crates carry no features but test-support/sandbox (the
+# next-skeleton lock), so for the new tree portal capture is enabled on
+# the kept crates selected alongside it: cargo applies each feature name
+# to the selected packages that declare it (sqyre-capture/sqyre-probe:
+# portal-capture, sqyre-hotkeys: portal-shortcuts).
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
+case "$SQYRE_PACKAGE" in
+  sqyre-app)
+    SQYRE_BINARY="sqyre"
+    SQYRE_PACKAGES="-p sqyre-app"
+    DEFAULT_FEATURES="--features portal-capture"
+    ;;
+  sqyre-next-app)
+    SQYRE_BINARY="sqyre-next"
+    SQYRE_PACKAGES="-p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
+    DEFAULT_FEATURES="--features portal-capture,portal-shortcuts"
+    ;;
+  *)
+    echo "SQYRE_PACKAGE must be sqyre-app or sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    exit 1
+    ;;
+esac
+export SQYRE_PACKAGE SQYRE_BINARY SQYRE_PACKAGES
+
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
 CARGO_PROFILE="${SQYRE_CARGO_PROFILE:-dist}"
 BUNDLE_NAME="${SQYRE_BUNDLE_NAME:-sqyre-bundle}"
 BUNDLE_DIR="$REPO_ROOT/bin/$BUNDLE_NAME"
 LIB_DIR="$BUNDLE_DIR/lib"
-BINARY_SRC="$TARGET_DIR/$CARGO_PROFILE/sqyre"
-BINARY_DST="$BUNDLE_DIR/sqyre"
+BINARY_SRC="$TARGET_DIR/$CARGO_PROFILE/$SQYRE_BINARY"
+BINARY_DST="$BUNDLE_DIR/$SQYRE_BINARY"
 
 # Prefer workspace-local rustup/cargo when present.
 if [ -z "${CARGO_HOME:-}" ] && [ -x "$REPO_ROOT/.cargo-home/bin/cargo" ]; then
@@ -53,7 +81,7 @@ if [ -z "${RUSTUP_HOME:-}" ] && [ -d "$REPO_ROOT/.rustup-home" ]; then
   export RUSTUP_HOME="$REPO_ROOT/.rustup-home"
 fi
 
-SQYRE_APP_FEATURES="${SQYRE_APP_FEATURES:---features portal-capture}"
+SQYRE_APP_FEATURES="${SQYRE_APP_FEATURES:-$DEFAULT_FEATURES}"
 
 # OCR models are embedded via include_bytes! — required at compile time.
 if [ ! -f "$REPO_ROOT/assets/ocr-models/text-detection.onnx" ] ||
@@ -65,9 +93,9 @@ if [ "${SQYRE_BUNDLE_SKIP_BUILD:-}" != "1" ]; then
   echo "Building $CARGO_PROFILE binary ($SQYRE_APP_FEATURES)…"
   (
     cd "$REPO_ROOT"
-    # Intentionally unquoted: features string is one or more cargo args.
+    # Intentionally unquoted: packages/features strings are cargo args.
     # shellcheck disable=SC2086
-    cargo build -p sqyre-app --profile "$CARGO_PROFILE" $SQYRE_APP_FEATURES ${CARGO_FLAGS:-}
+    cargo build $SQYRE_PACKAGES --profile "$CARGO_PROFILE" $SQYRE_APP_FEATURES ${CARGO_FLAGS:-}
   )
 fi
 
@@ -192,17 +220,17 @@ if [ -n "$missing" ]; then
 fi
 
 echo "Bundled release: $BUNDLE_DIR"
-echo "  sqyre     $(du -h "$BINARY_DST" | cut -f1)"
+echo "  $SQYRE_BINARY $(du -h "$BINARY_DST" | cut -f1)"
 echo "  lib/      $(find "$LIB_DIR" -maxdepth 1 -type f -o -type l | wc -l) shared objects"
 echo "  (ocrs models embedded in the binary)"
 echo ""
 case "$SQYRE_APP_FEATURES" in
   *dhat-heap*)
     echo "Heap profile build (dhat-heap): slower allocs; quit cleanly to write dhat-heap.json in cwd."
-    echo "Run:  cd <workdir> && SQYRE_MEM=1 $BUNDLE_DIR/sqyre"
+    echo "Run:  cd <workdir> && SQYRE_MEM=1 $BUNDLE_DIR/$SQYRE_BINARY"
     echo "View: https://nnethercote.github.io/dh_view/dh_view.html"
     ;;
   *)
-    echo "Run: $BUNDLE_DIR/sqyre"
+    echo "Run: $BUNDLE_DIR/$SQYRE_BINARY"
     ;;
 esac

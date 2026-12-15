@@ -88,9 +88,12 @@ The switch-over starts when all of these hold:
 4. `make appimage` / `flatpak` / `windows` / `android` build `sqyre-next`.
    Gate 4 is additive (`SQYRE_PACKAGE`, default `sqyre-app`; Makefile
    targets unchanged): `SQYRE_PACKAGE=sqyre-next-app make windows` builds
-   `bin/sqyre-next.exe` beside the default `bin/sqyre.exe`, and the
-   AppImage and Flatpak legs follow in their own commits. Android already
-   builds `sqyre-next` via `ANDROID_FLAVOR=next`.
+   `bin/sqyre-next.exe` beside the default `bin/sqyre.exe`. The AppImage
+   leg follows the same variable: `bundle-release.sh` and the AppImage
+   recipe build `sqyre-next` with portal capture enabled on the kept
+   crates selected alongside it (the new crates carry no features but
+   `test-support`/`sandbox`). The Flatpak leg follows in its own commit.
+   Android already builds `sqyre-next` via `ANDROID_FLAVOR=next`.
 
 ### Switch-over
 
