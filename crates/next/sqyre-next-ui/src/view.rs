@@ -853,7 +853,47 @@ impl<'a> ShowCx<'a> {
         } else {
             egui::vec2(available, (available * 0.75).clamp(80.0, 240.0))
         };
-        widgets::image_view::log_image_view(ui, textures, state, image, marks, box_size, theme)
+        let (clicked, response) =
+            widgets::image_view::log_image_view(ui, textures, state, image, marks, box_size, theme);
+        if response.hovered() && !expanded {
+            // Hovering a thumbnail shows it larger in its tooltip,
+            // marks drawn (`action-logs.md`) — the shared preview
+            // `log_find_row` uses for a find's context.
+            crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+                widgets::image_view::paint_hover_image(ui, textures, theme, image, marks, &[]);
+                ui.label(&image.label);
+            });
+        }
+        clicked
+    }
+
+    /// One Logs-window find row (`action-logs.md`): a selectable
+    /// row that pins on click. Hovering it shows its tooltip: the
+    /// find's context image (when it has one) with its `rest`
+    /// marks and its own `hot` rect stroked on top, and its screen
+    /// rect in words. Returns whether it was clicked.
+    pub fn log_find_row(
+        &mut self,
+        label: &str,
+        pinned: bool,
+        image: Option<&sqyre_next_ports::LogImage>,
+        rest: &[sqyre_next_ports::DesktopRect],
+        hot: Option<&sqyre_next_ports::DesktopRect>,
+        screen_text: &str,
+    ) -> bool {
+        let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
+        let response = widgets::list::list_row_response(ui, label, pinned);
+        if response.hovered() {
+            crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+                if let Some(image) = image {
+                    let hot: &[sqyre_next_ports::DesktopRect] =
+                        hot.map_or(&[], std::slice::from_ref);
+                    widgets::image_view::paint_hover_image(ui, textures, theme, image, rest, hot);
+                }
+                ui.label(screen_text);
+            });
+        }
+        response.clicked()
     }
 
     /// The action tree over `rows` (app-cached, in pre-order),

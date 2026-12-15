@@ -25,12 +25,18 @@ pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::
 }
 
 /// One selectable list row. Returns whether it was clicked.
+pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
+    list_row_response(ui, label, selected).clicked()
+}
+
+/// [`list_row`] with its response, for callers that hover-anchor
+/// a tooltip to the row.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
-pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
-    ui.selectable_label(selected, label).clicked()
+pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
+    ui.selectable_label(selected, label)
 }
 
 /// A long list over cached rows: only the visible window's rows are

@@ -399,11 +399,107 @@ pub(crate) fn image_view(
     (response, content)
 }
 
+/// Stroke `marks` (rectangles in the image's own pixels) over the
+/// `content` painted for an image of `image_size`, clipped to
+/// `clip`.
+fn stroke_rects(
+    pen: &Pen<'_>,
+    theme: &Theme,
+    image_size: egui::Vec2,
+    content: egui::Rect,
+    clip: egui::Rect,
+    marks: &[sqyre_next_ports::DesktopRect],
+    line: sqyre_next_theme::Line,
+) {
+    if marks.is_empty() || !content.is_positive() {
+        return;
+    }
+    let transform = image_to_screen(image_size, content);
+    let accent = crate::shell::to_egui_color(theme.palette().accent);
+    let stroke = pen.stroke(Points::from(line), accent);
+    for mark in marks {
+        let corners = egui::Rect::from_min_max(
+            egui::pos2(mark.x as f32, mark.y as f32),
+            egui::pos2(mark.right() as f32, mark.bottom() as f32),
+        );
+        let shown = transform.transform_rect(corners).intersect(clip);
+        if shown.is_positive() {
+            pen.rect_stroke(
+                shown,
+                Points::from(sqyre_next_theme::Radius::Xs),
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+}
+
+/// The largest a hover tooltip's image gets: the old logs' hover
+/// box, in points.
+const HOVER_BOX_W: f32 = 360.0;
+const HOVER_BOX_H: f32 = 270.0;
+
+/// A log image fitted to the hover box (never wider than the
+/// tooltip offers), its `rest` marks stroked, then its `hot` marks
+/// (the hovered find) stroked on top in the heavier line: the
+/// shared tooltip preview every log image display shows
+/// (`action-logs.md`). Returns the painted rect.
+pub(crate) fn paint_hover_image(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    image: &sqyre_next_ports::LogImage,
+    rest: &[sqyre_next_ports::DesktopRect],
+    hot: &[sqyre_next_ports::DesktopRect],
+) -> egui::Rect {
+    let Some(tex) = textures.rgba(
+        ui.ctx(),
+        "log-image",
+        image.width,
+        image.height,
+        &image.rgba,
+    ) else {
+        return egui::Rect::NOTHING;
+    };
+    let [w, h] = tex.size();
+    let image_size = egui::Vec2::new(w as f32, h as f32);
+    let scale = fit_scale(
+        image_size.x,
+        image_size.y,
+        HOVER_BOX_W.min(ui.available_width()),
+        HOVER_BOX_H,
+    );
+    let size = image_size * scale;
+    let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let pen = Pen::new(ui.painter());
+    paint_checkered_image(&pen, textures, theme, rect, tex.id());
+    stroke_rects(
+        &pen,
+        theme,
+        image_size,
+        rect,
+        rect,
+        rest,
+        sqyre_next_theme::Line::Mark,
+    );
+    stroke_rects(
+        &pen,
+        theme,
+        image_size,
+        rect,
+        rect,
+        hot,
+        sqyre_next_theme::Line::Focus,
+    );
+    rect
+}
+
 /// A run log's kept frame (`image`): fitted and zoomable like
 /// [`image_view`], with `marks` (rectangles in the image's own
 /// pixels: its annotations and the finds shown on it) outlined over
 /// the painted content. Returns whether it was clicked (the caller
-/// expands it to its zoom view).
+/// expands it to its zoom view) and its response (the caller's
+/// hover anchor).
 pub(crate) fn log_image_view(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -412,7 +508,7 @@ pub(crate) fn log_image_view(
     marks: &[sqyre_next_ports::DesktopRect],
     box_size: egui::Vec2,
     theme: &Theme,
-) -> bool {
+) -> (bool, egui::Response) {
     let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
     let tex = textures.rgba(
         ui.ctx(),
@@ -428,30 +524,20 @@ pub(crate) fn log_image_view(
         handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
         handle_pan_drag(&response, rect, image_size, state);
         handle_middle_pan(ui, &response, rect, image_size, state);
-        if !marks.is_empty() && content.is_positive() {
-            let transform = image_to_screen(image_size, content);
-            let pen = Pen::new(ui.painter());
-            let accent = crate::shell::to_egui_color(theme.palette().accent);
-            let stroke = pen.stroke(Points::from(sqyre_next_theme::Line::Mark), accent);
-            for mark in marks {
-                let corners = egui::Rect::from_min_max(
-                    egui::pos2(mark.x as f32, mark.y as f32),
-                    egui::pos2(mark.right() as f32, mark.bottom() as f32),
-                );
-                let shown = transform.transform_rect(corners).intersect(rect);
-                if shown.is_positive() {
-                    pen.rect_stroke(
-                        shown,
-                        Points::from(sqyre_next_theme::Radius::Xs),
-                        stroke,
-                        egui::StrokeKind::Inside,
-                    );
-                }
-            }
-        }
+        let pen = Pen::new(ui.painter());
+        stroke_rects(
+            &pen,
+            theme,
+            image_size,
+            content,
+            rect,
+            marks,
+            sqyre_next_theme::Line::Mark,
+        );
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &image.label));
-    response.clicked()
+    let clicked = response.clicked();
+    (clicked, response)
 }
 
 /// The zoomable image view as a walk node: the same fitted,

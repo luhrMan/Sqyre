@@ -1073,7 +1073,10 @@ detection interval the platform's own pause — 500 ms on Android,
 100 ms elsewhere (`waiting-actions.md`). Unknown-variable warnings
 now sync into `Problems` on the selected macro's fields (draft
 first, then the saved tree), shown by the walk's field marks and
-never blocking a save (`fields.md`).
+never blocking a save (`fields.md`). Log thumbnails and find rows
+share the fitted-image hover tooltip (marks, the hovered find on
+top, its screen rect in words); hover-enlarge and the desktop
+hover outline remain later (`action-logs.md`).
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

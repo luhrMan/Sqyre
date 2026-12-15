@@ -267,6 +267,30 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).hover();
     }
 
+    /// Hover the largest node whose label contains `needle`
+    /// (scrolling it into view first); panics when absent. For a
+    /// captioned image, whose caption text node shares its words
+    /// with the (larger) image widget.
+    pub fn hover_largest_label_containing(&mut self, needle: &str) {
+        self.inner
+            .query_all_by_label_contains(needle)
+            .max_by(|a, b| {
+                let area = |rect: egui::Rect| rect.width() * rect.height();
+                area(a.rect()).total_cmp(&area(b.rect()))
+            })
+            .unwrap_or_else(|| panic!("no node labelled containing {needle:?}"))
+            .scroll_to_me();
+        self.inner.run();
+        self.inner
+            .query_all_by_label_contains(needle)
+            .max_by(|a, b| {
+                let area = |rect: egui::Rect| rect.width() * rect.height();
+                area(a.rect()).total_cmp(&area(b.rect()))
+            })
+            .expect("label containing survives the scroll")
+            .hover();
+    }
+
     /// The value of the node labelled `label`, if it has one.
     pub fn value_of_label(&self, label: &str) -> Option<String> {
         self.inner

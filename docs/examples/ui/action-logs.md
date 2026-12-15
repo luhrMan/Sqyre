@@ -18,6 +18,8 @@ Each action's log is one list of what it did, attempt by attempt: its text, the 
   `Test: crates/next/sqyre-next-app/src/lib.rs::logs_window_only_start_and_the_latest_attempt_start_open`
 - the one where a logged image's thumbnail is clicked → the image expands to its zoom view in the Logs window
   `Test: crates/next/sqyre-next-app/src/lib.rs::logs_image_click_expands_it`
+- the one where a logged image's thumbnail, then its find row, is hovered → the tooltip shows the image with its marks, the hovered find on top and its screen rect in words, and leaves with the hover
+  `Test: crates/next/sqyre-next-app/src/lib.rs::logs_hover_shows_the_image_tooltip`
 
 ## Out of scope
 

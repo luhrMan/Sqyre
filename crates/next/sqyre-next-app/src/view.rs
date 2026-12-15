@@ -1339,6 +1339,15 @@ pub enum LogDisplayRow {
         find: usize,
         label: String,
         pinned: bool,
+        /// The find's context image for its hover tooltip, when it
+        /// has one (its own image, or its item card's thumbnail).
+        image: Option<sqyre_next_ports::LogImage>,
+        /// The find's rect in that image's pixels, stroked on top
+        /// in the tooltip.
+        hot: Option<sqyre_next_ports::DesktopRect>,
+        /// Where the find lies on the desktop, for the tooltip's
+        /// words.
+        screen: sqyre_next_ports::DesktopRect,
     },
 }
 
@@ -1426,22 +1435,30 @@ pub fn build_log_rows(
                     rows.push(LogDisplayRow::Detail(detail.clone()));
                 }
                 for (find_index, find) in card.finds.iter().enumerate() {
+                    let (image, hot) = find_context(find, Some(card));
                     rows.push(LogDisplayRow::Find {
                         entry: index,
                         find: find_index,
                         label: find_label(find),
                         pinned: pinned == Some((index, find_index)),
+                        image,
+                        hot,
+                        screen: find.screen,
                     });
                 }
             }
             LogEntry::Finds { text, finds } => {
                 rows.push(LogDisplayRow::FindsLine(text.clone()));
                 for (find_index, find) in finds.iter().enumerate() {
+                    let (image, hot) = find_context(find, None);
                     rows.push(LogDisplayRow::Find {
                         entry: index,
                         find: find_index,
                         label: find_label(find),
                         pinned: pinned == Some((index, find_index)),
+                        image,
+                        hot,
+                        screen: find.screen,
                     });
                 }
             }
@@ -1449,6 +1466,26 @@ pub fn build_log_rows(
         }
     }
     rows
+}
+
+/// A find's hover-tooltip context: its own image, or its item
+/// card's thumbnail for a step find, with the find's rect in that
+/// image's pixels.
+fn find_context(
+    find: &sqyre_next_ports::LogFind,
+    card: Option<&sqyre_next_ports::ItemCard>,
+) -> (
+    Option<sqyre_next_ports::LogImage>,
+    Option<sqyre_next_ports::DesktopRect>,
+) {
+    use sqyre_next_ports::FindContext;
+    match &find.context {
+        Some(FindContext::Image { image, rect }) => (Some((**image).clone()), Some(*rect)),
+        Some(FindContext::Step { rect, .. }) => {
+            (card.map(|card| card.thumbnail.clone()), card.map(|_| *rect))
+        }
+        None => (None, None),
+    }
 }
 
 fn find_label(find: &sqyre_next_ports::LogFind) -> String {
@@ -1563,8 +1600,37 @@ impl View for LogsWindowView<'_> {
                         find,
                         label,
                         pinned,
+                        image,
+                        hot,
+                        screen,
                     } => {
-                        if cx.selectable_row(label, *pinned) {
+                        let rest: Vec<sqyre_next_ports::DesktopRect> = image
+                            .as_ref()
+                            .map(|image| {
+                                image
+                                    .annotations
+                                    .iter()
+                                    .map(|annotation| annotation.rect)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let screen_text = format!(
+                            "screen ({},{})–({},{}) · {}×{}",
+                            screen.x,
+                            screen.y,
+                            screen.right(),
+                            screen.bottom(),
+                            (screen.right() - screen.x).max(0),
+                            (screen.bottom() - screen.y).max(0),
+                        );
+                        if cx.log_find_row(
+                            label,
+                            *pinned,
+                            image.as_ref(),
+                            &rest,
+                            hot.as_ref(),
+                            &screen_text,
+                        ) {
                             let path = self
                                 .path
                                 .child(Segment::Field("log-find"))

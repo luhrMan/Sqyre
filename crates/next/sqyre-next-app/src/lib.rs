@@ -10286,6 +10286,65 @@ mod tests {
         );
     }
 
+    /// Hovering a log thumbnail or a find row shows the shared
+    /// tooltip preview: the image with its marks, the hovered find
+    /// on top and its screen rect in words (action-logs.md).
+    #[test]
+    fn logs_hover_shows_the_image_tooltip() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        use sqyre_next_ports::{
+            ActionLogger, DesktopRect, FindContext, LogEntry, LogFind, LogImage,
+        };
+        let image = LogImage::from_rgba("region".into(), 4, 2, vec![255; 32]).expect("4x2 RGBA");
+        app.shared
+            .log
+            .log(action_id, LogEntry::Section("Attempt 1".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Image(image.clone()));
+        app.shared.log.log(
+            action_id,
+            LogEntry::Finds {
+                text: "found:".into(),
+                finds: vec![LogFind {
+                    label: "Find #1".into(),
+                    detail: None,
+                    screen: DesktopRect::new(10, 20, 30, 40),
+                    context: Some(FindContext::Image {
+                        image: std::sync::Arc::new(image),
+                        rect: DesktopRect::new(1, 0, 2, 2),
+                    }),
+                }],
+            },
+        );
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.state_mut().apply(vec![Intent::Open(
+            Path::action(action_id).child(Segment::Named("logs")),
+        )]);
+        harness.run_steps(3);
+        let before = harness.label_rects("region").len();
+        assert!(!harness.has_label_contains("30×40"), "no tooltip yet");
+        harness.hover_largest_label_containing("region");
+        harness.run();
+        assert!(
+            harness.label_rects("region").len() > before,
+            "hovering the thumbnail shows its tooltip caption"
+        );
+        harness.hover_label("Find #1 screen (10,20)-(40,60)");
+        harness.run();
+        assert!(
+            harness.has_label_contains("30×40"),
+            "hovering the find shows its screen rect in the tooltip"
+        );
+        harness.hover_largest_label_containing("region");
+        harness.run();
+        assert!(
+            !harness.has_label_contains("30×40"),
+            "the find tooltip leaves with the hover"
+        );
+    }
+
     /// While macro recording captures, the hub fan snaps shut
     /// (recording-input.md); the buttons themselves clear through
     /// the empty snapshot sync (overlay crate test).
