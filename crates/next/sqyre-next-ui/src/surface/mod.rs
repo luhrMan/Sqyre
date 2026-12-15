@@ -17,13 +17,6 @@ pub(crate) enum SurfaceKind {
     /// A choice, a suggestion list, a row menu.
     Popup,
     /// A command that asks first, or a recorder.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the recorder prompt's first production caller is next-app's recorder page; the Harness fixture exercises it until then"
-        )
-    )]
     Prompt,
     /// A node deeper than the right panel.
     Window,
@@ -106,13 +99,6 @@ impl<'a> Surface<'a> {
     /// its buttons (`Modal`; the map's prompts carry no title).
     /// Opening and closing are the caller's state; `show` renders
     /// while called.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the recorder prompt's first production caller is next-app's recorder page; the Harness fixture exercises it until then"
-        )
-    )]
     pub(crate) fn prompt(id: egui::Id) -> Self {
         Self {
             kind: SurfaceKind::Prompt,

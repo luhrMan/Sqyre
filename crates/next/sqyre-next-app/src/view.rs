@@ -164,6 +164,10 @@ pub struct MacroCenterView<'a> {
     pub selected_action: Option<EntityId<kind::Action>>,
     pub macro_path: Path,
     pub rename_text: &'a mut String,
+    /// Whether Rename may run (the app's enablement table).
+    pub rename_enabled: bool,
+    /// A delete awaiting confirmation: its path and prompt message.
+    pub confirm_delete: Option<(Path, String)>,
 }
 
 impl View for MacroCenterView<'_> {
@@ -174,10 +178,18 @@ impl View for MacroCenterView<'_> {
             if cx.text_edit("Macro name", &mut *self.rename_text) {
                 cx.intent(Intent::Edited(macro_path.clone()));
             }
-            if cx.icon_button(ButtonIcon::Glyph(glyph::PENCIL), "Rename") {
+            if cx.icon_button_enabled(
+                ButtonIcon::Glyph(glyph::PENCIL),
+                "Rename",
+                self.rename_enabled,
+                "A macro is running, or the library is read-only",
+            ) {
                 cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
             }
         });
+        if let Some((path, message)) = &self.confirm_delete {
+            cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+        }
         let rows = self.rows;
         let selected = self.selected_action;
         let outcome = cx.tree_view(rows, selected);

@@ -36,6 +36,20 @@ use view::{
     ToolbarView,
 };
 
+/// A delete the user asked for, waiting on its confirm prompt. The ops
+/// are rebuilt from the path on confirm and previewed again there.
+struct PendingDelete {
+    path: Path,
+    message: String,
+}
+
+/// One action's wire bytes, for the draft-dirty measure.
+fn wire_bytes(action: &Action) -> Vec<u8> {
+    serde_yaml::to_string(action)
+        .map(String::into_bytes)
+        .unwrap_or_default()
+}
+
 /// Why the app could not start.
 #[derive(Debug, thiserror::Error)]
 pub enum StartupError {
@@ -72,6 +86,10 @@ pub struct SqyreApp {
     selected_action: Option<EntityId<kind::Action>>,
     draft: Option<Draft<Action>>,
     draft_base: Option<Action>,
+    /// Cached dirty measure over wire bytes (see `recompute_draft_dirty`).
+    draft_dirty: bool,
+    /// A delete awaiting its confirm prompt, with the message it shows.
+    pending_delete: Option<PendingDelete>,
     rename_text: String,
     running: Option<JobId>,
     running_macro: Option<EntityName<kind::Macro>>,
@@ -156,6 +174,8 @@ impl SqyreApp {
             selected_action: None,
             draft: None,
             draft_base: None,
+            draft_dirty: false,
+            pending_delete: None,
             rename_text: String::new(),
             running: None,
             running_macro: None,
@@ -279,6 +299,7 @@ impl SqyreApp {
         let Some(action_id) = self.selected_action else {
             self.draft = None;
             self.draft_base = None;
+            self.draft_dirty = false;
             return;
         };
         if self
@@ -292,6 +313,7 @@ impl SqyreApp {
         let Some(target) = library.target::<kind::Action>(action_id) else {
             self.draft = None;
             self.draft_base = None;
+            self.draft_dirty = false;
             self.selected_action = None;
             return;
         };
@@ -299,20 +321,25 @@ impl SqyreApp {
             Some(draft) => {
                 self.draft_base = Some(draft.value.clone());
                 self.draft = Some(draft);
+                self.recompute_draft_dirty();
             }
             None => {
                 self.draft = None;
                 self.draft_base = None;
+                self.draft_dirty = false;
                 self.selected_action = None;
             }
         }
     }
 
-    fn draft_dirty(&self) -> bool {
-        match (&self.draft, &self.draft_base) {
-            (Some(draft), Some(base)) => &draft.value != base,
+    /// Whether the draft's wire bytes differ from its base's, so a
+    /// case-only rename counts as a change. Cached and recomputed when
+    /// the draft changes (`Edited`), never encoded per frame.
+    fn recompute_draft_dirty(&mut self) {
+        self.draft_dirty = match (&self.draft, &self.draft_base) {
+            (Some(draft), Some(base)) => wire_bytes(&draft.value) != wire_bytes(base),
             _ => false,
-        }
+        };
     }
 
     /// Rebuild every derived cache from the library. Called on a
@@ -340,6 +367,7 @@ impl SqyreApp {
             self.selected_action = None;
             self.draft = None;
             self.draft_base = None;
+            self.draft_dirty = false;
         }
         if let Some(id) = self.selected_macro {
             if let Some((name, _)) = library.macros().by_id(id) {
@@ -353,14 +381,35 @@ impl SqyreApp {
             .map(|(_, macro_)| view::build_tree_rows(&macro_.root))
             .unwrap_or_default();
         if let Some(action_id) = self.selected_action {
-            let still_there = self
+            let current = self
                 .selected_macro
                 .and_then(|id| library.macros().by_id(id))
-                .is_some_and(|(_, macro_)| macro_.root.find_by_id(action_id).is_some());
-            if !still_there {
-                self.selected_action = None;
-                self.draft = None;
-                self.draft_base = None;
+                .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned());
+            match current {
+                None => {
+                    self.selected_action = None;
+                    self.draft = None;
+                    self.draft_base = None;
+                    self.draft_dirty = false;
+                }
+                Some(current) => {
+                    // The action changed under an open draft (another
+                    // commit, undo, a reload): rebase the draft onto the
+                    // new base, keeping the user's edits, and say so once.
+                    if self.draft.is_some()
+                        && self
+                            .draft_base
+                            .as_ref()
+                            .is_some_and(|base| base != &current)
+                    {
+                        self.draft_base = Some(current);
+                        self.recompute_draft_dirty();
+                        self.problems.lock().warning(
+                            Path::action(action_id),
+                            "This action changed elsewhere; your edits still apply on top of the new version",
+                        );
+                    }
+                }
             }
         }
         self.live_filters = collect_live_filters(&library);
@@ -469,7 +518,7 @@ impl SqyreApp {
         let Some(action_id) = self.selected_action else {
             return;
         };
-        if !self.draft_dirty() {
+        if !self.draft_dirty {
             return;
         }
         // Ordinary validation failures keep the draft for fixing.
@@ -500,6 +549,7 @@ impl SqyreApp {
                         self.draft_base = Some(fresh.value.clone());
                         fresh.value = edited_value;
                         self.draft = Some(fresh);
+                        self.recompute_draft_dirty();
                     }
                 }
             }
@@ -560,8 +610,8 @@ impl SqyreApp {
         };
         match result {
             Ok(()) => {
-                self.draft = None;
-                self.draft_base = None;
+                // An open draft rebases onto the undone/redone value in
+                // refresh_derived (or is dropped there if its action is gone).
                 self.refresh_derived();
             }
             Err(error) => self.report(Path::root(), error.to_string()),
@@ -577,6 +627,7 @@ impl SqyreApp {
                     self.selected_action = None;
                     self.draft = None;
                     self.draft_base = None;
+                    self.draft_dirty = false;
                     if let Some((name, macro_)) = self.handle.library().macros().by_id(id) {
                         self.rename_text = name.as_str().to_string();
                         self.tree_rows = view::build_tree_rows(&macro_.root);
@@ -587,6 +638,7 @@ impl SqyreApp {
                 self.selected_action = Some(*id);
                 self.draft = None;
                 self.draft_base = None;
+                self.draft_dirty = false;
             }
             _ => {}
         }
@@ -633,17 +685,20 @@ impl SqyreApp {
         {
             return;
         }
-        let Some(draft) = &self.draft else {
-            return;
-        };
-        if draft.target().id() != action_id {
-            return;
+        {
+            let Some(draft) = &self.draft else {
+                return;
+            };
+            if draft.target().id() != action_id {
+                return;
+            }
+            let scope = Path::action(action_id);
+            self.problems.lock().retain_not_at(&scope);
+            if let Err(error) = self.validate_draft_value(&draft.value) {
+                self.problems.lock().error(scope, error.to_string());
+            }
         }
-        let scope = Path::action(action_id);
-        self.problems.lock().retain_not_at(&scope);
-        if let Err(error) = self.validate_draft_value(&draft.value) {
-            self.problems.lock().error(scope, error.to_string());
-        }
+        self.recompute_draft_dirty();
     }
 
     fn rename_selected(&mut self, path: &Path) {
@@ -675,16 +730,62 @@ impl SqyreApp {
         }
     }
 
-    fn delete_selected(&mut self, path: &Path) {
-        let Some(id) = path
-            .segments()
-            .iter()
-            .find_map(|segment| match segment {
-                Segment::Macro(id) => Some(*id),
-                _ => None,
-            })
-            .or(self.selected_macro)
-        else {
+    /// Ask first (a destructive command): preview the delete, remember
+    /// it, and let the confirm prompt show its message. Nothing commits
+    /// here.
+    fn request_delete(&mut self, path: &Path) {
+        let Some(id) = self.macro_at(path) else {
+            return;
+        };
+        let Some((name, _)) = self.handle.library().macros().by_id(id) else {
+            return;
+        };
+        let name = name.as_str().to_string();
+        let Some(target) = self.handle.library().target::<kind::Macro>(id) else {
+            return;
+        };
+        let scope = Path::macro_(id);
+        let Some(writer) = self.handle.writer() else {
+            self.report(
+                scope.clone(),
+                "the library did not load, so nothing was saved".to_string(),
+            );
+            return;
+        };
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut self.live_filters,
+        };
+        let message = match writer.preview(vec![Op::delete(target)], &live) {
+            Ok(checked) => {
+                let report = checked.report().clone();
+                let mut text = format!("Delete macro {name}?");
+                for edit in report.edits() {
+                    text.push_str(&format!("\n{edit}"));
+                }
+                text
+            }
+            Err(error) => {
+                self.report(scope.clone(), error.to_string());
+                return;
+            }
+        };
+        self.pending_delete = Some(PendingDelete {
+            path: scope,
+            message,
+        });
+    }
+
+    /// The prompt's confirm: rebuild the delete's ops from the pending
+    /// path and commit them as one step (re-previewed inside the commit).
+    fn confirm_delete(&mut self, path: &Path) {
+        let Some(pending) = self.pending_delete.take() else {
+            return;
+        };
+        if pending.path != *path {
+            self.pending_delete = Some(pending);
+            return;
+        }
+        let Some(id) = self.macro_at(path) else {
             return;
         };
         let Some(target) = self.handle.library().target::<kind::Macro>(id) else {
@@ -694,6 +795,102 @@ impl SqyreApp {
         if self.commit_ops(vec![Op::delete(target)], &scope) {
             self.refresh_derived();
         }
+    }
+
+    fn macro_at(&self, path: &Path) -> Option<EntityId<kind::Macro>> {
+        path.segments()
+            .iter()
+            .find_map(|segment| match segment {
+                Segment::Macro(id) => Some(*id),
+                _ => None,
+            })
+            .or(self.selected_macro)
+    }
+
+    fn writable(&mut self) -> bool {
+        self.handle.writer().is_some()
+    }
+
+    fn undo_state(&mut self) -> sqyre_next_persist::UndoState {
+        self.handle
+            .writer()
+            .map(|writer| writer.undo_state())
+            .unwrap_or_default()
+    }
+
+    /// Whether `command` at `path` may run right now — the one table
+    /// every offer of a command (button, menu, shortcut, palette)
+    /// reads, and dispatch re-checks (`shell.md` Commands). While a
+    /// macro runs, every command that changes it is unavailable.
+    fn command_enabled(&mut self, path: &Path, command: Command) -> bool {
+        let running = self.running.is_some();
+        match command {
+            Command::New => self.writable() && !running,
+            Command::Duplicate | Command::Rename | Command::Delete => {
+                self.macro_at(path)
+                    .is_some_and(|id| self.handle.library().macros().by_id(id).is_some())
+                    && self.writable()
+                    && !running
+            }
+            Command::Move => self.keyboard_move(path).is_some() && self.writable() && !running,
+            Command::Save => {
+                self.draft.is_some() && self.draft_dirty && self.writable() && !running
+            }
+            Command::Revert => self.draft.is_some(),
+            Command::Undo => {
+                let undo = self.undo_state();
+                self.writable() && !running && undo.can_undo
+            }
+            Command::Redo => {
+                let undo = self.undo_state();
+                self.writable() && !running && undo.can_redo
+            }
+            Command::RunMacro => {
+                !running
+                    && self.macro_at(path).is_some_and(|id| {
+                        self.macro_names
+                            .iter()
+                            .any(|(mid, _, runnable)| *mid == id && *runnable)
+                    })
+            }
+            Command::StopRun => running,
+            Command::DismissWarnings => self
+                .problems
+                .lock()
+                .iter()
+                .any(|p| p.severity == Severity::Warning),
+        }
+    }
+
+    /// The keyboard move `path` names: an action plus a
+    /// `Field("move-up")` / `Field("move-down")` segment, resolved to
+    /// the adjacent slot in its own list.
+    fn keyboard_move(&self, path: &Path) -> Option<sqyre_next_ui::TreeMove> {
+        let down = path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("move-down")));
+        let up = path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("move-up")));
+        if down == up {
+            return None;
+        }
+        let action_id = path.segments().iter().find_map(|segment| match segment {
+            Segment::Action(id) => Some(*id),
+            _ => None,
+        })?;
+        let root = self
+            .selected_macro
+            .and_then(|id| self.handle.library().macros().by_id(id))
+            .map(|(_, macro_)| &macro_.root)?;
+        let (to, slot) = adjacent_slot(root, action_id, down)?;
+        Some(sqyre_next_ui::TreeMove {
+            source: action_id,
+            to,
+            slot,
+        })
     }
 
     fn duplicate_selected(&mut self, path: &Path) {
@@ -743,6 +940,11 @@ impl SqyreApp {
     }
 
     fn run_command(&mut self, path: &Path, command: Command) {
+        // Dispatch re-checks enablement: a command offered while disabled
+        // (a shortcut, a palette entry, a stale menu) does nothing.
+        if !self.command_enabled(path, command) {
+            return;
+        }
         match command {
             Command::RunMacro => self.launch_selected(),
             Command::StopRun => self.bridges.stop.raise(),
@@ -750,6 +952,7 @@ impl SqyreApp {
             Command::Revert => {
                 self.draft = None;
                 self.draft_base = None;
+                self.draft_dirty = false;
                 if let Some(id) = self.selected_action {
                     self.problems.lock().retain_not_at(&Path::action(id));
                 }
@@ -757,13 +960,83 @@ impl SqyreApp {
             Command::Undo => self.undo_redo(true),
             Command::Redo => self.undo_redo(false),
             Command::Rename => self.rename_selected(path),
-            Command::Delete => self.delete_selected(path),
+            Command::Delete => self.request_delete(path),
             Command::New => self.new_macro(),
             Command::Duplicate => self.duplicate_selected(path),
             Command::DismissWarnings => self.problems.lock().dismiss_warnings(),
-            Command::Move => {}
+            Command::Move => {
+                if let Some(moved) = self.keyboard_move(path) {
+                    self.move_action(moved);
+                }
+            }
         }
     }
+}
+
+/// The slot beside `action_id` in its own list: before its previous
+/// sibling (up) or after its next one (down). `None` at either end,
+/// and for the root itself, which has no containing list.
+fn adjacent_slot(
+    root: &Action,
+    action_id: EntityId<kind::Action>,
+    down: bool,
+) -> Option<(
+    sqyre_next_domain::TreeNodeRef,
+    sqyre_next_domain::InsertSlot,
+)> {
+    use sqyre_next_domain::{InsertSlot, TreeNodeRef};
+    fn in_list(
+        list: TreeNodeRef,
+        kids: &[Action],
+        action_id: EntityId<kind::Action>,
+        down: bool,
+    ) -> Option<(TreeNodeRef, InsertSlot)> {
+        let pos = kids.iter().position(|a| a.id == action_id)?;
+        if down {
+            kids.get(pos + 1)
+                .map(|next| (list, InsertSlot::After(next.id)))
+        } else {
+            (pos > 0).then(|| (list, InsertSlot::Before(kids[pos - 1].id)))
+        }
+    }
+    fn search(
+        action: &Action,
+        action_id: EntityId<kind::Action>,
+        down: bool,
+    ) -> Option<(TreeNodeRef, InsertSlot)> {
+        if let Some(found) = in_list(
+            TreeNodeRef::Action(action.id),
+            action.children(),
+            action_id,
+            down,
+        ) {
+            return Some(found);
+        }
+        if let Some(kids) = action.else_children() {
+            if let Some(found) = in_list(
+                TreeNodeRef::ElseFolder {
+                    parent_id: action.id,
+                },
+                kids,
+                action_id,
+                down,
+            ) {
+                return Some(found);
+            }
+        }
+        for child in action.children() {
+            if let Some(found) = search(child, action_id, down) {
+                return Some(found);
+            }
+        }
+        for child in action.else_children().unwrap_or(&[]) {
+            if let Some(found) = search(child, action_id, down) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    search(root, action_id, down)
 }
 
 /// Derived coordinate geometries for the walk's canvases, from
@@ -886,6 +1159,7 @@ fn select_new_macro(app: &mut SqyreApp, before: &HashSet<EntityId<kind::Macro>>)
         app.selected_action = None;
         app.draft = None;
         app.draft_base = None;
+        app.draft_dirty = false;
         if let Some((name, macro_)) = app.handle.library().macros().by_id(*id) {
             app.rename_text = name.as_str().to_string();
             app.tree_rows = view::build_tree_rows(&macro_.root);
@@ -900,19 +1174,26 @@ impl App for SqyreApp {
         self.poll_jobs();
         self.refresh_problem_flags();
         self.ensure_draft();
-        let undo = self
-            .handle
-            .writer()
-            .map(|writer| writer.undo_state())
-            .unwrap_or_default();
+        let undo = if self.running.is_some() {
+            sqyre_next_persist::UndoState::default()
+        } else {
+            self.undo_state()
+        };
         let selected = self.selected_macro;
         let macro_path = selected.map(Path::macro_);
+        let rename_enabled = macro_path
+            .as_ref()
+            .is_some_and(|path| self.command_enabled(path, Command::Rename));
+        let confirm_delete = self
+            .pending_delete
+            .as_ref()
+            .map(|pending| (pending.path.clone(), pending.message.clone()));
         let can_run = selected.is_some_and(|id| {
             self.macro_names
                 .iter()
                 .any(|(mid, _, runnable)| *mid == id && *runnable)
         });
-        let dirty = self.draft_dirty();
+        let dirty = self.draft_dirty;
         let (errors, warnings, first, newest_since) = {
             let problems = self.problems.lock();
             let errors = problems
@@ -962,6 +1243,8 @@ impl App for SqyreApp {
                         selected_action: self.selected_action,
                         macro_path: macro_path.unwrap_or_default(),
                         rename_text: &mut self.rename_text,
+                        rename_enabled,
+                        confirm_delete,
                     },
                     form: ActionFormView {
                         draft: self.draft.as_mut(),
@@ -980,7 +1263,17 @@ impl App for SqyreApp {
         for intent in intents {
             match intent {
                 Intent::Select(path) => self.select(&path),
-                Intent::Open(_) | Intent::Close(_) | Intent::Confirm(_) => {}
+                Intent::Open(_) => {}
+                Intent::Close(path) => {
+                    if self
+                        .pending_delete
+                        .as_ref()
+                        .is_some_and(|pending| pending.path == path)
+                    {
+                        self.pending_delete = None;
+                    }
+                }
+                Intent::Confirm(path) => self.confirm_delete(&path),
                 Intent::Run(path, command) => self.run_command(&path, command),
                 Intent::Edited(path) => self.edited(&path),
                 Intent::MoveAction(moved) => self.move_action(moved),
@@ -1169,9 +1462,10 @@ mod tests {
                 search.blur = 42;
             }
         }
-        assert!(app.draft_dirty());
+        app.recompute_draft_dirty();
+        assert!(app.draft_dirty);
         app.save_draft();
-        assert!(!app.draft_dirty());
+        assert!(!app.draft_dirty);
         let saved = app
             .handle
             .library()
@@ -1250,6 +1544,7 @@ mod tests {
                 search.blur = 42;
             }
         }
+        app.recompute_draft_dirty();
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         assert!(harness.has_label_contains("Farm"), "macro list renders");
         assert!(harness.has_label_contains("Image Search"), "tree renders");
@@ -1261,7 +1556,7 @@ mod tests {
         harness.run();
         let app = harness.state();
         assert!(
-            !app.draft_dirty(),
+            !app.draft_dirty,
             "problems: {:?}",
             app.problems
                 .lock()
@@ -1552,6 +1847,271 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The enablement table (`shell.md` Commands): every command,
+    /// every state — clean, dirty, running, read-only.
+    #[test]
+    fn command_enablement_table() {
+        let (mut app, _dir, macro_id, action_id) = app_with_macro();
+        let macro_path = Path::macro_(macro_id);
+        let action_path = Path::action(action_id);
+        // Clean draft, history present, nothing running.
+        assert!(
+            !app.command_enabled(&action_path, Command::Save),
+            "clean-save"
+        );
+        assert!(
+            app.command_enabled(&action_path, Command::Revert),
+            "draft-revert"
+        );
+        assert!(app.command_enabled(&macro_path, Command::Delete), "delete");
+        assert!(app.command_enabled(&macro_path, Command::Rename), "rename");
+        assert!(
+            app.command_enabled(&macro_path, Command::Duplicate),
+            "duplicate"
+        );
+        assert!(app.command_enabled(&Path::root(), Command::New), "new");
+        assert!(app.command_enabled(&Path::root(), Command::Undo), "undo");
+        assert!(
+            !app.command_enabled(&Path::root(), Command::Redo),
+            "redo-empty"
+        );
+        assert!(
+            !app.command_enabled(&Path::root(), Command::StopRun),
+            "stop-idle"
+        );
+        assert!(
+            !app.command_enabled(&Path::root(), Command::DismissWarnings),
+            "no-warnings"
+        );
+        // Dirty draft: Save enables.
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
+                search.blur = 42;
+            }
+        }
+        app.recompute_draft_dirty();
+        assert!(
+            app.command_enabled(&action_path, Command::Save),
+            "dirty-save"
+        );
+        // While a macro runs, every command that changes it is off.
+        app.running = Some(app.jobs.spawn(|| ()));
+        assert!(
+            !app.command_enabled(&action_path, Command::Save),
+            "running-save"
+        );
+        assert!(
+            !app.command_enabled(&macro_path, Command::Delete),
+            "running-delete"
+        );
+        assert!(
+            !app.command_enabled(&macro_path, Command::Rename),
+            "running-rename"
+        );
+        assert!(
+            !app.command_enabled(&Path::root(), Command::New),
+            "running-new"
+        );
+        assert!(
+            !app.command_enabled(&Path::root(), Command::Undo),
+            "running-undo"
+        );
+        assert!(
+            app.command_enabled(&Path::root(), Command::StopRun),
+            "running-stop"
+        );
+        assert!(
+            app.command_enabled(&action_path, Command::Revert),
+            "running-revert-discards-local-edits"
+        );
+        app.running = None;
+        // A warning enables its dismiss.
+        app.problems.lock().warning(Path::root(), "careful");
+        assert!(
+            app.command_enabled(&Path::root(), Command::DismissWarnings),
+            "warnings-dismiss"
+        );
+    }
+
+    /// A read-only library (db.yaml did not load) enables no change.
+    #[test]
+    fn command_enablement_on_a_readonly_library() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(data.db_file(), "this is not a db\n").expect("bad db");
+        let mut app = SqyreApp::load(&data).expect("app opens read-only");
+        assert!(!app.writable(), "no writer");
+        assert!(
+            !app.command_enabled(&Path::root(), Command::New),
+            "readonly-new"
+        );
+        assert!(
+            !app.command_enabled(&Path::root(), Command::Undo),
+            "readonly-undo"
+        );
+    }
+
+    /// A case-only change is a change: dirty is measured over wire bytes.
+    #[test]
+    fn a_case_only_edit_is_dirty() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
+                search.name = "find".to_string();
+            }
+        }
+        app.recompute_draft_dirty();
+        assert!(app.draft_dirty, "case-only rename counts");
+    }
+
+    /// The library changes under an open draft: the draft rebases onto
+    /// the new base, keeps its edits, and says so once.
+    #[test]
+    fn a_draft_rebases_when_its_action_changed_elsewhere() {
+        let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
+                search.blur = 99;
+            }
+        }
+        app.recompute_draft_dirty();
+        // Commit a different blur through the door, as another change would.
+        let scope = Path::root();
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Action>(action_id)
+            .expect("target");
+        let mut other = app.handle.library().draft::<Action>(target).expect("draft");
+        if let ActionKind::ImageSearch(search) = &mut other.value.kind {
+            search.blur = 7;
+        }
+        assert!(app.commit_ops(vec![Op::update(other)], &scope));
+        app.refresh_derived();
+        let draft = app.draft.as_ref().expect("draft kept");
+        match &draft.value.kind {
+            ActionKind::ImageSearch(search) => assert_eq!(search.blur, 99, "edits kept"),
+            other => panic!("expected ImageSearch, got {other:?}"),
+        }
+        match &app.draft_base.expect("base").kind {
+            ActionKind::ImageSearch(search) => {
+                assert_eq!(search.blur, 7, "base is the new library value")
+            }
+            other => panic!("expected ImageSearch, got {other:?}"),
+        }
+        assert!(app.draft_dirty, "still dirty against the new base");
+        let warnings: Vec<String> = app
+            .problems
+            .lock()
+            .iter()
+            .filter(|p| p.severity == Severity::Warning)
+            .map(|p| p.message.clone())
+            .collect();
+        assert!(
+            warnings.iter().any(|m| m.contains("changed elsewhere")),
+            "{warnings:?}"
+        );
+    }
+
+    /// Delete asks first: the prompt shows the preview, Confirm commits
+    /// as one step, Cancel commits nothing.
+    #[test]
+    fn delete_asks_before_it_commits() {
+        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+        let macro_path = Path::macro_(macro_id);
+        app.apply(vec![Intent::Run(macro_path.clone(), Command::Delete)]);
+        assert!(app.pending_delete.is_some(), "pending after Delete");
+        assert!(
+            app.handle.library().macros().by_id(macro_id).is_some(),
+            "nothing committed yet"
+        );
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Delete macro Farm?"),
+            "confirm prompt shows the preview"
+        );
+        harness.click_label("Cancel");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(state.pending_delete.is_none(), "cancel clears the pending");
+        assert!(
+            state.handle.library().macros().by_id(macro_id).is_some(),
+            "cancel commits nothing"
+        );
+    }
+
+    #[test]
+    fn delete_confirm_commits_one_step() {
+        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+        let macro_path = Path::macro_(macro_id);
+        app.apply(vec![Intent::Run(macro_path.clone(), Command::Delete)]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Delete");
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            assert!(state.pending_delete.is_none());
+            assert!(
+                state.handle.library().macros().by_id(macro_id).is_none(),
+                "confirmed delete committed"
+            );
+        }
+        assert!(
+            harness.state_mut().undo_state().can_undo,
+            "the delete is one undo step"
+        );
+    }
+
+    /// Keyboard move: Run(path + move-up, Move) swaps adjacent siblings
+    /// through the same commit door as a drag.
+    #[test]
+    fn keyboard_move_swaps_adjacent_actions() {
+        let (mut app, _dir, macro_id, _first_id) = app_with_macro();
+        // Add a second named Image Search after the first.
+        let scope = Path::root();
+        let root_id = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .id;
+        let second = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
+            name: "Second".to_string(),
+            ..Default::default()
+        })));
+        let insert = Op::create::<Action>(
+            sqyre_next_persist::InTree {
+                parent: sqyre_next_domain::TreeNodeRef::Action(root_id),
+                slot: sqyre_next_domain::InsertSlot::Last,
+            },
+            second,
+        );
+        assert!(app.commit_ops(vec![insert], &scope));
+        app.refresh_derived();
+        let second_id = app.tree_rows[2].node.owner();
+        let labels_before: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(labels_before[1].contains("Find"), "{labels_before:?}");
+        assert!(labels_before[2].contains("Second"), "{labels_before:?}");
+        let up_path = Path::action(second_id).child(Segment::Field("move-up"));
+        assert!(
+            app.command_enabled(&up_path, Command::Move),
+            "move-up enabled"
+        );
+        app.apply(vec![Intent::Run(up_path, Command::Move)]);
+        let labels_after: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(labels_after[1].contains("Second"), "{labels_after:?}");
+        assert!(labels_after[2].contains("Find"), "{labels_after:?}");
     }
 
     /// Owner-copy broken count for the 0d live gate: set

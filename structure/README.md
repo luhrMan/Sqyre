@@ -981,7 +981,11 @@ values as written and mark their rows, with no clamp-on-load (owner,
 `sqyre-next-persist::settings` with a fresh wire shape (owner,
 2026-12-14); the app loads it at startup, clamps only at the point of
 use (`run_options()`, theme, panic key), and saves it after each
-applied intent batch when it differs from its last save.
+applied intent batch when it differs from its last save. Every
+`Command` dispatches through one enablement table (clean, dirty,
+running, read-only), deletes preview and confirm before committing,
+a draft is dirty by wire bytes and rebases when its action changed
+elsewhere, and `Command::Move` moves an action beside its sibling.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

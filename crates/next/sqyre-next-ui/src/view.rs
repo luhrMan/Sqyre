@@ -575,6 +575,39 @@ impl<'a> ShowCx<'a> {
         });
     }
 
+    /// A blocking confirm prompt for `path` (the Prompt surface):
+    /// `message`, then the confirm button (`icon`, `confirm_label`)
+    /// and Cancel. Confirming emits `Intent::Confirm(path)`;
+    /// cancelling emits `Intent::Close(path)`. The caller owns
+    /// whether the prompt is showing at all — it renders while this
+    /// is called, and only those two buttons close it.
+    pub fn confirm_prompt(
+        &mut self,
+        path: &Path,
+        message: &str,
+        confirm_label: &str,
+        icon: ButtonIcon,
+    ) {
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let path = path.clone();
+        let message = message.to_string();
+        let confirm_label = confirm_label.to_string();
+        let id = ui.make_persistent_id(&path);
+        crate::surface::Surface::prompt(id).show(ui, |ui| {
+            let mut cx =
+                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
+            cx.text(&message);
+            cx.horizontal(|cx| {
+                if cx.icon_button(icon, &confirm_label) {
+                    cx.intent(Intent::Confirm(path.clone()));
+                }
+                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                    cx.intent(Intent::Close(path.clone()));
+                }
+            });
+        });
+    }
+
     /// The action tree over `rows` (app-cached, in pre-order),
     /// scrolled in its own area and keyed by this node's path.
     pub fn tree_view(

@@ -411,6 +411,94 @@ mod tests {
         );
     }
 
+    struct ConfirmRoot;
+
+    impl View for ConfirmRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.confirm_prompt(
+                &Path::root(),
+                "Delete Farm?",
+                "Delete",
+                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::TRASH),
+            );
+        }
+    }
+
+    struct ConfirmApp {
+        intents: Vec<Intent>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl ConfirmApp {
+        fn new() -> Self {
+            Self {
+                intents: Vec::new(),
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for ConfirmApp {
+        type Root<'a> = ConfirmRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: ConfirmRoot,
+                jobs: self.jobs.clone(),
+                theme: Theme::brand(),
+                cx: &self.cx,
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            self.intents.extend(intents);
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// The confirm prompt renders its message and buttons, and each
+    /// button emits its intent for the path it was shown for.
+    #[test]
+    fn confirm_prompt_emits_confirm_and_close() {
+        let mut harness = Harness::new(ConfirmApp::new());
+        harness.run();
+        assert!(harness.has_label_contains("Delete Farm?"));
+        harness.click_label("Delete");
+        harness.run();
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Confirm(p) if *p == Path::root())),
+            "confirm emitted: {:?}",
+            harness.state().intents
+        );
+
+        let mut harness = Harness::new(ConfirmApp::new());
+        harness.run();
+        harness.click_label("Cancel");
+        harness.run();
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Close(p) if *p == Path::root())),
+            "close emitted: {:?}",
+            harness.state().intents
+        );
+    }
+
     struct PopupRoot<'a> {
         picked: &'a mut Option<&'static str>,
     }
