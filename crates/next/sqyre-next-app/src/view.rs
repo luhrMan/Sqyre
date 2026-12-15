@@ -503,6 +503,11 @@ pub struct ToolbarView<'a> {
     pub running_macro: Option<String>,
     pub can_run: bool,
     pub undo: UndoState,
+    /// Whether the left panel shows (its toggle's label and the
+    /// saved setting move together, `shell.md`).
+    pub left_open: bool,
+    /// Whether the right panel shows.
+    pub right_open: bool,
 }
 
 impl View for ToolbarView<'_> {
@@ -535,6 +540,16 @@ impl View for ToolbarView<'_> {
                     }
                 }
             }
+            let left_label = if self.left_open {
+                "Hide left panel"
+            } else {
+                "Show left panel"
+            };
+            if cx.icon_button(ButtonIcon::Painted(ActionIconSpec::PanelLeft), left_label) {
+                cx.intent(Intent::Edited(
+                    Path::root().child(Segment::Field("left-panel-toggle")),
+                ));
+            }
             if cx.icon_button_enabled(
                 ButtonIcon::Glyph(glyph::ARROW_COUNTER_CLOCKWISE),
                 "Undo",
@@ -550,6 +565,16 @@ impl View for ToolbarView<'_> {
                 "",
             ) {
                 cx.intent(Intent::Run(Path::root(), Command::Redo));
+            }
+            let right_label = if self.right_open {
+                "Hide right panel"
+            } else {
+                "Show right panel"
+            };
+            if cx.icon_button(ButtonIcon::Painted(ActionIconSpec::PanelRight), right_label) {
+                cx.intent(Intent::Edited(
+                    Path::root().child(Segment::Field("right-panel-toggle")),
+                ));
             }
         });
     }

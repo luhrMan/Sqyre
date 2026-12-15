@@ -809,7 +809,9 @@ cell selection painted over derived geometries in the walk), with
 the SearchArea/Point entity editors over them. With that,
 `next-ui` is complete; its remaining consumers are `next-app`'s
 pages. A later fix: the status line is a second top strip directly
-under the toolbar (`shell.md`), not a bottom panel. 0d stays deferred
+under the toolbar (`shell.md`), not a bottom panel. The side
+panels close from toolbar toggles (hand-painted panel icons),
+only their open state saved (`shell.md`). 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

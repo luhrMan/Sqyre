@@ -64,6 +64,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::undo_inverts_every_commit_and_redo_inverts_every_undo`
 - the one where a page shows → the left panel holds its lists, the middle the selected thing and the right panel its selected part, each panel-safely in any declaration order
   `Test: crates/next/sqyre-next-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
+- the one where the left panel is hidden from the toolbar, then shown, and the right panel is hidden → the list and the form leave their panels, and the saved settings reopen with the same open states
+  `Test: crates/next/sqyre-next-app/src/lib.rs::side_panels_close_and_their_open_state_is_saved`
 - the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
   `Test: crates/next/sqyre-next-app/src/lib.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/next/sqyre-next-app/src/lib.rs::variables_view_marks_and_gates_a_number_start`  

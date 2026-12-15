@@ -29,10 +29,26 @@ pub trait View {
 
 /// What one frame's rendering may ask: which capabilities exist, what
 /// problems sit at a path, and which references a picker may offer.
+/// Which side panel a `panel_open` question asks about
+/// (`shell.md`: the side panels can be closed; whether each is
+/// open is saved, nothing else about them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SidePanel {
+    Left,
+    Right,
+}
+
 pub trait ViewCx: Send + Sync {
     fn unavailable(&self, capability: Capability) -> Option<&'static str> {
         let _ = capability;
         None
+    }
+
+    /// Whether `side`'s panel shows this frame. The default (both
+    /// show) is for fixtures; the app answers from saved settings.
+    fn panel_open(&self, side: SidePanel) -> bool {
+        let _ = side;
+        true
     }
 
     fn problems_at(&self, path: &Path) -> Vec<Problem> {
@@ -111,6 +127,10 @@ pub struct FrameCx {
     problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
     options: std::sync::Arc<RefOptions>,
     geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
+    /// `(left, right)` panel open state, shared with the app
+    /// behind a mutex like the problems: the app saves it in
+    /// settings, the walk reads it here.
+    panels: std::sync::Arc<parking_lot::Mutex<(bool, bool)>>,
 }
 
 impl FrameCx {
@@ -140,7 +160,14 @@ impl FrameCx {
             problems,
             options,
             geometries,
+            panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
         }
+    }
+
+    /// Set whether the left and right panels show (the app's
+    /// saved settings, kept in step on every toggle).
+    pub fn set_panels(&self, left: bool, right: bool) {
+        *self.panels.lock() = (left, right);
     }
 }
 
@@ -155,6 +182,14 @@ impl ViewCx for FrameCx {
 
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
         self.options.for_kind(kind).to_vec()
+    }
+
+    fn panel_open(&self, side: SidePanel) -> bool {
+        let (left, right) = *self.panels.lock();
+        match side {
+            SidePanel::Left => left,
+            SidePanel::Right => right,
+        }
     }
 
     fn area_geometry(
@@ -349,6 +384,18 @@ impl<'a> ShowCx<'a> {
     /// Show a child view in the container `place` picks, under its
     /// path segment.
     pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
+        // A closed side panel shows nothing (`shell.md`): its
+        // fields are not walked at all this frame.
+        let closed = match place {
+            Place::Left => Some(SidePanel::Left),
+            Place::Right => Some(SidePanel::Right),
+            Place::Toolbar | Place::Status | Place::Center | Place::Window => None,
+        };
+        if let Some(side) = closed {
+            if !self.cx.panel_open(side) {
+                return;
+            }
+        }
         let path = self.path.child(segment);
         let (ui, cx, intents, theme, _current, textures) = self.parts();
         layout::show_place(ui, place, &path, |ui| {

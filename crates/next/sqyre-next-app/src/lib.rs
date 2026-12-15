@@ -834,6 +834,7 @@ impl SqyreApp {
         };
         let options = Arc::new(build_ref_options(handle.library()));
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
+        cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.capture.monitors().len();
         let mut app = Self {
             handle,
@@ -4091,6 +4092,25 @@ impl SqyreApp {
             }
             return;
         }
+        // The toolbar's panel toggles (`shell.md`): flip the saved
+        // open state and tell the walk; the settled save at the end
+        // of apply() persists it.
+        if field("left-panel-toggle") {
+            self.settings.ui.left_panel_open = !self.settings.ui.left_panel_open;
+            self.cx.set_panels(
+                self.settings.ui.left_panel_open,
+                self.settings.ui.right_panel_open,
+            );
+            return;
+        }
+        if field("right-panel-toggle") {
+            self.settings.ui.right_panel_open = !self.settings.ui.right_panel_open;
+            self.cx.set_panels(
+                self.settings.ui.left_panel_open,
+                self.settings.ui.right_panel_open,
+            );
+            return;
+        }
         // The Settings page: its search, panic-key row and reload are
         // its own; live field edits need nothing here (the settled
         // save and problem sync run at the end of apply()).
@@ -6319,6 +6339,8 @@ impl App for SqyreApp {
                             .map(|name| name.as_str().to_string()),
                         can_run,
                         undo,
+                        left_open: self.settings.ui.left_panel_open,
+                        right_open: self.settings.ui.right_panel_open,
                     },
                     status: StatusView {
                         errors,
@@ -7089,6 +7111,51 @@ mod tests {
         assert!(
             farm_after[0][1] < barn_after[0][1],
             "Z-A: Farm above Barn (farm {farm_after:?}, barn {barn_after:?})"
+        );
+    }
+
+    /// The side panels close from the toolbar and their open
+    /// state is saved, nothing else about them (shell.md): the
+    /// list and the form leave their panels, widths stay egui's.
+    #[test]
+    fn side_panels_close_and_their_open_state_is_saved() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(harness.has_label("Search macros"), "the list panel shows");
+        harness.click_label("Hide left panel");
+        harness.run_steps(2);
+        assert!(!harness.has_label("Search macros"), "the left panel closed");
+        assert!(!harness.state().settings.ui.left_panel_open);
+        harness.click_label("Show left panel");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Search macros"),
+            "the left panel reopened"
+        );
+
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        assert!(
+            !harness.label_rects("Blur").is_empty(),
+            "the action form shows on the right"
+        );
+        harness.click_label("Hide right panel");
+        harness.run_steps(2);
+        assert!(
+            harness.label_rects("Blur").is_empty(),
+            "the right panel closed"
+        );
+        assert!(!harness.state().settings.ui.right_panel_open);
+        let loaded =
+            sqyre_next_persist::Settings::load(&harness.state().data_dir).expect("settings load");
+        assert!(
+            loaded.ui.left_panel_open && !loaded.ui.right_panel_open,
+            "the open states persisted: left {} right {}",
+            loaded.ui.left_panel_open,
+            loaded.ui.right_panel_open
         );
     }
 
