@@ -86,6 +86,11 @@ The switch-over starts when all of these hold:
 3. The owner's data, copied into `~/.sqyre-next`, has no broken entries
    left (fixed by hand in the YAML Builder).
 4. `make appimage` / `flatpak` / `windows` / `android` build `sqyre-next`.
+   Gate 4 is additive (`SQYRE_PACKAGE`, default `sqyre-app`; Makefile
+   targets unchanged): `SQYRE_PACKAGE=sqyre-next-app make windows` builds
+   `bin/sqyre-next.exe` beside the default `bin/sqyre.exe`, and the
+   AppImage and Flatpak legs follow in their own commits. Android already
+   builds `sqyre-next` via `ANDROID_FLAVOR=next`.
 
 ### Switch-over
 
