@@ -1159,7 +1159,14 @@ and `sync` takes the app-resolved `OverlaySnapshot` while clicks
 drain as typed `OverlayClick` values; the press decision and the
 running mark are cited from `overlay-buttons.md`, and the
 architecture test gains its source half (no renderer path in this
-crate's sources).
+crate's sources). Commit 4 landed after it: faces paint from the
+theme and the stored button values — every channel converts through
+`sqyre_next_theme::Color` (no `#rrggbb` parse of the overlay's own),
+the tip/menu chrome colours are `Palette::overlay` fields and the
+popup sizes one `OverlayMetrics` value (contrast tests cover the
+tip and every chip state), and the brand-S geometry has one owner
+in `sqyre-next-theme::brand_s`, consumed by the egui spinner and
+the CPU rasterizer alike (both copies deleted).
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

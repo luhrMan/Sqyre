@@ -1,4 +1,4 @@
-//! Brand "S" spinner geometry: the Sqyre shield's S drawn from its real
+//! Brand "S" geometry: the Sqyre shield's S drawn from its real
 //! upper/lower stroke outlines, animated as an alternating tip-to-tip
 //! load. Each crescent slides a unit-length loaded window along its own
 //! path: it fills inward from the S's outer tip toward the middle tip,
@@ -6,26 +6,32 @@
 //! tip) — while the other crescent runs the opposite half of the cycle,
 //! so one finishing loading hands off to the other.
 //!
-//! Ported from today's `sqyre-ui` theme/brand_s.rs (the `d` strings are
-//! copied verbatim from its `assets/sqyre-stepper-{up,down}.svg`); this
-//! module draws the same curves dependency-free. The affine below
+//! The `d` strings are copied verbatim from
+//! `crates/sqyre-ui/assets/sqyre-stepper-{up,down}.svg`; the affine below
 //! composes each SVG's nested group/path transforms and re-centers the
 //! result on the shared viewBox `40.5 20.25 46.75 84` so both halves
-//! compose the S at the origin. The native shield coverage the old app
-//! shared arrives with `next-overlay`.
+//! compose the S at the origin.
+//!
+//! This module is the one owner of the S geometry (Decision 7): the
+//! egui spinner in `sqyre-next-ui` and the CPU rasterizer in
+//! `sqyre-next-overlay` are its two painters.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::sync::OnceLock;
 
 /// Glyph-space size of the S viewBox shared by both halves (points).
-pub(super) const GLYPH_W: f32 = 46.75;
-pub(super) const GLYPH_H: f32 = 84.0;
+pub const GLYPH_W: f32 = 46.75;
+pub const GLYPH_H: f32 = 84.0;
 
 /// Spinner rate — full load/drain alternations per second. The X11 busy
 /// tick advances `busy_phase` by `SWEEP_PER_SEC * tick` every 50 ms so egui
 /// callers using `time * SWEEP_PER_SEC` stay in step.
-pub(super) const SWEEP_PER_SEC: f32 = 0.6;
+pub const SWEEP_PER_SEC: f32 = 0.6;
+
+/// Fraction of a square button face the S glyph occupies — shared by the
+/// native raster spinner and egui busy chrome so both draw it the same size.
+pub const FACE_FILL: f32 = 0.80;
 
 /// The load field: for each glyph-box pixel, each half's normalized path
 /// distance `v ∈ [0,1]` along that stroke from its *outer* tip (the S's
@@ -141,7 +147,7 @@ fn stroke_weight(v: f32, z: f32) -> f32 {
 /// Draw weight ∈ [0,1] at glyph-space `(x,y)` for sweep `phase`: the upper
 /// crescent fills then drains (window position `z = 2·phase`) while the
 /// lower runs the same cycle offset by half a period.
-pub(super) fn trace_weight(x: f32, y: f32, phase: f32) -> f32 {
+pub fn trace_weight(x: f32, y: f32, phase: f32) -> f32 {
     let f = fill_field();
     let i = field_cell(f.w, f.h, x, y);
     let z_up = (phase * 2.0).rem_euclid(2.0);
@@ -157,24 +163,24 @@ const DOWN_D: &str = "M 102.02009,179.20174 c 15.427314,-7.32611 57.60343,-31.40
 
 /// Upper then lower S-stroke outlines: flattened closed polygons in glyph
 /// space, centered on the origin, y down.
-pub(super) fn halves() -> &'static [Vec<(f32, f32)>; 2] {
+pub fn halves() -> &'static [Vec<(f32, f32)>; 2] {
     static HALVES: OnceLock<[Vec<(f32, f32)>; 2]> = OnceLock::new();
     HALVES.get_or_init(|| [flatten(UP_D), flatten(DOWN_D)])
 }
 
 /// 8-bit coverage of one S half, rasterized once for egui textures.
-pub(super) struct Mask {
-    pub(super) w: u32,
-    pub(super) h: u32,
+pub struct Mask {
+    pub w: u32,
+    pub h: u32,
     /// Row-major alpha; RGB is implied white so a `Color32` tint colors it.
-    pub(super) alpha: Vec<u8>,
+    pub alpha: Vec<u8>,
 }
 
 /// Raster height of the cached half masks.
 const MASK_H: u32 = 128;
 
 /// Alpha coverage of one S half over the whole glyph box.
-pub(super) fn half_mask(up: bool) -> &'static Mask {
+pub fn half_mask(up: bool) -> &'static Mask {
     static MASKS: [OnceLock<Mask>; 2] = [OnceLock::new(), OnceLock::new()];
     let idx = usize::from(!up); // halves()[0] is the upper stroke
     MASKS[idx].get_or_init(|| {
@@ -201,7 +207,7 @@ pub(super) fn half_mask(up: bool) -> &'static Mask {
 ///
 /// Scanline fill sampled at four sub-rows per pixel row with fractional span
 /// ends: enough antialiasing for ~1px edges at button sizes.
-fn rasterize_into(
+pub fn rasterize_into(
     dst: &mut [f32],
     bw: u32,
     bh: u32,
@@ -213,7 +219,7 @@ fn rasterize_into(
 
 /// [`rasterize_into`] with a per-pixel `weight(px_center_x, y)` multiplier —
 /// the spinner's sweep gate dims coverage by traversal position.
-fn rasterize_weighted(
+pub fn rasterize_weighted(
     dst: &mut [f32],
     bw: u32,
     bh: u32,
@@ -377,6 +383,25 @@ fn num(b: &[u8], i: &mut usize) -> f32 {
     let tok = std::str::from_utf8(&b[start..*i]).expect("S-path number is ASCII");
     tok.parse()
         .unwrap_or_else(|_| panic!("bad S-path number {tok:?}"))
+}
+
+/// Alpha coverage of the brand S inside the shield SVG's shared `0 0 128 128`
+/// viewBox, at `res`×`res` — for compositing the shield shell (S erased)
+/// behind an animated S (the app busy indicator).
+pub fn s_shield_coverage(res: u32) -> Vec<u8> {
+    // Glyph space is origin-centered on the S; the S's viewBox in shield
+    // space is `40.5 20.25 46.75 84`, so its center sits at (63.875, 62.25).
+    let s = res as f32 / 128.0;
+    let (cx, cy) = (40.5 + GLYPH_W * 0.5, 20.25 + GLYPH_H * 0.5);
+    let mut cov = vec![0.0f32; (res * res) as usize];
+    for half in halves() {
+        rasterize_into(&mut cov, res, res, half, |x, y| {
+            ((x + cx) * s, (y + cy) * s)
+        });
+    }
+    cov.iter()
+        .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
+        .collect()
 }
 
 #[cfg(test)]

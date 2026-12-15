@@ -438,6 +438,19 @@ mod tests {
         };
         assert!(spec_delta(&base, &tinted).style);
 
+        let rebordered = OverlayButtonSpec {
+            face: ButtonFace {
+                border_width: base.face.border_width + 2.0,
+                ..base.face
+            },
+            ..base.clone()
+        };
+        let d = spec_delta(&base, &rebordered);
+        assert!(
+            d.style && !d.geom() && !d.radius && !d.input,
+            "a border-width-only change repaints (overlay-buttons.md)"
+        );
+
         let muted = OverlayButtonSpec {
             input_enabled: false,
             ..base.clone()

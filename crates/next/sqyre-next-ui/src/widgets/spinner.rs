@@ -7,9 +7,9 @@
 
 use std::time::Duration;
 
-use super::brand_s;
 use super::drawn::Points;
 use super::texture::{TextureKey, TextureStore};
+use sqyre_next_theme::brand_s;
 
 /// Repaint cadence of the brand trace spinner (~20 fps). A bare
 /// tick can be dropped on an idle window, freezing the sweep.

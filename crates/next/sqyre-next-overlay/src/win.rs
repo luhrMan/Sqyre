@@ -5,7 +5,6 @@
 //! detection, they are hidden for the whole macro (and excluded from capture
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
-use crate::brand_s::SWEEP_PER_SEC;
 use crate::host_common::{
     layered_update, point_in_rounded_rect, HostQueues, OverlayButtonSpec, SpecDelta,
     TipRefreshInput,
@@ -16,9 +15,10 @@ use crate::host_core::{
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
-use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_CORNER_PX};
+use crate::raster::{self, tip_corner_px, ButtonPaint};
 use parking_lot::Mutex;
 use sqyre_next_ports::diag::{mark_site, note};
+use sqyre_next_theme::brand_s::SWEEP_PER_SEC;
 use std::cell::Cell;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -640,7 +640,7 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
             }
         }
     };
-    set_round_region(hwnd, w, h, TIP_CORNER_PX);
+    set_round_region(hwnd, w, h, tip_corner_px(1.0));
     if state.omitted.load(Ordering::Relaxed) {
         apply_affinity(&[ShareHwnd(hwnd)], true);
     }

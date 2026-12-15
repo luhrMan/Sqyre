@@ -5032,6 +5032,7 @@ dependencies = [
  "sqyre-next-domain",
  "sqyre-next-persist",
  "sqyre-next-ports",
+ "sqyre-next-theme",
  "thiserror 2.0.21",
  "wayland-client",
  "wayland-protocols-wlr",

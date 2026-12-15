@@ -289,12 +289,6 @@
       "note": "brand shield SVG raster for button faces; measured-2pp 2026-12-14"
     },
     {
-      "name": "next-overlay-brand-s",
-      "path": "sqyre-next-overlay/src/brand_s.rs",
-      "floor": 87.3,
-      "note": "brand S stroke geometry and coverage (moves to theme in commit 4); measured-2pp 2026-12-14"
-    },
-    {
       "name": "next-overlay-button-visibility",
       "path": "sqyre-next-overlay/src/button_visibility.rs",
       "floor": 94.4,

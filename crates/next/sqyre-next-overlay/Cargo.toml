@@ -25,6 +25,7 @@ sqyre-next-adapters = { path = "../sqyre-next-adapters" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-persist = { path = "../sqyre-next-persist" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
+sqyre-next-theme = { path = "../sqyre-next-theme" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11 = { workspace = true }

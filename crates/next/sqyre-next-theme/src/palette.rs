@@ -10,6 +10,9 @@ use crate::color::{Color, TEXT_ON_LIGHT, TEXT_STRONG};
 /// Sqyre gold (`#dc9d2e`): the brand colour and the default accent.
 pub const BRAND_GOLD: Color = Color::rgb(0xdc, 0x9d, 0x2e);
 
+/// Brand cream (`#f5e6c0`): overlay button glyph default, tip text.
+pub const BRAND_CREAM: Color = Color::rgb(0xf5, 0xe6, 0xc0);
+
 /// The whole palette for one accent. Built only by [`Palette::new`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -86,6 +89,8 @@ pub struct Palette {
     pub scrim_label: Color,
     /// Floating macro / recording overlay panel.
     pub overlay_panel: Color,
+    /// Colours the native overlay hosts paint popups with (tips, menus).
+    pub overlay: OverlayChrome,
     /// Underlay behind captures and capture outlines (reads over any image).
     pub capture_underlay: Color,
 
@@ -149,7 +154,7 @@ impl Palette {
         let run_stop = Color::rgb(0xe4, 0x41, 0x34);
         let info = Color::rgb(90, 160, 240);
         Self {
-            brand_cream: Color::rgb(0xf5, 0xe6, 0xc0),
+            brand_cream: BRAND_CREAM,
             accent,
             accent_wash: accent.with_alpha(13),
             accent_tint: accent.with_alpha(28),
@@ -184,6 +189,7 @@ impl Palette {
             scrim: Color::rgba(16, 16, 16, 170),
             scrim_label: Color::rgba(0, 0, 0, 150),
             overlay_panel: Color::rgba(20, 18, 14, 230),
+            overlay: OverlayChrome::new(accent),
             capture_underlay: Color::rgb(0, 0, 0),
             viz_pass: Color::rgb(80, 255, 120),
             viz_fail: Color::rgb(255, 200, 60),
@@ -202,6 +208,88 @@ impl Palette {
 impl Default for Palette {
     fn default() -> Self {
         Self::brand()
+    }
+}
+
+/// One menu chip row's colours in one state (fill, border, text).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChipColors {
+    /// Chip fill.
+    pub bg: Color,
+    /// Chip border.
+    pub border: Color,
+    /// Row text.
+    pub fg: Color,
+}
+
+/// Colours the native overlay hosts paint their popups with: the hover
+/// tip panel and the chooser/context menu chips. Values are the
+/// inventory of the old rasterizer's literals (`raster.rs` at the
+/// copy commit); accent-derived entries follow the palette's accent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayChrome {
+    /// Tip panel fill.
+    pub tip_bg: Color,
+    /// Tip text.
+    pub tip_fg: Color,
+    /// Tip panel border (the accent at α160).
+    pub tip_border: Color,
+    /// Menu title text.
+    pub menu_title: Color,
+    /// Menu row chip, idle.
+    pub row_idle: ChipColors,
+    /// Menu row chip, hovered.
+    pub row_hover: ChipColors,
+    /// Menu row chip, pressed.
+    pub row_pressed: ChipColors,
+    /// Muted (Cancel) chip, idle.
+    pub muted_idle: ChipColors,
+    /// Muted chip, hovered.
+    pub muted_hover: ChipColors,
+    /// Muted chip, pressed.
+    pub muted_pressed: ChipColors,
+}
+
+impl OverlayChrome {
+    /// Chrome for `accent` (the tip border and the pressed chip border
+    /// are the accent; the rest is the inventoried dark panel ramp).
+    pub const fn new(accent: Color) -> Self {
+        Self {
+            tip_bg: Color::rgb(0x1c, 0x19, 0x14),
+            tip_fg: BRAND_CREAM,
+            tip_border: accent.with_alpha(0xa0),
+            menu_title: Color::rgb(0xb8, 0xa8, 0x88),
+            row_idle: ChipColors {
+                bg: Color::rgb(0x32, 0x2c, 0x24),
+                border: Color::rgb(0x9a, 0x78, 0x38),
+                fg: BRAND_CREAM,
+            },
+            row_hover: ChipColors {
+                bg: Color::rgb(0x4a, 0x3e, 0x2a),
+                border: Color::rgb(0xef, 0xc0, 0x4a),
+                fg: Color::rgb(0xff, 0xf6, 0xd8),
+            },
+            row_pressed: ChipColors {
+                bg: Color::rgb(0x24, 0x1e, 0x16),
+                border: accent,
+                fg: Color::rgb(0xff, 0xf0, 0xc8),
+            },
+            muted_idle: ChipColors {
+                bg: Color::rgb(0x2a, 0x26, 0x20),
+                border: Color::rgb(0x6a, 0x5c, 0x44),
+                fg: Color::rgb(0xc8, 0xb8, 0x98),
+            },
+            muted_hover: ChipColors {
+                bg: Color::rgb(0x3a, 0x34, 0x2c),
+                border: Color::rgb(0x9a, 0x88, 0x68),
+                fg: Color::rgb(0xd8, 0xc8, 0xa8),
+            },
+            muted_pressed: ChipColors {
+                bg: Color::rgb(0x1e, 0x1a, 0x16),
+                border: Color::rgb(0x8a, 0x78, 0x58),
+                fg: Color::rgb(0xe8, 0xd8, 0xb8),
+            },
+        }
     }
 }
 
@@ -295,6 +383,37 @@ mod tests {
                 "{fg:?} on surface dropped under 4.0"
             );
         }
+    }
+
+    #[test]
+    fn overlay_popup_text_meets_aa_on_its_panels() {
+        let p = Palette::brand();
+        let o = &p.overlay;
+        assert!(
+            o.tip_fg.contrast_ratio(&o.tip_bg) >= 4.5,
+            "tip text on tip panel is below AA"
+        );
+        assert!(
+            o.menu_title.contrast_ratio(&o.tip_bg) >= 4.5,
+            "menu title on panel is below AA"
+        );
+        for (label, chip) in [
+            ("row idle", &o.row_idle),
+            ("row hover", &o.row_hover),
+            ("row pressed", &o.row_pressed),
+            ("muted idle", &o.muted_idle),
+            ("muted hover", &o.muted_hover),
+            ("muted pressed", &o.muted_pressed),
+        ] {
+            assert!(
+                chip.fg.contrast_ratio(&chip.bg) >= 4.5,
+                "{label} text on its chip is below AA"
+            );
+        }
+        // The tip border and pressed chip border are the accent: the
+        // same mark the ramp tests cover on the surface.
+        assert_eq!(o.tip_border.with_alpha(255), p.accent);
+        assert_eq!(o.row_pressed.border, p.accent);
     }
 
     #[test]

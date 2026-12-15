@@ -213,7 +213,7 @@ pub(super) fn create_chooser_window(
     w: u32,
     h: u32,
 ) -> Result<Window, OverlayError> {
-    let bg_pixel = alloc_color(state, TIP_BG_RGB);
+    let bg_pixel = alloc_color(state, tip_bg_rgb());
     // SAFETY: HostState display invariant — same lifecycle as button faces.
     unsafe {
         let face = OverlayWindow::default_visual(x, y, w, h)
@@ -232,10 +232,10 @@ pub(super) fn create_chooser_window(
             .map_err(|_| OverlayError::CreateWindow("chooser"))?
             .window;
         register_overlay_window(state.display.as_ptr(), state.root, face, OVERLAY_WM_TITLE);
-        let radius = TIP_CORNER_PX.round().max(0.0) as i32;
+        let radius = tip_corner_px(1.0).round().max(0.0) as i32;
         let mut rects = paint::rounded_rect_xrectangles(w as i32, h as i32, radius);
         paint::apply_shape_region(state.display.as_ptr(), face, SHAPE_BOUNDING, &mut rects);
-        paint::apply_chooser_input_shape(state.display.as_ptr(), face, w, h, TIP_CORNER_PX);
+        paint::apply_chooser_input_shape(state.display.as_ptr(), face, w, h, tip_corner_px(1.0));
         Ok(face)
     }
 }

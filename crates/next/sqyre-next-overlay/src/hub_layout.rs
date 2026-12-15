@@ -16,10 +16,12 @@ use crate::hub_fan::hub_fan_ease;
 use sqyre_next_domain::{Bounded, CoordRef, OverlayButton, Rgb};
 use sqyre_next_ports::DesktopRect;
 
-/// Seeded satellite border colour (`#dc9d2e`, Sqyre gold).
-const GOLD_RGB: Rgb = Rgb::new(0xdc, 0x9d, 0x2e);
-/// Seeded satellite icon colour (`#f5e6c0`, brand cream).
-const CREAM_RGB: Rgb = Rgb::new(0xf5, 0xe6, 0xc0);
+use sqyre_next_theme::{BRAND_CREAM, BRAND_GOLD};
+
+/// Seeded satellite border colour (the theme's brand gold).
+const GOLD_RGB: Rgb = Rgb::new(BRAND_GOLD.r(), BRAND_GOLD.g(), BRAND_GOLD.b());
+/// Seeded satellite icon colour (the theme's brand cream).
+const CREAM_RGB: Rgb = Rgb::new(BRAND_CREAM.r(), BRAND_CREAM.g(), BRAND_CREAM.b());
 /// Seeded satellite border width in points.
 const SATELLITE_BORDER_WIDTH: f64 = 1.5;
 /// Button size assumed when a snap size is unusable.

@@ -1,52 +1,34 @@
 //! CPU rasterizer for native overlay buttons (colors, radius, Phosphor icon).
 
-use crate::brand_s;
 use egui_phosphor::Variant;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
 use fontdue::Font;
+use sqyre_next_theme::brand_s;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_next_theme::{ChipColors, OverlayChrome, OverlayMetrics, Palette};
 use std::sync::OnceLock;
 
-/// Raster tip pad (paint). Shared spacing tokens removed.
+/// Overlay popup sizes, from the theme (one metrics value instead of
+/// literals at paint sites).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_PAD_X: f32 = 11.0;
+fn metrics() -> OverlayMetrics {
+    OverlayMetrics::brand()
+}
+
+/// Overlay popup colours, from the theme palette.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_PAD_Y: f32 = 7.0;
+fn chrome() -> OverlayChrome {
+    Palette::brand().overlay
+}
+
+/// Tip panel fill as RGB, for window backing pixels (X11 tip/chooser,
+/// Win32 regions share the painted panel colour).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_MAX_TEXT_W: f32 = 280.0;
-/// Logical tip font size; rasterized at [`TIP_SSAA`]× then downsampled.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_FONT_PX: f32 = 13.0;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_SSAA: u32 = 2;
-/// Shared with X11 tip window shape.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-pub const TIP_CORNER_PX: f32 = 7.0;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_BORDER_W: f32 = 1.0;
-/// Panel fill `#1c1914` — shared with tip window backing pixel.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-pub const TIP_BG_RGB: [u8; 3] = [0x1c, 0x19, 0x14];
-/// Soft gold border.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_BORDER: [u8; 4] = [0xdc, 0x9d, 0x2e, 0xa0];
-/// Cream text `#f5e6c0`.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const TIP_FG: [u8; 4] = [0xf5, 0xe6, 0xc0, 0xff];
-/// Menu row height; shared list-row token removed.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_ROW_H: f32 = 18.0;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_PAD_X: f32 = 12.0;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_PAD_Y: f32 = 8.0;
-/// Title band above menu rows; shared spacing tokens removed.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_TITLE_H: f32 = 22.0;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_MAX_W: f32 = 360.0;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-const MENU_MIN_W: f32 = 180.0;
+pub fn tip_bg_rgb() -> [u8; 3] {
+    let c = chrome().tip_bg;
+    [c.r(), c.g(), c.b()]
+}
 
 #[cfg(target_os = "linux")]
 const UI_FONT_CANDIDATES: &[&str] = &[
@@ -165,7 +147,7 @@ fn ui_font() -> &'static Font {
 /// Corner radius for a tip window shape at the given UI scale (`pixels_per_point`).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn tip_corner_px(ui_scale: f32) -> f32 {
-    TIP_CORNER_PX * ui_scale.max(0.01)
+    metrics().corner_px * ui_scale.max(0.01)
 }
 
 /// Opaque tip panel: `(width, height, rgba)`. Empty text → empty buffer / 0 size.
@@ -178,15 +160,16 @@ pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
     if text.is_empty() {
         return (0, 0, Vec::new());
     }
+    let m = metrics();
     let font = ui_font();
     let scale = ui_scale.max(0.01);
-    let ssaa = TIP_SSAA.max(1) as f32;
-    let font_px = TIP_FONT_PX * scale * ssaa;
-    let pad_x = TIP_PAD_X * scale * ssaa;
-    let pad_y = TIP_PAD_Y * scale * ssaa;
-    let max_text_w = TIP_MAX_TEXT_W * scale * ssaa;
+    let ssaa = m.tip_ssaa.max(1) as f32;
+    let font_px = m.tip_font_px * scale * ssaa;
+    let pad_x = m.tip_pad_x * scale * ssaa;
+    let pad_y = m.tip_pad_y * scale * ssaa;
+    let max_text_w = m.tip_max_text_w * scale * ssaa;
     let corner = tip_corner_px(scale) * ssaa;
-    let border_w = TIP_BORDER_W * scale * ssaa;
+    let border_w = m.tip_border_w * scale * ssaa;
 
     // fontdue::layout places each glyph on a shared baseline (manual ymin math
     // was making characters bob independently).
@@ -245,14 +228,14 @@ pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
                 ox: (ox + g.x).round() as i32,
                 oy: (oy + g.y).round() as i32,
             },
-            TIP_FG,
+            chrome().tip_fg.to_rgba(),
         );
     }
 
-    if TIP_SSAA <= 1 {
+    if m.tip_ssaa <= 1 {
         return (hi_w, hi_h, hi);
     }
-    downsample_box(&hi, hi_w, hi_h, TIP_SSAA)
+    downsample_box(&hi, hi_w, hi_h, m.tip_ssaa)
 }
 
 /// Opaque hotkey-conflict / overlay context menu: `(w, h, rgba, row_hits)` in physical pixels.
@@ -267,6 +250,8 @@ pub fn rasterize_chooser(
     if names.is_empty() {
         return (0, 0, Vec::new(), Vec::new());
     }
+    let m = metrics();
+    let o = chrome();
     let font = ui_font();
     let title = title.trim();
     let mut max_text = title.len().max(12) as f32 * 7.5;
@@ -274,14 +259,25 @@ pub fn rasterize_chooser(
         max_text = max_text.max(n.len() as f32 * 7.5);
     }
     max_text = max_text.max(6.0 * 7.5); // "Cancel"
-    let content_w = max_text.clamp(MENU_MIN_W - MENU_PAD_X * 2.0, MENU_MAX_W - MENU_PAD_X * 2.0);
-    let w = (content_w + MENU_PAD_X * 2.0)
+    let content_w = max_text.clamp(
+        m.menu_min_w - m.menu_pad_x * 2.0,
+        m.menu_max_w - m.menu_pad_x * 2.0,
+    );
+    let w = (content_w + m.menu_pad_x * 2.0)
         .ceil()
-        .clamp(MENU_MIN_W, MENU_MAX_W) as u32;
-    let title_h = if title.is_empty() { 0.0 } else { MENU_TITLE_H };
+        .clamp(m.menu_min_w, m.menu_max_w) as u32;
+    let title_h = if title.is_empty() {
+        0.0
+    } else {
+        m.menu_title_h
+    };
     // title + macro rows + gap + Cancel
-    let gap = 6.0;
-    let h = (MENU_PAD_Y * 2.0 + title_h + names.len() as f32 * MENU_ROW_H + gap + MENU_ROW_H + 4.0)
+    let h = (m.menu_pad_y * 2.0
+        + title_h
+        + names.len() as f32 * m.menu_row_h
+        + m.menu_gap
+        + m.menu_row_h
+        + m.menu_bottom_extra)
         .ceil() as u32;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     let mut canvas = Canvas {
@@ -289,63 +285,55 @@ pub fn rasterize_chooser(
         w,
         h,
     };
-    fill_rounded_panel(&mut canvas, TIP_CORNER_PX, TIP_BORDER_W);
+    fill_rounded_panel(&mut canvas, m.corner_px, m.tip_border_w);
 
-    let mut y = MENU_PAD_Y;
+    let mut y = m.menu_pad_y;
     if !title.is_empty() {
         draw_line_text(
             &mut canvas,
             font,
             title,
-            (MENU_PAD_X, y + 2.0, TIP_FONT_PX * 0.9),
-            [0xb8, 0xa8, 0x88, 0xff],
+            (m.menu_pad_x, y + m.menu_title_dy, m.tip_font_px * 0.9),
+            o.menu_title.to_rgba(),
         );
         y += title_h;
     }
 
     let mut hits = Vec::with_capacity(names.len() + 1);
-    let row_x = 6i32;
-    let row_w = w.saturating_sub(12);
-    let text_inset_y = ((MENU_ROW_H - TIP_FONT_PX) * 0.5).max(0.0);
+    let row_x = m.menu_row_inset;
+    let row_w = w.saturating_sub((m.menu_row_inset * 2) as u32);
+    let text_inset_y = ((m.menu_row_h - m.tip_font_px) * 0.5).max(0.0);
     for (i, name) in names.iter().enumerate() {
         let row_y = y.round() as i32;
-        let row_h = MENU_ROW_H.round() as u32;
+        let row_h = m.menu_row_h.round() as u32;
         let state = row_chip_state(i, hover, pressed);
-        fill_row_chip(&mut canvas, (row_x, row_y, row_w, row_h), false, state);
+        let chip = chip_for(&o, false, state);
+        fill_row_chip(&mut canvas, (row_x, row_y, row_w, row_h), chip, &m, state);
         hits.push((name.clone(), row_x, row_y, row_w, row_h));
-        let fg = match state {
-            ChipState::Pressed => [0xff, 0xf0, 0xc8, 0xff],
-            ChipState::Hover => [0xff, 0xf6, 0xd8, 0xff],
-            ChipState::Idle => TIP_FG,
-        };
         draw_line_text(
             &mut canvas,
             font,
             name,
-            (MENU_PAD_X, y + text_inset_y, TIP_FONT_PX),
-            fg,
+            (m.menu_pad_x, y + text_inset_y, m.tip_font_px),
+            chip.fg.to_rgba(),
         );
-        y += MENU_ROW_H;
+        y += m.menu_row_h;
     }
 
-    y += gap;
+    y += m.menu_gap;
     let cancel_i = names.len();
     let row_y = y.round() as i32;
-    let row_h = MENU_ROW_H.round() as u32;
+    let row_h = m.menu_row_h.round() as u32;
     let state = row_chip_state(cancel_i, hover, pressed);
-    fill_row_chip(&mut canvas, (row_x, row_y, row_w, row_h), true, state);
+    let chip = chip_for(&o, true, state);
+    fill_row_chip(&mut canvas, (row_x, row_y, row_w, row_h), chip, &m, state);
     hits.push((String::new(), row_x, row_y, row_w, row_h));
-    let fg = match state {
-        ChipState::Pressed => [0xe8, 0xd8, 0xb8, 0xff],
-        ChipState::Hover => [0xd8, 0xc8, 0xa8, 0xff],
-        ChipState::Idle => [0xc8, 0xb8, 0x98, 0xff],
-    };
     draw_line_text(
         &mut canvas,
         font,
         "Cancel",
-        (MENU_PAD_X, y + text_inset_y, TIP_FONT_PX),
-        fg,
+        (m.menu_pad_x, y + text_inset_y, m.tip_font_px),
+        chip.fg.to_rgba(),
     );
 
     (w, h, rgba, hits)
@@ -371,22 +359,33 @@ fn row_chip_state(i: usize, hover: Option<usize>, pressed: Option<usize>) -> Chi
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+fn chip_for(o: &OverlayChrome, muted: bool, state: ChipState) -> ChipColors {
+    match (muted, state) {
+        (false, ChipState::Idle) => o.row_idle,
+        (false, ChipState::Hover) => o.row_hover,
+        (false, ChipState::Pressed) => o.row_pressed,
+        (true, ChipState::Idle) => o.muted_idle,
+        (true, ChipState::Hover) => o.muted_hover,
+        (true, ChipState::Pressed) => o.muted_pressed,
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn fill_row_chip(
     canvas: &mut Canvas<'_>,
     (x, y, rw, rh): (i32, i32, u32, u32),
-    muted: bool,
+    chip: ChipColors,
+    m: &OverlayMetrics,
     state: ChipState,
 ) {
-    let (bg, border) = match (muted, state) {
-        (false, ChipState::Idle) => ([0x32, 0x2c, 0x24, 0xff], [0x9a, 0x78, 0x38, 0xff]),
-        (false, ChipState::Hover) => ([0x4a, 0x3e, 0x2a, 0xff], [0xef, 0xc0, 0x4a, 0xff]),
-        (false, ChipState::Pressed) => ([0x24, 0x1e, 0x16, 0xff], [0xdc, 0x9d, 0x2e, 0xff]),
-        (true, ChipState::Idle) => ([0x2a, 0x26, 0x20, 0xff], [0x6a, 0x5c, 0x44, 0xff]),
-        (true, ChipState::Hover) => ([0x3a, 0x34, 0x2c, 0xff], [0x9a, 0x88, 0x68, 0xff]),
-        (true, ChipState::Pressed) => ([0x1e, 0x1a, 0x16, 0xff], [0x8a, 0x78, 0x58, 0xff]),
+    let bg = chip.bg.to_rgba();
+    let border = chip.border.to_rgba();
+    let radius = m.chip_radius;
+    let border_w = if state == ChipState::Idle {
+        m.chip_border_w_idle
+    } else {
+        m.chip_border_w_active
     };
-    let radius = 5.0_f32;
-    let border_w = if state == ChipState::Idle { 1.2 } else { 2.0 };
     for py in y..(y + rh as i32) {
         for px in x..(x + rw as i32) {
             let Some(i) = canvas.index(px, py) else {
@@ -429,7 +428,7 @@ fn draw_line_text(
     layout.reset(&LayoutSettings {
         x: 0.0,
         y: 0.0,
-        max_width: Some((canvas.w as f32 - x - MENU_PAD_X).max(8.0)),
+        max_width: Some((canvas.w as f32 - x - metrics().menu_pad_x).max(8.0)),
         ..LayoutSettings::default()
     });
     layout.append(&[font], &TextStyle::new(text, px, 0));
@@ -472,14 +471,16 @@ fn fill_rounded_panel(canvas: &mut Canvas<'_>, corner: f32, border_w: f32) {
                 continue;
             };
             // Always fill the window rect with panel RGB so shape misses are not black flecks.
-            canvas.rgba[i] = TIP_BG_RGB[0];
-            canvas.rgba[i + 1] = TIP_BG_RGB[1];
-            canvas.rgba[i + 2] = TIP_BG_RGB[2];
+            let bg = tip_bg_rgb();
+            canvas.rgba[i] = bg[0];
+            canvas.rgba[i + 1] = bg[1];
+            canvas.rgba[i + 2] = bg[2];
             canvas.rgba[i + 3] = 255;
             if d <= 0.0 && border_w > 0.0 && d >= -border_w {
                 let edge = ((border_w + d) / border_w).clamp(0.0, 1.0);
-                let a = (TIP_BORDER[3] as f32 / 255.0) * edge;
-                stamp_over(&mut canvas.rgba[i..i + 4], TIP_BORDER, a);
+                let border = chrome().tip_border.to_rgba();
+                let a = (border[3] as f32 / 255.0) * edge;
+                stamp_over(&mut canvas.rgba[i..i + 4], border, a);
             }
         }
     }
@@ -871,9 +872,9 @@ mod tip_tests {
         assert_eq!(rgba.len(), (w * h * 4) as usize);
 
         let is_ink = |i: usize| {
-            rgba[i] > TIP_BG_RGB[0].saturating_add(20)
-                || rgba[i + 1] > TIP_BG_RGB[1].saturating_add(20)
-                || rgba[i + 2] > TIP_BG_RGB[2].saturating_add(20)
+            rgba[i] > tip_bg_rgb()[0].saturating_add(20)
+                || rgba[i + 1] > tip_bg_rgb()[1].saturating_add(20)
+                || rgba[i + 2] > tip_bg_rgb()[2].saturating_add(20)
         };
         let mut first = None;
         let mut last = None;
@@ -911,7 +912,7 @@ mod tip_tests {
             w2 as f32 / w1 as f32
         );
         assert!(
-            (tip_corner_px(2.0) - TIP_CORNER_PX * 2.0).abs() < f32::EPSILON,
+            (tip_corner_px(2.0) - metrics().corner_px * 2.0).abs() < f32::EPSILON,
             "corner radius must track UI scale"
         );
     }

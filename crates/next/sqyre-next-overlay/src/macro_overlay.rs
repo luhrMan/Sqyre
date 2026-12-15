@@ -41,12 +41,7 @@ use crate::hub_layout::HubAction;
 const FOCUS_POLL: Duration = Duration::from_millis(500);
 const FOCUS_ERR_LOG_EVERY: Duration = Duration::from_secs(5);
 
-/// Seeded border and hover colour (`#dc9d2e`, Sqyre gold).
-const GOLD_RGB: Rgb = Rgb::new(0xdc, 0x9d, 0x2e);
-/// Seeded icon colour (`#f5e6c0`, brand cream).
-const CREAM_RGB: Rgb = Rgb::new(0xf5, 0xe6, 0xc0);
-/// Seeded background colour (black).
-const BLACK_RGB: Rgb = Rgb::new(0, 0, 0);
+use sqyre_next_theme::{Color, BRAND_CREAM, BRAND_GOLD};
 
 /// The ports values the façade is built from. All are values the app
 /// already holds for its own services; the façade installs nothing into
@@ -734,8 +729,8 @@ fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::Butto
         y,
         w: phys as u32,
         h: phys as u32,
-        bg: rgba(button.bg_color, button.bg_alpha, BLACK_RGB),
-        border: rgba(button.border_color, button.border_alpha, GOLD_RGB),
+        bg: rgba(button.bg_color, button.bg_alpha, Color::rgb(0, 0, 0)),
+        border: rgba(button.border_color, button.border_alpha, BRAND_GOLD),
         // Round to whole physical pixels so high-DPI borders stay a single
         // crisp ring instead of a soft double fringe from fractional coverage.
         border_width: {
@@ -752,15 +747,19 @@ fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::Butto
         } else {
             resolve_icon_glyph(&button.icon)
         },
-        icon: rgba(button.icon_color, button.icon_alpha, CREAM_RGB),
-        icon_hover: rgba(button.icon_hover_color, button.icon_alpha, GOLD_RGB),
+        icon: rgba(button.icon_color, button.icon_alpha, BRAND_CREAM),
+        icon_hover: rgba(button.icon_hover_color, button.icon_alpha, BRAND_GOLD),
         brand,
     }
 }
 
-fn rgba(color: Option<Rgb>, alpha: u8, fallback: Rgb) -> [u8; 4] {
-    let c = color.unwrap_or(fallback);
-    [c.r, c.g, c.b, alpha]
+/// Stored colour (or its seeded fallback) at its stored alpha, through
+/// the theme's `Color` — the one conversion every face channel takes.
+fn rgba(color: Option<Rgb>, alpha: u8, fallback: Color) -> [u8; 4] {
+    color
+        .map(|c| Color::rgba(c.r, c.g, c.b, alpha))
+        .unwrap_or_else(|| fallback.with_alpha(alpha))
+        .to_rgba()
 }
 
 /// Icon catalog id → Phosphor glyph, as today's overlay resolved it:

@@ -36,7 +36,7 @@ use crate::host_common::{
 };
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
-use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
+use crate::raster::{self, tip_bg_rgb, tip_corner_px, ButtonPaint};
 use sqyre_next_adapters::host::{OverlayWindow, RootPointer, XDisplay};
 use sqyre_next_ports::diag::{event_log, mark_site, note};
 use sqyre_next_ports::{CaptureSession, CursorSource, MonitorLayout};
@@ -821,7 +821,7 @@ fn create_tip_window(
     h: u32,
     ui_scale: f32,
 ) -> Result<Window, OverlayError> {
-    let bg_pixel = alloc_color(state, TIP_BG_RGB);
+    let bg_pixel = alloc_color(state, tip_bg_rgb());
     // SAFETY: HostState display invariant — tip window lifecycle matches buttons.
     unsafe {
         // No pointer events — tip is visual-only (empty ShapeInput below).
