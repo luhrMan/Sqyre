@@ -4952,6 +4952,7 @@ name = "sqyre-next-app"
 version = "0.1.0"
 dependencies = [
  "parking_lot 0.13.0",
+ "serde",
  "serde_json",
  "serde_yaml",
  "sqyre-next-adapters",

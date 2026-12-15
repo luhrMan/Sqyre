@@ -399,6 +399,28 @@ pub(crate) fn image_view(
     (response, content)
 }
 
+/// The zoomable image view as a walk node: the same fitted,
+/// wheel-zoomed, pannable preview `image_view` paints, for callers
+/// (the Data Editor's item image) that show saved bytes under a
+/// path. `alt` is its accessible name.
+pub struct ImageView<'a> {
+    pub bytes: &'a [u8],
+    pub alt: &'a str,
+    pub state: &'a mut ImageViewState,
+}
+
+impl crate::view::View for ImageView<'_> {
+    fn show(&mut self, cx: &mut crate::view::ShowCx<'_>) {
+        let theme: &Theme = cx.theme();
+        let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
+        let available = ui.available_width();
+        let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
+        image_view(
+            ui, textures, self.state, self.bytes, box_size, self.alt, theme,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -22,6 +22,8 @@ pub enum Segment {
     Mask(EntityId<kind::Mask>),
     Atlas(EntityId<kind::Atlas>),
     OverlayButton(EntityId<kind::OverlayButton>),
+    /// An item's icon variant, nested under its item's segment.
+    Variant(EntityId<kind::Variant>),
     /// A field of the node the path names so far, by its spec key.
     Field(&'static str),
     /// The `n`th entry of a list under the node the path names so far.

@@ -1005,14 +1005,17 @@ mod tests {
         let mut harness = Harness::new(SearchApp::new(None));
         harness.run_steps(2);
         assert!(harness.has_label("Search things"), "search field renders");
-        assert!(harness.has_label("Sorted A to Z"), "sort starts A to Z");
+        assert!(
+            harness.has_label("Sorted things A to Z"),
+            "sort starts A to Z"
+        );
         assert!(
             harness.has_label("New things"),
             "New sits in the search row"
         );
         audit_shot(&mut harness, "search-row");
 
-        harness.click_label("Sorted A to Z");
+        harness.click_label("Sorted things A to Z");
         harness.run_steps(2);
         assert_eq!(harness.state().sort, crate::SortDir::Descending);
         assert_eq!(
@@ -1020,7 +1023,7 @@ mod tests {
             Some(crate::SortDir::Descending),
             "the toggle saved the choice (as settings will)"
         );
-        assert!(harness.has_label("Sorted Z to A"));
+        assert!(harness.has_label("Sorted things Z to A"));
 
         harness.type_into_label("Search things", "ab");
         harness.run_steps(2);
@@ -1046,7 +1049,10 @@ mod tests {
         let saved = harness.state().persisted;
         let mut restarted = Harness::new(SearchApp::new(saved));
         restarted.run_steps(1);
-        assert!(restarted.has_label("Sorted Z to A"), "the choice survived");
+        assert!(
+            restarted.has_label("Sorted things Z to A"),
+            "the choice survived"
+        );
     }
 
     struct MenuRoot {

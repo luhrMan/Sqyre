@@ -82,6 +82,16 @@ pub mod glyph {
     pub const TREE_STRUCTURE: &str = regular::TREE_STRUCTURE;
     pub const TRASH: &str = regular::TRASH;
     pub const X: &str = regular::X;
+    // The Data Editor's tabs (next-app): a database for the page,
+    // then one glyph per entity kind.
+    pub const DATABASE: &str = regular::DATABASE;
+    pub const APP_WINDOW: &str = regular::APP_WINDOW;
+    pub const STACK: &str = regular::STACK;
+    pub const MAP_PIN: &str = regular::MAP_PIN;
+    pub const SQUARES_FOUR: &str = regular::SQUARES_FOUR;
+    pub const CIRCLE: &str = regular::CIRCLE;
+    pub const MAP_TRIFOLD: &str = regular::MAP_TRIFOLD;
+    pub const PLAY_CIRCLE: &str = regular::PLAY_CIRCLE;
 }
 
 /// Stroke width relative to the icon side: thin enough that hollow

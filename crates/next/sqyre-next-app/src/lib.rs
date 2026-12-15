@@ -17,26 +17,34 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_next_bridges::{Bridges, ContinueSource};
-use sqyre_next_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
+use sqyre_next_domain::{
+    kind, Action, Atlas, EntityId, EntityKind, EntityName, Item, MacroMeta, Mask, OverlayButton,
+    Point, ProgramEntityKind, ProgramMeta, Resolution, SearchArea, TagName,
+};
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
-    DataDir, Draft, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Retained, Settings,
+    DataDir, Draft, InProgram, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Retained,
+    Settings,
 };
-use sqyre_next_ports::{InputError, MonitorLayout};
+use sqyre_next_ports::{InputError, MonitorLayout, RunCatalog};
 use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
-    name_matches, App, Command, Frame, FrameCx, Intent, JobId, Jobs, Path, Problems, Segment,
-    Severity, SortDir,
+    name_matches, App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs,
+    MaskScrimState, Path, Problems, Segment, Severity, SortDir,
 };
 use sqyre_next_validate::ValidateError;
 
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
 use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
-    broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
-    MacroListRow, MacroListView, MacroPageView, MetaFormView, PageKind, PageView, RightFormView,
-    SettingsPageView, SettingsSection, SqyreRoot, StatusView, ToolbarView, VariableFormView,
-    VariableRow, VariablesCenterView, YamlBuilderView,
+    broken_path, broken_program_path, program_path, variable_path, ActionFormView, AiBuilderView,
+    AtlasCandidateRow, AtlasFormView, DataCenterView, DataEntityRow, DataFormBody, DataFormView,
+    DataPageView, DataSelection, DataTab, ItemFormView, MacroCenterKind, MacroCenterView,
+    MacroListRow, MacroListView, MacroPageView, MaskFormView, MetaFormView, NameRowView,
+    OverlayButtonFormView, PageKind, PageView, PointFormView, ProgramFormView, ProgramListRow,
+    ProgramListView, RightFormView, SearchAreaFormView, SettingsPageView, SettingsSection,
+    SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
+    VariantRow, YamlBuilderView,
 };
 
 /// What the YAML Builder's text was loaded from.
@@ -58,6 +66,351 @@ fn wire_bytes(action: &Action) -> Vec<u8> {
     serde_yaml::to_string(action)
         .map(String::into_bytes)
         .unwrap_or_default()
+}
+
+/// One Data Editor entity's wire bytes, for its draft-dirty measure
+/// (a case-only rename counts, as everywhere).
+fn value_wire_bytes<T: serde::Serialize>(value: &T) -> Vec<u8> {
+    serde_yaml::to_string(value)
+        .map(String::into_bytes)
+        .unwrap_or_default()
+}
+
+/// The Data Editor's one open draft: a program's meta or one program
+/// entity, edited on the right (or, for a program, the centre).
+enum DataDraft {
+    Program(Draft<ProgramMeta>),
+    Item(Draft<Item>),
+    Point(Draft<Point>),
+    SearchArea(Draft<SearchArea>),
+    Mask(Draft<Mask>),
+    Atlas(Draft<Atlas>),
+    OverlayButton(Box<Draft<OverlayButton>>),
+}
+
+/// What the image/atlas derivations were last made for: the
+/// selected program, entity and variant.
+#[derive(Clone, Copy, PartialEq)]
+struct DataDerivationKey {
+    program: Option<EntityId<kind::Program>>,
+    selection: Option<DataSelection>,
+    variant: Option<EntityId<kind::Variant>>,
+}
+
+/// What the Data Editor draft should hold right now.
+#[derive(Clone, Copy)]
+enum DataDesired {
+    Program(EntityId<kind::Program>),
+    Entity(DataSelection),
+}
+
+/// Whether `draft` already edits what `desired` names.
+fn draft_matches(draft: &DataDraft, desired: &DataDesired) -> bool {
+    match (draft, desired) {
+        (DataDraft::Program(d), DataDesired::Program(id)) => d.target().id() == *id,
+        (DataDraft::Item(d), DataDesired::Entity(DataSelection::Item(id))) => {
+            d.target().id() == *id
+        }
+        (DataDraft::Point(d), DataDesired::Entity(DataSelection::Point(id))) => {
+            d.target().id() == *id
+        }
+        (DataDraft::SearchArea(d), DataDesired::Entity(DataSelection::SearchArea(id))) => {
+            d.target().id() == *id
+        }
+        (DataDraft::Mask(d), DataDesired::Entity(DataSelection::Mask(id))) => {
+            d.target().id() == *id
+        }
+        (DataDraft::Atlas(d), DataDesired::Entity(DataSelection::Atlas(id))) => {
+            d.target().id() == *id
+        }
+        (DataDraft::OverlayButton(d), DataDesired::Entity(DataSelection::OverlayButton(id))) => {
+            d.target().id() == *id
+        }
+        _ => false,
+    }
+}
+
+/// Build the draft `desired` needs from `library`, with its base
+/// value and the entity's name as spelled.
+fn build_data_draft(
+    library: &sqyre_next_persist::Library,
+    desired: &DataDesired,
+) -> Option<(DataDraft, DataBase, String)> {
+    match *desired {
+        DataDesired::Program(id) => {
+            let (name, _) = library.programs().by_id(id)?;
+            let draft = library.draft::<ProgramMeta>(library.target::<kind::Program>(id)?)?;
+            let base = DataBase::Program(draft.value.clone());
+            Some((DataDraft::Program(draft), base, name.as_str().to_string()))
+        }
+        DataDesired::Entity(selection) => {
+            let name = selection_name(library, selection)?;
+            match selection {
+                DataSelection::Item(id) => {
+                    let draft = library.draft::<Item>(library.target::<kind::Item>(id)?)?;
+                    let base = DataBase::Item(draft.value.clone());
+                    Some((DataDraft::Item(draft), base, name))
+                }
+                DataSelection::Point(id) => {
+                    let draft = library.draft::<Point>(library.target::<kind::Point>(id)?)?;
+                    let base = DataBase::Point(draft.value.clone());
+                    Some((DataDraft::Point(draft), base, name))
+                }
+                DataSelection::SearchArea(id) => {
+                    let draft =
+                        library.draft::<SearchArea>(library.target::<kind::SearchArea>(id)?)?;
+                    let base = DataBase::SearchArea(draft.value.clone());
+                    Some((DataDraft::SearchArea(draft), base, name))
+                }
+                DataSelection::Mask(id) => {
+                    let draft = library.draft::<Mask>(library.target::<kind::Mask>(id)?)?;
+                    let base = DataBase::Mask(draft.value.clone());
+                    Some((DataDraft::Mask(draft), base, name))
+                }
+                DataSelection::Atlas(id) => {
+                    let draft = library.draft::<Atlas>(library.target::<kind::Atlas>(id)?)?;
+                    let base = DataBase::Atlas(draft.value.clone());
+                    Some((DataDraft::Atlas(draft), base, name))
+                }
+                DataSelection::OverlayButton(id) => {
+                    let draft = library
+                        .draft::<OverlayButton>(library.target::<kind::OverlayButton>(id)?)?;
+                    let base = DataBase::OverlayButton(Box::new(draft.value.clone()));
+                    Some((DataDraft::OverlayButton(Box::new(draft)), base, name))
+                }
+            }
+        }
+    }
+}
+
+/// The name as spelled of the selected entity, wherever its
+/// program holds it (a point/search area in any bucket).
+fn selection_name(
+    library: &sqyre_next_persist::Library,
+    selection: DataSelection,
+) -> Option<String> {
+    let programs: Vec<&sqyre_next_domain::Program> =
+        library.programs().iter().map(|(_, p)| p).collect();
+    let found = match selection {
+        DataSelection::Item(id) => programs
+            .iter()
+            .find_map(|p| p.items.by_id(id).map(|(n, _)| n.as_str().to_string())),
+        DataSelection::Point(id) => programs.iter().find_map(|p| {
+            p.coordinates
+                .values()
+                .find_map(|c| c.points.by_id(id).map(|(n, _)| n.as_str().to_string()))
+        }),
+        DataSelection::SearchArea(id) => programs.iter().find_map(|p| {
+            p.coordinates.values().find_map(|c| {
+                c.search_areas
+                    .by_id(id)
+                    .map(|(n, _)| n.as_str().to_string())
+            })
+        }),
+        DataSelection::Mask(id) => programs
+            .iter()
+            .find_map(|p| p.masks.by_id(id).map(|(n, _)| n.as_str().to_string())),
+        DataSelection::Atlas(id) => programs
+            .iter()
+            .find_map(|p| p.atlases.by_id(id).map(|(n, _)| n.as_str().to_string())),
+        DataSelection::OverlayButton(id) => programs.iter().find_map(|p| {
+            p.overlay_buttons
+                .by_id(id)
+                .map(|(n, _)| n.as_str().to_string())
+        }),
+    };
+    found
+}
+
+/// A Data Editor target parsed from a command's path: a program,
+/// one of its entities, or an item's icon variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DataTarget {
+    Program(EntityId<kind::Program>),
+    Item(EntityId<kind::Program>, EntityId<kind::Item>),
+    Point(EntityId<kind::Program>, EntityId<kind::Point>),
+    SearchArea(EntityId<kind::Program>, EntityId<kind::SearchArea>),
+    Mask(EntityId<kind::Program>, EntityId<kind::Mask>),
+    Atlas(EntityId<kind::Program>, EntityId<kind::Atlas>),
+    OverlayButton(EntityId<kind::Program>, EntityId<kind::OverlayButton>),
+    Variant(
+        EntityId<kind::Program>,
+        EntityId<kind::Item>,
+        EntityId<kind::Variant>,
+    ),
+}
+
+impl DataTarget {
+    /// The program the target belongs to (itself, for a program).
+    fn program(self) -> EntityId<kind::Program> {
+        match self {
+            DataTarget::Program(id)
+            | DataTarget::Item(id, _)
+            | DataTarget::Point(id, _)
+            | DataTarget::SearchArea(id, _)
+            | DataTarget::Mask(id, _)
+            | DataTarget::Atlas(id, _)
+            | DataTarget::OverlayButton(id, _)
+            | DataTarget::Variant(id, _, _) => id,
+        }
+    }
+
+    /// The target as a selection, when it is a program entity.
+    fn selection(self) -> Option<DataSelection> {
+        match self {
+            DataTarget::Item(_, id) => Some(DataSelection::Item(id)),
+            DataTarget::Point(_, id) => Some(DataSelection::Point(id)),
+            DataTarget::SearchArea(_, id) => Some(DataSelection::SearchArea(id)),
+            DataTarget::Mask(_, id) => Some(DataSelection::Mask(id)),
+            DataTarget::Atlas(_, id) => Some(DataSelection::Atlas(id)),
+            DataTarget::OverlayButton(_, id) => Some(DataSelection::OverlayButton(id)),
+            DataTarget::Program(_) | DataTarget::Variant(_, _, _) => None,
+        }
+    }
+
+    /// The target's kind.
+    fn kind(self) -> EntityKind {
+        match self {
+            DataTarget::Program(_) => EntityKind::Program,
+            DataTarget::Item(_, _) => EntityKind::Of(ProgramEntityKind::Item),
+            DataTarget::Point(_, _) => EntityKind::Of(ProgramEntityKind::Point),
+            DataTarget::SearchArea(_, _) => EntityKind::Of(ProgramEntityKind::SearchArea),
+            DataTarget::Mask(_, _) => EntityKind::Of(ProgramEntityKind::Mask),
+            DataTarget::Atlas(_, _) => EntityKind::Of(ProgramEntityKind::Atlas),
+            DataTarget::OverlayButton(_, _) => EntityKind::Of(ProgramEntityKind::OverlayButton),
+            DataTarget::Variant(_, _, _) => EntityKind::Variant,
+        }
+    }
+
+    /// The identity path the target is commanded at.
+    fn path(self) -> Path {
+        match self {
+            DataTarget::Program(id) => program_path(id),
+            DataTarget::Variant(program, item, variant) => program_path(program)
+                .child(Segment::Item(item))
+                .child(Segment::Variant(variant)),
+            DataTarget::Item(program, id) => DataSelection::Item(id).path(program),
+            DataTarget::Point(program, id) => DataSelection::Point(id).path(program),
+            DataTarget::SearchArea(program, id) => DataSelection::SearchArea(id).path(program),
+            DataTarget::Mask(program, id) => DataSelection::Mask(id).path(program),
+            DataTarget::Atlas(program, id) => DataSelection::Atlas(id).path(program),
+            DataTarget::OverlayButton(program, id) => {
+                DataSelection::OverlayButton(id).path(program)
+            }
+        }
+    }
+}
+
+/// Entity identities of one kind in one program, captured before a
+/// create/duplicate so the new one can be selected after it.
+enum DataIdSet {
+    Program(HashSet<EntityId<kind::Program>>),
+    Item(HashSet<EntityId<kind::Item>>),
+    Point(HashSet<EntityId<kind::Point>>),
+    SearchArea(HashSet<EntityId<kind::SearchArea>>),
+    Mask(HashSet<EntityId<kind::Mask>>),
+    Atlas(HashSet<EntityId<kind::Atlas>>),
+    OverlayButton(HashSet<EntityId<kind::OverlayButton>>),
+    Variant(HashSet<EntityId<kind::Variant>>),
+}
+
+/// The identities `kind` holds in `program` (in `bucket`, for the
+/// per-resolution kinds).
+fn capture_data_ids(
+    program: &sqyre_next_domain::Program,
+    bucket: Option<Resolution>,
+    kind: ProgramEntityKind,
+) -> DataIdSet {
+    match kind {
+        ProgramEntityKind::Item => {
+            DataIdSet::Item(program.items.entries().map(|(id, _, _)| id).collect())
+        }
+        ProgramEntityKind::Point => DataIdSet::Point(
+            bucket
+                .and_then(|bucket| program.coordinates.get(&bucket))
+                .map(|coordinates| coordinates.points.entries().map(|(id, _, _)| id).collect())
+                .unwrap_or_default(),
+        ),
+        ProgramEntityKind::SearchArea => DataIdSet::SearchArea(
+            bucket
+                .and_then(|bucket| program.coordinates.get(&bucket))
+                .map(|coordinates| {
+                    coordinates
+                        .search_areas
+                        .entries()
+                        .map(|(id, _, _)| id)
+                        .collect()
+                })
+                .unwrap_or_default(),
+        ),
+        ProgramEntityKind::Mask => {
+            DataIdSet::Mask(program.masks.entries().map(|(id, _, _)| id).collect())
+        }
+        ProgramEntityKind::Atlas => {
+            DataIdSet::Atlas(program.atlases.entries().map(|(id, _, _)| id).collect())
+        }
+        ProgramEntityKind::OverlayButton => DataIdSet::OverlayButton(
+            program
+                .overlay_buttons
+                .entries()
+                .map(|(id, _, _)| id)
+                .collect(),
+        ),
+    }
+}
+
+/// Parse a command path's Data Editor target, if it names one.
+fn data_target_at(path: &Path) -> Option<DataTarget> {
+    let mut program: Option<EntityId<kind::Program>> = None;
+    let mut item: Option<EntityId<kind::Item>> = None;
+    let mut target = None;
+    for segment in path.segments() {
+        match *segment {
+            Segment::Program(id) => {
+                program = Some(id);
+                target = Some(DataTarget::Program(id));
+            }
+            Segment::Item(id) => {
+                item = Some(id);
+                target = program.map(|p| DataTarget::Item(p, id));
+            }
+            Segment::Point(id) => {
+                target = program.map(|p| DataTarget::Point(p, id));
+            }
+            Segment::SearchArea(id) => {
+                target = program.map(|p| DataTarget::SearchArea(p, id));
+            }
+            Segment::Mask(id) => {
+                target = program.map(|p| DataTarget::Mask(p, id));
+            }
+            Segment::Atlas(id) => {
+                target = program.map(|p| DataTarget::Atlas(p, id));
+            }
+            Segment::OverlayButton(id) => {
+                target = program.map(|p| DataTarget::OverlayButton(p, id));
+            }
+            Segment::Variant(id) => {
+                target = match (program, item) {
+                    (Some(p), Some(i)) => Some(DataTarget::Variant(p, i, id)),
+                    _ => None,
+                };
+            }
+            _ => {}
+        }
+    }
+    target
+}
+
+/// What a `DataDraft` edits, as the library last held it.
+#[derive(Clone, PartialEq)]
+enum DataBase {
+    Program(ProgramMeta),
+    Item(Item),
+    Point(Point),
+    SearchArea(SearchArea),
+    Mask(Mask),
+    Atlas(Atlas),
+    OverlayButton(Box<OverlayButton>),
 }
 
 /// Why the app could not start.
@@ -187,6 +540,73 @@ pub struct SqyreApp {
     pushed_panic: Option<Option<sqyre_next_domain::Key>>,
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
+    /// The Data Editor tab showing now.
+    data_tab: DataTab,
+    /// The selected program (loaded), by identity.
+    selected_program: Option<EntityId<kind::Program>>,
+    /// A selected program that does not load, by its typed name.
+    selected_broken_program: Option<EntityName<kind::Program>>,
+    /// Every loaded program: id and name as spelled (the list's rows
+    /// derive from it at refresh).
+    program_names: Vec<(EntityId<kind::Program>, String)>,
+    /// The program list's filter query and sort choice (session).
+    program_query: String,
+    program_sort: SortDir,
+    /// Derived program display rows (filtered, ordered, broken last).
+    program_rows: Vec<ProgramListRow>,
+    /// Per-entity-tab filter queries and sort choices (session),
+    /// indexed by `DataTab::entity_index`.
+    entity_queries: [String; 6],
+    entity_sorts: [SortDir; 6],
+    /// The items list's sort mirror: the search row toggles between
+    /// the name orders, folded back into the persisted
+    /// `data_editor_items_sort` when it is a name order.
+    items_sort: SortDir,
+    /// Derived entity rows for the active tab.
+    data_rows: Vec<DataEntityRow>,
+    /// The selected program entity, by kind and identity.
+    selected_data: Option<DataSelection>,
+    /// The Data Editor draft (program meta or the selected entity).
+    data_draft: Option<DataDraft>,
+    data_base: Option<DataBase>,
+    data_dirty: bool,
+    /// The name-row text for the selected program or entity.
+    data_rename_text: String,
+    /// The active resolution bucket of the selected program: the
+    /// bucket recorded at the primary resolution when it holds one,
+    /// else the first (map order). Points and search areas list and
+    /// edit in this bucket; New adds at it.
+    data_bucket: Option<Resolution>,
+    /// The selected item's icon variants (derived rows).
+    variant_rows: Vec<VariantRow>,
+    /// The item's variant selected for its image, and the variant
+    /// being renamed inline with its name text.
+    selected_variant: Option<EntityId<kind::Variant>>,
+    renaming_variant: Option<EntityId<kind::Variant>>,
+    variant_rename_text: String,
+    /// Derived image bytes (read at refresh, never per frame): the
+    /// selected variant's, the selected mask's own image, and an
+    /// item image the selected mask previews over.
+    item_image_bytes: Option<Arc<[u8]>>,
+    mask_image_bytes: Option<Arc<[u8]>>,
+    mask_preview_bytes: Option<Arc<[u8]>>,
+    mask_has_image: bool,
+    /// The (program, selection, variant) the image/atlas derivations
+    /// were last made for; `frame` re-derives when it moves.
+    data_derived_for: Option<DataDerivationKey>,
+    /// Atlas add-list candidates and member edit paths (derived).
+    atlas_candidates: Vec<AtlasCandidateRow>,
+    atlas_member_paths: Vec<Option<Path>>,
+    /// The macro picked in an overlay button's form, to rename to.
+    overlay_macro_pick: Option<String>,
+    /// The selected button's macro, as spelled (its picker current).
+    overlay_current_macro: String,
+    /// Image/mask view state (zoom, scrim), keyed by the walk path
+    /// in egui memory for the canvases; the plain zoom states live
+    /// here like other view state.
+    item_zoom: ImageViewState,
+    mask_zoom: ImageViewState,
+    mask_scrim: MaskScrimState,
 }
 
 impl SqyreApp {
@@ -215,6 +635,10 @@ impl SqyreApp {
             Err(error) => (Settings::default(), Some(error)),
         };
         let settings_blocked = settings_error.is_some();
+        let items_sort = match settings.ui.data_editor_items_sort.effective() {
+            sqyre_next_domain::CatalogItemSort::NameDesc => SortDir::Descending,
+            _ => SortDir::Ascending,
+        };
         let macro_sort = match settings.ui.macro_sort.effective() {
             ListSort::Ascending => SortDir::Ascending,
             ListSort::Descending => SortDir::Descending,
@@ -262,6 +686,39 @@ impl SqyreApp {
             settings_blocked,
             pushed_panic: None,
             page: PageKind::Macros,
+            data_tab: DataTab::Programs,
+            selected_program: None,
+            selected_broken_program: None,
+            program_names: Vec::new(),
+            program_query: String::new(),
+            program_sort: SortDir::Ascending,
+            program_rows: Vec::new(),
+            entity_queries: Default::default(),
+            entity_sorts: [SortDir::Ascending; 6],
+            items_sort,
+            data_rows: Vec::new(),
+            selected_data: None,
+            data_draft: None,
+            data_base: None,
+            data_dirty: false,
+            data_rename_text: String::new(),
+            data_bucket: None,
+            variant_rows: Vec::new(),
+            selected_variant: None,
+            renaming_variant: None,
+            variant_rename_text: String::new(),
+            item_image_bytes: None,
+            mask_image_bytes: None,
+            mask_preview_bytes: None,
+            mask_has_image: false,
+            data_derived_for: None,
+            atlas_candidates: Vec::new(),
+            atlas_member_paths: Vec::new(),
+            overlay_macro_pick: None,
+            overlay_current_macro: String::new(),
+            item_zoom: ImageViewState::default(),
+            mask_zoom: ImageViewState::default(),
+            mask_scrim: MaskScrimState::default(),
             meta_draft: None,
             meta_base: None,
             meta_dirty: false,
@@ -503,6 +960,14 @@ impl SqyreApp {
         self.var_draft = None;
         self.var_base = None;
         self.var_dirty = false;
+        self.selected_program = None;
+        self.selected_broken_program = None;
+        self.selected_data = None;
+        self.data_draft = None;
+        self.data_base = None;
+        self.data_dirty = false;
+        self.selected_variant = None;
+        self.renaming_variant = None;
         self.pending_delete = None;
         self.yaml_source = None;
         if let Some(message) = seed_error {
@@ -746,6 +1211,237 @@ impl SqyreApp {
     /// Load the YAML Builder's text for the current selection when it
     /// changed (a loaded macro's document, a broken macro as written,
     /// or a blank document to import).
+    /// What the Data Editor draft should hold: the selected
+    /// program's meta on the Programs tab, else the selected entity.
+    fn desired_data(&self) -> Option<DataDesired> {
+        match self.data_tab {
+            DataTab::Programs => self.selected_program.map(DataDesired::Program),
+            _ => self
+                .selected_data
+                .filter(|sel| sel.tab() == self.data_tab)
+                .map(DataDesired::Entity),
+        }
+    }
+
+    /// Open the draft the selection needs, rebuilding it when the
+    /// selection (or tab) moved to another entity. The rename text
+    /// syncs to the entity's name on every rebuild.
+    fn ensure_data_draft(&mut self) {
+        let Some(desired) = self.desired_data() else {
+            self.data_draft = None;
+            self.data_base = None;
+            self.data_dirty = false;
+            return;
+        };
+        if self
+            .data_draft
+            .as_ref()
+            .is_some_and(|draft| draft_matches(draft, &desired))
+        {
+            return;
+        }
+        let library = self.handle.library().clone();
+        let built = build_data_draft(&library, &desired);
+        match built {
+            Some((draft, base, name)) => {
+                self.data_draft = Some(draft);
+                self.data_base = Some(base);
+                self.data_rename_text = name;
+                self.recompute_data_dirty();
+            }
+            None => {
+                self.data_draft = None;
+                self.data_base = None;
+                self.data_dirty = false;
+                if matches!(desired, DataDesired::Entity(_)) {
+                    self.selected_data = None;
+                }
+            }
+        }
+    }
+
+    /// Whether the data draft's wire bytes differ from its base's.
+    fn recompute_data_dirty(&mut self) {
+        self.data_dirty = match (&self.data_draft, &self.data_base) {
+            (Some(DataDraft::Program(d)), Some(DataBase::Program(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b)
+            }
+            (Some(DataDraft::Item(d)), Some(DataBase::Item(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b)
+            }
+            (Some(DataDraft::Point(d)), Some(DataBase::Point(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b)
+            }
+            (Some(DataDraft::SearchArea(d)), Some(DataBase::SearchArea(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b)
+            }
+            (Some(DataDraft::Mask(d)), Some(DataBase::Mask(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b)
+            }
+            (Some(DataDraft::Atlas(d)), Some(DataBase::Atlas(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b)
+            }
+            (Some(DataDraft::OverlayButton(d)), Some(DataBase::OverlayButton(b))) => {
+                value_wire_bytes(&d.value) != value_wire_bytes(b.as_ref())
+            }
+            _ => false,
+        };
+    }
+
+    /// Save the data draft as one `Update` commit (I1), restoring the
+    /// edits onto a fresh draft when the commit is refused.
+    fn save_data(&mut self) {
+        if !self.data_dirty {
+            return;
+        }
+        let Some(draft) = self.data_draft.take() else {
+            return;
+        };
+        let (op, scope, edited) = match draft {
+            DataDraft::Program(d) => {
+                let id = d.target().id();
+                let edited = DataBase::Program(d.value.clone());
+                (Op::update(d), program_path(id), edited)
+            }
+            DataDraft::Item(d) => {
+                let scope = self.data_scope();
+                let edited = DataBase::Item(d.value.clone());
+                (Op::update(d), scope, edited)
+            }
+            DataDraft::Point(d) => {
+                let scope = self.data_scope();
+                let edited = DataBase::Point(d.value.clone());
+                (Op::update(d), scope, edited)
+            }
+            DataDraft::SearchArea(d) => {
+                let scope = self.data_scope();
+                let edited = DataBase::SearchArea(d.value.clone());
+                (Op::update(d), scope, edited)
+            }
+            DataDraft::Mask(d) => {
+                let scope = self.data_scope();
+                let edited = DataBase::Mask(d.value.clone());
+                (Op::update(d), scope, edited)
+            }
+            DataDraft::Atlas(d) => {
+                let scope = self.data_scope();
+                let edited = DataBase::Atlas(d.value.clone());
+                (Op::update(d), scope, edited)
+            }
+            DataDraft::OverlayButton(d) => {
+                let scope = self.data_scope();
+                let edited = DataBase::OverlayButton(Box::new(d.value.clone()));
+                (Op::update(*d), scope, edited)
+            }
+        };
+        match self.commit_ops(vec![op], &scope) {
+            true => {
+                self.problems.lock().retain_not_at(&scope);
+                self.data_base = None;
+                self.refresh_derived();
+                self.ensure_data_draft();
+            }
+            false => self.restore_data_draft(edited),
+        }
+    }
+
+    /// The path the data draft is commanded and reported at.
+    fn data_scope(&self) -> Path {
+        match (self.selected_program, self.selected_data) {
+            (Some(program), Some(selection)) => selection.path(program),
+            (Some(program), None) => program_path(program),
+            _ => Path::root(),
+        }
+    }
+
+    /// Put refused edits back onto a fresh draft over the unchanged
+    /// library value (the action/meta drafts' pattern).
+    fn restore_data_draft(&mut self, edited: DataBase) {
+        let library = self.handle.library().clone();
+        let restored = match edited {
+            DataBase::Program(value) => self
+                .selected_program
+                .and_then(|id| library.target::<kind::Program>(id))
+                .and_then(|target| library.draft::<ProgramMeta>(target))
+                .map(|mut fresh| {
+                    let base = DataBase::Program(fresh.value.clone());
+                    fresh.value = value;
+                    (DataDraft::Program(fresh), base)
+                }),
+            DataBase::Item(value) => match self.selected_data {
+                Some(DataSelection::Item(id)) => library
+                    .target::<kind::Item>(id)
+                    .and_then(|target| library.draft::<Item>(target))
+                    .map(|mut fresh| {
+                        let base = DataBase::Item(fresh.value.clone());
+                        fresh.value = value;
+                        (DataDraft::Item(fresh), base)
+                    }),
+                _ => None,
+            },
+            DataBase::Point(value) => match self.selected_data {
+                Some(DataSelection::Point(id)) => library
+                    .target::<kind::Point>(id)
+                    .and_then(|target| library.draft::<Point>(target))
+                    .map(|mut fresh| {
+                        let base = DataBase::Point(fresh.value.clone());
+                        fresh.value = value;
+                        (DataDraft::Point(fresh), base)
+                    }),
+                _ => None,
+            },
+            DataBase::SearchArea(value) => match self.selected_data {
+                Some(DataSelection::SearchArea(id)) => library
+                    .target::<kind::SearchArea>(id)
+                    .and_then(|target| library.draft::<SearchArea>(target))
+                    .map(|mut fresh| {
+                        let base = DataBase::SearchArea(fresh.value.clone());
+                        fresh.value = value;
+                        (DataDraft::SearchArea(fresh), base)
+                    }),
+                _ => None,
+            },
+            DataBase::Mask(value) => match self.selected_data {
+                Some(DataSelection::Mask(id)) => library
+                    .target::<kind::Mask>(id)
+                    .and_then(|target| library.draft::<Mask>(target))
+                    .map(|mut fresh| {
+                        let base = DataBase::Mask(fresh.value.clone());
+                        fresh.value = value;
+                        (DataDraft::Mask(fresh), base)
+                    }),
+                _ => None,
+            },
+            DataBase::Atlas(value) => match self.selected_data {
+                Some(DataSelection::Atlas(id)) => library
+                    .target::<kind::Atlas>(id)
+                    .and_then(|target| library.draft::<Atlas>(target))
+                    .map(|mut fresh| {
+                        let base = DataBase::Atlas(fresh.value.clone());
+                        fresh.value = value;
+                        (DataDraft::Atlas(fresh), base)
+                    }),
+                _ => None,
+            },
+            DataBase::OverlayButton(value) => match self.selected_data {
+                Some(DataSelection::OverlayButton(id)) => library
+                    .target::<kind::OverlayButton>(id)
+                    .and_then(|target| library.draft::<OverlayButton>(target))
+                    .map(|mut fresh| {
+                        let base = DataBase::OverlayButton(Box::new(fresh.value.clone()));
+                        fresh.value = *value;
+                        (DataDraft::OverlayButton(Box::new(fresh)), base)
+                    }),
+                _ => None,
+            },
+        };
+        if let Some((draft, base)) = restored {
+            self.data_draft = Some(draft);
+            self.data_base = Some(base);
+            self.recompute_data_dirty();
+        }
+    }
+
     fn ensure_yaml_loaded(&mut self) {
         if self.macro_view != MacroCenterKind::YamlBuilder {
             return;
@@ -1303,6 +1999,101 @@ impl SqyreApp {
                 _ => {}
             }
         }
+        // The Data Editor's caches: program names, the selected
+        // program and entity, the active bucket, and the rows. The
+        // data draft rebases like the others when its base moved.
+        self.program_names = library
+            .programs()
+            .entries()
+            .map(|(id, name, _)| (id, name.as_str().to_string()))
+            .collect();
+        if self
+            .selected_broken_program
+            .as_ref()
+            .is_some_and(|name| !library.broken_programs().iter().any(|b| b.name() == name))
+        {
+            self.selected_broken_program = None;
+        }
+        if self.selected_broken_program.is_none()
+            && !self
+                .program_names
+                .iter()
+                .any(|(id, _)| Some(*id) == self.selected_program)
+        {
+            self.selected_program = self.program_names.first().map(|(id, _)| *id);
+            self.selected_data = None;
+            self.data_draft = None;
+            self.data_base = None;
+            self.data_dirty = false;
+        }
+        self.data_bucket = self
+            .selected_program
+            .and_then(|id| library.programs().by_id(id))
+            .map(|(_, program)| program)
+            .and_then(|program| active_bucket(program, self.primary_resolution));
+        if let (Some(program_id), Some(selection)) = (self.selected_program, self.selected_data) {
+            let (_, program) = library
+                .programs()
+                .by_id(program_id)
+                .expect("selected program held above");
+            if !selection_exists(program, selection) {
+                self.selected_data = None;
+                self.data_draft = None;
+                self.data_base = None;
+                self.data_dirty = false;
+            }
+        }
+        if self.data_draft.is_some() {
+            let current = self
+                .desired_data()
+                .and_then(|desired| build_data_draft(&library, &desired))
+                .map(|(_, base, _)| base);
+            match current {
+                Some(current) if self.data_base.as_ref().is_some_and(|base| base != &current) => {
+                    let scope = self.data_scope();
+                    let noun = match &current {
+                        DataBase::Program(_) => "program",
+                        DataBase::Item(_) => "item",
+                        DataBase::Point(_) => "point",
+                        DataBase::SearchArea(_) => "search area",
+                        DataBase::Mask(_) => "mask",
+                        DataBase::Atlas(_) => "atlas",
+                        DataBase::OverlayButton(_) => "overlay button",
+                    };
+                    self.data_base = Some(current);
+                    self.recompute_data_dirty();
+                    self.problems.lock().warning(
+                        scope,
+                        format!(
+                            "This {noun} changed elsewhere; your edits still apply on top of the new version"
+                        ),
+                    );
+                }
+                None => {
+                    self.data_draft = None;
+                    self.data_base = None;
+                    self.data_dirty = false;
+                }
+                _ => {}
+            }
+        }
+        // The rename text follows the selected program/entity's
+        // name (synced here so a rename commit lands it spelled as
+        // saved; typing alone never refreshes).
+        if let Some(desired) = self.desired_data() {
+            if let Some((_, _, name)) = build_data_draft(&library, &desired) {
+                self.data_rename_text = name.clone();
+                if matches!(
+                    desired,
+                    DataDesired::Entity(DataSelection::OverlayButton(_))
+                ) {
+                    self.overlay_current_macro = name;
+                }
+            }
+        }
+        self.recompute_program_rows();
+        self.recompute_data_rows();
+
         self.live_filters = collect_live_filters(&library);
         self.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
@@ -1315,6 +2106,7 @@ impl SqyreApp {
             geometries,
         );
         self.refresh_problem_flags();
+        self.derive_data_images();
     }
 
     /// Recompute the tree and list problem flags when the problems
@@ -1340,6 +2132,14 @@ impl SqyreApp {
             if let MacroListRow::Macro { id, problem, .. } = row {
                 *problem = scopes.contains(&Path::macro_(*id));
             }
+        }
+        for row in &mut self.program_rows {
+            if let ProgramListRow::Loaded { id, problem, .. } = row {
+                *problem = scopes.contains(&program_path(*id));
+            }
+        }
+        for row in &mut self.data_rows {
+            row.problem = scopes.contains(&row.path);
         }
         fn rollup(
             rows: &mut [sqyre_next_ui::TreeRow],
@@ -1511,7 +2311,105 @@ impl SqyreApp {
         }
     }
 
+    /// Select a Data Editor program, entity or variant by its
+    /// identity path. Returns whether `path` was one.
+    fn select_data_path(&mut self, path: &Path) -> bool {
+        let program_id = path.segments().iter().find_map(|segment| match segment {
+            Segment::Program(id) => Some(*id),
+            _ => None,
+        });
+        let entity = match path.segments().last() {
+            Some(Segment::Item(id)) => Some(DataSelection::Item(*id)),
+            Some(Segment::Point(id)) => Some(DataSelection::Point(*id)),
+            Some(Segment::SearchArea(id)) => Some(DataSelection::SearchArea(*id)),
+            Some(Segment::Mask(id)) => Some(DataSelection::Mask(*id)),
+            Some(Segment::Atlas(id)) => Some(DataSelection::Atlas(*id)),
+            Some(Segment::OverlayButton(id)) => Some(DataSelection::OverlayButton(*id)),
+            _ => None,
+        };
+        if let Some(selection) = entity {
+            let Some(program_id) = program_id.or(self.selected_program) else {
+                return true;
+            };
+            let changed =
+                self.selected_data != Some(selection) || self.selected_program != Some(program_id);
+            self.selected_program = Some(program_id);
+            self.selected_broken_program = None;
+            self.selected_data = Some(selection);
+            self.data_tab = selection.tab();
+            if changed {
+                self.data_draft = None;
+                self.data_base = None;
+                self.data_dirty = false;
+                self.selected_variant = None;
+                self.renaming_variant = None;
+                if let Some(name) = selection_name(self.handle.library(), selection) {
+                    self.data_rename_text = name;
+                }
+                self.data_bucket = {
+                    let library = self.handle.library();
+                    library
+                        .programs()
+                        .by_id(program_id)
+                        .and_then(|(_, program)| active_bucket(program, self.primary_resolution))
+                };
+                self.recompute_data_rows();
+            }
+            return true;
+        }
+        match path.segments().last() {
+            Some(Segment::Variant(id)) => {
+                let variant_id = *id;
+                let item_id = path.segments().iter().find_map(|segment| match segment {
+                    Segment::Item(id) => Some(*id),
+                    _ => None,
+                });
+                if let (Some(program_id), Some(item_id)) = (program_id, item_id) {
+                    self.selected_program = Some(program_id);
+                    self.selected_broken_program = None;
+                    self.selected_data = Some(DataSelection::Item(item_id));
+                    self.data_tab = DataTab::Items;
+                    self.selected_variant = Some(variant_id);
+                }
+                true
+            }
+            Some(Segment::Program(id)) => {
+                let id = *id;
+                if self.selected_program != Some(id) || self.selected_broken_program.is_some() {
+                    let (name, bucket) = {
+                        let library = self.handle.library();
+                        match library.programs().by_id(id) {
+                            Some((name, program)) => (
+                                Some(name.as_str().to_string()),
+                                active_bucket(program, self.primary_resolution),
+                            ),
+                            None => (None, None),
+                        }
+                    };
+                    self.selected_program = Some(id);
+                    self.selected_broken_program = None;
+                    self.selected_data = None;
+                    self.data_draft = None;
+                    self.data_base = None;
+                    self.data_dirty = false;
+                    self.selected_variant = None;
+                    self.renaming_variant = None;
+                    if let Some(name) = name {
+                        self.data_rename_text = name;
+                    }
+                    self.data_bucket = bucket;
+                    self.recompute_data_rows();
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn select(&mut self, path: &Path) {
+        if self.page == PageKind::Data && self.select_data_path(path) {
+            return;
+        }
         match path.segments().last() {
             Some(Segment::Macro(id)) => {
                 let id = *id;
@@ -1535,6 +2433,25 @@ impl SqyreApp {
                 self.draft_dirty = false;
             }
             Some(Segment::Index(index)) => {
+                // A broken program's list row (Data page), likewise
+                // by display-row index: it has no identity, only its
+                // name; selecting it shows its Programs-tab centre.
+                if self.page == PageKind::Data {
+                    if let Some(ProgramListRow::Broken { name }) = self.program_rows.get(*index) {
+                        self.selected_broken_program =
+                            Some(EntityName::<kind::Program>::new(name.clone()));
+                        self.selected_program = None;
+                        self.selected_data = None;
+                        self.data_draft = None;
+                        self.data_base = None;
+                        self.data_dirty = false;
+                        self.selected_variant = None;
+                        self.renaming_variant = None;
+                        self.data_tab = DataTab::Programs;
+                        self.data_rows.clear();
+                    }
+                    return;
+                }
                 // A broken macro's list row, by its display-row index:
                 // it has no identity to target, only its name.
                 if let Some(MacroListRow::Broken { name }) = self.macro_rows.get(*index) {
@@ -1576,6 +2493,22 @@ impl SqyreApp {
                 // A settings section row.
                 if let Some(section) = SettingsSection::from_path_name(name) {
                     self.selected_section = section;
+                }
+                // A Data Editor tab.
+                if let Some(tab) = DataTab::from_path_name(name) {
+                    self.data_tab = tab;
+                    if self
+                        .selected_data
+                        .is_some_and(|selection| selection.tab() != tab)
+                    {
+                        self.selected_data = None;
+                        self.data_draft = None;
+                        self.data_base = None;
+                        self.data_dirty = false;
+                        self.selected_variant = None;
+                        self.renaming_variant = None;
+                    }
+                    self.recompute_data_rows();
                 }
             }
             _ => {}
@@ -1770,6 +2703,375 @@ impl SqyreApp {
         self.macro_rows = rows;
     }
 
+    /// Rebuild the program list's display rows: loaded programs in
+    /// name order (reversed when Z–A), filtered by the query, then
+    /// the programs that do not load in name order.
+    fn recompute_program_rows(&mut self) {
+        let descending = self.program_sort == SortDir::Descending;
+        let mut loaded: Vec<ProgramListRow> = self
+            .program_names
+            .iter()
+            .filter(|(_, name)| {
+                self.program_query.trim().is_empty() || name_matches(&self.program_query, name)
+            })
+            .map(|(id, name)| ProgramListRow::Loaded {
+                id: *id,
+                name: name.clone(),
+                problem: false,
+            })
+            .collect();
+        if descending {
+            loaded.reverse();
+        }
+        let mut broken: Vec<String> = self
+            .handle
+            .library()
+            .broken_programs()
+            .iter()
+            .map(|b| b.name().as_str().to_string())
+            .filter(|name| {
+                self.program_query.trim().is_empty() || name_matches(&self.program_query, name)
+            })
+            .collect();
+        broken.sort();
+        loaded.extend(
+            broken
+                .into_iter()
+                .map(|name| ProgramListRow::Broken { name }),
+        );
+        self.program_rows = loaded;
+    }
+
+    /// Rebuild the active tab's entity rows from the selected
+    /// program: filtered by the tab's query, ordered by its sort
+    /// (items by the persisted catalog order). Points and search
+    /// areas list in the active bucket only.
+    fn recompute_data_rows(&mut self) {
+        self.data_rows = Vec::new();
+        let Some(kind) = self.data_tab.entity_kind() else {
+            return;
+        };
+        let Some(program_id) = self.selected_program else {
+            return;
+        };
+        let index = self.data_tab.entity_index().expect("entity tab");
+        let query = self.entity_queries[index].clone();
+        let library = self.handle.library().clone();
+        let Some((_, program)) = library.programs().by_id(program_id) else {
+            return;
+        };
+        let matches = |name: &str| query.trim().is_empty() || name_matches(&query, name);
+        let mut rows: Vec<DataEntityRow> = Vec::new();
+        let path_of = |segment: Segment| program_path(program_id).child(segment);
+        match kind {
+            ProgramEntityKind::Item => {
+                struct Row {
+                    id: EntityId<kind::Item>,
+                    name: String,
+                    footprint: u64,
+                    tags: Vec<sqyre_next_domain::TagName>,
+                }
+                let mut items: Vec<Row> = program
+                    .items
+                    .entries()
+                    .filter(|(_, name, _)| matches(name.as_str()))
+                    .map(|(id, name, item)| Row {
+                        id,
+                        name: name.as_str().to_string(),
+                        footprint: u64::from(item.rows.get()) * u64::from(item.cols.get()),
+                        tags: item.tags.clone(),
+                    })
+                    .collect();
+                let effective = self.settings.ui.data_editor_items_sort.effective();
+                let priority: Vec<sqyre_next_domain::TagKey> = self
+                    .settings
+                    .ui
+                    .data_editor_items_tag_priority
+                    .iter()
+                    .map(|word| sqyre_next_domain::TagName::new(word).key().clone())
+                    .collect();
+                match effective {
+                    sqyre_next_domain::CatalogItemSort::NameAsc => {}
+                    sqyre_next_domain::CatalogItemSort::NameDesc => items.reverse(),
+                    sqyre_next_domain::CatalogItemSort::FootprintLarge => {
+                        items.sort_by(|a, b| {
+                            b.footprint
+                                .cmp(&a.footprint)
+                                .then_with(|| a.name.cmp(&b.name))
+                        });
+                    }
+                    sqyre_next_domain::CatalogItemSort::FootprintSmall => {
+                        items.sort_by(|a, b| {
+                            a.footprint
+                                .cmp(&b.footprint)
+                                .then_with(|| a.name.cmp(&b.name))
+                        });
+                    }
+                    sqyre_next_domain::CatalogItemSort::Tags => {
+                        let rank = |row: &Row| {
+                            row.tags
+                                .iter()
+                                .filter_map(|tag| priority.iter().position(|key| key == tag.key()))
+                                .min()
+                                .unwrap_or(usize::MAX)
+                        };
+                        items.sort_by(|a, b| {
+                            rank(a).cmp(&rank(b)).then_with(|| a.name.cmp(&b.name))
+                        });
+                    }
+                }
+                rows.extend(items.into_iter().map(|row| DataEntityRow {
+                    path: path_of(Segment::Item(row.id)),
+                    label: row.name,
+                    problem: false,
+                }));
+            }
+            ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
+                let coordinates = self
+                    .data_bucket
+                    .and_then(|bucket| program.coordinates.get(&bucket));
+                if let Some(coordinates) = coordinates {
+                    match kind {
+                        ProgramEntityKind::Point => {
+                            for (id, name, _) in coordinates.points.entries() {
+                                if matches(name.as_str()) {
+                                    rows.push(DataEntityRow {
+                                        path: path_of(Segment::Point(id)),
+                                        label: name.as_str().to_string(),
+                                        problem: false,
+                                    });
+                                }
+                            }
+                        }
+                        _ => {
+                            for (id, name, _) in coordinates.search_areas.entries() {
+                                if matches(name.as_str()) {
+                                    rows.push(DataEntityRow {
+                                        path: path_of(Segment::SearchArea(id)),
+                                        label: name.as_str().to_string(),
+                                        problem: false,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                if self.entity_sorts[index] == SortDir::Descending {
+                    rows.reverse();
+                }
+            }
+            ProgramEntityKind::Mask => {
+                for (id, name, _) in program.masks.entries() {
+                    if matches(name.as_str()) {
+                        rows.push(DataEntityRow {
+                            path: path_of(Segment::Mask(id)),
+                            label: name.as_str().to_string(),
+                            problem: false,
+                        });
+                    }
+                }
+                if self.entity_sorts[index] == SortDir::Descending {
+                    rows.reverse();
+                }
+            }
+            ProgramEntityKind::Atlas => {
+                for (id, name, _) in program.atlases.entries() {
+                    if matches(name.as_str()) {
+                        rows.push(DataEntityRow {
+                            path: path_of(Segment::Atlas(id)),
+                            label: name.as_str().to_string(),
+                            problem: false,
+                        });
+                    }
+                }
+                if self.entity_sorts[index] == SortDir::Descending {
+                    rows.reverse();
+                }
+            }
+            ProgramEntityKind::OverlayButton => {
+                for (id, name, _) in program.overlay_buttons.entries() {
+                    if matches(name.as_str()) {
+                        rows.push(DataEntityRow {
+                            path: path_of(Segment::OverlayButton(id)),
+                            label: name.as_str().to_string(),
+                            problem: false,
+                        });
+                    }
+                }
+                if self.entity_sorts[index] == SortDir::Descending {
+                    rows.reverse();
+                }
+            }
+        }
+        self.data_rows = rows;
+    }
+
+    /// Derive the Data Editor's image bytes and atlas lists from
+    /// the snapshot and the files on disk. Called at refresh (after
+    /// the catalog snapshot is replaced), never per frame.
+    fn derive_data_images(&mut self) {
+        self.variant_rows.clear();
+        self.item_image_bytes = None;
+        self.mask_image_bytes = None;
+        self.mask_preview_bytes = None;
+        self.mask_has_image = false;
+        self.atlas_candidates.clear();
+        self.atlas_member_paths.clear();
+        let Some(program_id) = self.selected_program else {
+            self.selected_variant = None;
+            self.data_derived_for = Some(DataDerivationKey {
+                program: None,
+                selection: self.selected_data,
+                variant: self.selected_variant,
+            });
+            return;
+        };
+        let library = self.handle.library().clone();
+        let Some((program_name, program)) = library.programs().by_id(program_id) else {
+            self.selected_variant = None;
+            self.data_derived_for = Some(DataDerivationKey {
+                program: None,
+                selection: self.selected_data,
+                variant: self.selected_variant,
+            });
+            return;
+        };
+        let program_name = program_name.clone();
+        match self.selected_data {
+            Some(DataSelection::Item(item_id)) => {
+                let item_path = DataSelection::Item(item_id).path(program_id);
+                let entries: Vec<(EntityId<kind::Variant>, String)> = library
+                    .variants(item_id)
+                    .map(|variants| {
+                        variants
+                            .entries()
+                            .map(|(id, name, ())| (id, name.as_str().to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.variant_rows = entries
+                    .iter()
+                    .map(|(id, name)| VariantRow {
+                        id: *id,
+                        name: name.clone(),
+                        path: item_path.child(Segment::Variant(*id)),
+                    })
+                    .collect();
+                if !entries
+                    .iter()
+                    .any(|(id, _)| Some(*id) == self.selected_variant)
+                {
+                    self.selected_variant = entries.first().map(|(id, _)| *id);
+                }
+                if let (Some(selected), Some((item_name, _))) =
+                    (self.selected_variant, program.items.by_id(item_id))
+                {
+                    let files = self.catalog.variant_files(
+                        program_name.key(),
+                        &sqyre_next_domain::NameKey::of(item_name.as_str()),
+                    );
+                    let path = entries
+                        .iter()
+                        .position(|(id, _)| *id == selected)
+                        .and_then(|index| files.get(index).cloned());
+                    if let Some(path) = path {
+                        self.item_image_bytes = std::fs::read(path).ok().map(Arc::from);
+                    }
+                }
+            }
+            Some(DataSelection::Mask(mask_id)) => {
+                if let Some((mask_name, _)) = program.masks.by_id(mask_id) {
+                    let mask_key = mask_name.key().clone();
+                    let path = self.catalog.mask_file(program_name.key(), &mask_key);
+                    self.mask_has_image = path.is_some();
+                    if let Some(path) = path {
+                        self.mask_image_bytes = std::fs::read(path).ok().map(Arc::from);
+                    }
+                    // The preview paints over an item image that
+                    // uses this mask (the first, in name order).
+                    let preview_item = program
+                        .items
+                        .entries()
+                        .find(|(_, _, item)| item.mask.key() == &mask_key)
+                        .map(|(_, name, _)| name.key().clone());
+                    if let Some(item_key) = preview_item {
+                        let files = self.catalog.variant_files(program_name.key(), &item_key);
+                        for file in files {
+                            if let Ok(bytes) = std::fs::read(&file) {
+                                self.mask_preview_bytes = Some(Arc::from(bytes));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            Some(DataSelection::Atlas(atlas_id)) => {
+                let members: Vec<sqyre_next_domain::AtlasMember> = match &self.data_draft {
+                    Some(DataDraft::Atlas(draft)) => draft.value.members.clone(),
+                    _ => program
+                        .atlases
+                        .by_id(atlas_id)
+                        .map(|(_, atlas)| atlas.members.clone())
+                        .unwrap_or_default(),
+                };
+                let bucket = self
+                    .data_bucket
+                    .and_then(|bucket| program.coordinates.get(&bucket));
+                let resolve = |target: &sqyre_next_domain::AtlasTarget| -> Option<Path> {
+                    let coordinates = bucket?;
+                    match target {
+                        sqyre_next_domain::AtlasTarget::Point(name) => coordinates
+                            .points
+                            .id(name.key())
+                            .map(|id| program_path(program_id).child(Segment::Point(id))),
+                        sqyre_next_domain::AtlasTarget::SearchArea(name) => coordinates
+                            .search_areas
+                            .id(name.key())
+                            .map(|id| program_path(program_id).child(Segment::SearchArea(id))),
+                    }
+                };
+                self.atlas_member_paths = members
+                    .iter()
+                    .map(|member| resolve(&member.target))
+                    .collect();
+                if let Some(coordinates) = bucket {
+                    let is_member = |target: &sqyre_next_domain::AtlasTarget| {
+                        members.iter().any(|m| &m.target == target)
+                    };
+                    for (id, name, _) in coordinates.search_areas.entries() {
+                        let target = sqyre_next_domain::AtlasTarget::SearchArea(name.clone());
+                        if !is_member(&target) {
+                            self.atlas_candidates.push(AtlasCandidateRow {
+                                label: target.to_string(),
+                                target,
+                                entity_path: program_path(program_id)
+                                    .child(Segment::SearchArea(id)),
+                            });
+                        }
+                    }
+                    for (id, name, _) in coordinates.points.entries() {
+                        let target = sqyre_next_domain::AtlasTarget::Point(name.clone());
+                        if !is_member(&target) {
+                            self.atlas_candidates.push(AtlasCandidateRow {
+                                label: target.to_string(),
+                                target,
+                                entity_path: program_path(program_id).child(Segment::Point(id)),
+                            });
+                        }
+                    }
+                }
+            }
+            _ => {
+                self.selected_variant = None;
+            }
+        }
+        self.data_derived_for = Some(DataDerivationKey {
+            program: self.selected_program,
+            selection: self.selected_data,
+            variant: self.selected_variant,
+        });
+    }
+
     fn edited(&mut self, path: &Path) {
         // The Settings page: its search, panic-key row and reload are
         // its own; live field edits need nothing here (the settled
@@ -1794,6 +3096,61 @@ impl SqyreApp {
                 self.settings.runtime.panic_key = None;
             } else if has("settings-reload") {
                 self.reload_library();
+            }
+            return;
+        }
+        // The Data Editor: its search rows recompute their lists
+        // (the items sort folds back into its persisted choice);
+        // the name rows' text is bound in the view state; the macro
+        // picker renames the button; every other edit (form fields,
+        // canvases, atlas member edits) re-measures the data draft.
+        if self.page == PageKind::Data {
+            let has = |name: &'static str| {
+                path.segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
+            };
+            if has("search") {
+                if path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Named("list")))
+                {
+                    self.recompute_program_rows();
+                } else {
+                    if self.data_tab == DataTab::Items {
+                        match self.settings.ui.data_editor_items_sort.effective() {
+                            sqyre_next_domain::CatalogItemSort::NameAsc
+                            | sqyre_next_domain::CatalogItemSort::NameDesc => {
+                                self.settings.ui.data_editor_items_sort =
+                                    Retained::Known(match self.items_sort {
+                                        SortDir::Ascending => {
+                                            sqyre_next_domain::CatalogItemSort::NameAsc
+                                        }
+                                        SortDir::Descending => {
+                                            sqyre_next_domain::CatalogItemSort::NameDesc
+                                        }
+                                    });
+                            }
+                            _ => {}
+                        }
+                    }
+                    self.recompute_data_rows();
+                }
+                return;
+            }
+            if has("entity-name") || has("variant-name") {
+                return;
+            }
+            if has("overlay-macro") {
+                if let Some(pick) = self.overlay_macro_pick.take() {
+                    self.rename_overlay_button(&pick);
+                }
+                return;
+            }
+            self.recompute_data_dirty();
+            if matches!(self.data_draft, Some(DataDraft::Atlas(_))) {
+                self.derive_data_images();
             }
             return;
         }
@@ -1963,60 +3320,108 @@ impl SqyreApp {
         }
     }
 
+    /// The delete `path` asks for, with its prompt's first line:
+    /// a loaded or broken macro or program, a program entity, or an
+    /// icon variant. `None` when the path names none of them.
+    fn delete_op_for(&self, path: &Path) -> Option<(Op, String)> {
+        let has_field = |name: &'static str| {
+            path.segments()
+                .iter()
+                .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
+        };
+        let library = self.handle.library();
+        if has_field("broken-program") {
+            let name = self.selected_broken_program.clone()?;
+            return Some((
+                Op::delete_broken_program(name.clone()),
+                format!("Delete program {}?", name.as_str()),
+            ));
+        }
+        if has_field("broken") {
+            let name = self.selected_broken.clone()?;
+            return Some((
+                Op::delete_broken_macro(name.clone()),
+                format!("Delete macro {}?", name.as_str()),
+            ));
+        }
+        if let Some(target) = data_target_at(path) {
+            return match target {
+                DataTarget::Program(id) => {
+                    let (name, _) = library.programs().by_id(id)?;
+                    let target = library.target::<kind::Program>(id)?;
+                    Some((
+                        Op::delete(target),
+                        format!("Delete program {}?", name.as_str()),
+                    ))
+                }
+                DataTarget::Item(program, id) => {
+                    let name = selection_name(library, DataSelection::Item(id))?;
+                    let target = library.target::<kind::Item>(id)?;
+                    let _ = program;
+                    Some((Op::delete(target), format!("Delete item {name}?")))
+                }
+                DataTarget::Point(program, id) => {
+                    let name = selection_name(library, DataSelection::Point(id))?;
+                    let target = library.target::<kind::Point>(id)?;
+                    let _ = program;
+                    Some((Op::delete(target), format!("Delete point {name}?")))
+                }
+                DataTarget::SearchArea(program, id) => {
+                    let name = selection_name(library, DataSelection::SearchArea(id))?;
+                    let target = library.target::<kind::SearchArea>(id)?;
+                    let _ = program;
+                    Some((Op::delete(target), format!("Delete search area {name}?")))
+                }
+                DataTarget::Mask(program, id) => {
+                    let name = selection_name(library, DataSelection::Mask(id))?;
+                    let target = library.target::<kind::Mask>(id)?;
+                    let _ = program;
+                    Some((Op::delete(target), format!("Delete mask {name}?")))
+                }
+                DataTarget::Atlas(program, id) => {
+                    let name = selection_name(library, DataSelection::Atlas(id))?;
+                    let target = library.target::<kind::Atlas>(id)?;
+                    let _ = program;
+                    Some((Op::delete(target), format!("Delete atlas {name}?")))
+                }
+                DataTarget::OverlayButton(program, id) => {
+                    let name = selection_name(library, DataSelection::OverlayButton(id))?;
+                    let target = library.target::<kind::OverlayButton>(id)?;
+                    let _ = program;
+                    Some((Op::delete(target), format!("Delete overlay button {name}?")))
+                }
+                DataTarget::Variant(_, item, id) => {
+                    let (name, ()) = library.variants(item)?.by_id(id)?;
+                    let target = library.target::<kind::Variant>(id)?;
+                    Some((
+                        Op::delete(target),
+                        format!("Delete icon variant {}?", name.as_str()),
+                    ))
+                }
+            };
+        }
+        let macro_id = path.segments().iter().find_map(|segment| match segment {
+            Segment::Macro(id) => Some(*id),
+            _ => None,
+        })?;
+        let (name, _) = library.macros().by_id(macro_id)?;
+        let target = library.target::<kind::Macro>(macro_id)?;
+        Some((
+            Op::delete(target),
+            format!("Delete macro {}?", name.as_str()),
+        ))
+    }
+
     /// Ask first (a destructive command): preview the delete, remember
     /// it, and let the confirm prompt show its message. Nothing commits
     /// here.
     fn request_delete(&mut self, path: &Path) {
-        // A broken macro: preview its by-name delete the same way.
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("broken")))
-        {
-            let Some(name) = self.selected_broken.clone() else {
-                return;
-            };
-            let Some(writer) = self.handle.writer() else {
-                self.report(
-                    Path::root(),
-                    "the library did not load, so nothing was saved".to_string(),
-                );
-                return;
-            };
-            let live = LiveHolders {
-                hotkey_tag_filters: &mut self.live_filters,
-            };
-            let ops = vec![Op::delete_broken_macro(name.clone())];
-            match writer.preview(ops, &live) {
-                Ok(checked) => {
-                    let report = checked.report().clone();
-                    let mut text = format!("Delete macro {}?", name.as_str());
-                    for edit in report.edits() {
-                        text.push_str(&format!("\n{edit}"));
-                    }
-                    self.pending_delete = Some(PendingDelete {
-                        path: path.clone(),
-                        message: text,
-                    });
-                }
-                Err(error) => self.report(path.clone(), error.to_string()),
-            }
-            return;
-        }
-        let Some(id) = self.macro_at(path) else {
+        let Some((op, first_line)) = self.delete_op_for(path) else {
             return;
         };
-        let Some((name, _)) = self.handle.library().macros().by_id(id) else {
-            return;
-        };
-        let name = name.as_str().to_string();
-        let Some(target) = self.handle.library().target::<kind::Macro>(id) else {
-            return;
-        };
-        let scope = Path::macro_(id);
         let Some(writer) = self.handle.writer() else {
             self.report(
-                scope.clone(),
+                Path::root(),
                 "the library did not load, so nothing was saved".to_string(),
             );
             return;
@@ -2024,28 +3429,24 @@ impl SqyreApp {
         let live = LiveHolders {
             hotkey_tag_filters: &mut self.live_filters,
         };
-        let message = match writer.preview(vec![Op::delete(target)], &live) {
+        match writer.preview(vec![op], &live) {
             Ok(checked) => {
                 let report = checked.report().clone();
-                let mut text = format!("Delete macro {name}?");
+                let mut text = first_line;
                 for edit in report.edits() {
                     text.push_str(&format!("\n{edit}"));
                 }
-                text
+                self.pending_delete = Some(PendingDelete {
+                    path: path.clone(),
+                    message: text,
+                });
             }
-            Err(error) => {
-                self.report(scope.clone(), error.to_string());
-                return;
-            }
-        };
-        self.pending_delete = Some(PendingDelete {
-            path: scope,
-            message,
-        });
+            Err(error) => self.report(path.clone(), error.to_string()),
+        }
     }
 
-    /// The prompt's confirm: rebuild the delete's ops from the pending
-    /// path and commit them as one step (re-previewed inside the commit).
+    /// The prompt's confirm: rebuild the delete's op from the pending
+    /// path and commit it as one step (re-previewed inside the commit).
     fn confirm_delete(&mut self, path: &Path) {
         let Some(pending) = self.pending_delete.take() else {
             return;
@@ -2054,28 +3455,527 @@ impl SqyreApp {
             self.pending_delete = Some(pending);
             return;
         }
-        if path
-            .segments()
+        let Some((op, _)) = self.delete_op_for(path) else {
+            return;
+        };
+        if self.commit_ops(vec![op], path) {
+            self.refresh_derived();
+        }
+    }
+
+    /// New program from the program list's search row: one commit,
+    /// selected.
+    fn new_program(&mut self) {
+        let before: HashSet<EntityId<kind::Program>> =
+            self.program_names.iter().map(|(id, _)| *id).collect();
+        let scope = Path::root();
+        let created = Op::create::<ProgramMeta>(
+            EntityName::<kind::Program>::new("New Program"),
+            ProgramMeta::default(),
+        );
+        if self.commit_ops(vec![created], &scope) {
+            self.refresh_derived();
+            self.select_new_program(&before);
+        }
+    }
+
+    /// Select the program a commit just made (not in `before`).
+    fn select_new_program(&mut self, before: &HashSet<EntityId<kind::Program>>) {
+        let found = self
+            .program_names
             .iter()
-            .any(|segment| matches!(segment, Segment::Field("broken")))
-        {
-            let Some(name) = self.selected_broken.take() else {
+            .find(|(id, _)| !before.contains(id))
+            .cloned();
+        if let Some((id, name)) = found {
+            self.selected_program = Some(id);
+            self.selected_broken_program = None;
+            self.selected_data = None;
+            self.data_draft = None;
+            self.data_base = None;
+            self.data_dirty = false;
+            self.selected_variant = None;
+            self.renaming_variant = None;
+            self.data_rename_text = name;
+            self.data_bucket = {
+                let library = self.handle.library();
+                library
+                    .programs()
+                    .by_id(id)
+                    .and_then(|(_, program)| active_bucket(program, self.primary_resolution))
+            };
+            self.recompute_data_rows();
+        }
+    }
+
+    /// New entity of the active tab in the selected program, from
+    /// the centre list's search row: blank of its kind, one commit,
+    /// selected. A point or search area joins at the active bucket;
+    /// an overlay button is named after the first macro without one
+    /// in the program, and when every macro has one nothing is
+    /// created and the status line says so.
+    fn new_data_entity(&mut self, path: &Path) {
+        let Some(program_id) = self.selected_program else {
+            self.report(path.clone(), "Select a program first");
+            return;
+        };
+        let Some(kind) = self.data_tab.entity_kind() else {
+            return;
+        };
+        let (target, before, first_free_macro, program_name) = {
+            let library = self.handle.library();
+            let Some((program_name, program)) = library.programs().by_id(program_id) else {
                 return;
             };
-            if self.commit_ops(vec![Op::delete_broken_macro(name)], path) {
-                self.refresh_derived();
+            let bucket = active_bucket(program, self.primary_resolution);
+            let first_free_macro: Option<String> = library
+                .macros()
+                .entries()
+                .find(|(_, name, _)| !program.overlay_buttons.contains(name.key()))
+                .map(|(_, name, _)| name.as_str().to_string());
+            (
+                library
+                    .target::<kind::Program>(program_id)
+                    .expect("selected program held"),
+                capture_data_ids(program, bucket, kind),
+                first_free_macro,
+                program_name.as_str().to_string(),
+            )
+        };
+        let resolution = match kind {
+            ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
+                self.data_bucket.or(self.primary_resolution)
             }
+            _ => None,
+        };
+        let op = match kind {
+            ProgramEntityKind::Item => Op::create::<Item>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::new("New Item"),
+                },
+                Item::default(),
+            ),
+            ProgramEntityKind::Point => {
+                let Some(at) = resolution else {
+                    self.report(
+                        path.clone(),
+                        "No screen resolution is recorded for this program, and no primary monitor is available",
+                    );
+                    return;
+                };
+                Op::create::<Point>(
+                    InProgram {
+                        program: target,
+                        at,
+                        name: EntityName::new("New Point"),
+                    },
+                    Point::default(),
+                )
+            }
+            ProgramEntityKind::SearchArea => {
+                let Some(at) = resolution else {
+                    self.report(
+                        path.clone(),
+                        "No screen resolution is recorded for this program, and no primary monitor is available",
+                    );
+                    return;
+                };
+                Op::create::<SearchArea>(
+                    InProgram {
+                        program: target,
+                        at,
+                        name: EntityName::new("New Search Area"),
+                    },
+                    SearchArea::default(),
+                )
+            }
+            ProgramEntityKind::Mask => Op::create::<Mask>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::new("New Mask"),
+                },
+                Mask::default(),
+            ),
+            ProgramEntityKind::Atlas => Op::create::<Atlas>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::new("New Atlas"),
+                },
+                Atlas::default(),
+            ),
+            ProgramEntityKind::OverlayButton => {
+                let Some(macro_name) = first_free_macro else {
+                    self.report(
+                        path.clone(),
+                        format!("Every macro already has an overlay button in {program_name}"),
+                    );
+                    return;
+                };
+                Op::create::<OverlayButton>(
+                    InProgram {
+                        program: target,
+                        at: (),
+                        name: EntityName::new(macro_name),
+                    },
+                    OverlayButton::default(),
+                )
+            }
+        };
+        if self.commit_ops(vec![op], path) {
+            self.refresh_derived();
+            self.select_new_data_entity(program_id, &before);
+        }
+    }
+
+    /// Select the entity a commit just made (its id not in `before`).
+    fn select_new_data_entity(&mut self, program_id: EntityId<kind::Program>, before: &DataIdSet) {
+        let library = self.handle.library().clone();
+        let Some((_, program)) = library.programs().by_id(program_id) else {
+            return;
+        };
+        let bucket = self.data_bucket;
+        let found: Option<DataSelection> = match before {
+            DataIdSet::Program(_) | DataIdSet::Variant(_) => None,
+            DataIdSet::Item(ids) => program
+                .items
+                .entries()
+                .find(|(id, _, _)| !ids.contains(id))
+                .map(|(id, _, _)| DataSelection::Item(id)),
+            DataIdSet::Point(ids) => bucket
+                .and_then(|bucket| program.coordinates.get(&bucket))
+                .and_then(|coordinates| {
+                    coordinates
+                        .points
+                        .entries()
+                        .find(|(id, _, _)| !ids.contains(id))
+                        .map(|(id, _, _)| DataSelection::Point(id))
+                }),
+            DataIdSet::SearchArea(ids) => bucket
+                .and_then(|bucket| program.coordinates.get(&bucket))
+                .and_then(|coordinates| {
+                    coordinates
+                        .search_areas
+                        .entries()
+                        .find(|(id, _, _)| !ids.contains(id))
+                        .map(|(id, _, _)| DataSelection::SearchArea(id))
+                }),
+            DataIdSet::Mask(ids) => program
+                .masks
+                .entries()
+                .find(|(id, _, _)| !ids.contains(id))
+                .map(|(id, _, _)| DataSelection::Mask(id)),
+            DataIdSet::Atlas(ids) => program
+                .atlases
+                .entries()
+                .find(|(id, _, _)| !ids.contains(id))
+                .map(|(id, _, _)| DataSelection::Atlas(id)),
+            DataIdSet::OverlayButton(ids) => program
+                .overlay_buttons
+                .entries()
+                .find(|(id, _, _)| !ids.contains(id))
+                .map(|(id, _, _)| DataSelection::OverlayButton(id)),
+        };
+        if let Some(selection) = found {
+            self.selected_data = Some(selection);
+            self.data_tab = selection.tab();
+            self.data_draft = None;
+            self.data_base = None;
+            self.data_dirty = false;
+            self.selected_variant = None;
+            self.renaming_variant = None;
+        }
+    }
+
+    /// Duplicate the entity `path` names, beside it, one commit,
+    /// selected. An icon variant duplicates its file the same way.
+    fn duplicate_data(&mut self, target: DataTarget) {
+        if matches!(target, DataTarget::OverlayButton(_, _)) {
             return;
         }
-        let Some(id) = self.macro_at(path) else {
-            return;
+        let scope = target.path();
+        let program_id = target.program();
+        let before = match target {
+            DataTarget::Variant(_, item, _) => {
+                let ids: HashSet<EntityId<kind::Variant>> = self
+                    .handle
+                    .library()
+                    .variants(item)
+                    .map(|variants| variants.entries().map(|(id, _, ())| id).collect())
+                    .unwrap_or_default();
+                DataIdSet::Variant(ids)
+            }
+            DataTarget::Program(_) => {
+                DataIdSet::Program(self.program_names.iter().map(|(id, _)| *id).collect())
+            }
+            DataTarget::Item(_, _)
+            | DataTarget::Point(_, _)
+            | DataTarget::SearchArea(_, _)
+            | DataTarget::Mask(_, _)
+            | DataTarget::Atlas(_, _)
+            | DataTarget::OverlayButton(_, _) => {
+                let library = self.handle.library().clone();
+                let bucket = self.data_bucket;
+                let (_, program) = library
+                    .programs()
+                    .by_id(program_id)
+                    .expect("duplicate target's program");
+                let kind = target.kind();
+                let kind = match kind {
+                    EntityKind::Of(kind) => kind,
+                    _ => unreachable!("entity target"),
+                };
+                capture_data_ids(program, bucket, kind)
+            }
         };
-        let Some(target) = self.handle.library().target::<kind::Macro>(id) else {
-            return;
+        let op = {
+            let library = self.handle.library().clone();
+            match target {
+                DataTarget::Program(id) => {
+                    Op::duplicate(library.target::<kind::Program>(id).expect("program held"))
+                }
+                DataTarget::Item(_, id) => {
+                    Op::duplicate(library.target::<kind::Item>(id).expect("item held"))
+                }
+                DataTarget::Point(_, id) => {
+                    Op::duplicate(library.target::<kind::Point>(id).expect("point held"))
+                }
+                DataTarget::SearchArea(_, id) => Op::duplicate(
+                    library
+                        .target::<kind::SearchArea>(id)
+                        .expect("search area held"),
+                ),
+                DataTarget::Mask(_, id) => {
+                    Op::duplicate(library.target::<kind::Mask>(id).expect("mask held"))
+                }
+                DataTarget::Atlas(_, id) => {
+                    Op::duplicate(library.target::<kind::Atlas>(id).expect("atlas held"))
+                }
+                DataTarget::OverlayButton(_, _) => {
+                    unreachable!("overlay buttons are not duplicable (guarded above)")
+                }
+                DataTarget::Variant(_, _, id) => {
+                    Op::duplicate(library.target::<kind::Variant>(id).expect("variant held"))
+                }
+            }
         };
-        let scope = Path::macro_(id);
-        if self.commit_ops(vec![Op::delete(target)], &scope) {
+        if !self.commit_ops(vec![op], &scope) {
+            return;
+        }
+        self.refresh_derived();
+        match before {
+            DataIdSet::Program(ids) => self.select_new_program(&ids),
+            DataIdSet::Variant(ids) => {
+                if let DataTarget::Variant(_, item, _) = target {
+                    let library = self.handle.library().clone();
+                    if let Some(variants) = library.variants(item) {
+                        if let Some((id, _, ())) =
+                            variants.entries().find(|(id, _, ())| !ids.contains(id))
+                        {
+                            self.selected_variant = Some(id);
+                        }
+                    }
+                }
+            }
+            other => self.select_new_data_entity(program_id, &other),
+        }
+    }
+
+    /// Rename the entity `path` names to the name-row text, one
+    /// commit (every reference and file follows in persist). A
+    /// variant's rename is two-phase: the row menu's Rename only
+    /// opens its inline editor; the editor's Rename commits.
+    fn rename_data(&mut self, target: DataTarget) {
+        match target {
+            DataTarget::Variant(program, item, id) => {
+                if self.renaming_variant != Some(id) {
+                    self.renaming_variant = Some(id);
+                    self.variant_rename_text = self
+                        .handle
+                        .library()
+                        .variants(item)
+                        .and_then(|variants| variants.by_id(id))
+                        .map(|(name, ())| name.as_str().to_string())
+                        .unwrap_or_default();
+                    self.selected_variant = Some(id);
+                    let _ = program;
+                    return;
+                }
+                let to =
+                    EntityName::<kind::Variant>::new(self.variant_rename_text.trim().to_string());
+                let current = self
+                    .handle
+                    .library()
+                    .variants(item)
+                    .and_then(|variants| variants.by_id(id))
+                    .map(|(name, ())| name.clone());
+                let Some(target) = self.handle.library().target::<kind::Variant>(id) else {
+                    return;
+                };
+                if current.as_ref() == Some(&to) {
+                    self.renaming_variant = None;
+                    return;
+                }
+                let scope = DataTarget::Variant(program, item, id).path();
+                if self.commit_ops(vec![Op::rename(target, to, None)], &scope) {
+                    self.renaming_variant = None;
+                    self.refresh_derived();
+                }
+            }
+            DataTarget::Program(id) => {
+                let to = EntityName::<kind::Program>::new(self.data_rename_text.trim().to_string());
+                let current = self
+                    .handle
+                    .library()
+                    .programs()
+                    .by_id(id)
+                    .map(|(name, _)| name.clone());
+                let Some(target) = self.handle.library().target::<kind::Program>(id) else {
+                    return;
+                };
+                if current.as_ref() == Some(&to) {
+                    return;
+                }
+                if self.commit_ops(vec![Op::rename(target, to, None)], &program_path(id)) {
+                    self.refresh_derived();
+                }
+            }
+            DataTarget::OverlayButton(_, _) => {
+                // Not a Rename-command kind: its macro picker
+                // renames it (see `rename_overlay_button`).
+            }
+            DataTarget::Item(_, _)
+            | DataTarget::Point(_, _)
+            | DataTarget::SearchArea(_, _)
+            | DataTarget::Mask(_, _)
+            | DataTarget::Atlas(_, _) => {
+                self.rename_data_entity(target);
+            }
+        }
+    }
+
+    /// Rename a non-variant program entity to the name-row text.
+    fn rename_data_entity(&mut self, target: DataTarget) {
+        let selection = target.selection().expect("entity target");
+        let to_text = self.data_rename_text.trim().to_string();
+        let current = selection_name(self.handle.library(), selection);
+        let scope = target.path();
+        let op = match target {
+            DataTarget::Item(_, id) => {
+                let to = EntityName::<kind::Item>::new(to_text);
+                if current.as_deref() == Some(to.as_str()) {
+                    return;
+                }
+                let Some(t) = self.handle.library().target::<kind::Item>(id) else {
+                    return;
+                };
+                Op::rename(t, to, None)
+            }
+            DataTarget::Point(_, id) => {
+                let to = EntityName::<kind::Point>::new(to_text);
+                if current.as_deref() == Some(to.as_str()) {
+                    return;
+                }
+                let Some(t) = self.handle.library().target::<kind::Point>(id) else {
+                    return;
+                };
+                Op::rename(t, to, None)
+            }
+            DataTarget::SearchArea(_, id) => {
+                let to = EntityName::<kind::SearchArea>::new(to_text);
+                if current.as_deref() == Some(to.as_str()) {
+                    return;
+                }
+                let Some(t) = self.handle.library().target::<kind::SearchArea>(id) else {
+                    return;
+                };
+                Op::rename(t, to, None)
+            }
+            DataTarget::Mask(_, id) => {
+                let to = EntityName::<kind::Mask>::new(to_text);
+                if current.as_deref() == Some(to.as_str()) {
+                    return;
+                }
+                let Some(t) = self.handle.library().target::<kind::Mask>(id) else {
+                    return;
+                };
+                Op::rename(t, to, None)
+            }
+            DataTarget::Atlas(_, id) => {
+                let to = EntityName::<kind::Atlas>::new(to_text);
+                if current.as_deref() == Some(to.as_str()) {
+                    return;
+                }
+                let Some(t) = self.handle.library().target::<kind::Atlas>(id) else {
+                    return;
+                };
+                Op::rename(t, to, None)
+            }
+            _ => return,
+        };
+        if self.commit_ops(vec![op], &scope) {
             self.refresh_derived();
+        }
+    }
+
+    /// Point the selected overlay button at the macro `picked`:
+    /// choosing another macro in its form renames the button (its
+    /// name is its macro's). There is no rename op for a button, so
+    /// it lands as delete + create under the new macro's name in
+    /// one commit — the button keeps its fields, one undo step.
+    fn rename_overlay_button(&mut self, picked: &str) {
+        let (Some(program_id), Some(DataSelection::OverlayButton(id))) =
+            (self.selected_program, self.selected_data)
+        else {
+            return;
+        };
+        let (value, program_target, old_target) = {
+            let library = self.handle.library();
+            let Some((_, program)) = library.programs().by_id(program_id) else {
+                return;
+            };
+            let Some((_, value)) = program.overlay_buttons.by_id(id) else {
+                return;
+            };
+            let (Some(program_target), Some(old_target)) = (
+                library.target::<kind::Program>(program_id),
+                library.target::<kind::OverlayButton>(id),
+            ) else {
+                return;
+            };
+            (value.clone(), program_target, old_target)
+        };
+        if selection_name(self.handle.library(), DataSelection::OverlayButton(id)).as_deref()
+            == Some(picked)
+        {
+            return;
+        }
+        let scope = DataSelection::OverlayButton(id).path(program_id);
+        let ops = vec![
+            Op::delete(old_target),
+            Op::create::<OverlayButton>(
+                InProgram {
+                    program: program_target,
+                    at: (),
+                    name: EntityName::new(picked.to_string()),
+                },
+                value,
+            ),
+        ];
+        if self.commit_ops(ops, &scope) {
+            self.refresh_derived();
+            let key = sqyre_next_domain::NameKey::of(picked);
+            let library = self.handle.library().clone();
+            if let Some((_, program)) = library.programs().by_id(program_id) {
+                if let Some(new_id) = program.overlay_buttons.id(&key) {
+                    self.selected_data = Some(DataSelection::OverlayButton(new_id));
+                    self.data_draft = None;
+                    self.data_base = None;
+                    self.data_dirty = false;
+                }
+            }
         }
     }
 
@@ -2104,19 +4004,84 @@ impl SqyreApp {
     /// every offer of a command (button, menu, shortcut, palette)
     /// reads, and dispatch re-checks (`shell.md` Commands). While a
     /// macro runs, every command that changes it is unavailable.
+    /// Whether `command` may act on a Data Editor target: the
+    /// entity exists, its kind allows the change, a fixed entity
+    /// (General, Original, the hub button) is neither renamed nor
+    /// deleted, and an item keeps its last variant.
+    fn data_command_may(&self, target: DataTarget, command: Command) -> bool {
+        let library = self.handle.library();
+        let name: Option<String> = match target {
+            DataTarget::Program(id) => library
+                .programs()
+                .by_id(id)
+                .map(|(name, _)| name.as_str().to_string()),
+            DataTarget::Variant(_, item, id) => library
+                .variants(item)
+                .and_then(|variants| variants.by_id(id))
+                .map(|(name, ())| name.as_str().to_string()),
+            DataTarget::Item(_, id) => selection_name(library, DataSelection::Item(id)),
+            DataTarget::Point(_, id) => selection_name(library, DataSelection::Point(id)),
+            DataTarget::SearchArea(_, id) => selection_name(library, DataSelection::SearchArea(id)),
+            DataTarget::Mask(_, id) => selection_name(library, DataSelection::Mask(id)),
+            DataTarget::Atlas(_, id) => selection_name(library, DataSelection::Atlas(id)),
+            DataTarget::OverlayButton(_, id) => {
+                selection_name(library, DataSelection::OverlayButton(id))
+            }
+        };
+        let Some(name) = name else {
+            return false;
+        };
+        let kind = target.kind();
+        let fixed = kind.spec().is_fixed(&sqyre_next_domain::NameKey::of(&name));
+        let allowed = |op: sqyre_next_domain::OpKind| kind.ops().contains(&op);
+        match command {
+            Command::Duplicate => allowed(sqyre_next_domain::OpKind::Duplicate),
+            Command::Rename => !fixed && allowed(sqyre_next_domain::OpKind::Rename),
+            Command::Delete => {
+                if fixed || !allowed(sqyre_next_domain::OpKind::Delete) {
+                    return false;
+                }
+                match target {
+                    DataTarget::Variant(_, item, _) => library
+                        .variants(item)
+                        .map(|variants| variants.len() > 1)
+                        .unwrap_or(false),
+                    _ => true,
+                }
+            }
+            _ => false,
+        }
+    }
+
     fn command_enabled(&mut self, path: &Path, command: Command) -> bool {
         let running = self.running.is_some();
         match command {
             Command::New => self.writable() && !running,
             Command::Duplicate | Command::Rename => {
+                // A Data Editor target by its path, else a macro.
+                if let Some(target) = data_target_at(path) {
+                    return self.data_command_may(target, command) && self.writable() && !running;
+                }
                 self.macro_at(path)
                     .is_some_and(|id| self.handle.library().macros().by_id(id).is_some())
                     && self.writable()
                     && !running
             }
             Command::Delete => {
-                // A broken macro's only command, and a loaded macro's
-                // delete with everything else.
+                // A broken program's only command, a Data Editor
+                // target's delete, a broken macro's only command,
+                // and a loaded macro's delete with everything else.
+                let broken_program = path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Field("broken-program")))
+                    && self.selected_broken_program.is_some();
+                if broken_program {
+                    return self.writable() && !running;
+                }
+                if let Some(target) = data_target_at(path) {
+                    return self.data_command_may(target, command) && self.writable() && !running;
+                }
                 let loaded = self
                     .macro_at(path)
                     .is_some_and(|id| self.handle.library().macros().by_id(id).is_some());
@@ -2129,11 +4094,20 @@ impl SqyreApp {
             }
             Command::Move => self.keyboard_move(path).is_some() && self.writable() && !running,
             Command::Save => {
-                if self.macro_view == MacroCenterKind::YamlBuilder {
+                if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
+                {
                     return self.writable() && !running && self.yaml_text != self.yaml_loaded_text;
                 }
                 // By path: an action's strip saves its draft, a macro's
-                // strip the meta draft, a variable's strip the variable.
+                // strip the meta draft, a variable's strip the variable,
+                // a Data Editor entity's or program's strip the data draft.
+                if let Some(target) = data_target_at(path) {
+                    let _ = target;
+                    return self.data_draft.is_some()
+                        && self.data_dirty
+                        && self.writable()
+                        && !running;
+                }
                 let has_action = path
                     .segments()
                     .iter()
@@ -2151,6 +4125,9 @@ impl SqyreApp {
                 }
             }
             Command::Revert => {
+                if data_target_at(path).is_some() {
+                    return self.data_draft.is_some();
+                }
                 let has_action = path
                     .segments()
                     .iter()
@@ -2338,8 +4315,13 @@ impl SqyreApp {
             Command::RunMacro => self.launch_selected(),
             Command::StopRun => self.bridges.stop.raise(),
             Command::Save => {
-                if self.macro_view == MacroCenterKind::YamlBuilder {
+                if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
+                {
                     self.apply_yaml();
+                    return;
+                }
+                if data_target_at(path).is_some() {
+                    self.save_data();
                     return;
                 }
                 let has_action = path
@@ -2359,6 +4341,14 @@ impl SqyreApp {
                 }
             }
             Command::Revert => {
+                if data_target_at(path).is_some() {
+                    self.data_draft = None;
+                    self.data_base = None;
+                    self.data_dirty = false;
+                    let scope = self.data_scope();
+                    self.problems.lock().retain_not_at(&scope);
+                    return;
+                }
                 let has_action = path
                     .segments()
                     .iter()
@@ -2392,9 +4382,29 @@ impl SqyreApp {
             }
             Command::Undo => self.undo_redo(true),
             Command::Redo => self.undo_redo(false),
-            Command::Rename => self.rename_selected(path),
+            Command::Rename => {
+                if let Some(target) = data_target_at(path) {
+                    self.rename_data(target);
+                } else {
+                    self.rename_selected(path);
+                }
+            }
             Command::Delete => self.request_delete(path),
             Command::New => {
+                if self.page == PageKind::Data {
+                    // The centre list's search row New makes an entity
+                    // of the active tab; the program list's, a program.
+                    if path
+                        .segments()
+                        .iter()
+                        .any(|segment| matches!(segment, Segment::Named("center")))
+                    {
+                        self.new_data_entity(path);
+                    } else {
+                        self.new_program();
+                    }
+                    return;
+                }
                 // A picker pick names the type in its path; anything
                 // else at the root is a new macro.
                 let picked = path.segments().iter().find_map(|segment| match segment {
@@ -2409,7 +4419,13 @@ impl SqyreApp {
                     None => self.new_macro(),
                 }
             }
-            Command::Duplicate => self.duplicate_selected(path),
+            Command::Duplicate => {
+                if let Some(target) = data_target_at(path) {
+                    self.duplicate_data(target);
+                } else {
+                    self.duplicate_selected(path);
+                }
+            }
             Command::DismissWarnings => self.problems.lock().dismiss_warnings(),
             Command::Move => {
                 if let Some(moved) = self.keyboard_move(path) {
@@ -2625,6 +4641,39 @@ fn build_coord_geometries(
     geometries
 }
 
+/// The resolution bucket the Data Editor lists points and search
+/// areas in: the one recorded at the primary resolution when the
+/// program has it, else the first (map order) — the executor's
+/// placement pick, so the editor shows what a run would place.
+fn active_bucket(
+    program: &sqyre_next_domain::Program,
+    primary: Option<Resolution>,
+) -> Option<Resolution> {
+    match primary {
+        Some(resolution) if program.coordinates.contains_key(&resolution) => Some(resolution),
+        _ => program.coordinates.keys().next().copied(),
+    }
+}
+
+/// Whether `selection` still names an entity of `program` (a point
+/// or search area in any bucket).
+fn selection_exists(program: &sqyre_next_domain::Program, selection: DataSelection) -> bool {
+    match selection {
+        DataSelection::Item(id) => program.items.by_id(id).is_some(),
+        DataSelection::Point(id) => program
+            .coordinates
+            .values()
+            .any(|c| c.points.by_id(id).is_some()),
+        DataSelection::SearchArea(id) => program
+            .coordinates
+            .values()
+            .any(|c| c.search_areas.by_id(id).is_some()),
+        DataSelection::Mask(id) => program.masks.by_id(id).is_some(),
+        DataSelection::Atlas(id) => program.atlases.by_id(id).is_some(),
+        DataSelection::OverlayButton(id) => program.overlay_buttons.by_id(id).is_some(),
+    }
+}
+
 fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
     app.macro_names.iter().map(|(id, _, _, _)| *id).collect()
 }
@@ -2660,6 +4709,16 @@ impl App for SqyreApp {
         self.ensure_draft();
         self.ensure_meta_draft();
         self.ensure_var_draft();
+        self.ensure_data_draft();
+        if self.data_derived_for
+            != Some(DataDerivationKey {
+                program: self.selected_program,
+                selection: self.selected_data,
+                variant: self.selected_variant,
+            })
+        {
+            self.derive_data_images();
+        }
         self.ensure_yaml_loaded();
         let undo = if self.running.is_some() {
             sqyre_next_persist::UndoState::default()
@@ -2730,6 +4789,229 @@ impl App for SqyreApp {
             "Apply"
         } else {
             "Import"
+        };
+        let data_page = if self.page == PageKind::Data {
+            Some({
+                let program_rename_enabled = self
+                    .selected_program
+                    .is_some_and(|id| self.command_enabled(&program_path(id), Command::Rename));
+                let entity_path = self.data_scope();
+                let entity_rename_enabled = self.data_draft.as_ref().is_some_and(|draft| {
+                    !matches!(draft, DataDraft::Program(_) | DataDraft::OverlayButton(_))
+                }) && self
+                    .command_enabled(&entity_path, Command::Rename);
+                let variant_rename_enabled = match (
+                    self.selected_program,
+                    self.selected_data,
+                    self.selected_variant,
+                ) {
+                    (Some(program), Some(DataSelection::Item(item)), Some(variant)) => self
+                        .command_enabled(
+                            &DataTarget::Variant(program, item, variant).path(),
+                            Command::Rename,
+                        ),
+                    _ => false,
+                };
+                let broken_program = self.selected_broken_program.as_ref().and_then(|name| {
+                    self.handle
+                        .library()
+                        .broken_programs()
+                        .iter()
+                        .find(|b| b.name() == name)
+                        .map(|b| (name.as_str().to_string(), b.error().to_string()))
+                });
+                let broken_delete_enabled = broken_program.is_some()
+                    && self.command_enabled(&broken_program_path(), Command::Delete);
+                let monitor_size = self
+                    .data_bucket
+                    .map_or((1, 1), |bucket| (bucket.width.get(), bucket.height.get()));
+                let variant_confirm = self
+                    .pending_delete
+                    .as_ref()
+                    .filter(|pending| {
+                        matches!(pending.path.segments().last(), Some(Segment::Variant(_)))
+                    })
+                    .map(|pending| (pending.path.clone(), pending.message.clone()));
+                let data_confirm = self
+                    .pending_delete
+                    .as_ref()
+                    .filter(|pending| {
+                        pending.path == broken_program_path()
+                            || pending
+                                .path
+                                .segments()
+                                .iter()
+                                .any(|segment| matches!(segment, Segment::Program(_)))
+                    })
+                    .map(|pending| (pending.path.clone(), pending.message.clone()));
+                let (body, program_form) = match &mut self.data_draft {
+                    Some(DataDraft::Item(draft)) => (
+                        DataFormBody::Item(Box::new(ItemFormView {
+                            name: NameRowView::new(
+                                &mut self.data_rename_text,
+                                entity_path.clone(),
+                                entity_rename_enabled,
+                            ),
+                            draft: Some(draft),
+                            dirty: self.data_dirty,
+                            variants: &self.variant_rows,
+                            selected_variant: self.selected_variant,
+                            renaming: &mut self.renaming_variant,
+                            rename_text: &mut self.variant_rename_text,
+                            variant_rename_enabled,
+                            image_bytes: self.item_image_bytes.clone(),
+                            item_path: entity_path.clone(),
+                            zoom: &mut self.item_zoom,
+                            confirm_delete: variant_confirm,
+                        })),
+                        None,
+                    ),
+                    Some(DataDraft::Point(draft)) => (
+                        DataFormBody::Point(Box::new(PointFormView {
+                            name: NameRowView::new(
+                                &mut self.data_rename_text,
+                                entity_path.clone(),
+                                entity_rename_enabled,
+                            ),
+                            editor: Some(sqyre_next_ui::PointEditor {
+                                point: &mut draft.value,
+                                monitor_size,
+                            }),
+                            path: entity_path.clone(),
+                            dirty: self.data_dirty,
+                        })),
+                        None,
+                    ),
+                    Some(DataDraft::SearchArea(draft)) => (
+                        DataFormBody::SearchArea(Box::new(SearchAreaFormView {
+                            name: NameRowView::new(
+                                &mut self.data_rename_text,
+                                entity_path.clone(),
+                                entity_rename_enabled,
+                            ),
+                            editor: Some(sqyre_next_ui::SearchAreaEditor {
+                                area: &mut draft.value,
+                                monitor_size,
+                            }),
+                            path: entity_path.clone(),
+                            dirty: self.data_dirty,
+                        })),
+                        None,
+                    ),
+                    Some(DataDraft::Mask(draft)) => (
+                        DataFormBody::Mask(Box::new(MaskFormView {
+                            name: NameRowView::new(
+                                &mut self.data_rename_text,
+                                entity_path.clone(),
+                                entity_rename_enabled,
+                            ),
+                            editor: Some(sqyre_next_ui::MaskEditor {
+                                mask: &mut draft.value,
+                                has_image: self.mask_has_image,
+                                image_bytes: self.mask_image_bytes.as_deref(),
+                                preview_bytes: self.mask_preview_bytes.as_deref(),
+                                zoom: &mut self.mask_zoom,
+                                scrim_state: &mut self.mask_scrim,
+                            }),
+                            path: entity_path.clone(),
+                            dirty: self.data_dirty,
+                        })),
+                        None,
+                    ),
+                    Some(DataDraft::Atlas(draft)) => (
+                        DataFormBody::Atlas(Box::new(AtlasFormView {
+                            name: NameRowView::new(
+                                &mut self.data_rename_text,
+                                entity_path.clone(),
+                                entity_rename_enabled,
+                            ),
+                            draft: Some(draft),
+                            dirty: self.data_dirty,
+                            member_paths: &self.atlas_member_paths,
+                            candidates: &self.atlas_candidates,
+                            path: entity_path.clone(),
+                        })),
+                        None,
+                    ),
+                    Some(DataDraft::OverlayButton(draft)) => (
+                        DataFormBody::OverlayButton(Box::new(OverlayButtonFormView {
+                            draft: Some(draft),
+                            dirty: self.data_dirty,
+                            path: entity_path.clone(),
+                            current_macro: &self.overlay_current_macro,
+                            macro_pick: &mut self.overlay_macro_pick,
+                        })),
+                        None,
+                    ),
+                    Some(DataDraft::Program(draft)) => (
+                        DataFormBody::None(""),
+                        Some(ProgramFormView {
+                            name: NameRowView::new(
+                                &mut self.data_rename_text,
+                                entity_path.clone(),
+                                program_rename_enabled,
+                            ),
+                            draft: Some(draft),
+                            dirty: self.data_dirty,
+                        }),
+                    ),
+                    None => (
+                        DataFormBody::None(match self.data_tab {
+                            DataTab::Programs => "",
+                            DataTab::Items => "Select an item",
+                            DataTab::Points => "Select a point",
+                            DataTab::SearchAreas => "Select a search area",
+                            DataTab::Masks => "Select a mask",
+                            DataTab::Atlases => "Select an atlas",
+                            DataTab::OverlayButtons => "Select an overlay button",
+                        }),
+                        None,
+                    ),
+                };
+                let tab_index = self.data_tab.entity_index().unwrap_or(0);
+                let sort: Option<&mut SortDir> = match self.data_tab {
+                    DataTab::Programs => None,
+                    DataTab::Items => match self.settings.ui.data_editor_items_sort.effective() {
+                        sqyre_next_domain::CatalogItemSort::NameAsc
+                        | sqyre_next_domain::CatalogItemSort::NameDesc => {
+                            Some(&mut self.items_sort)
+                        }
+                        _ => None,
+                    },
+                    _ => Some(&mut self.entity_sorts[tab_index]),
+                };
+                Box::new(DataPageView {
+                    list: ProgramListView {
+                        programs: &self.program_rows,
+                        selected: self.selected_program,
+                        selected_broken: self
+                            .selected_broken_program
+                            .as_ref()
+                            .map(|name| name.as_str()),
+                        query: &mut self.program_query,
+                        sort: &mut self.program_sort,
+                        tab: self.data_tab,
+                    },
+                    center: DataCenterView {
+                        tab: self.data_tab,
+                        rows: &self.data_rows,
+                        selected_path: self
+                            .selected_data
+                            .zip(self.selected_program)
+                            .map(|(selection, program)| selection.path(program)),
+                        query: &mut self.entity_queries[tab_index],
+                        sort,
+                        program_selected: self.selected_program.is_some(),
+                        program_form,
+                        broken: broken_program,
+                        broken_delete_enabled,
+                        confirm_delete: data_confirm,
+                    },
+                    form: DataFormView { body },
+                })
+            })
+        } else {
+            None
         };
         Frame {
             root: SqyreRoot {
@@ -2818,6 +5100,7 @@ impl App for SqyreApp {
                             })
                         },
                     })),
+                    PageKind::Data => PageView::Data(data_page.expect("data page built above")),
                     PageKind::Settings => PageView::Settings(SettingsPageView {
                         sections: &self.settings_sections,
                         selected: self.selected_section,
@@ -2924,7 +5207,7 @@ mod tests {
         let (app, _dir, _macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
-        harness.click_label("Sorted A to Z");
+        harness.click_label("Sorted macros A to Z");
         harness.run_steps(2);
         let state = harness.state();
         let loaded = Settings::load(&state.data_dir).expect("settings load");
@@ -3273,7 +5556,7 @@ mod tests {
             "Undo",
             "Redo",
             "Search macros",
-            "Sorted A to Z",
+            "Sorted macros A to Z",
             "New macros",
             "Macro name",
             "Rename",
@@ -3339,7 +5622,7 @@ mod tests {
         harness.state_mut().macro_query.clear();
         harness.state_mut().recompute_macro_rows();
         harness.run_steps(1);
-        harness.click_label("Sorted A to Z");
+        harness.click_label("Sorted macros A to Z");
         harness.run_steps(2);
         let state = harness.state();
         assert_eq!(
@@ -4607,6 +6890,680 @@ mod tests {
 
     /// Owner-copy broken count for the 0d live gate: set
     /// `SQYRE_OWNER_DATA_COPY` to a copied `~/.sqyre-next` data dir.
+    /// Create a program through the door and select its id.
+    fn commit_program(app: &mut SqyreApp, name: &str) -> EntityId<kind::Program> {
+        let op = Op::create::<ProgramMeta>(
+            EntityName::<kind::Program>::new(name),
+            ProgramMeta::default(),
+        );
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+        app.program_names
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|(id, _)| *id)
+            .expect("program created")
+    }
+
+    fn find_file(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+        if dir.is_dir() {
+            for entry in std::fs::read_dir(dir).ok()? {
+                let path = entry.ok()?.path();
+                if path.is_dir() {
+                    if let Some(found) = find_file(&path, name) {
+                        return Some(found);
+                    }
+                } else if path.file_name().is_some_and(|f| f == name) {
+                    return Some(path);
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn data_editor_new_program_and_tabs_render() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Data);
+        for label in [
+            "Search programs",
+            "New programs",
+            "Programs",
+            "Items",
+            "Points",
+            "Search Areas",
+            "Masks",
+            "Atlases",
+            "Overlay Buttons",
+            "General",
+        ] {
+            assert!(
+                harness.has_label(label) || harness.has_label_contains(label),
+                "label {label} renders"
+            );
+        }
+        // General was seeded and refresh selects the first program:
+        // the Programs tab centre is its form.
+        assert!(
+            !harness.label_rects("Process").is_empty(),
+            "program meta form renders"
+        );
+        harness.click_label("New programs");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.program_names.iter().any(|(_, n)| n == "New Program"),
+            "New in the search row made a program: {:?}",
+            state.program_names
+        );
+        assert_eq!(
+            state.data_rename_text, "New Program",
+            "the new program is selected, its name in the row"
+        );
+    }
+
+    #[test]
+    fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
+        use sqyre_next_domain::StackSize;
+        use sqyre_next_persist::{InItem, VariantImage};
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let bag = {
+            let op = Op::create::<Item>(
+                InProgram {
+                    program: program_target,
+                    at: (),
+                    name: EntityName::<kind::Item>::new("Bag"),
+                },
+                Item::default(),
+            );
+            assert!(app.commit_ops(vec![op], &Path::root()));
+            app.refresh_derived();
+            let library = app.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let bag_id = program
+                .items
+                .entries()
+                .find(|(_, name, _)| name.as_str() == "Bag")
+                .map(|(id, _, _)| id)
+                .expect("Bag made");
+            bag_id
+        };
+        {
+            let item_target = app
+                .handle
+                .library()
+                .target::<kind::Item>(bag)
+                .expect("item target");
+            let op = Op::create::<VariantImage>(
+                InItem {
+                    item: item_target,
+                    name: EntityName::<kind::Variant>::new("Original"),
+                    overwrite: false,
+                },
+                VariantImage::png(b"fake png bytes".as_slice()),
+            );
+            assert!(app.commit_ops(vec![op], &Path::root()));
+            app.refresh_derived();
+        }
+        let icon = app
+            .data_dir
+            .path()
+            .join("images/icons/Game/Bag~Original.png");
+        assert!(icon.is_file(), "variant file written by the commit");
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Items");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Bag"),
+            "the seeded item lists on the Items tab"
+        );
+        // New in the centre list's search row: a blank item, selected.
+        harness.click_label("New items");
+        harness.run_steps(2);
+        let (new_item, new_path) = {
+            let state = harness.state();
+            let Some(DataSelection::Item(id)) = state.selected_data else {
+                panic!("new item selected, got {:?}", state.selected_data);
+            };
+            (id, state.data_scope())
+        };
+        assert_ne!(new_item, bag);
+        // Edit the draft and Save as one commit.
+        {
+            let state = harness.state_mut();
+            match &mut state.data_draft {
+                Some(DataDraft::Item(draft)) => {
+                    draft.value.stack_max =
+                        StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
+                }
+                _other => panic!("item draft open"),
+            }
+            state.recompute_data_dirty();
+            assert!(state.data_dirty, "edit is dirty by wire bytes");
+            state.apply(vec![Intent::Run(new_path.clone(), Command::Save)]);
+        }
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let (_, item) = program.items.by_id(new_item).expect("new item saved");
+            assert_eq!(item.stack_max.get(), 3, "Save landed as one commit");
+        }
+        // Undo puts the edit back.
+        {
+            let state = harness.state_mut();
+            state.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+        }
+        harness.run_steps(1);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let (_, item) = program.items.by_id(new_item).expect("item after undo");
+            assert_eq!(item.stack_max.get(), 1, "undo restored the default");
+        }
+        // Delete Bag (with its variant file): asks first, files to
+        // trash in the same step, undo brings them back.
+        let bag_path = DataSelection::Item(bag).path(program_id);
+        {
+            let state = harness.state_mut();
+            state.apply(vec![Intent::Run(bag_path.clone(), Command::Delete)]);
+        }
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Delete item Bag?"),
+            "confirm prompt previews the delete"
+        );
+        assert!(icon.is_file(), "nothing moved before confirming");
+        {
+            let state = harness.state_mut();
+            state.apply(vec![Intent::Confirm(bag_path.clone())]);
+        }
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            assert!(
+                program.items.by_id(bag).is_none(),
+                "confirmed delete committed"
+            );
+        }
+        assert!(!icon.is_file(), "the variant file left with the item");
+        let trash = harness.state().data_dir.path().join("trash");
+        assert!(
+            find_file(&trash, "Bag~Original.png").is_some(),
+            "the file went to the trash"
+        );
+        {
+            let state = harness.state_mut();
+            state.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+        }
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            assert!(program.items.by_id(bag).is_some(), "undo brought Bag back");
+        }
+        assert!(icon.is_file(), "undo brought the file back");
+    }
+
+    #[test]
+    fn data_editor_point_new_edit_and_save_in_its_bucket() {
+        use sqyre_next_domain::ScalarValue;
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let resolution = Resolution::new(
+            std::num::NonZeroU32::new(800).expect("800"),
+            std::num::NonZeroU32::new(600).expect("600"),
+        );
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let op = Op::create::<Point>(
+            InProgram {
+                program: program_target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new("Close"),
+            },
+            Point::default(),
+        );
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Points");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Close"),
+            "the recorded point lists in the active bucket"
+        );
+        harness.click_label("New points");
+        harness.run_steps(2);
+        let (point_path, point_id) = {
+            let state = harness.state();
+            let Some(DataSelection::Point(id)) = state.selected_data else {
+                panic!("new point selected, got {:?}", state.selected_data);
+            };
+            assert_eq!(state.data_bucket, Some(resolution), "active bucket");
+            (state.data_scope(), id)
+        };
+        {
+            let state = harness.state_mut();
+            match &mut state.data_draft {
+                Some(DataDraft::Point(draft)) => {
+                    draft.value.x = ScalarValue::Int(42);
+                }
+                _other => panic!("point draft open"),
+            }
+            state.recompute_data_dirty();
+            state.apply(vec![Intent::Run(point_path, Command::Save)]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let library = state.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        let point = program
+            .coordinates
+            .get(&resolution)
+            .and_then(|coordinates| coordinates.points.by_id(point_id))
+            .map(|(_, point)| point)
+            .expect("point saved in its bucket");
+        assert_eq!(point.x, ScalarValue::Int(42));
+    }
+
+    #[test]
+    fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let resolution = Resolution::new(
+            std::num::NonZeroU32::new(800).expect("800"),
+            std::num::NonZeroU32::new(600).expect("600"),
+        );
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let point_op = Op::create::<Point>(
+            InProgram {
+                program: program_target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new("Close"),
+            },
+            Point::default(),
+        );
+        assert!(app.commit_ops(vec![point_op], &Path::root()));
+        let atlas_op = Op::create::<Atlas>(
+            InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::Atlas>::new("Grid"),
+            },
+            Atlas::default(),
+        );
+        assert!(app.commit_ops(vec![atlas_op], &Path::root()));
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Atlases");
+        harness.run_steps(2);
+        harness.click_label("Grid");
+        harness.run_steps(2);
+        assert!(
+            !harness.rects_containing("point Close").is_empty(),
+            "the active bucket's non-member is offered"
+        );
+        harness.click_label("Add point Close");
+        harness.run_steps(2);
+        let atlas_path = {
+            let state = harness.state_mut();
+            match &state.data_draft {
+                Some(DataDraft::Atlas(draft)) => {
+                    assert_eq!(draft.value.members.len(), 1, "member added to the draft");
+                    assert!(state.data_dirty, "adding dirties the atlas draft");
+                }
+                _other => panic!("atlas draft open"),
+            }
+            let path = state.data_scope();
+            state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
+            path
+        };
+        harness.run_steps(2);
+        let state = harness.state();
+        let library = state.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        let (_, _, atlas) = program
+            .atlases
+            .entries()
+            .find(|(_, name, _)| name.as_str() == "Grid")
+            .expect("Grid atlas");
+        assert_eq!(atlas.members.len(), 1, "Save landed the member");
+        assert_eq!(
+            atlas.members[0].target,
+            sqyre_next_domain::AtlasTarget::Point(EntityName::<kind::Point>::new("Close"))
+        );
+        let _ = atlas_path;
+        assert!(
+            harness.label_rects("Add point Close").is_empty(),
+            "a member is no longer offered"
+        );
+    }
+
+    #[test]
+    fn data_editor_overlay_button_names_first_free_macro() {
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        for macro_name in ["Farm", "Bake"] {
+            let op = Op::create::<MacroMeta>(
+                EntityName::<kind::Macro>::new(macro_name),
+                MacroMeta::default(),
+            );
+            assert!(app.commit_ops(vec![op], &Path::root()));
+        }
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Overlay Buttons");
+        harness.run_steps(2);
+        harness.click_label("New overlay buttons");
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            assert!(
+                program.overlay_buttons.contains(&NameKey::of("Bake")),
+                "the button is named after the first macro (name order) without one"
+            );
+        }
+        // Choosing another macro in its form points the button at it:
+        // delete + create in one commit, fields carried over.
+        {
+            let state = harness.state_mut();
+            state.page = PageKind::Data;
+            state.data_tab = DataTab::OverlayButtons;
+            state.overlay_macro_pick = Some("Farm".to_string());
+            let path = Path::root()
+                .child(sqyre_next_ui::Segment::Named("form"))
+                .child(sqyre_next_ui::Segment::Field("overlay-macro"));
+            state.edited(&path);
+        }
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            assert!(
+                !program.overlay_buttons.contains(&NameKey::of("Bake")),
+                "the old button is gone"
+            );
+            assert!(
+                program.overlay_buttons.contains(&NameKey::of("Farm")),
+                "the button follows the picked macro"
+            );
+        }
+        // Bake is free again after the rename: New gives it a button.
+        harness.click_label("New overlay buttons");
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            assert!(
+                program.overlay_buttons.contains(&NameKey::of("Bake")),
+                "New named the now-free macro"
+            );
+        }
+        // Every macro has one now: New creates nothing and says so.
+        harness.click_label("New overlay buttons");
+        harness.run_steps(2);
+        let state = harness.state();
+        let problems = state.problems.lock();
+        assert!(
+            problems.iter().any(|p| p
+                .message
+                .contains("Every macro already has an overlay button")),
+            "the refusal is reported"
+        );
+    }
+
+    #[test]
+    fn data_editor_mask_form_edits_its_shape() {
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let op = Op::create::<Mask>(
+            InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::Mask>::new("Round"),
+            },
+            Mask::default(),
+        );
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Masks");
+        harness.run_steps(2);
+        harness.click_label("Round");
+        harness.run_steps(2);
+        assert!(
+            !harness.label_rects("Inverse").is_empty(),
+            "the mask form renders"
+        );
+        let mask_path = {
+            let state = harness.state_mut();
+            match &mut state.data_draft {
+                Some(DataDraft::Mask(draft)) => {
+                    draft.value.inverse = true;
+                }
+                _other => panic!("mask draft open"),
+            }
+            state.recompute_data_dirty();
+            let path = state.data_scope();
+            state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
+            path
+        };
+        let _ = mask_path;
+        harness.run_steps(2);
+        let state = harness.state();
+        let library = state.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        let (_, _, mask) = program
+            .masks
+            .entries()
+            .find(|(_, name, _)| name.as_str() == "Round")
+            .expect("Round mask");
+        assert!(mask.inverse, "the shape edit saved");
+    }
+
+    #[test]
+    fn data_editor_command_enablement_follows_kind_and_fixed_names() {
+        use sqyre_next_persist::VariantImage;
+        let (mut app, _dir) = fixture_app();
+        let general_id = app
+            .program_names
+            .iter()
+            .find(|(_, n)| n == "General")
+            .map(|(id, _)| *id)
+            .expect("General seeded");
+        let general_path = program_path(general_id);
+        assert!(
+            !app.command_enabled(&general_path, Command::Rename),
+            "General cannot be renamed"
+        );
+        assert!(
+            !app.command_enabled(&general_path, Command::Delete),
+            "General cannot be deleted"
+        );
+        assert!(
+            app.command_enabled(&general_path, Command::Duplicate),
+            "General can be duplicated"
+        );
+
+        let program_id = commit_program(&mut app, "Game");
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let item_op = Op::create::<Item>(
+            InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::Item>::new("Bag"),
+            },
+            Item::default(),
+        );
+        assert!(app.commit_ops(vec![item_op], &Path::root()));
+        app.refresh_derived();
+        let (bag_id, item_target) = {
+            let library = app.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let (id, _, _) = program
+                .items
+                .entries()
+                .find(|(_, name, _)| name.as_str() == "Bag")
+                .expect("Bag");
+            (id, library.target::<kind::Item>(id).expect("item target"))
+        };
+        let variant_op = Op::create::<VariantImage>(
+            sqyre_next_persist::InItem {
+                item: item_target,
+                name: EntityName::<kind::Variant>::new("Original"),
+                overwrite: false,
+            },
+            VariantImage::png(b"fake png bytes".as_slice()),
+        );
+        assert!(app.commit_ops(vec![variant_op], &Path::root()));
+        app.refresh_derived();
+        let variant_id = app
+            .handle
+            .library()
+            .variants(bag_id)
+            .and_then(|variants| variants.entries().next())
+            .map(|(id, _, ())| id)
+            .expect("Original variant");
+        let variant_path = DataTarget::Variant(program_id, bag_id, variant_id).path();
+        assert!(
+            !app.command_enabled(&variant_path, Command::Rename),
+            "Original cannot be renamed"
+        );
+        assert!(
+            !app.command_enabled(&variant_path, Command::Delete),
+            "an item's last variant cannot be deleted"
+        );
+        let bag_path = DataSelection::Item(bag_id).path(program_id);
+        assert!(
+            app.command_enabled(&bag_path, Command::Rename),
+            "an ordinary item can be renamed"
+        );
+        assert!(
+            app.command_enabled(&bag_path, Command::Duplicate),
+            "an ordinary item can be duplicated"
+        );
+    }
+
+    #[test]
+    fn data_editor_items_sort_toggle_persists_the_name_order() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Items");
+        harness.run_steps(2);
+        harness.click_label("Sorted items A to Z");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(
+            state.settings.ui.data_editor_items_sort.effective(),
+            sqyre_next_domain::CatalogItemSort::NameDesc,
+            "the toggle folds back into the persisted choice"
+        );
+        let loaded = Settings::load(&state.data_dir).expect("settings load");
+        assert_eq!(
+            loaded.ui.data_editor_items_sort,
+            state.settings.ui.data_editor_items_sort
+        );
+    }
+
+    /// The Data Editor audit scene: program list with tabs, an
+    /// entity list centre, an entity form right.
+    #[test]
+    fn audit_scene_data_editor_screenshot() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Search Areas");
+        harness.run_steps(2);
+        assert!(harness.has_label("Data Editor"), "the page tab renders");
+        assert!(
+            harness.has_label_contains("Monitor 1 Center Square"),
+            "General's seeded search area lists"
+        );
+        assert!(
+            !harness.rects_containing("Select a search area").is_empty()
+                || harness.has_label_contains("Select a search area"),
+            "the right panel prompts for a selection"
+        );
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("data-editor.png"))
+                .expect("page renders to a screenshot");
+        }
+    }
+
     #[test]
     fn owner_copy_broken_count() {
         let Some(path) = env::owner_data_copy() else {

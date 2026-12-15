@@ -73,11 +73,13 @@ impl SortDir {
         }
     }
 
-    /// The sort button's accessible name: the order in effect.
-    pub(crate) fn name(self) -> &'static str {
+    /// The sort button's accessible name: the order in effect,
+    /// scoped by list — a page can show two sorted lists at once
+    /// (the Data Editor's program list beside an entity list).
+    pub(crate) fn name_for(self, list: &str) -> String {
         match self {
-            Self::Ascending => "Sorted A to Z",
-            Self::Descending => "Sorted Z to A",
+            Self::Ascending => format!("Sorted {list} A to Z"),
+            Self::Descending => format!("Sorted {list} Z to A"),
         }
     }
 
@@ -161,8 +163,8 @@ pub(crate) fn search_row(
             outcome.changed = true;
         }
         if let Some(sort) = sort {
-            let name = sort.name();
-            if super::icon_button(ui, &ButtonIcon::Glyph(sort.glyph()), name) {
+            let name = sort.name_for(list);
+            if super::icon_button(ui, &ButtonIcon::Glyph(sort.glyph()), &name) {
                 *sort = sort.toggled();
                 outcome.changed = true;
             }

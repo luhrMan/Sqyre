@@ -16,6 +16,7 @@ use sqyre_next_theme::{Color, Theme};
 use super::drawn::Pen;
 use super::image_view::ImageViewState;
 use super::texture::decode_rgba;
+use crate::intent::Intent;
 use crate::shell::to_egui_color;
 use crate::view::{ShowCx, View};
 
@@ -251,7 +252,9 @@ impl View for MaskEditor<'_> {
         if self.has_image {
             cx.text("Shape settings are kept but not used while the mask has an image.");
             let inverse = &mut self.mask.inverse;
-            super::checkbox::checkbox(cx.ui(), "Inverse", inverse, "Inverse");
+            if super::checkbox::checkbox(cx.ui(), "Inverse", inverse, "Inverse") {
+                cx.intent(Intent::Edited(cx.path().clone()));
+            }
         } else {
             cx.form(self.mask);
         }

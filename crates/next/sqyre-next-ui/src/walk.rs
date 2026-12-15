@@ -44,6 +44,19 @@ impl ShowCx<'_> {
         widgets::picker(self.ui(), label, current, &key_options())
     }
 
+    /// A reference choice by kind (the pickers' options `ViewCx`
+    /// derived): the chosen option's wire text, when one was picked
+    /// this frame.
+    pub fn ref_choice(
+        &mut self,
+        label: &str,
+        current: &str,
+        kind: sqyre_next_domain::EntityKind,
+    ) -> Option<String> {
+        let options = self.ref_options(kind);
+        widgets::picker(self.ui(), label, current, &options)
+    }
+
     /// Render one macro action: its flags, then its kind's fields.
     pub fn action_form(&mut self, action: &mut Action) {
         show_action_form(self, action);

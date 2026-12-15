@@ -16,6 +16,7 @@ use sqyre_next_theme::{Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
 use super::image_view::fit_scale;
+use crate::intent::Intent;
 use crate::shell::to_egui_color;
 use crate::view::{ShowCx, View};
 
@@ -573,6 +574,7 @@ impl View for SearchAreaEditor<'_> {
                     self.area.top_y = ScalarValue::Int(rect.1 as i64);
                     self.area.right_x = ScalarValue::Int(rect.2 as i64);
                     self.area.bottom_y = ScalarValue::Int(rect.3 as i64);
+                    cx.intent(Intent::Edited(cx.path().clone()));
                 }
             }
             None => {
@@ -599,6 +601,7 @@ impl View for PointEditor<'_> {
                 if point_canvas(cx.ui(), theme, self.monitor_size, &mut at, "Point") {
                     self.point.x = ScalarValue::Int(at.0 as i64);
                     self.point.y = ScalarValue::Int(at.1 as i64);
+                    cx.intent(Intent::Edited(cx.path().clone()));
                 }
             }
             _ => {

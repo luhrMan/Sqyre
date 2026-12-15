@@ -179,6 +179,12 @@ Deferred, each waiting on the owner:
   (owner, 2026-12-14), where the kept `sqyre-update` crate lands on the
   new ports directly. This supersedes `next-run` decision 12's pointer
   at `next-app`.
+- **Image picking in the Data Editor** (a new icon variant's image, a
+  mask's image) and the program form's **window picker / folder
+  row**: deferred from `next-app` commit 5 (owner, 2026-12-14). They
+  wait for a file-picker service and a window list in the new ports;
+  until then those controls are absent, never stubbed, and images
+  already on disk still read for thumbnails and previews.
 
 ## Milestones
 
@@ -986,8 +992,25 @@ applied intent batch when it differs from its last save. Every
 running, read-only), deletes preview and confirm before committing,
 a draft is dirty by wire bytes and rebases when its action changed
 elsewhere, and `Command::Move` moves an action beside its sibling.
-The toolbar carries a tab per landed page (Macros today; Settings
-and Data Editor join theirs as they land), in `shell.md` order.
+The toolbar carries a tab per landed page (Macros, Data Editor and
+Settings have landed), in `shell.md` order. Commit 5 has landed:
+the Data Editor page (program list left with New program in its
+search row and the editor tabs at its foot; centre the selected
+program's entities per tab, its own form on Programs; right the
+selected entity's form over its draft through the same commit
+door). Points and search areas list and edit in the active
+resolution bucket (the primary resolution's, else the first).
+Item variants list in the item form with their own row menus
+(rename inline; duplicate and delete move their files through
+persist), the selected variant's image in the zoomable image
+view, and the mask editor previewing over an item image. An atlas
+form adds members from the active bucket and edits its collection
+only; an overlay button's macro picker renames it (delete +
+create in one commit, fields carried over). Image picking (a new
+variant's image, a mask's image), the program form's window
+picker and folder row, and the Match Check / Screen Cap tools are
+deferred: the new ports have no file-picker or window-list
+service yet, and no map rule names the tools.
 The macro list groups by tag path (one row per tag, nested
 headers, trailing Untagged with the macros that do not load,
 whose only command is Delete through the door by name), the

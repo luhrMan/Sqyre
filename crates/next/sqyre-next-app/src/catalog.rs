@@ -154,11 +154,40 @@ pub fn build_ref_options(library: &Library) -> RefOptions {
         .iter()
         .map(|(name, _)| RefOption::new(name.as_str(), name.as_str()))
         .collect();
+    // Bare-name kinds: a field holding one names its entity by its
+    // bare spelling (a program, an item's mask, Navigate Select's
+    // atlas), offered across every program as suggestions.
+    let bare = |names: Vec<String>| -> Vec<RefOption> {
+        names
+            .into_iter()
+            .map(|name| RefOption::new(name.clone(), name))
+            .collect()
+    };
+    let programs: Vec<RefOption> = bare(
+        library
+            .programs()
+            .iter()
+            .map(|(name, _)| name.as_str().to_string())
+            .collect(),
+    );
+    let mut masks: Vec<String> = Vec::new();
+    let mut atlases: Vec<String> = Vec::new();
+    for (_program_name, program) in library.programs().iter() {
+        for (name, _) in program.masks.iter() {
+            masks.push(name.as_str().to_string());
+        }
+        for (name, _) in program.atlases.iter() {
+            atlases.push(name.as_str().to_string());
+        }
+    }
     RefOptions::new(vec![
         (EntityKind::Of(ProgramEntityKind::Point), points),
         (EntityKind::Of(ProgramEntityKind::SearchArea), areas),
         (EntityKind::Of(ProgramEntityKind::Item), items),
         (EntityKind::Macro, macros),
+        (EntityKind::Program, programs),
+        (EntityKind::Of(ProgramEntityKind::Mask), bare(masks)),
+        (EntityKind::Of(ProgramEntityKind::Atlas), bare(atlases)),
     ])
 }
 
