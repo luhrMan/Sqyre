@@ -31,6 +31,10 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/next/sqyre-next-app/src/lib.rs::key_record_single_key_keeps_only_the_newest`
 - the one where Esc is pressed, then Enter with it, in a chord recording, then both are released → the chord holds Esc and Enter throughout, the release included
   `Test: crates/next/sqyre-next-app/src/lib.rs::key_record_records_esc_and_enter_and_keeps_the_chord_on_release`
+- the one where the macro hotkey recorder holds Ctrl+A and the selected action's continue-key recorder opens → the first chord is dropped, the second recorder waits, and saving writes only its chord into the action's form
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_later_key_recorder_takes_the_chord_from_the_first`
+- the one where a Find Pixel's Target color pick lands where no capture can sample → the pick finishes, hotkeys resume, the field keeps its color, and "Could not sample the color" is reported on that field
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_failed_color_sample_is_reported_on_its_form`
 
 ## Out of scope
 

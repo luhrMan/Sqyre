@@ -8928,6 +8928,82 @@ mod tests {
         assert_eq!(chord.len(), 2, "releasing keeps the chord shown: {chord:?}");
     }
 
+    /// When two forms start a recording, the later one gets the
+    /// chord and the other stops waiting (recording-input.md):
+    /// the macro hotkey recorder's pressed chord is dropped when
+    /// the action's continue-key recorder opens, and saving lands
+    /// only the second chord, in the second form.
+    #[test]
+    fn a_later_key_recorder_takes_the_chord_from_the_first() {
+        use sqyre_next_domain::Key;
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        app.ensure_meta_draft();
+        {
+            let draft = app.draft.as_mut().expect("action draft");
+            draft.value.kind = ActionKind::Wait(sqyre_next_domain::Wait::default());
+        }
+        let press = |app: &mut SqyreApp, keys: &[Key]| {
+            app.bridges
+                .chords
+                .on_pressed_keys(&keys.iter().copied().collect());
+            app.poll_key_record();
+        };
+        let meta_record = Path::root()
+            .child(Segment::Named("page"))
+            .child(Segment::Named("center"))
+            .child(Segment::Field("hotkey"))
+            .child(Segment::Field("record"));
+        app.open_key_record(&meta_record);
+        assert!(
+            app.bridges.chords.is_suspended(),
+            "the first recorder suspends hotkeys"
+        );
+        press(&mut app, &[Key::Ctrl, Key::A]);
+        assert_eq!(
+            app.key_record.as_ref().expect("first recording").chord,
+            vec![Key::Ctrl, Key::A],
+            "the first recorder holds its chord"
+        );
+
+        let action_record = Path::root()
+            .child(Segment::Named("page"))
+            .child(Segment::Named("form"))
+            .child(Segment::Field("continuekey"))
+            .child(Segment::Field("record"));
+        app.open_key_record(&action_record);
+        let record = app.key_record.as_ref().expect("second recorder");
+        assert!(
+            matches!(record.origin, KeyRecordOrigin::Action(_)),
+            "the later recorder is the one waiting"
+        );
+        assert!(
+            record.chord.is_empty(),
+            "the first recorder's chord is dropped"
+        );
+        assert!(
+            app.bridges.chords.is_suspended(),
+            "hotkeys stay suspended under the second recorder"
+        );
+
+        press(&mut app, &[Key::B]);
+        app.save_key_record();
+        let draft = app.draft.as_ref().expect("action draft");
+        match &draft.value.kind {
+            ActionKind::Wait(wait) => assert_eq!(
+                wait.continue_key,
+                vec![Key::B],
+                "the later form got its chord"
+            ),
+            other => panic!("expected Wait, got {other:?}"),
+        }
+        let meta = app.meta_draft.as_ref().expect("meta draft");
+        assert!(
+            meta.value.hotkey.is_empty(),
+            "the first form got nothing: {:?}",
+            meta.value.hotkey
+        );
+    }
+
     /// A search-area field's pick button arms a screen pick;
     /// two clicks write a Temporary search area into the field
     /// (`recording-input.md`).
@@ -9036,6 +9112,52 @@ mod tests {
                 "the picked point went into the field"
             ),
             other => panic!("expected Move, got {other:?}"),
+        }
+    }
+
+    /// A color sample that fails is reported on the form that
+    /// asked (recording-input.md): the pick finishes, hotkeys
+    /// resume, the field keeps its value, and the error lands at
+    /// the asking field's path (at a spot no capture can read).
+    #[test]
+    fn a_failed_color_sample_is_reported_on_its_form() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let before = {
+            let draft = app.draft.as_mut().expect("draft");
+            draft.value.kind = ActionKind::FindPixel(Box::default());
+            match &draft.value.kind {
+                ActionKind::FindPixel(find) => find.target_color.clone(),
+                other => panic!("expected Find Pixel, got {other:?}"),
+            }
+        };
+        let path = Path::root()
+            .child(Segment::Named("page"))
+            .child(Segment::Named("form"))
+            .child(Segment::Field("targetcolor"))
+            .child(Segment::Field("pick-screen"));
+        app.open_screen_pick(&path);
+        assert!(app.bridges.screen_click.is_armed(), "the color pick armed");
+        app.bridges.screen_click.left_press_at(2_000_000, 2_000_000);
+        app.poll_screen_pick();
+        assert!(app.screen_pick.is_none(), "the pick finished");
+        assert!(
+            !app.bridges.chords.is_suspended(),
+            "hotkeys resumed after the failure"
+        );
+        {
+            let problems = app.problems.lock();
+            let reported = problems
+                .iter()
+                .find(|problem| problem.message.contains("Could not sample the color"))
+                .expect("the failed sample is reported");
+            assert_eq!(reported.scope, path, "reported on the asking form's field");
+        }
+        let draft = app.draft.as_ref().expect("draft");
+        match &draft.value.kind {
+            ActionKind::FindPixel(find) => {
+                assert_eq!(find.target_color, before, "the field kept its color")
+            }
+            other => panic!("expected Find Pixel, got {other:?}"),
         }
     }
 
