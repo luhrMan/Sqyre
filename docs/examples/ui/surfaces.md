@@ -53,6 +53,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where a reference field's picker shows as the field's selected part → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
   `Test: crates/next/sqyre-next-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
   `Test: crates/next/sqyre-next-app/src/lib.rs::form_rows_fit_the_window`
+- the one where the palette, the chooser, Add Action, a delete confirm and a row menu are open and another page tab is clicked → every surface of the page left closes first, and coming back reopens none
+  `Test: crates/next/sqyre-next-app/src/lib.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
 
 ### Keys
 

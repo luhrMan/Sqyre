@@ -1046,7 +1046,10 @@ stopping the run; Settings → Permissions — probe rows from
 thread through Jobs, only-needed filtering, revoke marking the
 portal rows needed again before the re-probe; and startup
 pruning of old trash in `SqyreApp::load`, a failure a root
-problem and a log line, never a refused start). Commit 8a has
+problem and a log line, never a refused start). A later fix:
+leaving a page closes every surface of the page it leaves —
+palette, chooser, Add Action, a waiting delete confirm and row
+menus included, not only Logs (`surfaces.md`). Commit 8a has
 landed: the Android shell's Rust half — `ShellEvents` in
 `sqyre-next-app/src/android/` (stop, continue, overlay-run and
 document-pick slots as app-owned values, handed once to

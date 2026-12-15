@@ -2852,49 +2852,49 @@ impl SqyreApp {
         match action {
             PaletteAction::Page(page) => self.select(&page.path()),
             PaletteAction::DataTab(tab) => {
-                self.page = PageKind::Data;
+                self.show_page(PageKind::Data);
                 self.select(&tab.path());
             }
             PaletteAction::MacroView(view) => {
-                self.page = PageKind::Macros;
+                self.show_page(PageKind::Macros);
                 self.select(&view.path());
             }
             PaletteAction::NewMacro => {
-                self.page = PageKind::Macros;
+                self.show_page(PageKind::Macros);
                 self.run_command(&Path::root(), Command::New);
             }
             PaletteAction::NewProgram => {
-                self.page = PageKind::Data;
+                self.show_page(PageKind::Data);
                 self.run_command(&Path::root(), Command::New);
             }
             PaletteAction::NewEntity(tab) => {
-                self.page = PageKind::Data;
+                self.show_page(PageKind::Data);
                 self.data_tab = tab;
                 self.run_command(&Path::root().child(Segment::Named("center")), Command::New);
             }
             PaletteAction::OpenAddAction => {
-                self.page = PageKind::Macros;
+                self.show_page(PageKind::Macros);
                 self.macro_view = MacroCenterKind::Tree;
                 if self.selected_macro.is_some() && self.running.is_none() {
                     self.add_action_open = true;
                 }
             }
             PaletteAction::AddAction(action_type) => {
-                self.page = PageKind::Macros;
+                self.show_page(PageKind::Macros);
                 if self.running.is_none() {
                     self.insert_action(action_type);
                 }
             }
             PaletteAction::Macro(id) => {
-                self.page = PageKind::Macros;
+                self.show_page(PageKind::Macros);
                 self.select(&Path::macro_(id));
             }
             PaletteAction::Program(id) => {
-                self.page = PageKind::Data;
+                self.show_page(PageKind::Data);
                 self.select(&program_path(id));
             }
             PaletteAction::DataEntity(path) => {
-                self.page = PageKind::Data;
+                self.show_page(PageKind::Data);
                 self.select(&path);
             }
         }
@@ -3243,6 +3243,36 @@ impl SqyreApp {
         }
     }
 
+    /// Leaving a page closes every surface of the page it leaves
+    /// first, and coming back does not reopen them (`surfaces.md`):
+    /// the Logs window, the palette, the hotkey chooser, the Add
+    /// Action picker and a waiting delete confirm (closing it is
+    /// its Cancel — nothing was committed). A run's own Prompt is
+    /// not a page surface: it belongs to the run, and the page
+    /// cannot change under its modal.
+    fn close_page_surfaces(&mut self) {
+        self.logs_action = None;
+        self.logs_open = false;
+        self.logs_for = None;
+        self.palette_open = false;
+        self.palette_query.clear();
+        self.palette_selected = 0;
+        self.recompute_palette_rows();
+        self.chooser_queue.clear();
+        self.chooser_rows.clear();
+        self.add_action_open = false;
+        self.pending_delete = None;
+    }
+
+    /// Show `page`, closing the surfaces of the page it leaves
+    /// first when the page actually changes.
+    fn show_page(&mut self, page: PageKind) {
+        if page != self.page {
+            self.close_page_surfaces();
+            self.page = page;
+        }
+    }
+
     fn select(&mut self, path: &Path) {
         if self.page == PageKind::Data && self.select_data_path(path) {
             return;
@@ -3314,18 +3344,10 @@ impl SqyreApp {
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
                 // offered are exactly those). Leaving a page closes its
-                // surfaces first — the renderer does that when the page
-                // node changes (shell.md, surfaces.md).
+                // surfaces first (shell.md, surfaces.md).
                 if let Some(page) = PageKind::from_path_name(name) {
                     if PageKind::LANDED.contains(&page) {
-                        if page != self.page {
-                            // Leaving a page closes its surfaces
-                            // first (surfaces.md): the Logs window.
-                            self.logs_action = None;
-                            self.logs_open = false;
-                            self.logs_for = None;
-                        }
-                        self.page = page;
+                        self.show_page(page);
                     }
                 }
                 // A centre-view tab, likewise only for landed views.
@@ -9552,6 +9574,64 @@ mod tests {
             ),
             "the setting saved while the Data Editor page shows: {:?}",
             loaded.runtime.panic_key
+        );
+    }
+
+    /// Leaving a page closes every surface of the page it leaves —
+    /// the palette, the chooser, Add Action, a delete confirm and an
+    /// egui row menu — and coming back reopens none (surfaces.md).
+    #[test]
+    fn leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.secondary_click_largest_label_containing("Farm");
+        harness.run_steps(1);
+        assert!(harness.has_label("Duplicate"), "the row menu opens");
+        {
+            let state = harness.state_mut();
+            state.palette_open = true;
+            state.add_action_open = true;
+            state
+                .chooser_queue
+                .push(EntityName::<kind::Macro>::new("Farm"));
+            state
+                .chooser_rows
+                .push(ChooserRow::Macro("Farm".to_string()));
+            state.pending_delete = Some(PendingDelete {
+                path: Path::root(),
+                message: "Delete Farm?".to_string(),
+            });
+            state.logs_open = true;
+        }
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Settings);
+        {
+            let state = harness.state();
+            assert!(!state.palette_open, "leaving closed the palette");
+            assert!(!state.add_action_open, "leaving closed Add Action");
+            assert!(
+                state.chooser_queue.is_empty() && state.chooser_rows.is_empty(),
+                "leaving closed the chooser"
+            );
+            assert!(
+                state.pending_delete.is_none(),
+                "leaving cancelled the delete confirm"
+            );
+            assert!(!state.logs_open, "leaving closed Logs");
+        }
+        harness.click_label("Macros");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Macros);
+        assert!(
+            !harness.has_label("Duplicate"),
+            "the row menu does not reopen on return"
+        );
+        let state = harness.state();
+        assert!(
+            !state.palette_open && !state.add_action_open && state.pending_delete.is_none(),
+            "no surface reopened on return"
         );
     }
 

@@ -195,6 +195,30 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).click_secondary();
     }
 
+    /// Right-click the largest node whose label contains `needle`
+    /// (scrolling it into view first); panics when absent. For a
+    /// list row, whose accessible name carries its kind and
+    /// selection state beside its label.
+    pub fn secondary_click_largest_label_containing(&mut self, needle: &str) {
+        self.inner
+            .query_all_by_label_contains(needle)
+            .max_by(|a, b| {
+                let area = |rect: egui::Rect| rect.width() * rect.height();
+                area(a.rect()).total_cmp(&area(b.rect()))
+            })
+            .unwrap_or_else(|| panic!("no node labelled containing {needle:?}"))
+            .scroll_to_me();
+        self.inner.run();
+        self.inner
+            .query_all_by_label_contains(needle)
+            .max_by(|a, b| {
+                let area = |rect: egui::Rect| rect.width() * rect.height();
+                area(a.rect()).total_cmp(&area(b.rect()))
+            })
+            .expect("label containing survives the scroll")
+            .click_secondary();
+    }
+
     /// Press a [`TestKey`]: the egui-free vocabulary consumer
     /// crates test with (the app names no egui type, I19), and
     /// the renderer's own fixtures use too, so no public item
