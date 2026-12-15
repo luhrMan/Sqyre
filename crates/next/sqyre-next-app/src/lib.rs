@@ -10397,6 +10397,65 @@ mod tests {
         );
     }
 
+    /// Enter saves a dirty form (surfaces.md): with no field
+    /// holding the keyboard it takes the strip's Save; while the
+    /// search field holds the keyboard Enter stays the field's
+    /// and nothing saves.
+    #[test]
+    fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        let saved_blur = |h: &sqyre_next_ui::test::Harness<SqyreApp>| {
+            let state = h.state();
+            let saved = state
+                .handle
+                .library()
+                .macros()
+                .by_id(state.selected_macro.expect("macro"))
+                .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
+                .expect("saved action");
+            match &saved.kind {
+                ActionKind::ImageSearch(search) => search.blur,
+                other => panic!("expected Image Search, got {other:?}"),
+            }
+        };
+        {
+            let state = harness.state_mut();
+            let draft = state.draft.as_mut().expect("draft");
+            if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
+                search.blur = 42;
+            }
+            state.recompute_draft_dirty();
+        }
+        harness.run_steps(1);
+        assert_ne!(saved_blur(&harness), 42, "dirty sits in the draft only");
+
+        harness.type_into_label("Search macros", "x");
+        harness.run_steps(1);
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        assert_ne!(
+            saved_blur(&harness),
+            42,
+            "Enter in the focused search field saved nothing"
+        );
+
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        assert_eq!(
+            saved_blur(&harness),
+            42,
+            "Enter with the keyboard free saved the form"
+        );
+    }
+
     /// The Variables view: declared rows (a bad Number start marked),
     /// runtime values, built-ins; editing the start to a number saves,
     /// while a non-number is refused at the strip.

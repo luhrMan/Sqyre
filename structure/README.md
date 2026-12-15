@@ -119,14 +119,12 @@ still blocks gate 1, by kind:
   styling, the twelve-line limit, macro-delete listing its overlay
   buttons); list keys (↑/↓ wrap, Enter, suggestion wrap, an outside
   selection scrolling into view) and the search row's refresh
-  action; a filter opening a collapsed
-  Advanced group; Enter on Save/confirm outside the YAML builder; a
-  replaced prompt refocusing its search; pill variable-reference
-  chips; the Logs hover outline on
-  the desktop and the zoom view's hovered-find emphasis; the cell
-  canvas over the saved image, its grid control and per-cell
-  strokes; the toolbar's macro-hotkey record entry; a
-  move-data-folder entry point.
+  action; a filter opening a collapsed Advanced group; a replaced
+  prompt refocusing its search; pill variable-reference chips; the
+  Logs hover outline on the desktop and the zoom view's
+  hovered-find emphasis; the cell canvas over the saved image, its
+  grid control and per-cell strokes; the toolbar's macro-hotkey
+  record entry; a move-data-folder entry point.
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend

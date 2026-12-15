@@ -83,6 +83,10 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
 - the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is applied, and the edit stays unapplied
   `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_apply_ignores_enter`
+- the one where a confirm prompt shows with nothing focused, then again with its Cancel button focused → Enter confirms the first, and belongs to Cancel in the second
+  `Test: crates/next/sqyre-next-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
+- the one where an action form is dirty and Enter is pressed with the macro search holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
+  `Test: crates/next/sqyre-next-app/src/lib.rs::enter_saves_a_dirty_form_when_no_field_holds_the_keyboard`
 
 ### Accessible names
 

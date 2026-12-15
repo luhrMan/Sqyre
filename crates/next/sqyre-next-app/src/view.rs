@@ -1423,6 +1423,11 @@ impl RunPromptView<'_> {
         }
         let ready = self.answers.len() == self.questions.len()
             && self.answers.iter().all(|answer| !answer.trim().is_empty());
+        // Enter confirms once every answer stands, while no
+        // widget in the prompt holds the keyboard (surfaces.md).
+        if ready && cx.take_enter() {
+            cx.intent(Intent::Confirm(run_prompt_path()));
+        }
         cx.horizontal(|cx| {
             if cx.icon_button_enabled(
                 ButtonIcon::Glyph(glyph::CHECK),

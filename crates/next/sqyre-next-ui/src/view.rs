@@ -87,6 +87,20 @@ pub trait ViewCx: Send + Sync {
         false
     }
 
+    /// Snapshot the layer holding keyboard focus at this
+    /// frame's start (the root `ShowCx` creation, before
+    /// anything paints): a focused field surrenders its focus
+    /// while painting the very key press a later widget asks
+    /// about, so frame-start is the last moment the focus
+    /// still answers truthfully. Default: no snapshot.
+    fn snapshot_focus(&self, _ctx: &egui::Context) {}
+
+    /// The layer that held keyboard focus at this frame's
+    /// start, if the snapshot has one.
+    fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
+        None
+    }
+
     /// The selected Image Search action's picked targets' tints,
     /// aligned by index with its targets list (`action-tree.md`).
     /// Default: untinted.
@@ -174,6 +188,9 @@ pub struct FrameCx {
     /// tints, aligned by index; the app refreshes it with its
     /// derived data.
     tints: std::sync::Arc<parking_lot::Mutex<Vec<TargetTint>>>,
+    /// The layer that held keyboard focus at this frame's
+    /// start, snapshotted by the root `ShowCx` (`snapshot_focus`).
+    focus_layer: std::sync::Arc<parking_lot::Mutex<Option<egui::LayerId>>>,
 }
 
 impl FrameCx {
@@ -207,6 +224,7 @@ impl FrameCx {
             variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             tints: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
+            focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
         }
     }
 
@@ -263,6 +281,17 @@ impl ViewCx for FrameCx {
         *self.hidden.lock()
     }
 
+    fn snapshot_focus(&self, ctx: &egui::Context) {
+        let layer = ctx.memory(|m| m.focused()).and_then(|focused| {
+            ctx.viewport(|v| v.prev_pass.widgets.get(focused).map(|w| w.layer_id))
+        });
+        *self.focus_layer.lock() = layer;
+    }
+
+    fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
+        *self.focus_layer.lock()
+    }
+
     fn target_tints(&self) -> Vec<TargetTint> {
         self.tints.lock().clone()
     }
@@ -315,6 +344,9 @@ impl<'a> ShowCx<'a> {
         theme: &'a Theme,
         textures: &'a mut crate::widgets::texture::TextureStore,
     ) -> Self {
+        // The frame's one root context: snapshot the keyboard
+        // focus before anything paints (see `focused_in_layer`).
+        cx.snapshot_focus(ui.ctx());
         Self {
             ui,
             path,
@@ -758,12 +790,18 @@ impl<'a> ShowCx<'a> {
     pub fn update_strip(&mut self, path: &Path, what: &str, dirty: bool) {
         self.horizontal(|cx| {
             let save_label = format!("Save {what}");
-            if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::FLOPPY_DISK),
-                &save_label,
-                dirty,
-                "No changes to save",
-            ) {
+            // Enter saves (surfaces.md): only while dirty, no
+            // surface stands above the panels, and no widget
+            // here holds the keyboard.
+            let enter_saves = dirty && !surface_above_panels(cx.ui.ctx()) && cx.take_enter();
+            if enter_saves
+                || cx.icon_button_enabled(
+                    ButtonIcon::Glyph(glyph::FLOPPY_DISK),
+                    &save_label,
+                    dirty,
+                    "No changes to save",
+                )
+            {
                 cx.intent(Intent::Run(path.clone(), Command::Save));
             }
             let revert_label = format!("Revert {what}");
@@ -771,6 +809,15 @@ impl<'a> ShowCx<'a> {
                 cx.intent(Intent::Run(path.clone(), Command::Revert));
             }
         });
+    }
+
+    /// Take this frame's Enter press for this surface's default
+    /// button (surfaces.md): only while no widget in this layer
+    /// (or a sublayer) holds the keyboard — a focused field
+    /// keeps its Enter, and a focused button activates itself.
+    /// Consumed when taken, so the press reaches nothing else.
+    pub fn take_enter(&mut self) -> bool {
+        take_enter_for_layer(self.ui, self.cx, self.ui.layer_id())
     }
 
     /// The recorder's prompt (the Prompt surface that takes every
@@ -822,6 +869,11 @@ impl<'a> ShowCx<'a> {
             let mut cx =
                 ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
             cx.text(&message);
+            // Enter confirms (surfaces.md) while no widget in
+            // the prompt holds the keyboard.
+            if cx.take_enter() {
+                cx.intent(Intent::Confirm(path.clone()));
+            }
             cx.horizontal(|cx| {
                 if cx.icon_button(icon, &confirm_label) {
                     cx.intent(Intent::Confirm(path.clone()));
@@ -1132,6 +1184,49 @@ pub struct KeyPresses {
 /// Take one pressed `key` event out of this frame's input, if it
 /// is there (the palette consumes its own keys before the popup
 /// and the text field see them).
+/// Whether a widget in `layer` (or a sublayer of it) held the
+/// keyboard focus at this frame's start — the snapshot
+/// [`ShowCx::new`] takes, because a focused field surrenders
+/// its focus while painting the very Enter press being asked
+/// about — so its Enter stays its own (surfaces.md). A focus
+/// with no widget record from the last frame owns nothing this
+/// frame and does not count. The panels share the background
+/// order: a field focused in any panel is in the same surface
+/// as a panel-layer caller.
+fn focused_in_layer(ctx: &egui::Context, cx: &dyn ViewCx, layer: egui::LayerId) -> bool {
+    let Some(focused_layer) = cx.focus_layer_at_frame_start() else {
+        return false;
+    };
+    focused_layer == layer
+        || (focused_layer.order == egui::Order::Background
+            && layer.order == egui::Order::Background)
+        || ctx.memory(|m| m.areas().parent_layer(focused_layer)) == Some(layer)
+}
+
+/// Whether a window, prompt or popup stands in its own layer
+/// above the panels (surfaces.md): a panel's Save must not take
+/// Enter then. Sublayers of the panels belong to the panel's
+/// own surface and do not count.
+fn surface_above_panels(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| {
+        m.layer_ids().any(|layer| {
+            matches!(layer.order, egui::Order::Middle | egui::Order::Foreground)
+                && m.areas().visible_last_frame(&layer)
+                && m.areas().parent_layer(layer).is_none()
+        })
+    })
+}
+
+/// Enter meant for `layer`'s default button: no widget in the
+/// layer held the keyboard at the frame's start. Consumed when
+/// taken.
+fn take_enter_for_layer(ui: &mut egui::Ui, cx: &dyn ViewCx, layer: egui::LayerId) -> bool {
+    if focused_in_layer(ui.ctx(), cx, layer) {
+        return false;
+    }
+    ui.input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
+}
+
 pub(crate) fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {
     if let Some(pos) = events.iter().position(|event| {
         matches!(

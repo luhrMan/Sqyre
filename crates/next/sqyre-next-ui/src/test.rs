@@ -1062,6 +1062,40 @@ mod tests {
             "close emitted: {:?}",
             harness.state().intents
         );
+
+        // Enter confirms (surfaces.md) while nothing in the
+        // prompt holds the keyboard.
+        let mut harness = Harness::new(ConfirmApp::new());
+        harness.run();
+        harness.press_test_key(TestKey::Enter);
+        harness.run();
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Confirm(p) if *p == Path::root())),
+            "Enter confirmed: {:?}",
+            harness.state().intents
+        );
+
+        // Enter while Cancel holds the keyboard belongs to
+        // Cancel, not to the confirm.
+        let mut harness = Harness::new(ConfirmApp::new());
+        harness.run();
+        harness.inner.get_by_label("Cancel").focus();
+        harness.run();
+        harness.press_test_key(TestKey::Enter);
+        harness.run();
+        assert!(
+            !harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Confirm(_))),
+            "focused Cancel kept its Enter: {:?}",
+            harness.state().intents
+        );
     }
 
     struct PopupRoot<'a> {
