@@ -153,6 +153,60 @@ fn uncited_examples_finds_bullets_without_a_test() {
     assert_eq!(uncited_examples(text), vec![(11, "- bare".to_owned())]);
 }
 
+/// Whether `text` has an `## Examples` section citing at least one test
+/// (parity gate 1: a map whose examples are all gone must fail, not pass
+/// vacuously).
+fn examples_cite_a_test(text: &str) -> bool {
+    let mut in_examples = false;
+    for line in text.lines() {
+        if line.starts_with("## ") {
+            in_examples = line.trim_end() == "## Examples";
+            continue;
+        }
+        if in_examples && line.contains("`Test: ") {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn examples_cite_a_test_reads_the_examples_section_only() {
+    assert!(examples_cite_a_test(
+        "## Rules\n\n- `Test: a.rs::f`\n\n## Examples\n\n- one\n  `Test: a.rs::f`\n"
+    ));
+    assert!(!examples_cite_a_test(
+        "## Rules\n\n- `Test: a.rs::f`\n\n## Examples\n\n- bare\n"
+    ));
+    assert!(!examples_cite_a_test("## Rules\n\n- a rule\n"));
+}
+
+#[test]
+fn every_map_has_cited_examples() {
+    let root = repo_root();
+    let mut files = Vec::new();
+    collect_markdown(&root.join("docs/examples"), &mut files);
+    let mut problems = Vec::new();
+    for file in &files {
+        // The contract itself (docs/examples/README.md) is not a map.
+        if file.file_name().is_some_and(|name| name == "README.md") {
+            continue;
+        }
+        let text = fs::read_to_string(file).expect("read markdown");
+        if !examples_cite_a_test(&text) {
+            problems.push(format!(
+                "{}: no `## Examples` section citing a test",
+                file.display()
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "Example Maps without cited examples:\n{}",
+        problems.join("\n")
+    );
+}
+
 #[test]
 fn every_example_cites_a_test() {
     let root = repo_root();
