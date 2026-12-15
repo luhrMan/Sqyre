@@ -75,6 +75,21 @@ impl LibraryHandle {
     }
 }
 
+/// Why seeding the Temporary program failed.
+#[derive(Debug, Error)]
+pub enum SeedTemporaryError {
+    #[error(transparent)]
+    Preview(Box<CommitError>),
+    #[error(transparent)]
+    Save(#[from] SaveError),
+}
+
+impl From<CommitError> for SeedTemporaryError {
+    fn from(error: CommitError) -> Self {
+        Self::Preview(Box::new(error))
+    }
+}
+
 /// Where a [`Writer`] saves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Saves {
@@ -156,6 +171,22 @@ impl Writer {
     /// The last save's failure, until a save succeeds.
     pub fn save_error(&self) -> Option<&SaveError> {
         self.save_error.as_ref()
+    }
+
+    /// Ensure the Temporary program (recording's reserved program)
+    /// exists, committed like any other change when absent.
+    /// Returns whether it was created.
+    pub fn ensure_temporary_program(
+        &mut self,
+        live: LiveHolders<'_>,
+    ) -> Result<bool, SeedTemporaryError> {
+        let key = sqyre_next_domain::NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM);
+        if self.library.programs().id(&key).is_some() {
+            return Ok(false);
+        }
+        let checked = self.preview(vec![Op::seed_temporary_program()], &live)?;
+        checked.commit(live)?;
+        Ok(true)
     }
 
     /// Save to `saves` from now on (the data folder moved). The history

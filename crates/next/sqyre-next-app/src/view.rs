@@ -402,6 +402,8 @@ pub struct MacroCenterView<'a> {
     pub yaml: YamlBuilderView<'a>,
     /// The AI Builder's centre content.
     pub ai: AiBuilderView<'a>,
+    /// While recording: how many events were captured so far.
+    pub recording_events: Option<usize>,
 }
 
 /// Centre, AI Macro Builder view: describe the macro, generate a
@@ -571,6 +573,14 @@ impl View for MetaFormView<'_> {
 
 impl View for MacroCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if let Some(events) = self.recording_events {
+            let message = format!("Recording… {events} events captured");
+            if cx.recorder_prompt(&message) {
+                let path = cx.child_path(Segment::Field("record-stop"));
+                cx.intent(Intent::Edited(path));
+            }
+            return;
+        }
         if self.view == MacroCenterKind::YamlBuilder {
             self.yaml.show(cx);
             return;
@@ -644,9 +654,15 @@ impl View for MacroCenterView<'_> {
         // The Add Action picker (own-order list, lists.md): a type pick
         // inserts a blank of that type at the selected place.
         if !macro_path.is_root() {
-            if cx.button(ButtonIcon::Glyph(glyph::PLUS), "Add action") {
-                *self.add_open = !*self.add_open;
-            }
+            cx.horizontal(|cx| {
+                if cx.button(ButtonIcon::Glyph(glyph::PLUS), "Add action") {
+                    *self.add_open = !*self.add_open;
+                }
+                if cx.icon_button(ButtonIcon::Glyph(glyph::RECORD), "Record") {
+                    let path = cx.child_path(Segment::Field("record-start"));
+                    cx.intent(Intent::Edited(path));
+                }
+            });
             if *self.add_open {
                 let base = match self.selected_action {
                     Some(id) => Path::action(id),

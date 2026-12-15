@@ -225,6 +225,14 @@ impl Op {
         E::updated(draft.target.id, draft.value)
     }
 
+    /// Seed the Temporary program if absent (recording's reserved
+    /// program; only the door creates it, by this change).
+    pub(crate) fn seed_temporary_program() -> Op {
+        Op {
+            change: Change::SeedTemporaryProgram,
+        }
+    }
+
     /// The action moved into list `to` of a tree, at `slot`.
     pub fn move_action(target: Target<kind::Action>, to: TreeNodeRef, slot: InsertSlot) -> Op {
         Op {
@@ -251,6 +259,9 @@ pub(crate) enum Change {
     /// A broken macro or program entry deleted by name: it has no
     /// identity to target, only the name its file holds it by.
     DeleteBroken(sqyre_next_domain::EntityTarget),
+    /// The Temporary program is seeded (recording's reserved program:
+    /// no user op may create it, so the door seeds it internally).
+    SeedTemporaryProgram,
     /// A whole macro document replaces the macro it names (or joins
     /// the library when `replaces` is `None`).
     ReplaceMacroDocument {

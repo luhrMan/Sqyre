@@ -26,7 +26,9 @@ pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
 pub use dirs::{ConfigDir, DataDir, Home, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE};
 pub use error::{PersistError, Result};
 pub use files::{prune_trash, FileAction, FileError, TRASH_KEEP_DAYS};
-pub use handle::{Checked, LibraryHandle, LiveHolders, SaveError, Saves, Writer};
+pub use handle::{
+    Checked, LibraryHandle, LiveHolders, SaveError, Saves, SeedTemporaryError, Writer,
+};
 pub use history::{UndoState, UNDO_LIMIT};
 pub use library::{Library, MacroCheck};
 pub use op::{

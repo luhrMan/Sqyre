@@ -7,6 +7,7 @@
 mod catalog;
 #[cfg(test)]
 mod env;
+mod recorder;
 mod seed;
 mod services;
 mod view;
@@ -149,6 +150,10 @@ pub struct SqyreApp {
     ai_draft: String,
     ai_prompt: String,
     ai_import: String,
+    /// The OS hooks feeding the bridges, started lazily (recording
+    /// is their first caller; dropping stops them).
+    hooks: Option<sqyre_next_adapters::OsHooks>,
+    hooks_tried: bool,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -187,9 +192,14 @@ impl SqyreApp {
         let jobs = Jobs::new();
         let shared = SharedSinks::default();
         let mut live_filters = collect_live_filters(handle.library());
-        let seed_error = seed::seed_general(&mut handle, &adapters.capture, &mut live_filters)
+        let mut seed_error = seed::seed_general(&mut handle, &adapters.capture, &mut live_filters)
             .err()
             .map(|error| error.to_string());
+        if seed_error.is_none() {
+            seed_error = seed::ensure_temporary_program(&mut handle, &mut live_filters)
+                .err()
+                .map(|error| error.to_string());
+        }
         let services = Arc::new(build_ui_services(&adapters, &bridges, &shared));
         let (settings, settings_error) = match Settings::load(data_dir) {
             Ok(settings) => (settings, None),
@@ -264,6 +274,8 @@ impl SqyreApp {
             ai_draft: String::new(),
             ai_prompt: String::new(),
             ai_import: String::new(),
+            hooks: None,
+            hooks_tried: false,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -655,6 +667,165 @@ impl SqyreApp {
             }
             self.yaml_source = None;
             self.refresh_derived();
+        }
+    }
+
+    /// Start the OS hooks over the bridges, once, lazily (recording
+    /// is their first caller here; macro chords drain in step 4).
+    fn ensure_hooks(&mut self) -> bool {
+        if self.hooks.is_some() {
+            return true;
+        }
+        if self.hooks_tried {
+            return false;
+        }
+        self.hooks_tried = true;
+        match sqyre_next_adapters::OsHooks::start(
+            self.bridges.clone(),
+            Arc::new(|_fired| {}),
+            Arc::new(|_error| {}),
+        ) {
+            Ok(hooks) => {
+                self.hooks = Some(hooks);
+                true
+            }
+            Err(error) => {
+                self.report(Path::root(), format!("Global hooks did not start: {error}"));
+                false
+            }
+        }
+    }
+
+    /// A finished recording becomes actions (and their Temporary
+    /// points) inserted at the selected place, as one commit.
+    fn insert_recorded(
+        &mut self,
+        started: std::time::Instant,
+        events: &[sqyre_next_bridges::RecordEvent],
+    ) {
+        use sqyre_next_domain::{MonitorSlot, NameKey, ScalarValue};
+        let Some(macro_id) = self.selected_macro else {
+            return;
+        };
+        let thresholds = recorder::Thresholds {
+            wait_ms: i64::from(self.settings.runtime.record_wait_threshold_ms),
+            move_min_px: self.settings.runtime.record_move_min_distance,
+            tap_max_ms: i64::from(self.settings.runtime.record_tap_max_ms),
+        };
+        let library = self.handle.library().clone();
+        let used_names: HashSet<String> = library
+            .program(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))
+            .map(|program| {
+                program
+                    .coordinates
+                    .values()
+                    .flat_map(|bucket| {
+                        bucket
+                            .points
+                            .entries()
+                            .map(|(_, name, _)| name.as_str().to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (actions, points) =
+            recorder::events_to_actions(events, started, &thresholds, &used_names);
+        if actions.is_empty() {
+            return;
+        }
+        let root = library
+            .macros()
+            .by_id(macro_id)
+            .map(|(_, macro_)| macro_.root.clone())
+            .expect("selected macro");
+        let (list, base_slot) = self.insert_place(&root);
+        // Created actions get fresh identities when the commit applies
+        // them, so later inserts cannot slot After an earlier insert;
+        // they slot Before the sibling that already followed the place.
+        let rest_slot = match base_slot {
+            sqyre_next_domain::InsertSlot::After(sibling) => {
+                sqyre_next_domain::InsertSlot::Before(sibling)
+            }
+            other => other,
+        };
+        let mut slot = base_slot;
+        let mut ops: Vec<Op> = Vec::new();
+        if !points.is_empty() {
+            let Some(temp_target) = library
+                .programs()
+                .id(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))
+                .and_then(|id| library.target::<kind::Program>(id))
+            else {
+                self.report(
+                    Path::macro_(macro_id),
+                    "The Temporary program is missing, so the recording was not inserted",
+                );
+                return;
+            };
+            let monitors = self.adapters.capture.monitors();
+            let resolution = self
+                .primary_resolution
+                .or_else(|| monitors.first().and_then(|m| m.resolution()))
+                .unwrap_or(sqyre_next_domain::Resolution::new(
+                    std::num::NonZeroU32::new(1920).expect("1920 nonzero"),
+                    std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
+                ));
+            for point in &points {
+                // Absolute desktop pixels to the monitor-relative point
+                // the catalog stores, on the monitor holding it (else
+                // the nearest, clamped inside).
+                let (index, rect) = monitors
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (i, m.rect))
+                    .find(|(_, r)| {
+                        point.x >= r.x
+                            && point.x < r.x + r.w.max(1)
+                            && point.y >= r.y
+                            && point.y < r.y + r.h.max(1)
+                    })
+                    .unwrap_or_else(|| {
+                        monitors
+                            .iter()
+                            .enumerate()
+                            .map(|(i, m)| (i, m.rect))
+                            .min_by_key(|(_, r)| {
+                                let dx = (point.x - r.x).max(r.x + r.w - point.x).max(0);
+                                let dy = (point.y - r.y).max(r.y + r.h - point.y).max(0);
+                                dx.abs() + dy.abs()
+                            })
+                            .unwrap_or((0, sqyre_next_ports::DesktopRect::new(0, 0, 1920, 1080)))
+                    });
+                let rel_x = (point.x - rect.x).clamp(0, rect.w.max(1) - 1);
+                let rel_y = (point.y - rect.y).clamp(0, rect.h.max(1) - 1);
+                ops.push(Op::create::<sqyre_next_domain::Point>(
+                    sqyre_next_persist::InProgram {
+                        program: temp_target,
+                        at: resolution,
+                        name: EntityName::<kind::Point>::new(point.name.clone()),
+                    },
+                    sqyre_next_domain::Point {
+                        monitor: MonitorSlot::new(
+                            std::num::NonZeroU32::new(u32::try_from(index + 1).unwrap_or(1))
+                                .expect("monitor index is positive"),
+                        ),
+                        x: ScalarValue::Int(i64::from(rel_x)),
+                        y: ScalarValue::Int(i64::from(rel_y)),
+                    },
+                ));
+            }
+        }
+        for action in &actions {
+            ops.push(Op::create::<Action>(
+                sqyre_next_persist::InTree { parent: list, slot },
+                action.clone(),
+            ));
+            slot = rest_slot;
+        }
+        let scope = Path::macro_(macro_id);
+        if self.commit_ops(ops, &scope) {
+            self.refresh_derived();
+            self.selected_action = Some(actions[0].id);
         }
     }
 
@@ -1430,6 +1601,33 @@ impl SqyreApp {
             self.recompute_macro_rows();
             return;
         }
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("record-start")))
+        {
+            if self.running.is_some() {
+                let scope = self
+                    .selected_macro
+                    .map(Path::macro_)
+                    .unwrap_or_else(Path::root);
+                self.report(scope, "Stop the run to record");
+            } else if seed::ensure_temporary_program(&mut self.handle, &mut self.live_filters)
+                .is_ok()
+                && self.ensure_hooks()
+            {
+                self.bridges.recording.arm();
+            }
+            return;
+        }
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("record-stop")))
+        {
+            self.bridges.recording.on_escape();
+            return;
+        }
         // AI Builder buttons arrive as Edited at their fields.
         if path
             .segments()
@@ -1856,9 +2054,32 @@ impl SqyreApp {
         }
     }
 
-    /// Insert a blank action of `action_type` at the selected place:
-    /// into the selected branch's children, after the selected action
-    /// in its list, or at the root loop's end when nothing is selected.
+    /// Where a new action goes: into the selected branch's children,
+    /// after the selected action in its list, or at the root loop's
+    /// end when nothing is selected.
+    fn insert_place(
+        &self,
+        root: &Action,
+    ) -> (
+        sqyre_next_domain::TreeNodeRef,
+        sqyre_next_domain::InsertSlot,
+    ) {
+        use sqyre_next_domain::{InsertSlot, TreeNodeRef};
+        match self.selected_action {
+            Some(selected) if root.find_by_id(selected).is_some_and(|a| a.is_branch()) => {
+                (TreeNodeRef::Action(selected), InsertSlot::Last)
+            }
+            Some(selected) => adjacent_slot(root, selected, true).unwrap_or_else(|| {
+                (
+                    containing_list_of(root, selected).unwrap_or(TreeNodeRef::Action(root.id)),
+                    InsertSlot::Last,
+                )
+            }),
+            None => (TreeNodeRef::Action(root.id), InsertSlot::Last),
+        }
+    }
+
+    /// Insert a blank action of `action_type` at the selected place.
     /// One commit; the new action is selected.
     fn insert_action(&mut self, action_type: sqyre_next_domain::ActionType) {
         let Some(macro_id) = self.selected_macro else {
@@ -1873,23 +2094,7 @@ impl SqyreApp {
         else {
             return;
         };
-        let (parent, slot) = match self.selected_action {
-            Some(selected) if root.find_by_id(selected).is_some_and(|a| a.is_branch()) => (
-                sqyre_next_domain::TreeNodeRef::Action(selected),
-                sqyre_next_domain::InsertSlot::Last,
-            ),
-            Some(selected) => adjacent_slot(&root, selected, true).unwrap_or_else(|| {
-                (
-                    containing_list_of(&root, selected)
-                        .unwrap_or(sqyre_next_domain::TreeNodeRef::Action(root.id)),
-                    sqyre_next_domain::InsertSlot::Last,
-                )
-            }),
-            None => (
-                sqyre_next_domain::TreeNodeRef::Action(root.id),
-                sqyre_next_domain::InsertSlot::Last,
-            ),
-        };
+        let (parent, slot) = self.insert_place(&root);
         let before: HashSet<EntityId<kind::Action>> =
             self.tree_rows.iter().map(|r| r.node.owner()).collect();
         let blank = Action::new(sqyre_next_domain::ActionKind::blank(action_type));
@@ -2242,6 +2447,10 @@ impl App for SqyreApp {
 
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
         self.poll_jobs();
+        if let Some((started, events)) = self.bridges.recording.take_finished() {
+            self.insert_recorded(started, &events);
+        }
+        let _ = self.bridges.recording.take_cancelled();
         self.refresh_problem_flags();
         self.ensure_draft();
         self.ensure_meta_draft();
@@ -2374,6 +2583,11 @@ impl App for SqyreApp {
                             prompt: &self.ai_prompt,
                             import: &mut self.ai_import,
                         },
+                        recording_events: self
+                            .bridges
+                            .recording
+                            .status()
+                            .map(|status| status.events),
                         variables: VariablesCenterView {
                             declared: &self.variable_rows,
                             selected: self.selected_variable,
@@ -4023,6 +4237,55 @@ mod tests {
         assert!(
             messages.iter().any(|m| m.contains("AI import:")),
             "{messages:?}"
+        );
+    }
+
+    /// A finished recording inserts its actions and their Temporary
+    /// points as one commit — one undo step removes the lot.
+    #[test]
+    fn recording_inserts_as_one_commit() {
+        use sqyre_next_domain::MouseButton;
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        app.bridges.recording.arm();
+        app.bridges.recording.pointer_at(100, 100);
+        app.bridges.recording.on_button(MouseButton::Left, true);
+        app.bridges.recording.on_button(MouseButton::Left, false);
+        assert!(app.bridges.recording.on_escape(), "esc finished it");
+        let _frame = app.frame();
+        let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(
+            labels.iter().any(|l| l.contains("Move")),
+            "{labels:?} problems: {:?}",
+            app.problems
+                .lock()
+                .iter()
+                .map(|p| p.message.clone())
+                .collect::<Vec<_>>()
+        );
+        assert!(labels.iter().any(|l| l.contains("Press")), "{labels:?}");
+        let temporary = app
+            .handle
+            .library()
+            .program(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))
+            .expect("temporary program seeded");
+        let point_names: Vec<String> = temporary
+            .coordinates
+            .values()
+            .flat_map(|bucket| {
+                bucket
+                    .points
+                    .entries()
+                    .map(|(_, name, _)| name.as_str().to_string())
+            })
+            .collect();
+        assert_eq!(point_names, ["Rec001"], "{point_names:?}");
+        app.undo_redo(true);
+        let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Loop"],
+            "one undo removes the recording: {labels:?}"
         );
     }
 

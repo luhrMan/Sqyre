@@ -30,11 +30,19 @@ pub enum SeedError {
     Commit(Box<CommitError>),
     #[error(transparent)]
     Save(#[from] SaveError),
+    #[error(transparent)]
+    Temporary(Box<sqyre_next_persist::SeedTemporaryError>),
 }
 
 impl From<CommitError> for SeedError {
     fn from(error: CommitError) -> Self {
         Self::Commit(Box::new(error))
+    }
+}
+
+impl From<sqyre_next_persist::SeedTemporaryError> for SeedError {
+    fn from(error: sqyre_next_persist::SeedTemporaryError) -> Self {
+        Self::Temporary(Box::new(error))
     }
 }
 
@@ -274,6 +282,21 @@ pub fn seed_general(
     if !ops.is_empty() {
         commit(writer, ops, live)?;
     }
+    Ok(())
+}
+
+/// Ensure the Temporary program recorded points land in exists
+/// (seeded through the door when absent, like General).
+pub fn ensure_temporary_program(
+    handle: &mut LibraryHandle,
+    live: &mut Vec<TagName>,
+) -> SeedResult<()> {
+    let Some(writer) = handle.writer() else {
+        return Ok(());
+    };
+    writer.ensure_temporary_program(LiveHolders {
+        hotkey_tag_filters: live,
+    })?;
     Ok(())
 }
 

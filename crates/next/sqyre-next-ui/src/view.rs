@@ -592,6 +592,33 @@ impl<'a> ShowCx<'a> {
         });
     }
 
+    /// The recorder's prompt (the Prompt surface that takes every
+    /// key): `message` and a Stop button. Returns whether Stop was
+    /// clicked this frame; Esc ends the recording in the bridges
+    /// before it reaches here.
+    pub fn recorder_prompt(&mut self, message: &str) -> bool {
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let id = ui.make_persistent_id("recorder");
+        let message = message.to_string();
+        let mut stopped = false;
+        crate::surface::Surface::recorder(id).show(ui, |ui| {
+            let mut cx = ShowCx::new_for_walk(
+                ui,
+                Path::named("recorder"),
+                view_cx,
+                intents,
+                theme,
+                place,
+                textures,
+            );
+            cx.text(&message);
+            if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop recording") {
+                stopped = true;
+            }
+        });
+        stopped
+    }
+
     /// A blocking confirm prompt for `path` (the Prompt surface):
     /// `message`, then the confirm button (`icon`, `confirm_label`)
     /// and Cancel. Confirming emits `Intent::Confirm(path)`;

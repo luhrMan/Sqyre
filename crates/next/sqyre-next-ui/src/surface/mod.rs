@@ -113,13 +113,6 @@ impl<'a> Surface<'a> {
     /// The recorder's prompt: the same `Modal`, opened by recording.
     /// Every key reaching the UI while it is open is the recorder's
     /// (the bridges own that routing); the surface is its display.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the recorder prompt's first production caller is next-app's recorder page; the Harness fixture exercises it until then"
-        )
-    )]
     pub(crate) fn recorder(id: egui::Id) -> Self {
         Self::prompt(id)
     }

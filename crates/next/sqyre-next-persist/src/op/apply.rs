@@ -313,6 +313,7 @@ impl Preview {
             } => self.rename(*target, to, *replace),
             Change::Delete(target) => self.delete(*target),
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
+            Change::SeedTemporaryProgram => self.seed_temporary_program(),
             Change::ReplaceMacroDocument {
                 replaces,
                 name,
@@ -1126,6 +1127,22 @@ impl Preview {
                     EntityTarget::Variant { .. } => EntityKind::Variant,
                 }));
             }
+        }
+        Ok(())
+    }
+
+    /// The Temporary program appears when absent — the one program no
+    /// user op may create (its name is reserved for recording).
+    fn seed_temporary_program(&mut self) -> Result<()> {
+        let key = NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM);
+        if self.library.programs.id(&key).is_none() {
+            self.library.programs.add(
+                EntityName::<kind::Program>::new(sqyre_next_domain::TEMPORARY_PROGRAM),
+                Program {
+                    meta: ProgramMeta::default(),
+                    ..Program::default()
+                },
+            );
         }
         Ok(())
     }
