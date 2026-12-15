@@ -10836,6 +10836,127 @@ mod tests {
         assert!(icon.is_file(), "undo brought the file back");
     }
 
+    /// An icon variant is renamed from its row menu (entities.md):
+    /// the menu's Rename opens the inline editor, its Rename commits,
+    /// and the variant's file follows.
+    #[test]
+    fn data_editor_variant_renames_from_its_row_menu() {
+        use sqyre_next_persist::{InItem, VariantImage};
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        assert!(app.commit_ops(
+            vec![Op::create::<Item>(
+                InProgram {
+                    program: program_target,
+                    at: (),
+                    name: EntityName::<kind::Item>::new("Bag"),
+                },
+                Item::default(),
+            )],
+            &Path::root()
+        ));
+        app.refresh_derived();
+        let (bag_id, bag_target) = {
+            let library = app.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let (id, _, _) = program
+                .items
+                .entries()
+                .find(|(_, name, _)| name.as_str() == "Bag")
+                .expect("Bag made");
+            (id, library.target::<kind::Item>(id).expect("item target"))
+        };
+        for (name, bytes) in [
+            ("Original", b"one".as_slice()),
+            ("Gold", b"gold".as_slice()),
+        ] {
+            assert!(app.commit_ops(
+                vec![Op::create::<VariantImage>(
+                    InItem {
+                        item: bag_target,
+                        name: EntityName::<kind::Variant>::new(name),
+                        overwrite: false,
+                    },
+                    VariantImage::png(bytes.to_vec()),
+                )],
+                &Path::root()
+            ));
+        }
+        app.refresh_derived();
+        let gold_id = app
+            .handle
+            .library()
+            .variants(bag_id)
+            .and_then(|variants| {
+                variants
+                    .entries()
+                    .find(|(_, name, _)| name.as_str() == "Gold")
+            })
+            .map(|(id, _, ())| id)
+            .expect("Gold variant");
+        let variant_path = DataTarget::Variant(program_id, bag_id, gold_id).path();
+        let gold_file = dir.path().join("data/images/icons/Game/Bag~Gold.png");
+        assert!(gold_file.is_file(), "Gold's file written by the commits");
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Items");
+        harness.run_steps(2);
+        harness.click_label("Bag");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Icon variants"),
+            "the item form shows variants"
+        );
+        harness.secondary_click_largest_label_containing("Gold");
+        harness.run_steps(2);
+        assert!(harness.has_label("Rename"), "the row menu offers Rename");
+
+        // The menu's Rename only opens the inline editor; its Rename
+        // commits (the same intent the editor's button emits).
+        {
+            let state = harness.state_mut();
+            state.apply(vec![Intent::Run(variant_path.clone(), Command::Rename)]);
+        }
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Variant name"),
+            "the inline rename editor opened"
+        );
+        {
+            let state = harness.state_mut();
+            state.variant_rename_text = "Shiny".to_string();
+            state.apply(vec![Intent::Run(variant_path.clone(), Command::Rename)]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let variants = state.handle.library().variants(bag_id).expect("variants");
+        let names: Vec<String> = variants
+            .iter()
+            .map(|(name, ())| name.as_str().to_string())
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "Shiny") && !names.iter().any(|n| n == "Gold"),
+            "Gold renamed to Shiny: {names:?}"
+        );
+        assert!(!gold_file.is_file(), "the old file left");
+        assert!(
+            dir.path()
+                .join("data/images/icons/Game/Bag~Shiny.png")
+                .is_file(),
+            "the file followed the rename"
+        );
+    }
+
     #[test]
     fn data_editor_point_new_edit_and_save_in_its_bucket() {
         use sqyre_next_domain::ScalarValue;
@@ -11209,6 +11330,26 @@ mod tests {
                 "the button is named after the first macro (name order) without one"
             );
         }
+        // Give the button a distinctive field, so the rename below
+        // must carry it over to be provable.
+        {
+            let state = harness.state_mut();
+            let library = state.handle.library().clone();
+            let button_id = library
+                .program(&NameKey::of("Game"))
+                .unwrap()
+                .overlay_buttons
+                .id(&NameKey::of("Bake"))
+                .unwrap();
+            let target = library.target(button_id).unwrap();
+            let mut draft = library
+                .draft::<sqyre_next_domain::OverlayButton>(target)
+                .unwrap();
+            draft.value.x = 42.0;
+            assert!(state.commit_ops(vec![Op::update(draft)], &Path::root()));
+            state.refresh_derived();
+        }
+        harness.run_steps(2);
         // Choosing another macro in its form points the button at it:
         // delete + create in one commit, fields carried over.
         {
@@ -11234,6 +11375,11 @@ mod tests {
                 program.overlay_buttons.contains(&NameKey::of("Farm")),
                 "the button follows the picked macro"
             );
+            let farm_button = program
+                .overlay_buttons
+                .get(&NameKey::of("Farm"))
+                .expect("Farm's button");
+            assert_eq!(farm_button.x, 42.0, "its fields carried over");
         }
         // Bake is free again after the rename: New gives it a button.
         harness.click_label("New overlay buttons");

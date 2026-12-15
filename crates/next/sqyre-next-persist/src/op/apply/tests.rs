@@ -1,7 +1,8 @@
 use super::*;
 use crate::op::{Draft, Op, Target};
 use sqyre_next_domain::{
-    ActionKind, Count, Loop, Millis, OverlayButton, Point, Resolution, ScalarValue, TagName,
+    ActionKind, Count, Loop, Millis, OverlayButton, Point, Resolution, ScalarValue, SearchArea,
+    TagName,
 };
 use std::num::NonZeroU32;
 
@@ -400,6 +401,117 @@ fn a_point_is_made_at_one_resolution_beside_its_other_positions() {
 }
 
 #[test]
+fn a_point_and_a_search_area_may_share_a_name() {
+    let library = library();
+    let game = program_target(&library, "Game");
+    let at = Resolution::new(
+        NonZeroU32::new(1920).unwrap(),
+        NonZeroU32::new(1080).unwrap(),
+    );
+    let point: Point = serde_yaml::from_str("{ x: 1, y: 2 }").unwrap();
+    let area: SearchArea =
+        serde_yaml::from_str("{ leftx: 0, topy: 0, rightx: 5, bottomy: 5 }").unwrap();
+    let after = preview(
+        &library,
+        vec![
+            Op::create(
+                InProgram {
+                    program: game,
+                    at,
+                    name: EntityName::<kind::Point>::new("Bag"),
+                },
+                point,
+            ),
+            Op::create(
+                InProgram {
+                    program: game,
+                    at,
+                    name: EntityName::<kind::SearchArea>::new("Bag"),
+                },
+                area,
+            ),
+        ],
+    );
+    let coords = &after.library().program(&key("Game")).unwrap().coordinates[&at];
+    assert!(coords.points.contains(&key("Bag")), "the point Bag");
+    assert!(
+        coords.search_areas.contains(&key("Bag")),
+        "the search area Bag"
+    );
+}
+
+#[test]
+fn a_search_area_is_renamed_and_deleted_at_every_resolution() {
+    let library = library();
+    let game = program_target(&library, "Game");
+    let at = Resolution::new(
+        NonZeroU32::new(2560).unwrap(),
+        NonZeroU32::new(1440).unwrap(),
+    );
+    let area: SearchArea =
+        serde_yaml::from_str("{ leftx: 1, topy: 1, rightx: 9, bottomy: 9 }").unwrap();
+    let placed = preview(
+        &library,
+        vec![Op::create(
+            InProgram {
+                program: game,
+                at,
+                name: EntityName::<kind::SearchArea>::new("Inv"),
+            },
+            area,
+        )],
+    );
+    let inv_at = |lib: &Library| {
+        let game = lib.program(&key("Game")).unwrap();
+        let id = game
+            .coordinates
+            .values()
+            .find_map(|c| c.search_areas.id(&key("Inv")))
+            .unwrap();
+        lib.target(id).unwrap()
+    };
+    let renamed = preview(
+        placed.library(),
+        vec![Op::rename(
+            inv_at(placed.library()),
+            EntityName::new("Zone"),
+            None,
+        )],
+    );
+    let game = renamed.library().program(&key("Game")).unwrap();
+    let zones = game
+        .coordinates
+        .values()
+        .filter(|c| c.search_areas.contains(&key("Zone")))
+        .count();
+    assert_eq!(zones, 2, "renamed at every resolution");
+    assert_eq!(
+        members(renamed.library()),
+        ["point Close", "search area Zone"]
+    );
+
+    let zone_at = |lib: &Library| {
+        let game = lib.program(&key("Game")).unwrap();
+        let id = game
+            .coordinates
+            .values()
+            .find_map(|c| c.search_areas.id(&key("Zone")))
+            .unwrap();
+        lib.target(id).unwrap()
+    };
+    let gone = preview(
+        renamed.library(),
+        vec![Op::delete(zone_at(renamed.library()))],
+    );
+    let game = gone.library().program(&key("Game")).unwrap();
+    assert!(
+        game.coordinates.values().all(|c| c.search_areas.is_empty()),
+        "gone at every resolution"
+    );
+    assert_eq!(members(gone.library()), ["point Close"]);
+}
+
+#[test]
 fn an_overlay_button_is_named_after_a_macro_once_per_program() {
     let library = library();
     let game = program_target(&library, "Game");
@@ -491,6 +603,18 @@ fn the_hub_seeds_through_the_door_and_creation_still_refuses_its_name() {
         .unwrap();
     assert_eq!(hub.icon, "sqyre-brand", "locked face restored");
     assert_eq!(hub.x, 42.0, "the stored position is kept");
+
+    // The hub is fixed: it cannot be deleted (it can be disabled).
+    let hub_id = repaired
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .id(&hub_key())
+        .unwrap();
+    let hub = repaired.library().target(hub_id).unwrap();
+    let err = repaired.library().preview(&[Op::delete(hub)]).unwrap_err();
+    assert!(matches!(err, CommitError::Fixed(_)), "{err}");
 }
 
 fn hub_key() -> NameKey {
@@ -577,7 +701,11 @@ fn actions_are_made_duplicated_moved_and_deleted_but_never_the_root() {
             ActionType::Move
         ]
     );
-    for op in [Op::delete(root), Op::duplicate(root)] {
+    for op in [
+        Op::delete(root),
+        Op::duplicate(root),
+        Op::move_action(root, TreeNodeRef::Action(m.root.id), InsertSlot::Last),
+    ] {
         assert!(matches!(
             library.preview(&[op]).unwrap_err(),
             CommitError::Root

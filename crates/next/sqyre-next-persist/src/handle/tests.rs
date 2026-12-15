@@ -476,6 +476,114 @@ fn renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back(
     assert_eq!(listing(&data), before);
 }
 
+/// Renaming an item moves its variant files; undo moves them back.
+#[test]
+fn renaming_an_item_moves_its_variant_files_and_undo_moves_them_back() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let bag = bag_of(&handle);
+    let writer = handle.writer().unwrap();
+    commit(
+        writer,
+        &mut filters,
+        vec![new_variant(bag, "Gold", b"gold")],
+    );
+    let before = listing(&data);
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::rename(bag, EntityName::new("Sack"), None)],
+    );
+    assert_eq!(
+        content(&data, "images/icons/Game/Sack~Original.png").as_deref(),
+        Some(&b"gold"[..]),
+        "the variant file followed the item"
+    );
+    assert!(content(&data, "images/icons/Game/Bag~Original.png").is_none());
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(listing(&data), before);
+}
+
+/// A mask's and a search area's images follow their rename and delete
+/// (delete to the trash); undo restores them.
+#[test]
+fn mask_and_search_area_images_follow_rename_delete_and_undo() {
+    let text = "macros: {}\nprograms:\n  Game:\n    masks:\n      Round: {}\n    coordinates:\n      1920x1080:\n        searchareas:\n          Inv: { leftx: 0, topy: 0, rightx: 10, bottomy: 10 }\n";
+    let (_tmp, data) = data_with(text);
+    std::fs::create_dir_all(data.path().join("images/masks/Game")).unwrap();
+    std::fs::write(data.path().join("images/masks/Game/Round.png"), b"mask").unwrap();
+    std::fs::create_dir_all(data.path().join("images/SearchAreas/Game")).unwrap();
+    std::fs::write(data.path().join("images/SearchAreas/Game/Inv.png"), b"area").unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let game = handle.library().program(&key("Game")).unwrap().clone();
+    let mask_id = game.masks.id(&key("Round")).unwrap();
+    let mask = handle.library().target(mask_id).unwrap();
+    let area_id = game
+        .coordinates
+        .values()
+        .next()
+        .unwrap()
+        .search_areas
+        .id(&key("Inv"))
+        .unwrap();
+    let area = handle.library().target(area_id).unwrap();
+    let mut filters = no_live();
+    let before = listing(&data);
+    let writer = handle.writer().unwrap();
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::rename(mask, EntityName::new("Oval"), None)],
+    );
+    assert_eq!(
+        content(&data, "images/masks/Game/Oval.png").as_deref(),
+        Some(&b"mask"[..]),
+        "the mask image followed its rename"
+    );
+
+    commit(writer, &mut filters, vec![Op::delete(area)]);
+    assert!(content(&data, "images/SearchAreas/Game/Inv.png").is_none());
+    assert!(trashed(&data, "images/SearchAreas/Game/Inv.png", b"area"));
+
+    writer.undo(live(&mut filters)).unwrap();
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(listing(&data), before);
+}
+
+/// Deleting a program trashes its folders and process icon; undo
+/// brings them back.
+#[test]
+fn deleting_a_program_trashes_its_files_and_undo_restores_them() {
+    let (_tmp, data) = data_with(PROGRAM);
+    std::fs::create_dir_all(data.path().join("images/icons/Game")).unwrap();
+    std::fs::write(
+        data.path().join("images/icons/Game/Bag~Original.png"),
+        b"one",
+    )
+    .unwrap();
+    std::fs::create_dir_all(data.path().join("images/process")).unwrap();
+    std::fs::write(data.path().join("images/process/Game.png"), b"icon").unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let game = handle.library().programs().id(&key("Game")).unwrap();
+    let game = handle.library().target(game).unwrap();
+    let mut filters = no_live();
+    let before = listing(&data);
+    let writer = handle.writer().unwrap();
+
+    commit(writer, &mut filters, vec![Op::delete(game)]);
+    assert!(content(&data, "images/icons/Game/Bag~Original.png").is_none());
+    assert!(content(&data, "images/process/Game.png").is_none());
+    assert!(trashed(&data, "images/icons/Game/Bag~Original.png", b"one"));
+    assert!(trashed(&data, "images/process/Game.png", b"icon"));
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(listing(&data), before);
+}
+
 /// A file step that fails changes nothing: the folder moves before it are
 /// undone, `db.yaml` is untouched and the library does not change.
 #[test]

@@ -2382,6 +2382,23 @@ mod tests {
         assert!(selected.contains(3, 3), "its neighbour stays");
     }
 
+    /// Left-click adds its cell to the selection, keeping the rest
+    /// (data-editor-forms.md).
+    #[test]
+    fn cell_canvas_left_click_adds_its_cell() {
+        use sqyre_next_domain::CellSelection;
+        let (mut harness, rect) = cells_harness(CellSelection::from_range(1, 1, 1, 1));
+        cell_pointer_drag(
+            &mut harness,
+            &[canvas_point(rect, (200, 100), 50, 30)],
+            egui::PointerButton::Primary,
+        );
+        let selected = selected_cells(&harness);
+        assert!(selected.contains(1, 1), "the selected cell stays");
+        assert!(selected.contains(2, 3), "the clicked cell was added");
+        assert_eq!(selected.len(), 2, "exactly one cell was added");
+    }
+
     /// A drag previews from the selection at pointer-down, so
     /// shrinking the rectangle drops only the preview's cells
     /// (data-editor-forms.md).

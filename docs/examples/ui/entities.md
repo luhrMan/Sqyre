@@ -80,6 +80,9 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - the one where each kind's changes are read from the Kinds table → they are the changes the kind allows: an action can be moved and not renamed, an overlay button only made and deleted  
   `Test: crates/next/sqyre-next-domain/tests/kinds_table.rs::the_kinds_table_lists_the_changes_each_kind_allows`
+- the one where the root loop is deleted, duplicated or moved, and where the seeded Quick Access Hub is deleted → each is refused
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::actions_are_made_duplicated_moved_and_deleted_but_never_the_root`
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
 
 ### Names
 
@@ -104,6 +107,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_name_written_inside_a_macro_entry_does_not_load`
 - the one where New is given a blank name twice, "FARM" while "Farm" exists, and "quick access hub" → "New Macro", "New Macro 2", "FARM 2" and "quick access hub 2"; the library is unchanged until the change is made
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::new_takes_the_typed_name_or_new_kind_with_a_counter_while_taken_or_reserved`
+- the one where a point and a search area are both made "Bag" in one program → both exist side by side, each under its own kind
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_and_a_search_area_may_share_a_name`
+- the one where db.yaml holds a macro that does not load named Bad → New "bad" lands as "bad 2", and renaming Good onto "bad" is refused
+  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_does_not_load_holds_its_name`
+- the one where a variant's row menu Rename is picked, the new name typed and confirmed → the variant is renamed and its file follows
+  `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_variant_renames_from_its_row_menu`
 - the one where General is renamed, deleted, or another program is renamed onto "general" → each is refused
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
@@ -152,9 +161,13 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_made_at_one_resolution_beside_its_other_positions`
 - the one where point Close, recorded at two resolutions, is duplicated → a "Close 2" copy lands at both resolutions beside the original, and the other program's Close is untouched
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_duplicated_at_every_resolution`
+- the one where search area Inv is recorded at a second resolution, renamed Zone, then deleted → it is renamed at both resolutions with its atlas member following, then gone from both
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_search_area_is_renamed_and_deleted_at_every_resolution`
 - the one where a program holds an item masked by Round, an atlas of point Close and an overlay button on "Game~Close", and Close, Round and the program are renamed → the member, the button's point, the mask and the tag follow; a deleted point leaves the atlas and empties the button's point
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_program_follows_changes_to_its_own_entities_and_its_name`
   `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied`
+- the one where an overlay button's gate names item Bag and search area Inv, and both are renamed, then the item is deleted → the gate follows both renames, and its item list empties
+  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::an_overlay_gate_follows_the_item_and_area_it_names`
 
 ### Files
 
@@ -174,6 +187,14 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_failed_file_step_moves_every_file_back_and_saves_nothing`
 - the one where db.yaml cannot be saved after the icons moved → the icons move back and the library is unchanged
   `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_failed_save_after_the_files_moved_puts_them_back`
+- the one where item Bag is renamed Sack → its variant files move with it, and undo moves them back
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::renaming_an_item_moves_its_variant_files_and_undo_moves_them_back`
+- the one where mask Round is renamed and search area Inv is deleted → the mask image moves with the rename, the area image goes to the trash, and undoing both restores every file
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::mask_and_search_area_images_follow_rename_delete_and_undo`
+- the one where program Game is deleted → its icon folder and process icon go to the trash, and undo brings them back
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::deleting_a_program_trashes_its_files_and_undo_restores_them`
+- the one where the trash holds an entry older and one younger than thirty days at startup → the old entry is emptied and the recent one stays
+  `Test: crates/next/sqyre-next-app/src/lib.rs::load_prunes_old_trash_and_keeps_recent`
 
 ### Renaming onto a taken name
 

@@ -56,6 +56,8 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 ### Search-area cells
 
+- the one where a single cell is already selected and another cell is left-clicked → the clicked cell joins the selection and the first stays
+  `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_left_click_adds_its_cell`
 - the one where the cell canvas is right-dragged over rows 1–2, cols 1–3 of a full selection, then right-clicked on a remaining cell → the dragged rectangle is subtracted, and the clicked cell is removed
   `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_right_drag_subtracts_and_right_click_removes`
 - the one where a cell drag grows out to row 2, col 3 then shrinks back to row 1, col 1, over a selection holding row 3, col 4 → only row 1, col 1 is added, the grown preview is dropped, and row 3, col 4 stays
@@ -71,6 +73,8 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - the one where General has no hub yet (and a tampered one later) → seeding creates the hub with its locked brand face, re-seeding restores that face while keeping its stored position, and ordinary button creation still refuses the hub's name  
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
 - the one where New Overlay Button is asked for in a program → it is made for the first macro without a button there; when every macro has one, nothing is created and the refusal is reported
+  `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_overlay_button_names_first_free_macro`
+- the one where Bake's overlay button, its stored position set, is pointed at Farm by choosing Farm in its form → the button is Farm's now, at the same stored position
   `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_overlay_button_names_first_free_macro`
 - the one where Farm's overlay button form chooses Bake while Bake already has a button in the program → both buttons stay unchanged and the refusal is reported
   `Test: crates/next/sqyre-next-app/src/lib.rs::overlay_button_pick_onto_a_taken_macro_is_refused`

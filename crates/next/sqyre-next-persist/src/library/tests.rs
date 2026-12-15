@@ -1,6 +1,6 @@
 use super::*;
-use crate::{EntryError, PersistError};
-use sqyre_next_domain::NameKey;
+use crate::{CommitError, EntryError, PersistError};
+use sqyre_next_domain::{kind, EntityName, MacroMeta, NameKey};
 
 /// A macro entry, as `db.yaml` holds it under its name.
 const WAIT: &str = concat!(
@@ -80,6 +80,44 @@ fn a_macro_that_does_not_load_survives_a_save_as_written() {
     let again = Library::from_yaml(&library.to_yaml().unwrap()).unwrap();
     assert_eq!(again.broken_macros().len(), 1);
     assert!(again.to_yaml().unwrap().contains("not_a_real_action"));
+}
+
+/// A macro that does not load keeps its name (entities.md): New takes
+/// a counter past it, and renaming onto it is refused until a choice.
+#[test]
+fn a_macro_that_does_not_load_holds_its_name() {
+    let bad = "    root: { type: not_a_real_action }\n";
+    let text = db(&[("Good", WAIT), ("Bad", bad)], "programs: {}\n");
+    let library = Library::from_yaml(&text).unwrap();
+
+    let created = library
+        .preview(&[crate::Op::create::<MacroMeta>(
+            EntityName::<kind::Macro>::new("bad"),
+            MacroMeta::default(),
+        )])
+        .unwrap();
+    let names: Vec<String> = created
+        .library()
+        .macros()
+        .iter()
+        .map(|(n, _)| n.to_string())
+        .collect();
+    assert!(
+        names.iter().any(|n| n == "bad 2"),
+        "New counters past the broken name: {names:?}"
+    );
+
+    let good = library
+        .target(library.macros().id(&key("Good")).unwrap())
+        .unwrap();
+    let err = library
+        .preview(&[crate::Op::rename(
+            good,
+            EntityName::<kind::Macro>::new("bad"),
+            None,
+        )])
+        .unwrap_err();
+    assert!(matches!(err, CommitError::Taken(_)), "{err}");
 }
 
 #[test]

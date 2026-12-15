@@ -950,6 +950,65 @@ overlaybuttons:
         assert!(p.items.get(&NameKey::of("bag")).unwrap().mask.is_empty());
     }
 
+    /// An overlay button's visibility gate is a reference like any
+    /// other (entities.md): the item and search area it names follow
+    /// their rename, and a delete clears them.
+    #[test]
+    fn an_overlay_gate_follows_the_item_and_area_it_names() {
+        let game: Program = serde_yaml::from_str(
+            r#"
+items:
+  Bag: {}
+overlaybuttons:
+  Farm:
+    point: Game~Close
+    showwhenfound: [Game~Bag]
+    searcharea: Game~Inv
+"#,
+        )
+        .unwrap();
+        let mut programs: Entities<kind::Program, Program> =
+            [(EntityName::new("Game"), game)].into_iter().collect();
+        let gate = |programs: &Entities<kind::Program, Program>| {
+            let farm = game_of(programs, "Game")
+                .overlay_buttons
+                .get(&NameKey::of("farm"))
+                .unwrap()
+                .clone();
+            farm.show_when_found.expect("the gate")
+        };
+
+        programs.follow(&EntityChange::renamed(
+            EntityTarget::of(ProgramEntityKind::Item, "game", "bag"),
+            "Sack",
+        ));
+        assert_eq!(
+            gate(&programs).targets[0].to_wire(),
+            "Game~Sack",
+            "the gate's item followed"
+        );
+
+        programs.follow(&EntityChange::renamed(
+            EntityTarget::of(ProgramEntityKind::SearchArea, "Game", "Inv"),
+            "Zone",
+        ));
+        assert_eq!(
+            gate(&programs).search_area.to_wire(),
+            "Game~Zone",
+            "the gate's search area followed"
+        );
+
+        programs.follow(&EntityChange::Deleted(EntityTarget::of(
+            ProgramEntityKind::Item,
+            "Game",
+            "Sack",
+        )));
+        assert!(
+            gate(&programs).targets.is_empty(),
+            "deleting the item clears the gate's list entry"
+        );
+    }
+
     #[test]
     fn run_macro_follows_its_macro_spelled_in_another_case() {
         let mut m = Macro::new(0, vec![]);
