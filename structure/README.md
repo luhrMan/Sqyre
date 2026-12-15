@@ -1243,6 +1243,13 @@ The maps are rewritten as the spec the new tree is built to, before
    logs. The runtime maps keep their shape. `crates/AGENTS.md`,
    `docs/DEVELOPING.md` and the UI skills point at the new maps.
 
+Pile-1 ballot (owner): the surfaces rules on pickers not being surfaces, only
+the top surface taking keys, and non-confirm close as Cancel, and the lists
+rules on row menus, filter matching, path groups and the trailing groupless
+group, are accepted with examples citing their existing new-tree tests; the
+lists rule that name order is saved per list is removed (only the macro and
+item sorts persist today).
+
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
 

@@ -15,7 +15,6 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Order
 
-- A list of named things lists them by name, A–Z by default or Z–A, chosen in its search row and saved per list. Names compare as names do ([entities.md](entities.md#names)), so two rows never tie.
 - Reversing a list reverses its groups too; a trailing group (the macro list's Untagged) stays at the end, and the selected row stays selected and in view.
 - A list with its own order keeps it and offers no sort: action logs (in log order), Add Action, Image Search targets (in search order), runtime variables, the window picker and the hotkey chooser.
 
@@ -35,6 +34,27 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
 - ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; Enter opens the selected row. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
+
+## Examples
+
+### Rows
+
+- the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
+  `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
+  `Test: crates/next/sqyre-next-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
+
+### Filter
+
+- the one where a filter query is typed in another case, spaces around it → rows whose label or keywords hold it as a case-folding subsequence stay; the command palette's matches list A–Z the same way
+  `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`
+
+### Groups
+
+- the one where macros are tagged Farm/Wheat → nested group headers show their counts, and collapsing a group hides its subtree for the session
+  `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
+- the one where macros have no tag → they gather in a trailing Untagged group at the end of the list
+  `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
 
 ## Out of scope
 

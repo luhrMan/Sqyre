@@ -46,6 +46,23 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - A text field with a hint has the hint as its accessible name.
 - A control's tooltip text is the same wherever the control appears.
 
+## Examples
+
+### Kinds
+
+- the one where a reference field's picker shows as the field's selected part → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
+  `Test: crates/next/sqyre-next-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
+  `Test: crates/next/sqyre-next-app/src/lib.rs::form_rows_fit_the_window`
+
+### Keys
+
+- the one where a macro recording, a point pick and the chooser all wait on Esc → the first Esc finishes the recording, the second cancels the pick, the third goes to the chooser; a prompt surface meanwhile takes the typing its field holds
+  `Test: crates/next/sqyre-next-bridges/src/router/tests.rs::esc_goes_to_the_first_taker`
+  `Test: crates/next/sqyre-next-ui/src/test.rs::prompt_surface_shows_takes_typing_and_closes_with_its_state`
+- the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
+  `Test: crates/next/sqyre-next-app/src/lib.rs::delete_asks_before_it_commits`
+  `Test: crates/next/sqyre-next-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
+
 ## Out of scope
 
 - List keys, order and filters (see [lists.md](lists.md))
