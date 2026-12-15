@@ -70,6 +70,9 @@ pub struct TreeRow {
     pub pills: Vec<String>,
     /// The row tooltip's `(label, value)` lines, in form order.
     pub tip: Vec<(String, String)>,
+    /// Image Search only: its resolved targets tinted by filter
+    /// inclusion, shown under the tip lines (`action-tree.md`).
+    pub targets_tip: Vec<(String, crate::TargetTint)>,
 }
 
 /// A completed drag move, ready to commit as one `Op::move_action`.
@@ -114,6 +117,8 @@ struct Rows<'a> {
     danger_color: egui::Color32,
     /// The pill fill (the palette's accent wash).
     pill_fill: Color,
+    include_color: egui::Color32,
+    exclude_color: egui::Color32,
     /// The selected action, for Shift+F10 on its row.
     selected: Option<EntityId<kind::Action>>,
     /// A context-menu pick made inside a row's `label_ui`.
@@ -152,7 +157,10 @@ impl Rows<'_> {
         let menu_pick = self.menu_pick.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
+        let targets_tip = row.targets_tip.clone();
         let pill_fill = self.pill_fill;
+        let include_color = self.include_color;
+        let exclude_color = self.exclude_color;
         move |ui: &mut egui::Ui| {
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
@@ -305,11 +313,21 @@ impl Rows<'_> {
                 },
             );
             // Hovering the row shows its fields in a tooltip
-            // (`fields.md` pills and tips), anchored on the row.
-            if !tip.is_empty() {
+            // (`fields.md` pills and tips), anchored on the row;
+            // an Image Search row's resolved targets follow,
+            // tinted by filter inclusion (`action-tree.md`).
+            if !tip.is_empty() || !targets_tip.is_empty() {
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     for (label, value) in &tip {
                         ui.label(format!("{label}: {value}"));
+                    }
+                    for (name, tint) in &targets_tip {
+                        let (glyph, color) = match tint {
+                            crate::TargetTint::Include => ("+", include_color),
+                            crate::TargetTint::Exclude => ("−", exclude_color),
+                            crate::TargetTint::None => continue,
+                        };
+                        ui.label(egui::RichText::new(format!("{name} {glyph}")).color(color));
                     }
                 });
             }
@@ -343,6 +361,10 @@ pub(crate) struct TreeChrome {
     pub(crate) danger: egui::Color32,
     /// The pill fill (the palette's accent wash).
     pub(crate) pill_fill: Color,
+    /// Target tint colours: included (run-start) and excluded
+    /// (run-stop) (`action-tree.md`).
+    pub(crate) include_tint: Color,
+    pub(crate) exclude_tint: Color,
 }
 
 /// Show the tree in a vertical scroll area. `selected` syncs the tree
@@ -381,6 +403,8 @@ pub(crate) fn tree_view(
         text_color: ui.visuals().text_color(),
         danger_color: chrome.danger,
         pill_fill: chrome.pill_fill,
+        include_color: to_egui_color(chrome.include_tint),
+        exclude_color: to_egui_color(chrome.exclude_tint),
         selected,
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
     };
@@ -629,6 +653,7 @@ mod tests {
             else_visible: false,
             pills: Vec::new(),
             tip: Vec::new(),
+            targets_tip: Vec::new(),
         }
     }
 

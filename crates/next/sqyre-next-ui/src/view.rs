@@ -29,6 +29,18 @@ pub trait View {
 
 /// What one frame's rendering may ask: which capabilities exist, what
 /// problems sit at a path, and which references a picker may offer.
+/// How a tag filter tints one Image Search target row
+/// (`action-tree.md`): included by a `+` filter, excluded by a
+/// `-` filter, or neither (a picked item a filter does not
+/// mention).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TargetTint {
+    #[default]
+    None,
+    Include,
+    Exclude,
+}
+
 /// Which side panel a `panel_open` question asks about
 /// (`shell.md`: the side panels can be closed; whether each is
 /// open is saved, nothing else about them).
@@ -73,6 +85,13 @@ pub trait ViewCx: Send + Sync {
     /// panels and keeps polling the app. Default: never.
     fn hidden_for_recording(&self) -> bool {
         false
+    }
+
+    /// The selected Image Search action's picked targets' tints,
+    /// aligned by index with its targets list (`action-tree.md`).
+    /// Default: untinted.
+    fn target_tints(&self) -> Vec<TargetTint> {
+        Vec::new()
     }
 
     /// The recorded geometry of the search area `coord` names, when
@@ -151,6 +170,10 @@ pub struct FrameCx {
     /// Whether the window hides for an armed capture; the app
     /// sets it from its settings and bridge states each batch.
     hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// The selected Image Search action's picked targets'
+    /// tints, aligned by index; the app refreshes it with its
+    /// derived data.
+    tints: std::sync::Arc<parking_lot::Mutex<Vec<TargetTint>>>,
 }
 
 impl FrameCx {
@@ -183,6 +206,7 @@ impl FrameCx {
             panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
             variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            tints: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
         }
     }
 
@@ -201,6 +225,12 @@ impl FrameCx {
     /// Set whether the window hides for an armed capture.
     pub fn set_hidden_for_recording(&self, hidden: bool) {
         *self.hidden.lock() = hidden;
+    }
+
+    /// Set the selected Image Search action's picked targets'
+    /// tints, aligned by index (the app's derived data).
+    pub fn set_target_tints(&self, tints: Vec<TargetTint>) {
+        *self.tints.lock() = tints;
     }
 }
 
@@ -231,6 +261,10 @@ impl ViewCx for FrameCx {
 
     fn hidden_for_recording(&self) -> bool {
         *self.hidden.lock()
+    }
+
+    fn target_tints(&self) -> Vec<TargetTint> {
+        self.tints.lock().clone()
     }
 
     fn area_geometry(
@@ -583,6 +617,12 @@ impl<'a> ShowCx<'a> {
     /// `{variable}` completion in editors (`fields.md`).
     pub fn variable_names(&self) -> Vec<String> {
         self.cx.variable_names()
+    }
+
+    /// The selected Image Search action's picked targets'
+    /// tints, aligned by index (`action-tree.md`).
+    pub fn target_tints(&self) -> Vec<TargetTint> {
+        self.cx.target_tints()
     }
 
     /// A multi-line builder editor with `@` completion
@@ -1051,6 +1091,8 @@ impl<'a> ShowCx<'a> {
                         pastels,
                         danger,
                         pill_fill: self.theme.palette().accent_wash,
+                        include_tint: self.theme.palette().run_start,
+                        exclude_tint: self.theme.palette().run_stop,
                     },
                 )
             })

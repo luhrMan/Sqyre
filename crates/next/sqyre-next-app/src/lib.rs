@@ -26,9 +26,9 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding};
 use sqyre_next_domain::{
-    kind, Action, Atlas, CellSelection, EntityId, EntityKind, EntityName, FieldMut, FieldRef, Item,
-    MacroMeta, Mask, OverlayButton, Point, ProgramEntityKind, ProgramMeta, PromptQuestionKind,
-    Resolution, SearchArea, TagName,
+    kind, Action, ActionKind, Atlas, CellSelection, EntityId, EntityKind, EntityName, FieldMut,
+    FieldRef, Item, ItemRef, MacroMeta, Mask, OverlayButton, Point, ProgramEntityKind, ProgramMeta,
+    PromptQuestionKind, Resolution, SearchArea, TagName,
 };
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
@@ -40,7 +40,7 @@ use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
     glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
     Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, Segment, Severity,
-    SortDir,
+    SortDir, TargetTint, TreeNode,
 };
 use sqyre_next_validate::{ValidateError, WarningSeg};
 
@@ -2018,6 +2018,177 @@ impl SqyreApp {
         done
     }
 
+    /// Tint one item by a filter list (`action-tree.md`): an
+    /// exclude it carries wins over an include it carries;
+    /// neither is untinted.
+    fn tint_for_tags(
+        tags: &[sqyre_next_domain::TagName],
+        filters: &[sqyre_next_domain::TagFilter],
+    ) -> TargetTint {
+        let has = |filter: &sqyre_next_domain::TagFilter| {
+            !filter.is_blank() && tags.iter().any(|tag| tag == filter.tag())
+        };
+        if filters.iter().filter(|f| !f.is_include()).any(&has) {
+            TargetTint::Exclude
+        } else if filters.iter().filter(|f| f.is_include()).any(has) {
+            TargetTint::Include
+        } else {
+            TargetTint::None
+        }
+    }
+
+    /// Every program item in `library` as a catalog ref with its
+    /// tags, for resolving Image Search target sets.
+    fn catalog_item_refs(
+        library: &sqyre_next_persist::Library,
+    ) -> Vec<sqyre_next_domain::CatalogItemRef> {
+        library
+            .programs()
+            .entries()
+            .flat_map(|(_, program_name, program)| {
+                program.items.entries().map(move |(_, item_name, item)| {
+                    sqyre_next_domain::CatalogItemRef {
+                        target: sqyre_next_domain::ItemTarget {
+                            item: sqyre_next_domain::EntityRef {
+                                program: program_name.clone(),
+                                name: item_name.clone(),
+                            },
+                            variant: None,
+                        },
+                        tags: item.tags.clone(),
+                    }
+                })
+            })
+            .collect()
+    }
+
+    /// One Image Search's resolved targets in search order,
+    /// each named and tinted (`action-tree.md`).
+    fn image_search_targets(
+        search: &sqyre_next_domain::ImageSearch,
+        library: &sqyre_next_persist::Library,
+    ) -> Vec<(String, TargetTint)> {
+        let catalog = Self::catalog_item_refs(library);
+        let expanded = sqyre_next_domain::expand_image_search_targets(
+            &search.targets,
+            &search.target_tags,
+            &catalog,
+        );
+        let item_of = |target: &sqyre_next_domain::ItemTarget| {
+            library
+                .program(target.item.program.key())
+                .and_then(|program| program.items.get(target.item.name.key()))
+        };
+        let infos: Vec<sqyre_next_domain::ItemSortInfo> = expanded
+            .iter()
+            .map(|target| {
+                let item = match target {
+                    ItemRef::Item(found) => item_of(found),
+                    _ => None,
+                };
+                sqyre_next_domain::ItemSortInfo::new(target.clone(), item)
+            })
+            .collect();
+        sqyre_next_domain::ordered_item_targets(
+            &infos,
+            search.sort_by,
+            search.sort_then,
+            &search.tag_priority,
+        )
+        .into_iter()
+        .filter_map(|target| match target {
+            ItemRef::Item(found) => {
+                let tags: &[sqyre_next_domain::TagName] = item_of(&found)
+                    .map(|item| item.tags.as_slice())
+                    .unwrap_or(&[]);
+                Some((
+                    found.item.name.as_str().to_string(),
+                    Self::tint_for_tags(tags, &search.target_tags),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+    }
+
+    /// The selected Image Search action's picked targets'
+    /// tints, aligned by index for the form's rows
+    /// (`action-tree.md`): from its draft where it has one, else
+    /// the saved action. Runs at commits and intent batches.
+    fn sync_target_tints(&mut self) {
+        let picked: Option<(
+            Vec<sqyre_next_domain::ItemRef>,
+            Vec<sqyre_next_domain::TagFilter>,
+        )> = {
+            let from_action = |action: &Action| match &action.kind {
+                ActionKind::ImageSearch(search) => {
+                    Some((search.targets.clone(), search.target_tags.clone()))
+                }
+                _ => None,
+            };
+            match self
+                .draft
+                .as_ref()
+                .and_then(|draft| from_action(&draft.value))
+            {
+                Some(found) => Some(found),
+                None => {
+                    let library = self.handle.library();
+                    self.selected_action.and_then(|id| {
+                        library
+                            .macros()
+                            .by_id(self.selected_macro?)
+                            .and_then(|(_, macro_)| macro_.root.find_by_id(id))
+                            .and_then(from_action)
+                    })
+                }
+            }
+        };
+        let tints = match picked {
+            Some((targets, filters)) => {
+                let library = self.handle.library();
+                targets
+                    .iter()
+                    .map(|target| match target {
+                        ItemRef::Item(found) => {
+                            let tags: &[sqyre_next_domain::TagName] = library
+                                .program(found.item.program.key())
+                                .and_then(|program| program.items.get(found.item.name.key()))
+                                .map(|item| item.tags.as_slice())
+                                .unwrap_or(&[]);
+                            Self::tint_for_tags(tags, &filters)
+                        }
+                        _ => TargetTint::None,
+                    })
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+        self.cx.set_target_tints(tints);
+    }
+
+    /// Fill every Image Search tree row's tinted target lines
+    /// from the saved macro (`action-tree.md`); called wherever
+    /// the tree rows are rebuilt.
+    fn fill_target_tips(&mut self) {
+        let library = self.handle.library().clone();
+        let Some(macro_id) = self.selected_macro else {
+            return;
+        };
+        let Some((_, macro_)) = library.macros().by_id(macro_id) else {
+            return;
+        };
+        for row in &mut self.tree_rows {
+            if let TreeNode::Action(id) = row.node {
+                if let Some(ActionKind::ImageSearch(search)) =
+                    macro_.root.find_by_id(id).map(|action| &action.kind)
+                {
+                    row.targets_tip = Self::image_search_targets(search, &library);
+                }
+            }
+        }
+    }
+
     /// The selected macro's known variable spellings, for
     /// `{variable}`/`@` completion (`fields.md`): declared and
     /// bound names in name order, from the one collection in
@@ -3118,6 +3289,7 @@ impl SqyreApp {
             .and_then(|id| library.macros().by_id(id))
             .map(|(_, macro_)| view::build_tree_rows(&macro_.root))
             .unwrap_or_default();
+        self.fill_target_tips();
         if let Some(action_id) = self.selected_action {
             let current = self
                 .selected_macro
@@ -3346,6 +3518,7 @@ impl SqyreApp {
             self.settings.ui.right_panel_open,
         );
         self.sync_variable_names();
+        self.sync_target_tints();
         // The hotkey chords follow the macros' hotkeys (the
         // chooser's groups are formed from them), and the palette
         // rebuilds from the committed library.
@@ -4259,6 +4432,7 @@ impl SqyreApp {
                         self.rename_text = name.as_str().to_string();
                         self.tree_rows = view::build_tree_rows(&macro_.root);
                     }
+                    self.fill_target_tips();
                 }
             }
             Some(Segment::Action(id)) if self.selected_action != Some(*id) => {
@@ -7498,6 +7672,7 @@ impl App for SqyreApp {
         });
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
+        self.sync_target_tints();
         self.poll_key_record();
         self.poll_screen_pick();
         // Hide the window while a capture is armed
@@ -8798,6 +8973,91 @@ mod tests {
             state.bridges.screen_click.left_press_at(110, 70);
             state.apply(vec![]);
         }
+    }
+
+    /// An Image Search's picked Sword (tagged holy, excluded by
+    /// `-holy`) tints excluded in its form, and its tree tooltip
+    /// lists the resolved set tinted: Sword excluded, the Gem
+    /// `+rare` brings in included (`action-tree.md`).
+    #[test]
+    fn image_search_targets_tint_by_filter_inclusion() {
+        use sqyre_next_ui::{TargetTint, ViewCx as _};
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let program_id = commit_program(harness.state_mut(), "Game");
+        for (name, tag) in [("Sword", "holy"), ("Gem", "rare")] {
+            let state = harness.state_mut();
+            let target = state
+                .handle
+                .library()
+                .target::<kind::Program>(program_id)
+                .expect("program target");
+            let item = Item {
+                tags: vec![TagName::new(tag)],
+                ..Item::default()
+            };
+            let op = Op::create::<Item>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::<kind::Item>::new(name),
+                },
+                item,
+            );
+            assert!(state.commit_ops(vec![op], &Path::root()));
+            state.refresh_derived();
+        }
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            let draft = state.draft.as_mut().expect("draft");
+            match &mut draft.value.kind {
+                ActionKind::ImageSearch(search) => {
+                    search.targets = vec![ItemRef::parse("Game~Sword")];
+                    search.target_tags = vec![
+                        sqyre_next_domain::TagFilter::new("-holy"),
+                        sqyre_next_domain::TagFilter::new("+rare"),
+                    ];
+                }
+                other => panic!("expected Image Search, got {other:?}"),
+            }
+            state.recompute_draft_dirty();
+        }
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().cx.target_tints(),
+            [TargetTint::Exclude],
+            "the picked Sword tints excluded by its filter"
+        );
+        {
+            let state = harness.state();
+            let row = state
+                .tree_rows
+                .iter()
+                .find(|row| row.node == TreeNode::Action(action_id))
+                .expect("image search row");
+            assert_eq!(
+                row.targets_tip,
+                [
+                    ("Gem".to_string(), TargetTint::Include),
+                    ("Sword".to_string(), TargetTint::Exclude),
+                ],
+                "the tooltip's resolved set (in search order) is tinted by inclusion"
+            );
+        }
+        harness.hover_largest_label_containing("Find");
+        harness.run();
+        assert!(
+            harness.has_label("Gem +"),
+            "hovering the row shows the included target tinted"
+        );
     }
 
     /// A field referencing a variable the macro does not know

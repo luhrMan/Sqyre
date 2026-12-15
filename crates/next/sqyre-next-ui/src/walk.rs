@@ -614,12 +614,28 @@ fn item_refs_edit(
 ) -> bool {
     let mut changed = false;
     let mut remove_at = None;
+    let tints = cx.target_tints();
+    let include_tint = to_egui_color(cx.theme().palette().run_start);
+    let exclude_tint = to_egui_color(cx.theme().palette().run_stop);
     for (index, item) in value.iter_mut().enumerate() {
         let row_label = format!("{} {}", spec.label, index + 1);
         let mut text = item.to_wire();
+        // Each picked row tinted by whether a filter includes
+        // or excludes its item (`action-tree.md`).
+        let tint = match tints.get(index) {
+            Some(crate::TargetTint::Include) => Some(include_tint),
+            Some(crate::TargetTint::Exclude) => Some(exclude_tint),
+            _ => None,
+        };
         cx.ui().horizontal(|ui| {
             let reserve = widgets::bare_icon_width(ui);
-            if widgets::singleline_bounded(ui, &row_label, &mut text, reserve) {
+            let edited = match tint {
+                Some(color) => {
+                    widgets::singleline_bounded_tinted(ui, &row_label, &mut text, reserve, color)
+                }
+                None => widgets::singleline_bounded(ui, &row_label, &mut text, reserve),
+            };
+            if edited {
                 *item = sqyre_next_domain::ItemRef::parse(&text);
                 changed = true;
             }

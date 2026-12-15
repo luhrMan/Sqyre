@@ -822,9 +822,9 @@ name as a visible hint, which stays their accessible name
 else, Disable/Enable, Delete; the Else folder's only Disable)
 and the form's enabling checkbox reads Add else while hidden
 (`action-tree.md`). Tree rows carry their fields' pills and
-hover tips, with the detection-wait and clause composites;
-Image Search target tinting in the form and tooltip still
-owed. Reference pickers show in the right panel as the
+hover tips, with the detection-wait and clause composites
+and Image Search's targets tinted by filter inclusion in
+form and tooltip. Reference pickers show in the right panel as the
 field's selected part; picking or closing returns to the
 form (`shell.md`). Field editors complete `{variable}` at
 the text end and the builders complete `@` the same way,

@@ -6,7 +6,7 @@
 /// tech; the visible label is drawn by the caller. Returns whether
 /// the text changed.
 pub(crate) fn singleline(ui: &mut egui::Ui, label: &str, value: &mut String) -> bool {
-    singleline_sized(ui, label, value, None, None).changed()
+    singleline_sized(ui, label, value, None, None, None).changed()
 }
 
 /// [`singleline`] returning its response: completion anchors its
@@ -16,7 +16,7 @@ pub(crate) fn singleline_response(
     label: &str,
     value: &mut String,
 ) -> egui::Response {
-    singleline_sized(ui, label, value, None, None)
+    singleline_sized(ui, label, value, None, None, None)
 }
 
 /// [`singleline`] bounded so a trailing widget of `reserve` width
@@ -29,7 +29,7 @@ pub(crate) fn singleline_bounded(
     value: &mut String,
     reserve: f32,
 ) -> bool {
-    singleline_sized(ui, label, value, Some(reserve), None).changed()
+    singleline_sized(ui, label, value, Some(reserve), None, None).changed()
 }
 
 /// [`singleline_bounded`] returning its response and carrying a
@@ -42,7 +42,7 @@ pub(crate) fn singleline_bounded_hinted_response(
     value: &mut String,
     reserve: f32,
 ) -> egui::Response {
-    singleline_sized(ui, hint, value, Some(reserve), Some(hint))
+    singleline_sized(ui, hint, value, Some(reserve), Some(hint), None)
 }
 
 /// A single-line field returning its response (the palette's
@@ -54,7 +54,7 @@ pub(crate) fn singleline_hinted_response(
     hint: &str,
     value: &mut String,
 ) -> egui::Response {
-    singleline_sized(ui, hint, value, None, Some(hint))
+    singleline_sized(ui, hint, value, None, Some(hint), None)
 }
 
 #[expect(
@@ -67,6 +67,7 @@ fn singleline_sized(
     value: &mut String,
     reserve: Option<f32>,
     hint: Option<&str>,
+    text_color: Option<egui::Color32>,
 ) -> egui::Response {
     let mut edit = egui::TextEdit::singleline(value);
     if let Some(reserve) = reserve {
@@ -76,6 +77,9 @@ fn singleline_sized(
     }
     if let Some(hint) = hint {
         edit = edit.hint_text(hint);
+    }
+    if let Some(color) = text_color {
+        edit = edit.text_color(color);
     }
     let response = ui.add(edit);
     super::labeled(&response, egui::WidgetType::TextEdit, true, label);
@@ -120,9 +124,22 @@ pub(crate) fn singleline_bounded_with_var_completion(
     reserve: f32,
     known: &[String],
 ) -> bool {
-    let response = singleline_sized(ui, label, value, Some(reserve), None);
+    let response = singleline_sized(ui, label, value, Some(reserve), None, None);
     let completed = super::var_completion_menu(ui, &response, value, known);
     response.changed() || completed
+}
+
+/// [`singleline_bounded`] with its text tinted (an Image Search
+/// target row's include/exclude tint, `action-tree.md`).
+/// Returns whether the text changed.
+pub(crate) fn singleline_bounded_tinted(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    reserve: f32,
+    text_color: egui::Color32,
+) -> bool {
+    singleline_sized(ui, label, value, Some(reserve), None, Some(text_color)).changed()
 }
 
 /// [`singleline_response`] with `{variable}` completion

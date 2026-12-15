@@ -1929,6 +1929,7 @@ fn push_action(
         else_visible: action.else_folder_visible(),
         pills,
         tip,
+        targets_tip: Vec::new(),
     });
     if action.is_branch() {
         for child in action.children() {
@@ -1957,6 +1958,7 @@ fn push_action(
             else_visible: false,
             pills: Vec::new(),
             tip: Vec::new(),
+            targets_tip: Vec::new(),
         });
         for child in kids {
             push_action(

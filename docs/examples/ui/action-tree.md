@@ -80,6 +80,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
   `Test: crates/next/sqyre-next-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
+- the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → Sword's form row tints excluded, and the tree tooltip lists Gem included and Sword excluded in search order
+  `Test: crates/next/sqyre-next-app/src/lib.rs::image_search_targets_tint_by_filter_inclusion`
 
 ### Unused fields
 

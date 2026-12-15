@@ -40,7 +40,7 @@ pub use shell::run_android;
 pub use shell::{run, RunError, ShellOptions};
 pub use view::{
     App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, RefOption, RefOptions,
-    RowOutcome, ShowCx, SidePanel, View, ViewCx,
+    RowOutcome, ShowCx, SidePanel, TargetTint, View, ViewCx,
 };
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,
