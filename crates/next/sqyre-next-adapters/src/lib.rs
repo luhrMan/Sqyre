@@ -15,6 +15,8 @@
 mod capture;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod hooks;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod host;
 mod input;
 mod map;
 mod ocr;

@@ -5026,10 +5026,17 @@ dependencies = [
  "egui-phosphor",
  "epaint_default_fonts",
  "fontdue",
+ "libc",
  "parking_lot 0.13.0",
  "resvg",
+ "sqyre-next-adapters",
  "sqyre-next-domain",
  "sqyre-next-ports",
+ "thiserror 2.0.21",
+ "wayland-client",
+ "wayland-protocols-wlr",
+ "windows",
+ "x11",
 ]
 
 [[package]]

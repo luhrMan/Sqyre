@@ -1118,8 +1118,20 @@ dismiss and layout, `os_popup`, `popup_menu`, `context_menu`,
 helpers only — mechanically onto the new domain, ports and diag
 (`WindowBinding::matches` the one window rule, internal hub spec
 tokens beside the domain's hub name, monitors and bindings as
-values); the copied suites pass. The platform hosts are commit 2,
-the consolidation inventory 2a–2c before any reshaping.
+values); the copied suites pass. Commit 2 landed after it: the
+platform hosts copied from the same commit (`linux/x11`, Wayland
+layer-shell with the X11 fallback, `win.rs`, `host_handle`, plus
+`fps_diag` the loops sample through), reaching the kept crates
+only through `sqyre-next-adapters`' host seam (the capture-omit
+hook the plan names, and its sibling reads — display/window and
+layer-shell types, button polls, cursors, monitors, session
+facts — each re-owned behind constructor values in commit 3 and
+deleted there where a port replaces it); the root drops
+`#![forbid(unsafe_code)]` into the architecture suite's named FFI
+set (X11/Wayland/Win32, every block `// SAFETY:`-kept). The hosts
+paint and answer exactly as copied, driven only by tests until
+commit 9 wires the app; the consolidation inventory 2a–2c runs
+next, before any reshaping.
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

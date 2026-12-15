@@ -3,12 +3,18 @@
 //!
 //! This crate is the second egui crate (I19) and names no
 //! `sqyre-next-ui` type: services arrive as ports values. Commit 1
-//! copies the OS-neutral host logic headless from `sqyre-overlay` at
+//! copied the OS-neutral host logic headless from `sqyre-overlay` at
 //! `f40e66e1` (mechanical substitutions only, listed in that commit);
-//! the platform windows land in commit 2 and the constructor reshape
-//! in commit 3.
+//! commit 2 copies the platform hosts (X11, Wayland layer-shell,
+//! Win32) from the same commit, driven only by tests until the
+//! constructor reshape in commit 3 and the wiring in commit 9.
 
-#![forbid(unsafe_code)]
+// The FFI exception (`next-overlay` commit 2): this crate's platform
+// hosts are X11 / layer-shell / Win32 FFI, so the root carries no
+// `forbid(unsafe_code)`. The architecture suite names the crate in
+// its FFI set with that reason, and clippy's
+// `undocumented_unsafe_blocks` (workspace warn, denied by
+// `make clippy`) requires a `// SAFETY:` comment on every block.
 
 /// Internal spec id of the Quick Access hub face (never persisted; the
 /// stored button is the domain's hub name in `General`).
@@ -52,16 +58,22 @@ pub mod chooser_hit;
 pub mod context_menu;
 mod env;
 pub mod focus_gate;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub mod fps_diag;
 pub mod gate_poll;
 pub mod host_common;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod host_core;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod host_handle;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod host_press;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod hub_dismiss;
 pub mod hub_fan;
 pub mod hub_layout;
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod os_popup;
 pub mod outline_geometry;
@@ -71,6 +83,8 @@ mod pending_wake;
 pub mod popup_menu;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 pub mod raster;
+#[cfg(target_os = "windows")]
+pub mod win;
 
 pub use context_menu::{
     action_from_context_pick, context_menu_row_names, OverlayButtonContextAction, CTX_DISABLE,

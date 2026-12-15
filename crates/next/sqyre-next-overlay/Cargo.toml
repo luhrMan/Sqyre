@@ -18,11 +18,28 @@ test-support = ["sqyre-next-ports/test-support"]
 egui = { workspace = true }
 egui-phosphor = { workspace = true }
 parking_lot = { workspace = true }
+thiserror = { workspace = true }
 fontdue = "0.9"
 epaint_default_fonts = "0.36"
 resvg = { workspace = true }
+sqyre-next-adapters = { path = "../sqyre-next-adapters" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11 = { workspace = true }
+libc = { workspace = true }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 sqyre-next-ports = { path = "../sqyre-next-ports", features = ["test-support"] }

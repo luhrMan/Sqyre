@@ -177,6 +177,7 @@ wrappers = [
 name = "sqyre-next-adapters"
 wrappers = [
   "sqyre-next-app",
+  "sqyre-next-overlay",
 ]
 
 [[bans.deny]]

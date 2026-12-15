@@ -75,6 +75,7 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
             "sqyre-next-persist",
             "sqyre-next-ports",
             "sqyre-next-domain",
+            "sqyre-next-adapters",
         ],
     ),
     (
@@ -396,7 +397,11 @@ fn every_new_crate_forbids_unsafe_code() {
     // `NativeActivity` calls by name (8a). Its lib root therefore
     // carries `#![deny(unsafe_code)]` with one reasoned
     // `#[expect(unsafe_code)]` on that entry instead of `forbid`.
-    let ffi_crates: BTreeSet<&str> = BTreeSet::from(["sqyre-next-app"]);
+    // `sqyre-next-overlay` is FFI throughout its platform hosts
+    // (X11 / layer-shell / Win32, `next-overlay` commit 2), so its
+    // root carries neither; clippy's `undocumented_unsafe_blocks`
+    // is its per-block lock.
+    let ffi_crates: BTreeSet<&str> = BTreeSet::from(["sqyre-next-app", "sqyre-next-overlay"]);
 
     for package in next_packages() {
         let name = package_name(&package).to_string();

@@ -395,6 +395,96 @@
       "path": "sqyre-next-overlay/src/raster.rs",
       "floor": 88.9,
       "note": "CPU face/tip/chooser raster; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-fps-diag",
+      "path": "sqyre-next-overlay/src/fps_diag.rs",
+      "floor": 38.0,
+      "note": "host FPS sampling under SQYRE_DIAG; measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-host-handle",
+      "path": "sqyre-next-overlay/src/host_handle.rs",
+      "floor": 0.0,
+      "note": "host thread spawn/shutdown runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-linux",
+      "path": "sqyre-next-overlay/src/linux/mod.rs",
+      "floor": 0.0,
+      "note": "layer-shell-or-X11 host choice runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-wayland",
+      "path": "sqyre-next-overlay/src/linux/wayland/mod.rs",
+      "floor": 23.8,
+      "note": "layer-shell surface paint helpers; measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-wayland-host-loop",
+      "path": "sqyre-next-overlay/src/linux/wayland/host_loop.rs",
+      "floor": 0.0,
+      "note": "layer-shell host loop runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11",
+      "path": "sqyre-next-overlay/src/linux/x11/mod.rs",
+      "floor": 0.0,
+      "note": "X11 host state runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-chooser",
+      "path": "sqyre-next-overlay/src/linux/x11/chooser.rs",
+      "floor": 0.0,
+      "note": "X11 chooser window runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-events",
+      "path": "sqyre-next-overlay/src/linux/x11/events.rs",
+      "floor": 0.0,
+      "note": "X11 event dispatch runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-geometry",
+      "path": "sqyre-next-overlay/src/linux/x11/geometry.rs",
+      "floor": 0.0,
+      "note": "X11 shape geometry runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-host-loop",
+      "path": "sqyre-next-overlay/src/linux/x11/host_loop.rs",
+      "floor": 0.0,
+      "note": "X11 host loop runs only live; measured 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-paint",
+      "path": "sqyre-next-overlay/src/linux/x11/paint.rs",
+      "floor": 9.2,
+      "note": "X11 face/tip paint (shape rects run headless); measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-passthrough",
+      "path": "sqyre-next-overlay/src/linux/x11/passthrough.rs",
+      "floor": 5.7,
+      "note": "click-through policy over X11 samples; measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-relocate",
+      "path": "sqyre-next-overlay/src/linux/x11/relocate.rs",
+      "floor": 1.3,
+      "note": "relocate drag over X11 samples; measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-x11-visibility",
+      "path": "sqyre-next-overlay/src/linux/x11/visibility.rs",
+      "floor": 0.3,
+      "note": "X11 raise/visibility policy mostly live; measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-adapters-host",
+      "path": "sqyre-next-adapters/src/host.rs",
+      "floor": 56.3,
+      "note": "overlay host primitives over kept crates (omit hook, button polls, cursors, monitors); measured-2pp 2026-12-14 (commit 2)"
     }
   ]
 }
