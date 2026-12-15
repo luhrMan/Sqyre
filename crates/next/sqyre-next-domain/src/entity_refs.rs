@@ -164,6 +164,10 @@ pub struct RefEdit {
     pub holder: String,
     /// e.g. `Mouse Move: Point`, `tag “Game/raid”`.
     pub site: String,
+    /// The change cleared this reference rather than rewriting
+    /// it (a delete, or a belonging the taker-over lacks): a
+    /// rename-onto prompt marks these (`entities.md`).
+    pub cleared: bool,
 }
 
 impl fmt::Display for RefEdit {
@@ -237,8 +241,8 @@ pub fn tag_change(tag: &TagName, change: &EntityChange) -> Option<Option<TagName
 }
 
 /// Apply `change` to `tags` (deduplicating by key after a rename); one site
-/// per tag.
-pub fn apply_tag_change(tags: &mut Vec<TagName>, change: &EntityChange) -> Vec<String> {
+/// per tag, cleared when the tag dropped.
+pub fn apply_tag_change(tags: &mut Vec<TagName>, change: &EntityChange) -> Vec<(String, bool)> {
     if change.is_noop() {
         return Vec::new();
     }
@@ -247,7 +251,7 @@ pub fn apply_tag_change(tags: &mut Vec<TagName>, change: &EntityChange) -> Vec<S
     for tag in tags.drain(..) {
         let kept = match tag_change(&tag, change) {
             Some(edited) => {
-                sites.push(format!("tag “{tag}”"));
+                sites.push((format!("tag “{tag}”"), edited.is_none()));
                 edited
             }
             None => Some(tag),
@@ -279,9 +283,10 @@ impl RefHolder for HotkeyTagFilters<'_> {
     fn follow(&mut self, change: &EntityChange) -> Vec<RefEdit> {
         apply_tag_change(self.0, change)
             .into_iter()
-            .map(|site| RefEdit {
+            .map(|(site, cleared)| RefEdit {
                 holder: "hotkey tag filters".into(),
                 site,
+                cleared,
             })
             .collect()
     }
@@ -300,10 +305,16 @@ impl RefHolder for Entities<kind::Macro, Macro> {
         let mut edits = Vec::new();
         for (name, macro_) in self.iter_mut() {
             let holder = format!("macro “{name}”");
-            edits.extend(macro_.follow_refs(change).into_iter().map(|site| RefEdit {
-                holder: holder.clone(),
-                site,
-            }));
+            edits.extend(
+                macro_
+                    .follow_refs(change)
+                    .into_iter()
+                    .map(|(site, cleared)| RefEdit {
+                        holder: holder.clone(),
+                        site,
+                        cleared,
+                    }),
+            );
         }
         edits
     }
@@ -316,12 +327,12 @@ impl RefHolder for Entities<kind::Macro, Macro> {
 impl Macro {
     /// Rename or clear every reference in this macro that `change` names;
     /// one site per edit (`Mouse Move: Point`, `tag “Game/raid”`).
-    pub fn follow_refs(&mut self, change: &EntityChange) -> Vec<String> {
+    pub fn follow_refs(&mut self, change: &EntityChange) -> Vec<(String, bool)> {
         let mut sites = apply_tag_change(&mut self.meta.tags, change);
         self.root.walk_mut(&mut |a| {
             let label = a.action_type().meta().label;
-            for site in a.kind.follow_fields(change) {
-                sites.push(format!("{label}: {site}"));
+            for (site, cleared) in a.kind.follow_fields(change) {
+                sites.push((format!("{label}: {site}"), cleared));
             }
         });
         sites
@@ -332,7 +343,7 @@ impl ActionKind {
     /// Rename or clear every reference field that names `change`'s target;
     /// one site (the field's label) per edit. A program entity is looked up
     /// in the program the action names. Child actions are the tree walk's.
-    fn follow_fields(&mut self, change: &EntityChange) -> Vec<String> {
+    fn follow_fields(&mut self, change: &EntityChange) -> Vec<(String, bool)> {
         let mut program = None;
         self.visit(&mut |_, value| {
             if let FieldRef::Ref(p, EntityKind::Program) = value {
@@ -365,9 +376,10 @@ impl RefHolder for Entities<kind::Program, Program> {
                 &mut sites,
                 &mut false,
             );
-            edits.extend(sites.into_iter().map(|site| RefEdit {
+            edits.extend(sites.into_iter().map(|(site, cleared)| RefEdit {
                 holder: holder.clone(),
                 site,
+                cleared,
             }));
         }
         edits
@@ -390,7 +402,7 @@ fn follow_value(
     program: Option<&NameKey>,
     change: &EntityChange,
     at: &str,
-    sites: &mut Vec<String>,
+    sites: &mut Vec<(String, bool)>,
     cleared: &mut bool,
 ) {
     value.visit_mut(&mut |spec, field| {
@@ -404,30 +416,31 @@ fn follow_field(
     program: Option<&NameKey>,
     change: &EntityChange,
     at: &str,
-    sites: &mut Vec<String>,
+    sites: &mut Vec<(String, bool)>,
     cleared: &mut bool,
 ) {
-    let site = |label: String| format!("{at}{label}");
+    let site = |label: String, cleared: bool| (format!("{at}{label}"), cleared);
     match field {
         FieldMut::Point(r) => {
             let follow = r.follow(change);
             if follow != Follow::Untouched {
                 *cleared |= follow == Follow::Clear;
-                sites.push(site(spec.label.to_string()));
+                sites.push(site(spec.label.to_string(), follow == Follow::Clear));
             }
         }
         FieldMut::Area(r) => {
             let follow = r.follow(change);
             if follow != Follow::Untouched {
                 *cleared |= follow == Follow::Clear;
-                sites.push(site(spec.label.to_string()));
+                sites.push(site(spec.label.to_string(), follow == Follow::Clear));
             }
         }
         FieldMut::Ref(mut name, kind) => {
             if let Some(next) = name_change(kind, program, name.key(), change) {
-                *cleared |= next.is_empty();
+                let was_cleared = next.is_empty();
+                *cleared |= was_cleared;
                 name.set(next);
-                sites.push(site(spec.label.to_string()));
+                sites.push(site(spec.label.to_string(), was_cleared));
             }
         }
         FieldMut::ItemRefs(targets) => {
@@ -435,13 +448,20 @@ fn follow_field(
                 let was = target.to_wire();
                 let follow = target.follow(change);
                 if follow != Follow::Untouched {
-                    sites.push(site(format!("{} “{was}”", spec.label)));
+                    sites.push(site(
+                        format!("{} “{was}”", spec.label),
+                        follow == Follow::Clear,
+                    ));
                 }
                 follow != Follow::Clear
             });
         }
         FieldMut::Tags(tags) => {
-            sites.extend(apply_tag_change(tags, change).into_iter().map(site));
+            sites.extend(
+                apply_tag_change(tags, change)
+                    .into_iter()
+                    .map(|(label, cleared)| site(label, cleared)),
+            );
         }
         FieldMut::Nested(inner) => follow_value(inner, program, change, at, sites, cleared),
         FieldMut::Toggle(toggled) => {
@@ -808,7 +828,8 @@ mod tests {
                 let target = target.unwrap_or_else(|| panic!("{ty:?} {}: not set", field.key));
                 let sites = kind.follow_fields(&EntityChange::Deleted(target));
                 assert_eq!(sites.len(), 1, "{ty:?} {}: {sites:?}", field.key);
-                assert!(sites[0].starts_with(field.label), "{ty:?}: {sites:?}");
+                assert!(sites[0].0.starts_with(field.label), "{ty:?}: {sites:?}");
+                assert!(sites[0].1, "{ty:?} {}: a delete clears it", field.key);
                 kind.visit(&mut |spec, value| {
                     if spec != field {
                         return;

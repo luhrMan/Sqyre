@@ -341,9 +341,10 @@ fn follow_live(
     changes
         .iter()
         .flat_map(|change| apply_tag_change(filters, change))
-        .map(|site| RefEdit {
+        .map(|(site, cleared)| RefEdit {
             holder: "hotkey tag filters".into(),
             site,
+            cleared,
         })
         .collect()
 }
