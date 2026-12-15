@@ -16,6 +16,7 @@ use crate::focus_gate::{
     keep_focus_gated_button, suppress_over_sqyre, window_is_our_process,
     window_is_transient_shell_focus, FocusSlot,
 };
+use crate::gate_poll::{GatePoller, GateTarget, GateWatch};
 #[cfg(target_os = "linux")]
 use crate::host_common::HotkeyChooserSpec;
 use crate::host_common::{
@@ -23,12 +24,14 @@ use crate::host_common::{
 };
 use crate::host_handle::{HostHandle, HostStartError, OmitHook};
 use parking_lot::Mutex;
-use sqyre_next_domain::{kind, Bounded, EntityName, OverlayButton, Rgb, PROGRAM_DELIMITER};
+use sqyre_next_domain::{
+    kind, Bounded, EntityName, ItemRef, OverlayButton, Percent, Rgb, PROGRAM_DELIMITER,
+};
 use sqyre_next_persist::settings::OverlaySettings;
 use sqyre_next_ports::diag::note;
 use sqyre_next_ports::{
-    CaptureSession, MonitorLayout, OverlayDetection, SpanCounter, WindowBinding, WindowFocuser,
-    WindowInfo,
+    CaptureSession, DesktopRect, MonitorLayout, OverlayDetection, RunCatalog, ScreenCapturer,
+    SpanCounter, TemplateSearch, WindowBinding, WindowFocuser, WindowInfo,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,6 +63,21 @@ pub struct OverlayServices {
     pub stop_raiser: StopFn,
     /// Runs another app frame when the hosts queue work.
     pub wake: WakeFn,
+    /// The visibility gate's ports, when capture/search are available.
+    /// Without them gated buttons simply stay hidden (the found-map's
+    /// default), never shown stale.
+    pub gate: Option<GateServices>,
+}
+
+/// The ports the visibility gate poller searches through.
+pub struct GateServices {
+    /// Captures each look's search rectangle.
+    pub capturer: Arc<dyn ScreenCapturer>,
+    /// The one template search (I8).
+    pub search: Arc<dyn TemplateSearch>,
+    /// Catalog snapshot variant/mask files resolve against; replaced
+    /// through [`MacroOverlay::set_gate_catalog`] on commit.
+    pub catalog: Arc<dyn RunCatalog>,
 }
 
 /// One enabled button as the app resolved it for a sync: stored values,
@@ -79,6 +97,11 @@ pub struct ResolvedButton {
     pub y: i32,
     /// The program's recorded window binding, when it has one.
     pub binding: Option<WindowBinding>,
+    /// Resolved gate search rectangle for a `show_when_found` button
+    /// (the whole desktop when its search area is unset); `None` when
+    /// the button has no gate or the area cannot be resolved — a gated
+    /// button without a rectangle is never looked at and stays hidden.
+    pub gate_rect: Option<DesktopRect>,
 }
 
 /// What one `sync` shows. Rebuilt by the app on commit/settings change;
@@ -159,6 +182,11 @@ pub struct MacroOverlay {
     omit_slot: Arc<Mutex<Option<OmitHook>>>,
     /// Slots shared with the native host thread.
     queues: HostQueues,
+    /// The one found-map: the gate poller writes it, the hosts read it
+    /// through `queues.visibility` (the same `Arc` from construction).
+    found_map: Arc<Mutex<HashMap<String, bool>>>,
+    gate_services: Option<GateServices>,
+    gate_poller: Mutex<Option<Arc<GatePoller>>>,
     host: Option<HostHandle>,
     focus_slot: Arc<Mutex<FocusSlot>>,
     focus_poller: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
@@ -188,6 +216,8 @@ impl MacroOverlay {
         let mut queues = HostQueues::new();
         queues.running_macro = Arc::clone(&services.running);
         queues.stop_raiser = Arc::clone(&services.stop_raiser);
+        let found_map: Arc<Mutex<HashMap<String, bool>>> = Arc::new(Mutex::new(HashMap::new()));
+        queues.visibility = Arc::clone(&found_map);
         Self {
             #[cfg(target_os = "linux")]
             session: services.session,
@@ -197,6 +227,9 @@ impl MacroOverlay {
             detection,
             omit_slot,
             queues,
+            found_map,
+            gate_services: services.gate,
+            gate_poller: Mutex::new(None),
             host: None,
             focus_slot: Arc::new(Mutex::new(FocusSlot::idle())),
             focus_poller: Mutex::new(None),
@@ -232,6 +265,7 @@ impl MacroOverlay {
             .set_buttons_in_detection(snapshot.settings.buttons_in_detection);
         let hub_enabled = snapshot.hub.iter().any(|h| h.button.enabled);
         if snapshot.preview.is_none() && snapshot.buttons.is_empty() && !hub_enabled {
+            self.set_gate_watches(Vec::new());
             self.stop_focus_poller();
             if let Some(host) = &self.host {
                 host.set_buttons(Vec::new());
@@ -347,6 +381,8 @@ impl MacroOverlay {
             ));
         }
 
+        let watches: Vec<GateWatch> = snapshot.buttons.iter().filter_map(gate_watch).collect();
+        self.set_gate_watches(watches);
         self.ensure_host();
         // keep_above before relocate_mode so the first X11 map uses MapRaised.
         if snapshot.relocate {
@@ -432,15 +468,44 @@ impl MacroOverlay {
         self.queues.pending_chooser.lock().take()
     }
 
-    /// Shared image-gate found map (the native host maps/unmaps without
-    /// waiting for a frame). Forwards a replacement to a running host.
-    pub fn set_visibility_map(&mut self, map: Arc<Mutex<HashMap<String, bool>>>) {
-        if Arc::ptr_eq(&self.queues.visibility, &map) {
+    /// Replace the gate's catalog snapshot (on commit). A poller that
+    /// has not started picks it up from the stored services.
+    pub fn set_gate_catalog(&mut self, catalog: Arc<dyn RunCatalog>) {
+        if let Some(poller) = self.gate_poller.lock().as_ref() {
+            poller.set_catalog(catalog);
+        } else if let Some(gate) = &mut self.gate_services {
+            gate.catalog = catalog;
+        }
+    }
+
+    /// Publish the gated buttons' watches; starts the poller on first
+    /// use when gate services exist.
+    fn set_gate_watches(&self, watches: Vec<GateWatch>) {
+        if watches.is_empty() {
+            if let Some(poller) = self.gate_poller.lock().as_ref() {
+                poller.set_watches(watches);
+            }
             return;
         }
-        self.queues.visibility = Arc::clone(&map);
-        if let Some(host) = &self.host {
-            host.set_visibility_map(map);
+        let Some(gate) = &self.gate_services else {
+            return;
+        };
+        let mut slot = self.gate_poller.lock();
+        if slot.is_none() {
+            let poller = GatePoller::new(
+                Arc::clone(&gate.capturer),
+                Arc::clone(&gate.search),
+                Arc::clone(&gate.catalog),
+                Arc::clone(&self.focuser),
+                Arc::clone(&self.detection),
+                Arc::clone(&self.queues.running_macro),
+                Arc::clone(&self.found_map),
+            );
+            poller.start();
+            *slot = Some(poller);
+        }
+        if let Some(poller) = slot.as_ref() {
+            poller.set_watches(watches);
         }
     }
 
@@ -583,6 +648,9 @@ impl MacroOverlay {
 
 impl Drop for MacroOverlay {
     fn drop(&mut self) {
+        if let Some(poller) = self.gate_poller.lock().take() {
+            poller.shutdown();
+        }
         self.stop_focus_poller();
         if let Some(host) = self.host.take() {
             host.shutdown();
@@ -665,6 +733,42 @@ fn spec_id(btn: &ResolvedButton) -> String {
         PROGRAM_DELIMITER,
         btn.name.as_str()
     )
+}
+
+/// The gate look for one resolved button, when it is gated and its
+/// search rectangle resolved. Variable/malformed targets name nothing
+/// at gate time and are dropped (as today's gate composition did).
+fn gate_watch(btn: &ResolvedButton) -> Option<GateWatch> {
+    let gate = btn.button.show_when_found.as_ref()?;
+    let rect = btn.gate_rect?;
+    let targets = gate
+        .targets
+        .iter()
+        .filter_map(|t| match t {
+            ItemRef::Item(t) => Some(GateTarget {
+                program: t.item.program.key().clone(),
+                item: t.item.name.key().clone(),
+                item_name: t.item.name.as_str().to_string(),
+                variant: t.variant.as_ref().map(|v| v.key().clone()),
+            }),
+            ItemRef::Var(_) | ItemRef::Malformed(_) => None,
+        })
+        .collect();
+    Some(GateWatch {
+        id: spec_id(btn),
+        program: btn.program.as_str().to_string(),
+        binding: btn.binding.clone(),
+        interval_ms: u64::try_from(gate.interval.0).unwrap_or(0).max(1),
+        rect,
+        targets,
+        tolerance: gate.tolerance,
+        blur: u32::try_from(gate.blur).unwrap_or(0),
+        scale: Percent(
+            u32::try_from(Bounded::MATCH_SCALE_PERCENT.clamp(gate.match_scale_percent.0))
+                .unwrap_or(100),
+        ),
+        method: gate.match_method,
+    })
 }
 
 fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButtonSpec {
@@ -814,6 +918,7 @@ mod tests {
             running,
             stop_raiser: Arc::new(|| {}),
             wake: Arc::new(|| {}),
+            gate: None,
         }
     }
 
@@ -825,6 +930,7 @@ mod tests {
             x: 10,
             y: 20,
             binding: None,
+            gate_rect: None,
         }
     }
 
@@ -968,6 +1074,43 @@ mod tests {
             "macro names compare by key (I6)"
         );
         assert!(overlay.drain_clicks().is_empty());
+    }
+
+    #[test]
+    fn gate_watch_carries_the_resolved_look() {
+        let mut btn = resolved("Game", "Farm");
+        btn.gate_rect = Some(sqyre_next_ports::DesktopRect {
+            x: 5,
+            y: 6,
+            w: 100,
+            h: 80,
+        });
+        btn.button.show_when_found = Some(sqyre_next_domain::ShowWhenFound {
+            targets: vec![
+                sqyre_next_domain::ItemRef::item("Game", "Gem"),
+                sqyre_next_domain::ItemRef::Var(EntityName::new("n")),
+            ],
+            ..sqyre_next_domain::ShowWhenFound::default()
+        });
+        let watch = gate_watch(&btn).expect("watch");
+        assert_eq!(watch.id, "Game~Farm");
+        assert_eq!(watch.rect.w, 100);
+        assert_eq!(
+            watch.targets.len(),
+            1,
+            "variable targets name nothing at gate time"
+        );
+        assert_eq!(watch.targets[0].item_name, "Gem");
+        assert!(
+            gate_watch(&resolved("General", "Idle")).is_none(),
+            "ungated button"
+        );
+        let mut no_rect = btn.clone();
+        no_rect.gate_rect = None;
+        assert!(
+            gate_watch(&no_rect).is_none(),
+            "unresolved area is never looked at"
+        );
     }
 
     #[test]

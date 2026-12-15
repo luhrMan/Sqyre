@@ -22,6 +22,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Placement and paint
 
+- A show-when-found button is looked for on its interval only while no macro is running and its program's window is in front (General buttons always); a look whose frame is unchanged reuses its last result, and found/not-found applies at once.
 - In relocate mode a drag keeps the point the button was grabbed by under the pointer, on every host. Releasing saves the new position only when the button moved. Cancelling the drag (leaving relocate mode, or the button going away) puts it back where the drag started.
 - A button being dragged keeps its live position when new specs arrive; removing it cancels the drag and its tooltip.
 - Every paint change (including only a Windows border width or hover tint) repaints the button.
@@ -43,6 +44,11 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/next/sqyre-next-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
 - the one where Farm is running while Idle is selected in the list → Farm stays marked and Idle does not; resyncing with the same selection changes nothing, and only the run session itself moving the mark moves it  
   `Test: crates/next/sqyre-next-overlay/src/macro_overlay.rs::the_running_mark_follows_the_run_session_not_a_selection`
+
+### Visibility gate
+
+- the one where a gated button's item is on screen, then gone → it shows at the look that finds it and hides at the next look that misses, with no look inside its interval and no re-search while the frame is unchanged  
+  `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::found_applies_immediately_and_the_interval_gates_looks`
 
 ### Hotkey chooser
 

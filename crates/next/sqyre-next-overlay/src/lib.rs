@@ -91,7 +91,7 @@ pub use context_menu::{
     action_from_context_pick, context_menu_row_names, OverlayButtonContextAction, CTX_DISABLE,
     CTX_OPEN_SETTINGS,
 };
-pub use gate_poll::{GateButton, LastAttempt};
+pub use gate_poll::{GateButton, GatePoller, GateTarget, GateWatch};
 pub use host_common::{
     button_should_show, place_hub_satellite_face, point_in_rounded_rect,
     prepare_hub_satellite_spec, spec_contains, spec_contains_rounded, spec_delta,
@@ -102,7 +102,7 @@ pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use macro_overlay::{
-    MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,
+    GateServices, MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,
 };
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub use os_popup::{

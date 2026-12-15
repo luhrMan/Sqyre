@@ -1166,7 +1166,14 @@ the tip/menu chrome colours are `Palette::overlay` fields and the
 popup sizes one `OverlayMetrics` value (contrast tests cover the
 tip and every chip state), and the brand-S geometry has one owner
 in `sqyre-next-theme::brand_s`, consumed by the egui spinner and
-the CPU rasterizer alike (both copies deleted).
+the CPU rasterizer alike (both copies deleted). Commit 5 landed
+after it: the visibility gate searches through the one template
+search on the ports, simplified (Decision 4) — interval polls only
+while no run holds the session and the button's program owns the
+current window, `FrameToken` reuse, immediate found/not-found, the
+found-map cleared on pause; the copied anti-stuck/stale machinery
+does not carry over (a stated behaviour change from the shipped
+app: portal-HUD flicker behaviour differs).
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

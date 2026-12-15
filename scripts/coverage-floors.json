@@ -322,7 +322,7 @@
       "name": "next-overlay-gate-poll",
       "path": "sqyre-next-overlay/src/gate_poll.rs",
       "floor": 60.7,
-      "note": "gate scheduling helpers only (the poller lands in commit 5); measured-2pp 2026-12-14"
+      "note": "visibility gate scheduling + ports poller (simplified, Decision 4); worker thread live-only; measured-2pp 2026-12-14 (commit 5)"
     },
     {
       "name": "next-overlay-host-common",
