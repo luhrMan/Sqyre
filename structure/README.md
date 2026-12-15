@@ -1194,7 +1194,18 @@ the Android host logic (the copied reconcile/visibility rules on
 ports matching and the run-session reader), window calls go through
 a new adapters surface over `sqyre-android`, and taps/moves/context
 arrive as constructor closures wired to real `ShellEvents` methods
-(move/context added there as drained values, with tests).
+(move/context added there as drained values, with tests). Commit 9
+landed after it: the app drives the overlay from one snapshot —
+`SqyreApp` builds the façade once at startup from the same values
+the services are built from, hands its one `SpanCounter` to both
+service builders (the per-build no-op counters are gone), rebuilds
+the snapshot on commit/settings settle only, and drains clicks to
+the one launch path (`Launch::Overlay`), moves to one undo-step
+commit, and context picks to a disable commit or Settings →
+Overlay, clearing buttons and snapping the fan shut while capture
+is armed. With that, `next-overlay` is complete; the parity
+gate's live checks (X11/Wayland/Windows/Android by hand, marks
+surface and 24-bit faces included) stay owed at the switch-over.
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

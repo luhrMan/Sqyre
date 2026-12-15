@@ -190,6 +190,7 @@ pub fn build_ui_services(
     bridges: &Bridges,
     shared: &SharedSinks,
     prompt: &PromptService,
+    detection: Arc<SpanCounter>,
 ) -> Services {
     Services {
         capturer: Some(adapters.capture.clone()),
@@ -201,7 +202,7 @@ pub fn build_ui_services(
         pixels: adapters.search.clone(),
         waiter: Arc::new(bridges.continue_wait.clone()),
         prompt: Arc::new(prompt.clone()),
-        detection: Arc::new(SpanCounter::new(|| {}, || {})),
+        detection: Arc::new(detection),
         log: shared.log.clone(),
         highlights: shared.highlights.clone(),
         click_fx: shared.click_fx.clone(),
@@ -217,6 +218,7 @@ pub fn build_run_services(
     shared: &SharedSinks,
     prompt: &PromptService,
     data_dir: &DataDir,
+    detection: Arc<SpanCounter>,
 ) -> RunServices {
     let variables_dir: PathBuf = data_dir.path().join("variables");
     RunServices {
@@ -234,7 +236,7 @@ pub fn build_run_services(
         highlights: shared.highlights.clone(),
         click_fx: shared.click_fx.clone(),
         live_vars: shared.live_vars.clone(),
-        detection: Arc::new(SpanCounter::new(|| {}, || {})),
+        detection: Arc::new(detection),
         clock: Arc::new(SystemClock),
         stop: bridges.stop.signal(),
         variables_dir: Some(variables_dir),

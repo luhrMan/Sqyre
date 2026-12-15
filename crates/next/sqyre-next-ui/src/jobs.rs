@@ -51,6 +51,15 @@ impl Jobs {
         *self.inner.waker.lock() = Some(Waker(ctx));
     }
 
+    /// Wake the UI now (one `Repaint::Tick` on the attached context).
+    /// The seam host threads outside the renderer use — the overlay
+    /// façade's wake closure — since they hold no egui context.
+    pub fn wake(&self) {
+        if let Some(waker) = self.inner.waker.lock().as_ref() {
+            waker.wake();
+        }
+    }
+
     /// Start `work` on a new thread and return its id. The result is
     /// picked up with [`Jobs::drain`].
     #[expect(

@@ -1,0 +1,681 @@
+//! Wiring the overlay façade into the app (`next-overlay` commit 9):
+//! the snapshot rebuilt on commit/settings settle only, synced per
+//! frame; clicks launch through the one launch path; drags commit as
+//! one undo step; context picks disable or open Settings → Overlay.
+//! While screen-click or macro capture is armed the buttons clear
+//! and the fan snaps shut for that frame (recording-input.md).
+
+use super::{DataDraft, DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
+use sqyre_next_domain::{
+    kind, CoordRef, Coordinates, EntityName, EntityRef, MonitorSlot, NameKey, OverlayButton,
+    PointTarget, Program, Resolution, ScalarValue,
+};
+use sqyre_next_executor::Launch;
+use sqyre_next_overlay::{HubAction, OverlayClick, OverlaySnapshot, ResolvedButton};
+use sqyre_next_persist::{Library, Op};
+use sqyre_next_ports::{DesktopRect, MonitorLayout, OverlayDetection, WindowBinding};
+use sqyre_next_ui::Path;
+
+/// Live placement facts a snapshot rebuild resolves against.
+struct PlaceCtx {
+    monitors: Vec<sqyre_next_ports::Monitor>,
+    primary: Option<Resolution>,
+    live_scale: f64,
+    ui_scale: f32,
+}
+
+/// A search area's edges: left, top, right, bottom in desktop pixels.
+type Edges = (i32, i32, i32, i32);
+
+impl SqyreApp {
+    /// Per-frame overlay step: rebuild the snapshot only when a
+    /// commit, a settled settings change, or an editor-tab change
+    /// dirtied it; sync it (or nothing, while capturing); drain the
+    /// host queues into launches, commits, and navigation.
+    pub fn sync_overlay_frame(&mut self) {
+        let relocate_key = (
+            self.page == PageKind::Data
+                && self.data_tab == DataTab::OverlayButtons
+                && matches!(self.selected_data, Some(DataSelection::OverlayButton(_))),
+            match self.selected_data {
+                Some(DataSelection::OverlayButton(id)) => Some(id),
+                _ => None,
+            },
+        );
+        if self.overlay_relocate_key != relocate_key {
+            self.overlay_relocate_key = relocate_key;
+            self.overlay_dirty = true;
+        }
+        if self.overlay_dirty {
+            self.overlay_snapshot = Some(self.build_overlay_snapshot());
+            self.overlay_gen += 1;
+            self.overlay_dirty = false;
+            let catalog: std::sync::Arc<dyn sqyre_next_ports::RunCatalog> = self.catalog.clone();
+            self.overlay.set_gate_catalog(catalog);
+        }
+        let capturing = self.bridges.screen_click.is_armed() || self.bridges.recording.is_armed();
+        if capturing {
+            let empty =
+                OverlaySnapshot::empty(self.settings.overlay.clone(), self.overlay_ui_scale());
+            self.overlay.sync(&empty);
+            self.overlay.set_hub_fan(false, true);
+            self.hub_fan_expanded = false;
+        } else if let Some(snapshot) = self.overlay_snapshot.clone() {
+            self.overlay.sync(&snapshot);
+        }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.sync_recording_host();
+        self.drain_overlay_queues();
+    }
+
+    /// Push `buttons_in_detection` onto the overlay's one detection
+    /// counter when it changes (settled settings only; the counter
+    /// itself transitions hide/show exactly once per change).
+    pub fn push_detection_setting(&mut self) {
+        let want = self.settings.overlay.buttons_in_detection;
+        if self.detection_pushed != Some(want) {
+            self.overlay.detection().set_buttons_in_detection(want);
+            self.detection_pushed = Some(want);
+        }
+    }
+
+    /// Keep the façade's run-session mark beside the app's own
+    /// running-macro fields (the one place they are written together).
+    pub fn sync_overlay_running_mark(&mut self) {
+        *self.overlay_running.lock() = self.running_macro.clone();
+    }
+
+    fn overlay_ui_scale(&self) -> f32 {
+        let os_scale = self
+            .adapters
+            .capture
+            .primary_scale()
+            .filter(|s| *s > 0.0)
+            .unwrap_or(1.0);
+        (os_scale * self.settings.ui.ui_scale.max(0.01)) as f32
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn sync_recording_host(&mut self) {
+        let pinned = self.pinned_find_rect();
+        let points: Vec<(i32, i32)> = self
+            .bridges
+            .recording
+            .events()
+            .iter()
+            .filter_map(|event| match event {
+                sqyre_next_bridges::RecordEvent::Move { x, y, .. } => Some((*x, *y)),
+                _ => None,
+            })
+            .collect();
+        self.recording_overlay
+            .sync(sqyre_next_overlay::recording::RecordingSync {
+                screen_click: &self.bridges.screen_click,
+                recording: Some(&self.bridges.recording),
+                preview: None,
+                pinned_find: pinned,
+                recorded_points: &points,
+            });
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn pinned_find_rect(&self) -> Option<DesktopRect> {
+        let (entry, find) = self.logs_pinned?;
+        let entries = self.shared.log.entries_for(self.logs_action?);
+        entries.get(entry)?.finds().get(find).map(|f| f.screen)
+    }
+
+    fn drain_overlay_queues(&mut self) {
+        let clicks = self.overlay.drain_clicks();
+        self.handle_overlay_clicks(clicks);
+        let mut moves = self.overlay.drain_moves();
+        moves.extend(self.shell_events.take_overlay_moves());
+        for mv in moves {
+            self.handle_overlay_move(&mv);
+        }
+        let mut contexts = self.overlay.drain_context_actions();
+        contexts.extend(self.shell_events.take_overlay_contexts());
+        for action in contexts {
+            self.handle_overlay_context(action);
+        }
+    }
+
+    fn handle_overlay_clicks(&mut self, clicks: Vec<OverlayClick>) {
+        for click in clicks {
+            match click {
+                OverlayClick::Macro(name) => {
+                    self.launch_named(&name, Launch::Overlay);
+                }
+                OverlayClick::HubFace => {
+                    let expanded = !self.hub_fan_expanded;
+                    self.hub_fan_expanded = expanded;
+                    self.overlay.set_hub_fan(expanded, false);
+                }
+                OverlayClick::HubDismiss => {
+                    self.hub_fan_expanded = false;
+                    self.overlay.set_hub_fan(false, false);
+                }
+                OverlayClick::Satellite(action) => self.hub_satellite(action),
+            }
+        }
+    }
+
+    fn hub_satellite(&mut self, action: HubAction) {
+        match action {
+            HubAction::NewPoint => {
+                self.page = PageKind::Data;
+                self.data_tab = DataTab::Points;
+            }
+            HubAction::NewSearchArea => {
+                self.page = PageKind::Data;
+                self.data_tab = DataTab::SearchAreas;
+            }
+            HubAction::ScreenCap | HubAction::ToggleWindow => {
+                // No screen-capture or window-toggle service exists in
+                // the new ports yet (deferred with image picking);
+                // the satellite is absent in effect, never stubbed.
+                sqyre_next_ports::diag::note(&format!(
+                    "overlay: hub satellite {action:?} has no service yet"
+                ));
+            }
+        }
+        self.overlay_dirty = true;
+    }
+
+    fn handle_overlay_move(&mut self, mv: &sqyre_next_overlay::OverlayButtonMove) {
+        let ui_scale = f64::from(self.overlay_ui_scale().max(0.01));
+        let (program_name, button_name) = if mv.id == sqyre_next_overlay::HUB_FACE_ID {
+            (
+                sqyre_next_domain::GENERAL_PROGRAM.to_string(),
+                sqyre_next_domain::QUICK_ACCESS_HUB_NAME.to_string(),
+            )
+        } else {
+            match mv.id.split_once(sqyre_next_domain::PROGRAM_DELIMITER) {
+                Some((p, n)) => (p.to_string(), n.to_string()),
+                None => return,
+            }
+        };
+        let library = self.handle.library();
+        let Some(program) = library.program(&NameKey::of(&program_name)) else {
+            return;
+        };
+        let Some(button_id) = program.overlay_buttons.id(&NameKey::of(&button_name)) else {
+            return;
+        };
+        let Some(target) = library.target::<kind::OverlayButton>(button_id) else {
+            return;
+        };
+        let Some(mut draft) = library.draft::<OverlayButton>(target) else {
+            return;
+        };
+        draft.value.x = f64::from(mv.x) / ui_scale;
+        draft.value.y = f64::from(mv.y) / ui_scale;
+        let scope = library
+            .macros()
+            .id(&NameKey::of(&button_name))
+            .map(Path::macro_)
+            .unwrap_or_else(Path::root);
+        if self.commit_ops(vec![Op::update(draft)], &scope) {
+            self.refresh_derived();
+        }
+    }
+
+    fn handle_overlay_context(&mut self, action: sqyre_next_overlay::OverlayButtonContextAction) {
+        use sqyre_next_overlay::OverlayButtonContextAction;
+        let button_id = match &action {
+            OverlayButtonContextAction::Disable { button_id }
+            | OverlayButtonContextAction::OpenSettings { button_id } => button_id.clone(),
+        };
+        match action {
+            OverlayButtonContextAction::OpenSettings { .. } => {
+                self.page = PageKind::Settings;
+                self.selected_section = SettingsSection::Overlay;
+            }
+            OverlayButtonContextAction::Disable { .. } => {
+                let Some((program_name, button_name)) =
+                    button_id.split_once(sqyre_next_domain::PROGRAM_DELIMITER)
+                else {
+                    return;
+                };
+                let library = self.handle.library();
+                let Some(program) = library.program(&NameKey::of(program_name)) else {
+                    return;
+                };
+                let Some(id) = program.overlay_buttons.id(&NameKey::of(button_name)) else {
+                    return;
+                };
+                let Some(target) = library.target::<kind::OverlayButton>(id) else {
+                    return;
+                };
+                let Some(mut draft) = library.draft::<OverlayButton>(target) else {
+                    return;
+                };
+                draft.value.enabled = false;
+                let scope = Path::root();
+                if self.commit_ops(vec![Op::update(draft)], &scope) {
+                    self.refresh_derived();
+                }
+            }
+        }
+    }
+
+    /// The app-resolved snapshot: every enabled button with its
+    /// desktop position, gate rectangle, and program binding, the
+    /// hub's rested satellites, and the editor preview while the
+    /// Overlay Buttons tab shows a selected button.
+    fn build_overlay_snapshot(&self) -> OverlaySnapshot {
+        let library = self.handle.library();
+        let ctx = PlaceCtx {
+            monitors: self.adapters.capture.monitors(),
+            primary: self.adapters.capture.primary_resolution(),
+            live_scale: self
+                .adapters
+                .capture
+                .primary_scale()
+                .filter(|s| *s > 0.0)
+                .unwrap_or(1.0),
+            ui_scale: self.overlay_ui_scale(),
+        };
+        let ui_scale = ctx.ui_scale;
+        let hub_key = NameKey::of(sqyre_next_domain::QUICK_ACCESS_HUB_NAME);
+        let general_key = NameKey::of(sqyre_next_domain::GENERAL_PROGRAM);
+
+        let mut buttons = Vec::new();
+        let mut hub_button: Option<OverlayButton> = None;
+        for (program_name, program) in library.programs().iter() {
+            let is_general = *program_name.key() == general_key;
+            for (btn_name, button) in program.overlay_buttons.iter() {
+                let is_hub = is_general && *btn_name.key() == hub_key;
+                if is_hub {
+                    hub_button = Some(button.clone());
+                    continue;
+                }
+                if !button.enabled {
+                    continue;
+                }
+                buttons.push(self.resolve_button(
+                    library,
+                    program_name,
+                    program,
+                    btn_name.as_str(),
+                    button,
+                    &ctx,
+                ));
+            }
+        }
+
+        let relocate = self.page == PageKind::Data
+            && self.data_tab == DataTab::OverlayButtons
+            && matches!(self.selected_data, Some(DataSelection::OverlayButton(_)));
+        let preview = if relocate {
+            self.selected_overlay_button()
+                .map(|(program_name, name, stored)| {
+                    let button = match &self.data_draft {
+                        Some(DataDraft::OverlayButton(draft)) => draft.value.clone(),
+                        _ => stored,
+                    };
+                    let program = library
+                        .program(program_name.key())
+                        .expect("selected program");
+                    Box::new(self.resolve_button(
+                        library,
+                        &program_name,
+                        program,
+                        &name,
+                        &button,
+                        &ctx,
+                    ))
+                })
+        } else {
+            None
+        };
+
+        let hub = match &hub_button {
+            Some(hub) if hub.enabled => {
+                let monitor = hub_monitor(&ctx.monitors, hub, ui_scale);
+                sqyre_next_overlay::hub_overlay_buttons(hub, monitor, 1.0, ui_scale, relocate)
+            }
+            _ => Vec::new(),
+        };
+
+        OverlaySnapshot {
+            buttons,
+            preview,
+            hub,
+            settings: self.settings.overlay.clone(),
+            relocate,
+            ui_scale,
+        }
+    }
+
+    fn selected_overlay_button(
+        &self,
+    ) -> Option<(EntityName<kind::Program>, String, OverlayButton)> {
+        let Some(DataSelection::OverlayButton(id)) = self.selected_data else {
+            return None;
+        };
+        let library = self.handle.library();
+        for (program_name, program) in library.programs().iter() {
+            if let Some((name, button)) = program.overlay_buttons.by_id(id) {
+                return Some((
+                    program_name.clone(),
+                    name.as_str().to_string(),
+                    button.clone(),
+                ));
+            }
+        }
+        None
+    }
+
+    fn resolve_button(
+        &self,
+        library: &Library,
+        program_name: &EntityName<kind::Program>,
+        program: &Program,
+        button_name: &str,
+        button: &OverlayButton,
+        ctx: &PlaceCtx,
+    ) -> ResolvedButton {
+        let (x, y) = resolve_xy(library, button, ctx);
+        let gate_rect = resolve_gate_rect(library, button, ctx);
+        let binding = if program.meta.process_path.trim().is_empty() {
+            None
+        } else {
+            Some(WindowBinding {
+                process_path: program.meta.process_path.clone(),
+                window_title: program.meta.window_title.clone(),
+            })
+        };
+        ResolvedButton {
+            program: program_name.clone(),
+            name: EntityName::new(button_name),
+            button: button.clone(),
+            x,
+            y,
+            binding,
+            gate_rect,
+        }
+    }
+}
+
+/// The monitor holding the hub's stored position (physical pixels),
+/// else the first; the fallback screen when no monitor is known.
+fn hub_monitor(
+    monitors: &[sqyre_next_ports::Monitor],
+    hub: &OverlayButton,
+    ui_scale: f32,
+) -> DesktopRect {
+    let scale = f64::from(ui_scale.max(0.01));
+    let x = (hub.x * scale).round() as i32;
+    let y = (hub.y * scale).round() as i32;
+    monitors
+        .iter()
+        .find(|m| m.rect.contains(x, y))
+        .map(|m| m.rect)
+        .or_else(|| monitors.first().map(|m| m.rect))
+        .unwrap_or(DesktopRect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        })
+}
+
+/// Recordings in executor order: the primary resolution's bucket
+/// first, then the rest as stored.
+fn recordings(program: &Program, primary: Option<Resolution>) -> Vec<&Coordinates> {
+    let mut out: Vec<&Coordinates> = Vec::new();
+    if let Some(res) = primary {
+        if let Some(coords) = program.coordinates.get(&res) {
+            out.push(coords);
+        }
+    }
+    for (res, coords) in &program.coordinates {
+        if Some(*res) != primary {
+            out.push(coords);
+        }
+    }
+    out
+}
+
+fn placed(
+    recorded_scale: f64,
+    slot: MonitorSlot,
+    (x, y): (i32, i32),
+    monitors: &[sqyre_next_ports::Monitor],
+    live_scale: f64,
+) -> (i32, i32) {
+    let recorded = if recorded_scale > 0.0 {
+        recorded_scale
+    } else {
+        1.0
+    };
+    let factor = live_scale / recorded;
+    let (x, y) = if (factor - 1.0).abs() < f64::EPSILON {
+        (x, y)
+    } else {
+        (
+            (f64::from(x) * factor).round() as i32,
+            (f64::from(y) * factor).round() as i32,
+        )
+    };
+    let index = slot.get() as usize - 1;
+    let (ox, oy) = monitors
+        .get(index)
+        .map(|m| (m.rect.x, m.rect.y))
+        .unwrap_or((0, 0));
+    (ox + x, oy + y)
+}
+
+fn int_value(value: &ScalarValue) -> Option<i32> {
+    match value {
+        ScalarValue::Int(v) => i32::try_from(*v).ok(),
+        _ => None,
+    }
+}
+
+/// Resolve a button's `point` to desktop pixels (the executor's
+/// placement, without variables: a variable point falls back to the
+/// button's stored position, as today's catalog resolve did).
+fn resolve_xy(library: &Library, button: &OverlayButton, ctx: &PlaceCtx) -> (i32, i32) {
+    let fallback = (
+        (button.x * f64::from(ctx.ui_scale)).round() as i32,
+        (button.y * f64::from(ctx.ui_scale)).round() as i32,
+    );
+    let CoordRef::Entity(target) = &button.point else {
+        return fallback;
+    };
+    match target {
+        PointTarget::Point(r) => resolve_named_point(library, r, ctx).unwrap_or(fallback),
+        PointTarget::Cell { area, cells } => {
+            let Some((edges, rows, cols)) = resolve_area_edges(library, area, ctx) else {
+                return fallback;
+            };
+            let cell = if cells.is_filled_rect() {
+                cells.bounding_range().and_then(|(r1, c1, r2, c2)| {
+                    sqyre_next_domain::grid_cell_rect(edges, rows, cols, r1, c1, r2, c2)
+                })
+            } else {
+                cells.iter().next().and_then(|(r, c)| {
+                    sqyre_next_domain::grid_cell_rect(edges, rows, cols, r, c, r, c)
+                })
+            };
+            cell.map(|(l, t, r, b)| ((l + r) / 2, (t + b) / 2))
+                .unwrap_or(fallback)
+        }
+    }
+}
+
+fn resolve_named_point(
+    library: &Library,
+    r: &EntityRef<kind::Point>,
+    ctx: &PlaceCtx,
+) -> Option<(i32, i32)> {
+    let program = library.program(r.program.key())?;
+    for coords in recordings(program, ctx.primary) {
+        if let Some(point) = coords.points.get(r.name.key()) {
+            let x = int_value(&point.x)?;
+            let y = int_value(&point.y)?;
+            return Some(placed(
+                coords.scale,
+                point.monitor,
+                (x, y),
+                &ctx.monitors,
+                ctx.live_scale,
+            ));
+        }
+    }
+    None
+}
+
+/// A search area's placed edges `(left, top, right, bottom)`, rows, cols.
+fn resolve_area_edges(
+    library: &Library,
+    r: &EntityRef<kind::SearchArea>,
+    ctx: &PlaceCtx,
+) -> Option<(Edges, i32, i32)> {
+    let program = library.program(r.program.key())?;
+    for coords in recordings(program, ctx.primary) {
+        if let Some(area) = coords.search_areas.get(r.name.key()) {
+            let left = int_value(&area.left_x)?;
+            let top = int_value(&area.top_y)?;
+            let right = int_value(&area.right_x)?;
+            let bottom = int_value(&area.bottom_y)?;
+            let (l, t) = placed(
+                coords.scale,
+                area.monitor,
+                (left, top),
+                &ctx.monitors,
+                ctx.live_scale,
+            );
+            let (rb, bb) = placed(
+                coords.scale,
+                area.monitor,
+                (right, bottom),
+                &ctx.monitors,
+                ctx.live_scale,
+            );
+            return Some((
+                (l, t, rb, bb),
+                i32::try_from(area.rows.get()).ok()?,
+                i32::try_from(area.cols.get()).ok()?,
+            ));
+        }
+    }
+    None
+}
+
+/// The gate's search rectangle: the `show_when_found` search area
+/// resolved, or the whole desktop when unset. `None` without a gate.
+fn resolve_gate_rect(
+    library: &Library,
+    button: &OverlayButton,
+    ctx: &PlaceCtx,
+) -> Option<DesktopRect> {
+    let gate = button.show_when_found.as_ref()?;
+    match &gate.search_area {
+        CoordRef::Entity(target) => {
+            let (edges, _, _) = resolve_area_edges(library, &target.area, ctx)?;
+            Some(DesktopRect::from_corners(
+                edges.0, edges.1, edges.2, edges.3,
+            ))
+        }
+        CoordRef::Unset => Some(virtual_bounds(&ctx.monitors)),
+        CoordRef::Var(_) | CoordRef::Malformed(_) => None,
+    }
+}
+
+fn virtual_bounds(monitors: &[sqyre_next_ports::Monitor]) -> DesktopRect {
+    let mut iter = monitors.iter();
+    let Some(first) = iter.next() else {
+        return DesktopRect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        };
+    };
+    let (mut x0, mut y0) = (first.rect.x, first.rect.y);
+    let (mut x1, mut y1) = (
+        first.rect.x.saturating_add(first.rect.w),
+        first.rect.y.saturating_add(first.rect.h),
+    );
+    for m in iter {
+        x0 = x0.min(m.rect.x);
+        y0 = y0.min(m.rect.y);
+        x1 = x1.max(m.rect.x.saturating_add(m.rect.w));
+        y1 = y1.max(m.rect.y.saturating_add(m.rect.h));
+    }
+    DesktopRect {
+        x: x0,
+        y: y0,
+        w: (x1 - x0).max(1),
+        h: (y1 - y0).max(1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_next_domain::MacroMeta;
+    use sqyre_next_persist::DataDir;
+
+    fn app() -> (SqyreApp, tempfile::TempDir) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        (SqyreApp::load(&data).expect("app loads"), dir)
+    }
+
+    #[test]
+    fn a_click_drained_on_a_frame_launches_through_the_one_path() {
+        let (mut app, _dir) = app();
+        let scope = Path::root();
+        assert!(app.commit_ops(
+            vec![Op::create::<MacroMeta>(
+                EntityName::<kind::Macro>::new("Farm"),
+                MacroMeta::default(),
+            )],
+            &scope,
+        ));
+        app.refresh_derived();
+        app.handle_overlay_clicks(vec![OverlayClick::Macro(EntityName::new("Farm"))]);
+        assert_eq!(
+            app.running_macro.as_ref().map(|n| n.as_str()),
+            Some("Farm"),
+            "the click launched Farm as a run"
+        );
+        assert_eq!(
+            app.overlay_running.lock().as_ref().map(|n| n.as_str()),
+            Some("Farm"),
+            "the run-session mark follows the launch"
+        );
+    }
+
+    #[test]
+    fn a_settings_change_pushes_detection_exactly_once() {
+        let (mut app, _dir) = app();
+        // load pushed the initial value once.
+        assert_eq!(
+            app.detection_pushed,
+            Some(app.settings.overlay.buttons_in_detection)
+        );
+        app.settings.overlay.buttons_in_detection = false;
+        app.push_detection_setting();
+        app.push_detection_setting();
+        assert_eq!(app.detection_pushed, Some(false));
+    }
+
+    #[test]
+    fn frames_without_a_commit_do_not_rebuild_the_snapshot() {
+        let (mut app, _dir) = app();
+        app.sync_overlay_frame();
+        let gen = app.overlay_gen;
+        assert!(gen >= 1, "first frame built the snapshot");
+        app.sync_overlay_frame();
+        app.sync_overlay_frame();
+        assert_eq!(app.overlay_gen, gen, "no commit, no rebuild");
+        app.refresh_derived();
+        app.sync_overlay_frame();
+        assert_eq!(app.overlay_gen, gen + 1, "a commit rebuilds once");
+    }
+}

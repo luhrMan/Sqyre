@@ -18,8 +18,9 @@
 // `make clippy`) requires a `// SAFETY:` comment on every block.
 
 /// Internal spec id of the Quick Access hub face (never persisted; the
-/// stored button is the domain's hub name in `General`).
-pub(crate) const HUB_FACE_ID: &str = "__sqyre_hub";
+/// stored button is the domain's hub name in `General`; a relocate
+/// move's button id names it).
+pub const HUB_FACE_ID: &str = "__sqyre_hub";
 /// Internal fire token that only collapses an open hub fan.
 pub(crate) const HUB_DISMISS_TOKEN: &str = "__sqyre_hub_dismiss";
 /// Icon id that paints the brand shield instead of a glyph.

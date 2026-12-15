@@ -36,8 +36,8 @@ use sqyre_next_ports::diag::note;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_next_ports::WindowInfo;
 use sqyre_next_ports::{
-    CaptureSession, DesktopRect, MonitorLayout, OverlayDetection, RunCatalog, ScreenCapturer,
-    SpanCounter, TemplateSearch, WindowBinding, WindowFocuser,
+    CaptureSession, DesktopRect, MonitorLayout, RunCatalog, ScreenCapturer, SpanCounter,
+    TemplateSearch, WindowBinding, WindowFocuser,
 };
 use std::collections::HashMap;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -145,7 +145,9 @@ pub struct OverlaySnapshot {
     pub preview: Option<Box<ResolvedButton>>,
     /// Hub face + rested satellites ([`crate::hub_overlay_buttons`]).
     pub hub: Vec<crate::hub_layout::HubButton>,
-    /// Overlay settings (press-to-stop, over-Sqyre, in-detection).
+    /// Overlay settings. `press_stops_run` and `buttons_over_sqyre`
+    /// apply from here per sync; `buttons_in_detection` is pushed by
+    /// the app on [`MacroOverlay::detection`] at settings settle.
     pub settings: OverlaySettings,
     /// Drag-to-relocate mode (Overlay Buttons tab active).
     pub relocate: bool,
@@ -320,8 +322,8 @@ impl MacroOverlay {
         self.queues
             .press_stops
             .store(snapshot.settings.press_stops_run, Ordering::Relaxed);
-        self.detection
-            .set_buttons_in_detection(snapshot.settings.buttons_in_detection);
+        // buttons_in_detection is pushed by the app on the detection
+        // counter itself (settled-settings change), not per sync.
         #[cfg(target_os = "android")]
         self.sync_android(snapshot);
         #[cfg(any(target_os = "linux", target_os = "windows"))]
