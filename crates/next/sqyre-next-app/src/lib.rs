@@ -3119,6 +3119,59 @@ mod tests {
         assert!(matches!(&saved.kind, ActionKind::Ocr(ocr) if ocr.name == "Read"));
     }
 
+    /// The iteration family: ForEachRow, ForEachCell, NavigateSelect
+    /// and NavigateKey insert through the picker dispatch and save.
+    #[test]
+    fn iteration_actions_insert_edit_and_save() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        type KindCheck = fn(&ActionKind) -> bool;
+        let cases: [(&str, KindCheck); 4] = [
+            ("For each row", |k| matches!(k, ActionKind::ForEachRow(_))),
+            ("For each cell", |k| matches!(k, ActionKind::ForEachCell(_))),
+            ("Navigate Select", |k| {
+                matches!(k, ActionKind::NavigateSelect(_))
+            }),
+            ("Nav Key", |k| matches!(k, ActionKind::NavigateKey(_))),
+        ];
+        for (label, want) in cases {
+            let path = Path::root().child(Segment::Named(label));
+            app.apply(vec![Intent::Run(path, Command::New)]);
+            app.ensure_draft();
+            let draft = app.draft.as_ref().expect("inserted draft");
+            assert!(want(&draft.value.kind), "{label} inserted");
+        }
+        // Edit round-trip on a fresh Navigate Key's chord.
+        let path = Path::root().child(Segment::Named("Nav Key"));
+        app.apply(vec![Intent::Run(path, Command::New)]);
+        app.ensure_draft();
+        let action_id = app.selected_action.expect("navkey selected");
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            if let ActionKind::NavigateKey(key) = &mut draft.value.kind {
+                key.chord = vec![sqyre_next_domain::Key::Esc];
+            }
+        }
+        app.recompute_draft_dirty();
+        app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        let saved = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .find_by_id(action_id)
+            .expect("saved navkey");
+        assert!(
+            matches!(&saved.kind, ActionKind::NavigateKey(key) if key.chord == [sqyre_next_domain::Key::Esc]),
+            "saved kind: {:?}",
+            saved.kind
+        );
+    }
+
     /// Owner-copy broken count for the 0d live gate: set
     /// `SQYRE_OWNER_DATA_COPY` to a copied `~/.sqyre-next` data dir.
     #[test]
