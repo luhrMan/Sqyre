@@ -1598,6 +1598,26 @@ mod tests {
             "the clear button empties the query"
         );
 
+        harness.type_into_label("Search things", "ab");
+        harness.run_steps(2);
+        assert_eq!(harness.state().query, "ab");
+        assert!(
+            harness.label_is_focused("Search things"),
+            "the search field holds focus before Esc"
+        );
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(1);
+        assert_eq!(
+            harness.state().query,
+            "",
+            "Esc in the focused search field clears the query"
+        );
+        assert_eq!(
+            harness.state().saved_queries.last().map(String::as_str),
+            Some(""),
+            "the clear reports the search edit"
+        );
+
         harness.click_label("New things");
         harness.run_steps(1);
         assert!(

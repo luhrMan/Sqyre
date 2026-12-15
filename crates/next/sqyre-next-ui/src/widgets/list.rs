@@ -164,6 +164,12 @@ pub(crate) fn search_row(
             + usize::from(!query.is_empty())
             + usize::from(sort.is_some())
             + usize::from(show_new);
+        // Last frame's focus, kept in egui memory: egui surrenders
+        // a focused field's focus on Esc before the frame paints,
+        // so only the previous frame still knows this field held
+        // the keyboard when the Esc press lands.
+        let focus_key = ui.make_persistent_id(("search-row-focus", list));
+        let was_focused: Option<egui::Id> = super::coord::temp_state(ui.ctx(), focus_key);
         let response = super::singleline_bounded_hinted_response(
             ui,
             &label,
@@ -191,6 +197,23 @@ pub(crate) fn search_row(
         if response.changed() {
             outcome.changed = true;
         }
+        // Esc clears a typed query (surfaces.md, as the palette's
+        // field does): while this field holds the keyboard the
+        // press is this row's, taken so no other surface acts on
+        // it this frame; with the query already empty it falls
+        // through to the shell's next step.
+        if was_focused == Some(response.id)
+            && !query.is_empty()
+            && ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape))
+        {
+            query.clear();
+            outcome.changed = true;
+        }
+        super::coord::set_temp_state(
+            ui.ctx(),
+            focus_key,
+            response.has_focus().then_some(response.id),
+        );
         if !query.is_empty() && super::icon_button(ui, &ButtonIcon::Glyph(glyph::X), "Clear search")
         {
             query.clear();

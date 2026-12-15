@@ -67,6 +67,9 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-ui/src/test.rs::prompt_surface_shows_takes_typing_and_closes_with_its_state`
 - the one where Esc is pressed on the Settings page with nothing open → it returns to the macro page
   `Test: crates/next/sqyre-next-app/src/lib.rs::esc_on_a_page_with_nothing_open_returns_to_the_macros_page`
+- the one where the macro search holds "wheat", then the Settings and program searches hold typed queries, and Esc is pressed on each page in turn → each press clears that page's query and stays on the page, and the next Esc on Settings (query empty) returns to the macro page
+  `Test: crates/next/sqyre-next-app/src/lib.rs::esc_clears_the_page_list_query_before_leaving_the_page`
+  `Test: crates/next/sqyre-next-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
   `Test: crates/next/sqyre-next-app/src/lib.rs::delete_asks_before_it_commits`
   `Test: crates/next/sqyre-next-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`

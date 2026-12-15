@@ -1824,7 +1824,9 @@ impl View for ShellOverlaysView<'_> {
             }
         }
         // Esc with nothing open returns to the macro page
-        // (surfaces.md), the last step of its cascade.
+        // (surfaces.md), the last step of its cascade (a list
+        // search field holding the keyboard clears its typed
+        // query on the earlier step, in the widget).
         if presses.escape
             && !self.palette_open
             && !blocked

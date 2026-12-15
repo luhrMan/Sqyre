@@ -1124,7 +1124,7 @@ pub struct KeyPresses {
 /// Take one pressed `key` event out of this frame's input, if it
 /// is there (the palette consumes its own keys before the popup
 /// and the text field see them).
-fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {
+pub(crate) fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {
     if let Some(pos) = events.iter().position(|event| {
         matches!(
             event,

@@ -159,7 +159,10 @@ fn allocate_canvas(
     clippy::disallowed_methods,
     reason = "widget drag state by path lives in egui memory (widgets/ is a permitted site)"
 )]
-fn temp_state<S: Clone + Default + Send + Sync + 'static>(ctx: &egui::Context, id: egui::Id) -> S {
+pub(crate) fn temp_state<S: Clone + Default + Send + Sync + 'static>(
+    ctx: &egui::Context,
+    id: egui::Id,
+) -> S {
     ctx.data_mut(|d| d.get_temp::<S>(id)).unwrap_or_default()
 }
 
@@ -167,7 +170,11 @@ fn temp_state<S: Clone + Default + Send + Sync + 'static>(ctx: &egui::Context, i
     clippy::disallowed_methods,
     reason = "widget drag state by path lives in egui memory (widgets/ is a permitted site)"
 )]
-fn set_temp_state<S: Clone + Send + Sync + 'static>(ctx: &egui::Context, id: egui::Id, state: S) {
+pub(crate) fn set_temp_state<S: Clone + Send + Sync + 'static>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    state: S,
+) {
     ctx.data_mut(|d| d.insert_temp(id, state));
 }
 

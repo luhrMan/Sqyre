@@ -12133,6 +12133,65 @@ mod tests {
         );
     }
 
+    /// Esc clears a typed list query before leaving the page
+    /// (surfaces.md): on Macros the filter empties and the rows
+    /// return; on Settings and the Data Editor the same press
+    /// stays put, and only the next Esc (query empty) goes back.
+    #[test]
+    fn esc_clears_the_page_list_query_before_leaving_the_page() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &[]);
+        tagged_macro(&mut app, "Wheat", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.type_into_label("Search macros", "wheat");
+        harness.run_steps(2);
+        assert!(
+            harness.rects_containing("Barley").is_empty()
+                && !harness.rects_containing("Wheat").is_empty()
+                && harness.state().macro_query == "wheat",
+            "the filter holds Barley back"
+        );
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(state.macro_query, "", "Esc cleared the macro query");
+        assert_eq!(state.page, PageKind::Macros, "and stayed on the page");
+
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        harness.type_into_label("Search settings", "panic");
+        harness.run_steps(2);
+        assert_eq!(harness.state().settings_query, "panic");
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(state.settings_query, "", "Esc cleared the settings query");
+        assert_eq!(
+            state.page,
+            PageKind::Settings,
+            "and did not leave the page yet"
+        );
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().page,
+            PageKind::Macros,
+            "the next Esc, query empty, goes back"
+        );
+
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.type_into_label("Search programs", "zzz");
+        harness.run_steps(2);
+        assert_eq!(harness.state().program_query, "zzz");
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(state.program_query, "", "Esc cleared the program query");
+        assert_eq!(state.page, PageKind::Data, "and stayed on the page");
+    }
+
     /// A shell shortcut does nothing while a text field holds
     /// focus (surfaces.md): undo and Delete wait for the field;
     /// the palette toggle does not.

@@ -121,8 +121,8 @@ still blocks gate 1, by kind:
   selection scrolling into view) and the search row's
   expand/collapse and refresh actions; a filter opening a collapsed
   Advanced group; Enter on Save/confirm outside the YAML builder; a
-  replaced prompt refocusing its search; Esc clearing a list search
-  query; pill variable-reference chips; the Logs hover outline on
+  replaced prompt refocusing its search; pill variable-reference
+  chips; the Logs hover outline on
   the desktop and the zoom view's hovered-find emphasis; the cell
   canvas over the saved image, its grid control and per-cell
   strokes; the toolbar's macro-hotkey record entry; a
