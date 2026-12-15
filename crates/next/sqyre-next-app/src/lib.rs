@@ -114,6 +114,8 @@ pub struct SqyreApp {
     selected_broken: Option<EntityName<kind::Macro>>,
     /// List groups collapsed for this session, by joined segment keys.
     collapsed_groups: HashSet<String>,
+    /// Whether the Add Action picker is open.
+    add_action_open: bool,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -212,6 +214,7 @@ impl SqyreApp {
             meta_dirty: false,
             selected_broken: None,
             collapsed_groups: HashSet::new(),
+            add_action_open: false,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -1372,6 +1375,58 @@ impl SqyreApp {
         }
     }
 
+    /// Insert a blank action of `action_type` at the selected place:
+    /// into the selected branch's children, after the selected action
+    /// in its list, or at the root loop's end when nothing is selected.
+    /// One commit; the new action is selected.
+    fn insert_action(&mut self, action_type: sqyre_next_domain::ActionType) {
+        let Some(macro_id) = self.selected_macro else {
+            return;
+        };
+        let Some(root) = self
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .map(|(_, macro_)| macro_.root.clone())
+        else {
+            return;
+        };
+        let (parent, slot) = match self.selected_action {
+            Some(selected) if root.find_by_id(selected).is_some_and(|a| a.is_branch()) => (
+                sqyre_next_domain::TreeNodeRef::Action(selected),
+                sqyre_next_domain::InsertSlot::Last,
+            ),
+            Some(selected) => adjacent_slot(&root, selected, true).unwrap_or_else(|| {
+                (
+                    containing_list_of(&root, selected)
+                        .unwrap_or(sqyre_next_domain::TreeNodeRef::Action(root.id)),
+                    sqyre_next_domain::InsertSlot::Last,
+                )
+            }),
+            None => (
+                sqyre_next_domain::TreeNodeRef::Action(root.id),
+                sqyre_next_domain::InsertSlot::Last,
+            ),
+        };
+        let before: HashSet<EntityId<kind::Action>> =
+            self.tree_rows.iter().map(|r| r.node.owner()).collect();
+        let blank = Action::new(sqyre_next_domain::ActionKind::blank(action_type));
+        let scope = Path::macro_(macro_id);
+        let insert = Op::create::<Action>(sqyre_next_persist::InTree { parent, slot }, blank);
+        if self.commit_ops(vec![insert], &scope) {
+            self.refresh_derived();
+            if let Some(row) = self
+                .tree_rows
+                .iter()
+                .find(|r| !before.contains(&r.node.owner()))
+            {
+                self.selected_action = Some(row.node.owner());
+            }
+            self.add_action_open = false;
+        }
+    }
+
     fn move_action(&mut self, moved: sqyre_next_ui::TreeMove) {
         let Some(target) = self.handle.library().target::<kind::Action>(moved.source) else {
             return;
@@ -1427,7 +1482,21 @@ impl SqyreApp {
             Command::Redo => self.undo_redo(false),
             Command::Rename => self.rename_selected(path),
             Command::Delete => self.request_delete(path),
-            Command::New => self.new_macro(),
+            Command::New => {
+                // A picker pick names the type in its path; anything
+                // else at the root is a new macro.
+                let picked = path.segments().iter().find_map(|segment| match segment {
+                    Segment::Named(name) => sqyre_next_domain::action_type_table()
+                        .iter()
+                        .find(|meta| meta.label == *name)
+                        .map(|meta| meta.action_type),
+                    _ => None,
+                });
+                match picked {
+                    Some(action_type) => self.insert_action(action_type),
+                    None => self.new_macro(),
+                }
+            }
             Command::Duplicate => self.duplicate_selected(path),
             Command::DismissWarnings => self.problems.lock().dismiss_warnings(),
             Command::Move => {
@@ -1503,6 +1572,39 @@ fn adjacent_slot(
         None
     }
     search(root, action_id, down)
+}
+
+/// The list holding `action_id`, from the macro root.
+fn containing_list_of(
+    root: &Action,
+    action_id: EntityId<kind::Action>,
+) -> Option<sqyre_next_domain::TreeNodeRef> {
+    use sqyre_next_domain::TreeNodeRef;
+    fn search(action: &Action, action_id: EntityId<kind::Action>) -> Option<TreeNodeRef> {
+        if action.children().iter().any(|a| a.id == action_id) {
+            return Some(TreeNodeRef::Action(action.id));
+        }
+        if action
+            .else_children()
+            .is_some_and(|kids| kids.iter().any(|a| a.id == action_id))
+        {
+            return Some(TreeNodeRef::ElseFolder {
+                parent_id: action.id,
+            });
+        }
+        for child in action.children() {
+            if let Some(found) = search(child, action_id) {
+                return Some(found);
+            }
+        }
+        for child in action.else_children().unwrap_or(&[]) {
+            if let Some(found) = search(child, action_id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    search(root, action_id)
 }
 
 /// Derived coordinate geometries for the walk's canvases, from
@@ -1734,6 +1836,7 @@ impl App for SqyreApp {
                         }),
                         broken,
                         broken_delete_enabled,
+                        add_open: &mut self.add_action_open,
                     },
                     form: ActionFormView {
                         draft: self.draft.as_mut(),
@@ -2863,6 +2966,55 @@ mod tests {
         let labels: Vec<&str> = state.tree_rows.iter().map(|r| r.label.as_str()).collect();
         assert!(labels[1].contains("Second"), "moved down: {labels:?}");
         assert!(labels[2].contains("Find"), "moved down: {labels:?}");
+    }
+
+    /// The input family through the Add Action picker: insert a Mouse
+    /// Move after the selection, point it, and save it as one commit.
+    #[test]
+    fn add_action_picker_inserts_a_mouse_move_and_saves_it() {
+        let (app, _dir, macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Add action");
+        harness.run_steps(1);
+        harness.click_label("Mouse Move");
+        harness.run_steps(2);
+        let state = harness.state();
+        let labels: Vec<&str> = state.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(labels[1].contains("Find"), "{labels:?}");
+        assert!(labels[2].contains("Move"), "{labels:?}");
+        let move_id = state.selected_action.expect("new action selected");
+        {
+            let state = harness.state_mut();
+            let draft = state.draft.as_mut().expect("move draft");
+            if let ActionKind::Move(move_) = &mut draft.value.kind {
+                move_.point = sqyre_next_domain::CoordRef::parse("General~Monitor 1 Top Left");
+            } else {
+                panic!("expected Move draft");
+            }
+            state.recompute_draft_dirty();
+            assert!(state.draft_dirty);
+        }
+        harness.run_steps(1);
+        harness.click_label("Save action");
+        harness.run_steps(2);
+        let state = harness.state();
+        let saved = state
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .find_by_id(move_id)
+            .expect("saved move");
+        match &saved.kind {
+            ActionKind::Move(move_) => {
+                assert_eq!(move_.point.to_wire(), "General~Monitor 1 Top Left")
+            }
+            other => panic!("expected Move, got {other:?}"),
+        }
     }
 
     /// Owner-copy broken count for the 0d live gate: set

@@ -299,6 +299,8 @@ pub struct MacroCenterView<'a> {
     pub broken: Option<(String, String)>,
     /// Whether deleting the broken macro may run.
     pub broken_delete_enabled: bool,
+    /// Whether the Add Action picker is open.
+    pub add_open: &'a mut bool,
 }
 
 /// The macro's own form (delays, hotkey, tags) over its draft, with
@@ -375,6 +377,27 @@ impl View for MacroCenterView<'_> {
             };
             let path = Path::action(moved.source).child(Segment::Field(direction));
             cx.intent(Intent::Run(path, Command::Move));
+        }
+        // The Add Action picker (own-order list, lists.md): a type pick
+        // inserts a blank of that type at the selected place.
+        if !macro_path.is_root() {
+            if cx.button(ButtonIcon::Glyph(glyph::PLUS), "Add action") {
+                *self.add_open = !*self.add_open;
+            }
+            if *self.add_open {
+                let base = match self.selected_action {
+                    Some(id) => Path::action(id),
+                    None => macro_path.clone(),
+                };
+                for meta in sqyre_next_domain::action_type_table() {
+                    let icon = ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
+                    if cx.button(icon, meta.label) {
+                        let path = base.child(Segment::Named(meta.label));
+                        cx.intent(Intent::Run(path, Command::New));
+                        *self.add_open = false;
+                    }
+                }
+            }
         }
     }
 }
