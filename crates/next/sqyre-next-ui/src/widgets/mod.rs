@@ -30,14 +30,14 @@ pub(crate) use button::{
 };
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
-pub(crate) use combo::{combo, picker, picker_slot};
+pub(crate) use combo::{at_completion_menu, combo, picker, picker_slot, var_completion_menu};
 pub(crate) use num_entry::{
     bounded_f64, bounded_i64, bounded_optional_f64, bounded_optional_u32, unbounded_f64,
     unbounded_i64,
 };
 pub(crate) use text_edit::{
-    multiline, multiline_view, singleline, singleline_bounded, singleline_bounded_hinted_response,
-    singleline_hinted_response,
+    multiline, multiline_view, multiline_with_at_completion, singleline, singleline_bounded,
+    singleline_bounded_hinted_response, singleline_hinted_response, singleline_with_var_completion,
 };
 
 /// The width a bare icon-only button takes (icon box plus button

@@ -61,6 +61,13 @@ pub trait ViewCx: Send + Sync {
         Vec::new()
     }
 
+    /// The selected macro's known variable names, spelled as
+    /// declared, for `{variable}` and `@` completion (`fields.md`).
+    /// The default (no macro in context) offers none.
+    fn variable_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The recorded geometry of the search area `coord` names, when
     /// the app derived it (its cell canvas draws over it).
     fn area_geometry(
@@ -131,6 +138,9 @@ pub struct FrameCx {
     /// behind a mutex like the problems: the app saves it in
     /// settings, the walk reads it here.
     panels: std::sync::Arc<parking_lot::Mutex<(bool, bool)>>,
+    /// The selected macro's known variable spellings, for
+    /// completion; the app refreshes it with its derived data.
+    variables: std::sync::Arc<parking_lot::Mutex<Vec<String>>>,
 }
 
 impl FrameCx {
@@ -161,6 +171,7 @@ impl FrameCx {
             options,
             geometries,
             panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
+            variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
         }
     }
 
@@ -168,6 +179,12 @@ impl FrameCx {
     /// saved settings, kept in step on every toggle).
     pub fn set_panels(&self, left: bool, right: bool) {
         *self.panels.lock() = (left, right);
+    }
+
+    /// Set the selected macro's known variable spellings (the
+    /// app's derived data, rebuilt at commit and selection).
+    pub fn set_variable_names(&self, names: Vec<String>) {
+        *self.variables.lock() = names;
     }
 }
 
@@ -190,6 +207,10 @@ impl ViewCx for FrameCx {
             SidePanel::Left => left,
             SidePanel::Right => right,
         }
+    }
+
+    fn variable_names(&self) -> Vec<String> {
+        self.variables.lock().clone()
     }
 
     fn area_geometry(
@@ -536,6 +557,26 @@ impl<'a> ShowCx<'a> {
     /// Returns whether the text changed (callers emit `Edited`).
     pub fn multiline_edit(&mut self, label: &str, value: &mut String, rows: usize) -> bool {
         widgets::multiline(self.ui, label, value, rows)
+    }
+
+    /// The selected macro's known variable names, for
+    /// `{variable}` completion in editors (`fields.md`).
+    pub fn variable_names(&self) -> Vec<String> {
+        self.cx.variable_names()
+    }
+
+    /// A multi-line builder editor with `@` completion
+    /// (`fields.md`): while `value` ends in an unfinished `@…`,
+    /// its matching known names hang below the editor; picking
+    /// one replaces just that token. Returns whether it changed.
+    pub fn multiline_at_completion(
+        &mut self,
+        label: &str,
+        value: &mut String,
+        rows: usize,
+    ) -> bool {
+        let known = self.cx.variable_names();
+        widgets::multiline_with_at_completion(self.ui, label, value, rows, &known)
     }
 
     /// A read-only multi-line text display named by `label`.

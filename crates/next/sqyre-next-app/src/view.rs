@@ -913,7 +913,7 @@ pub struct AiBuilderView<'a> {
 impl View for AiBuilderView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.text("Describe the macro");
-        if cx.multiline_edit("Describe the macro", self.draft, 6) {
+        if cx.multiline_at_completion("Describe the macro", self.draft, 6) {
             let path = cx.child_path(Segment::Field("ai-draft"));
             cx.intent(Intent::Edited(path));
         }
@@ -960,7 +960,7 @@ pub struct YamlBuilderView<'a> {
 impl View for YamlBuilderView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.text("Macro YAML");
-        if cx.multiline_edit("Macro YAML", self.text, 12) {
+        if cx.multiline_at_completion("Macro YAML", self.text, 12) {
             let path = cx.child_path(Segment::Field("yaml"));
             cx.intent(Intent::Edited(path));
         }

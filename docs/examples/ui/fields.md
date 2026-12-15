@@ -57,6 +57,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/next/sqyre-next-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/next/sqyre-next-app/src/lib.rs::tree_rows_carry_field_pills_and_tips`
+- the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
+  `Test: crates/next/sqyre-next-app/src/lib.rs::brace_completion_replaces_just_the_token`
+  `Test: crates/next/sqyre-next-app/src/lib.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
 
 ## Out of scope
 

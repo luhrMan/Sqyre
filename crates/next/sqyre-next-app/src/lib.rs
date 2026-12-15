@@ -1365,6 +1365,30 @@ impl SqyreApp {
         }
     }
 
+    /// The selected macro's known variable spellings, for
+    /// `{variable}`/`@` completion (`fields.md`): declared and
+    /// bound names in name order, from the one collection in
+    /// domain. Runs at commits and intent batches, never per
+    /// frame.
+    fn sync_variable_names(&mut self) {
+        let names = match self
+            .selected_macro
+            .and_then(|id| self.handle.library().macros().by_id(id))
+        {
+            Some((_, macro_)) => {
+                let known = sqyre_next_domain::collect_known_variable_names(macro_);
+                let mut names: Vec<String> =
+                    known.iter().map(|name| name.as_str().to_string()).collect();
+                names.sort_by(|a, b| {
+                    sqyre_next_domain::NameKey::of(a).cmp(&sqyre_next_domain::NameKey::of(b))
+                });
+                names
+            }
+            None => Vec::new(),
+        };
+        self.cx.set_variable_names(names);
+    }
+
     /// Unknown-variable warnings on the selected macro's action
     /// fields (fields.md: shown on the field, never blocking a
     /// save), synced like the settings problems: the desired set
@@ -2663,6 +2687,7 @@ impl SqyreApp {
             self.settings.ui.left_panel_open,
             self.settings.ui.right_panel_open,
         );
+        self.sync_variable_names();
         // The hotkey chords follow the macros' hotkeys (the
         // chooser's groups are formed from them), and the palette
         // rebuilds from the committed library.
@@ -6784,6 +6809,7 @@ impl App for SqyreApp {
             SortDir::Descending => ListSort::Descending,
         });
         self.sync_unknown_variable_warnings();
+        self.sync_variable_names();
         self.sync_panic_key();
         self.save_settings_if_changed();
         // A settled settings change rebuilds the Android kit (its
@@ -7703,6 +7729,114 @@ mod tests {
                 other => panic!("expected Run Macro, got {other:?}"),
             }
         }
+    }
+
+    /// Typing an unfinished `{…` in a field opens its known
+    /// variables; picking one replaces just that token
+    /// (fields.md).
+    #[test]
+    fn brace_completion_replaces_just_the_token() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let state = harness.state_mut();
+        tagged_macro(state, "Farm", &[]);
+        state.apply(vec![Intent::Run(
+            Path::root().child(Segment::Named("Set")),
+            Command::New,
+        )]);
+        state.ensure_draft();
+        let action_id = state.selected_action.expect("set inserted");
+        {
+            let draft = state.draft.as_mut().expect("draft");
+            match &mut draft.value.kind {
+                ActionKind::SetVariable(set) => {
+                    set.assignments[0].variable_name = EntityName::<kind::Variable>::new("score");
+                    set.assignments[0].value = sqyre_next_domain::ScalarValue::String("1".into());
+                }
+                other => panic!("expected Set Variable, got {other:?}"),
+            }
+            state.recompute_draft_dirty();
+        }
+        state.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            let draft = state.draft.as_mut().expect("draft after save");
+            match &mut draft.value.kind {
+                ActionKind::SetVariable(set) => {
+                    set.assignments[0].value =
+                        sqyre_next_domain::ScalarValue::String("plus {sco".into());
+                }
+                other => panic!("expected Set Variable, got {other:?}"),
+            }
+            state.recompute_draft_dirty();
+        }
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("score"),
+            "the unfinished token offers the known variable"
+        );
+        harness.click_button_label("score");
+        harness.run_steps(2);
+        let state = harness.state();
+        let draft = state.draft.as_ref().expect("draft");
+        match &draft.value.kind {
+            ActionKind::SetVariable(set) => assert_eq!(
+                set.assignments[0].value.as_display(),
+                "plus {score}",
+                "picking replaced just the token"
+            ),
+            other => panic!("expected Set Variable, got {other:?}"),
+        }
+    }
+
+    /// The YAML builder completes `@` the same way (fields.md):
+    /// an unfinished `@…` offers the known variables, and picking
+    /// one replaces just that token.
+    #[test]
+    fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        // Give the macro a known variable through a saved Set.
+        harness.state_mut().apply(vec![Intent::Run(
+            Path::root().child(Segment::Named("Set")),
+            Command::New,
+        )]);
+        harness.run_steps(2);
+        let set_id = harness.state().selected_action.expect("set inserted");
+        {
+            let state = harness.state_mut();
+            let draft = state.draft.as_mut().expect("draft");
+            match &mut draft.value.kind {
+                ActionKind::SetVariable(set) => {
+                    set.assignments[0].variable_name = EntityName::<kind::Variable>::new("score");
+                    set.assignments[0].value = sqyre_next_domain::ScalarValue::String("1".into());
+                }
+                other => panic!("expected Set Variable, got {other:?}"),
+            }
+            state.recompute_draft_dirty();
+        }
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::action(set_id), Command::Save)]);
+        harness.run_steps(2);
+        harness.state_mut().macro_view = MacroCenterKind::YamlBuilder;
+        harness.run_steps(2);
+        harness.state_mut().yaml_text = "@sco".to_string();
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("score"),
+            "the unfinished `@` offers the known variable"
+        );
+        harness.click_button_label("score");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().yaml_text,
+            "@score",
+            "picking replaced just the token"
+        );
     }
 
     /// A field referencing a variable the macro does not know

@@ -267,7 +267,10 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
 #[deny(clippy::wildcard_enum_match_arm)]
 fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) -> bool {
     match field {
-        FieldMut::Text(value) => widgets::singleline(cx.ui(), spec.label, value),
+        FieldMut::Text(value) => {
+            let known = cx.variable_names();
+            widgets::singleline_with_var_completion(cx.ui(), spec.label, value, &known)
+        }
         FieldMut::Name(mut value) => {
             let mut text = value.as_str().to_string();
             let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
@@ -378,7 +381,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
             let mut text = value.as_display();
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let known = cx.variable_names();
+            let changed =
+                widgets::singleline_with_var_completion(cx.ui(), spec.label, &mut text, &known);
             if changed {
                 *value = ScalarValue::parse_edit(&text);
             }
@@ -392,7 +397,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }),
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let known = cx.variable_names();
+            let changed =
+                widgets::singleline_with_var_completion(cx.ui(), spec.label, &mut text, &known);
             if changed {
                 *value = ColorSource::parse(&text);
             }
@@ -404,7 +411,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 Some(Count::Times(n)) => n.to_string(),
                 Some(Count::Expr(s) | Count::Malformed(s)) => s.clone(),
             };
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let known = cx.variable_names();
+            let changed =
+                widgets::singleline_with_var_completion(cx.ui(), spec.label, &mut text, &known);
             if changed {
                 *value = if text.trim().is_empty() {
                     None

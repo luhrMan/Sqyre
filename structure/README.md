@@ -826,7 +826,10 @@ hover tips, with the detection-wait and clause composites;
 Image Search target tinting in the form and tooltip still
 owed. Reference pickers show in the right panel as the
 field's selected part; picking or closing returns to the
-form (`shell.md`). 0d stays deferred
+form (`shell.md`). Field editors complete `{variable}` at
+the text end and the builders complete `@` the same way,
+from the selected macro's known names (`fields.md`).
+0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

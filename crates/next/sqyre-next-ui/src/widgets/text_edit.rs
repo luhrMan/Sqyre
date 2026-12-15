@@ -9,6 +9,16 @@ pub(crate) fn singleline(ui: &mut egui::Ui, label: &str, value: &mut String) -> 
     singleline_sized(ui, label, value, None, None).changed()
 }
 
+/// [`singleline`] returning its response: completion anchors its
+/// popup to the editor, which needs the response (`fields.md`).
+pub(crate) fn singleline_response(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+) -> egui::Response {
+    singleline_sized(ui, label, value, None, None)
+}
+
 /// [`singleline`] bounded so a trailing widget of `reserve` width
 /// still fits in the row: the editor takes the available width minus
 /// the reserve (floored at the theme's smallest editor pane), never
@@ -74,18 +84,61 @@ fn singleline_sized(
 
 /// Edit `value` over about `rows` lines, monospace. Returns whether
 /// the text changed.
+pub(crate) fn multiline(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) -> bool {
+    multiline_response(ui, label, value, rows).changed()
+}
+
+/// [`multiline`] returning its response: completion anchors its
+/// popup to the editor, which needs the response (`fields.md`).
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
-pub(crate) fn multiline(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) -> bool {
+pub(crate) fn multiline_response(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    rows: usize,
+) -> egui::Response {
     let response = ui.add(
         egui::TextEdit::multiline(value)
             .desired_rows(rows)
             .font(egui::TextStyle::Monospace),
     );
     super::labeled(&response, egui::WidgetType::TextEdit, true, label);
-    response.changed()
+    response
+}
+
+/// [`singleline_response`] with `{variable}` completion
+/// (`fields.md`): while the value ends in an unfinished `{…`,
+/// its matching known names hang below the editor as a menu;
+/// picking one replaces just that token. Returns whether the
+/// text changed (typed or picked).
+pub(crate) fn singleline_with_var_completion(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    known: &[String],
+) -> bool {
+    let response = singleline_response(ui, label, value);
+    let completed = super::var_completion_menu(ui, &response, value, known);
+    response.changed() || completed
+}
+
+/// [`multiline_response`] with `@` completion (`fields.md`):
+/// while the value ends in an unfinished `@…`, its matching
+/// known names hang below the editor; picking one replaces just
+/// that token with `@name`. Returns whether it changed.
+pub(crate) fn multiline_with_at_completion(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    rows: usize,
+    known: &[String],
+) -> bool {
+    let response = multiline_response(ui, label, value, rows);
+    let completed = super::at_completion_menu(ui, &response, value, known);
+    response.changed() || completed
 }
 
 /// Show `value` read-only over about `rows` lines, monospace.

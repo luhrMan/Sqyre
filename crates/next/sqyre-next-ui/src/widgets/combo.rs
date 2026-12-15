@@ -113,3 +113,171 @@ pub(crate) fn picker(
     });
     picked
 }
+
+/// An unfinished `{…` token at the end of `value`: its `{` byte
+/// index and the query typed after it. `{` after `$`, and `{{`,
+/// open nothing (`fields.md`).
+fn unfinished_brace_token(value: &str) -> Option<(usize, String)> {
+    let start = value.rfind('{')?;
+    if start > 0 {
+        let prev = value[..start].chars().next_back()?;
+        if prev == '$' || prev == '{' {
+            return None;
+        }
+    }
+    let query = &value[start + 1..];
+    if query.contains(['}', '{', '\n']) {
+        return None;
+    }
+    Some((start, query.to_string()))
+}
+
+/// An unfinished `@…` token at the end of `value`: its `@` byte
+/// index and the query typed after it. An `@` mid-word (after a
+/// letter, digit or `_`, as in an email address) opens nothing.
+fn unfinished_at_token(value: &str) -> Option<(usize, String)> {
+    let start = value.rfind('@')?;
+    if start > 0 {
+        let prev = value[..start].chars().next_back()?;
+        if prev.is_alphanumeric() || prev == '_' {
+            return None;
+        }
+    }
+    let query = &value[start + 1..];
+    if query.contains('\n') {
+        return None;
+    }
+    Some((start, query.to_string()))
+}
+
+/// Suggestions for an unfinished token: the known names matching
+/// the query as every list filter matches (`lists.md`).
+fn token_suggestions(known: &[String], query: &str) -> Vec<String> {
+    known
+        .iter()
+        .filter(|name| crate::name_matches(query, name))
+        .cloned()
+        .collect()
+}
+
+/// `{variable}` completion under an editor (`fields.md`): while
+/// the value ends in an unfinished `{…`, its matching known
+/// names hang below the editor as a menu; picking one replaces
+/// just that token. Returns whether the value changed.
+pub(crate) fn var_completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    known: &[String],
+) -> bool {
+    completion_menu(
+        ui,
+        anchor,
+        value,
+        unfinished_brace_token(value),
+        known,
+        "var-completion",
+        |name| format!("{{{name}}}"),
+    )
+}
+
+/// `@` completion under a builder editor (`fields.md`: the AI
+/// and YAML builders complete `@` the same way): while the value
+/// ends in an unfinished `@…`, its matching known names hang
+/// below the editor; picking one replaces just that token with
+/// `@name`. Returns whether the value changed.
+pub(crate) fn at_completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    known: &[String],
+) -> bool {
+    completion_menu(
+        ui,
+        anchor,
+        value,
+        unfinished_at_token(value),
+        known,
+        "at-completion",
+        |name| format!("@{name}"),
+    )
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+fn completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    token: Option<(usize, String)>,
+    known: &[String],
+    id_tag: &str,
+    wrap: impl Fn(&str) -> String,
+) -> bool {
+    let Some((start, query)) = token else {
+        return false;
+    };
+    let suggestions = token_suggestions(known, &query);
+    if suggestions.is_empty() {
+        return false;
+    }
+    let id = ui.make_persistent_id((id_tag, anchor.id));
+    let mut picked: Option<String> = None;
+    surface::Surface::context_menu(id, egui::PopupAnchor::ParentRect(anchor.rect), true).show(
+        ui,
+        |ui| {
+            for name in &suggestions {
+                let row = ui.add(egui::Button::new(name.clone()));
+                if row.clicked() {
+                    picked = Some(name.clone());
+                    surface::close_popups(ui.ctx());
+                }
+            }
+        },
+    );
+    let Some(name) = picked else {
+        return false;
+    };
+    let prefix = value[..start].to_string();
+    *value = format!("{}{}", prefix, wrap(&name));
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unfinished_tokens_open_and_close_by_the_rules() {
+        assert_eq!(
+            unfinished_brace_token("say {sco"),
+            Some((4, "sco".to_string())),
+        );
+        assert_eq!(
+            unfinished_brace_token("pay ${x"),
+            None,
+            "a brace after a dollar opens nothing"
+        );
+        assert_eq!(
+            unfinished_brace_token("{{x"),
+            None,
+            "a double brace opens nothing"
+        );
+        assert_eq!(
+            unfinished_brace_token("done {x}"),
+            None,
+            "a closed token opens nothing"
+        );
+        assert_eq!(
+            unfinished_at_token("ask @sco"),
+            Some((4, "sco".to_string())),
+        );
+        assert_eq!(
+            unfinished_at_token("mail me@example"),
+            None,
+            "a mid-word `@` opens nothing"
+        );
+    }
+}
