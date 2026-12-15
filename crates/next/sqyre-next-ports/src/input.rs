@@ -50,7 +50,9 @@ pub trait Input: Send + Sync {
 
     fn button(&self, button: MouseButton, stroke: Stroke) -> Result<(), InputError>;
 
-    /// One notch of the wheel.
+    /// One Scroll action: three notches of the wheel (one swipe on
+    /// Android). The backend owns the notch count; a run calls this once
+    /// per Scroll action (`playback-input.md`).
     fn scroll(&self, direction: ScrollDirection) -> Result<(), InputError>;
 
     fn key(&self, key: Key, stroke: Stroke) -> Result<(), InputError>;

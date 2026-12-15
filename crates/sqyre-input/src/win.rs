@@ -546,6 +546,13 @@ impl OsAutomation {
             clipboard: Clipboard::new().ok(),
         }
     }
+
+    /// One Scroll action: one wheel event carrying three notches (see
+    /// `desktop::win_wheel_data`). Additive for `sqyre-next-adapters`;
+    /// the old tree's `scroll` is the same call.
+    pub fn scroll_action(&mut self, up: bool) -> Result<(), AutomationError> {
+        <Self as AutomationBackend>::scroll(self, up)
+    }
 }
 
 impl Default for OsAutomation {

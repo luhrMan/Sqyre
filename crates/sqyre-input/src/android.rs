@@ -30,6 +30,12 @@ impl OsAutomation {
             pointer: PointerPlanner::default(),
         })
     }
+
+    /// One Scroll action: one swipe. Additive for `sqyre-next-adapters`;
+    /// the old tree's `scroll` is the same call.
+    pub fn scroll_action(&mut self, up: bool) -> Result<(), AutomationError> {
+        <Self as AutomationBackend>::scroll(self, up)
+    }
 }
 
 fn backend(e: AndroidError) -> AutomationError {

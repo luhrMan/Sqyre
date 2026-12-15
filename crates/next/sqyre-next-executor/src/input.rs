@@ -8,9 +8,6 @@ use sqyre_next_domain::{
 };
 use sqyre_next_ports::{focus, Motion, Stroke, WindowBinding};
 
-/// The notches one Scroll action turns the wheel.
-pub(crate) const SCROLL_NOTCHES: usize = 3;
-
 impl Runner<'_> {
     pub(crate) fn move_to(
         &mut self,
@@ -77,9 +74,8 @@ impl Runner<'_> {
     }
 
     pub(crate) fn scroll(&mut self, direction: ScrollDirection) -> Step {
-        for _ in 0..SCROLL_NOTCHES {
-            self.kit.services.input.scroll(direction)?;
-        }
+        // One call per Scroll action; the backend turns its three notches.
+        self.kit.services.input.scroll(direction)?;
         self.screen_changed = true;
         Ok(Flow::Next)
     }

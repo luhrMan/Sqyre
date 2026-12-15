@@ -220,8 +220,6 @@ fn the_delays_follow_each_action_by_its_kind() {
             up(MouseButton::Left),
             ms(1),
             ms(20),
-            scroll.clone(),
-            scroll.clone(),
             scroll,
             ms(1),
             ms(20),

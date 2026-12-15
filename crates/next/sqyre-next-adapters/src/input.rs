@@ -43,9 +43,12 @@ impl Input for OsInput {
     }
 
     fn scroll(&self, direction: ScrollDirection) -> Result<(), InputError> {
+        // One Scroll action (`playback-input.md`): the kept backend turns
+        // its three notches (the portal's one-notch-per-call scroll is
+        // looped inside `scroll_action`, unlike the old tree's `scroll`).
         self.automation
             .lock()
-            .scroll(map::scroll_up(direction))
+            .scroll_action(map::scroll_up(direction))
             .map_err(|e| map::input_error("scroll", e))
     }
 

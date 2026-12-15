@@ -208,6 +208,21 @@ impl OsAutomation {
             input,
         }
     }
+
+    /// One Scroll action: [`SCROLL_NOTCHES`] notches on either backend.
+    /// X11's wheel takes one event per notch; the portal sends one
+    /// discrete notch per call, so it is called [`SCROLL_NOTCHES`] times.
+    /// Additive for `sqyre-next-adapters` (the new tree's port is one
+    /// Scroll action per call); the old tree's `scroll` is unchanged.
+    pub fn scroll_action(&mut self, up: bool) -> Result<(), AutomationError> {
+        match &self.input {
+            LinuxInput::Portal { portal, .. } => {
+                portal.ensure()?;
+                (0..SCROLL_NOTCHES).try_for_each(|_| portal.scroll(up))
+            }
+            LinuxInput::X11(x11) => (0..SCROLL_NOTCHES).try_for_each(|_| x11.wheel(up)),
+        }
+    }
 }
 
 impl AutomationBackend for OsAutomation {
@@ -455,5 +470,35 @@ mod tests {
             ]
         );
         assert_eq!(xwayland.take(), [Sent::Type('!'), Sent::Type('é')]);
+    }
+
+    /// One Scroll action turns three notches on either backend: three
+    /// XTest wheel events on X11, three portal discretes on Wayland
+    /// (`playback-input.md`).
+    #[test]
+    fn scroll_action_turns_three_notches_on_either_backend() {
+        let rec = Arc::new(Recording::default());
+        let mut os = OsAutomation::new(LinuxInput::X11(rec.clone()));
+        os.scroll_action(true).unwrap();
+        assert_eq!(
+            rec.take(),
+            [Sent::Wheel(true), Sent::Wheel(true), Sent::Wheel(true)]
+        );
+
+        let portal = Arc::new(Recording::default());
+        let xwayland = Arc::new(Recording::default());
+        let mut os = OsAutomation::new(LinuxInput::Portal {
+            portal: portal.clone(),
+            xwayland,
+        });
+        os.scroll_action(false).unwrap();
+        assert_eq!(
+            portal.take(),
+            [
+                Sent::Scroll(false),
+                Sent::Scroll(false),
+                Sent::Scroll(false)
+            ]
+        );
     }
 }
