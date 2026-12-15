@@ -20,6 +20,7 @@ mod map;
 mod ocr;
 mod probe;
 mod search;
+mod shell;
 mod window;
 
 pub use capture::OsCapture;
@@ -32,4 +33,5 @@ pub use probe::{
     revoke_portal_grants, system_shortcuts_button, PermStatus, PermissionRow, ProbeError,
 };
 pub use search::VisionSearch;
+pub use shell::{install_shell_handlers, DocumentPicks};
 pub use window::OsWindows;

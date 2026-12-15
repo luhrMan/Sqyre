@@ -13,6 +13,9 @@ workspace = true
 [lib]
 name = "sqyre_next_app"
 path = "src/lib.rs"
+# cdylib: Android NativeActivity (`cargo ndk` → libsqyre_next_app.so, the
+# `next` flavor in 8b). rlib: desktop/tests.
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "sqyre-next"
@@ -33,6 +36,9 @@ sqyre-next-ports = { path = "../sqyre-next-ports" }
 sqyre-next-theme = { path = "../sqyre-next-theme" }
 sqyre-next-ui = { path = "../sqyre-next-ui" }
 sqyre-next-validate = { path = "../sqyre-next-validate" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", features = ["android-native-activity"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }

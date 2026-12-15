@@ -27,6 +27,11 @@ sqyre-next-theme = { path = "../sqyre-next-theme" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# Android renders through Glow (`run_android`); desktop stays wgpu.
+eframe = { workspace = true, features = ["glow"] }
+winit = { version = "0.30", features = ["android-native-activity"] }
+
 [dev-dependencies]
 trybuild = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }

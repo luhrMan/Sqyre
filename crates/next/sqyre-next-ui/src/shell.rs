@@ -191,6 +191,42 @@ impl<A: App + 'static> eframe::App for ShellApp<A> {
     }
 }
 
+/// Run the app under Android's `NativeActivity`: the activity's
+/// app handle drives the event loop, and Glow renders (wgpu would
+/// pick Vulkan, which crashes the emulator's SwiftShader host
+/// renderer and is unreliable on older phone drivers).
+#[cfg(target_os = "android")]
+pub fn run_android<A: App + 'static>(
+    options: ShellOptions,
+    app: A,
+    android_app: winit::platform::android::activity::AndroidApp,
+) -> Result<(), RunError> {
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size([options.size[0], options.size[1]])
+        .with_title(&options.title)
+        .with_resizable(true);
+    let native_options = eframe::NativeOptions {
+        viewport,
+        renderer: eframe::Renderer::Glow,
+        android_app: Some(android_app),
+        ..Default::default()
+    };
+    let app_id = options.app_id.to_string();
+    eframe::run_native(
+        &app_id,
+        native_options,
+        Box::new(move |_creation| {
+            Ok(Box::new(ShellApp {
+                app,
+                installed: None,
+                frames: 0,
+                textures: crate::widgets::texture::TextureStore::new(),
+            }))
+        }),
+    )?;
+    Ok(())
+}
+
 /// Run the app in its window until closed.
 pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunError> {
     let viewport = egui::ViewportBuilder::default()

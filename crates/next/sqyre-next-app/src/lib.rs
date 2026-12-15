@@ -1,9 +1,14 @@
-#![forbid(unsafe_code)]
+// `deny`, not `forbid`: `android_main` (cfg android) is the FFI
+// entry `NativeActivity` calls by name, and `forbid` cannot be
+// scoped. The one `#[expect(unsafe_code)]` on it carries the
+// reason; everything else here stays unsafe-free.
+#![deny(unsafe_code)]
 
 //! The next app (slice): root value, view state, intent dispatcher
 //! and service wiring. It names no egui type; the renderer in
 //! `sqyre-next-ui` draws and the shell drives frames.
 
+mod android;
 mod catalog;
 #[cfg(test)]
 mod env;
@@ -12,11 +17,13 @@ mod seed;
 mod services;
 mod view;
 
+pub use android::{ActiveRun, AndroidKit, ShellEvents};
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding, ContinueSource};
+use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding};
 use sqyre_next_domain::{
     kind, Action, Atlas, CellSelection, EntityId, EntityKind, EntityName, Item, MacroMeta, Mask,
     OverlayButton, Point, ProgramEntityKind, ProgramMeta, PromptQuestionKind, Resolution,
@@ -471,6 +478,11 @@ pub struct SqyreApp {
     live_filters: Vec<TagName>,
     bridges: Bridges,
     jobs: Jobs,
+    /// The Android shell's slots (stop, continue, overlay runs,
+    /// picks): a value on every platform, installed into the
+    /// bridge only on Android, its kit refreshed on commits and
+    /// settings changes.
+    shell_events: android::ShellEvents,
     adapters: AdapterSet,
     shared: SharedSinks,
     services: Arc<sqyre_next_ui::Services>,
@@ -537,8 +549,11 @@ pub struct SqyreApp {
     ai_prompt: String,
     ai_import: String,
     /// The OS hooks feeding the bridges, started lazily (recording
-    /// is their first caller; dropping stops them).
+    /// is their first caller; dropping stops them). Platforms
+    /// without global hooks (Android) have no hooks to hold.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     hooks: Option<sqyre_next_adapters::OsHooks>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     hooks_tried: bool,
     /// The Settings section showing now, and the search over them.
     selected_section: SettingsSection,
@@ -700,7 +715,7 @@ impl SqyreApp {
         let mut handle = LibraryHandle::load(data_dir);
         let adapters = AdapterSet::new()?;
         let primary_resolution = adapters.capture.primary_resolution();
-        let bridges = Bridges::new(ContinueSource::Keys);
+        let bridges = Bridges::new(android::continue_source());
         let jobs = Jobs::new();
         let shared = SharedSinks::default();
         let mut live_filters = collect_live_filters(handle.library());
@@ -733,6 +748,7 @@ impl SqyreApp {
             ListSort::Descending => SortDir::Descending,
         };
         let problems = Arc::new(Mutex::new(Problems::new()));
+        let shell_events = android::ShellEvents::new(&bridges, jobs.clone(), Arc::clone(&problems));
         let options = Arc::new(build_ref_options(handle.library()));
         let snapshot = handle.library().clone();
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
@@ -743,6 +759,7 @@ impl SqyreApp {
             live_filters,
             bridges,
             jobs,
+            shell_events,
             adapters,
             shared,
             services,
@@ -829,7 +846,9 @@ impl SqyreApp {
             ai_draft: String::new(),
             ai_prompt: String::new(),
             ai_import: String::new(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks_tried: false,
             selected_section: SettingsSection::General,
             settings_query: String::new(),
@@ -890,6 +909,8 @@ impl SqyreApp {
                 .lock()
                 .error(Path::root(), format!("Could not prune old trash: {error}"));
         }
+        #[cfg(target_os = "android")]
+        app.shell_events.install();
         app.sync_panic_key();
         app.sync_settings_problems();
         app.refresh_derived();
@@ -1130,6 +1151,26 @@ impl SqyreApp {
         }
     }
 
+    /// Adopt an overlay button's run (launched from the kit
+    /// snapshot on a background thread) as the app's running run:
+    /// the mark, the palette's mutating-command gate and the
+    /// result drain then treat it like any foreground launch.
+    fn adopt_overlay_run(&mut self) {
+        if self.running.is_some() {
+            return;
+        }
+        let Some(active) = self.shell_events.active() else {
+            return;
+        };
+        if !active.overlay {
+            return;
+        }
+        self.running = Some(active.job);
+        self.running_macro_id = self.handle.library().macros().id(active.name.key());
+        self.running_macro = Some(active.name);
+        self.rebuild_palette();
+    }
+
     fn poll_jobs(&mut self) {
         let Some(id) = self.running else {
             return;
@@ -1138,6 +1179,7 @@ impl SqyreApp {
             return;
         }
         let result = self.jobs.drain::<Result<(), RunError>>(id);
+        self.shell_events.clear_active(id);
         self.running = None;
         self.running_macro = None;
         let scope = self
@@ -1680,6 +1722,14 @@ impl SqyreApp {
 
     /// Start the OS hooks over the bridges, once, lazily (recording
     /// is their first caller here; macro chords drain in step 4).
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    fn ensure_hooks(&mut self) -> bool {
+        false
+    }
+
+    /// Start the OS hooks over the bridges, once, lazily (recording
+    /// is their first caller here; macro chords drain in step 4).
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn ensure_hooks(&mut self) -> bool {
         if self.hooks.is_some() {
             return true;
@@ -2276,6 +2326,13 @@ impl SqyreApp {
         }
         self.refresh_problem_flags();
         self.derive_data_images();
+        // The Android kit snapshot follows the same rebuild: a
+        // commit (or reload) replaces it wholesale, a frame never
+        // touches it.
+        let kit = self.build_kit();
+        let lookup = Arc::clone(&self.lookup);
+        let settings = self.settings.clone();
+        self.shell_events.refresh(kit, lookup, settings);
     }
 
     /// Recompute the tree and list problem flags when the problems
@@ -2434,23 +2491,11 @@ impl SqyreApp {
         self.launch_named(&name, Launch::Toolbar);
     }
 
-    /// The one way a run starts, from every origin (toolbar,
-    /// hotkey, chooser pick): one `RunKit`, one error for a macro
-    /// that cannot run. The running mark follows the run, never
-    /// the list selection (S8).
-    fn launch_named(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
-        let id = self.handle.library().macros().id(name.key());
-        let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
-        if self.running.is_some() {
-            self.report(scope, format!("{} is already running", name.as_str()));
-            return;
-        }
-        let Some(id) = id else {
-            self.report(scope, format!("{} is not in the library", name.as_str()));
-            return;
-        };
-        self.bridges.stop.lower();
-        let kit = RunKit::new(
+    /// A run kit over the current library snapshot and settings:
+    /// every foreground launch and every Android kit snapshot
+    /// builds one the same way.
+    fn build_kit(&self) -> RunKit {
+        RunKit::new(
             self.settings.runtime.run_options(),
             build_run_services(
                 &self.adapters,
@@ -2461,9 +2506,32 @@ impl SqyreApp {
             ),
             self.lookup.clone(),
             self.catalog.clone(),
-        );
+        )
+    }
+
+    /// The one way a run starts, from every origin (toolbar,
+    /// hotkey, chooser pick): one `RunKit`, one error for a macro
+    /// that cannot run. The running mark follows the run, never
+    /// the list selection (S8). An overlay button launches through
+    /// the kit snapshot instead (a background thread cannot hold
+    /// `&mut self`), then the next frame adopts its job as the
+    /// running run.
+    fn launch_named(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
+        let id = self.handle.library().macros().id(name.key());
+        let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
+        if self.running.is_some() || self.shell_events.is_running() {
+            self.report(scope, format!("{} is already running", name.as_str()));
+            return;
+        }
+        let Some(id) = id else {
+            self.report(scope, format!("{} is not in the library", name.as_str()));
+            return;
+        };
+        self.bridges.stop.lower();
+        let kit = self.build_kit();
         let job_name = name.clone();
         let job = self.jobs.spawn(move || kit.launch(origin, &job_name));
+        self.shell_events.note_active(name.clone(), job);
         self.running = Some(job);
         self.running_macro = Some(name.clone());
         self.running_macro_id = Some(id);
@@ -5658,6 +5726,7 @@ impl App for SqyreApp {
     type Root<'a> = ShellRootView<'a>;
 
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+        self.adopt_overlay_run();
         self.poll_jobs();
         if let Some((started, events)) = self.bridges.recording.take_finished() {
             self.insert_recorded(started, &events);
@@ -6221,11 +6290,64 @@ impl App for SqyreApp {
         });
         self.sync_panic_key();
         self.save_settings_if_changed();
+        // A settled settings change rebuilds the Android kit (its
+        // run options changed); an unchanged batch rebuilds
+        // nothing.
+        if !self.shell_events.kit_is_current(&self.settings) {
+            let kit = self.build_kit();
+            let lookup = Arc::clone(&self.lookup);
+            let settings = self.settings.clone();
+            self.shell_events.refresh(kit, lookup, settings);
+        }
         self.sync_settings_problems();
     }
 
     fn jobs(&self) -> &Jobs {
         &self.jobs
+    }
+}
+
+/// Android entry point, called by `android-activity` on its main
+/// thread: the app-private folder is the home (there is no OS
+/// home), so the new tree's data lives under it like the desktop
+/// `~/.sqyre-next` does under a real home.
+#[cfg(target_os = "android")]
+#[expect(
+    unsafe_code,
+    reason = "android_main is the FFI entry NativeActivity calls by name; its no_mangle export is this crate's whole unsafe surface"
+)]
+#[unsafe(no_mangle)]
+fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
+    let home = android_app
+        .internal_data_path()
+        .map(sqyre_next_persist::Home::at)
+        .or_else(|| sqyre_next_persist::Home::from_env().ok());
+    let Some(home) = home else {
+        sqyre_next_ports::diag::note("android: could not find the home directory");
+        return;
+    };
+    let data_dir = match home.data_dir() {
+        Ok(data_dir) => data_dir,
+        Err(error) => {
+            sqyre_next_ports::diag::note(&format!(
+                "android: could not resolve the data directory: {error}"
+            ));
+            return;
+        }
+    };
+    let app = match SqyreApp::load(&data_dir) {
+        Ok(app) => app,
+        Err(error) => {
+            sqyre_next_ports::diag::note(&format!("android: could not start: {error}"));
+            return;
+        }
+    };
+    let options = sqyre_next_ui::ShellOptions {
+        app_id: "com.sqyre.next",
+        ..sqyre_next_ui::ShellOptions::default()
+    };
+    if let Err(error) = sqyre_next_ui::run_android(options, app, android_app) {
+        sqyre_next_ports::diag::note(&format!("android: {error}"));
     }
 }
 
@@ -9218,6 +9340,185 @@ mod tests {
             messages[0].contains("Bad"),
             "the error names the macro: {}",
             messages[0]
+        );
+    }
+
+    /// The Android kit is rebuilt only on a commit or a settled
+    /// settings change — never per frame (8a: no frame without a
+    /// change rebuilds the kit).
+    #[test]
+    fn android_kit_rebuilds_only_on_commit_or_settings_change() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        let built = harness
+            .state()
+            .shell_events
+            .kit_generation()
+            .expect("a kit was built at load");
+        harness.run_steps(3);
+        assert_eq!(
+            harness.state().shell_events.kit_generation(),
+            Some(built),
+            "frames without a change rebuild nothing"
+        );
+        tagged_macro(harness.state_mut(), "Kit", &[]);
+        assert_eq!(
+            harness.state().shell_events.kit_generation(),
+            Some(built + 1),
+            "a commit rebuilds the kit once"
+        );
+        harness.state_mut().macro_sort = SortDir::Descending;
+        harness.state_mut().apply(vec![]);
+        assert_eq!(
+            harness.state().shell_events.kit_generation(),
+            Some(built + 2),
+            "a settled settings change rebuilds the kit once"
+        );
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().shell_events.kit_generation(),
+            Some(built + 2),
+            "and frames after that rebuild nothing"
+        );
+    }
+
+    /// An overlay button tap launches through the kit snapshot
+    /// (the one `RunKit::launch` path, `Launch::Overlay`), the
+    /// next frame adopts it as the running run, and the shell's
+    /// Stop ends it (8a).
+    #[test]
+    fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
+        use sqyre_next_domain::{Millis, ScalarValue, Wait, WaitMode};
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Slow", &[]);
+        let macro_id = app
+            .handle
+            .library()
+            .macros()
+            .id(&NameKey::of("Slow"))
+            .expect("Slow");
+        let root_id = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .id;
+        let wait = Action::new(ActionKind::Wait(Wait {
+            mode: WaitMode::Timed,
+            time: Millis(ScalarValue::Int(30_000)),
+            ..Wait::default()
+        }));
+        assert!(app.commit_ops(
+            vec![Op::create::<Action>(
+                sqyre_next_persist::InTree {
+                    parent: sqyre_next_domain::TreeNodeRef::Action(root_id),
+                    slot: sqyre_next_domain::InsertSlot::Last,
+                },
+                wait,
+            )],
+            &Path::root()
+        ));
+        app.refresh_derived();
+
+        app.shell_events.request_overlay_run("Slow");
+        let active = app.shell_events.active().expect("the tap launched a run");
+        assert!(active.overlay, "the run came from an overlay button");
+        {
+            let _frame = app.frame();
+        }
+        assert_eq!(
+            app.running,
+            Some(active.job),
+            "the frame adopted the tap's job"
+        );
+        assert_eq!(
+            app.running_macro.as_ref().map(|name| name.as_str()),
+            Some("Slow")
+        );
+        assert_eq!(app.running_macro_id, Some(macro_id));
+
+        // A foreground launch refuses while the tap's run flies,
+        // like every other origin.
+        app.launch_named(&EntityName::<kind::Macro>::new("Slow"), Launch::Toolbar);
+        assert_eq!(app.running, Some(active.job), "still the tap's run");
+
+        app.shell_events.request_stop();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            app.poll_jobs();
+            if app.running.is_none() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the overlay run never settled after Stop"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!app.shell_events.is_running(), "the run deregistered");
+    }
+
+    /// An overlay tap on a macro that cannot run surfaces the
+    /// same launch error as the toolbar's, at the macro's path.
+    #[test]
+    fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
+        use sqyre_next_domain::VariableType;
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Bad", &[]);
+        let macro_id = app.macro_names[0].0;
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Macro>(macro_id)
+            .expect("target");
+        let decl = sqyre_next_domain::VariableDecl {
+            type_: VariableType::Number,
+            initial_value: "abc".to_string(),
+            ..sqyre_next_domain::VariableDecl::default()
+        };
+        assert!(app.commit_ops(
+            vec![Op::create::<sqyre_next_domain::VariableDecl>(
+                sqyre_next_persist::InMacro {
+                    macro_: target,
+                    name: EntityName::<kind::Variable>::new("count"),
+                },
+                decl,
+            )],
+            &Path::root()
+        ));
+        app.refresh_derived();
+
+        app.shell_events.request_overlay_run("Bad");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            {
+                let _frame = app.frame();
+            }
+            if app.running.is_none() && !app.shell_events.is_running() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the overlay launch never settled"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let scope = Path::macro_(macro_id);
+        let found: Vec<String> = app
+            .problems
+            .lock()
+            .iter()
+            .filter(|problem| problem.scope == scope)
+            .map(|problem| problem.message.clone())
+            .collect();
+        assert_eq!(found.len(), 1, "one launch error at the macro: {found:?}");
+        assert!(
+            found[0].contains("Bad"),
+            "the error names the macro: {}",
+            found[0]
         );
     }
 

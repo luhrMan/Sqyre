@@ -263,6 +263,24 @@
       "path": "sqyre-next-persist/src/settings/",
       "floor": 83.0,
       "note": "settings types, retained choices, load/save; measured−2pp 2026-12-14"
+    },
+    {
+      "name": "next-adapters-shell",
+      "path": "sqyre-next-adapters/src/shell.rs",
+      "floor": 87.7,
+      "note": "shell handler install and document picks over sqyre-android; measured−2pp 2026-12-14"
+    },
+    {
+      "name": "next-app-android",
+      "path": "sqyre-next-app/src/android/mod.rs",
+      "floor": 84.3,
+      "note": "ShellEvents slots and the overlay-run launch; measured−2pp 2026-12-14"
+    },
+    {
+      "name": "next-app-android-kit",
+      "path": "sqyre-next-app/src/android/kit.rs",
+      "floor": 98.0,
+      "note": "the Android kit snapshot; measured−2pp 2026-12-14"
     }
   ]
 }

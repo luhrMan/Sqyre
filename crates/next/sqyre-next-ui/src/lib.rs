@@ -35,6 +35,8 @@ pub use path::{Path, Segment};
 pub use problem::{Problem, Problems, Severity};
 pub use repaint::Repaint;
 pub use services::{Capability, Services};
+#[cfg(target_os = "android")]
+pub use shell::run_android;
 pub use shell::{run, RunError, ShellOptions};
 pub use view::{
     App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, RefOption, RefOptions,

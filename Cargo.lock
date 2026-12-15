@@ -4934,6 +4934,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "parking_lot 0.13.0",
+ "sqyre-android",
  "sqyre-capture",
  "sqyre-domain",
  "sqyre-hotkeys",
@@ -4968,6 +4969,7 @@ dependencies = [
  "sqyre-next-validate",
  "tempfile",
  "thiserror 2.0.21",
+ "winit",
 ]
 
 [[package]]
@@ -5077,6 +5079,7 @@ dependencies = [
  "sqyre-next-theme",
  "thiserror 2.0.21",
  "trybuild",
+ "winit",
 ]
 
 [[package]]

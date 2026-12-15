@@ -19,6 +19,7 @@ sqyre-next-ports = { path = "../sqyre-next-ports" }
 sqyre-capture = { path = "../../sqyre-capture" }
 sqyre-input = { path = "../../sqyre-input" }
 sqyre-vision = { path = "../../sqyre-vision" }
+sqyre-android = { path = "../../sqyre-android" }
 # The old types the kept crates' API speaks (next-run decision 11; ends at
 # the switch-over).
 sqyre-domain = { path = "../../sqyre-domain" }

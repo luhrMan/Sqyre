@@ -21,6 +21,12 @@ impl LibraryLookup {
     pub fn new(library: Library) -> Self {
         Self { library }
     }
+
+    /// A macro's identity by its name key, for scoping reports
+    /// made from a snapshot (an overlay tap's errors).
+    pub fn macro_id(&self, name: &NameKey) -> Option<sqyre_next_domain::EntityId<kind::Macro>> {
+        self.library.macros().id(name)
+    }
 }
 
 impl MacroLookup for LibraryLookup {

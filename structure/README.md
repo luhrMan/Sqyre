@@ -1034,7 +1034,19 @@ stopping the run; Settings → Permissions — probe rows from
 thread through Jobs, only-needed filtering, revoke marking the
 portal rows needed again before the re-probe; and startup
 pruning of old trash in `SqyreApp::load`, a failure a root
-problem and a log line, never a refused start).
+problem and a log line, never a refused start). Commit 8a has
+landed: the Android shell's Rust half — `ShellEvents` in
+`sqyre-next-app/src/android/` (stop, continue, overlay-run and
+document-pick slots as app-owned values, handed once to
+`sqyre-next-adapters::install_shell_handlers` and its
+`DocumentPicks` handle over the kept `sqyre-android`), the Android
+kit snapshot (one `RunKit` over a library snapshot) rebuilt only
+through `ShellEvents` on commits and settled settings changes —
+a generation counter proves no frame rebuilds it — an overlay tap
+launching through the kit on a job the next frame adopts as the
+running run, and `android_main` plus the cdylib crate-type the
+`next` flavor loads. The overlay hosts stay `next-overlay`'s, and
+no slot exists for them.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

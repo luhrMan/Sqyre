@@ -383,7 +383,11 @@ fn no_new_crate_depends_on_egui_except_ui_and_overlay() {
 
 #[test]
 fn every_new_crate_forbids_unsafe_code() {
-    let ffi_crates: BTreeSet<&str> = BTreeSet::new();
+    // `sqyre-next-app` has one FFI item: the `android_main` entry
+    // `NativeActivity` calls by name (8a). Its lib root therefore
+    // carries `#![deny(unsafe_code)]` with one reasoned
+    // `#[expect(unsafe_code)]` on that entry instead of `forbid`.
+    let ffi_crates: BTreeSet<&str> = BTreeSet::from(["sqyre-next-app"]);
 
     for package in next_packages() {
         let name = package_name(&package).to_string();
