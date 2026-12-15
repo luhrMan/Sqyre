@@ -228,7 +228,7 @@ pub struct SettingsSectionsView<'a> {
 
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row("settings", None, self.query, None);
+        cx.search_row("settings", None, self.query, None, None);
         if self.sections.is_empty() {
             cx.text(&format!("No match for \"{}\"", self.query.trim()));
             return;
@@ -783,7 +783,43 @@ pub struct MacroListView<'a> {
 
 impl View for MacroListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row("macros", Some(Command::New), self.query, Some(self.sort));
+        // The grouped list's expand/collapse-all toggle
+        // (lists.md): shown only when a group row stands, labelled
+        // by whether any group is closed in the rows as derived.
+        let any_collapsed = self.macros.iter().any(|row| {
+            matches!(
+                row,
+                MacroListRow::Group {
+                    collapsed: true,
+                    ..
+                }
+            )
+        });
+        let has_groups = self
+            .macros
+            .iter()
+            .any(|row| matches!(row, MacroListRow::Group { .. }));
+        let outcome = cx.search_row(
+            "macros",
+            Some(Command::New),
+            self.query,
+            Some(self.sort),
+            has_groups.then_some(any_collapsed),
+        );
+        if outcome.expand_clicked {
+            if any_collapsed {
+                self.collapsed.clear();
+            } else {
+                self.collapsed.clear();
+                self.collapsed
+                    .extend(self.macros.iter().filter_map(|row| match row {
+                        MacroListRow::Group { key, .. } => Some(key.clone()),
+                        MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => None,
+                    }));
+            }
+            let path = cx.child_path(Segment::Field("groups"));
+            cx.intent(Intent::Edited(path));
+        }
         let macros = self.macros;
         let selected = self.selected;
         let selected_broken = self.selected_broken;
@@ -1607,7 +1643,7 @@ pub struct LogsWindowView<'a> {
 impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
-            cx.search_row("logs", None, self.query, None);
+            cx.search_row("logs", None, self.query, None, None);
             if cx.icon_button(ButtonIcon::Glyph(glyph::ERASER), "Clear log") {
                 let path = self.path.child(Segment::Field("log-clear"));
                 cx.intent(Intent::Edited(path));
@@ -2587,7 +2623,13 @@ pub struct ProgramListView<'a> {
 
 impl View for ProgramListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row("programs", Some(Command::New), self.query, Some(self.sort));
+        cx.search_row(
+            "programs",
+            Some(Command::New),
+            self.query,
+            Some(self.sort),
+            None,
+        );
         let programs = self.programs;
         let selected = self.selected;
         let selected_broken = self.selected_broken;
@@ -2704,6 +2746,7 @@ impl View for DataCenterView<'_> {
             Some(Command::New),
             self.query,
             self.sort.as_deref_mut(),
+            None,
         );
         if !self.program_selected {
             cx.text("Select a program");

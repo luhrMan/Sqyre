@@ -89,6 +89,7 @@ pub mod glyph {
     pub const SPARKLE: &str = regular::SPARKLE;
     pub const STOP: &str = regular::STOP;
     pub const TREE_STRUCTURE: &str = regular::TREE_STRUCTURE;
+    pub const SQUARE_SPLIT_VERTICAL: &str = regular::SQUARE_SPLIT_VERTICAL;
     pub const TRASH: &str = regular::TRASH;
     pub const X: &str = regular::X;
     // The Data Editor's tabs (next-app): a database for the page,

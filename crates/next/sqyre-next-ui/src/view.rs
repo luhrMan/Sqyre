@@ -675,18 +675,23 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A list's search row (lists.md): filter field, sort toggle
-    /// when `sort` is given, and the list's `New` command button
-    /// when `new` is given. Emits `Edited` at the search path when
-    /// the query or sort changes and `Run(new)` on `New`.
-    /// Returns whether the query or sort changed.
+    /// when `sort` is given, expand/collapse all when the list is
+    /// grouped (`any_collapsed`: whether any group is closed),
+    /// and the list's `New` command button when `new` is given.
+    /// Emits `Edited` at the search path when the query or sort
+    /// changes and `Run(new)` on `New`. The expand/collapse click
+    /// is reported in the outcome for the caller (the group's
+    /// owner) to act on, as a group header's toggle is.
     pub fn search_row(
         &mut self,
         list: &str,
         new: Option<Command>,
         query: &mut String,
         sort: Option<&mut SortDir>,
-    ) -> bool {
-        let outcome = widgets::list::search_row(self.ui, list, query, sort, new.is_some());
+        any_collapsed: Option<bool>,
+    ) -> SearchOutcome {
+        let outcome =
+            widgets::list::search_row(self.ui, list, query, sort, new.is_some(), any_collapsed);
         if outcome.changed {
             let path = self.child_path(Segment::Field("search"));
             self.intent(Intent::Edited(path));
@@ -697,7 +702,10 @@ impl<'a> ShowCx<'a> {
                 self.intent(Intent::Run(path, command));
             }
         }
-        outcome.changed
+        SearchOutcome {
+            changed: outcome.changed,
+            expand_clicked: outcome.expand_clicked,
+        }
     }
 
     /// One selectable row with its row menu (the commands its kind
@@ -1168,6 +1176,16 @@ pub enum PaletteOutcome {
     Closed,
     /// Still open, nothing happened.
     Open,
+}
+
+/// What a search row did this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SearchOutcome {
+    /// The query or the sort changed (`Edited` already emitted).
+    pub changed: bool,
+    /// The expand/collapse-all button was clicked: the caller,
+    /// which owns the groups, flips them and reports the edit.
+    pub expand_clicked: bool,
 }
 
 /// What a menu row did this frame.

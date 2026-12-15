@@ -64,6 +64,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/next/sqyre-next-app/src/lib.rs::empty_and_no_match_states_say_so`
 - the one where a search row holds a query → its Clear button empties the query
   `Test: crates/next/sqyre-next-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+- the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
+  `Test: crates/next/sqyre-next-app/src/lib.rs::search_row_expand_and_collapse_all_toggle_every_group`
 - the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
   `Test: crates/next/sqyre-next-app/src/lib.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
 

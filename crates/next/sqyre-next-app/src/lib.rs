@@ -5407,12 +5407,13 @@ impl SqyreApp {
             self.import_ai();
             return;
         }
-        // A list group header toggled (the view already flipped the
+        // A list group header toggled, or expand/collapse-all
+        // flipped every group (the view already flipped the
         // collapsed set; the rows rebuild here).
         if path
             .segments()
             .iter()
-            .any(|segment| matches!(segment, Segment::Field("group")))
+            .any(|segment| matches!(segment, Segment::Field("group" | "groups")))
         {
             self.recompute_macro_rows();
             return;
@@ -9920,6 +9921,45 @@ mod tests {
             1,
             "other groups stay"
         );
+    }
+
+    /// The grouped macro list's search row carries the
+    /// expand/collapse-all toggle (lists.md): absent with no
+    /// groups, reading Collapse all while every group is open and
+    /// Expand all once any is closed, flipping every group a click.
+    #[test]
+    fn search_row_expand_and_collapse_all_toggle_every_group() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(
+            !harness.has_label("Expand all") && !harness.has_label("Collapse all"),
+            "no groups, no toggle"
+        );
+        tagged_macro(harness.state_mut(), "Barley", &["Farm"]);
+        tagged_macro(harness.state_mut(), "Wheat", &["Farm/Wheat"]);
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Collapse all"),
+            "every group open: the toggle collapses all"
+        );
+        harness.click_label("Collapse all");
+        harness.run_steps(2);
+        assert!(
+            harness.rects_containing("Wheat").is_empty(),
+            "every group collapsed"
+        );
+        assert!(
+            harness.has_label("Expand all"),
+            "a group is closed: the toggle expands all"
+        );
+        harness.click_label("Expand all");
+        harness.run_steps(2);
+        assert!(
+            !harness.rects_containing("Wheat").is_empty(),
+            "every group expanded again"
+        );
+        assert!(harness.has_label("Collapse all"));
     }
 
     /// A filter opens the groups that hold a match and hides groups

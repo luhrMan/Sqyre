@@ -1487,7 +1487,13 @@ mod tests {
 
     impl View for SearchRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.search_row("things", Some(Command::New), self.query, Some(self.sort));
+            cx.search_row(
+                "things",
+                Some(Command::New),
+                self.query,
+                Some(self.sort),
+                None,
+            );
         }
     }
 
@@ -2750,7 +2756,7 @@ mod tests {
     impl View for SlashRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.text_edit("Name", self.name);
-            cx.search_row("things", None, self.query, Some(self.sort));
+            cx.search_row("things", None, self.query, Some(self.sort), None);
         }
     }
 

@@ -132,20 +132,25 @@ pub(crate) struct SearchRowOutcome {
     pub changed: bool,
     /// The list's `New` button was clicked.
     pub new_clicked: bool,
+    /// The expand/collapse-all button was clicked (a grouped
+    /// list only: `any_collapsed` given to [`search_row`]).
+    pub expand_clicked: bool,
 }
 
 /// The search row at a list's top (lists.md): magnifier, field,
 /// clear, then the list's actions — the sort toggle when the list
-/// is name-sorted (`sort` given), `New` when `show_new`. The row
-/// is always there, even over an empty list. The field's hint
-/// (`Search {list}`) shows while it is empty and is its
-/// accessible name (`surfaces.md`).
+/// is name-sorted (`sort` given), expand/collapse all when it is
+/// grouped (`any_collapsed`: whether any group is closed), `New`
+/// when `show_new`. The row is always there, even over an empty
+/// list. The field's hint (`Search {list}`) shows while it is
+/// empty and is its accessible name (`surfaces.md`).
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
     list: &str,
     query: &mut String,
     sort: Option<&mut SortDir>,
     show_new: bool,
+    any_collapsed: Option<bool>,
 ) -> SearchRowOutcome {
     let mut outcome = SearchRowOutcome::default();
     ui.horizontal(|ui| {
@@ -163,6 +168,7 @@ pub(crate) fn search_row(
         let buttons = 1
             + usize::from(!query.is_empty())
             + usize::from(sort.is_some())
+            + usize::from(any_collapsed.is_some())
             + usize::from(show_new);
         // Last frame's focus, kept in egui memory: egui surrenders
         // a focused field's focus on Esc before the frame paints,
@@ -224,6 +230,19 @@ pub(crate) fn search_row(
             if super::icon_button(ui, &ButtonIcon::Glyph(sort.glyph()), &name) {
                 *sort = sort.toggled();
                 outcome.changed = true;
+            }
+        }
+        // Expand or collapse all (lists.md): a grouped list's
+        // toggle, labelled by what it will do — expand while any
+        // group is closed, else collapse.
+        if let Some(any_collapsed) = any_collapsed {
+            let (icon, name) = if any_collapsed {
+                (glyph::TREE_STRUCTURE, "Expand all")
+            } else {
+                (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
+            };
+            if super::icon_button(ui, &ButtonIcon::Glyph(icon), name) {
+                outcome.expand_clicked = true;
             }
         }
         if show_new

@@ -118,8 +118,8 @@ still blocks gate 1, by kind:
   choices, marking what Overwrite would clear, Enter, dangerous
   styling, the twelve-line limit, macro-delete listing its overlay
   buttons); list keys (↑/↓ wrap, Enter, suggestion wrap, an outside
-  selection scrolling into view) and the search row's
-  expand/collapse and refresh actions; a filter opening a collapsed
+  selection scrolling into view) and the search row's refresh
+  action; a filter opening a collapsed
   Advanced group; Enter on Save/confirm outside the YAML builder; a
   replaced prompt refocusing its search; pill variable-reference
   chips; the Logs hover outline on
