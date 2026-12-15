@@ -191,6 +191,31 @@ impl Library {
         path.is_file().then_some(path)
     }
 
+    /// The saved example image of search area `area` in
+    /// `program`, when the library holds the area (at any
+    /// resolution) and its image is on disk: the cell canvas's
+    /// ground (`data-editor-forms.md`).
+    pub fn search_area_file(
+        &self,
+        data: &DataDir,
+        program: &NameKey,
+        area: &NameKey,
+    ) -> Option<std::path::PathBuf> {
+        let program_name = self.programs.name(program)?;
+        let holder = self.program(program)?;
+        let area_name = holder
+            .coordinates
+            .values()
+            .find_map(|coordinates| coordinates.search_areas.name(area))?;
+        let relative = files::entity_file(
+            EntityKind::Of(sqyre_next_domain::ProgramEntityKind::SearchArea),
+            program_name,
+            area_name.as_str(),
+        )?;
+        let path = data.path().join(relative);
+        path.is_file().then_some(path)
+    }
+
     /// Reads each item's icon files into its variant list: `{item}~{variant}.png`
     /// in `images/icons/{program}/`. A file whose variant name is one already
     /// read (differing only in case) is left on disk, ignored.

@@ -304,7 +304,7 @@ impl ViewCx for FrameCx {
             CoordRef::Entity(target) => self
                 .geometries
                 .area(target.area.program.key(), target.area.name.key())
-                .copied(),
+                .cloned(),
             _ => None,
         }
     }

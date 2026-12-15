@@ -62,6 +62,12 @@ An overlay button belongs to a program and starts one macro; how it is named aft
   `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_right_drag_subtracts_and_right_click_removes`
 - the one where a cell drag grows out to row 2, col 3 then shrinks back to row 1, col 1, over a selection holding row 3, col 4 → only row 1, col 1 is added, the grown preview is dropped, and row 3, col 4 stays
   `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_shrinking_a_drag_drops_only_its_preview`
+- the one where a ForEachCell reference to Game~Grid is the whole area and its Cells grid control is clicked twice → no canvas shows while whole, the picker opens on the whole 3×4 grid, and the second click returns the reference to the whole area
+  `Test: crates/next/sqyre-next-ui/src/test.rs::grid_control_opens_and_closes_the_cell_picker`
+- the one where cells are selected on the canvas → each selected cell paints its own stroke inside the cell
+  `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_left_click_adds_its_cell`
+- the one where Game's Inv search area has a saved image on disk and is selected in the Data Editor → its bytes reach the editor's canvas and the walk's cell-canvas geometry for the same area
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_search_areas_saved_image_reaches_its_canvases`
 
 ### Masks
 

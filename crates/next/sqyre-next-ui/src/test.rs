@@ -2256,6 +2256,7 @@ mod tests {
                 root: crate::SearchAreaEditor {
                     area: &mut self.area,
                     monitor_size: (200, 100),
+                    image: None,
                 },
                 jobs: self.jobs.clone(),
                 cx: &self.cx,
@@ -2374,6 +2375,7 @@ mod tests {
                 monitor_size: (200, 100),
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
+                image: None,
             },
         );
         app.cx = crate::view::FrameCx::with_geometries(
@@ -2384,10 +2386,10 @@ mod tests {
         );
         let mut harness = Harness::new(app);
         harness.run_steps(2);
-        // The field's own label and the canvas share the name
-        // "Cells"; the canvas is the largest of the rects.
+        // The canvas carries its own accessible name, distinct
+        // from the field's label and the grid control.
         let rect = harness
-            .rects_containing("Cells")
+            .label_rects("Cell selection canvas")
             .into_iter()
             .max_by(|a, b| {
                 ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1])))
@@ -2408,19 +2410,22 @@ mod tests {
     }
 
     /// A ForEachCell form over Game~Grid (3x4 at 200x100) with the
-    /// given cells selected, plus the canvas rect.
+    /// given cells selected (`None` = the whole area), plus the
+    /// canvas rect when the picker is open.
     fn cells_harness(
-        initial: sqyre_next_domain::CellSelection,
-    ) -> (Harness<FormApp<sqyre_next_domain::ActionKind>>, [f32; 4]) {
+        initial: Option<sqyre_next_domain::CellSelection>,
+    ) -> (
+        Harness<FormApp<sqyre_next_domain::ActionKind>>,
+        Option<[f32; 4]>,
+    ) {
         use sqyre_next_domain::{
-            kind, ActionKind, ActionType, AreaTarget, CellSelection, CoordRef, EntityName,
-            EntityRef,
+            kind, ActionKind, ActionType, AreaTarget, CoordRef, EntityName, EntityRef,
         };
         let mut kind_value = ActionKind::blank(ActionType::ForEachCell);
         if let ActionKind::ForEachCell(f) = &mut kind_value {
             f.cells = CoordRef::Entity(AreaTarget {
                 area: EntityRef::new("Game", "Grid"),
-                cells: Some(initial),
+                cells: initial,
             });
         }
         let mut app = FormApp::new(kind_value);
@@ -2432,6 +2437,7 @@ mod tests {
                 monitor_size: (200, 100),
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
+                image: None,
             },
         );
         app.cx = crate::view::FrameCx::with_geometries(
@@ -2443,13 +2449,11 @@ mod tests {
         let mut harness = Harness::new(app);
         harness.run_steps(2);
         let rect = harness
-            .rects_containing("Cells")
+            .label_rects("Cell selection canvas")
             .into_iter()
             .max_by(|a, b| {
                 ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1])))
-            })
-            .expect("cell canvas renders");
-        let _ = CellSelection::default();
+            });
         (harness, rect)
     }
 
@@ -2507,7 +2511,8 @@ mod tests {
     #[test]
     fn cell_canvas_right_drag_subtracts_and_right_click_removes() {
         use sqyre_next_domain::CellSelection;
-        let (mut harness, rect) = cells_harness(CellSelection::from_range(1, 1, 3, 4));
+        let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 3, 4)));
+        let rect = rect.expect("cell canvas renders");
         cell_pointer_drag(
             &mut harness,
             &[
@@ -2540,7 +2545,8 @@ mod tests {
     #[test]
     fn cell_canvas_left_click_adds_its_cell() {
         use sqyre_next_domain::CellSelection;
-        let (mut harness, rect) = cells_harness(CellSelection::from_range(1, 1, 1, 1));
+        let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 1, 1)));
+        let rect = rect.expect("cell canvas renders");
         cell_pointer_drag(
             &mut harness,
             &[canvas_point(rect, (200, 100), 50, 30)],
@@ -2558,7 +2564,8 @@ mod tests {
     #[test]
     fn cell_canvas_shrinking_a_drag_drops_only_its_preview() {
         use sqyre_next_domain::CellSelection;
-        let (mut harness, rect) = cells_harness(CellSelection::from_range(3, 4, 3, 4));
+        let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(3, 4, 3, 4)));
+        let rect = rect.expect("cell canvas renders");
         cell_pointer_drag(
             &mut harness,
             &[
@@ -2578,6 +2585,37 @@ mod tests {
             selected.contains(3, 4),
             "the pre-existing selection outside the drag survives"
         );
+    }
+
+    /// The grid control (data-editor-forms.md): a whole-area
+    /// reference shows it without a canvas; clicking it opens
+    /// the cell picker on the whole grid, and clicking again
+    /// returns the reference to the whole area.
+    #[test]
+    fn grid_control_opens_and_closes_the_cell_picker() {
+        use sqyre_next_domain::{ActionKind, CoordRef};
+        let (mut harness, rect) = cells_harness(None);
+        assert!(rect.is_none(), "no canvas while the reference is whole");
+        assert!(harness.has_label("Cells grid"), "the grid control shows");
+        harness.click_label("Cells grid");
+        harness.run_steps(2);
+        let selected = selected_cells(&harness);
+        assert_eq!(
+            selected.len(),
+            12,
+            "opening the picker selects the whole 3x4 grid: {selected:?}"
+        );
+        harness.click_label("Cells grid");
+        harness.run_steps(2);
+        match &harness.state().value {
+            ActionKind::ForEachCell(f) => match &f.cells {
+                CoordRef::Entity(target) => {
+                    assert!(target.cells.is_none(), "closing returns to the whole area");
+                }
+                other => panic!("expected an entity reference, got {other:?}"),
+            },
+            other => panic!("expected ForEachCell, got {other:?}"),
+        }
     }
 
     #[test]

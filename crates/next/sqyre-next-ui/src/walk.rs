@@ -215,13 +215,16 @@ fn generic_edit(
 fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) {
     let path = cx.child_path(Segment::Field(spec.key));
     let problems = cx.problems_at(&path);
-    // A cells reference over a known area draws its cell canvas
-    // full-width below the text+picker row (in the row it would
-    // squeeze to nothing); the entity itself stays reference-only
-    // here — its geometry edits live in the Data Editor.
+    // A reference to a known area carries the grid control
+    // (`data-editor-forms.md`): whole-area by default, the Cells
+    // toggle opens its cell canvas full-width below the
+    // text+picker row (in the row it would squeeze to nothing)
+    // over the area's saved example image; the entity itself
+    // stays reference-only here — its geometry edits live in
+    // the Data Editor.
     let cells_geometry = if let FieldMut::Area(value) = &field {
         cx.area_geometry(value)
-            .filter(|_| matches!(&**value, CoordRef::Entity(target) if target.cells.is_some()))
+            .filter(|_| matches!(&**value, CoordRef::Entity(_)))
     } else {
         None
     };
@@ -236,23 +239,48 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 })
             });
             if let CoordRef::Entity(target) = &mut *value {
-                if let Some(cells) = &mut target.cells {
-                    let mut rect = geometry.rect;
-                    changed |= scoped(cx, Segment::Field(spec.key), |cx| {
-                        cx.vertical(|cx| {
-                            let (ui, _view_cx, _intents, theme, _place, _textures) = cx.parts();
-                            crate::widgets::coord::area_canvas(
+                changed |= scoped(cx, Segment::Field(spec.key), |cx| {
+                    cx.vertical(|cx| {
+                        let cells_on = target.cells.is_some();
+                        let mut toggled = false;
+                        if cx.tab_button(
+                            ButtonIcon::Glyph(glyph::SQUARES_FOUR),
+                            "Cells grid",
+                            cells_on,
+                        ) {
+                            if cells_on {
+                                target.cells = None;
+                            } else {
+                                target.cells = Some(sqyre_next_domain::CellSelection::from_range(
+                                    1,
+                                    1,
+                                    geometry.grid.0 as i32,
+                                    geometry.grid.1 as i32,
+                                ));
+                            }
+                            toggled = true;
+                        }
+                        let mut canvas_changed = false;
+                        if let Some(cells) = &mut target.cells {
+                            let mut rect = geometry.rect;
+                            let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
+                            canvas_changed = crate::widgets::coord::area_canvas(
                                 ui,
+                                textures,
                                 theme,
-                                geometry.monitor_size,
                                 &mut rect,
-                                geometry.grid,
-                                Some(cells),
-                                "Cells",
-                            )
-                        })
-                    });
-                }
+                                crate::widgets::coord::AreaCanvas {
+                                    monitor_size: geometry.monitor_size,
+                                    grid: geometry.grid,
+                                    cells: Some(cells),
+                                    image: geometry.image.as_ref().map(|v| v.as_slice()),
+                                },
+                                "Cell selection canvas",
+                            );
+                        }
+                        toggled || canvas_changed
+                    })
+                });
             }
             changed
         }

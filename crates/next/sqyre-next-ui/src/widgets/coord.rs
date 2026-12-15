@@ -22,12 +22,15 @@ use crate::view::{ShowCx, View};
 
 /// One search area's recorded geometry, as the app derived it for
 /// the walk's cell canvas: monitor pixels, the area rect
-/// (left, top, right, bottom), and its grid (rows, cols).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// (left, top, right, bottom), its grid (rows, cols), and its
+/// saved example image's bytes when one is on disk — the grid
+/// paints over it (`data-editor-forms.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AreaGeometry {
     pub monitor_size: (u32, u32),
     pub rect: (i32, i32, i32, i32),
     pub grid: (u32, u32),
+    pub image: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 /// One point's recorded geometry.
@@ -348,29 +351,54 @@ fn preview_selection(drag: &CellDrag, current: (i32, i32)) -> CellSelection {
     sel
 }
 
+/// What an area canvas needs beyond the rect it edits: the
+/// monitor it sits on, its grid (rows, cols), optionally the
+/// cell selection being picked (which fixes the rect), and the
+/// saved example image the grid paints over.
+pub(crate) struct AreaCanvas<'a> {
+    pub monitor_size: (u32, u32),
+    pub grid: (u32, u32),
+    pub cells: Option<&'a mut CellSelection>,
+    pub image: Option<&'a [u8]>,
+}
+
 /// The search-area canvas: the area rect over its monitor,
-/// draggable by body or corners. With `cells`, the rect is fixed
+/// draggable by body or corners, its saved example image under
+/// the grid when one is on disk. With `cells`, the rect is fixed
 /// and primary/secondary drags select cells instead (today's
 /// collection picker semantics). Returns whether anything changed.
 pub(crate) fn area_canvas(
     ui: &mut egui::Ui,
+    textures: &mut super::texture::TextureStore,
     theme: &Theme,
-    monitor_size: (u32, u32),
     rect: &mut (i32, i32, i32, i32),
-    grid: (u32, u32),
-    cells: Option<&mut CellSelection>,
+    canvas: AreaCanvas<'_>,
     alt: &str,
 ) -> bool {
+    let AreaCanvas {
+        monitor_size,
+        grid,
+        cells,
+        image,
+    } = canvas;
     let (map, response) = allocate_canvas(ui, theme, monitor_size);
     let palette = theme.palette();
     let pen = Pen::new(ui.painter());
     let area_rect = map.rect_canvas(*rect);
-    // Area fill + outline.
-    pen.rect_filled(
-        area_rect,
-        Points::measured(0.0),
-        to_egui_color(palette.accent_wash),
-    );
+    // The saved example image under the grid, else the wash.
+    match image.and_then(|bytes| textures.bytes(ui.ctx(), "search-area", bytes)) {
+        Some(tex) => pen.image(
+            tex.id(),
+            area_rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        ),
+        None => pen.rect_filled(
+            area_rect,
+            Points::measured(0.0),
+            to_egui_color(palette.accent_wash),
+        ),
+    }
     pen.rect_stroke(
         area_rect,
         Points::measured(0.0),
@@ -381,9 +409,18 @@ pub(crate) fn area_canvas(
     let changed = match cells {
         Some(selection) => {
             let fill = to_egui_color(palette.accent_selected);
+            let stroke = pen.stroke(Points::from(Line::Focus), to_egui_color(palette.accent));
             for (row, col) in selection.iter() {
                 let cell = cell_rect_canvas(&map, *rect, grid, row, col);
                 pen.rect_filled(cell, Points::measured(0.0), fill);
+                // Each selected cell paints its own stroke
+                // inside the cell (`data-editor-forms.md`).
+                pen.rect_stroke(
+                    cell,
+                    Points::measured(0.0),
+                    stroke,
+                    egui::StrokeKind::Inside,
+                );
             }
             update_cell_selection(ui, &response, &map, *rect, grid, selection)
         }
@@ -556,27 +593,37 @@ fn literal_rect(area: &SearchArea) -> Option<(i32, i32, i32, i32)> {
 }
 
 /// The search-area entity editor: its rect drawn on its monitor
-/// (dragged by body or corners), numeric fields below.
+/// (dragged by body or corners) over its saved example image
+/// when one is on disk, numeric fields below.
 pub struct SearchAreaEditor<'a> {
     pub area: &'a mut SearchArea,
     pub monitor_size: (u32, u32),
+    pub image: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 impl View for SearchAreaEditor<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let theme: &Theme = cx.theme();
         match literal_rect(self.area) {
             Some(mut rect) => {
                 let grid = (self.area.rows.get(), self.area.cols.get());
-                if area_canvas(
-                    cx.ui(),
-                    theme,
-                    self.monitor_size,
-                    &mut rect,
-                    grid,
-                    None,
-                    "Search area",
-                ) {
+                let image = self.image.clone();
+                let changed = {
+                    let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
+                    area_canvas(
+                        ui,
+                        textures,
+                        theme,
+                        &mut rect,
+                        AreaCanvas {
+                            monitor_size: self.monitor_size,
+                            grid,
+                            cells: None,
+                            image: image.as_ref().map(|v| v.as_slice()),
+                        },
+                        "Search area",
+                    )
+                };
+                if changed {
                     self.area.left_x = ScalarValue::Int(rect.0 as i64);
                     self.area.top_y = ScalarValue::Int(rect.1 as i64);
                     self.area.right_x = ScalarValue::Int(rect.2 as i64);
@@ -656,6 +703,7 @@ mod tests {
                 monitor_size: (200, 100),
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
+                image: None,
             },
         );
         // A case-only twin spelling finds the same geometry.

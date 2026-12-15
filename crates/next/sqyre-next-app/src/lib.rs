@@ -707,6 +707,9 @@ pub struct SqyreApp {
     /// selected variant's, the selected mask's own image, and an
     /// item image the selected mask previews over.
     item_image_bytes: Option<Arc<[u8]>>,
+    /// The selected search area's saved example image bytes,
+    /// under its editor canvas's grid (`data-editor-forms.md`).
+    area_image_bytes: Option<Arc<Vec<u8>>>,
     mask_image_bytes: Option<Arc<[u8]>>,
     mask_preview_bytes: Option<Arc<[u8]>>,
     mask_has_image: bool,
@@ -972,6 +975,7 @@ impl SqyreApp {
             renaming_variant: None,
             variant_rename_text: String::new(),
             item_image_bytes: None,
+            area_image_bytes: None,
             mask_image_bytes: None,
             mask_preview_bytes: None,
             mask_has_image: false,
@@ -3545,7 +3549,11 @@ impl SqyreApp {
         self.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
         let options = Arc::new(build_ref_options(&library));
-        let geometries = Arc::new(build_coord_geometries(&library, self.primary_resolution));
+        let geometries = Arc::new(build_coord_geometries(
+            &library,
+            &self.data_dir,
+            self.primary_resolution,
+        ));
         self.cx = FrameCx::with_geometries(
             self.services.clone(),
             self.problems.clone(),
@@ -4974,6 +4982,7 @@ impl SqyreApp {
     fn derive_data_images(&mut self) {
         self.variant_rows.clear();
         self.item_image_bytes = None;
+        self.area_image_bytes = None;
         self.mask_image_bytes = None;
         self.mask_preview_bytes = None;
         self.mask_has_image = false;
@@ -5120,6 +5129,20 @@ impl SqyreApp {
                                 entity_path: program_path(program_id).child(Segment::Point(id)),
                             });
                         }
+                    }
+                }
+            }
+            Some(DataSelection::SearchArea(area_id)) => {
+                let area_key = program
+                    .coordinates
+                    .values()
+                    .find_map(|coordinates| coordinates.search_areas.by_id(area_id))
+                    .map(|(name, _)| name.key().clone());
+                if let Some(key) = area_key {
+                    if let Some(path) =
+                        library.search_area_file(&self.data_dir, program_name.key(), &key)
+                    {
+                        self.area_image_bytes = std::fs::read(path).ok().map(std::sync::Arc::from);
                     }
                 }
             }
@@ -6977,6 +7000,7 @@ fn mark_portal_revoked(rows: &mut [sqyre_next_adapters::PermissionRow]) {
 
 fn build_coord_geometries(
     library: &sqyre_next_persist::Library,
+    data: &sqyre_next_persist::DataDir,
     primary: Option<Resolution>,
 ) -> sqyre_next_ui::CoordGeometries {
     use sqyre_next_domain::{Coordinates, NameKey};
@@ -7039,6 +7063,10 @@ fn build_coord_geometries(
             let (Some(l), Some(t), Some(r), Some(b)) = rect else {
                 continue;
             };
+            let image = library
+                .search_area_file(data, program_name.key(), area_name.key())
+                .and_then(|path| std::fs::read(path).ok())
+                .map(std::sync::Arc::from);
             geometries.insert_area(
                 program_name,
                 area_name,
@@ -7046,6 +7074,7 @@ fn build_coord_geometries(
                     monitor_size: (resolution.width.get(), resolution.height.get()),
                     rect: (l, t, r, b),
                     grid: (area.rows.get(), area.cols.get()),
+                    image,
                 },
             );
         }
@@ -7360,6 +7389,7 @@ impl App for SqyreApp {
                             editor: Some(sqyre_next_ui::SearchAreaEditor {
                                 area: &mut draft.value,
                                 monitor_size,
+                                image: self.area_image_bytes.clone(),
                             }),
                             path: entity_path.clone(),
                             dirty: self.data_dirty,
@@ -12272,6 +12302,79 @@ mod tests {
         assert!(
             messages.iter().any(|m| m.contains("Bake")),
             "the refusal is reported: {messages:?}"
+        );
+    }
+
+    /// A search area's saved example image is derived for its
+    /// canvases (data-editor-forms.md): selecting the area reads
+    /// its image bytes for the editor, and the walk's geometry
+    /// for the area carries the same image under its grid.
+    #[test]
+    fn a_search_areas_saved_image_reaches_its_canvases() {
+        use sqyre_next_domain::Resolution;
+        use sqyre_next_ui::ViewCx as _;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let resolution = Resolution::new(
+            std::num::NonZeroU32::new(800).expect("800"),
+            std::num::NonZeroU32::new(600).expect("600"),
+        );
+        let image_dir = dir.path().join("data/images/SearchAreas/Game");
+        std::fs::create_dir_all(&image_dir).expect("image dir");
+        std::fs::write(image_dir.join("Inv.png"), b"area-bytes").expect("image file");
+        let created = Op::create::<SearchArea>(
+            sqyre_next_persist::InProgram {
+                program: target,
+                at: resolution,
+                name: EntityName::<kind::SearchArea>::new("Inv"),
+            },
+            SearchArea::default(),
+        );
+        assert!(app.commit_ops(vec![created], &Path::root()));
+        app.refresh_derived();
+        let area_id = app
+            .handle
+            .library()
+            .program(&NameKey::of("Game"))
+            .expect("program")
+            .coordinates
+            .values()
+            .next()
+            .expect("bucket")
+            .search_areas
+            .entries()
+            .next()
+            .map(|(id, _, _)| id)
+            .expect("area id");
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            state.selected_program = Some(program_id);
+            state.selected_data = Some(DataSelection::SearchArea(area_id));
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(
+            state.area_image_bytes.as_ref().map(|v| v.as_slice()),
+            Some(&b"area-bytes"[..]),
+            "the editor's canvas image derived from disk"
+        );
+        let coord = sqyre_next_domain::CoordRef::Entity(sqyre_next_domain::AreaTarget {
+            area: sqyre_next_domain::EntityRef::new("Game", "Inv"),
+            cells: None,
+        });
+        let geometry = state.cx.area_geometry(&coord).expect("the area's geometry");
+        assert_eq!(
+            geometry.image.as_ref().map(|v| v.as_slice()),
+            Some(&b"area-bytes"[..]),
+            "the walk's cell canvas carries the same image"
         );
     }
 
