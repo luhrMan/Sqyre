@@ -2516,6 +2516,10 @@ impl SqyreApp {
             options,
             geometries,
         );
+        self.cx.set_panels(
+            self.settings.ui.left_panel_open,
+            self.settings.ui.right_panel_open,
+        );
         // The hotkey chords follow the macros' hotkeys (the
         // chooser's groups are formed from them), and the palette
         // rebuilds from the committed library.
@@ -7246,6 +7250,12 @@ mod tests {
             "the right panel closed"
         );
         assert!(!harness.state().settings.ui.right_panel_open);
+        harness.state_mut().refresh_derived();
+        harness.run_steps(2);
+        assert!(
+            harness.label_rects("Blur").is_empty(),
+            "the closed panel stays closed across a derived refresh"
+        );
         let loaded =
             sqyre_next_persist::Settings::load(&harness.state().data_dir).expect("settings load");
         assert!(
