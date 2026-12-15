@@ -17,6 +17,7 @@ struct Fixture<A: App> {
     installed: Option<Theme>,
     frames: u32,
     textures: crate::widgets::texture::TextureStore,
+    window_hidden: bool,
 }
 
 /// A key a consumer-crate test presses, without naming egui
@@ -71,6 +72,7 @@ impl<A: App> Harness<A> {
                         &mut fixture.installed,
                         &mut fixture.frames,
                         &mut fixture.textures,
+                        &mut fixture.window_hidden,
                     );
                 },
                 Fixture {
@@ -78,6 +80,7 @@ impl<A: App> Harness<A> {
                     installed: None,
                     frames: 0,
                     textures: crate::widgets::texture::TextureStore::new(),
+                    window_hidden: false,
                 },
             );
         Self { inner }
@@ -2929,6 +2932,22 @@ mod tests {
             harness.has_label("Search things"),
             "the hint stays its accessible name once typed into"
         );
+    }
+
+    /// While the window hides for an armed capture, the shell
+    /// shows no panels (but keeps framing); unhiding brings
+    /// them back (`recording-input.md`).
+    #[test]
+    fn a_hidden_shell_shows_no_panels() {
+        let mut harness = Harness::new(CounterApp::new());
+        harness.run();
+        assert!(harness.has_label("Press me"), "the panel shows");
+        harness.state_mut().cx.set_hidden_for_recording(true);
+        harness.run_steps(3);
+        assert!(!harness.has_label("Press me"), "hidden: no panels show");
+        harness.state_mut().cx.set_hidden_for_recording(false);
+        harness.run_steps(2);
+        assert!(harness.has_label("Press me"), "unhidden: panels return");
     }
 
     /// An icon-only button's tooltip says the words its glyph

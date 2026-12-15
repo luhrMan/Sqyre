@@ -137,6 +137,7 @@ pub(crate) fn run_frame<A: App>(
     installed: &mut Option<Theme>,
     frames: &mut u32,
     textures: &mut crate::widgets::texture::TextureStore,
+    window_hidden: &mut bool,
 ) {
     // egui panel rects settle over the first frames (the centre
     // panel's rect comes from the previous frame's panel widths);
@@ -159,11 +160,25 @@ pub(crate) fn run_frame<A: App>(
             *installed = Some(theme);
         }
         jobs.attach(ui.ctx().clone());
-        let mut root = root;
-        let mut show_cx = ShowCx::new(ui, Path::root(), cx, &mut intents, &theme, textures);
-        root.show(&mut show_cx);
+        // Hidden for an armed capture (`recording-input.md`): the
+        // window unmaps and no panels show, but frames keep
+        // flowing (a tick pace) so the app polls the capture to
+        // its finish.
+        let now_hidden = cx.hidden_for_recording();
+        if now_hidden != *window_hidden {
+            *window_hidden = now_hidden;
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Visible(!now_hidden));
+        }
+        if now_hidden {
+            crate::Repaint::Tick.apply(ui.ctx());
+        } else {
+            let mut root = root;
+            let mut show_cx = ShowCx::new(ui, Path::root(), cx, &mut intents, &theme, textures);
+            root.show(&mut show_cx);
+        }
     }
-    if !intents.is_empty() {
+    if !intents.is_empty() || *window_hidden {
         app.apply(intents);
     }
 }
@@ -173,6 +188,7 @@ struct ShellApp<A: App> {
     installed: Option<Theme>,
     frames: u32,
     textures: crate::widgets::texture::TextureStore,
+    window_hidden: bool,
 }
 
 impl<A: App + 'static> eframe::App for ShellApp<A> {
@@ -183,6 +199,7 @@ impl<A: App + 'static> eframe::App for ShellApp<A> {
             &mut self.installed,
             &mut self.frames,
             &mut self.textures,
+            &mut self.window_hidden,
         );
     }
 
@@ -221,6 +238,7 @@ pub fn run_android<A: App + 'static>(
                 installed: None,
                 frames: 0,
                 textures: crate::widgets::texture::TextureStore::new(),
+                window_hidden: false,
             }))
         }),
     )?;
@@ -247,6 +265,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
                 installed: None,
                 frames: 0,
                 textures: crate::widgets::texture::TextureStore::new(),
+                window_hidden: false,
             }))
         }),
     )?;
@@ -319,8 +338,16 @@ mod tests {
         let mut installed: Option<Theme> = None;
         let mut frames = 0;
         let mut textures = crate::widgets::texture::TextureStore::new();
+        let mut window_hidden = false;
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            run_frame(ui, &mut app, &mut installed, &mut frames, &mut textures);
+            run_frame(
+                ui,
+                &mut app,
+                &mut installed,
+                &mut frames,
+                &mut textures,
+                &mut window_hidden,
+            );
         })
         .drop_without_applying_deltas();
         let gold = ctx.global_style().visuals.hyperlink_color;
@@ -328,7 +355,14 @@ mod tests {
 
         app.theme = Theme::with_accent(Color::rgb(255, 0, 0));
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            run_frame(ui, &mut app, &mut installed, &mut frames, &mut textures);
+            run_frame(
+                ui,
+                &mut app,
+                &mut installed,
+                &mut frames,
+                &mut textures,
+                &mut window_hidden,
+            );
         })
         .drop_without_applying_deltas();
         let red = ctx.global_style().visuals.hyperlink_color;

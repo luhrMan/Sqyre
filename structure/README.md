@@ -1101,7 +1101,8 @@ recorder prompt records chords back to their origin forms
 with hotkeys suspended until release
 (`recording-input.md`). Screen picks arm from coord and
 color fields, writing Temporary points and areas (a color
-sampled at the spot); hide-during-recording follows.
+sampled at the spot). With its setting on, the window hides
+while a capture is armed and shows again when it finishes.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

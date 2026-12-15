@@ -19,6 +19,9 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
   `Test: crates/next/sqyre-next-app/src/lib.rs::screen_pick_area_writes_a_temporary_search_area`
   `Test: crates/next/sqyre-next-app/src/lib.rs::screen_pick_point_writes_a_temporary_point`
+- the one where a pick is armed with hide-during-recording on → the window hides for the capture and shows again when it finishes; with the setting off it stays
+  `Test: crates/next/sqyre-next-app/src/lib.rs::hide_during_recording_follows_the_setting_and_the_arm`
+  `Test: crates/next/sqyre-next-ui/src/test.rs::a_hidden_shell_shows_no_panels`
 - the one where macro recording is armed with the hub fan open → the fan snaps shut that frame, and syncing the empty snapshot clears every shown overlay button
   `Test: crates/next/sqyre-next-app/src/lib.rs::capturing_snaps_the_hub_fan_shut`  
   `Test: crates/next/sqyre-next-overlay/src/macro_overlay.rs::an_empty_snapshot_clears_every_shown_button`

@@ -68,6 +68,13 @@ pub trait ViewCx: Send + Sync {
         Vec::new()
     }
 
+    /// Whether the main window hides for an armed capture
+    /// (`recording-input.md`): while true the shell shows no
+    /// panels and keeps polling the app. Default: never.
+    fn hidden_for_recording(&self) -> bool {
+        false
+    }
+
     /// The recorded geometry of the search area `coord` names, when
     /// the app derived it (its cell canvas draws over it).
     fn area_geometry(
@@ -141,6 +148,9 @@ pub struct FrameCx {
     /// The selected macro's known variable spellings, for
     /// completion; the app refreshes it with its derived data.
     variables: std::sync::Arc<parking_lot::Mutex<Vec<String>>>,
+    /// Whether the window hides for an armed capture; the app
+    /// sets it from its settings and bridge states each batch.
+    hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
 }
 
 impl FrameCx {
@@ -172,6 +182,7 @@ impl FrameCx {
             geometries,
             panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
             variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
+            hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
         }
     }
 
@@ -185,6 +196,11 @@ impl FrameCx {
     /// app's derived data, rebuilt at commit and selection).
     pub fn set_variable_names(&self, names: Vec<String>) {
         *self.variables.lock() = names;
+    }
+
+    /// Set whether the window hides for an armed capture.
+    pub fn set_hidden_for_recording(&self, hidden: bool) {
+        *self.hidden.lock() = hidden;
     }
 }
 
@@ -211,6 +227,10 @@ impl ViewCx for FrameCx {
 
     fn variable_names(&self) -> Vec<String> {
         self.variables.lock().clone()
+    }
+
+    fn hidden_for_recording(&self) -> bool {
+        *self.hidden.lock()
     }
 
     fn area_geometry(

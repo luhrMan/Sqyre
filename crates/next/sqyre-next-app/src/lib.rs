@@ -95,6 +95,14 @@ struct PaletteEntry {
     jump: bool,
 }
 
+/// Whether hiding the window for an armed capture is possible
+/// here: never on Android, whose one window is the pick's
+/// surface (`recording-input.md`).
+#[cfg(target_os = "android")]
+const HIDE_FOR_RECORDING_SUPPORTED: bool = false;
+#[cfg(not(target_os = "android"))]
+const HIDE_FOR_RECORDING_SUPPORTED: bool = true;
+
 /// A delete the user asked for, waiting on its confirm prompt. The ops
 /// are rebuilt from the path on confirm and previewed again there.
 struct PendingDelete {
@@ -7492,6 +7500,13 @@ impl App for SqyreApp {
         self.sync_variable_names();
         self.poll_key_record();
         self.poll_screen_pick();
+        // Hide the window while a capture is armed
+        // (`recording-input.md`): off on Android, whose one
+        // window is the pick's surface.
+        let hide_for_recording = HIDE_FOR_RECORDING_SUPPORTED
+            && self.settings.ui.hide_app_during_recording
+            && (self.bridges.screen_click.is_armed() || self.bridges.recording.is_armed());
+        self.cx.set_hidden_for_recording(hide_for_recording);
         self.sync_panic_key();
         self.save_settings_if_changed();
         // A settled settings change rebuilds the Android kit (its
@@ -8729,6 +8744,59 @@ mod tests {
                 "the picked point went into the field"
             ),
             other => panic!("expected Move, got {other:?}"),
+        }
+    }
+
+    /// With the setting on (its default), arming a screen pick
+    /// hides the window for the capture and finishing shows it
+    /// again; with it off the window stays (`recording-input.md`).
+    #[test]
+    fn hide_during_recording_follows_the_setting_and_the_arm() {
+        use sqyre_next_ui::ViewCx as _;
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        assert!(
+            harness.state().settings.ui.hide_app_during_recording,
+            "the setting defaults on"
+        );
+        harness.click_button_label("Pick Search area on screen");
+        harness.run_steps(2);
+        assert!(
+            harness.state().cx.hidden_for_recording(),
+            "armed with the setting on hides the window"
+        );
+        {
+            let state = harness.state_mut();
+            state.bridges.screen_click.left_press_at(10, 20);
+            state.bridges.screen_click.left_press_at(110, 70);
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        assert!(
+            !harness.state().cx.hidden_for_recording(),
+            "finished shows it again"
+        );
+        harness.state_mut().settings.ui.hide_app_during_recording = false;
+        harness.click_button_label("Pick Search area on screen");
+        harness.run_steps(2);
+        assert!(
+            harness.state().bridges.screen_click.is_armed(),
+            "armed again"
+        );
+        assert!(
+            !harness.state().cx.hidden_for_recording(),
+            "with the setting off the window stays"
+        );
+        {
+            let state = harness.state_mut();
+            state.bridges.screen_click.left_press_at(10, 20);
+            state.bridges.screen_click.left_press_at(110, 70);
+            state.apply(vec![]);
         }
     }
 
