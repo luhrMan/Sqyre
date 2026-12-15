@@ -9087,6 +9087,140 @@ mod tests {
         );
     }
 
+    /// The running mark follows the run, not the selection:
+    /// selecting another macro mid-run keeps the mark, and Stop
+    /// acts on the run (S8, page-shell step 4).
+    #[test]
+    fn selecting_another_macro_mid_run_keeps_the_running_mark() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let scope = Path::root();
+        assert!(app.commit_ops(
+            vec![Op::create::<MacroMeta>(
+                EntityName::<kind::Macro>::new("Mine"),
+                MacroMeta::default(),
+            )],
+            &scope
+        ));
+        app.refresh_derived();
+        let mine_id = app
+            .handle
+            .library()
+            .macros()
+            .id(&NameKey::of("Mine"))
+            .expect("Mine");
+        let job = app.jobs.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        });
+        app.running = Some(job);
+        app.running_macro = Some(EntityName::<kind::Macro>::new("Farm"));
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Running Farm"),
+            "the mark shows on the running macro"
+        );
+        assert!(harness.has_label("Stop"), "the Stop button shows");
+        // Driven by intent, not click: the spinner never settles,
+        // so a click's run-to-settle would exceed its step budget.
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::macro_(mine_id))]);
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().selected_macro,
+            Some(mine_id),
+            "Mine is selected now"
+        );
+        assert!(
+            harness.has_label_contains("Running Farm"),
+            "selecting another macro kept the mark on the run"
+        );
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::root(), Command::StopRun)]);
+        harness.run_steps(2);
+        assert!(
+            harness.state().bridges.stop.signal().is_stopped(),
+            "Stop acted on the run, not the selection"
+        );
+    }
+
+    /// Hotkey and toolbar launches of a macro that cannot run
+    /// give the same error (I4 at the app's layer, page-shell
+    /// step 4): one launch function, one `RunKit`.
+    #[test]
+    fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
+        use sqyre_next_domain::VariableType;
+        let mut messages = Vec::new();
+        for origin in [Launch::Toolbar, Launch::Hotkey] {
+            let (mut app, _dir) = fixture_app();
+            tagged_macro(&mut app, "Bad", &[]);
+            let macro_id = app.macro_names[0].0;
+            assert!(
+                app.macro_names[0].2,
+                "Bad starts out runnable: {:?}",
+                app.macro_names
+            );
+            let target = app
+                .handle
+                .library()
+                .target::<kind::Macro>(macro_id)
+                .expect("target");
+            let decl = sqyre_next_domain::VariableDecl {
+                type_: VariableType::Number,
+                initial_value: "abc".to_string(),
+                ..sqyre_next_domain::VariableDecl::default()
+            };
+            assert!(app.commit_ops(
+                vec![Op::create::<sqyre_next_domain::VariableDecl>(
+                    sqyre_next_persist::InMacro {
+                        macro_: target,
+                        name: EntityName::<kind::Variable>::new("count"),
+                    },
+                    decl,
+                )],
+                &Path::root()
+            ));
+            app.refresh_derived();
+            assert!(
+                !app.macro_names[0].2,
+                "the bad Number start makes it unrunnable"
+            );
+            app.launch_named(&EntityName::<kind::Macro>::new("Bad"), origin);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                app.poll_jobs();
+                if app.running.is_none() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the launch job never settled"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let scope = Path::macro_(macro_id);
+            let found: Vec<String> = app
+                .problems
+                .lock()
+                .iter()
+                .filter(|problem| problem.scope == scope)
+                .map(|problem| problem.message.clone())
+                .collect();
+            assert_eq!(found.len(), 1, "one launch error at the macro: {found:?}");
+            messages.push(found.into_iter().next().expect("one message"));
+        }
+        assert_eq!(
+            messages[0], messages[1],
+            "toolbar and hotkey surface the same error: {messages:?}"
+        );
+        assert!(
+            messages[0].contains("Bad"),
+            "the error names the macro: {}",
+            messages[0]
+        );
+    }
+
     #[test]
     fn owner_copy_broken_count() {
         let Some(path) = env::owner_data_copy() else {

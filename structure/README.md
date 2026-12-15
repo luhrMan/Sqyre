@@ -1056,9 +1056,11 @@ problem and a log line, never a refused start).
    for the basic ones, owner, 2026-12-14); `page-data` (the Data Editor);
    `page-shell` (toolbars, status, palette, logs, run prompt,
    permissions, startup, which calls `sqyre_next_persist::prune_trash`).
-4. **Run.** Both launch sites call `RunKit::new` (the toolbar site
-   first, in the vertical slice); the running mark reads the run
-   session's `running_macro`.
+4. **Run.** Both launch sites call the one `launch_named` onto
+   `RunKit::new`/`launch` (toolbar and hotkey alike — one error
+   for a macro that cannot run, held by a table test); the
+   running mark reads the run's own `running_macro`, independent
+   of the list selection, and Stop acts on the run.
 5. **Android shell** (`src/android/`). `ShellEvents`, one slot per FFI
    boundary, replaces the shell handlers and `OVERLAY_KIT`; the Android
    kit refreshes through it on change reports and settings changes, never
