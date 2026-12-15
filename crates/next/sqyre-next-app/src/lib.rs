@@ -9514,6 +9514,12 @@ mod tests {
             status[0][1] > macros[3],
             "the status line sits under the toolbar"
         );
+        assert!(
+            status[0][3] < macros[3] + 40.0,
+            "the status line is the strip directly under the toolbar, \
+             not a bottom panel ({status:?} vs toolbar bottom {})",
+            macros[3]
+        );
     }
 
     /// Leaving a page closes its Logs window first, and settings

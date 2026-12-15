@@ -2,11 +2,11 @@
 
 //! Panel placement (I15 depth → place): the only module that names
 //! egui panels. This is a thin match over egui's native panels —
-//! top, bottom, left, right, then the centre panel last — with no
-//! machinery of our own around them. The `View` derive emits a
-//! view's placed fields in that order, so panels show from the root
-//! `Ui` panel-safely whatever the declaration order; egui's own
-//! panel state does the rest.
+//! top (the toolbar, with the status strip under it), left, right,
+//! then the centre panel last — with no machinery of our own around
+//! them. The `View` derive emits a view's placed fields in that
+//! order, so panels show from the root `Ui` panel-safely whatever
+//! the declaration order; egui's own panel state does the rest.
 
 use crate::intent::Place;
 use crate::path::{Path, Segment};
@@ -28,7 +28,10 @@ pub(crate) fn show_place(
             egui::Panel::top(ui.make_persistent_id("sqyre-next-toolbar")).show(ui, contents);
         }
         Place::Status => {
-            egui::Panel::bottom(ui.make_persistent_id("sqyre-next-status"))
+            // The status line is part of the toolbar (`shell.md`): a
+            // second top strip, shown after the toolbar panel, so it
+            // stacks directly under it rather than at the window foot.
+            egui::Panel::top(ui.make_persistent_id("sqyre-next-status"))
                 .resizable(false)
                 .show(ui, contents);
         }

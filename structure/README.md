@@ -808,7 +808,8 @@ Commit 6b-2 landed after it: recorded-space coordinate canvases
 cell selection painted over derived geometries in the walk), with
 the SearchArea/Point entity editors over them. With that,
 `next-ui` is complete; its remaining consumers are `next-app`'s
-pages. 0d stays deferred
+pages. A later fix: the status line is a second top strip directly
+under the toolbar (`shell.md`), not a bottom panel. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 
