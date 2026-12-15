@@ -52,6 +52,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/next/sqyre-next-domain/tests/wire_defaults.rs::every_default_writes_only_the_keys_without_one`
 - the one where an action's output variable is left empty → running the action writes no variable
   `Test: crates/next/sqyre-next-executor/src/text/tests.rs::an_empty_output_writes_nothing`
+- the one where a field references a variable the macro does not know → the field warns and shows its mark, saving still lands, and fixing the text clears the warning
+  `Test: crates/next/sqyre-next-app/src/lib.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 
 ## Out of scope
 

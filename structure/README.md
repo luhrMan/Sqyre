@@ -1070,7 +1070,10 @@ the default flavor is untouched — through
 `ANDROID_FLAVOR=next make android`. With 8a/8b, `next-app` is
 complete. A later fix: the one `RunServices` builder gives an unset
 detection interval the platform's own pause — 500 ms on Android,
-100 ms elsewhere (`waiting-actions.md`).
+100 ms elsewhere (`waiting-actions.md`). Unknown-variable warnings
+now sync into `Problems` on the selected macro's fields (draft
+first, then the saved tree), shown by the walk's field marks and
+never blocking a save (`fields.md`).
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

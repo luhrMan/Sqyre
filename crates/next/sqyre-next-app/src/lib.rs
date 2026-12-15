@@ -42,7 +42,7 @@ use sqyre_next_ui::{
     Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, Segment, Severity,
     SortDir,
 };
-use sqyre_next_validate::ValidateError;
+use sqyre_next_validate::{ValidateError, WarningSeg};
 
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
@@ -586,6 +586,8 @@ pub struct SqyreApp {
     panic_captured: Option<String>,
     /// Settings problems currently reported, by their walk path.
     reported_settings: Vec<(Path, String)>,
+    /// Unknown-variable warnings currently reported, by walk path.
+    reported_var_warnings: Vec<(Path, String)>,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -946,6 +948,7 @@ impl SqyreApp {
             panic_capturing: false,
             panic_captured: None,
             reported_settings: Vec::new(),
+            reported_var_warnings: Vec::new(),
             prompt_service,
             prompt_seen_id: None,
             prompt_questions: Vec::new(),
@@ -1161,6 +1164,68 @@ impl SqyreApp {
             }
         }
         self.reported_settings = desired;
+    }
+
+    /// Unknown-variable warnings on the selected macro's action
+    /// fields (fields.md: shown on the field, never blocking a
+    /// save), synced like the settings problems: the desired set
+    /// comes from the selected action's draft where there is one
+    /// and from the saved tree elsewhere, diffed against what was
+    /// reported. Runs on commits and intent batches, never per
+    /// frame.
+    fn sync_unknown_variable_warnings(&mut self) {
+        let desired: Vec<(Path, String)> = match self.selected_macro {
+            None => Vec::new(),
+            Some(macro_id) => {
+                let library = self.handle.library();
+                match library.macros().by_id(macro_id) {
+                    None => Vec::new(),
+                    Some((_, macro_)) => {
+                        let selected_action = self.selected_action;
+                        let draft_value = self.draft.as_ref().map(|draft| &draft.value);
+                        let mut desired = Vec::new();
+                        macro_.root.walk(&mut |action| {
+                            let value = if Some(action.id) == selected_action {
+                                draft_value.unwrap_or(action)
+                            } else {
+                                action
+                            };
+                            let warnings = sqyre_next_validate::action_unknown_variable_warnings(
+                                value, macro_,
+                            );
+                            for warning in warnings {
+                                let mut path = Path::action(action.id);
+                                for seg in warning.path {
+                                    path = path.child(match seg {
+                                        WarningSeg::Field(key) => Segment::Field(key),
+                                        WarningSeg::Row(index) => Segment::Index(index),
+                                    });
+                                }
+                                desired.push((path, warning.unknown.to_string()));
+                            }
+                        });
+                        desired
+                    }
+                }
+            }
+        };
+        let mut problems = self.problems.lock();
+        for (path, message) in &self.reported_var_warnings {
+            if !desired.contains(&(path.clone(), message.clone())) {
+                problems.retain_not_at(path);
+            }
+        }
+        for (path, message) in &desired {
+            if !self
+                .reported_var_warnings
+                .iter()
+                .any(|(p, m)| p == path && m == message)
+            {
+                problems.retain_not_at(path);
+                problems.warning(path.clone(), message.clone());
+            }
+        }
+        self.reported_var_warnings = desired;
     }
 
     /// Reload the library from disk (Settings → Data): a fresh handle,
@@ -2422,6 +2487,7 @@ impl SqyreApp {
             self.logs_open = false;
             self.logs_for = None;
         }
+        self.sync_unknown_variable_warnings();
         self.refresh_problem_flags();
         self.derive_data_images();
         // The Android kit snapshot follows the same rebuild: a
@@ -6411,6 +6477,7 @@ impl App for SqyreApp {
             SortDir::Ascending => ListSort::Ascending,
             SortDir::Descending => ListSort::Descending,
         });
+        self.sync_unknown_variable_warnings();
         self.sync_panic_key();
         self.save_settings_if_changed();
         // A settled settings change rebuilds the Android kit (its
@@ -7022,6 +7089,109 @@ mod tests {
         assert!(
             farm_after[0][1] < barn_after[0][1],
             "Z-A: Farm above Barn (farm {farm_after:?}, barn {barn_after:?})"
+        );
+    }
+
+    /// A field referencing a variable the macro does not know
+    /// warns on the field (fields.md), and the warning never
+    /// blocks the save; fixing the text clears it.
+    #[test]
+    fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            tagged_macro(state, "Farm", &[]);
+            state.apply(vec![Intent::Run(
+                Path::root().child(Segment::Named("Set")),
+                Command::New,
+            )]);
+            state.ensure_draft();
+        }
+        let action_id = harness.state().selected_action.expect("inserted");
+        let value_path = Path::action(action_id)
+            .child(Segment::Field("assignments"))
+            .child(Segment::Index(0))
+            .child(Segment::Field("value"));
+        let set_value = |harness: &mut sqyre_next_ui::test::Harness<SqyreApp>, text: &str| {
+            {
+                let state = harness.state_mut();
+                let draft = state.draft.as_mut().expect("draft");
+                match &mut draft.value.kind {
+                    ActionKind::SetVariable(set) => {
+                        set.assignments[0].variable_name = EntityName::<kind::Variable>::new("out");
+                        set.assignments[0].value =
+                            sqyre_next_domain::ScalarValue::String(text.to_string());
+                    }
+                    other => panic!("expected Set Variable, got {other:?}"),
+                }
+                state.recompute_draft_dirty();
+            }
+            harness.run_steps(1);
+            harness
+                .state_mut()
+                .apply(vec![Intent::Edited(value_path.clone())]);
+            harness.run_steps(2);
+        };
+        set_value(&mut harness, "{missing}");
+        {
+            let state = harness.state();
+            let problems = state.problems.lock();
+            assert!(
+                problems.iter().any(|p| {
+                    p.severity == sqyre_next_ui::Severity::Warning
+                        && p.scope == value_path
+                        && p.message.contains("missing")
+                }),
+                "the unknown variable warns on its field: {:?}",
+                problems.iter().collect::<Vec<_>>()
+            );
+        }
+        assert!(
+            !harness.rects_containing("⚠").is_empty(),
+            "the field shows its warning mark"
+        );
+        // Saving keeps the draft's text despite the warning.
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let saved = state
+                .handle
+                .library()
+                .macros()
+                .by_id(state.selected_macro.expect("macro"))
+                .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
+                .expect("saved action");
+            match &saved.kind {
+                ActionKind::SetVariable(set) => assert_eq!(
+                    set.assignments[0].value.as_display(),
+                    "{missing}",
+                    "the warning never blocked the save"
+                ),
+                other => panic!("expected Set Variable, got {other:?}"),
+            }
+            assert!(
+                state
+                    .problems
+                    .lock()
+                    .iter()
+                    .any(|p| p.scope == value_path && p.message.contains("missing")),
+                "the warning stays on the saved field"
+            );
+        }
+        set_value(&mut harness, "plain text");
+        assert!(
+            harness
+                .state()
+                .problems
+                .lock()
+                .iter()
+                .all(|p| p.scope != value_path),
+            "fixing the text clears the warning"
         );
     }
 

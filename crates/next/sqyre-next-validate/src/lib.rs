@@ -8,8 +8,9 @@ use sqyre_next_domain::SaveVariable;
 use sqyre_next_domain::Wait;
 use sqyre_next_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
-    Bounded, ColorSource, CoordRef, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, Move, NameKey,
-    NameRule, ProgramEntityKind, ResolveError, ScalarValue, VariableStore, Visit, WaitMode,
+    Bounded, ColorSource, CoordRef, Count, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, Move,
+    NameKey, NameRule, ProgramEntityKind, ResolveError, ScalarValue, VariableStore, Visit,
+    WaitMode,
 };
 use sqyre_next_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
@@ -567,6 +568,170 @@ pub fn validate_numeric_expression(text: &str, macro_: Option<&Macro>) -> EntryC
         return EntryCheck::Error(e);
     }
     warn_unknown(text, macro_)
+}
+
+/// One step from an action to a field a warning sits on, in the
+/// shape of the walk's path to that field: a field's key, or a
+/// row's index inside its field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WarningSeg {
+    Field(&'static str),
+    Row(usize),
+}
+
+/// A reference to a variable `macro_` does not know, on one field
+/// of one action (`fields.md`: shown on the field, never blocking
+/// a save).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FieldWarning {
+    pub path: Vec<WarningSeg>,
+    pub unknown: UnknownVariables,
+}
+
+/// Every field of `action` whose text references a variable
+/// `macro_` does not know, in field order, with the walk path to
+/// each. Subactions are actions of their own: the caller walks
+/// them separately. Structural errors are not warnings and are
+/// not reported here; `validate_action` owns those.
+pub fn action_unknown_variable_warnings(action: &Action, macro_: &Macro) -> Vec<FieldWarning> {
+    let mut out = Vec::new();
+    collect_field_warnings(&action.kind, macro_, &mut Vec::new(), &mut out);
+    out
+}
+
+fn collect_field_warnings(
+    fields: &dyn Visit,
+    macro_: &Macro,
+    path: &mut Vec<WarningSeg>,
+    out: &mut Vec<FieldWarning>,
+) {
+    fn warn(
+        check: EntryCheck,
+        key: &'static str,
+        path: &[WarningSeg],
+        out: &mut Vec<FieldWarning>,
+    ) {
+        if let EntryCheck::Warn(unknown) = check {
+            let mut full = path.to_vec();
+            full.push(WarningSeg::Field(key));
+            out.push(FieldWarning {
+                path: full,
+                unknown,
+            });
+        }
+    }
+    fn warn_var(
+        name: &EntityName<kind::Variable>,
+        key: &'static str,
+        macro_: &Macro,
+        path: &[WarningSeg],
+        out: &mut Vec<FieldWarning>,
+    ) {
+        warn(
+            validate_variable_references(&format!("{{{}}}", name.as_str()), Some(macro_)),
+            key,
+            path,
+            out,
+        );
+    }
+    fields.visit(&mut |spec, value| {
+        if fields.ignores(spec) {
+            return;
+        }
+        match value {
+            FieldRef::Text(text) => warn(
+                validate_variable_references(text, Some(macro_)),
+                spec.key,
+                path,
+                out,
+            ),
+            FieldRef::Value(ScalarValue::String(text)) => warn(
+                validate_set_variable_value(text, Some(macro_)),
+                spec.key,
+                path,
+                out,
+            ),
+            FieldRef::NumberExpr(ScalarValue::String(text)) => warn(
+                validate_numeric_expression(text, Some(macro_)),
+                spec.key,
+                path,
+                out,
+            ),
+            FieldRef::Count(Some(Count::Expr(text))) => warn(
+                validate_numeric_expression(text, Some(macro_)),
+                spec.key,
+                path,
+                out,
+            ),
+            FieldRef::Point(CoordRef::Var(name)) => {
+                warn_var(name, spec.key, macro_, path, out);
+            }
+            FieldRef::Area(CoordRef::Var(name)) => {
+                warn_var(name, spec.key, macro_, path, out);
+            }
+            FieldRef::ItemRefs(items) => {
+                for item in items {
+                    if let ItemRef::Var(name) = item {
+                        warn_var(name, spec.key, macro_, path, out);
+                    }
+                }
+            }
+            FieldRef::Rows(rows) => {
+                path.push(WarningSeg::Field(spec.key));
+                for i in 0..rows.len() {
+                    path.push(WarningSeg::Row(i));
+                    collect_field_warnings(rows.row(i), macro_, path, out);
+                    path.pop();
+                }
+                path.pop();
+            }
+            FieldRef::Keyed(rows) => {
+                path.push(WarningSeg::Field(spec.key));
+                for i in 0..rows.len() {
+                    path.push(WarningSeg::Row(i));
+                    collect_field_warnings(rows.row(i), macro_, path, out);
+                    path.pop();
+                }
+                path.pop();
+            }
+            FieldRef::Nested(inner) => {
+                path.push(WarningSeg::Field(spec.key));
+                collect_field_warnings(inner, macro_, path, out);
+                path.pop();
+            }
+            FieldRef::Toggle(Some(inner)) => {
+                path.push(WarningSeg::Field(spec.key));
+                collect_field_warnings(inner, macro_, path, out);
+                path.pop();
+            }
+            FieldRef::Bounded(..)
+            | FieldRef::Value(_)
+            | FieldRef::NumberExpr(_)
+            | FieldRef::Point(_)
+            | FieldRef::Area(_)
+            | FieldRef::Color(_)
+            | FieldRef::Count(_)
+            | FieldRef::Name(_)
+            | FieldRef::Ref(..)
+            | FieldRef::Output(..)
+            | FieldRef::Bool(_)
+            | FieldRef::OptionalBool(_)
+            | FieldRef::Number(_)
+            | FieldRef::Positive(_)
+            | FieldRef::OptionalPositive(_)
+            | FieldRef::Tags(_)
+            | FieldRef::TagFilters(_)
+            | FieldRef::Enum(_)
+            | FieldRef::Key(_)
+            | FieldRef::OptionalKey(_)
+            | FieldRef::Keys(_)
+            | FieldRef::FixedColor(_)
+            | FieldRef::OneOf(_)
+            | FieldRef::Toggle(None)
+            | FieldRef::Action(_)
+            | FieldRef::Actions(_) => {}
+        }
+    });
 }
 
 fn yaml_string_value(v: &ScalarValue) -> Option<&str> {
@@ -1569,6 +1734,44 @@ mod tests {
         assert!(!missing.blocks_submit());
         assert!(matches!(missing, EntryCheck::Warn(_)));
         assert!(validate_set_variable_value("1 + ", Some(&m)).blocks_submit());
+    }
+
+    #[test]
+    fn action_warnings_name_unknown_variables_at_their_fields() {
+        use sqyre_next_domain::test_support::set_var;
+        let mut m = Macro::new(0, vec![]);
+        m.variable_decls.insert(
+            sqyre_next_domain::EntityName::new("x"),
+            VariableDecl {
+                type_: VariableType::Number,
+                initial_value: "5".into(),
+                description: String::new(),
+            },
+        );
+        m.init_runtime_variables();
+
+        let known = set_var("out", ScalarValue::String("{x} + 1".into()));
+        assert!(
+            action_unknown_variable_warnings(&known, &m).is_empty(),
+            "a known variable warns nowhere"
+        );
+
+        let missing = set_var("out", ScalarValue::String("{missing}".into()));
+        let warnings = action_unknown_variable_warnings(&missing, &m);
+        assert_eq!(warnings.len(), 1, "one warning: {warnings:?}");
+        assert_eq!(
+            warnings[0].path,
+            [
+                WarningSeg::Field("assignments"),
+                WarningSeg::Row(0),
+                WarningSeg::Field("value"),
+            ],
+            "the warning sits on the value field of the first row"
+        );
+        assert_eq!(
+            warnings[0].unknown.to_string(),
+            "unknown variable \"missing\"",
+        );
     }
 
     #[test]
