@@ -66,6 +66,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
 - the one where the left panel is hidden from the toolbar, then shown, and the right panel is hidden → the list and the form leave their panels, and the saved settings reopen with the same open states
   `Test: crates/next/sqyre-next-app/src/lib.rs::side_panels_close_and_their_open_state_is_saved`
+- the one where a Run Macro's Macro picker button is clicked → the picker takes the right panel in place of the form, and picking Barn writes it into the field and shows the form again
+  `Test: crates/next/sqyre-next-app/src/lib.rs::reference_picker_shows_in_the_right_panel_and_picks`
 - the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
   `Test: crates/next/sqyre-next-app/src/lib.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/next/sqyre-next-app/src/lib.rs::variables_view_marks_and_gates_a_number_start`  

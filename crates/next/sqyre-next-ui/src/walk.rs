@@ -276,10 +276,21 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             changed
         }
-        FieldMut::Ref(mut value, kind) => {
+        FieldMut::Ref(mut value, _kind) => {
+            // The picker is this field's selected part: it shows
+            // in the right panel where its depth puts it
+            // (`shell.md`), opened by the row's picker button;
+            // the text itself stays editable here.
             let mut text = value.as_str().to_string();
-            let options = cx.ref_options(kind);
-            let changed = widgets::ref_entry(cx.ui(), spec.label, &mut text, &options);
+            let reserve = widgets::bare_icon_width(cx.ui());
+            let changed = widgets::singleline_bounded(cx.ui(), spec.label, &mut text, reserve);
+            if widgets::icon_button(
+                cx.ui(),
+                &ButtonIcon::Glyph(glyph::MAGNIFYING_GLASS),
+                spec.label,
+            ) {
+                cx.intent(Intent::Open(cx.path().clone()));
+            }
             if changed {
                 value.set(text);
             }

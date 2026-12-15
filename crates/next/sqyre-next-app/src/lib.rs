@@ -26,9 +26,9 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding};
 use sqyre_next_domain::{
-    kind, Action, Atlas, CellSelection, EntityId, EntityKind, EntityName, Item, MacroMeta, Mask,
-    OverlayButton, Point, ProgramEntityKind, ProgramMeta, PromptQuestionKind, Resolution,
-    SearchArea, TagName,
+    kind, Action, Atlas, CellSelection, EntityId, EntityKind, EntityName, FieldMut, FieldRef, Item,
+    MacroMeta, Mask, OverlayButton, Point, ProgramEntityKind, ProgramMeta, PromptQuestionKind,
+    Resolution, SearchArea, TagName,
 };
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
@@ -100,6 +100,17 @@ struct PaletteEntry {
 struct PendingDelete {
     path: Path,
     message: String,
+}
+
+/// The reference field whose picker is open in the right panel
+/// (`shell.md`): the action it belongs to, its field segments
+/// below that action's form (`Field`/`Index` walk segments), and
+/// its full walk path (the intents a pick or close arrives on).
+#[derive(Clone)]
+struct RefPicker {
+    action: EntityId<kind::Action>,
+    segments: Vec<Segment>,
+    path: Path,
 }
 
 /// One action's wire bytes, for the draft-dirty measure.
@@ -698,6 +709,9 @@ pub struct SqyreApp {
     /// The command palette: open state, its query and keyboard
     /// selection, and its derived entries/rows.
     palette_open: bool,
+    /// The reference field whose picker shows in the right panel
+    /// (`shell.md`); `None` shows the form.
+    ref_picker: Option<RefPicker>,
     palette_seen_open: bool,
     palette_query: String,
     palette_selected: usize,
@@ -959,6 +973,7 @@ impl SqyreApp {
             chooser_queue: Vec::new(),
             chooser_rows: Vec::new(),
             palette_open: false,
+            ref_picker: None,
             palette_seen_open: false,
             palette_query: String::new(),
             palette_selected: 0,
@@ -1165,6 +1180,134 @@ impl SqyreApp {
             }
         }
         self.reported_settings = desired;
+    }
+
+    /// The reference field at `segments` (the walk path below its
+    /// action: field keys and row indexes) in `fields`: its kind,
+    /// its form label and its current wire text, for the picker.
+    fn ref_field_at(
+        fields: &dyn sqyre_next_domain::Visit,
+        segments: &[Segment],
+    ) -> Option<(EntityKind, &'static str, String)> {
+        let (first, rest) = segments.split_first()?;
+        let Segment::Field(key) = first else {
+            return None;
+        };
+        let mut found: Option<(EntityKind, &'static str, String)> = None;
+        fields.visit(&mut |spec, value| {
+            if found.is_some() || spec.key != *key {
+                return;
+            }
+            if rest.is_empty() {
+                if let FieldRef::Ref(name, kind) = value {
+                    found = Some((kind, spec.label, name.to_string()));
+                }
+                return;
+            }
+            match value {
+                FieldRef::Rows(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        if *i < rows.len() {
+                            found = Self::ref_field_at(rows.row(*i), &rest[1..]);
+                        }
+                    }
+                }
+                FieldRef::Keyed(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        if *i < rows.len() {
+                            found = Self::ref_field_at(rows.row(*i), &rest[1..]);
+                        }
+                    }
+                }
+                FieldRef::Nested(inner) => {
+                    found = Self::ref_field_at(inner, rest);
+                }
+                FieldRef::Toggle(Some(inner)) => {
+                    found = Self::ref_field_at(inner, rest);
+                }
+                _ => {}
+            }
+        });
+        found
+    }
+
+    /// Write `wire` into the reference field at `segments` in
+    /// `fields`. Returns whether the field was found.
+    fn set_ref_field(
+        fields: &mut dyn sqyre_next_domain::Visit,
+        segments: &[Segment],
+        wire: &str,
+    ) -> bool {
+        let Some((first, rest)) = segments.split_first() else {
+            return false;
+        };
+        let Segment::Field(key) = first else {
+            return false;
+        };
+        let mut done = false;
+        fields.visit_mut(&mut |spec, value| {
+            if done || spec.key != *key {
+                return;
+            }
+            if rest.is_empty() {
+                if let FieldMut::Ref(mut name, _) = value {
+                    name.set(wire.to_string());
+                    done = true;
+                }
+                return;
+            }
+            match value {
+                FieldMut::Rows(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        let i = *i;
+                        if i < rows.len() {
+                            done = Self::set_ref_field(rows.row_mut(i), &rest[1..], wire);
+                        }
+                    }
+                }
+                FieldMut::Keyed(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        let i = *i;
+                        if i < rows.len() {
+                            done = Self::set_ref_field(rows.row_mut(i), &rest[1..], wire);
+                        }
+                    }
+                }
+                FieldMut::Nested(inner) => {
+                    done = Self::set_ref_field(inner, rest, wire);
+                }
+                FieldMut::Toggle(toggled) => {
+                    if let Some(inner) = toggled.on_mut() {
+                        done = Self::set_ref_field(inner, rest, wire);
+                    }
+                }
+                _ => {}
+            }
+        });
+        done
+    }
+
+    /// The picker view for the open reference field, when it
+    /// still resolves in the selected action's draft (`shell.md`).
+    fn ref_picker_view(&mut self) -> Option<view::RefPickerView> {
+        use sqyre_next_ui::ViewCx as _;
+        let picker = self.ref_picker.clone()?;
+        if Some(picker.action) != self.selected_action {
+            self.ref_picker = None;
+            return None;
+        }
+        let resolved = {
+            let draft = self.draft.as_ref()?;
+            Self::ref_field_at(&draft.value.kind, &picker.segments)
+        };
+        let (kind, label, current) = resolved?;
+        let options = self.cx.ref_options(kind);
+        Some(view::RefPickerView {
+            label,
+            current,
+            options,
+            path: picker.path,
+        })
     }
 
     /// Show or hide one action's Else branch (`action-tree.md`):
@@ -3245,6 +3388,21 @@ impl SqyreApp {
                 self.logs_expanded = None;
                 self.logs_pinned = None;
             }
+            return;
+        }
+        // A reference field's picker button (`shell.md`): its
+        // walk path sits under the action form (`page/form/…`);
+        // the picker shows in the right panel while `ref_picker`
+        // names its field, resolved against the selected draft.
+        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
+        if path.segments().starts_with(form_prefix) {
+            if let Some(action) = self.selected_action {
+                self.ref_picker = Some(RefPicker {
+                    action,
+                    segments: path.segments()[form_prefix.len()..].to_vec(),
+                    path: path.clone(),
+                });
+            }
         }
     }
 
@@ -3388,6 +3546,7 @@ impl SqyreApp {
         self.chooser_rows.clear();
         self.add_action_open = false;
         self.pending_delete = None;
+        self.ref_picker = None;
     }
 
     /// Show `page`, closing the surfaces of the page it leaves
@@ -4187,6 +4346,36 @@ impl SqyreApp {
                 }
             }
             return;
+        }
+        // A picker pick (`shell.md`): the index under the open
+        // field's path names the option; write its wire text into
+        // the draft field it resolved in.
+        if let Some(open) = self.ref_picker.clone() {
+            if path.segments().starts_with(open.path.segments()) {
+                if let Some(Segment::Index(index)) = path.segments().last() {
+                    let index = *index;
+                    let segments = open.segments.clone();
+                    let wire = {
+                        use sqyre_next_ui::ViewCx as _;
+                        let draft = self.draft.as_ref();
+                        draft
+                            .and_then(|draft| Self::ref_field_at(&draft.value.kind, &segments))
+                            .and_then(|(kind, _, _)| {
+                                self.cx
+                                    .ref_options(kind)
+                                    .into_iter()
+                                    .nth(index)
+                                    .map(|option| option.wire)
+                            })
+                    };
+                    if let (Some(wire), Some(draft)) = (wire, self.draft.as_mut()) {
+                        if Self::set_ref_field(&mut draft.value.kind, &segments, &wire) {
+                            self.recompute_draft_dirty();
+                        }
+                    }
+                }
+                return;
+            }
         }
         // The Settings page: its search, panic-key row and reload are
         // its own; live field edits need nothing here (the settled
@@ -6126,6 +6315,15 @@ impl App for SqyreApp {
             PageKind::Data => Some(self.data_scope()),
             PageKind::Settings => None,
         };
+        // The reference picker, resolved before the Data page's
+        // draft borrow below (it reads the whole app, which that
+        // borrow forbids). Owned data only, so it can wait in a
+        // local until the form below asks for it.
+        let ref_picker = if self.macro_view == MacroCenterKind::Variables {
+            None
+        } else {
+            self.ref_picker_view()
+        };
         let data_page = if self.page == PageKind::Data {
             Some({
                 let program_rename_enabled = self
@@ -6485,6 +6683,8 @@ impl App for SqyreApp {
                                     variable_id: self.selected_variable,
                                     dirty: self.var_dirty,
                                 })
+                            } else if let Some(picker) = ref_picker {
+                                RightFormView::RefPicker(picker)
                             } else {
                                 RightFormView::Action(ActionFormView {
                                     draft: self.draft.as_mut(),
@@ -6538,6 +6738,13 @@ impl App for SqyreApp {
                     }
                     if path == palette_path() {
                         self.palette_open = false;
+                    }
+                    if self
+                        .ref_picker
+                        .as_ref()
+                        .is_some_and(|picker| picker.path == path)
+                    {
+                        self.ref_picker = None;
                     }
                     if path == chooser_path() {
                         self.chooser_queue.clear();
@@ -7424,6 +7631,78 @@ mod tests {
             harness.has_label("Point: (unset)"),
             "hovering the row shows its fields tip"
         );
+    }
+
+    /// A reference field's picker button opens the picker in
+    /// the right panel in place of the form; picking an option
+    /// writes it into the draft and closes back to the form
+    /// (shell.md).
+    #[test]
+    fn reference_picker_shows_in_the_right_panel_and_picks() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            tagged_macro(state, "Farm", &[]);
+            tagged_macro(state, "Barn", &[]);
+            state.apply(vec![Intent::Run(
+                Path::root().child(Segment::Named("Run macro")),
+                Command::New,
+            )]);
+            state.ensure_draft();
+        }
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            let draft = state.draft.as_ref().expect("draft");
+            match &draft.value.kind {
+                ActionKind::RunMacro(run) => {
+                    assert_eq!(run.macro_name.as_str(), "", "the macro field starts blank")
+                }
+                other => panic!("expected Run Macro, got {other:?}"),
+            }
+        }
+        assert!(
+            !harness.label_rects("Save action").is_empty(),
+            "the form shows before the picker opens"
+        );
+        harness.click_button_label("Macro");
+        harness.run_steps(2);
+        assert!(
+            harness.state().ref_picker.is_some(),
+            "the picker opened for the field"
+        );
+        assert!(
+            harness.label_rects("Save action").is_empty(),
+            "the form left the right panel for the picker"
+        );
+        // "Barn" nodes: its list row first, the picker row second.
+        assert_eq!(
+            harness.label_rects("Barn").len(),
+            2,
+            "the picker row stands beside the list row"
+        );
+        harness.click_nth_label("Barn", 1);
+        harness.run_steps(2);
+        assert!(
+            harness.state().ref_picker.is_none(),
+            "picking closed the picker"
+        );
+        assert!(
+            !harness.label_rects("Save action").is_empty(),
+            "the form is back after the pick"
+        );
+        {
+            let state = harness.state();
+            let draft = state.draft.as_ref().expect("draft");
+            match &draft.value.kind {
+                ActionKind::RunMacro(run) => {
+                    assert_eq!(run.macro_name.as_str(), "Barn", "the draft holds the pick")
+                }
+                other => panic!("expected Run Macro, got {other:?}"),
+            }
+        }
     }
 
     /// A field referencing a variable the macro does not know

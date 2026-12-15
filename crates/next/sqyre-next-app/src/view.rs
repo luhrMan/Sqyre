@@ -12,8 +12,8 @@ use sqyre_next_domain::{
 use sqyre_next_persist::{Draft, UndoState};
 use sqyre_next_ui::{
     glyph, name_matches, ActionIconSpec, ButtonIcon, Command, ImageView, ImageViewState, Intent,
-    MaskEditor, Path, PointEditor, SearchAreaEditor, Segment, ShowCx, SortDir, TreeNode, TreeRow,
-    View,
+    MaskEditor, Path, PointEditor, RefOption, SearchAreaEditor, Segment, ShowCx, SortDir, TreeNode,
+    TreeRow, View,
 };
 
 /// The root value: toolbar, status line, and the current page.
@@ -700,6 +700,45 @@ pub struct MacroPageView<'a> {
 pub enum RightFormView<'a> {
     Action(ActionFormView<'a>),
     Variable(VariableFormView<'a>),
+    /// A reference field's picker, its selected part (`shell.md`):
+    /// shown in place of the form while it is open; picking or
+    /// closing it shows the form again.
+    RefPicker(RefPickerView),
+}
+
+/// One reference field's picker, in the right panel: its options
+/// as rows (name order, the current value selected), its field
+/// label as the group title. Picking reports the choice by index
+/// under the field's path and closes back to the form; the app
+/// writes the wire text into the draft when it applies that.
+pub struct RefPickerView {
+    pub label: &'static str,
+    pub current: String,
+    pub options: Vec<RefOption>,
+    pub path: Path,
+}
+
+impl View for RefPickerView {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.group_heading(self.label);
+        let current = &self.current;
+        let mut picked: Option<usize> = None;
+        let options = &self.options;
+        cx.virtual_rows(options.len(), |cx, index| {
+            let option = &options[index];
+            if cx.selectable_row(&option.label, option.wire == *current) {
+                picked = Some(index);
+            }
+        });
+        if let Some(index) = picked {
+            let path = self.path.child(Segment::Index(index));
+            cx.intent(Intent::Edited(path));
+            cx.intent(Intent::Close(self.path.clone()));
+        }
+        if cx.button(ButtonIcon::Glyph(glyph::X), "Close picker") {
+            cx.intent(Intent::Close(self.path.clone()));
+        }
+    }
 }
 
 /// One display row of the macro list, grouped by tag path

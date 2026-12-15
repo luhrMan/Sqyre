@@ -48,27 +48,6 @@ pub(crate) fn combo(
     picked
 }
 
-/// A reference field's entry: a text editor for the wire text beside
-/// the picker button that names the current reference. The editor is
-/// bounded by the button's measured width, so the row can never be
-/// wider than the panel it sits in (an overflowing row grows the
-/// panel past its max, and egui then clips the row's left edge).
-/// Returns whether the text changed (typed or picked).
-pub(crate) fn ref_entry(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    options: &[RefOption],
-) -> bool {
-    let reserve = super::bare_icon_width(ui);
-    let mut changed = super::singleline_bounded(ui, label, value, reserve);
-    if let Some(wire) = picker_slot(ui, label, options) {
-        *value = wire;
-        changed = true;
-    }
-    changed
-}
-
 /// The picker as a bare trailing icon slot beside a text editor:
 /// a magnifier button (named `label`, its hover tip) opening the
 /// options menu — the value itself stays in the editor. Returns the

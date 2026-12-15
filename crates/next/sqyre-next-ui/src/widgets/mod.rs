@@ -30,7 +30,7 @@ pub(crate) use button::{
 };
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
-pub(crate) use combo::{combo, picker, picker_slot, ref_entry};
+pub(crate) use combo::{combo, picker, picker_slot};
 pub(crate) use num_entry::{
     bounded_f64, bounded_i64, bounded_optional_f64, bounded_optional_u32, unbounded_f64,
     unbounded_i64,

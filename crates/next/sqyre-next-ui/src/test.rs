@@ -207,6 +207,24 @@ impl<A: App> Harness<A> {
             .click_accesskit();
     }
 
+    /// Click the `n`th node labelled `label` (0-based, in tree
+    /// order) via its AccessKit action; panics when absent. For a
+    /// picker row sharing its words with a list row.
+    pub fn click_nth_label(&mut self, label: &str, n: usize) {
+        let first = self
+            .inner
+            .query_all_by_label(label)
+            .nth(n)
+            .unwrap_or_else(|| panic!("no node #{n} labelled {label:?}"));
+        first.scroll_to_me();
+        self.inner.run();
+        self.inner
+            .query_all_by_label(label)
+            .nth(n)
+            .expect("label survives the scroll")
+            .click_accesskit();
+    }
+
     /// Right-click the node labelled `label`, scrolling it into
     /// view first; panics when absent.
     pub fn secondary_click_label(&mut self, label: &str) {
