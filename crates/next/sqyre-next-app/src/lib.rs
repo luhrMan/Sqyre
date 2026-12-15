@@ -3017,6 +3017,62 @@ mod tests {
         }
     }
 
+    /// The flow family: each type inserts through the picker's
+    /// dispatch (the same `New` intent its rows emit), selects, and
+    /// the last one's field edit saves as one commit.
+    #[test]
+    fn flow_actions_insert_edit_and_save() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        type KindCheck = fn(&ActionKind) -> bool;
+        let cases: [(&str, KindCheck); 8] = [
+            ("Wait", |k| matches!(k, ActionKind::Wait(_))),
+            ("Prompt", |k| matches!(k, ActionKind::Prompt(_))),
+            ("Break / Continue", |k| matches!(k, ActionKind::LoopJump(_))),
+            ("Set", |k| matches!(k, ActionKind::SetVariable(_))),
+            ("Save to", |k| matches!(k, ActionKind::SaveVariable(_))),
+            ("Loop", |k| matches!(k, ActionKind::Loop(_))),
+            ("If", |k| matches!(k, ActionKind::Conditional(_))),
+            ("Run macro", |k| matches!(k, ActionKind::RunMacro(_))),
+        ];
+        for (label, want) in cases {
+            let path = Path::root().child(Segment::Named(label));
+            app.apply(vec![Intent::Run(path, Command::New)]);
+            app.ensure_draft();
+            let draft = app.draft.as_ref().expect("inserted draft");
+            assert!(
+                want(&draft.value.kind),
+                "{label} inserted, got {:?}",
+                draft.value.kind
+            );
+        }
+        // The last inserted (Run Macro) edits and saves as one commit.
+        let action_id = app.selected_action.expect("run macro selected");
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            if let ActionKind::RunMacro(run) = &mut draft.value.kind {
+                run.macro_name = EntityName::<kind::Macro>::new("Farm");
+            }
+        }
+        app.recompute_draft_dirty();
+        assert!(app.draft_dirty);
+        app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        let saved = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .find_by_id(action_id)
+            .expect("saved run macro");
+        assert!(
+            matches!(&saved.kind, ActionKind::RunMacro(run) if run.macro_name.as_str() == "Farm")
+        );
+    }
+
     /// Owner-copy broken count for the 0d live gate: set
     /// `SQYRE_OWNER_DATA_COPY` to a copied `~/.sqyre-next` data dir.
     #[test]
