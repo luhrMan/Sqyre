@@ -67,6 +67,7 @@ else
 		-p sqyre-next-theme \
 		-p sqyre-next-ui \
 		-p sqyre-next-app \
+		-p sqyre-next-overlay \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

@@ -193,6 +193,7 @@ wrappers = [
   "sqyre-next-app",
   "sqyre-next-bridges",
   "sqyre-next-executor",
+  "sqyre-next-overlay",
   "sqyre-next-persist",
   "sqyre-next-ports",
   "sqyre-next-serialize",
@@ -217,6 +218,7 @@ wrappers = [
 name = "sqyre-next-persist"
 wrappers = [
   "sqyre-next-app",
+  "sqyre-next-overlay",
 ]
 
 [[bans.deny]]
@@ -226,6 +228,7 @@ wrappers = [
   "sqyre-next-app",
   "sqyre-next-bridges",
   "sqyre-next-executor",
+  "sqyre-next-overlay",
   "sqyre-next-ui",
 ]
 
@@ -240,6 +243,7 @@ wrappers = [
 name = "sqyre-next-theme"
 wrappers = [
   "sqyre-next-app",
+  "sqyre-next-overlay",
   "sqyre-next-ui",
 ]
 

@@ -5019,6 +5019,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-next-overlay"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui-phosphor",
+ "epaint_default_fonts",
+ "fontdue",
+ "parking_lot 0.13.0",
+ "resvg",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
+]
+
+[[package]]
 name = "sqyre-next-persist"
 version = "0.1.0"
 dependencies = [

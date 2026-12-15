@@ -1106,8 +1106,24 @@ theme and never names a `sqyre-next-ui` type; its running mark reads
 the run session. The desktop hosts are consolidated before wiring
 (`plans/next-overlay.md` Decision 1); `make overlay-sandbox` keeps
 building the old crate's sandbox until the switch-over (Decision 2).
+Commit 1 has landed: the crate stands with its locks (the layer-edge
+row, `cargo deny` wrappers, the `crates/next` clippy repeat,
+`#![forbid(unsafe_code)]`, `sandbox`/`test-support` features, the
+manifest architecture test, per-file coverage floors) and the
+OS-neutral host logic copied headless from `sqyre-overlay` at
+`f40e66e1` — `host_common`/`host_core`/`host_press`, the hub fan,
+dismiss and layout, `os_popup`, `popup_menu`, `context_menu`,
+`chooser_hit`, `pending_wake`, `focus_gate`, `button_visibility`,
+`raster` and the outline geometry, with the gate poller's scheduling
+helpers only — mechanically onto the new domain, ports and diag
+(`WindowBinding::matches` the one window rule, internal hub spec
+tokens beside the domain's hub name, monitors and bindings as
+values); the copied suites pass. The platform hosts are commit 2,
+the consolidation inventory 2a–2c before any reshaping.
 
-**Enforced by** the `cargo deny` row for overlay; `architecture.rs`.
+**Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
+(the app suite's layer edges over every new crate, this crate's
+manifest test).
 
 ### `next-maps`
 **After** `next-model` · **Fixes** S37 (maps organized by history)

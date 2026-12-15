@@ -69,6 +69,15 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "sqyre-next-overlay",
+        &[
+            "sqyre-next-theme",
+            "sqyre-next-persist",
+            "sqyre-next-ports",
+            "sqyre-next-domain",
+        ],
+    ),
+    (
         "sqyre-next-persist",
         &[
             "sqyre-next-serialize",

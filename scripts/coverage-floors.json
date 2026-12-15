@@ -281,6 +281,120 @@
       "path": "sqyre-next-app/src/android/kit.rs",
       "floor": 98.0,
       "note": "the Android kit snapshot; measured−2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-assets",
+      "path": "sqyre-next-overlay/src/assets.rs",
+      "floor": 92.6,
+      "note": "brand shield SVG raster for button faces; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-brand-s",
+      "path": "sqyre-next-overlay/src/brand_s.rs",
+      "floor": 87.3,
+      "note": "brand S stroke geometry and coverage (moves to theme in commit 4); measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-button-visibility",
+      "path": "sqyre-next-overlay/src/button_visibility.rs",
+      "floor": 94.4,
+      "note": "which Android overlay buttons show; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-chooser-hit",
+      "path": "sqyre-next-overlay/src/chooser_hit.rs",
+      "floor": 98.0,
+      "note": "chooser row hit-test; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-context-menu",
+      "path": "sqyre-next-overlay/src/context_menu.rs",
+      "floor": 98.0,
+      "note": "context-menu rows and pick mapping; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-env",
+      "path": "sqyre-next-overlay/src/env.rs",
+      "floor": 98.0,
+      "note": "current_exe read for own-window matching; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-focus-gate",
+      "path": "sqyre-next-overlay/src/focus_gate.rs",
+      "floor": 83.9,
+      "note": "focus slot, grace timers and program-focus policy; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-gate-poll",
+      "path": "sqyre-next-overlay/src/gate_poll.rs",
+      "floor": 60.7,
+      "note": "gate scheduling helpers only (the poller lands in commit 5); measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-host-common",
+      "path": "sqyre-next-overlay/src/host_common.rs",
+      "floor": 93.5,
+      "note": "spec DTOs, queues and spec-delta classification; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-host-core",
+      "path": "sqyre-next-overlay/src/host_core.rs",
+      "floor": 85.9,
+      "note": "shared host core over the FakeHost suites; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-host-press",
+      "path": "sqyre-next-overlay/src/host_press.rs",
+      "floor": 98.0,
+      "note": "press classification and release machine; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-hub-dismiss",
+      "path": "sqyre-next-overlay/src/hub_dismiss.rs",
+      "floor": 98.0,
+      "note": "hub outside-dismiss arming; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-hub-fan",
+      "path": "sqyre-next-overlay/src/hub_fan.rs",
+      "floor": 96.9,
+      "note": "hub fan travel state; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-hub-layout",
+      "path": "sqyre-next-overlay/src/hub_layout.rs",
+      "floor": 86.8,
+      "note": "hub face and satellite placement; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-os-popup",
+      "path": "sqyre-next-overlay/src/os_popup.rs",
+      "floor": 89.5,
+      "note": "popup placement on the monitor under the anchor; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-outline-geometry",
+      "path": "sqyre-next-overlay/src/outline_geometry.rs",
+      "floor": 95.2,
+      "note": "selection outline and point marker geometry; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-pending-wake",
+      "path": "sqyre-next-overlay/src/pending_wake.rs",
+      "floor": 0.0,
+      "note": "the egui drain-nudge thread runs only live (its sleep-poll test does not carry over); measured 2026-12-14"
+    },
+    {
+      "name": "next-overlay-popup-menu",
+      "path": "sqyre-next-overlay/src/popup_menu.rs",
+      "floor": 85.4,
+      "note": "chooser/context menu model; measured-2pp 2026-12-14"
+    },
+    {
+      "name": "next-overlay-raster",
+      "path": "sqyre-next-overlay/src/raster.rs",
+      "floor": 88.9,
+      "note": "CPU face/tip/chooser raster; measured-2pp 2026-12-14"
     }
   ]
 }
