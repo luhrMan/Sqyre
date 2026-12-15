@@ -5,11 +5,14 @@ section `next-app`). It is written for an implementer working without
 the conversation that made it. Decisions marked *(owner, date)* are
 settled; the questions at the end are not.
 
-**Status: questions open (see [Questions](#questions-for-the-owner)).
-No implementation until the owner answers. The page order, the home
-and format of the new settings types, the Settings right panel, and
-the egui version each change what the early commits do, so they are
-asked before commit 1, not discovered inside it.**
+**Status: questions answered (owner, 2026-12-14; evidence in
+[Decisions](#decisions-from-the-owner-questions-2026-12-14)).
+Implementation may start at commit 1a. Three answers go against
+this plan's original leans — the Settings right panel is real
+(advanced settings for the basic ones), the settings file format
+is fresh (not copied), and `page-macros` completes before
+`page-settings` — and the commits below are written to the
+answers, not the leans.**
 
 Scope: completion of `sqyre-next-app` only — the root value, view
 state, intent dispatcher, derived-data caches, `Services` wiring, the
@@ -182,11 +185,12 @@ These are the rules of [`next-ui.md`](next-ui.md) and
    fields map's choice rule. Round-trip test: an unusable settings
    file loads, marks its rows, and saves back unchanged until a
    value is fixed.
-2. **The Settings right panel is deferred** (owner, 2026-12-13;
-   open Question in `shell.md`). Every page keeps a right panel;
-   what Settings shows there is undecided (Question 1). No fixture
-   or audit scene may invent content for it. `page-settings`
-   lands Left + Centre only.
+2. **The Settings right panel shows the advanced settings for
+   the basic ones** (owner, 2026-12-14; settles the open Question
+   in `shell.md`, which deferred it on 2026-12-13). Every page
+   keeps a right panel: on Settings it holds the selected basic
+   section's advanced fields. `page-settings` (commit 4, after
+   `page-macros` — decision 5 below) lands all three panels.
 3. **The slice is completed, not redone.** Root value, dispatcher,
    drafts, derived caches, `MacroLookup`/`RunCatalog` over a
    snapshot, General seeding through a commit, the toolbar launch
@@ -205,26 +209,38 @@ These are the rules of [`next-ui.md`](next-ui.md) and
    (step 5).
 6. **The 0d live gate stays deferred** (owner, 2026-12-13). It is
    not part of this plan and no commit here may claim it.
-7. **egui stays 0.36 unless the owner decides otherwise**
-   (Question 3). The workspace pins are shared with the frozen old
-   tree, so a bump is its own decision, not a drive-by.
+7. **egui stays 0.36 through this milestone** (owner,
+   2026-12-14). The workspace pins are shared with the frozen old
+   tree, and egui-phosphor has no 0.37 release, so a bump would
+   mean 0.38 with decoupled pins — bought now for a decoupling
+   the switch-over performs for free. No egui bump commit here.
 
 ## Commits
 
-In the README's listed order. Where a question at the end changes
-a placement, the commit is reworded to the answer before it is
-written; the subjects below assume the leans stated there.
+In the README's listed order, as amended by the owner answers
+below: `page-macros` completes before `page-settings` (decision
+5), so commits 3 and 4 run in that order.
 
 ### 1a. `next-app: settings load unusable values as written and save when settled`
 
 Completes README step 1's settings half (I15; makes
 `settings-preferences.md` true in the new tree). The settings types
-land here — home and file format per Question 2 (lean:
-`sqyre-next-persist`, copied from `crates/sqyre-persist/src/settings/`
-and reshaped: `#[derive(Fields)]` so the walk renders them, no
-`clamp()` on load or save, an unknown choice word retained per
-field, and the run tunables the old `RuntimePrefs` carried twice
-now present once as the domain's `RunOptions` (I5), not duplicated).
+land here in `sqyre-next-persist` (owner, 2026-12-14), inventory
+taken from `crates/sqyre-persist/src/settings/` — the groups and
+values are today's, the types are written fresh for the new tree:
+`#[derive(Fields)]` so the walk renders them, no `clamp()` on load
+or save, an unknown choice word retained per field, and the run
+tunables the old `RuntimePrefs` carried twice now present once as
+the domain's `RunOptions` (I5), not duplicated. The **file format
+is fresh** (owner, 2026-12-14): same file name, `settings.yaml`
+under the `DataDir` persist already owns, but a new wire shape —
+the new types' own keys, no compatibility shim for the old shape
+(no backwards compatibility inside the new tree). Consequence,
+recorded so it is chosen knowingly: a copied pre-rewrite
+`settings.yaml` is not read key-by-key; its preferences take the
+new defaults. Decision 1's keep-as-written and marked-row rules
+apply within the new shape, and `settings-preferences.md` is
+amended in this commit to say so.
 
 The app holds the settings beside the library, loaded from the
 `DataDir` at startup. A load failure is a `Problem` at the root
@@ -260,10 +276,9 @@ settings change writes nothing (extends the existing
 no-derived-data-per-frame test to the settings save); the panic
 key's unknown-name rows from `settings-preferences.md`. The
 `sqyre-next-app` coverage floor is kept and each new file gets
-measured − 2. No new crate edge is expected on the lean answer
-(app → persist and persist → domain already stand in
-`NEXT_CRATE_LAYER_EDGES`); if Question 2 lands elsewhere, its
-edge row lands in this commit.
+measured − 2. No new crate edge: app → persist and
+persist → domain already stand in `NEXT_CRATE_LAYER_EDGES`, and
+the fresh wire shape changes no edge.
 
 ### 1b. `next-app: every command is dispatched and enabled only where it applies`
 
@@ -295,10 +310,16 @@ Finishes what the slice left half-done:
   (its only command is Delete). Views read the table; dispatch
   re-checks it, so a shortcut or palette entry that arrives
   disabled is a no-op, never an error.
-- `Command::Move` is resolved per Question 5 (lean: it has no
-  emitter today — moves arrive as `Intent::MoveAction` — and the
-  app's `Move => {}` arm is a silent no-op; remove the variant or
-  wire it, do not keep the arm).
+- `Command::Move` is **kept and wired** (owner, 2026-12-14): the
+  slice's `Move => {}` silent no-op goes away. Dispatching it
+  moves the named action within its list to the adjacent slot
+  its path names; drag moves keep arriving as
+  `Intent::MoveAction`. The keyboard entry point (tree move
+  shortcuts, keys inventoried from the old shell's `shortcuts.rs`
+  / `macro_tree.rs` and `surfaces.md` at implementation time)
+  lands with the tree in commit 3a and emits the same
+  `Run(path, Move)` — one move, however offered (`shell.md`:
+  every command runs the same way from every place).
 
 Lands/enforces: the **enablement table test** (README Enforced
 by) — one row per command × state above, cited by row name from
@@ -318,7 +339,7 @@ Settings), icon buttons naming their page, not a back
 stack: the current page is the only "is it showing" state, and
 leaving a page closes its surfaces first. A tab exists only for a
 page that has landed: today that is Macros; Settings adds its
-tab in commit 3 and Data Editor its own in commit 5, in
+tab in commit 4 and Data Editor its own in commit 5, in
 `shell.md`'s fixed order, no stub tabs before then. Toolbar
 placement (Run/Stop, Undo/Redo left of the right-panel toggle)
 and the status line move onto the completed root view types.
@@ -334,42 +355,12 @@ already exist (`cargo deny` egui wrappers cover only
 the app names no egui) — this commit adds no egui dependency and
 verifies, it does not re-lock.
 
-### 3. `next-app: the Settings page edits live settings, right panel deferred`
+### 3. `page-macros` completed, one action family per commit
 
-README step 3, `page-settings` (I15; `settings-preferences.md`,
-`shell.md` Settings). Left: the sections list with the settings
-search (everyday keywords reveal their section and field the way
-every list filter does). Centre: the selected section's form
-over the live settings — no draft, no Update strip; each edit
-applies at once and saves when settled (commit 1a), and the
-finest-grained such save is still one write per settled batch,
-never per frame. Unusable stored values show read-only with
-their reason (decision 1); the panic key row offers
-record / turn off / N/A and shows "Unknown key …" until fixed.
-Appearance edits rebuild the frame's theme live through the
-shell's install-on-change. The Data section carries "reload the
-library from disk" (`shell.md` Loading): a reload is a new
-`LibraryHandle` — history starts empty, selection, drafts and
-derived caches reset against the new snapshot (the reset the old
-`settings_sync.rs::reset_after_reload` did by hand, now falling
-out of replacing the handle). No right-panel content (decision
-2): the page's view type is Left + Centre and no fixture asserts
-a right panel here. (The Permissions rows
-`settings-preferences.md` names under Settings are commit 6's
-surface and probes; this page paints no capability rows with
-invented states.)
-
-Lands/enforces: the Settings audit scene (sections list, a
-section form, an unusable row marked); Harness tests for search
-reveal, the panic-key rows, and reload-resets-view-state. If
-Question 6 answers "include Update", its port lands before this
-commit as its own step (see Questions); as written, Updates is
-not in this commit.
-
-### 4. `page-macros` completed, one action family per commit
-
-README step 3, `page-macros` (I1, I15, I17; fixes S2, S30). The
-slice landed the list, tree and Image Search's form. The rest
+README step 3, `page-macros`, completing before `page-settings`
+(owner, 2026-12-14; decision 5 below) (I1, I15, I17; fixes S2,
+S30). The slice landed the list, tree and Image Search's form.
+The rest
 lands in this order, each commit final-form with its own Harness
 fixtures (render, edit, Save round-trip through the draft) and
 its map citations. The walk already renders every family's
@@ -378,29 +369,31 @@ adds is this crate's side: the Add Action insertion for that
 kind, tree row icon/label, family-specific derived options, and
 `Edited`-time validation — never per-type renderer code.
 
-- **4a. `next-app: the macro page groups its list and carries broken macros`** —
+- **3a. `next-app: the macro page groups its list and carries broken macros`** —
   MacroMeta form (tags, hotkey) as a draft beside the tree;
   tag-path groups with counts and the trailing Untagged group
   pinned at the end (`lists.md`); a macro that does not load
   sits under Untagged with its problem and why on hover, its
   only command Delete, and selecting it opens its YAML in the
-  YAML Builder (commit 4g) — enabled by commit 1b's table. Sort
+  YAML Builder (commit 3g) — enabled by commit 1b's table. Sort
   and filter are the search row's (`lists.md`), persisted per
-  list from commit 1a.
-- **4b. `next-app: the input actions insert, edit and save`** —
+  list from commit 1a. The tree's keyboard move shortcuts land
+  here, emitting commit 1b's `Run(path, Move)` for the adjacent
+  move (keys per `surfaces.md` and the old shell inventory).
+- **3b. `next-app: the input actions insert, edit and save`** —
   Move, Press, Scroll, Type, FocusWindow.
-- **4c. `next-app: the flow actions insert, edit and save`** —
+- **3c. `next-app: the flow actions insert, edit and save`** —
   Loop, Conditional, Wait, Prompt, LoopJump, SetVariable,
   SaveVariable, RunMacro (run prompt answers are page-shell's,
   commit 6; editing the Prompt action is here).
-- **4d. `next-app: the detection actions insert, edit and save`** —
+- **3d. `next-app: the detection actions insert, edit and save`** —
   OCR and Find Pixel join the slice's Image Search; ref options,
   mask-image branching (`RunCatalog::mask_file`) and match-check
   evidence read from the snapshot.
-- **4e. `next-app: the iteration actions insert, edit and save`** —
+- **3e. `next-app: the iteration actions insert, edit and save`** —
   ForEachRow, ForEachCell, NavigateSelect, NavigateKey, with
   their program-entity reference options.
-- **4f. `next-app: variables edit on the right, a Number must start as a number`** —
+- **3f. `next-app: variables edit on the right, a Number must start as a number`** —
   The macro centre's four views switch at the left panel's foot
   (`shell.md`): tree, variables, AI Builder, YAML Builder.
   Variables: Declared / Runtime / Built-ins lists, a declared
@@ -412,7 +405,7 @@ kind, tree row icon/label, family-specific derived options, and
   loads and saves, the row shows the problem, and the macro does
   not run until fixed; empty stays allowed. No walk special
   case: the field carries the problem like any other (I17).
-- **4g. `next-app: the YAML Builder applies one checked macro`** —
+- **3g. `next-app: the YAML Builder applies one checked macro`** —
   The macro's YAML as written (a macro that does not load opens
   marked "does not load", its error on the status line), Apply
   through `decode_macro_document` as one commit and one undo
@@ -420,11 +413,11 @@ kind, tree row icon/label, family-specific derived options, and
   that called it follow. AI/YAML sharing of `ui::suggest`, the
   specs and the Update strip is the renderer's (`next-ui` 5b);
   this commit is the app side.
-- **4h. `next-app: the AI Builder imports one checked macro`** —
+- **3h. `next-app: the AI Builder imports one checked macro`** —
   Import checks its macro and refuses a whole `db.yaml`; an
   import is a new macro, one save, one undo step (`shell.md`
   Builders).
-- **4i. `next-app: the recorder inserts what it records as one commit`** —
+- **3i. `next-app: the recorder inserts what it records as one commit`** —
   The recorder Prompt takes every key (`surfaces.md`; the
   renderer side is `next-ui`'s); `bridges::Recording` status
   drives the view, and stopping commits the recorded actions
@@ -437,6 +430,43 @@ a Harness fixture per family (edit → dirty-by-wire → Save is one
 commit); the Number-variable problem marking its row and
 blocking the run (cited from `shell.md` Variables). Coverage
 floors for each new file at measured − 2, never lowered.
+
+### 4. `next-app: the Settings page edits live settings, advanced on the right`
+
+README step 3, `page-settings`, landing after `page-macros`
+(owner, 2026-12-14; decision 5 below) (I15;
+`settings-preferences.md`, `shell.md` Settings). Left: the
+sections list with the settings search (everyday keywords reveal
+their section and field the way every list filter does). Centre:
+the selected section's basic form over the live settings — no
+draft, no Update strip; each edit applies at once and saves when
+settled (commit 1a), and the finest-grained such save is still
+one write per settled batch, never per frame. Right: the
+selected basic section's **advanced settings** (owner,
+2026-12-14; settled decision 2) — the section's advanced fields
+live in the right panel rather than in an Advanced block inside
+the centre form, so the walk's advanced placement for settings
+groups is `Right` here. Unusable stored values show read-only
+with their reason (decision 1), in whichever panel holds their
+field; the panic key row offers record / turn off / N/A and
+shows "Unknown key …" until fixed. Appearance edits rebuild the
+frame's theme live through the shell's install-on-change. The
+Data section carries "reload the library from disk" (`shell.md`
+Loading): a reload is a new `LibraryHandle` — history starts
+empty, selection, drafts and derived caches reset against the
+new snapshot (the reset the old
+`settings_sync.rs::reset_after_reload` did by hand, now falling
+out of replacing the handle). (The Permissions rows
+`settings-preferences.md` names under Settings are commit 6's
+surface and probes; this page paints no capability rows with
+invented states. Updates is not here: deferred to the
+switch-over, decision 7 below.)
+
+Lands/enforces: the Settings audit scene (sections list, a
+basic section form, its advanced fields on the right, an
+unusable row marked); Harness tests for search reveal, the
+panic-key rows, advanced-on-the-right placement, and
+reload-resets-view-state.
 
 ### 5. `next-app: the Data Editor edits programs and their entities`
 
@@ -558,8 +588,11 @@ Each slot is a value the app owns and hands over once; no
 `static` holds a kit or a handler (I9). The overlay-run slot
 launches through commit 7b's one launch function with
 `Launch::Overlay`; the overlay hosts themselves are
-`next-overlay`'s (see Not in this milestone) and Question 7
-fixes which boundaries are in scope here.
+`next-overlay`'s (see Not in this milestone). The slots in scope
+are the app-level ones (owner, 2026-12-14; decision 8 below):
+stop, continue, overlay-run, document picks. The overlay
+click/move/context handlers are not created here — no
+placeholder slots for `next-overlay` to fill later.
 
 The Android kit — the snapshot a background overlay tap runs
 from — is rebuilt only through `ShellEvents` on a library
@@ -614,7 +647,8 @@ from here.
   grabs and click-effect hosts, and the overlay's own running
   mark: all `next-overlay`. This milestone replaces the Android
   `OVERLAY_KIT` static with a `ShellEvents` slot value; it does
-  not build overlay hosts. Question 7 fixes the exact boundary.
+  not build overlay hosts, and creates no slots for its
+  handlers (decision 8 below).
 - **The switch-over.** Deleting the old crates, moving kept
   crates onto the new ports, renaming `sqyre-next-*`, returning
   the data dir to `~/.sqyre`, and the parity gate's live checks
@@ -622,17 +656,20 @@ from here.
   not this milestone's.
 - **The 0d live gate.** Deferred by the owner's decision
   (2026-12-13): no commit here copies the owner's data or claims
-  a live run. The YAML Builder (4g) is the mechanism a later 0d
+  a live run. The YAML Builder (3g) is the mechanism a later 0d
   would use; building it is in scope, running 0d on it is not.
 - **The old-to-new converter** (README Deferred). Old forms load
   as broken entries and are fixed by hand in the YAML Builder.
 - **README's other deferred items:** merge-on-rename resolution
   and list sort keys beyond name order.
-- **Updating**, as the commits are written pending Question 6:
-  no Update port, adapter or settings section lands here unless
-  the owner answers otherwise (see Questions). This is the one
-  place the plan does not follow the earlier plans' pointer
-  without asking.
+- **Updating**, deferred to the switch-over (owner,
+  2026-12-14), amending by name the pointer in `next-run`
+  decision 12 and `next-ui`'s Not-in-milestone list: no Update
+  port, adapter or settings section lands here. At the
+  switch-over the kept `sqyre-update` crate lands on the ports
+  directly, which is where its port belongs. The README's
+  Deferred list records this in the decisions change that
+  accompanies this section (decision 7 below).
 - **Any change to the frozen old tree**, and any new dependency
   of a new crate on an old or kept crate beyond the I24 adapters
   seam named in commit 8a.
@@ -644,7 +681,7 @@ gated, and the README's `next-app` section describes only what
 exists. Report to the owner:
 
 - the commits, including the per-family `page-macros` commits
-  (4b–4e) and which families each covered
+  (3b–3e) and which families each covered
 - the test count from `make test`, and which gates ran on which
   commits (`make windows` / the windows-target check for any
   platform-cfg commit, `make android-check` for 8a/8b) — or an
@@ -660,130 +697,61 @@ exists. Report to the owner:
 - that the 0d live gate remains deferred and was not claimed
 - any question you had to ask, and its answer
 
-## Questions for the owner
+## Decisions from the owner questions (2026-12-14)
 
-Nothing below is answered. Each item states the lean the evidence
-supports, labelled unanswered, and what changes in the plan if
-the answer goes the other way. Implementation waits on these.
+Each answer records what the owner chose where it differed from
+the lean the evidence supported, and where the plan changed to
+match. The maps and README are amended in the same change as
+this section (the `next-ui` precedent).
 
-1. **Settings right panel content.** Restated from `shell.md`'s
-   open Question, not resolved here: every page keeps a right
-   panel (decided), and `shell.md` asks what Settings shows
-   there (owner's lean there: probably advanced settings for the
-   basic ones). *Lean (unanswered):* keep the deferral — commit
-   3 lands Left + Centre and no fixture invents right-panel
-   content, exactly as `next-ui` decision 4 left it. If the
-   answer is "advanced settings for the basic ones", commit 3
-   gains its Right place in the same commit; if it is "nothing",
-   the Settings page view type says so once, and the other pages'
-   right panels are unaffected either way.
-2. **Where the new settings types live, and their file format.**
-   No settings types exist under `crates/next/` today (only the
-   domain's `RunOptions`, whose doc comment already says it is
-   "stored in settings"). *Lean (unanswered):*
-   `sqyre-next-persist`, copied from the old tree's
-   `crates/sqyre-persist/src/settings/` inventory
-   (`UserSettings` over runtime/ui/overlay/sound/data groups,
-   `PanicKey`) and reshaped as commit 1a describes. The evidence:
-   the types, their file and their load/save already live in
-   persist today, and new persist owns the `DataDir`, the pointer
-   file and every other path under it — `settings.yaml` sits in
-   the `DataDir` there, as it does today. The old
-   `crates/sqyre-ui/src/settings/` is presentation (sections,
-   rows), which this milestone replaces with the app's own view
-   types rather than copies. Domain stays IO-free and keeps
-   `RunOptions`, which the persist settings embed once instead of
-   duplicating (I5). Format, on this lean: the copied wire shape
-   under the same file name, with the reshapes of decision 1 (no
-   clamp, retained unknown choice words) and the one deliberate
-   deduplication — old `RuntimePrefs` run fields fold into
-   `RunOptions`' domain wire names, so a copied old
-   `settings.yaml` keeps every other preference and loses only
-   those keys to their defaults. The alternative — fresh types
-   in `sqyre-next-domain`, persist holding only load/save over
-   them, as it does for macros and programs — also compiles
-   (persist → domain already stands), so this is an ownership
-   call, not a build constraint. If the owner wants a fresh
-   format instead of the copied one, say so: unknown keys in a
-   copied old file would then be ignored wholesale rather than
-   kept-and-marked, which is a behaviour change against
-   `settings-preferences.md` and needs the map amended with it.
-3. **egui version.** Today the workspace pins are shared:
-   `egui 0.36`, `egui-phosphor 0.14`, `egui_ltreeview 0.9`,
-   `egui_kittest 0.36` in the root `Cargo.toml`, every consumer
-   (old and new) on `workspace = true`. 0.37 is impossible:
-   egui-phosphor has no 0.37 release (0.14 needs egui 0.36, 0.15
-   needs 0.38). *Lean (unanswered):* stay on 0.36 until the
-   switch-over. Bumping the new tree to 0.38 means decoupling
-   pins the frozen old tree still uses (new-crate-local versions
-   for `sqyre-next-ui`, and `sqyre-next-overlay` when it exists),
-   moving ltreeview and kittest with it, and churning
-   `Cargo.lock` (`make machete` plus regenerating the flatpak
-   `cargo-sources.json`) — all risk bought now for a decoupling
-   the switch-over performs for free when it deletes the old
-   tree. If the owner chooses 0.38 anyway, it becomes a commit
-   before 1a, gated by `make windows`, `make android-check` and
-   the windows-target check on `sqyre-next-ui`, with the
-   `deny.toml` egui wrappers updated in the same commit.
-4. **Confirm the page order.** The README lists, inside step 3:
-   `page-root` → `page-settings` → `page-macros` → `page-data` →
-   `page-shell`. *Lean (unanswered):* the order stands, for the
-   reasons the commits above embody — settings' store lands in
-   1a before any page reads it, Settings is the smallest full
-   page and proves two-edit-kind behaviour the Macros completion
-   leans on, Macros already exists from the slice, Data Editor
-   is the largest new surface, and page-shell's palette, prompt
-   and permissions sit over completed pages. Tabs appear in
-   `shell.md` order as each page lands (commit 2), so an
-   intermediate tree shows Macros, then Macros + Settings, then
-   all three — final form at every step. If the owner prefers
-   Macros completion before Settings, commits 3 and 4 swap and
-   4a's broken-macro YAML opening waits for 4g either way.
-5. **`Command::Move`, and the app's ignored intents.** The app's
-   dispatch has a `Move => {}` arm and `apply()` ignores
-   `Open`/`Close`/`Confirm` — silent no-ops, against the
-   no-silent-exceptions rule. Moves in fact arrive as
-   `Intent::MoveAction(TreeMove)`; grep finds no emitter of
-   `Command::Move` in `sqyre-next-ui`. *Lean (unanswered):*
-   commit 1b removes `Command::Move` from `sqyre-next-ui` (a
-   small renderer touch outside the app-only scope, hence the
-   question) and gives `Confirm` its delete-confirm meaning;
-   `Open`/`Close` stay renderer-owned surface state unless a
-   page needs app state behind them. The evidence ran out at
-   one point: whether the old shell's keyboard shortcuts moved
-   actions (which would justify wiring `Command::Move` in 4a
-   instead of deleting it) was not inventoried — if the owner
-   knows keyboard move exists in today's behaviour, keep and
-   wire it; otherwise delete it.
-6. **Updating: in this milestone or not.** `next-run` decision 12
-   (owner, 2026-12-12) says the Update port and adapter land
-   with the milestone that shows updates, and `next-ui`'s
-   Not-in-milestone list points its port impl at `next-app`.
-   The README's `next-app` steps are silent, and the kept
-   `sqyre-update` crate already exposes check / download-and-
-   stage / apply. *Lean (unanswered):* the citations point to
-   including it, but including it breaks this plan's app-only
-   scope (a port in `sqyre-next-ports`, an adapter over
-   `sqyre-update`, a settings section in commit 3), so the plan
-   as written excludes it and asks. If the owner confirms
-   inclusion, one commit lands before commit 3 — ports trait,
-   adapters impl, deny/layer rows in the same commit — and the
-   Settings page gains its Updates section; if the owner defers
-   it, the README's `next-app` section records the deferral
-   explicitly (to the switch-over, where `sqyre-update` lands
-   on the ports directly), which amends decision 12's pointer
-   by name rather than by silence.
-7. **Android shell boundary.** Commit 8a's `ShellEvents` needs a
-   slot list. The kept `sqyre-android` setters found today:
-   stop, continue, overlay-run, overlay click/move/context, and
-   document picks routed by the shell. *Lean (unanswered):*
-   the app-level slots land in 8a (stop, continue, overlay-run
-   as a value that launches through 7b, document picks); the
-   overlay click/move/context handlers stay with
-   `next-overlay`, which owns the hosts they feed — the slot
-   values for them are not created here. If the owner wants
-   every setter inventoried as a slot now (values present,
-   hosts later), 8a grows those slots and says so; if document
-   picks should wait for a later milestone, the flavor in 8b
-   ships without file picking and the plan says that instead of
-   implying otherwise.
+1. **Settings right panel — advanced settings for the basic
+   ones.** Settles the open Question in `shell.md` (deferred
+   2026-12-13, `next-ui` decision 4). Commit 4's page view is
+   Left (sections + search) + Centre (basic) + Right (the
+   selected basic section's advanced fields). `shell.md` gains
+   the rule and loses the Question.
+2. **Settings types live in `sqyre-next-persist`** — the lean,
+   confirmed. Copied inventory from
+   `crates/sqyre-persist/src/settings/`, written fresh for the
+   new tree (decision 3), reshaped per commit 1a. Domain keeps
+   `RunOptions`, embedded once; `sqyre-ui`'s settings
+   presentation is replaced by app view types, not copied.
+3. **File format is fresh** — against the lean. `settings.yaml`
+   under the `DataDir`, new wire shape, no compatibility shim:
+   a copied pre-rewrite file's preferences take the new defaults
+   rather than loading key-by-key. Decision 1's rules (unusable
+   values kept as written, rows marked, no clamp) hold within
+   the new shape, and `settings-preferences.md` gains the
+   fresh-shape sentence in the same change. No seal, migration
+   or dual reader is built for the old keys — that would be the
+   backwards-compatibility shim the rules forbid.
+4. **egui stays 0.36** — the lean, confirmed. No bump commit;
+   the 0.38 decoupling belongs to the switch-over.
+5. **Page order: `page-macros` before `page-settings`** —
+   against the lean. Commits 3 and 4 swap: macros completes
+   (3a–3i) on the settings store from 1a (persisted sorts,
+   `RunOptions`) without the Settings page existing yet;
+   Settings follows with its right panel (decision 1). Tabs
+   still appear in `shell.md` order as pages land (commit 2).
+   README's `next-app` step 3 list is reordered to match (the
+   After-each-commit rule would otherwise keep it false).
+6. **`Command::Move` is kept and wired** — against the lean.
+   Commit 1b makes dispatch move the named action to the
+   adjacent slot its path names (no more `Move => {}`), and
+   commit 3a wires the tree's keyboard move shortcuts to emit
+   the same `Run(path, Move)`; drag keeps `MoveAction`. One
+   move, however offered.
+7. **Updating is deferred to the switch-over** — against the
+   lean. This amends by name `next-run` decision 12 ("lands
+   with the milestone that shows updates") and `next-ui`'s
+   pointer at `next-app`: no Update port, adapter or settings
+   section in this milestone, because at the switch-over the
+   kept `sqyre-update` lands on the new ports directly and its
+   port belongs there. README's Deferred list records the
+   deferral; `next-run.md` itself is left as history, its
+   decision 12 superseded by this one.
+8. **Android slots are the app-level ones only** — the lean,
+   confirmed. Commit 8a creates stop, continue, overlay-run
+   and document-pick slots; overlay click/move/context
+   handlers are `next-overlay`'s and no placeholder slots are
+   created for them.

@@ -175,6 +175,10 @@ Deferred, each waiting on the owner:
   forms load as broken entries and are fixed by hand in the YAML Builder.
   It cannot outlive the old crates, so one could only ship beside the last
   release before the switch-over.
+- **Updating:** the Update port and its adapter wait for the switch-over
+  (owner, 2026-12-14), where the kept `sqyre-update` crate lands on the
+  new ports directly. This supersedes `next-run` decision 12's pointer
+  at `next-app`.
 
 ## Milestones
 
@@ -987,11 +991,12 @@ values as written and mark their rows, with no clamp-on-load (owner,
    draft whose target changed is rebased or shown stale.
 3. **Pages**, one per commit with its commands, each with its audit
    scene screenshots (the new scene list, `next-ui` decision 5):
-   `page-root` (`Sqyre`, `Page`, placement); `page-settings` (whose
-   right-panel content stays deferred, owner, 2026-12-13);
+   `page-root` (`Sqyre`, `Page`, placement);
    `page-macros` (list, meta, tree and action form one action family
    per commit — the first family lands in the vertical slice —
-   variables, builders, recorder); `page-data` (the Data Editor);
+   variables, builders, recorder);
+   `page-settings` (whose right panel shows the advanced settings
+   for the basic ones, owner, 2026-12-14); `page-data` (the Data Editor);
    `page-shell` (toolbars, status, palette, logs, run prompt,
    permissions, startup, which calls `sqyre_next_persist::prune_trash`).
 4. **Run.** Both launch sites call `RunKit::new` (the toolbar site

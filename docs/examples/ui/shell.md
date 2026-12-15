@@ -19,7 +19,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's foot: its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
-- **Settings:** the left panel lists the sections with the settings search; the middle is the selected section.
+- **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings.
 
 ### Loading
 
@@ -60,10 +60,6 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::an_undo_that_can_not_be_saved_changes_nothing_and_stays`
 - the one where any run of creates, renames (a case-only one included), deletes and edits is undone → the library is as it was, every identity and live filter included  
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::undo_inverts_every_commit_and_redo_inverts_every_undo`
-
-## Questions
-
-- **Settings right panel content.** Every page keeps a right panel (decided). What does Settings show there? (Owner: decide later; probably advanced settings for the basic ones.)
 
 ## Out of scope
 
