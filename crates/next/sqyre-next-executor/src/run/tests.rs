@@ -295,6 +295,30 @@ fn an_empty_count_runs_to_the_loop_limit_and_a_condition_ends_it_early() {
 }
 
 #[test]
+fn a_loop_count_of_zero_runs_nothing_and_an_expression_evaluates_at_the_start() {
+    let h = Harness::new();
+    h.run(vec![
+        set("N", ScalarValue::Int(0)),
+        looped(
+            Some(Count::Times(0)),
+            None,
+            vec![set("N", ScalarValue::String("{N} + 1".into()))],
+        ),
+        set("M", ScalarValue::Int(2)),
+        looped(
+            Some(Count::Expr("{M}*2".into())),
+            None,
+            vec![set("M", ScalarValue::String("{M} + 1".into()))],
+        ),
+    ])
+    .expect("runs");
+    assert_eq!(h.var("N").as_deref(), Some("0"), "zero passes ran");
+    // {M}*2 is evaluated once when the loop starts (M = 2, so 4 passes);
+    // re-evaluating per pass would grow without bound to the loop limit.
+    assert_eq!(h.var("M").as_deref(), Some("6"), "four passes ran");
+}
+
+#[test]
 fn a_conditional_runs_else_only_when_else_is_on() {
     let h = Harness::new();
     let mut cond = action(ActionKind::Conditional(Conditional {

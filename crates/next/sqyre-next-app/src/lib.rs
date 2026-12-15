@@ -10237,6 +10237,65 @@ mod tests {
         );
     }
 
+    /// Applying the YAML builder under a new name renames the macro
+    /// (shell.md), as one undo step.
+    #[test]
+    fn yaml_apply_under_a_new_name_renames() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("YAML Macro Builder");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            assert!(
+                state.yaml_text.contains("name: Farm"),
+                "{}",
+                state.yaml_text
+            );
+            state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
+        }
+        harness.run_steps(1);
+        harness.click_label("Apply");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state
+                .handle
+                .library()
+                .macro_(&NameKey::of("Barn"))
+                .is_some(),
+            "the macro is Barn now"
+        );
+        assert!(
+            state
+                .handle
+                .library()
+                .macro_(&NameKey::of("Farm"))
+                .is_none(),
+            "Farm is gone"
+        );
+    }
+
+    /// Loading the library again clears undo (shell.md): a reload is a
+    /// new library handle whose history starts empty.
+    #[test]
+    fn reload_clears_undo() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        assert!(app.undo_state().can_undo, "the create is one undo step");
+        app.reload_library();
+        assert!(
+            !app.undo_state().can_undo,
+            "a reload starts with empty history"
+        );
+        assert!(
+            app.handle.library().macro_(&NameKey::of("Farm")).is_some(),
+            "the macro survives the reload"
+        );
+    }
+
     /// A broken macro opens in the YAML Builder as written (selecting
     /// its row switches views); fixing the text and applying repairs it.
     #[test]

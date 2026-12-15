@@ -781,6 +781,28 @@ mod tests {
             .is_err());
     }
 
+    /// An Else branch's actions stay until its action is deleted
+    /// (action-tree.md): disabling keeps them, deleting the parent
+    /// takes them with it.
+    #[test]
+    fn deleting_a_parent_takes_its_else_children_with_it() {
+        let mut conditional = Action::blank(ActionType::Conditional);
+        let else_child = Action::blank(ActionType::Wait);
+        let else_id = else_child.id;
+        conditional
+            .else_children_mut()
+            .expect("else list")
+            .push(else_child);
+        let conditional_id = conditional.id;
+        let mut root = root_loop(vec![conditional]);
+        assert!(root.contains_id(else_id), "else child present before");
+
+        let removed = root.remove_by_id(conditional_id).expect("parent removed");
+        assert!(removed.contains_id(else_id), "the else child went with it");
+        assert!(!root.contains_id(conditional_id), "parent gone");
+        assert!(!root.contains_id(else_id), "else child gone with it");
+    }
+
     #[test]
     fn navigate_key_goes_only_directly_under_navigate_select() {
         let mut root = root_loop(vec![]);

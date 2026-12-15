@@ -3146,6 +3146,53 @@ mod tests {
         assert_eq!(rows[1].depth, 1);
     }
 
+    /// A condition's clauses are one tip line joined by "&" (all) or
+    /// "|" (any) (action-tree.md), and an empty field the thing needs
+    /// tips "Not set" (fields.md).
+    #[test]
+    fn summaries_join_clauses_and_name_empty_needed_fields() {
+        use sqyre_next_domain::test_support::blank_with;
+        use sqyre_next_domain::{
+            ActionType, Condition, ConditionClause, ConditionOperator, MatchMode, ScalarValue,
+        };
+        let clause = |left: &str, right: &str| ConditionClause {
+            left: ScalarValue::String(left.into()),
+            operator: ConditionOperator::Equals,
+            right: ScalarValue::String(right.into()),
+        };
+        let with_condition = |match_mode: MatchMode| {
+            blank_with(ActionType::Conditional, |k| {
+                if let ActionKind::Conditional(c) = k {
+                    c.condition = Condition {
+                        match_mode,
+                        clauses: vec![clause("a", "1"), clause("b", "2")],
+                    };
+                }
+            })
+        };
+        let (_, tip) = summary_params(&with_condition(MatchMode::All));
+        assert!(
+            tip.iter().any(|(_, v)| v == "a == 1 & b == 2"),
+            "all clauses join with &: {tip:?}"
+        );
+        let (_, tip) = summary_params(&with_condition(MatchMode::Any));
+        assert!(
+            tip.iter().any(|(_, v)| v == "a == 1 | b == 2"),
+            "any clauses join with |: {tip:?}"
+        );
+
+        let wait = blank_with(ActionType::Wait, |k| {
+            if let ActionKind::Wait(w) = k {
+                w.mode = sqyre_next_domain::WaitMode::ContinueKey;
+            }
+        });
+        let (_, tip) = summary_params(&wait);
+        assert!(
+            tip.iter().any(|(_, v)| v == "Not set"),
+            "an empty needed field tips Not set: {tip:?}"
+        );
+    }
+
     #[test]
     fn press_icons_follow_input_and_state() {
         let press = Action::new(ActionKind::Press(sqyre_next_domain::Press::new(

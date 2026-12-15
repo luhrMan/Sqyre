@@ -23,7 +23,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Pills and tips
 
 - A row's pills and its tooltip show its fields as the form labels them, in the form's order: a choice by its label ("Right", "Tap"), a checked box by its own label ("Append"), a number with its unit ("250 ms", "12%").
-- An empty field the thing needs shows "Not set"; other empty fields are left out.
+- An empty field the thing needs shows "Not set"; an unset point, search area or cell range shows "(unset)" instead; other empty fields are left out.
 
 ### Variables in fields
 
@@ -57,6 +57,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/next/sqyre-next-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/next/sqyre-next-app/src/lib.rs::tree_rows_carry_field_pills_and_tips`
+- the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
+  `Test: crates/next/sqyre-next-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
   `Test: crates/next/sqyre-next-app/src/lib.rs::brace_completion_replaces_just_the_token`
   `Test: crates/next/sqyre-next-app/src/lib.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`

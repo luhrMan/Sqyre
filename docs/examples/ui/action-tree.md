@@ -51,6 +51,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_loop_condition_is_on_when_its_clauses_or_match_are_written`
 - the one where a Loop's condition is off, or on with no clauses → it passes; "Loop: add Clauses"  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_needs_a_clause_only_while_its_condition_is_on`
+- the one where a Loop with no count increments M while its condition holds below 3 → it stops at 3, the condition having been checked before each pass
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::an_empty_count_runs_to_the_loop_limit_and_a_condition_ends_it_early`
 
 ### Loop counts
 
@@ -60,6 +62,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/next/sqyre-next-domain/src/count.rs::evaluating_gives_passes_or_says_why_not`
 - the one where a Loop count is empty, 0, 3 or "{n}*2" → it saves; "-1" or "many" → validation reports Count  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_count_is_a_whole_number_from_zero_or_an_expression`
+- the one where a Loop's count is 0, then an expression over a variable its body increments → no pass runs for the zero; the expression is evaluated once at the start, so exactly the starting count's passes run
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_loop_count_of_zero_runs_nothing_and_an_expression_evaluates_at_the_start`
 
 ### Where actions go
 
@@ -75,6 +79,9 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/next/sqyre-next-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
 - the one where an Image Search row is right-clicked → its menu offers Edit, Add else, Disable and Delete; Add else shows the Else folder, whose own menu offers Disable but not Delete, and Disable on the row marks the action disabled
   `Test: crates/next/sqyre-next-app/src/lib.rs::tree_row_menu_adds_else_and_toggles_disabled`
+- the one where a saved conditional's Else already holds an action, and a conditional holding one is deleted → the saved one's Else folder shows enabled; the deleted one's Else actions go with it
+  `Test: crates/next/sqyre-next-domain/src/action/children.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
+  `Test: crates/next/sqyre-next-domain/src/action/tree.rs::deleting_a_parent_takes_its_else_children_with_it`
 
 ### Image Search targets
 
@@ -87,6 +94,13 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a Wait stands in Timed mode, a glide stands still, or a detection searches Once → the fields those modes leave unused (Wait's message and continue keys; smooth high and delay; the wait's seconds) are unchecked until the mode uses them
   `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
+- the one where a Mouse Move's smooth low is above its high → while Smooth is on it is reported on the low field and will not save; while Smooth is off neither end is checked
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::smooth_low_above_high_is_rejected_only_while_smooth`
+
+### Summaries
+
+- the one where a condition holds two clauses, all or any → its row tip is one line joining the clauses with & or |
+  `Test: crates/next/sqyre-next-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
 
 ## Out of scope
 

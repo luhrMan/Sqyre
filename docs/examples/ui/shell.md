@@ -81,6 +81,11 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
   `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_builder_refuses_invalid_and_imports_new`  
   `Test: crates/next/sqyre-next-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
+- the one where the YAML builder's document is renamed Farm to Barn and applied → the macro is Barn and Farm is gone, in one undo step
+  `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_apply_under_a_new_name_renames`
+- the one where a change is made and the library is reloaded, and where its saves are moved to another folder → history starts empty either way
+  `Test: crates/next/sqyre-next-app/src/lib.rs::reload_clears_undo`
+  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line under the toolbar shows the newest problem
   `Test: crates/next/sqyre-next-app/src/lib.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
