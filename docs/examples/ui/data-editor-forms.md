@@ -34,8 +34,6 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
-- While a mask has an image, the image is the mask and every shape setting is unused: hidden, not checked, kept. Removing the image falls back to the shape settings as they were. No kind is stored on the mask saying which it is.
-
 ### Overlay buttons
 
 - Overlay buttons are stored in their program.
@@ -45,10 +43,22 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 ## Examples
 
+### Atlas members
+
+- the one where an atlas member is disabled → the enabled-members walk excludes it, so the mover's neighbor layout skips it while the member stays in the atlas
+  `Test: crates/next/sqyre-next-domain/src/program.rs::an_atlas_member_names_one_point_or_search_area`
+
+### Masks
+
+- the one where a circle mask and a rectangle mask are edited → the circle's base and height and the rectangle's radius are left unused, hidden and unchecked, their values kept
+  `Test: crates/next/sqyre-next-domain/src/program.rs::a_mask_leaves_unused_what_its_shape_has_not`
+
 ### Overlay buttons
 
 - the one where General has no hub yet (and a tampered one later) → seeding creates the hub with its locked brand face, re-seeding restores that face while keeping its stored position, and ordinary button creation still refuses the hub's name  
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
+- the one where New Overlay Button is asked for in a program → it is made for the first macro without a button there; when every macro has one, nothing is created and the refusal is reported
+  `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_overlay_button_names_first_free_macro`
 
 ## Out of scope
 

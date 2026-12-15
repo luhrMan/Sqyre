@@ -1261,6 +1261,11 @@ and imports as new macros, and the action-tree rules on Navigate placement
 and the Run Macro gate, are accepted with examples; the shell loading rules
 and the broken-macro builder-opening rule, and the action-tree Disable,
 inheritance and moving rules, are removed.
+Pile-1 ballot continued (owner): the Data Editor rules on disabled atlas
+members, mask shape fields left unused and first-free-macro overlay buttons,
+and the Settings searchable rule, are accepted with examples; the mask-image
+rule, the unusable-values rule and the two panic-key loading rules are
+removed.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
