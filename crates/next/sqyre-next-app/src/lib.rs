@@ -3073,6 +3073,52 @@ mod tests {
         );
     }
 
+    /// The detection family beyond the slice's Image Search: OCR and
+    /// Find Pixel insert through the picker dispatch and save edits.
+    #[test]
+    fn detection_actions_insert_edit_and_save() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        type KindCheck = fn(&ActionKind) -> bool;
+        let cases: [(&str, KindCheck); 2] = [
+            ("OCR", |k| matches!(k, ActionKind::Ocr(_))),
+            ("Find pixel", |k| matches!(k, ActionKind::FindPixel(_))),
+        ];
+        for (label, want) in cases {
+            let path = Path::root().child(Segment::Named(label));
+            app.apply(vec![Intent::Run(path, Command::New)]);
+            app.ensure_draft();
+            let draft = app.draft.as_ref().expect("inserted draft");
+            assert!(want(&draft.value.kind), "{label} inserted");
+        }
+        // The last inserted was Find Pixel; add OCR again for the edit
+        // round-trip on its name field.
+        let path = Path::root().child(Segment::Named("OCR"));
+        app.apply(vec![Intent::Run(path, Command::New)]);
+        app.ensure_draft();
+        let action_id = app.selected_action.expect("ocr selected");
+        {
+            let draft = app.draft.as_mut().expect("draft");
+            if let ActionKind::Ocr(ocr) = &mut draft.value.kind {
+                ocr.name = "Read".to_string();
+            }
+        }
+        app.recompute_draft_dirty();
+        app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        let saved = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .find_by_id(action_id)
+            .expect("saved ocr");
+        assert!(matches!(&saved.kind, ActionKind::Ocr(ocr) if ocr.name == "Read"));
+    }
+
     /// Owner-copy broken count for the 0d live gate: set
     /// `SQYRE_OWNER_DATA_COPY` to a copied `~/.sqyre-next` data dir.
     #[test]
