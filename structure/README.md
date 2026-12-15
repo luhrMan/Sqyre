@@ -816,7 +816,9 @@ headings are the renderer's one title row (`layout.md`): bold
 body with weak count, help tooltip and right-end actions; a
 nested field's label titles its card bold small. Long row
 labels elide in their panels, whole text as accessible name
-and hover tooltip (`surfaces.md`). 0d stays deferred
+and hover tooltip (`surfaces.md`). Search fields carry their
+name as a visible hint, which stays their accessible name
+(`surfaces.md`). 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

@@ -137,8 +137,9 @@ pub(crate) struct SearchRowOutcome {
 /// The search row at a list's top (lists.md): magnifier, field,
 /// clear, then the list's actions — the sort toggle when the list
 /// is name-sorted (`sort` given), `New` when `show_new`. The row
-/// is always there, even over an empty list. The field's
-/// accessible name is `Search {list}`.
+/// is always there, even over an empty list. The field's hint
+/// (`Search {list}`) shows while it is empty and is its
+/// accessible name (`surfaces.md`).
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
     list: &str,
@@ -163,7 +164,7 @@ pub(crate) fn search_row(
             + usize::from(!query.is_empty())
             + usize::from(sort.is_some())
             + usize::from(show_new);
-        let response = super::singleline_bounded_response(
+        let response = super::singleline_bounded_hinted_response(
             ui,
             &label,
             query,

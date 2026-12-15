@@ -5,31 +5,8 @@
 /// Edit `value` in one line. `label` names the field for assistive
 /// tech; the visible label is drawn by the caller. Returns whether
 /// the text changed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
 pub(crate) fn singleline(ui: &mut egui::Ui, label: &str, value: &mut String) -> bool {
-    let response = ui.add(egui::TextEdit::singleline(value));
-    super::labeled(&response, egui::WidgetType::TextEdit, true, label);
-    response.changed()
-}
-
-/// [`singleline`] returning its response: the palette's search
-/// takes focus when it appears (surfaces.md), which needs the
-/// response, not just the changed flag.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn singleline_response(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-) -> egui::Response {
-    let response = ui.add(egui::TextEdit::singleline(value));
-    super::labeled(&response, egui::WidgetType::TextEdit, true, label);
-    response
+    singleline_sized(ui, label, value, None, None).changed()
 }
 
 /// [`singleline`] bounded so a trailing widget of `reserve` width
@@ -42,23 +19,55 @@ pub(crate) fn singleline_bounded(
     value: &mut String,
     reserve: f32,
 ) -> bool {
-    singleline_bounded_response(ui, label, value, reserve).changed()
+    singleline_sized(ui, label, value, Some(reserve), None).changed()
 }
 
-/// [`singleline_bounded`] returning its response, for the search
-/// row's `/`-focuses-search (surfaces.md).
+/// [`singleline_bounded`] returning its response and carrying a
+/// visible hint: `hint` is the placeholder shown while the field
+/// is empty and its accessible name (`surfaces.md`), for the
+/// search row's `/`-focuses-search.
+pub(crate) fn singleline_bounded_hinted_response(
+    ui: &mut egui::Ui,
+    hint: &str,
+    value: &mut String,
+    reserve: f32,
+) -> egui::Response {
+    singleline_sized(ui, hint, value, Some(reserve), Some(hint))
+}
+
+/// A single-line field returning its response (the palette's
+/// search takes focus when it appears, which needs the response),
+/// with a visible hint: `hint` is the placeholder shown while the
+/// field is empty and its accessible name (`surfaces.md`).
+pub(crate) fn singleline_hinted_response(
+    ui: &mut egui::Ui,
+    hint: &str,
+    value: &mut String,
+) -> egui::Response {
+    singleline_sized(ui, hint, value, None, Some(hint))
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
-pub(crate) fn singleline_bounded_response(
+fn singleline_sized(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
-    reserve: f32,
+    reserve: Option<f32>,
+    hint: Option<&str>,
 ) -> egui::Response {
-    let desired = (ui.available_width() - reserve).max(sqyre_next_theme::Size::ScrollMin.points());
-    let response = ui.add(egui::TextEdit::singleline(value).desired_width(desired));
+    let mut edit = egui::TextEdit::singleline(value);
+    if let Some(reserve) = reserve {
+        let desired =
+            (ui.available_width() - reserve).max(sqyre_next_theme::Size::ScrollMin.points());
+        edit = edit.desired_width(desired);
+    }
+    if let Some(hint) = hint {
+        edit = edit.hint_text(hint);
+    }
+    let response = ui.add(edit);
     super::labeled(&response, egui::WidgetType::TextEdit, true, label);
     response
 }

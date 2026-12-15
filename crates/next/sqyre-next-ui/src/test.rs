@@ -2816,6 +2816,83 @@ mod tests {
         );
     }
 
+    struct HintRoot<'a> {
+        query: &'a mut String,
+    }
+
+    impl View for HintRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            crate::widgets::text_edit::singleline_hinted_response(
+                cx.ui(),
+                "Search things",
+                self.query,
+            );
+        }
+    }
+
+    struct HintApp {
+        query: String,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for HintApp {
+        type Root<'a> = HintRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: HintRoot {
+                    query: &mut self.query,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A text field with a hint has the hint as its accessible
+    /// name, empty or typed (surfaces.md).
+    #[test]
+    fn a_hinted_field_is_named_by_its_hint() {
+        let mut harness = Harness::new(HintApp {
+            query: String::new(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run();
+        assert!(
+            harness.has_label("Search things"),
+            "the empty field is named by its hint"
+        );
+        assert_eq!(
+            harness.value_of_label("Search things"),
+            Some(String::new()),
+            "and holds nothing yet"
+        );
+        harness.type_into_label("Search things", "abc");
+        harness.run();
+        assert_eq!(
+            harness.value_of_label("Search things"),
+            Some("abc".to_string()),
+            "typed text lands in the field"
+        );
+        assert!(
+            harness.has_label("Search things"),
+            "the hint stays its accessible name once typed into"
+        );
+    }
+
     /// An icon-only button's tooltip says the words its glyph
     /// replaces, wherever the button appears (surfaces.md).
     #[test]

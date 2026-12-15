@@ -878,7 +878,7 @@ impl<'a> ShowCx<'a> {
         .show(ui, |ui| {
             let mut cx =
                 ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
-            let response = widgets::singleline_response(cx.ui(), "Search commands", query);
+            let response = widgets::singleline_hinted_response(cx.ui(), "Search commands", query);
             if open_now {
                 response.request_focus();
             }

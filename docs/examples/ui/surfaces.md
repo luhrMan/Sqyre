@@ -85,6 +85,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-ui/src/test.rs::self_painted_row_names_its_kind_label_and_selection`
 - the one where two different glyph buttons are hovered in turn → each tooltip says that button's own words, the same words its accessible name carries
   `Test: crates/next/sqyre-next-ui/src/test.rs::icon_button_hover_tooltip_says_the_controls_own_words`
+- the one where a search field is empty, then typed into → its hint shows in the field and stays its accessible name
+  `Test: crates/next/sqyre-next-ui/src/test.rs::a_hinted_field_is_named_by_its_hint`
 
 ## Out of scope
 
