@@ -92,8 +92,11 @@ The switch-over starts when all of these hold:
    leg follows the same variable: `bundle-release.sh` and the AppImage
    recipe build `sqyre-next` with portal capture enabled on the kept
    crates selected alongside it (the new crates carry no features but
-   `test-support`/`sandbox`). The Flatpak leg follows in its own commit.
-   Android already builds `sqyre-next` via `ANDROID_FLAVOR=next`.
+   `test-support`/`sandbox`). The Flatpak leg follows the same variable:
+   the manifest's command, packages, binary and the desktop/metainfo
+   Exec/binary are substituted at build time (app-id stays
+   `com.sqyre.app` until the switch-over). Android already builds
+   `sqyre-next` via `ANDROID_FLAVOR=next`.
 
 ### Switch-over
 

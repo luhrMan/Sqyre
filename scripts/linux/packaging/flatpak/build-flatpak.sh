@@ -5,6 +5,9 @@
 # Otherwise re-run inside a privileged Flatpak builder container when Docker
 # is available (typical Devcontainer: tools installed, but userns blocked).
 #
+# Env: SQYRE_PACKAGE=sqyre-next-app builds the new tree's sqyre-next binary
+# (default: sqyre-app / sqyre; Gate 4, structure/README.md).
+#
 # Output: bin/com.sqyre.app.flatpak (single-file bundle)
 set -euo pipefail
 
@@ -33,6 +36,33 @@ flatpak_build_jobs() {
   fi
   echo "$half"
 }
+
+# Package to build (Gate 4, structure/README.md): default is the shipped
+# app, byte-for-byte the old behaviour; sqyre-next-app is the sideloaded
+# new tree. New crates carry no features but test-support/sandbox (the
+# next-skeleton lock), so for the new tree portal capture is enabled on
+# the kept crates selected alongside it: cargo applies each feature name
+# to the selected packages that declare it (sqyre-capture/sqyre-probe:
+# portal-capture, sqyre-hotkeys: portal-shortcuts). The app-id stays
+# com.sqyre.app until the switch-over (structure/README.md step 6).
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
+case "$SQYRE_PACKAGE" in
+  sqyre-app)
+    SQYRE_BINARY="sqyre"
+    SQYRE_PACKAGES="-p sqyre-app -p sqyre-probe"
+    SQYRE_FEATURES="--features portal-capture"
+    ;;
+  sqyre-next-app)
+    SQYRE_BINARY="sqyre-next"
+    SQYRE_PACKAGES="-p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
+    SQYRE_FEATURES="--features portal-capture,portal-shortcuts"
+    ;;
+  *)
+    echo "SQYRE_PACKAGE must be sqyre-app or sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    exit 1
+    ;;
+esac
+export SQYRE_PACKAGE SQYRE_BINARY SQYRE_PACKAGES SQYRE_FEATURES
 
 APP_ID="com.sqyre.app"
 BUILD_JOBS="$(flatpak_build_jobs)"
@@ -146,7 +176,11 @@ run_native() {
   cleanup() { rm -f "$RECIPE_TMP"; }
   trap cleanup EXIT
 
-  sed -e "s#__APP_VERSION__#${APP_VERSION}#g" "$MANIFEST_SRC" > "$RECIPE_TMP"
+  sed -e "s#__APP_VERSION__#${APP_VERSION}#g" \
+      -e "s#__SQYRE_PACKAGES__#$SQYRE_PACKAGES#g" \
+      -e "s#__SQYRE_FEATURES__#$SQYRE_FEATURES#g" \
+      -e "s#__SQYRE_BINARY__#$SQYRE_BINARY#g" \
+      "$MANIFEST_SRC" > "$RECIPE_TMP"
 
   OUT_DIR="$REPO_ROOT/bin"
   mkdir -p "$OUT_DIR"
@@ -214,6 +248,7 @@ run_docker() {
     -e XDG_DATA_HOME=/flatpak-home/.local/share \
     -e XDG_CACHE_HOME=/flatpak-home/.cache \
     -e RELEASE_VERSION="$APP_VERSION" \
+    -e SQYRE_PACKAGE="$SQYRE_PACKAGE" \
     -e SQYRE_FLATPAK_FORCE_NATIVE=1 \
     -e SQYRE_FLATPAK_JOBS="$BUILD_JOBS" \
     "$IMAGE" \
