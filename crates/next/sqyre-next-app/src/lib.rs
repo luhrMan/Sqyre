@@ -9126,6 +9126,123 @@ mod tests {
         );
     }
 
+    /// The toolbar's page tabs stand in page order on one row,
+    /// and the status line under it shows the newest problem
+    /// (shell.md).
+    #[test]
+    fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        app.problems
+            .lock()
+            .error(Path::action(action_id), "bad blur");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let topmost = |label: &str| {
+            harness
+                .label_rects(label)
+                .into_iter()
+                .min_by(|a, b| a[1].total_cmp(&b[1]))
+                .unwrap_or_else(|| panic!("{label} tab renders"))
+        };
+        let macros = topmost("Macros");
+        let data = topmost("Data Editor");
+        let settings = topmost("Settings");
+        assert!(
+            (macros[1] - data[1]).abs() < 2.0 && (data[1] - settings[1]).abs() < 2.0,
+            "the tabs share one toolbar row ({macros:?} {data:?} {settings:?})"
+        );
+        assert!(
+            macros[0] < data[0] && data[0] < settings[0],
+            "Macros, Data Editor, Settings in that order"
+        );
+        let status = harness.rects_containing("bad blur");
+        assert_eq!(status.len(), 1, "the status line shows the newest problem");
+        assert!(
+            status[0][1] > macros[3],
+            "the status line sits under the toolbar"
+        );
+    }
+
+    /// Leaving a page closes its Logs window first, and settings
+    /// saving keeps running on other pages (shell.md).
+    #[test]
+    fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.state_mut().logs_open = true;
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Settings);
+        assert!(
+            !harness.state().logs_open,
+            "leaving the page closed its Logs window"
+        );
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Data);
+        let state = harness.state_mut();
+        state.settings.runtime.panic_key =
+            Some(sqyre_next_persist::PanicKey::Unknown("xyz".into()));
+        state.apply(vec![]);
+        let loaded = Settings::load(&state.data_dir).expect("settings load");
+        assert!(
+            matches!(
+                &loaded.runtime.panic_key,
+                Some(sqyre_next_persist::PanicKey::Unknown(name)) if name == "xyz"
+            ),
+            "the setting saved while the Data Editor page shows: {:?}",
+            loaded.runtime.panic_key
+        );
+    }
+
+    /// The AI Macro Builder is one of the four centre views,
+    /// switched at the left panel's foot (shell.md).
+    #[test]
+    fn ai_builder_tab_click_shows_the_ai_view() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("AI Macro Builder");
+        harness.run_steps(2);
+        assert_eq!(harness.state().macro_view, MacroCenterKind::AiBuilder);
+    }
+
+    /// A Built-in row reads `name — description` (shell.md).
+    #[test]
+    fn builtin_rows_read_name_dash_description() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Variables");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("StackMax — Max stack depth for the matched image (Image Search)"),
+            "the built-in row reads name, dash, description"
+        );
+        assert!(
+            harness.has_label("monitor1Width — Display width in pixels (set at macro start)"),
+            "monitor built-ins read the same way"
+        );
+    }
+
+    /// With a query, the palette also jumps to program entities,
+    /// not only macros (shell.md).
+    #[test]
+    fn palette_query_jumps_to_a_program_entity() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::K);
+        harness.run_steps(2);
+        harness.type_into_label("Search commands", "Monitor 1 Center");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Monitor 1 Center Square"),
+            "General's center-square search area is offered as a jump"
+        );
+    }
+
     /// Two macros on one chord are offered in one chooser;
     /// picking one launches it (page-shell, overlay-buttons.md).
     #[test]

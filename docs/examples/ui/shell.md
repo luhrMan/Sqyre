@@ -77,6 +77,16 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
   `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_builder_refuses_invalid_and_imports_new`  
   `Test: crates/next/sqyre-next-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
+- the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line under the toolbar shows the newest problem
+  `Test: crates/next/sqyre-next-app/src/lib.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
+- the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
+  `Test: crates/next/sqyre-next-app/src/lib.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
+- the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
+  `Test: crates/next/sqyre-next-app/src/lib.rs::ai_builder_tab_click_shows_the_ai_view`
+- the one where the Variables view's Built-ins list is read → each row reads "name — description"
+  `Test: crates/next/sqyre-next-app/src/lib.rs::builtin_rows_read_name_dash_description`
+- the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_query_jumps_to_a_program_entity`
 
 ## Out of scope
 

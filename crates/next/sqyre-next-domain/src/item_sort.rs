@@ -520,6 +520,24 @@ mod tests {
     }
 
     #[test]
+    fn an_explicit_target_survives_an_excluding_tag_filter() {
+        let catalog = vec![
+            catalog("Game~Amulet", &["holy"]),
+            catalog("Game~Gem", &["rare"]),
+        ];
+        // The picked Amulet is excluded by -holy and does not match
+        // +rare, yet a picked item is never dropped by a filter.
+        assert_eq!(
+            expand_image_search_targets(
+                &refs(&["Game~Amulet"]),
+                &["+rare".into(), "-holy".into()],
+                &catalog
+            ),
+            refs(&["Game~Amulet", "Game~Gem"])
+        );
+    }
+
+    #[test]
     fn expand_tags_requires_all_includes() {
         let catalog = vec![
             catalog("P~a", &["weapon", "melee"]),

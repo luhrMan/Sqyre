@@ -159,6 +159,19 @@ mod tests {
     }
 
     #[test]
+    fn only_conditionals_and_detections_have_an_else_branch() {
+        let else_keys: Vec<&str> = crate::ActionType::ALL
+            .iter()
+            .filter(|ty| ty.has_else())
+            .map(|ty| ty.key())
+            .collect();
+        assert_eq!(else_keys.len(), 4, "exactly four types: {else_keys:?}");
+        for key in ["conditional", "imagesearch", "ocr", "findpixel"] {
+            assert!(else_keys.contains(&key), "{key} has an Else branch");
+        }
+    }
+
+    #[test]
     fn else_folder_hidden_until_enabled_and_disable_keeps_children() {
         let mut action = Action::new(kind("conditional"));
         assert!(!action.flags.disabled);

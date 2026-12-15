@@ -2207,7 +2207,7 @@ mod tests {
         };
 
         // (action, field, ignored, whether validate passes)
-        let cases: [(Action, &FieldSpec, bool, Option<bool>); 18] = [
+        let cases: [(Action, &FieldSpec, bool, Option<bool>); 25] = [
             (
                 detection(RepeatMode::Once),
                 sqyre_next_domain::WaitTilFoundConfig::WAIT_TIL_FOUND_SECONDS.spec(),
@@ -2264,9 +2264,19 @@ mod tests {
             ),
             (moved(false), Move::SMOOTH_LOW.spec(), true, Some(true)),
             (moved(true), Move::SMOOTH_LOW.spec(), false, Some(false)),
+            (moved(false), Move::SMOOTH_HIGH.spec(), true, None),
+            (moved(false), Move::SMOOTH_DELAY_MS.spec(), true, None),
+            (moved(true), Move::SMOOTH_HIGH.spec(), false, None),
             (
                 waited(WaitMode::Timed),
                 Wait::CONTINUE_KEY.spec(),
+                true,
+                None,
+            ),
+            (waited(WaitMode::Timed), Wait::MESSAGE.spec(), true, None),
+            (
+                waited(WaitMode::Timed),
+                Wait::PASS_THROUGH.spec(),
                 true,
                 None,
             ),
@@ -2274,6 +2284,18 @@ mod tests {
             (
                 waited(WaitMode::ContinueKey),
                 Wait::CONTINUE_KEY.spec(),
+                false,
+                None,
+            ),
+            (
+                waited(WaitMode::ContinueKey),
+                Wait::MESSAGE.spec(),
+                false,
+                None,
+            ),
+            (
+                waited(WaitMode::ContinueKey),
+                Wait::PASS_THROUGH.spec(),
                 false,
                 None,
             ),

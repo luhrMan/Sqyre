@@ -69,6 +69,21 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - the one where a running macro calls a macro that will not run on its own → the run stops with an error naming it, before any of its actions
   `Test: crates/next/sqyre-next-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
 
+### Else
+
+- the one where every action type is asked whether it has an Else branch → exactly If, Image Search, OCR and Find Pixel do
+  `Test: crates/next/sqyre-next-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
+
+### Image Search targets
+
+- the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
+  `Test: crates/next/sqyre-next-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
+
+### Unused fields
+
+- the one where a Wait stands in Timed mode, a glide stands still, or a detection searches Once → the fields those modes leave unused (Wait's message, continue keys and pass through; smooth high and delay; the wait's seconds) are unchecked until the mode uses them
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
+
 ## Out of scope
 
 - Deleting an Else branch's actions while the branch is hidden
