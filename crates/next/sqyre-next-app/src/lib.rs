@@ -9742,6 +9742,140 @@ mod tests {
         );
     }
 
+    /// One Prompt with a point, a search-area (with its cells), an
+    /// item list and an atlas question: each section paints its
+    /// picker's model, Confirm stays disabled until every answer
+    /// is non-empty, and each answer is one string in its kind's
+    /// form (waiting-actions.md). Clicks use bounded frames: the
+    /// four scroll sections never settle.
+    #[test]
+    fn prompt_pickers_answer_every_kind() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let program_id = commit_program(&mut app, "Game");
+        let resolution = Resolution::new(
+            std::num::NonZeroU32::new(800).expect("800"),
+            std::num::NonZeroU32::new(600).expect("600"),
+        );
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let ops = vec![
+            Op::create::<Point>(
+                InProgram {
+                    program: target,
+                    at: resolution,
+                    name: EntityName::<kind::Point>::new("Close"),
+                },
+                Point::default(),
+            ),
+            Op::create::<SearchArea>(
+                InProgram {
+                    program: target,
+                    at: resolution,
+                    name: EntityName::<kind::SearchArea>::new("Grid"),
+                },
+                SearchArea::default(),
+            ),
+            Op::create::<Item>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::<kind::Item>::new("Sword"),
+                },
+                Item::default(),
+            ),
+            Op::create::<Item>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::<kind::Item>::new("Gem"),
+                },
+                Item::default(),
+            ),
+            Op::create::<Atlas>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::<kind::Atlas>::new("Grid"),
+                },
+                Atlas::default(),
+            ),
+        ];
+        assert!(app.commit_ops(ops, &Path::root()));
+        app.refresh_derived();
+
+        let prompt = app.prompt_service.clone();
+        let jobs = app.jobs.clone();
+        let question = |label: &str, variable: &str, kind: PromptQuestionKind| {
+            sqyre_next_domain::PromptQuestion {
+                label: label.into(),
+                variable_name: EntityName::new(variable),
+                kind,
+            }
+        };
+        let questions = vec![
+            question("Where", "Spot", PromptQuestionKind::Point),
+            question("Area", "Area", PromptQuestionKind::SearchArea),
+            question("Loot", "Loot", PromptQuestionKind::Item),
+            question("Map", "Map", PromptQuestionKind::Atlas),
+        ];
+        use sqyre_next_ports::RunPrompt as _;
+        let stop = sqyre_next_ports::StopSignal::never();
+        let job = jobs.spawn(move || prompt.ask("Pick one", &questions, &stop));
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        for _ in 0..20 {
+            harness.run_steps(2);
+            if harness.has_label_contains("Pick one") {
+                break;
+            }
+        }
+        assert!(harness.has_label_contains("Pick one"), "the prompt shows");
+        // Confirm does nothing while any answer is empty.
+        harness.click_label_after_steps("Confirm", 2);
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Pick one"),
+            "Confirm stayed disabled with empty answers"
+        );
+        harness.click_label_after_steps("Game~Close", 2);
+        harness.run_steps(2);
+        harness.click_label_after_steps("Game~Grid", 2);
+        harness.run_steps(2);
+        harness.click_label_after_steps("Cell 1,1", 2);
+        harness.run_steps(2);
+        harness.click_label_after_steps("Game~Sword", 2);
+        harness.run_steps(2);
+        harness.click_label_after_steps("Game~Gem", 2);
+        harness.run_steps(2);
+        harness.click_label_after_steps("Game · Grid", 2);
+        harness.run_steps(2);
+        harness.click_label_after_steps("Confirm", 2);
+        harness.run_steps(2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let outcome = loop {
+            if let Some(outcome) = jobs
+                .drain::<Result<sqyre_next_ports::PromptOutcome, sqyre_next_ports::PromptError>>(
+                    job,
+                )
+            {
+                break outcome.expect("prompt asks");
+            }
+            assert!(std::time::Instant::now() < deadline, "prompt never settled");
+            harness.run_steps(1);
+        };
+        assert_eq!(
+            outcome,
+            sqyre_next_ports::PromptOutcome::Answered(vec![
+                "Game~Close".into(),
+                "Game~Grid@1,1-1,1".into(),
+                "Game~Sword\nGame~Gem".into(),
+                "Game~Grid".into(),
+            ])
+        );
+    }
+
     /// The Logs window follows its action: sections collapse,
     /// finds pin, and Clear empties it (action-logs.md).
     #[test]

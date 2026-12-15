@@ -1298,6 +1298,10 @@ Pile-2 tests continued (test-only): recording arm snapping the hub fan
 shut with the empty-snapshot button clear, the Logs window's
 Start/latest-open sections and image-click zoom, and duplicating a
 multi-resolution point, each gain a headless test and its Example.
+Pile-2 tests concluded (test-only): a Prompt answering all four picker
+kinds with Confirm gated on non-empty answers, and opening OS input
+without an X server failing only at the first key press, each gain a
+headless test and its Example.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).

@@ -71,6 +71,10 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 - the one where a consumer's setting holds a variable of item lines → the variable expands first, newline-split, before the search resolves its targets
   `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
+- the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with Cell 1,1, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
+  `Test: crates/next/sqyre-next-app/src/lib.rs::prompt_pickers_answer_every_kind`
+- the one where Confirm is clicked while any answer is still empty → nothing is handed back and the dialog stays; once every question has its pick, Confirm hands the answers over
+  `Test: crates/next/sqyre-next-app/src/lib.rs::prompt_pickers_answer_every_kind`
 
 ## Out of scope
 

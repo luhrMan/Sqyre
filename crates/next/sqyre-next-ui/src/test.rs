@@ -158,6 +158,16 @@ impl<A: App> Harness<A> {
             .click_accesskit();
     }
 
+    /// Click the node labelled `label` after a bounded number of
+    /// frames, for surfaces that never settle (several scroll
+    /// areas repainting): scrolls into view, runs `steps` frames,
+    /// then clicks via AccessKit. Panics when absent.
+    pub fn click_label_after_steps(&mut self, label: &str, steps: usize) {
+        self.inner.get_by_label(label).scroll_to_me();
+        self.run_steps(steps);
+        self.inner.get_by_label(label).click_accesskit();
+    }
+
     /// Toggle the checkbox labelled `label` via its AccessKit
     /// action; panics when absent. (Its field's text label shares
     /// the words, so the role has to pick the checkbox itself.)
