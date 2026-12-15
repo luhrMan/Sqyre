@@ -8,18 +8,12 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Editing
 
-- Each kind of field has one editor: a number, a choice, a toggle, a text, a key chord, a colour, a reference, a list of rows. A form shows its fields in its type's order, labelled by the field's label, with the field's help as its tooltip; rarely needed fields sit in its Advanced group ([layout.md](layout.md)).
-- A number with a fixed range has one range: its editor keeps it in range, the YAML schema advertises it, and a value outside it (from YAML or an import) is kept as written and reported as "‹where›: ‹field› must be between ‹min› and ‹max›", the first problem reported for it. Saving is refused until it is back in range.
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
 
 ### Checks
 
 - A check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99"); a field in a row names the row ("Prompt: set Variable in Questions 1").
 - A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: it is reported, and the macro won't run until it is set. Any other required field refuses saving.
-
-### Unused fields
-
-- A field its owner does not use in its current mode is unused: the form hides it, checks skip it, a run ignores it, and it keeps its value, so switching back shows it as it was. A required field is required only while it is used. Each type says which of its fields its modes leave unused (an action's in [action-tree.md](action-tree.md), a mask's in [data-editor-forms.md](data-editor-forms.md)).
 
 ### Saving
 
@@ -48,6 +42,16 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where a point is "{Target}" or a For Each Cell's cells are "{Area}" → each is a variable, and validation accepts it before the variable has a value  
   `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::references_parse_once_into_their_parts`  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::for_each_cell_takes_its_cells_from_a_variable`
+- the one where a saved choice holds a value its list does not offer → the file does not load, and the load error names the field and the values it allows, with nothing falling back to a default
+  `Test: crates/next/sqyre-next-serialize/src/wire_check.rs::reports_each_problem_at_its_path`
+- the one where a Mouse Move has no point, or an Image Search's Blur is out of range → the check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99")
+  `Test: crates/next/sqyre-next-validate/src/message_snapshot.rs::message_snapshot_matches`
+- the one where a required field is empty → it is reported as "set", "record" or "add" by its kind, an empty reference can still save but the macro will not run, and any other required field refuses saving
+  `Test: crates/next/sqyre-next-validate/src/message_snapshot.rs::message_snapshot_matches`
+- the one where a field is emptied after holding a value → only the default writes nothing; the emptied value saves as it is and reloads the same
+  `Test: crates/next/sqyre-next-domain/tests/wire_defaults.rs::every_default_writes_only_the_keys_without_one`
+- the one where an action's output variable is left empty → running the action writes no variable
+  `Test: crates/next/sqyre-next-executor/src/text/tests.rs::an_empty_output_writes_nothing`
 
 ## Out of scope
 

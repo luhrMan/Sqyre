@@ -33,7 +33,7 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 ### Masks
 
-- A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md#unused-fields)): hidden, not checked, kept.
+- A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
 - While a mask has an image, the image is the mask and every shape setting is unused: hidden, not checked, kept. Removing the image falls back to the shape settings as they were. No kind is stored on the mask saying which it is.
 
 ### Overlay buttons

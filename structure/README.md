@@ -1249,6 +1249,12 @@ rules on row menus, filter matching, path groups and the trailing groupless
 group, are accepted with examples citing their existing new-tree tests; the
 lists rule that name order is saved per list is removed (only the macro and
 item sorts persist today).
+Pile-1 ballot continued (owner): the fields rules on choice values not
+loading, check naming, required-empty verbs, omitted-only-at-default saving
+and empty outputs writing nothing are accepted with examples; the fields
+rules on one editor per kind, bounded ranges and unused fields are removed,
+and the two links that pointed at the removed unused-fields section now
+point at the fields map.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
