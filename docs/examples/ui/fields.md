@@ -66,6 +66,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/next/sqyre-next-app/src/lib.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
 - the one where a field ends in a dollar brace or a double brace → no suggestion opens
   `Test: crates/next/sqyre-next-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
+- the one where a Set row's pill reads "{score} + {missing}" with score declared → score chips as a known reference and missing in the warning colour, the pill's own text unchanged
+  `Test: crates/next/sqyre-next-ui/src/widgets/pill.rs::pill_runs_split_references_and_mark_the_unknown`
+  `Test: crates/next/sqyre-next-app/src/lib.rs::tree_pills_with_variable_references_paint_as_chips`
 
 ## Out of scope
 

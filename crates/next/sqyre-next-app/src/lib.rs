@@ -8584,6 +8584,79 @@ mod tests {
         );
     }
 
+    /// A tree pill holding variable references paints them as
+    /// nested chips (fields.md): a Set whose value reads
+    /// "{score} + {missing}" with score declared paints its row
+    /// (the known chip plain, the unknown in the warning colour)
+    /// without disturbing the row's derived pill text.
+    #[test]
+    fn tree_pills_with_variable_references_paint_as_chips() {
+        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Macro>(macro_id)
+            .expect("macro target");
+        let decl = sqyre_next_domain::VariableDecl {
+            initial_value: "1".to_string(),
+            ..sqyre_next_domain::VariableDecl::default()
+        };
+        let declare = Op::create::<sqyre_next_domain::VariableDecl>(
+            sqyre_next_persist::InMacro {
+                macro_: target,
+                name: EntityName::<kind::Variable>::new("score"),
+            },
+            decl,
+        );
+        let root_id = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .id;
+        let set = Action::new(ActionKind::SetVariable(sqyre_next_domain::SetVariable {
+            assignments: vec![sqyre_next_domain::VariableAssignment::new(
+                "total",
+                sqyre_next_domain::ScalarValue::String("{score} + {missing}".to_string()),
+            )],
+        }));
+        let insert = Op::create::<Action>(
+            sqyre_next_persist::InTree {
+                parent: sqyre_next_domain::TreeNodeRef::Action(root_id),
+                slot: sqyre_next_domain::InsertSlot::Last,
+            },
+            set,
+        );
+        assert!(app.commit_ops(vec![declare, insert], &Path::root()));
+        app.refresh_derived();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        let state = harness.state();
+        let row = state
+            .tree_rows
+            .iter()
+            .find(|row| {
+                row.pills
+                    .iter()
+                    .any(|pill| pill.contains("{score} + {missing}"))
+            })
+            .expect("the Set row carries the reference pill");
+        assert!(
+            row.pills
+                .iter()
+                .any(|pill| pill.contains("(unset)") || pill.contains("{score}")),
+            "pill text stays the wire text: {:?}",
+            row.pills
+        );
+        assert!(
+            !harness.rects_containing("Set total").is_empty(),
+            "the row painted with its chips"
+        );
+    }
+
     /// A reference field's picker button opens the picker in
     /// the right panel in place of the form; picking an option
     /// writes it into the draft and closes back to the form

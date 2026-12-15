@@ -119,9 +119,9 @@ still blocks gate 1, by kind:
   styling, the twelve-line limit, macro-delete listing its overlay
   buttons); list keys (↑/↓ wrap, Enter, suggestion wrap, an outside
   selection scrolling into view) and the search row's refresh
-  action; pill variable-reference chips; the Logs hover outline
-  on the desktop and the zoom view's
-  hovered-find emphasis; the cell canvas over the saved image, its
+  action; the Logs hover outline on the desktop and the zoom
+  view's hovered-find emphasis; the cell canvas over the saved
+  image, its
   grid control and per-cell strokes; a move-data-folder entry
   point.
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**

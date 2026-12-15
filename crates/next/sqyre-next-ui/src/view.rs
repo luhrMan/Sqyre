@@ -1150,6 +1150,13 @@ impl<'a> ShowCx<'a> {
         let path = self.path.clone();
         let pastels = self.theme.palette().action_pastels;
         let danger = crate::shell::to_egui_color(self.theme.palette().danger);
+        // The selected macro's known variables, for pill chips
+        // (`fields.md`): derived by the app, read here.
+        let known = sqyre_next_domain::known_variable_set(
+            self.variable_names()
+                .into_iter()
+                .map(sqyre_next_domain::EntityName::<sqyre_next_domain::kind::Variable>::new),
+        );
         self.ui
             .push_id(path.clone(), |ui| {
                 widgets::tree_view(
@@ -1162,9 +1169,11 @@ impl<'a> ShowCx<'a> {
                         pastels,
                         danger,
                         pill_fill: self.theme.palette().accent_wash,
+                        warning: self.theme.palette().warning,
                         include_tint: self.theme.palette().run_start,
                         exclude_tint: self.theme.palette().run_stop,
                     },
+                    &known,
                 )
             })
             .inner

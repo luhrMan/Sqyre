@@ -13,8 +13,46 @@ use crate::shell::to_egui_color;
 
 /// Inset between a pill's edge and its text, per side: today's
 /// 4×2 pad as theme steps.
-const PAD_X: Points = Points::measured(Space::Sm.points());
-const PAD_Y: Points = Points::measured(Space::Xs.points());
+pub(crate) const PAD_X: Points = Points::measured(Space::Sm.points());
+pub(crate) const PAD_Y: Points = Points::measured(Space::Xs.points());
+
+/// Inset per side inside a nested chip (a variable reference
+/// inside a pill, `fields.md`): smaller than the outer pad, so
+/// a pill holding a chip keeps the plain pill's band height.
+pub(crate) const CHIP_PAD_X: Points = Points::measured(Space::Xs.points());
+pub(crate) const CHIP_PAD_Y: Points = Points::measured(Space::Xs.points() * 0.5);
+
+/// One run of a pill's text: plain, or a `{variable}` reference
+/// drawn as a nested chip — `known` false paints it in the
+/// warning colour (`fields.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PillRun {
+    Text(String),
+    Reference { name: String, known: bool },
+}
+
+/// Split a pill's text into plain and reference runs (the
+/// domain's variable grammar, `varref::segments`): a reference
+/// run carries its name without braces, known when the selected
+/// macro knows it.
+pub(crate) fn pill_runs(text: &str, known: &sqyre_next_domain::KnownVariableNames) -> Vec<PillRun> {
+    sqyre_next_domain::varref::segments(text)
+        .into_iter()
+        .map(|segment| {
+            if segment.is_ref {
+                PillRun::Reference {
+                    known: sqyre_next_domain::is_known_variable(
+                        known,
+                        &sqyre_next_domain::NameKey::of(&segment.name),
+                    ),
+                    name: segment.name,
+                }
+            } else {
+                PillRun::Text(segment.text)
+            }
+        })
+        .collect()
+}
 
 /// Outer size of a pill around laid-out `text` (today's `pill_size`).
 pub(crate) fn pill_size(text: Measured) -> egui::Vec2 {
@@ -91,5 +129,61 @@ impl<'a> Pill<'a> {
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, self.text));
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pill holding references splits into plain runs and
+    /// reference chips (`fields.md`): known names chip known,
+    /// unknown ones chip unknown, and `${…}` / `{{…}}` stay
+    /// plain text.
+    #[test]
+    fn pill_runs_split_references_and_mark_the_unknown() {
+        let known = sqyre_next_domain::known_variable_set([sqyre_next_domain::EntityName::<
+            sqyre_next_domain::kind::Variable,
+        >::new("score")]);
+        assert_eq!(
+            pill_runs("{score} + {missing}", &known),
+            vec![
+                PillRun::Reference {
+                    name: "score".to_string(),
+                    known: true,
+                },
+                PillRun::Text(" + ".to_string()),
+                PillRun::Reference {
+                    name: "missing".to_string(),
+                    known: false,
+                },
+            ]
+        );
+        assert_eq!(
+            pill_runs("plain", &known),
+            vec![PillRun::Text("plain".to_string())]
+        );
+        assert_eq!(
+            pill_runs("${score}", &known),
+            vec![PillRun::Text("${score}".to_string())],
+            "a dollar brace opens nothing"
+        );
+        assert_eq!(
+            pill_runs("{{score}}", &known),
+            vec![PillRun::Text("{{score}}".to_string())],
+            "a doubled brace is literal"
+        );
+        assert_eq!(
+            pill_runs("{SCORE}", &known),
+            vec![PillRun::Reference {
+                name: "SCORE".to_string(),
+                known: true,
+            }],
+            "names compare as names do"
+        );
+        assert!(
+            pill_runs("", &known).is_empty(),
+            "an empty pill has no runs"
+        );
     }
 }

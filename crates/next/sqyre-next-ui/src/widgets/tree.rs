@@ -108,6 +108,24 @@ pub struct TreeOutcome {
     pub menu: Option<TreeMenuPick>,
 }
 
+/// One run of a prepared pill, laid out: its galley, its width
+/// (chip pad included for a reference), and its chip colours
+/// (`(fill, text)`) when it is a variable-reference chip.
+struct PreparedRun {
+    galley: std::sync::Arc<egui::Galley>,
+    width: f32,
+    chip: Option<(egui::Color32, egui::Color32)>,
+}
+
+/// A row pill measured and split into runs: plain text bands and
+/// nested variable chips share one height (`band_pad_y` lifts
+/// the text inside the band; chips fill it).
+struct PreparedPill {
+    runs: Vec<PreparedRun>,
+    size: egui::Vec2,
+    band_pad_y: f32,
+}
+
 struct Rows<'a> {
     rows: &'a [TreeRow],
     icon_side: Points,
@@ -117,6 +135,12 @@ struct Rows<'a> {
     danger_color: egui::Color32,
     /// The pill fill (the palette's accent wash).
     pill_fill: Color,
+    /// The theme warning colour: an unknown variable reference's
+    /// chip fill (`fields.md`).
+    warning: Color,
+    /// The selected macro's known variable names: a pill
+    /// reference chips known or unknown against them.
+    known: sqyre_next_domain::KnownVariableNames,
     include_color: egui::Color32,
     exclude_color: egui::Color32,
     /// The selected action, for Shift+F10 on its row.
@@ -159,6 +183,8 @@ impl Rows<'_> {
         let tip = row.tip.clone();
         let targets_tip = row.targets_tip.clone();
         let pill_fill = self.pill_fill;
+        let warning = self.warning;
+        let known = self.known.clone();
         let include_color = self.include_color;
         let exclude_color = self.exclude_color;
         move |ui: &mut egui::Ui| {
@@ -168,24 +194,72 @@ impl Rows<'_> {
             // room they leave (`fields.md` pills and tips).
             let font = egui::TextStyle::Small.resolve(ui.style());
             let pill_fg = to_egui_color(pill_fill.readable_on());
-            let pill_galleys: Vec<(std::sync::Arc<egui::Galley>, egui::Vec2)> = {
+            // Each pill split into plain runs and variable-reference
+            // chips (`fields.md`): a chip is a smaller pill nested
+            // in the outer one, warning-coloured while its variable
+            // is unknown. A pill with no reference paints exactly
+            // as before (one plain run, no band pad).
+            let pill_fill_egui = to_egui_color(pill_fill);
+            let warning_fill = to_egui_color(warning);
+            let warning_fg = to_egui_color(warning.readable_on());
+            let prepared: Vec<PreparedPill> = {
                 let pen = Pen::new(ui.painter());
                 pills
                     .iter()
                     .map(|pill| {
-                        let galley = pen.layout_no_wrap(pill.clone(), font.clone(), pill_fg);
-                        let size = super::pill::pill_size(super::drawn::Measured::from_size(
-                            galley.size(),
-                        ));
-                        (galley, size)
+                        let runs = super::pill::pill_runs(pill, &known);
+                        let has_ref = runs
+                            .iter()
+                            .any(|run| matches!(run, super::pill::PillRun::Reference { .. }));
+                        let band_pad_y = if has_ref {
+                            super::pill::CHIP_PAD_Y.get()
+                        } else {
+                            0.0
+                        };
+                        let mut text_w = 0.0f32;
+                        let mut text_h = 0.0f32;
+                        let mut painted = Vec::new();
+                        for run in &runs {
+                            let (text, chip) = match run {
+                                super::pill::PillRun::Text(text) => (text.clone(), None),
+                                super::pill::PillRun::Reference { name, known } => (
+                                    name.clone(),
+                                    Some(if *known {
+                                        (pill_fg, pill_fill_egui)
+                                    } else {
+                                        (warning_fill, warning_fg)
+                                    }),
+                                ),
+                            };
+                            let fg = chip.map_or(pill_fg, |(_, fg)| fg);
+                            let galley = pen.layout_no_wrap(text, font.clone(), fg);
+                            text_h = text_h.max(galley.size().y);
+                            let run_w = galley.size().x
+                                + chip.map_or(0.0, |_| super::pill::CHIP_PAD_X.get() * 2.0);
+                            text_w += run_w;
+                            painted.push(PreparedRun {
+                                galley,
+                                width: run_w,
+                                chip,
+                            });
+                        }
+                        let size = egui::vec2(
+                            text_w + super::pill::PAD_X.get() * 2.0,
+                            text_h + band_pad_y * 2.0 + super::pill::PAD_Y.get() * 2.0,
+                        );
+                        PreparedPill {
+                            runs: painted,
+                            size,
+                            band_pad_y,
+                        }
                     })
                     .collect()
             };
-            let pills_width: f32 = pill_galleys.iter().map(|(_, size)| size.x).sum();
-            let gap = if pill_galleys.is_empty() {
+            let pills_width: f32 = prepared.iter().map(|pill| pill.size.x).sum();
+            let gap = if prepared.is_empty() {
                 0.0
             } else {
-                ui.spacing().item_spacing.x * pill_galleys.len() as f32
+                ui.spacing().item_spacing.x * prepared.len() as f32
             };
             ui.horizontal(|ui| {
                 match category {
@@ -210,19 +284,44 @@ impl Rows<'_> {
                 if shown != label {
                     super::elide::hover_shows_full(ui, &response, &label);
                 }
-                for (galley, size) in &pill_galleys {
-                    if ui.available_width() < size.x {
+                for pill in &prepared {
+                    if ui.available_width() < pill.size.x {
                         break;
                     }
                     let (pill_rect, _pill_response) =
-                        ui.allocate_exact_size(*size, egui::Sense::hover());
-                    super::pill::paint_pill_galley(
-                        &Pen::new(ui.painter()),
-                        pill_rect,
-                        to_egui_color(pill_fill),
-                        galley.clone(),
-                        pill_fg,
-                    );
+                        ui.allocate_exact_size(pill.size, egui::Sense::hover());
+                    let pen = Pen::new(ui.painter());
+                    pen.rect_filled(pill_rect, Points::from(Radius::Md), pill_fill_egui);
+                    let mut x = pill_rect.min.x + super::pill::PAD_X.get();
+                    let band_y = pill_rect.min.y + super::pill::PAD_Y.get();
+                    let band_h = pill_rect.height() - super::pill::PAD_Y.get() * 2.0;
+                    for run in &pill.runs {
+                        match run.chip {
+                            Some((fill, fg)) => {
+                                let chip_rect = egui::Rect::from_min_size(
+                                    egui::pos2(x, band_y),
+                                    egui::vec2(run.width, band_h),
+                                );
+                                pen.rect_filled(chip_rect, Points::from(Radius::Xs), fill);
+                                pen.galley(
+                                    egui::pos2(
+                                        x + super::pill::CHIP_PAD_X.get(),
+                                        band_y + pill.band_pad_y,
+                                    ),
+                                    run.galley.clone(),
+                                    fg,
+                                );
+                            }
+                            None => {
+                                pen.galley(
+                                    egui::pos2(x, band_y + pill.band_pad_y),
+                                    run.galley.clone(),
+                                    pill_fg,
+                                );
+                            }
+                        }
+                        x += run.width;
+                    }
                 }
                 if problem {
                     ui.label(egui::RichText::new("⚠").color(danger));
@@ -361,6 +460,8 @@ pub(crate) struct TreeChrome {
     pub(crate) danger: egui::Color32,
     /// The pill fill (the palette's accent wash).
     pub(crate) pill_fill: Color,
+    /// The theme warning colour (unknown variable chips).
+    pub(crate) warning: Color,
     /// Target tint colours: included (run-start) and excluded
     /// (run-stop) (`action-tree.md`).
     pub(crate) include_tint: Color,
@@ -380,6 +481,7 @@ pub(crate) fn tree_view(
     selected: Option<EntityId<kind::Action>>,
     icon_side: Points,
     chrome: &TreeChrome,
+    known: &sqyre_next_domain::KnownVariableNames,
 ) -> TreeOutcome {
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<TreeNode>::load(ui, id).unwrap_or_default();
@@ -403,6 +505,8 @@ pub(crate) fn tree_view(
         text_color: ui.visuals().text_color(),
         danger_color: chrome.danger,
         pill_fill: chrome.pill_fill,
+        warning: chrome.warning,
+        known: known.clone(),
         include_color: to_egui_color(chrome.include_tint),
         exclude_color: to_egui_color(chrome.exclude_tint),
         selected,
