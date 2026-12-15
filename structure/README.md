@@ -127,8 +127,6 @@ still blocks gate 1, by kind:
   canvas over the saved image, its grid control and per-cell
   strokes; the toolbar's macro-hotkey record entry; a
   move-data-folder entry point.
-- **Implemented but untested clauses:** tree drag-and-drop at the
-  app layer, hover-enlarging a log thumbnail.
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend

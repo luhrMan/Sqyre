@@ -9800,6 +9800,73 @@ mod tests {
         assert!(labels_after[2].contains("Find"), "{labels_after:?}");
     }
 
+    /// Tree drag-and-drop at the app layer (action-tree.md): the
+    /// drop's Move intent commits through the door as one step —
+    /// the rows and the saved tree swap, and Undo puts it back.
+    #[test]
+    fn dragging_an_action_before_another_moves_it() {
+        let (mut app, _dir, macro_id, first_id) = app_with_macro();
+        let scope = Path::root();
+        let root_id = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .id;
+        let second = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
+            name: "Second".to_string(),
+            ..Default::default()
+        })));
+        let insert = Op::create::<Action>(
+            sqyre_next_persist::InTree {
+                parent: sqyre_next_domain::TreeNodeRef::Action(root_id),
+                slot: sqyre_next_domain::InsertSlot::Last,
+            },
+            second,
+        );
+        assert!(app.commit_ops(vec![insert], &scope));
+        app.refresh_derived();
+        let second_id = app.tree_rows[2].node.owner();
+        let child_ids = |app: &SqyreApp| -> Vec<EntityId<kind::Action>> {
+            app.handle
+                .library()
+                .macros()
+                .by_id(macro_id)
+                .expect("macro")
+                .1
+                .root
+                .children()
+                .iter()
+                .map(|child| child.id)
+                .collect()
+        };
+        assert_eq!(child_ids(&app), vec![first_id, second_id]);
+
+        app.apply(vec![Intent::MoveAction(sqyre_next_ui::TreeMove {
+            source: second_id,
+            to: sqyre_next_domain::TreeNodeRef::Action(root_id),
+            slot: sqyre_next_domain::InsertSlot::First,
+        })]);
+        assert_eq!(
+            child_ids(&app),
+            vec![second_id, first_id],
+            "the drop saved the swapped order"
+        );
+        let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
+        assert!(labels[1].contains("Second"), "{labels:?}");
+        assert!(labels[2].contains("Find"), "{labels:?}");
+
+        app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+        assert_eq!(
+            child_ids(&app),
+            vec![first_id, second_id],
+            "one undo puts the drag back"
+        );
+    }
+
     fn tagged_macro(app: &mut SqyreApp, name: &str, tags: &[&str]) {
         let meta = MacroMeta {
             tags: tags.iter().map(|t| TagName::new(*t)).collect(),

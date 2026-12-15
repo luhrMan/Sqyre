@@ -810,6 +810,81 @@ mod tests {
         audit_shot(&mut harness, "log-image");
     }
 
+    struct HoverPaintRoot<'a> {
+        painted: &'a mut Option<egui::Rect>,
+    }
+
+    impl View for HoverPaintRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let image = sqyre_next_ports::LogImage {
+                label: "region".into(),
+                width: 720,
+                height: 540,
+                rgba: std::sync::Arc::new(vec![255; 720 * 540 * 4]),
+                annotations: Vec::new(),
+            };
+            let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
+            *self.painted = Some(crate::widgets::image_view::paint_hover_image(
+                ui,
+                textures,
+                theme,
+                &image,
+                &[],
+                &[],
+            ));
+        }
+    }
+
+    struct HoverPaintApp {
+        painted: Option<egui::Rect>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for HoverPaintApp {
+        type Root<'a> = HoverPaintRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: HoverPaintRoot {
+                    painted: &mut self.painted,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// Hovering a log thumbnail shows it larger in its tooltip
+    /// (action-logs.md): the hover painting fits a 720×540 frame
+    /// to the 360×270 hover box.
+    #[test]
+    fn log_hover_image_paints_at_the_hover_box() {
+        let mut harness = Harness::new(HoverPaintApp {
+            painted: None,
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(2);
+        let rect = harness.state().painted.expect("the hover image painted");
+        assert_eq!(
+            [rect.width(), rect.height()],
+            [360.0, 270.0],
+            "fitted to the hover box, larger than the thumbnail's fit"
+        );
+    }
+
     struct PromptRoot<'a> {
         behind: &'a mut String,
         prompt_text: &'a mut String,

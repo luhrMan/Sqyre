@@ -72,6 +72,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/next/sqyre-next-validate/src/lib.rs::validate_action_tree_rejects_misplaced_navigate_key`
 - the one where a running macro calls a macro that will not run on its own → the run stops with an error naming it, before any of its actions
   `Test: crates/next/sqyre-next-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
+- the one where Second is dropped before Find at the head of the tree → the rows swap and the saved tree swaps with them, and one Undo puts the drag back
+  `Test: crates/next/sqyre-next-app/src/lib.rs::dragging_an_action_before_another_moves_it`
 
 ### Else
 
