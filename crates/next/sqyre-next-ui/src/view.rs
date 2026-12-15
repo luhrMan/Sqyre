@@ -572,6 +572,12 @@ impl<'a> ShowCx<'a> {
         widgets::button(self.ui, &icon, label)
     }
 
+    /// A destructive button (`surfaces.md`): danger-styled, for
+    /// the choice that destroys saved data beside its Cancel.
+    pub fn danger_button(&mut self, icon: ButtonIcon, label: &str) -> bool {
+        widgets::button_danger(self.ui, &icon, label)
+    }
+
     /// [`Self::button`] with its focus outcome (a list row's
     /// header button reports whether it holds the keyboard,
     /// `lists.md`).

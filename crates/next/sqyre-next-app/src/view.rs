@@ -1378,6 +1378,12 @@ pub fn run_prompt_path() -> Path {
     Path::named("run-prompt")
 }
 
+/// The rename-onto-a-taken-name prompt's path; its answers are
+/// its `replace-overwrite` / `replace-clear` fields.
+pub fn replace_path() -> Path {
+    Path::named("replace")
+}
+
 /// A chooser row as derived: a chord-group header, or a macro
 /// offered under it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1403,6 +1409,15 @@ pub struct PromptDisplayQuestion {
     pub variable: String,
     pub kind: sqyre_next_domain::PromptQuestionKind,
     pub options: Vec<PromptOptionRow>,
+}
+
+/// The rename-onto-a-taken-name prompt (entities.md): its
+/// question, the references Clear clears (marked where
+/// Overwrite clears them too, capped at twelve lines), and its
+/// Overwrite / Clear / Cancel answers.
+pub struct ReplacePromptView {
+    pub message: String,
+    pub lines: Vec<String>,
 }
 
 /// The run Prompt surface (waiting-actions.md): one section per
@@ -1957,6 +1972,8 @@ pub struct ShellOverlaysView<'a> {
     /// The Logs window's open state (its close button writes it).
     pub logs_open: &'a mut bool,
     pub logs: Option<LogsWindowView<'a>>,
+    /// The rename-onto-a-taken-name prompt, while it waits.
+    pub replace: Option<ReplacePromptView>,
     pub prompt: Option<RunPromptView<'a>>,
     /// A recorder prompt or a delete confirm owns the keys.
     pub suspended: bool,
@@ -1978,6 +1995,11 @@ impl View for ShellOverlaysView<'_> {
             } else {
                 cx.intent(Intent::Open(palette_path()));
             }
+        }
+        // Esc cancels the replace prompt (surfaces.md): its
+        // own step of the cascade, above the page-leaving one.
+        if presses.escape && self.replace.is_some() {
+            cx.intent(Intent::Close(replace_path()));
         }
         if self.palette_open && !blocked {
             let outcome = cx.palette(
@@ -2065,6 +2087,43 @@ impl View for ShellOverlaysView<'_> {
                     let path = cx.child_path(Segment::Field("key-record-cancel"));
                     cx.intent(Intent::Edited(path));
                 }
+            });
+        }
+        if let Some(replace) = &self.replace {
+            let message = replace.message.clone();
+            let lines = replace.lines.clone();
+            cx.prompt_dialog(&replace_path(), |cx| {
+                cx.text(&message);
+                if !lines.is_empty() {
+                    cx.text("It also changes:");
+                    for line in lines.iter().take(12) {
+                        cx.text(&format!("• {line}"));
+                    }
+                    if lines.len() > 12 {
+                        cx.text(&format!("…and {} more", lines.len() - 12));
+                    }
+                }
+                // Enter chooses Overwrite (surfaces.md, entities.md).
+                if cx.take_enter() {
+                    cx.intent(Intent::Edited(
+                        replace_path().child(Segment::Field("replace-overwrite")),
+                    ));
+                }
+                cx.horizontal(|cx| {
+                    if cx.danger_button(ButtonIcon::Glyph(glyph::WARNING), "Overwrite") {
+                        cx.intent(Intent::Edited(
+                            replace_path().child(Segment::Field("replace-overwrite")),
+                        ));
+                    }
+                    if cx.danger_button(ButtonIcon::Glyph(glyph::ERASER), "Clear") {
+                        cx.intent(Intent::Edited(
+                            replace_path().child(Segment::Field("replace-clear")),
+                        ));
+                    }
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                        cx.intent(Intent::Close(replace_path()));
+                    }
+                });
             });
         }
         if let Some(logs) = self.logs.as_mut() {

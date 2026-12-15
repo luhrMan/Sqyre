@@ -21,6 +21,31 @@ pub(crate) fn button_response(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str)
     button_enabled_response(ui, icon, label, true, "")
 }
 
+/// A destructive icon-first button (`surfaces.md`): danger-styled
+/// (the theme's error colour as its stroke and text), for the
+/// choice that destroys saved data beside its Cancel.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn button_danger(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> bool {
+    let danger = ui.visuals().error_fg_color;
+    let response = match icon {
+        ButtonIcon::Glyph(glyph) => {
+            let text = egui::RichText::new(format!("{glyph} {label}")).color(danger);
+            let response = ui.add(
+                egui::Button::new(text)
+                    .fill(egui::Color32::TRANSPARENT)
+                    .stroke(egui::Stroke::new(1.0, danger)),
+            );
+            super::labeled(&response, egui::WidgetType::Button, true, label);
+            response
+        }
+        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, true, true, false, false),
+    };
+    response.clicked()
+}
+
 /// An icon-first button with an enabled state; when disabled, `tip`
 /// explains why on hover.
 pub(crate) fn button_enabled(

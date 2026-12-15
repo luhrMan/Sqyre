@@ -146,6 +146,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone`
 - the one where db.yaml holds a macro whose Move has no point → it loads and is listed as unrunnable with "Mouse Move: set Point"  
   `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_loads_invalid_is_listed_as_unrunnable`
+- the one where Farm, with an overlay button in Game and a Caller running it, is deleted → the confirm lists Caller's Run Macro reference and Farm's overlay button among what goes
+  `Test: crates/next/sqyre-next-app/src/lib.rs::deleting_a_macro_lists_its_overlay_buttons`
 
 ### Belonging
 
@@ -204,6 +206,12 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::overwriting_a_program_keeps_references_the_survivor_can_answer`
 - the one where variable "count" is renamed "TOTAL" while "total" exists → it is refused until a choice is made, then "total" goes
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_variable_is_renamed_within_its_macro`
+- the one where Farm is renamed "bake" while Bake exists and Caller runs Bake, and Enter is pressed at the prompt → the prompt lists Caller's Run Macro reference unmarked, Enter chooses Overwrite, and "bake" is Farm under its taken-over name with the reference kept
+  `Test: crates/next/sqyre-next-app/src/lib.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
+- the one where Other is renamed "game" while Game exists, Farm moves to Game~Close and searches Game~Inv, and Other also has Close → the prompt marks the Image Search reference "(Overwrite clears it too)" and leaves the Mouse Move reference unmarked; Cancel changes nothing
+  `Test: crates/next/sqyre-next-app/src/lib.rs::renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears`
+- the one where a YAML document for Farm is renamed "barn" while Barn exists and Apply is clicked → the prompt asks first, and Overwrite lands the document under Barn in Farm's place
+  `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_apply_onto_a_taken_name_asks_before_landing`
 
 ## Questions
 

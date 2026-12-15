@@ -82,8 +82,8 @@ An overlay button belongs to a program and starts one macro; how it is named aft
   `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_overlay_button_names_first_free_macro`
 - the one where Bake's overlay button, its stored position set, is pointed at Farm by choosing Farm in its form → the button is Farm's now, at the same stored position
   `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_overlay_button_names_first_free_macro`
-- the one where Farm's overlay button form chooses Bake while Bake already has a button in the program → both buttons stay unchanged and the refusal is reported
-  `Test: crates/next/sqyre-next-app/src/lib.rs::overlay_button_pick_onto_a_taken_macro_is_refused`
+- the one where Farm's overlay button form chooses Bake while Bake already has a button in the program → the rename-onto prompt asks first, and Cancel keeps both buttons unchanged
+  `Test: crates/next/sqyre-next-app/src/lib.rs::overlay_button_pick_onto_a_taken_macro_asks_first`
 - the one where the Quick Access Hub's Enabled box is unchecked and the button saved → the library holds it disabled and no hub reaches the overlay snapshot
   `Test: crates/next/sqyre-next-app/src/lib.rs::hub_button_can_be_disabled`
 

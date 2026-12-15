@@ -91,6 +91,7 @@ pub mod glyph {
     pub const TREE_STRUCTURE: &str = regular::TREE_STRUCTURE;
     pub const SQUARE_SPLIT_VERTICAL: &str = regular::SQUARE_SPLIT_VERTICAL;
     pub const TRASH: &str = regular::TRASH;
+    pub const WARNING: &str = regular::WARNING;
     pub const X: &str = regular::X;
     // The Data Editor's tabs (next-app): a database for the page,
     // then one glyph per entity kind.

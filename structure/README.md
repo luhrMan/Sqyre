@@ -116,11 +116,6 @@ still blocks gate 1, by kind:
   point (owner, 2026-12-15: both wait on the file-picker service
   and window-list design in the new ports; a typed-path entry was
   considered and not taken) (see Deferred).
-- **Absent behaviors (rules stand, implementation owed):** the
-  rename-onto-a-taken-name prompt in the app (Overwrite/Clear
-  choices, marking what Overwrite would clear, Enter, dangerous
-  styling, the twelve-line limit, macro-delete listing its overlay
-  buttons).
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend

@@ -27,13 +27,13 @@ use parking_lot::Mutex;
 use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding};
 use sqyre_next_domain::{
     kind, Action, ActionKind, Atlas, CellSelection, EntityId, EntityKind, EntityName, FieldMut,
-    FieldRef, Item, ItemRef, MacroMeta, Mask, OverlayButton, Point, ProgramEntityKind, ProgramMeta,
-    PromptQuestionKind, Resolution, SearchArea, TagName,
+    FieldRef, Item, ItemRef, Macro, MacroMeta, Mask, OverlayButton, Point, ProgramEntityKind,
+    ProgramMeta, PromptQuestionKind, Resolution, SearchArea, TagName,
 };
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
-    DataDir, Draft, InProgram, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Retained,
-    Settings,
+    DataDir, Draft, InProgram, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Replace,
+    Retained, Settings,
 };
 use sqyre_next_ports::{InputError, MonitorLayout, RunCatalog};
 use sqyre_next_theme::{Palette, Theme};
@@ -48,15 +48,16 @@ use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLo
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
     broken_path, broken_program_path, build_log_rows, chooser_path, palette_path, program_path,
-    run_prompt_path, variable_path, ActionFormView, AiBuilderView, AtlasCandidateRow,
+    replace_path, run_prompt_path, variable_path, ActionFormView, AiBuilderView, AtlasCandidateRow,
     AtlasFormView, ChooserRow, DataCenterView, DataEntityRow, DataFormBody, DataFormView,
     DataPageView, DataSelection, DataTab, ItemFormView, LogDisplayRow, LogsWindowView,
     MacroCenterKind, MacroCenterView, MacroListRow, MacroListView, MacroPageView, MaskFormView,
     MetaFormView, NameRowView, OverlayButtonFormView, PageKind, PageView, PermissionRowView,
     PermissionsView, PointFormView, ProgramFormView, ProgramListRow, ProgramListView,
-    PromptDisplayQuestion, PromptOptionRow, RightFormView, RunPromptView, SearchAreaFormView,
-    SettingsPageView, SettingsSection, ShellOverlaysView, ShellRootView, SqyreRoot, StatusView,
-    ToolbarView, VariableFormView, VariableRow, VariablesCenterView, VariantRow, YamlBuilderView,
+    PromptDisplayQuestion, PromptOptionRow, ReplacePromptView, RightFormView, RunPromptView,
+    SearchAreaFormView, SettingsPageView, SettingsSection, ShellOverlaysView, ShellRootView,
+    SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
+    VariantRow, YamlBuilderView,
 };
 
 /// What the YAML Builder's text was loaded from.
@@ -108,6 +109,46 @@ const HIDE_FOR_RECORDING_SUPPORTED: bool = true;
 struct PendingDelete {
     path: Path,
     message: String,
+}
+
+/// A rename onto a name its kind already uses, waiting for its
+/// Overwrite/Clear answer (`entities.md`): enough to rebuild its
+/// ops under either choice. `Entity` targets re-read the name-row
+/// text on confirm (the prompt is modal, so it cannot change).
+#[derive(Clone)]
+enum PendingRename {
+    Macro {
+        id: EntityId<kind::Macro>,
+        to: EntityName<kind::Macro>,
+    },
+    Program {
+        id: EntityId<kind::Program>,
+        to: EntityName<kind::Program>,
+    },
+    Variant {
+        id: EntityId<kind::Variant>,
+        to: EntityName<kind::Variant>,
+    },
+    Entity(DataTarget),
+    OverlayButton {
+        program: EntityId<kind::Program>,
+        button: EntityId<kind::OverlayButton>,
+        picked: String,
+    },
+    Yaml {
+        source: Option<EntityName<kind::Macro>>,
+        decoded_name: EntityName<kind::Macro>,
+        decoded: Box<Macro>,
+    },
+}
+
+/// The rename-onto prompt showing (its question and reference
+/// lines, built from both answers' previews at request time).
+struct PendingReplace {
+    path: Path,
+    message: String,
+    lines: Vec<String>,
+    rename: PendingRename,
 }
 
 /// Where a key recording goes when saved (`recording-input.md`):
@@ -567,6 +608,8 @@ pub struct SqyreApp {
     draft_dirty: bool,
     /// A delete awaiting its confirm prompt, with the message it shows.
     pending_delete: Option<PendingDelete>,
+    /// A rename onto a taken name awaiting its answer.
+    pending_replace: Option<PendingReplace>,
     rename_text: String,
     running: Option<JobId>,
     running_macro: Option<EntityName<kind::Macro>>,
@@ -934,6 +977,7 @@ impl SqyreApp {
             draft_base: None,
             draft_dirty: false,
             pending_delete: None,
+            pending_replace: None,
             rename_text: String::new(),
             running: None,
             running_macro: None,
@@ -2948,11 +2992,23 @@ impl SqyreApp {
             Some(YamlSource::Broken(name)) => Some(name.clone()),
             None => None,
         };
-        // A replacement under a name another macro holds is refused;
-        // an import under a taken name is uniquified free by persist.
+        // A loaded macro renamed by the document onto a taken
+        // name asks first, like every rename (`entities.md`); a
+        // broken source has no rename op to ask with and keeps
+        // its refusal, and an import under a taken name is
+        // uniquified free by persist.
         if let Some(src) = &source_name {
             if decoded_name.key() != src.key() {
                 if let Some(holder) = self.handle.library().macro_holding(decoded_name.key()) {
+                    if matches!(source, Some(YamlSource::Loaded(_))) {
+                        let pending = PendingRename::Yaml {
+                            source: source_name.clone(),
+                            decoded_name: decoded_name.clone(),
+                            decoded: Box::new(decoded),
+                        };
+                        self.request_replace(pending, scope);
+                        return;
+                    }
                     self.report(
                         scope,
                         format!("A macro named {} already exists", holder.as_str()),
@@ -2961,15 +3017,12 @@ impl SqyreApp {
                 }
             }
         }
-        let op = Op::replace_macro_document(source_name, decoded_name.clone(), decoded);
-        if self.commit_ops(vec![op], &scope) {
-            self.selected_broken = None;
-            if let Some(id) = self.handle.library().macros().id(decoded_name.key()) {
-                self.selected_macro = Some(id);
-            }
-            self.yaml_source = None;
-            self.refresh_derived();
-        }
+        let pending = PendingRename::Yaml {
+            source: source_name,
+            decoded_name: decoded_name.clone(),
+            decoded: Box::new(decoded),
+        };
+        self.commit_rename(&pending, &scope);
     }
 
     /// Start the OS hooks over the bridges, once, lazily (recording
@@ -4453,6 +4506,7 @@ impl SqyreApp {
         self.chooser_rows.clear();
         self.add_action_open = false;
         self.pending_delete = None;
+        self.pending_replace = None;
         self.ref_picker = None;
     }
 
@@ -5239,6 +5293,14 @@ impl SqyreApp {
             }
             return;
         }
+        if named("replace") {
+            if field("replace-overwrite") {
+                self.confirm_replace(Replace::Overwrite);
+            } else if field("replace-clear") {
+                self.confirm_replace(Replace::Clear);
+            }
+            return;
+        }
         // The toolbar's panel toggles (`shell.md`): flip the saved
         // open state and tell the walk; the settled save at the end
         // of apply() persists it.
@@ -5585,13 +5647,9 @@ impl SqyreApp {
         if current.as_str() == new_name.as_str() {
             return;
         }
-        let Some(target) = library.target::<kind::Macro>(id) else {
-            return;
-        };
+        let pending = PendingRename::Macro { id, to: new_name };
         let scope = Path::macro_(id);
-        if self.commit_ops(vec![Op::rename(target, new_name, None)], &scope) {
-            self.refresh_derived();
-        }
+        self.commit_rename(&pending, &scope);
     }
 
     /// The delete `path` asks for, with its prompt's first line:
@@ -5732,9 +5790,28 @@ impl SqyreApp {
         match writer.preview(vec![op], &live) {
             Ok(checked) => {
                 let report = checked.report().clone();
+                let mut lines: Vec<String> =
+                    report.edits().iter().map(|edit| edit.to_string()).collect();
+                // A macro's overlay buttons go with it and are
+                // listed too (`entities.md`).
+                for change in report.changes() {
+                    if let sqyre_next_domain::EntityChange::Deleted(
+                        sqyre_next_domain::EntityTarget::OverlayButton(target),
+                    ) = change
+                    {
+                        lines.push(format!(
+                            "program “{}” — overlay button “{}”",
+                            target.program.as_str(),
+                            target.name.as_str()
+                        ));
+                    }
+                }
                 let mut text = first_line;
-                for edit in report.edits() {
-                    text.push_str(&format!("\n{edit}"));
+                for line in lines.iter().take(12) {
+                    text.push_str(&format!("\n{line}"));
+                }
+                if lines.len() > 12 {
+                    text.push_str(&format!("\n…and {} more", lines.len() - 12));
                 }
                 self.pending_delete = Some(PendingDelete {
                     path: path.clone(),
@@ -5760,6 +5837,292 @@ impl SqyreApp {
         };
         if self.commit_ops(vec![op], path) {
             self.refresh_derived();
+        }
+    }
+
+    /// The ops a pending rename commits under `replace` (`None`
+    /// asks persist and is refused on a taken name): a plain
+    /// rename for most; an overlay button's pick is delete +
+    /// create (its kind has no rename op), deleting the picked
+    /// macro's existing button under either answer; a YAML
+    /// apply onto a taken name renames first, then replaces the
+    /// document under the new name.
+    fn pending_rename_ops(
+        &self,
+        pending: &PendingRename,
+        replace: Option<Replace>,
+    ) -> Option<Vec<Op>> {
+        let library = self.handle.library();
+        match pending {
+            PendingRename::Macro { id, to } => Some(vec![Op::rename(
+                library.target::<kind::Macro>(*id)?,
+                to.clone(),
+                replace,
+            )]),
+            PendingRename::Program { id, to } => Some(vec![Op::rename(
+                library.target::<kind::Program>(*id)?,
+                to.clone(),
+                replace,
+            )]),
+            PendingRename::Variant { id, to } => Some(vec![Op::rename(
+                library.target::<kind::Variant>(*id)?,
+                to.clone(),
+                replace,
+            )]),
+            PendingRename::Entity(target) => {
+                let selection = target.selection()?;
+                let to_text = self.data_rename_text.trim().to_string();
+                if selection_name(library, selection).as_deref() == Some(to_text.as_str()) {
+                    return None;
+                }
+                let op = match target {
+                    DataTarget::Item(_, id) => Op::rename(
+                        library.target::<kind::Item>(*id)?,
+                        EntityName::new(to_text),
+                        replace,
+                    ),
+                    DataTarget::Point(_, id) => Op::rename(
+                        library.target::<kind::Point>(*id)?,
+                        EntityName::new(to_text),
+                        replace,
+                    ),
+                    DataTarget::SearchArea(_, id) => Op::rename(
+                        library.target::<kind::SearchArea>(*id)?,
+                        EntityName::new(to_text),
+                        replace,
+                    ),
+                    DataTarget::Mask(_, id) => Op::rename(
+                        library.target::<kind::Mask>(*id)?,
+                        EntityName::new(to_text),
+                        replace,
+                    ),
+                    DataTarget::Atlas(_, id) => Op::rename(
+                        library.target::<kind::Atlas>(*id)?,
+                        EntityName::new(to_text),
+                        replace,
+                    ),
+                    _ => return None,
+                };
+                Some(vec![op])
+            }
+            PendingRename::OverlayButton {
+                program,
+                button,
+                picked,
+            } => {
+                let (_, program_value) = library.programs().by_id(*program)?;
+                let (_, value) = program_value.overlay_buttons.by_id(*button)?;
+                let value = value.clone();
+                let current = program_value.overlay_buttons.by_id(*button)?.0.clone();
+                if current.key() == &sqyre_next_domain::NameKey::of(picked) {
+                    return None;
+                }
+                let program_target = library.target::<kind::Program>(*program)?;
+                let old_target = library.target::<kind::OverlayButton>(*button)?;
+                let mut ops = vec![Op::delete(old_target)];
+                if replace.is_some() {
+                    if let Some(existing) = program_value
+                        .overlay_buttons
+                        .id(&sqyre_next_domain::NameKey::of(picked))
+                    {
+                        if existing != *button {
+                            ops.push(Op::delete(library.target::<kind::OverlayButton>(existing)?));
+                        }
+                    }
+                }
+                ops.push(Op::create::<OverlayButton>(
+                    InProgram {
+                        program: program_target,
+                        at: (),
+                        name: EntityName::new(picked.clone()),
+                    },
+                    value,
+                ));
+                Some(ops)
+            }
+            PendingRename::Yaml {
+                source,
+                decoded_name,
+                decoded,
+            } => match replace {
+                None => Some(vec![Op::replace_macro_document(
+                    source.clone(),
+                    decoded_name.clone(),
+                    (**decoded).clone(),
+                )]),
+                Some(choice) => {
+                    let src_id = library.macros().id(source.as_ref()?.key())?;
+                    let src_target = library.target::<kind::Macro>(src_id)?;
+                    Some(vec![
+                        Op::rename(src_target, decoded_name.clone(), Some(choice)),
+                        Op::replace_macro_document(
+                            Some(decoded_name.clone()),
+                            decoded_name.clone(),
+                            (**decoded).clone(),
+                        ),
+                    ])
+                }
+            },
+        }
+    }
+
+    /// Commit a rename, asking first when its name is taken
+    /// (`entities.md`): preview catches the refusal and the
+    /// Overwrite/Clear prompt opens instead of an error report.
+    fn commit_rename(&mut self, pending: &PendingRename, scope: &Path) -> bool {
+        let Some(ops) = self.pending_rename_ops(pending, None) else {
+            return false;
+        };
+        let taken = {
+            let Some(writer) = self.handle.writer() else {
+                self.report(
+                    Path::root(),
+                    "the library did not load, so nothing was saved".to_string(),
+                );
+                return false;
+            };
+            let live = LiveHolders {
+                hotkey_tag_filters: &mut self.live_filters,
+            };
+            matches!(
+                writer.preview(ops.clone(), &live),
+                Err(sqyre_next_persist::CommitError::Taken(_))
+            )
+        };
+        if taken {
+            self.request_replace(pending.clone(), scope.clone());
+            return false;
+        }
+        if self.commit_ops(ops, scope) {
+            self.refresh_derived();
+            self.after_rename(pending);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Open the rename-onto prompt: its question and the
+    /// references Clear clears, marked where Overwrite clears
+    /// them too, from both answers' previews (`entities.md`).
+    fn request_replace(&mut self, pending: PendingRename, scope: Path) {
+        let Some((message, lines)) = self.replace_prompt_text(&pending) else {
+            return;
+        };
+        self.pending_replace = Some(PendingReplace {
+            path: scope,
+            message,
+            lines,
+            rename: pending,
+        });
+    }
+
+    /// The references `ops` would clear, one line each
+    /// (`entities.md` prompt lines).
+    fn cleared_lines(&mut self, ops: Vec<Op>) -> Option<Vec<String>> {
+        let writer = self.handle.writer()?;
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut self.live_filters,
+        };
+        let checked = writer.preview(ops, &live).ok()?;
+        Some(
+            checked
+                .report()
+                .edits()
+                .iter()
+                .filter(|edit| edit.cleared)
+                .map(|edit| edit.to_string())
+                .collect(),
+        )
+    }
+
+    fn replace_prompt_text(&mut self, pending: &PendingRename) -> Option<(String, Vec<String>)> {
+        use sqyre_next_domain::EntityKind;
+        let kind = match pending {
+            PendingRename::Macro { .. } | PendingRename::Yaml { .. } => EntityKind::Macro,
+            PendingRename::Program { .. } => EntityKind::Program,
+            PendingRename::Variant { .. } => EntityKind::Variant,
+            PendingRename::Entity(target) => target.kind(),
+            PendingRename::OverlayButton { .. } => EntityKind::Of(ProgramEntityKind::OverlayButton),
+        };
+        let new_name = match pending {
+            PendingRename::Macro { to, .. } => to.as_str().to_string(),
+            PendingRename::Program { to, .. } => to.as_str().to_string(),
+            PendingRename::Variant { to, .. } => to.as_str().to_string(),
+            PendingRename::Entity(_) => self.data_rename_text.trim().to_string(),
+            PendingRename::OverlayButton { picked, .. } => picked.clone(),
+            PendingRename::Yaml { decoded_name, .. } => decoded_name.as_str().to_string(),
+        };
+        let ow_ops = self.pending_rename_ops(pending, Some(Replace::Overwrite))?;
+        let overwrite_cleared: HashSet<String> = self.cleared_lines(ow_ops)?.into_iter().collect();
+        let cl_ops = self.pending_rename_ops(pending, Some(Replace::Clear))?;
+        let lines: Vec<String> = self
+            .cleared_lines(cl_ops)?
+            .into_iter()
+            .map(|line| {
+                if overwrite_cleared.contains(&line) {
+                    format!("{line} (Overwrite clears it too)")
+                } else {
+                    line
+                }
+            })
+            .collect();
+        Some((
+            format!(
+                "{} “{}” already exists. Overwrite replaces it and keeps the references \
+                 that still fit; Clear replaces it and clears every reference to it.",
+                kind.spec().title,
+                new_name
+            ),
+            lines,
+        ))
+    }
+
+    /// The replace prompt's answer: rebuild the rename under
+    /// the choice and commit it as one step.
+    fn confirm_replace(&mut self, choice: Replace) {
+        let Some(pending) = self.pending_replace.take() else {
+            return;
+        };
+        let scope = pending.path.clone();
+        if let Some(ops) = self.pending_rename_ops(&pending.rename, Some(choice)) {
+            if self.commit_ops(ops, &scope) {
+                self.refresh_derived();
+                self.after_rename(&pending.rename);
+            }
+        }
+    }
+
+    /// What a landed rename leaves behind it: a variant's inline
+    /// editor closes, an overlay button's pick selects the new
+    /// button, a YAML apply selects the decoded macro.
+    fn after_rename(&mut self, pending: &PendingRename) {
+        match pending {
+            PendingRename::Variant { .. } => {
+                self.renaming_variant = None;
+            }
+            PendingRename::OverlayButton {
+                program, picked, ..
+            } => {
+                let key = sqyre_next_domain::NameKey::of(picked);
+                let library = self.handle.library().clone();
+                if let Some((_, program_value)) = library.programs().by_id(*program) {
+                    if let Some(new_id) = program_value.overlay_buttons.id(&key) {
+                        self.selected_data = Some(DataSelection::OverlayButton(new_id));
+                        self.data_draft = None;
+                        self.data_base = None;
+                        self.data_dirty = false;
+                    }
+                }
+            }
+            PendingRename::Yaml { decoded_name, .. } => {
+                self.selected_broken = None;
+                if let Some(id) = self.handle.library().macros().id(decoded_name.key()) {
+                    self.selected_macro = Some(id);
+                }
+                self.yaml_source = None;
+            }
+            _ => {}
         }
     }
 
@@ -6111,18 +6474,13 @@ impl SqyreApp {
                     .variants(item)
                     .and_then(|variants| variants.by_id(id))
                     .map(|(name, ())| name.clone());
-                let Some(target) = self.handle.library().target::<kind::Variant>(id) else {
-                    return;
-                };
                 if current.as_ref() == Some(&to) {
                     self.renaming_variant = None;
                     return;
                 }
+                let pending = PendingRename::Variant { id, to };
                 let scope = DataTarget::Variant(program, item, id).path();
-                if self.commit_ops(vec![Op::rename(target, to, None)], &scope) {
-                    self.renaming_variant = None;
-                    self.refresh_derived();
-                }
+                self.commit_rename(&pending, &scope);
             }
             DataTarget::Program(id) => {
                 let to = EntityName::<kind::Program>::new(self.data_rename_text.trim().to_string());
@@ -6132,15 +6490,11 @@ impl SqyreApp {
                     .programs()
                     .by_id(id)
                     .map(|(name, _)| name.clone());
-                let Some(target) = self.handle.library().target::<kind::Program>(id) else {
-                    return;
-                };
                 if current.as_ref() == Some(&to) {
                     return;
                 }
-                if self.commit_ops(vec![Op::rename(target, to, None)], &program_path(id)) {
-                    self.refresh_derived();
-                }
+                let pending = PendingRename::Program { id, to };
+                self.commit_rename(&pending, &program_path(id));
             }
             DataTarget::OverlayButton(_, _) => {
                 // Not a Rename-command kind: its macro picker
@@ -6156,127 +6510,38 @@ impl SqyreApp {
         }
     }
 
-    /// Rename a non-variant program entity to the name-row text.
+    /// Rename a non-variant program entity to the name-row text
+    /// (through the rename door, `commit_rename`).
     fn rename_data_entity(&mut self, target: DataTarget) {
-        let selection = target.selection().expect("entity target");
-        let to_text = self.data_rename_text.trim().to_string();
-        let current = selection_name(self.handle.library(), selection);
         let scope = target.path();
-        let op = match target {
-            DataTarget::Item(_, id) => {
-                let to = EntityName::<kind::Item>::new(to_text);
-                if current.as_deref() == Some(to.as_str()) {
-                    return;
-                }
-                let Some(t) = self.handle.library().target::<kind::Item>(id) else {
-                    return;
-                };
-                Op::rename(t, to, None)
-            }
-            DataTarget::Point(_, id) => {
-                let to = EntityName::<kind::Point>::new(to_text);
-                if current.as_deref() == Some(to.as_str()) {
-                    return;
-                }
-                let Some(t) = self.handle.library().target::<kind::Point>(id) else {
-                    return;
-                };
-                Op::rename(t, to, None)
-            }
-            DataTarget::SearchArea(_, id) => {
-                let to = EntityName::<kind::SearchArea>::new(to_text);
-                if current.as_deref() == Some(to.as_str()) {
-                    return;
-                }
-                let Some(t) = self.handle.library().target::<kind::SearchArea>(id) else {
-                    return;
-                };
-                Op::rename(t, to, None)
-            }
-            DataTarget::Mask(_, id) => {
-                let to = EntityName::<kind::Mask>::new(to_text);
-                if current.as_deref() == Some(to.as_str()) {
-                    return;
-                }
-                let Some(t) = self.handle.library().target::<kind::Mask>(id) else {
-                    return;
-                };
-                Op::rename(t, to, None)
-            }
-            DataTarget::Atlas(_, id) => {
-                let to = EntityName::<kind::Atlas>::new(to_text);
-                if current.as_deref() == Some(to.as_str()) {
-                    return;
-                }
-                let Some(t) = self.handle.library().target::<kind::Atlas>(id) else {
-                    return;
-                };
-                Op::rename(t, to, None)
-            }
-            _ => return,
-        };
-        if self.commit_ops(vec![op], &scope) {
-            self.refresh_derived();
-        }
+        let pending = PendingRename::Entity(target);
+        self.commit_rename(&pending, &scope);
     }
 
     /// Point the selected overlay button at the macro `picked`:
     /// choosing another macro in its form renames the button (its
-    /// name is its macro's). There is no rename op for a button, so
-    /// it lands as delete + create under the new macro's name in
-    /// one commit — the button keeps its fields, one undo step.
+    /// name is its macro's), through the rename door — there is
+    /// no rename op for a button, so it lands as delete + create
+    /// under the new macro's name in one commit, asking first
+    /// when that macro already has a button (`entities.md`).
     fn rename_overlay_button(&mut self, picked: &str) {
         let (Some(program_id), Some(DataSelection::OverlayButton(id))) =
             (self.selected_program, self.selected_data)
         else {
             return;
         };
-        let (value, program_target, old_target) = {
-            let library = self.handle.library();
-            let Some((_, program)) = library.programs().by_id(program_id) else {
-                return;
-            };
-            let Some((_, value)) = program.overlay_buttons.by_id(id) else {
-                return;
-            };
-            let (Some(program_target), Some(old_target)) = (
-                library.target::<kind::Program>(program_id),
-                library.target::<kind::OverlayButton>(id),
-            ) else {
-                return;
-            };
-            (value.clone(), program_target, old_target)
-        };
         if selection_name(self.handle.library(), DataSelection::OverlayButton(id)).as_deref()
             == Some(picked)
         {
             return;
         }
+        let pending = PendingRename::OverlayButton {
+            program: program_id,
+            button: id,
+            picked: picked.to_string(),
+        };
         let scope = DataSelection::OverlayButton(id).path(program_id);
-        let ops = vec![
-            Op::delete(old_target),
-            Op::create::<OverlayButton>(
-                InProgram {
-                    program: program_target,
-                    at: (),
-                    name: EntityName::new(picked.to_string()),
-                },
-                value,
-            ),
-        ];
-        if self.commit_ops(ops, &scope) {
-            self.refresh_derived();
-            let key = sqyre_next_domain::NameKey::of(picked);
-            let library = self.handle.library().clone();
-            if let Some((_, program)) = library.programs().by_id(program_id) {
-                if let Some(new_id) = program.overlay_buttons.id(&key) {
-                    self.selected_data = Some(DataSelection::OverlayButton(new_id));
-                    self.data_draft = None;
-                    self.data_base = None;
-                    self.data_dirty = false;
-                }
-            }
-        }
+        self.commit_rename(&pending, &scope);
     }
 
     fn macro_at(&self, path: &Path) -> Option<EntityId<kind::Macro>> {
@@ -7564,6 +7829,13 @@ impl App for SqyreApp {
                 zoom_states: &mut self.logs_zoom_states,
                 hovered: &mut self.logs_hovered,
             }),
+            replace: self
+                .pending_replace
+                .as_ref()
+                .map(|pending| ReplacePromptView {
+                    message: pending.message.clone(),
+                    lines: pending.lines.clone(),
+                }),
             prompt: prompt_pending.as_ref().map(|pending| RunPromptView {
                 message: pending.message.clone(),
                 questions: &self.prompt_questions,
@@ -7573,6 +7845,7 @@ impl App for SqyreApp {
             }),
             suspended: self.bridges.recording.status().is_some()
                 || self.pending_delete.is_some()
+                || self.pending_replace.is_some()
                 || self.key_record.is_some(),
             selected_path,
             page: self.page,
@@ -7727,6 +8000,9 @@ impl App for SqyreApp {
                     if path == chooser_path() {
                         self.chooser_queue.clear();
                         self.chooser_rows.clear();
+                    }
+                    if path == replace_path() {
+                        self.pending_replace = None;
                     }
                     if path == run_prompt_path() {
                         if let Some(pending) = self.prompt_service.pending() {
@@ -12249,10 +12525,11 @@ mod tests {
     }
 
     /// Choosing a macro that already has a button in the program
-    /// is a rename onto a taken name: refused, both buttons stay,
-    /// and the refusal is reported (data-editor-forms.md).
+    /// is a rename onto a taken name (data-editor-forms.md): the
+    /// Overwrite/Clear prompt asks first, and Cancel keeps both
+    /// buttons.
     #[test]
-    fn overlay_button_pick_onto_a_taken_macro_is_refused() {
+    fn overlay_button_pick_onto_a_taken_macro_asks_first() {
         let (mut app, _dir) = fixture_app();
         let program_id = commit_program(&mut app, "Game");
         for macro_name in ["Farm", "Bake"] {
@@ -12287,6 +12564,27 @@ mod tests {
         }
         harness.run_steps(2);
         let state = harness.state();
+        assert!(
+            state.pending_replace.is_some(),
+            "the taken name asks before anything changes"
+        );
+        assert!(
+            state
+                .pending_replace
+                .as_ref()
+                .expect("pending replace")
+                .message
+                .contains("already exists"),
+            "the prompt names the taken name: {}",
+            state.pending_replace.as_ref().expect("pending").message
+        );
+        harness.click_label("Cancel");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.pending_replace.is_none(),
+            "Cancel dismissed the prompt"
+        );
         let library = state.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         assert!(
@@ -12297,11 +12595,379 @@ mod tests {
             program.overlay_buttons.contains(&NameKey::of("Bake")),
             "Bake's button stays"
         );
-        let problems = state.problems.lock();
-        let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    }
+
+    /// Renaming a macro onto a taken name asks first
+    /// (entities.md): the prompt lists the references Clear
+    /// clears (a Run Macro naming the holder, unmarked — Overwrite
+    /// keeps it), Enter chooses Overwrite, and the taker-over
+    /// keeps its own identity under the taken name.
+    #[test]
+    fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        tagged_macro(&mut app, "Bake", &[]);
+        tagged_macro(&mut app, "Caller", &[]);
+        app.refresh_derived();
+        let farm_id = app
+            .macro_names
+            .iter()
+            .find(|(_, n, _, _)| n == "Farm")
+            .expect("Farm")
+            .0;
+        let bake_id = app
+            .macro_names
+            .iter()
+            .find(|(_, n, _, _)| n == "Bake")
+            .expect("Bake")
+            .0;
+        let caller_id = app
+            .macro_names
+            .iter()
+            .find(|(_, n, _, _)| n == "Caller")
+            .expect("Caller")
+            .0;
+        let caller_root = app
+            .handle
+            .library()
+            .macros()
+            .by_id(caller_id)
+            .expect("Caller macro")
+            .1
+            .root
+            .id;
+        let run = Action::new(ActionKind::RunMacro(sqyre_next_domain::RunMacro {
+            macro_name: EntityName::<kind::Macro>::new("Bake"),
+        }));
+        let insert = Op::create::<Action>(
+            sqyre_next_persist::InTree {
+                parent: sqyre_next_domain::TreeNodeRef::Action(caller_root),
+                slot: sqyre_next_domain::InsertSlot::Last,
+            },
+            run,
+        );
+        assert!(app.commit_ops(vec![insert], &Path::root()));
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            state.selected_macro = Some(farm_id);
+            state.rename_text = "bake".to_string();
+            state.apply(vec![Intent::Run(Path::macro_(farm_id), Command::Rename)]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let pending = state.pending_replace.as_ref().expect("the prompt opens");
         assert!(
-            messages.iter().any(|m| m.contains("Bake")),
-            "the refusal is reported: {messages:?}"
+            pending.message.contains("Macro “bake” already exists"),
+            "the question: {}",
+            pending.message
+        );
+        assert!(
+            pending
+                .lines
+                .iter()
+                .any(|line| line.contains("Caller") && !line.contains("Overwrite clears")),
+            "the kept reference is listed unmarked: {:?}",
+            pending.lines
+        );
+        assert!(
+            state.handle.library().macros().by_id(bake_id).is_some(),
+            "nothing changed yet"
+        );
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(state.pending_replace.is_none(), "Enter answered");
+        let library = state.handle.library();
+        assert_eq!(
+            library.macros().id(&NameKey::of("bake")),
+            Some(farm_id),
+            "the taker-over keeps its identity under the taken name"
+        );
+        assert!(
+            library.macros().by_id(bake_id).is_none(),
+            "the replaced macro is gone"
+        );
+        let caller = library
+            .macro_(&NameKey::of("Caller"))
+            .expect("Caller stays");
+        let kept = caller.root.children()[0].kind.clone();
+        match kept {
+            ActionKind::RunMacro(run) => assert_eq!(
+                run.macro_name.key(),
+                &NameKey::of("bake"),
+                "the reference now names the taker-over"
+            ),
+            other => panic!("expected Run Macro, got {other:?}"),
+        }
+    }
+
+    /// Renaming a program onto a taken name marks the references
+    /// Overwrite would clear (entities.md): a Move to a point the
+    /// survivor also has is kept unmarked; a search to an area it
+    /// lacks is marked "(Overwrite clears it too)".
+    #[test]
+    fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
+        use sqyre_next_domain::Resolution;
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        app.refresh_derived();
+        let game_id = commit_program(&mut app, "Game");
+        let other_id = commit_program(&mut app, "Other");
+        let resolution = Resolution::new(
+            std::num::NonZeroU32::new(800).expect("800"),
+            std::num::NonZeroU32::new(600).expect("600"),
+        );
+        let game_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(game_id)
+            .expect("Game target");
+        let other_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(other_id)
+            .expect("Other target");
+        let ops = vec![
+            Op::create::<Point>(
+                sqyre_next_persist::InProgram {
+                    program: game_target,
+                    at: resolution,
+                    name: EntityName::<kind::Point>::new("Close"),
+                },
+                Point::default(),
+            ),
+            Op::create::<SearchArea>(
+                sqyre_next_persist::InProgram {
+                    program: game_target,
+                    at: resolution,
+                    name: EntityName::<kind::SearchArea>::new("Inv"),
+                },
+                SearchArea::default(),
+            ),
+            Op::create::<Point>(
+                sqyre_next_persist::InProgram {
+                    program: other_target,
+                    at: resolution,
+                    name: EntityName::<kind::Point>::new("Close"),
+                },
+                Point::default(),
+            ),
+        ];
+        assert!(app.commit_ops(ops, &Path::root()));
+        let farm_id = app.macro_names[0].0;
+        let farm_root = app
+            .handle
+            .library()
+            .macros()
+            .by_id(farm_id)
+            .expect("Farm")
+            .1
+            .root
+            .id;
+        let move_close = Action::new(ActionKind::Move(sqyre_next_domain::Move {
+            point: sqyre_next_domain::CoordRef::parse("Game~Close"),
+            ..sqyre_next_domain::Move::default()
+        }));
+        let search_inv = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
+            detection: sqyre_next_domain::DetectionBranch {
+                search_area: sqyre_next_domain::CoordRef::parse("Game~Inv"),
+                ..sqyre_next_domain::DetectionBranch::default()
+            },
+            ..ImageSearch::default()
+        })));
+        let inserts = vec![
+            Op::create::<Action>(
+                sqyre_next_persist::InTree {
+                    parent: sqyre_next_domain::TreeNodeRef::Action(farm_root),
+                    slot: sqyre_next_domain::InsertSlot::Last,
+                },
+                move_close,
+            ),
+            Op::create::<Action>(
+                sqyre_next_persist::InTree {
+                    parent: sqyre_next_domain::TreeNodeRef::Action(farm_root),
+                    slot: sqyre_next_domain::InsertSlot::Last,
+                },
+                search_inv,
+            ),
+        ];
+        assert!(app.commit_ops(inserts, &Path::root()));
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            state.data_rename_text = "game".to_string();
+            state.apply(vec![Intent::Run(program_path(other_id), Command::Rename)]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let pending = state.pending_replace.as_ref().expect("the prompt opens");
+        assert!(
+            pending.message.contains("Program “game” already exists"),
+            "the question: {}",
+            pending.message
+        );
+        assert!(
+            pending.lines.iter().any(|line| line.contains("Mouse Move")
+                && line.contains("Point")
+                && !line.contains("Overwrite clears")),
+            "the kept point reference is unmarked: {:?}",
+            pending.lines
+        );
+        assert!(
+            pending
+                .lines
+                .iter()
+                .any(|line| line.contains("Image Search")
+                    && line.contains("Overwrite clears it too")),
+            "the cleared area reference is marked: {:?}",
+            pending.lines
+        );
+        harness.click_label("Cancel");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(state.pending_replace.is_none(), "Cancel dismissed it");
+        assert!(
+            state.handle.library().programs().by_id(game_id).is_some(),
+            "Cancel changed nothing"
+        );
+    }
+
+    /// Deleting a macro lists its overlay buttons with the
+    /// references it clears (entities.md).
+    #[test]
+    fn deleting_a_macro_lists_its_overlay_buttons() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        tagged_macro(&mut app, "Caller", &[]);
+        app.refresh_derived();
+        let farm_id = app
+            .macro_names
+            .iter()
+            .find(|(_, n, _, _)| n == "Farm")
+            .expect("Farm")
+            .0;
+        let caller_id = app
+            .macro_names
+            .iter()
+            .find(|(_, n, _, _)| n == "Caller")
+            .expect("Caller")
+            .0;
+        let program_id = commit_program(&mut app, "Game");
+        let caller_root = app
+            .handle
+            .library()
+            .macros()
+            .by_id(caller_id)
+            .expect("Caller macro")
+            .1
+            .root
+            .id;
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let run = Action::new(ActionKind::RunMacro(sqyre_next_domain::RunMacro {
+            macro_name: EntityName::<kind::Macro>::new("Farm"),
+        }));
+        let ops = vec![
+            Op::create::<Action>(
+                sqyre_next_persist::InTree {
+                    parent: sqyre_next_domain::TreeNodeRef::Action(caller_root),
+                    slot: sqyre_next_domain::InsertSlot::Last,
+                },
+                run,
+            ),
+            Op::create::<OverlayButton>(
+                sqyre_next_persist::InProgram {
+                    program: program_target,
+                    at: (),
+                    name: EntityName::<kind::OverlayButton>::new("Farm"),
+                },
+                OverlayButton::default(),
+            ),
+        ];
+        assert!(app.commit_ops(ops, &Path::root()));
+        app.refresh_derived();
+
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::macro_(farm_id), Command::Delete)]);
+        harness.run_steps(2);
+        let state = harness.state();
+        let pending = state.pending_delete.as_ref().expect("delete asks");
+        assert!(
+            pending.message.contains("overlay button “Farm”"),
+            "the button is listed: {}",
+            pending.message
+        );
+        assert!(
+            pending.message.contains("Run macro: Macro"),
+            "the cleared Run Macro is listed: {}",
+            pending.message
+        );
+    }
+
+    /// A YAML apply under a taken name asks first like every
+    /// rename (entities.md, shell.md): Overwrite lands the
+    /// document under the taken name in the source's place.
+    #[test]
+    fn yaml_apply_onto_a_taken_name_asks_before_landing() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        tagged_macro(&mut app, "Barn", &[]);
+        app.refresh_derived();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Farm");
+        harness.run_steps(2);
+        harness.click_label("YAML Macro Builder");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
+        }
+        harness.run_steps(1);
+        harness.click_label("Apply");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(state.pending_replace.is_some(), "the taken name asks first");
+        assert!(
+            state
+                .handle
+                .library()
+                .macro_(&NameKey::of("Farm"))
+                .is_some(),
+            "nothing landed yet"
+        );
+        harness.click_label("Overwrite");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(state.pending_replace.is_none(), "the prompt answered");
+        assert!(
+            state
+                .handle
+                .library()
+                .macro_(&NameKey::of("Barn"))
+                .is_some(),
+            "the document landed under Barn"
+        );
+        assert!(
+            state
+                .handle
+                .library()
+                .macro_(&NameKey::of("Farm"))
+                .is_none(),
+            "Farm's place was taken over"
         );
     }
 

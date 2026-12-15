@@ -845,11 +845,22 @@ impl Preview {
     fn remove_macro(&mut self, name: &EntityName<kind::Macro>, clear: bool) {
         self.library.macros.remove(name.key());
         self.library.broken_macros.retain(|b| b.name() != name);
-        for (_, program) in self.library.programs.iter_mut() {
-            program.overlay_buttons.remove(name.key());
+        // The buttons named after it go with it, recorded so a
+        // delete prompt can list them (`entities.md`).
+        let mut removed_buttons = Vec::new();
+        for (program_name, program) in self.library.programs.iter_mut() {
+            if program.overlay_buttons.remove(name.key()).is_some() {
+                removed_buttons.push(EntityTarget::OverlayButton(EntityRef::new(
+                    program_name.as_str(),
+                    name.as_str(),
+                )));
+            }
         }
         if clear {
             self.follow(EntityChange::Deleted(EntityTarget::Macro(name.clone())));
+        }
+        for target in removed_buttons {
+            self.follow(EntityChange::Deleted(target));
         }
     }
 
