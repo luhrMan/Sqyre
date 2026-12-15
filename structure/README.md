@@ -1266,6 +1266,10 @@ members, mask shape fields left unused and first-free-macro overlay buttons,
 and the Settings searchable rule, are accepted with examples; the mask-image
 rule, the unusable-values rule and the two panic-key loading rules are
 removed.
+Pile-1 ballot concluded (owner): the recording macro-action and
+screen-click rules, the action-logs one-list rule and the entities
+reserved-rename rule are removed; their existing examples (the grab pick)
+stand as written.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
