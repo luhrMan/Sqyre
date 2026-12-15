@@ -1182,7 +1182,13 @@ click-flash worker as the `SharedClickFx` listener, and
 `RecordingOverlay` driven by the bridges' `ScreenClick`/`Recording`
 values with the grab/input-cover policy copied and the coords-HUD
 placement as pure policy for the app to paint; the Logs window's
-pinned find now has its desktop outline host.
+pinned find now has its desktop outline host. Commit 7 landed
+after it: the Quick Access Hub seeds through the library door —
+persist's one narrow seam (`default_quick_access_hub_button` +
+repair behind `Writer::ensure_quick_access_hub`, bypassing only
+the named-after-a-macro check for the reserved hub name) closes
+the blocker `sqyre-next-app`'s `seed.rs` recorded, with a negative
+test that ordinary creation still refuses macro-less names.
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

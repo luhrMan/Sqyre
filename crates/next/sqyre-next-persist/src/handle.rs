@@ -90,6 +90,21 @@ impl From<CommitError> for SeedTemporaryError {
     }
 }
 
+/// Why seeding the Quick Access Hub failed.
+#[derive(Debug, Error)]
+pub enum SeedHubError {
+    #[error(transparent)]
+    Preview(Box<CommitError>),
+    #[error(transparent)]
+    Save(#[from] SaveError),
+}
+
+impl From<CommitError> for SeedHubError {
+    fn from(error: CommitError) -> Self {
+        Self::Preview(Box::new(error))
+    }
+}
+
 /// Where a [`Writer`] saves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Saves {
@@ -185,6 +200,29 @@ impl Writer {
             return Ok(false);
         }
         let checked = self.preview(vec![Op::seed_temporary_program()], &live)?;
+        checked.commit(live)?;
+        Ok(true)
+    }
+
+    /// Ensure the Quick Access Hub button exists in General with its
+    /// locked face (created with General; repaired when present),
+    /// committed like any other change. Returns whether the library
+    /// changed (created, or a repair changed something).
+    pub fn ensure_quick_access_hub(&mut self, live: LiveHolders<'_>) -> Result<bool, SeedHubError> {
+        let key = sqyre_next_domain::NameKey::of(sqyre_next_domain::QUICK_ACCESS_HUB_NAME);
+        let Some(general) = self.library.program(&sqyre_next_domain::NameKey::of(
+            sqyre_next_domain::GENERAL_PROGRAM,
+        )) else {
+            return Ok(false);
+        };
+        let changed = general
+            .overlay_buttons
+            .get(&key)
+            .is_none_or(|btn| crate::settings::repair_quick_access_hub(&mut btn.clone()));
+        if !changed {
+            return Ok(false);
+        }
+        let checked = self.preview(vec![Op::seed_quick_access_hub()], &live)?;
         checked.commit(live)?;
         Ok(true)
     }

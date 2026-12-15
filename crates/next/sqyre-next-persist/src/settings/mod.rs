@@ -19,7 +19,7 @@ mod sound;
 mod ui;
 
 pub use data::DataSettings;
-pub use overlay::OverlaySettings;
+pub use overlay::{default_quick_access_hub_button, repair_quick_access_hub, OverlaySettings};
 pub use runtime::RuntimeSettings;
 pub use sound::SoundSettings;
 pub use ui::{ActionColorPrefs, UiSettings};

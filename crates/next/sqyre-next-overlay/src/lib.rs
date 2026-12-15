@@ -23,7 +23,7 @@ pub(crate) const HUB_FACE_ID: &str = "__sqyre_hub";
 /// Internal fire token that only collapses an open hub fan.
 pub(crate) const HUB_DISMISS_TOKEN: &str = "__sqyre_hub_dismiss";
 /// Icon id that paints the brand shield instead of a glyph.
-pub(crate) const HUB_ICON_ID: &str = "sqyre-brand";
+pub(crate) const HUB_ICON_ID: &str = sqyre_next_domain::QUICK_ACCESS_HUB_ICON;
 
 /// Positioned, styled overlay button face shared by the per-platform spec DTOs
 /// (physical pixels, host-window/desktop coordinates).

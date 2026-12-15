@@ -27,7 +27,7 @@ pub use dirs::{ConfigDir, DataDir, Home, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_
 pub use error::{PersistError, Result};
 pub use files::{prune_trash, FileAction, FileError, TRASH_KEEP_DAYS};
 pub use handle::{
-    Checked, LibraryHandle, LiveHolders, SaveError, Saves, SeedTemporaryError, Writer,
+    Checked, LibraryHandle, LiveHolders, SaveError, Saves, SeedHubError, SeedTemporaryError, Writer,
 };
 pub use history::{UndoState, UNDO_LIMIT};
 pub use library::{Library, MacroCheck};
@@ -36,7 +36,8 @@ pub use op::{
     OfProgram, Op, Replace, Target, VariantImage,
 };
 pub use settings::{
-    ActionColorPrefs, DataSettings, HotkeyWhileRunning, ListSort, OverlaySettings, PanicKey,
-    Retained, RetainedChoice, RuntimeSettings, Settings, SettingsError, SoundSettings,
-    UiFontFamily, UiSettings, UnusableRow, DEFAULT_PANIC_KEY, SETTINGS_FILE,
+    default_quick_access_hub_button, repair_quick_access_hub, ActionColorPrefs, DataSettings,
+    HotkeyWhileRunning, ListSort, OverlaySettings, PanicKey, Retained, RetainedChoice,
+    RuntimeSettings, Settings, SettingsError, SoundSettings, UiFontFamily, UiSettings, UnusableRow,
+    DEFAULT_PANIC_KEY, SETTINGS_FILE,
 };

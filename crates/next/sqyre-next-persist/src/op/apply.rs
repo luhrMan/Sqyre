@@ -314,6 +314,7 @@ impl Preview {
             Change::Delete(target) => self.delete(*target),
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
             Change::SeedTemporaryProgram => self.seed_temporary_program(),
+            Change::SeedQuickAccessHub => self.seed_quick_access_hub(),
             Change::ReplaceMacroDocument {
                 replaces,
                 name,
@@ -1126,6 +1127,36 @@ impl Preview {
                     | EntityTarget::OverlayButton(_) => EntityKind::Of(ProgramEntityKind::Item),
                     EntityTarget::Variant { .. } => EntityKind::Variant,
                 }));
+            }
+        }
+        Ok(())
+    }
+
+    /// The Quick Access Hub appears in General when absent (created
+    /// with General), or its locked face is repaired when present —
+    /// the one button no user op may create (its reserved name is no
+    /// macro's, so the named-after-a-macro check cannot pass it).
+    /// Without General there is nowhere to seed it: a no-op.
+    fn seed_quick_access_hub(&mut self) -> Result<()> {
+        let general = NameKey::of(sqyre_next_domain::GENERAL_PROGRAM);
+        let Some(id) = self.library.programs.id(&general) else {
+            return Ok(());
+        };
+        let Some(program) = self.library.programs.by_id_mut(id) else {
+            return Ok(());
+        };
+        let hub_key = NameKey::of(sqyre_next_domain::QUICK_ACCESS_HUB_NAME);
+        match program.overlay_buttons.get_mut(&hub_key) {
+            Some(btn) => {
+                crate::settings::repair_quick_access_hub(btn);
+            }
+            None => {
+                program.overlay_buttons.add(
+                    EntityName::<kind::OverlayButton>::new(
+                        sqyre_next_domain::QUICK_ACCESS_HUB_NAME,
+                    ),
+                    crate::settings::default_quick_access_hub_button(),
+                );
             }
         }
         Ok(())

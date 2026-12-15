@@ -233,6 +233,16 @@ impl Op {
         }
     }
 
+    /// Seed (or repair) the Quick Access Hub button in General. The
+    /// one creation that bypasses the named-after-a-macro check, for
+    /// the reserved hub name only; ordinary creation still refuses
+    /// macro-less names.
+    pub(crate) fn seed_quick_access_hub() -> Op {
+        Op {
+            change: Change::SeedQuickAccessHub,
+        }
+    }
+
     /// The action moved into list `to` of a tree, at `slot`.
     pub fn move_action(target: Target<kind::Action>, to: TreeNodeRef, slot: InsertSlot) -> Op {
         Op {
@@ -262,6 +272,9 @@ pub(crate) enum Change {
     /// The Temporary program is seeded (recording's reserved program:
     /// no user op may create it, so the door seeds it internally).
     SeedTemporaryProgram,
+    /// The Quick Access Hub button is seeded into General (or its
+    /// locked face repaired): created with General, never by a user op.
+    SeedQuickAccessHub,
     /// A whole macro document replaces the macro it names (or joins
     /// the library when `replaces` is `None`).
     ReplaceMacroDocument {

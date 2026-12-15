@@ -1,7 +1,56 @@
 //! Overlay behaviour and the defaults a new overlay button is seeded from.
 //! A button's own stored values are its program entity's (domain), not settings.
+//!
+//! The Quick Access Hub's default button and its locked-face repair
+//! live here too (today's persist shape): the hub is seeded through
+//! the library door by `Writer::ensure_quick_access_hub`, the one
+//! creation that bypasses the named-after-a-macro check.
 
 use serde::{Deserialize, Serialize};
+use sqyre_next_domain::{Bounded, CoordRef, OverlayButton, QUICK_ACCESS_HUB_ICON};
+
+/// Hub icon opacity at seed time (today's `DEFAULT_QUICK_ACCESS_OPACITY`).
+const HUB_OPACITY: u8 = 220;
+
+/// The hub button seeded into `General`: brand face (hit disk only, no
+/// chrome), docked at the right edge middle of the fallback screen —
+/// the host snaps it to the live monitor from there.
+pub fn default_quick_access_hub_button() -> OverlayButton {
+    let size: f64 = Bounded::BUTTON_SIZE.clamp(26.0);
+    let (mon_w, mon_h) = (1920.0f64, 1080.0f64);
+    let side = size.min(mon_w).min(mon_h).max(1.0);
+    OverlayButton {
+        enabled: true,
+        icon: QUICK_ACCESS_HUB_ICON.to_string(),
+        point: CoordRef::default(),
+        x: mon_w - side,
+        y: (mon_h - side) * 0.5,
+        size,
+        // Hit disk only — the face paints the brand logo with no chrome.
+        corner_radius: Bounded::CORNER_RADIUS.clamp(size * 0.5),
+        border_width: 0.0,
+        border_color: None,
+        border_alpha: 0,
+        bg_color: None,
+        bg_alpha: 0,
+        icon_color: None,
+        icon_alpha: HUB_OPACITY,
+        icon_hover_color: None,
+        show_when_found: None,
+    }
+}
+
+/// Restore the hub's locked face (brand icon, no point, clear chrome).
+/// Returns `true` when anything changed.
+pub fn repair_quick_access_hub(btn: &mut OverlayButton) -> bool {
+    let before = btn.clone();
+    btn.icon = QUICK_ACCESS_HUB_ICON.to_string();
+    btn.point = CoordRef::default();
+    btn.border_width = 0.0;
+    btn.border_alpha = 0;
+    btn.bg_alpha = 0;
+    *btn != before
+}
 
 /// Global overlay preferences and new-button defaults.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, sqyre_next_domain::Fields)]

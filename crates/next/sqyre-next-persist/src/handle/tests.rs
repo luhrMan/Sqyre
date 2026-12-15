@@ -711,3 +711,117 @@ fn a_document_import_uniquifies_a_taken_name() {
         .collect();
     assert_eq!(imported.len(), 1, "one uniquified import: {imported:?}");
 }
+
+const DB_GENERAL: &str = r#"macros:
+  Farm:
+    root:
+      type: loop
+      name: root
+programs:
+  General: {}
+"#;
+
+#[test]
+fn ensure_quick_access_hub_creates_repairs_and_then_leaves_it_alone() {
+    let (_tmp, data) = data_with(DB_GENERAL);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let hub_key = key("Quick Access Hub");
+
+    let writer = handle.writer().unwrap();
+    assert!(
+        writer.ensure_quick_access_hub(live(&mut filters)).unwrap(),
+        "first ensure creates the hub"
+    );
+    let hub = writer
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .get(&hub_key)
+        .expect("hub seeded")
+        .clone();
+    assert_eq!(hub.icon, "sqyre-brand");
+    assert!(!writer.ensure_quick_access_hub(live(&mut filters)).unwrap());
+
+    // A tampered face is repaired through the door.
+    let target = writer
+        .library()
+        .target(
+            writer
+                .library()
+                .program(&key("General"))
+                .unwrap()
+                .overlay_buttons
+                .id(&hub_key)
+                .unwrap(),
+        )
+        .unwrap();
+    let mut draft: crate::Draft<sqyre_next_domain::OverlayButton> =
+        writer.library().draft(target).unwrap();
+    draft.value.icon = "play".into();
+    writer
+        .preview(vec![Op::update(draft)], &live(&mut filters))
+        .unwrap()
+        .commit(live(&mut filters))
+        .unwrap();
+    assert!(writer.ensure_quick_access_hub(live(&mut filters)).unwrap());
+    let hub = writer
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .get(&hub_key)
+        .unwrap();
+    assert_eq!(hub.icon, "sqyre-brand", "locked face repaired");
+    assert!(!writer.ensure_quick_access_hub(live(&mut filters)).unwrap());
+
+    // A failed save reports as SeedHubError::Save and changes nothing.
+    let blocked = DataDir::at(_tmp.path().join("a-file"));
+    std::fs::write(blocked.path(), "not a folder").unwrap();
+    writer.set_saves(Saves::To(blocked));
+    let mut tampered: crate::Draft<sqyre_next_domain::OverlayButton> =
+        writer.library().draft(target).unwrap();
+    tampered.value.icon = "play".into();
+    writer.set_saves(Saves::To(data.clone()));
+    writer
+        .preview(vec![Op::update(tampered)], &live(&mut filters))
+        .unwrap()
+        .commit(live(&mut filters))
+        .unwrap();
+    let blocked = DataDir::at(_tmp.path().join("a-file"));
+    writer.set_saves(Saves::To(blocked));
+    let err = writer
+        .ensure_quick_access_hub(live(&mut filters))
+        .unwrap_err();
+    assert!(matches!(err, SeedHubError::Save(_)), "{err}");
+    let hub = writer
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .get(&hub_key)
+        .unwrap();
+    assert_eq!(hub.icon, "play", "a failed save changes nothing");
+}
+
+#[test]
+fn seed_hub_errors_keep_their_causes() {
+    let preview: SeedHubError =
+        CommitError::NotFound(sqyre_next_domain::EntityKind::Program).into();
+    assert!(matches!(preview, SeedHubError::Preview(_)));
+    assert!(
+        preview.to_string().contains("not in the library"),
+        "{preview}"
+    );
+}
+
+#[test]
+fn ensure_quick_access_hub_without_general_is_a_no_op() {
+    let (_tmp, data) = data_with(DB);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+    assert!(!writer.ensure_quick_access_hub(live(&mut filters)).unwrap());
+    assert!(writer.library().program(&key("General")).is_none());
+}

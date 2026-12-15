@@ -43,6 +43,13 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
 - The Quick Access Hub is a button in the General program. It is created with General and can be disabled.
 
+## Examples
+
+### Overlay buttons
+
+- the one where General has no hub yet (and a tampered one later) → seeding creates the hub with its locked brand face, re-seeding restores that face while keeping its stored position, and ordinary button creation still refuses the hub's name  
+  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
+
 ## Out of scope
 
 - Launching the executable itself

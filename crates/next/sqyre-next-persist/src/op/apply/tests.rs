@@ -401,6 +401,74 @@ fn an_overlay_button_is_named_after_a_macro_once_per_program() {
 }
 
 #[test]
+fn the_hub_seeds_through_the_door_and_creation_still_refuses_its_name() {
+    let library = library();
+    let general = program_target(&library, "General");
+    let hub_place = InProgram {
+        program: general,
+        at: (),
+        name: EntityName::<kind::OverlayButton>::new("Quick Access Hub"),
+    };
+    let button: OverlayButton = serde_yaml::from_str("{}").unwrap();
+
+    // Ordinary creation still refuses the reserved name: no macro
+    // holds it, and the bypass is the seed change's alone.
+    let err = library
+        .preview(&[Op::create(hub_place, button)])
+        .unwrap_err();
+    assert!(matches!(err, CommitError::NoMacro(_)), "{err}");
+
+    // Seeding creates it in General with its locked face.
+    let seeded = preview(&library, vec![Op::seed_quick_access_hub()]);
+    let hub = seeded
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .get(&key("Quick Access Hub"))
+        .expect("hub seeded")
+        .clone();
+    assert!(hub.enabled);
+    assert_eq!(hub.icon, "sqyre-brand");
+    assert!(hub.point.is_unset());
+    assert_eq!(hub.border_width, 0.0);
+    assert_eq!(hub.border_alpha, 0);
+    assert_eq!(hub.bg_alpha, 0);
+    assert_eq!(hub.icon_alpha, 220);
+
+    // Re-seeding repairs a tampered face (icon, point, chrome) and
+    // leaves the rest (the stored position) alone.
+    let hub_id = seeded
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .id(&hub_key())
+        .unwrap();
+    let target = seeded.library().target(hub_id).unwrap();
+    let mut tampered: Draft<OverlayButton> = seeded.library().draft(target).unwrap();
+    tampered.value.icon = "play".into();
+    tampered.value.x = 42.0;
+    let repaired = preview(
+        seeded.library(),
+        vec![Op::update(tampered), Op::seed_quick_access_hub()],
+    );
+    let hub = repaired
+        .library()
+        .program(&key("General"))
+        .unwrap()
+        .overlay_buttons
+        .get(&key("Quick Access Hub"))
+        .unwrap();
+    assert_eq!(hub.icon, "sqyre-brand", "locked face restored");
+    assert_eq!(hub.x, 42.0, "the stored position is kept");
+}
+
+fn hub_key() -> NameKey {
+    key("Quick Access Hub")
+}
+
+#[test]
 fn an_update_saves_own_fields_and_keeps_what_the_entity_holds() {
     let library = library();
     let game = program_target(&library, "Game");

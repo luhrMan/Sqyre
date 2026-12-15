@@ -146,6 +146,10 @@ pub const GENERAL_PROGRAM: &str = "General";
 /// Buttons are named after macros, so no macro may take it.
 pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
 
+/// The icon id that paints the brand shield instead of a glyph (the
+/// hub button's locked face).
+pub const QUICK_ACCESS_HUB_ICON: &str = "sqyre-brand";
+
 /// Scratch program for macro-recording temp points; overwritten each recording.
 pub const TEMPORARY_PROGRAM: &str = "temporary";
 

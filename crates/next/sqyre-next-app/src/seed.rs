@@ -6,10 +6,12 @@
 //! entities are never touched; reference entities are seeded only
 //! when absent.
 //!
-//! The Quick Access Hub is deliberately not seeded here: an overlay
-//! button is named after its macro and no macro may hold the hub's
-//! reserved name, so `Op::create::<OverlayButton>` cannot make it
-//! today. That needs a persist change and lands with the overlay.
+//! The Quick Access Hub button is seeded beside these entities
+//! through persist's one narrow seam (`Writer::ensure_quick_access_hub`):
+//! created with General, its locked face repaired when present. No
+//! macro may hold the hub's reserved name, so ordinary
+//! `Op::create::<OverlayButton>` still refuses it (`next-overlay`
+//! commit 7).
 
 use std::num::NonZeroU32;
 
@@ -32,6 +34,8 @@ pub enum SeedError {
     Save(#[from] SaveError),
     #[error(transparent)]
     Temporary(Box<sqyre_next_persist::SeedTemporaryError>),
+    #[error(transparent)]
+    Hub(Box<sqyre_next_persist::SeedHubError>),
 }
 
 impl From<CommitError> for SeedError {
@@ -43,6 +47,12 @@ impl From<CommitError> for SeedError {
 impl From<sqyre_next_persist::SeedTemporaryError> for SeedError {
     fn from(error: sqyre_next_persist::SeedTemporaryError) -> Self {
         Self::Temporary(Box::new(error))
+    }
+}
+
+impl From<sqyre_next_persist::SeedHubError> for SeedError {
+    fn from(error: sqyre_next_persist::SeedHubError) -> Self {
+        Self::Hub(Box::new(error))
     }
 }
 
@@ -282,6 +292,11 @@ pub fn seed_general(
     if !ops.is_empty() {
         commit(writer, ops, live)?;
     }
+    // The hub is created with General (and its locked face repaired
+    // when present), through the door's one hub seam.
+    writer.ensure_quick_access_hub(LiveHolders {
+        hotkey_tag_filters: live,
+    })?;
     Ok(())
 }
 
