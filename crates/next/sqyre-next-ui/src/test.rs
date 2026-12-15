@@ -1081,6 +1081,7 @@ mod tests {
             crate::surface::Surface::tooltip(&response).show(cx.ui(), |ui| {
                 ui.label("Tip text");
             });
+            cx.ui().label("Elsewhere");
         }
     }
 
@@ -1512,6 +1513,14 @@ mod tests {
             harness.state().saved_queries.last().map(String::as_str),
             Some("ab"),
             "typing reports the search edit"
+        );
+
+        harness.click_label("Clear search");
+        harness.run_steps(1);
+        assert_eq!(
+            harness.state().query,
+            "",
+            "the clear button empties the query"
         );
 
         harness.click_label("New things");
@@ -2420,6 +2429,17 @@ mod tests {
             "hovering the anchor shows its tooltip"
         );
         audit_shot(&mut harness, "tooltip-surface");
+
+        // A tooltip never pins (surfaces.md): clicking the anchor does
+        // not latch it open once the pointer leaves.
+        harness.click_label("Hover me");
+        harness.run();
+        harness.inner.get_by_label("Elsewhere").hover();
+        harness.run();
+        assert!(
+            !harness.has_label("Tip text"),
+            "clicking the anchor does not pin its tooltip"
+        );
     }
 
     struct RightPanelRoot {

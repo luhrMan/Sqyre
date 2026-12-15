@@ -42,6 +42,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
   `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
   `Test: crates/next/sqyre-next-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
+- the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too
+  `Test: crates/next/sqyre-next-app/src/lib.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
 
 ### Order
 
@@ -50,6 +52,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
   `Test: crates/next/sqyre-next-app/src/lib.rs::runtime_variables_keep_their_snapshot_order`  
   `Test: crates/next/sqyre-next-domain/src/action/meta.rs::table_is_every_type_in_order`
+- the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order with no sort
+  `Test: crates/next/sqyre-next-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
 
 ### Filter
 
@@ -58,6 +62,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`
 - the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
   `Test: crates/next/sqyre-next-app/src/lib.rs::empty_and_no_match_states_say_so`
+- the one where a search row holds a query → its Clear button empties the query
+  `Test: crates/next/sqyre-next-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+- the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
+  `Test: crates/next/sqyre-next-app/src/lib.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
 
 ### Groups
 
@@ -65,6 +73,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
 - the one where macros have no tag → they gather in a trailing Untagged group at the end of the list
   `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
+- the one where a group is collapsed and the app is reopened over the same data → the group is expanded again, its open state never saved
+  `Test: crates/next/sqyre-next-app/src/lib.rs::collapsed_groups_are_not_saved`
 
 ## Out of scope
 

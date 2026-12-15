@@ -22,6 +22,10 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 
 ## Examples
 
+- the one where theme steps are measured as points → each step of the spacing, size and radius scales converts to its one point value, and steps add and subtract as points
+  `Test: crates/next/sqyre-next-ui/src/widgets/drawn.rs::points_convert_theme_steps_and_arithmetic`
+- the one where a pill is drawn → its text renders at the pill's measured size, neither wider nor narrower than the text needs
+  `Test: crates/next/sqyre-next-ui/src/test.rs::pill_renders_its_text_at_a_measured_size`
 - the one where a form holds common fields beside a rarely needed one → the common fields show first, the rare one sits collapsed under Advanced below them until Advanced is opened
   `Test: crates/next/sqyre-next-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
 - the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row

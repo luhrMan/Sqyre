@@ -57,6 +57,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-app/src/lib.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
 - the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
   `Test: crates/next/sqyre-next-app/src/lib.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
+- the one where a tooltip's anchor is hovered, clicked, then left → the tip shows on hover, clicking does not pin it, and it is gone once the pointer leaves
+  `Test: crates/next/sqyre-next-ui/src/test.rs::tooltip_surface_shows_on_hover`
 
 ### Keys
 
@@ -76,6 +78,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_search_is_focused_when_it_appears`
 - the one where `/` is pressed with no field holding focus → the page's search takes focus; with a field holding focus, the slash goes to that field instead
   `Test: crates/next/sqyre-next-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
+- the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is applied, and the edit stays unapplied
+  `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_apply_ignores_enter`
 
 ### Accessible names
 

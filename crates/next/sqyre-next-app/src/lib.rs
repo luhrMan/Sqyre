@@ -4658,7 +4658,11 @@ impl SqyreApp {
                     .map(|k| format!("{k:?}"))
                     .collect::<Vec<_>>()
                     .join("/");
-                let collapsed = app.collapsed_groups.contains(&group_key);
+                // A filter opens the groups that hold a match
+                // (lists.md); the collapse itself is kept and returns
+                // when the query clears.
+                let collapsed =
+                    app.macro_query.trim().is_empty() && app.collapsed_groups.contains(&group_key);
                 out.push(MacroListRow::Group {
                     key: group_key,
                     label: child.label.clone(),
@@ -4691,14 +4695,16 @@ impl SqyreApp {
             if descending {
                 untagged.reverse();
             }
+            let filtering = !self.macro_query.trim().is_empty();
+            let untagged_collapsed = !filtering && self.collapsed_groups.contains("");
             rows.push(MacroListRow::Group {
                 key: String::new(),
                 label: "Untagged".to_string(),
                 depth: 0,
                 count: untagged.len() + broken.len(),
-                collapsed: self.collapsed_groups.contains(""),
+                collapsed: untagged_collapsed,
             });
-            if !self.collapsed_groups.contains("") {
+            if !untagged_collapsed {
                 for index in untagged {
                     let (id, name, runnable, _) = &self.macro_names[index];
                     rows.push(MacroListRow::Macro {
@@ -9616,6 +9622,92 @@ mod tests {
         );
     }
 
+    /// A filter opens the groups that hold a match and hides groups
+    /// left with nothing (lists.md); a group-title match shows every
+    /// row of the group. Clearing the filter puts the collapse back.
+    #[test]
+    fn filter_opens_collapsed_groups_and_hides_empty_ones() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &["Farm"]);
+        tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+        tagged_macro(&mut app, "Solo", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Farm (2)");
+        harness.run_steps(2);
+        let row = |h: &sqyre_next_ui::test::Harness<SqyreApp>, name: &str| {
+            h.state()
+                .macro_rows
+                .iter()
+                .any(|r| matches!(r, MacroListRow::Macro { name: n, .. } if n == name))
+        };
+        assert!(!row(&harness, "Wheat"), "collapsed group hides its rows");
+
+        harness.type_into_label("Search macros", "wheat");
+        harness.run_steps(2);
+        assert!(
+            row(&harness, "Wheat"),
+            "the filter opens the group holding the match"
+        );
+        assert!(!row(&harness, "Barley"), "non-matching rows stay out");
+        assert!(!row(&harness, "Solo"), "Solo is filtered out");
+
+        harness.state_mut().macro_query.clear();
+        harness.state_mut().recompute_macro_rows();
+        harness.type_into_label("Search macros", "farm");
+        harness.run_steps(2);
+        assert!(
+            row(&harness, "Barley"),
+            "a group-title match shows its direct rows"
+        );
+        assert!(row(&harness, "Wheat"), "and its subgroup rows");
+
+        harness.state_mut().macro_query.clear();
+        harness.state_mut().recompute_macro_rows();
+        harness.type_into_label("Search macros", "solo");
+        harness.run_steps(2);
+        assert!(
+            harness.rects_containing("Farm (2)").is_empty(),
+            "a group left with nothing hides"
+        );
+        assert!(row(&harness, "Solo"), "the matching row stays");
+
+        harness.state_mut().macro_query.clear();
+        harness.state_mut().recompute_macro_rows();
+        harness.run_steps(1);
+        assert!(
+            !row(&harness, "Wheat"),
+            "clearing the filter puts the collapse back"
+        );
+    }
+
+    /// Group open/closed state is session-only (lists.md): a fresh
+    /// app over the same data dir shows the group expanded again.
+    #[test]
+    fn collapsed_groups_are_not_saved() {
+        let (mut app, dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &["Farm"]);
+        tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+        {
+            let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+            harness.run_steps(2);
+            harness.click_label("Farm (2)");
+            harness.run_steps(2);
+            assert!(
+                harness.rects_containing("Wheat").is_empty(),
+                "collapsed for the session"
+            );
+        }
+        let data = DataDir::at(dir.path().join("data"));
+        let app = SqyreApp::load(&data).expect("app reloads");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(
+            !harness.rects_containing("Wheat").is_empty(),
+            "the reopened app starts with the group expanded"
+        );
+    }
+
     #[test]
     fn audit_scene_grouped_macro_list_screenshot() {
         let (mut app, _dir) = fixture_app();
@@ -10107,6 +10199,42 @@ mod tests {
             let _ = macro_id;
         }
         assert!(harness.state_mut().undo_state().can_undo, "one undo step");
+    }
+
+    /// The YAML builder's Apply is click-only (surfaces.md): Enter in
+    /// the builder applies nothing and keeps the edit unapplied.
+    #[test]
+    fn yaml_apply_ignores_enter() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("YAML Macro Builder");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            assert!(
+                state.yaml_text.contains("globaldelay: 0"),
+                "{}",
+                state.yaml_text
+            );
+            state.yaml_text = state.yaml_text.replace("globaldelay: 0", "globaldelay: 7");
+        }
+        harness.run_steps(1);
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        let state = harness.state();
+        let macro_ = state
+            .handle
+            .library()
+            .macro_(&NameKey::of("Farm"))
+            .expect("macro under its name");
+        assert_eq!(macro_.meta.global_delay, 0, "Enter applied nothing");
+        assert!(
+            state.yaml_text.contains("globaldelay: 7"),
+            "the edit is still there, unapplied: {}",
+            state.yaml_text
+        );
     }
 
     /// A broken macro opens in the YAML Builder as written (selecting
