@@ -47,6 +47,19 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 - the one where an atlas member is disabled → the enabled-members walk excludes it, so the mover's neighbor layout skips it while the member stays in the atlas
   `Test: crates/next/sqyre-next-domain/src/program.rs::an_atlas_member_names_one_point_or_search_area`
+- the one where atlas Grid already holds point Close, with a 1×1 search area Tiny also in the bucket → the add list offers Tiny and does not offer Close again
+  `Test: crates/next/sqyre-next-app/src/lib.rs::atlas_candidates_offer_every_non_member_and_edit_opens_its_tab`
+- the one where Edit is clicked on member point Close, then on candidate search area Tiny → the editor switches to the Points tab with Close selected, then to Search Areas with Tiny selected
+  `Test: crates/next/sqyre-next-app/src/lib.rs::atlas_candidates_offer_every_non_member_and_edit_opens_its_tab`
+- the one where Remove is clicked on member point Close → the draft loses the member and is dirty, the saved atlas keeps it until Save, and Close itself remains in the program afterwards
+  `Test: crates/next/sqyre-next-app/src/lib.rs::atlas_member_remove_touches_only_the_draft`
+
+### Search-area cells
+
+- the one where the cell canvas is right-dragged over rows 1–2, cols 1–3 of a full selection, then right-clicked on a remaining cell → the dragged rectangle is subtracted, and the clicked cell is removed
+  `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_right_drag_subtracts_and_right_click_removes`
+- the one where a cell drag grows out to row 2, col 3 then shrinks back to row 1, col 1, over a selection holding row 3, col 4 → only row 1, col 1 is added, the grown preview is dropped, and row 3, col 4 stays
+  `Test: crates/next/sqyre-next-ui/src/test.rs::cell_canvas_shrinking_a_drag_drops_only_its_preview`
 
 ### Masks
 
@@ -59,6 +72,10 @@ An overlay button belongs to a program and starts one macro; how it is named aft
   `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
 - the one where New Overlay Button is asked for in a program → it is made for the first macro without a button there; when every macro has one, nothing is created and the refusal is reported
   `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_overlay_button_names_first_free_macro`
+- the one where Farm's overlay button form chooses Bake while Bake already has a button in the program → both buttons stay unchanged and the refusal is reported
+  `Test: crates/next/sqyre-next-app/src/lib.rs::overlay_button_pick_onto_a_taken_macro_is_refused`
+- the one where the Quick Access Hub's Enabled box is unchecked and the button saved → the library holds it disabled and no hub reaches the overlay snapshot
+  `Test: crates/next/sqyre-next-app/src/lib.rs::hub_button_can_be_disabled`
 
 ## Out of scope
 

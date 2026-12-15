@@ -849,6 +849,22 @@ mod tests {
     }
 
     #[test]
+    fn pre_rewrite_keys_are_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        data.create().unwrap();
+        // Flat pre-rewrite keys, none of them nested under the new
+        // shape's sections: every preference takes its new default.
+        std::fs::write(
+            data.path().join(SETTINGS_FILE),
+            "loop_limit: 5\npanic_key: F9\nui_font_size: 20\n",
+        )
+        .unwrap();
+        let loaded = Settings::load(&data).unwrap();
+        assert_eq!(loaded, Settings::default());
+    }
+
+    #[test]
     fn defaults_round_trip_through_save_and_load() {
         let dir = tempfile::tempdir().unwrap();
         let data = data_dir(&dir);

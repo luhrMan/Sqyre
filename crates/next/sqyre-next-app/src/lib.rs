@@ -6550,6 +6550,70 @@ mod tests {
         );
     }
 
+    /// A settings save that fails says so, instead of dropping
+    /// the error (settings-preferences.md).
+    #[test]
+    fn settings_save_failure_is_reported() {
+        let (mut app, _dir) = fixture_app();
+        let file = app.data_dir.settings_file();
+        let _ = std::fs::remove_file(&file);
+        std::fs::create_dir(&file).expect("settings path blocked by a directory");
+        app.settings.runtime.panic_key = Some(sqyre_next_persist::PanicKey::Unknown("xyz".into()));
+        app.apply(vec![]);
+        let problems = app.problems.lock();
+        let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("Failed to save settings")),
+            "the failed save is reported: {messages:?}"
+        );
+    }
+
+    /// The panic key row shows its error until a usable key is
+    /// recorded or it is turned off (settings-preferences.md).
+    #[test]
+    fn unknown_panic_key_row_says_so() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(data.settings_file(), "runtime:\n  panic_key: nonsensekey\n")
+            .expect("settings file");
+        let app = SqyreApp::load(&data).expect("app loads");
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Unknown key \"nonsensekey\""),
+            "the panic key row shows why it cannot be used"
+        );
+    }
+
+    /// Permissions default to not-running and not-all-granted
+    /// until the probes say otherwise (settings-preferences.md).
+    #[test]
+    fn permissions_default_to_nothing_granted_until_probed() {
+        let (mut app, _dir) = fixture_app();
+        app.apply(vec![
+            Intent::Select(PageKind::Settings.path()),
+            Intent::Select(SettingsSection::Permissions.path()),
+        ]);
+        // Drop the probe the visit started: nothing has reported yet.
+        app.permissions_job = None;
+        app.permissions_probing = false;
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        assert!(
+            harness.has_label("No permission data yet"),
+            "no probe has spoken yet"
+        );
+        assert!(
+            !harness.has_label_contains("Granted"),
+            "nothing is shown granted by default"
+        );
+    }
+
     #[test]
     fn frame_without_a_commit_recomputes_nothing() {
         let (mut app, _dir) = fixture_app();
@@ -8496,6 +8560,193 @@ mod tests {
         assert_eq!(point.x, ScalarValue::Int(42));
     }
 
+    /// Game with point Close and a 1x1 search area Tiny in one
+    /// bucket, and atlas Grid already holding Close.
+    fn commit_atlas_game(
+        app: &mut SqyreApp,
+    ) -> (
+        EntityId<kind::Program>,
+        Resolution,
+        EntityId<kind::Point>,
+        EntityId<kind::SearchArea>,
+    ) {
+        let program_id = commit_program(app, "Game");
+        let resolution = Resolution::new(
+            std::num::NonZeroU32::new(800).expect("800"),
+            std::num::NonZeroU32::new(600).expect("600"),
+        );
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let point_op = Op::create::<Point>(
+            InProgram {
+                program: program_target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new("Close"),
+            },
+            Point::default(),
+        );
+        assert!(app.commit_ops(vec![point_op], &Path::root()));
+        let tiny = SearchArea {
+            left_x: sqyre_next_domain::ScalarValue::Int(0),
+            top_y: sqyre_next_domain::ScalarValue::Int(0),
+            right_x: sqyre_next_domain::ScalarValue::Int(1),
+            bottom_y: sqyre_next_domain::ScalarValue::Int(1),
+            ..SearchArea::default()
+        };
+        let area_op = Op::create::<SearchArea>(
+            InProgram {
+                program: program_target,
+                at: resolution,
+                name: EntityName::<kind::SearchArea>::new("Tiny"),
+            },
+            tiny,
+        );
+        assert!(app.commit_ops(vec![area_op], &Path::root()));
+        let atlas_op = Op::create::<Atlas>(
+            InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::Atlas>::new("Grid"),
+            },
+            Atlas {
+                members: vec![sqyre_next_domain::AtlasMember {
+                    target: sqyre_next_domain::AtlasTarget::Point(EntityName::<kind::Point>::new(
+                        "Close",
+                    )),
+                    enabled: true,
+                }],
+            },
+        );
+        assert!(app.commit_ops(vec![atlas_op], &Path::root()));
+        app.refresh_derived();
+        let library = app.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        let bucket = program
+            .coordinates
+            .get(&resolution)
+            .expect("the recorded bucket");
+        let point_id = bucket.points.id(&NameKey::of("Close")).expect("Close id");
+        let tiny_id = bucket
+            .search_areas
+            .id(&NameKey::of("Tiny"))
+            .expect("Tiny id");
+        (program_id, resolution, point_id, tiny_id)
+    }
+
+    /// The atlas add list offers every non-member of the active
+    /// bucket, 1x1 areas included, and Edit opens the member's own
+    /// tab (data-editor-forms.md).
+    #[test]
+    fn atlas_candidates_offer_every_non_member_and_edit_opens_its_tab() {
+        let (mut app, _dir) = fixture_app();
+        let (_program_id, _resolution, point_id, tiny_id) = commit_atlas_game(&mut app);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Atlases");
+        harness.run_steps(2);
+        harness.click_label("Grid");
+        harness.run_steps(2);
+        assert!(
+            !harness.rects_containing("Add search area Tiny").is_empty(),
+            "the 1x1 search area is offered"
+        );
+        assert!(
+            harness.rects_containing("Add point Close").is_empty(),
+            "the existing member is not offered again"
+        );
+        harness.click_label("Edit point Close");
+        harness.run_steps(2);
+        assert_eq!(harness.state().data_tab, DataTab::Points);
+        assert_eq!(
+            harness.state().selected_data,
+            Some(DataSelection::Point(point_id))
+        );
+        harness.click_label("Atlases");
+        harness.run_steps(2);
+        harness.click_label("Grid");
+        harness.run_steps(2);
+        harness.click_label("Edit search area Tiny");
+        harness.run_steps(2);
+        assert_eq!(harness.state().data_tab, DataTab::SearchAreas);
+        assert_eq!(
+            harness.state().selected_data,
+            Some(DataSelection::SearchArea(tiny_id))
+        );
+    }
+
+    /// Removing an atlas member edits the draft only: the saved
+    /// atlas and the point itself stay until Save, and the search
+    /// area or point remains in the catalog after it
+    /// (data-editor-forms.md).
+    #[test]
+    fn atlas_member_remove_touches_only_the_draft() {
+        let (mut app, _dir) = fixture_app();
+        let (program_id, resolution, _point_id, _tiny_id) = commit_atlas_game(&mut app);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Atlases");
+        harness.run_steps(2);
+        harness.click_label("Grid");
+        harness.run_steps(2);
+        harness.click_label("Remove point Close");
+        harness.run_steps(2);
+        {
+            let state = harness.state();
+            match &state.data_draft {
+                Some(DataDraft::Atlas(draft)) => {
+                    assert!(
+                        draft.value.members.is_empty(),
+                        "the draft no longer holds the member"
+                    );
+                }
+                _other => panic!("atlas draft open"),
+            }
+            assert!(state.data_dirty, "removing dirties the atlas draft");
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let (_, _, atlas) = program
+                .atlases
+                .entries()
+                .find(|(_, name, _)| name.as_str() == "Grid")
+                .expect("Grid atlas");
+            assert_eq!(atlas.members.len(), 1, "the saved atlas is untouched");
+        }
+        {
+            let state = harness.state_mut();
+            let path = state.data_scope();
+            state.apply(vec![Intent::Run(path, Command::Save)]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let library = state.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        let (_, _, atlas) = program
+            .atlases
+            .entries()
+            .find(|(_, name, _)| name.as_str() == "Grid")
+            .expect("Grid atlas");
+        assert!(atlas.members.is_empty(), "Save landed the removal");
+        let bucket = program
+            .coordinates
+            .get(&resolution)
+            .expect("the recorded bucket");
+        assert!(
+            bucket.points.id(&NameKey::of("Close")).is_some(),
+            "the point itself remains in the program"
+        );
+    }
+
     #[test]
     fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
         let (mut app, _dir) = fixture_app();
@@ -8660,6 +8911,108 @@ mod tests {
                 .contains("Every macro already has an overlay button")),
             "the refusal is reported"
         );
+    }
+
+    /// Choosing a macro that already has a button in the program
+    /// is a rename onto a taken name: refused, both buttons stay,
+    /// and the refusal is reported (data-editor-forms.md).
+    #[test]
+    fn overlay_button_pick_onto_a_taken_macro_is_refused() {
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        for macro_name in ["Farm", "Bake"] {
+            let op = Op::create::<MacroMeta>(
+                EntityName::<kind::Macro>::new(macro_name),
+                MacroMeta::default(),
+            );
+            assert!(app.commit_ops(vec![op], &Path::root()));
+        }
+        app.refresh_derived();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("Game");
+        harness.run_steps(2);
+        harness.click_label("Overlay Buttons");
+        harness.run_steps(2);
+        harness.click_label("New overlay buttons");
+        harness.run_steps(2);
+        harness.click_label("New overlay buttons");
+        harness.run_steps(2);
+        harness.click_label("Farm");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            state.overlay_macro_pick = Some("Bake".to_string());
+            let path = Path::root()
+                .child(sqyre_next_ui::Segment::Named("form"))
+                .child(sqyre_next_ui::Segment::Field("overlay-macro"));
+            state.edited(&path);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let library = state.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        assert!(
+            program.overlay_buttons.contains(&NameKey::of("Farm")),
+            "Farm's button stays"
+        );
+        assert!(
+            program.overlay_buttons.contains(&NameKey::of("Bake")),
+            "Bake's button stays"
+        );
+        let problems = state.problems.lock();
+        let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+        assert!(
+            messages.iter().any(|m| m.contains("Bake")),
+            "the refusal is reported: {messages:?}"
+        );
+    }
+
+    /// The Quick Access Hub can be disabled; with it off, the
+    /// overlay snapshot carries no hub (data-editor-forms.md).
+    #[test]
+    fn hub_button_can_be_disabled() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label("General");
+        harness.run_steps(2);
+        harness.click_label("Overlay Buttons");
+        harness.run_steps(2);
+        harness.click_label("Quick Access Hub");
+        harness.run_steps(2);
+        harness.click_checkbox_label("Enabled");
+        harness.run_steps(2);
+        {
+            let state = harness.state_mut();
+            match &state.data_draft {
+                Some(DataDraft::OverlayButton(draft)) => {
+                    assert!(!draft.value.enabled, "the hub draft is disabled");
+                }
+                _other => panic!("hub draft open"),
+            }
+            let path = state.data_scope();
+            state.apply(vec![Intent::Run(path, Command::Save)]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        let snapshot = state
+            .overlay_snapshot
+            .as_ref()
+            .expect("the overlay snapshot is built");
+        assert!(snapshot.hub.is_empty(), "no hub reaches the overlay");
+        let library = state.handle.library().clone();
+        let general = library.program(&NameKey::of("General")).expect("General");
+        let (_, _, hub) = general
+            .overlay_buttons
+            .entries()
+            .find(|(_, name, _)| name.as_str() == "Quick Access Hub")
+            .expect("the hub button");
+        assert!(!hub.enabled, "Save landed the disable");
     }
 
     #[test]

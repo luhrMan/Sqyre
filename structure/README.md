@@ -1287,6 +1287,13 @@ line, page-switch closing Logs with settings saving on other pages, the AI
 tab click, built-in row format and palette entity jumps; action-tree's
 exhaustive has-Else set, exclude-never-drops-a-picked-item and the missing
 Wait/Move `ignores()` rows, each gain a headless test and its Example.
+Pile-2 tests continued (test-only): the Data Editor atlas add-list set
+including 1×1 areas, Edit-opening-its-tab, draft-only member removal,
+right-drag/right-click cell subtraction and shrink-drag recompute on the
+cell canvas, taken-macro overlay picks and hub disabling; and Settings
+save-failure reporting, pre-rewrite keys taking defaults, the panic-key
+row error and the permissions default, each gain a headless test and its
+Example.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).

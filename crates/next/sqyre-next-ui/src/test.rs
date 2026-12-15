@@ -134,6 +134,25 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).click_accesskit();
     }
 
+    /// Toggle the checkbox labelled `label` via its AccessKit
+    /// action; panics when absent. (Its field's text label shares
+    /// the words, so the role has to pick the checkbox itself.)
+    pub fn click_checkbox_label(&mut self, label: &str) {
+        let role = egui::accesskit::Role::CheckBox;
+        let first = self
+            .inner
+            .query_all_by_role_and_label(role, label)
+            .next()
+            .unwrap_or_else(|| panic!("no checkbox labelled {label:?}"));
+        first.scroll_to_me();
+        self.inner.run();
+        self.inner
+            .query_all_by_role_and_label(role, label)
+            .next()
+            .expect("checkbox survives the scroll")
+            .click_accesskit();
+    }
+
     /// Right-click the node labelled `label`, scrolling it into
     /// view first; panics when absent.
     pub fn secondary_click_label(&mut self, label: &str) {
@@ -2101,6 +2120,162 @@ mod tests {
         };
         assert_eq!(selected, Some(6), "drag unioned rows 1-2, cols 1-3");
         audit_shot(&mut harness, "cells-canvas");
+    }
+
+    /// A ForEachCell form over Game~Grid (3x4 at 200x100) with the
+    /// given cells selected, plus the canvas rect.
+    fn cells_harness(
+        initial: sqyre_next_domain::CellSelection,
+    ) -> (Harness<FormApp<sqyre_next_domain::ActionKind>>, [f32; 4]) {
+        use sqyre_next_domain::{
+            kind, ActionKind, ActionType, AreaTarget, CellSelection, CoordRef, EntityName,
+            EntityRef,
+        };
+        let mut kind_value = ActionKind::blank(ActionType::ForEachCell);
+        if let ActionKind::ForEachCell(f) = &mut kind_value {
+            f.cells = CoordRef::Entity(AreaTarget {
+                area: EntityRef::new("Game", "Grid"),
+                cells: Some(initial),
+            });
+        }
+        let mut app = FormApp::new(kind_value);
+        let mut geometries = crate::CoordGeometries::new();
+        geometries.insert_area(
+            &EntityName::<kind::Program>::new("Game"),
+            &EntityName::<kind::SearchArea>::new("Grid"),
+            crate::AreaGeometry {
+                monitor_size: (200, 100),
+                rect: (0, 0, 80, 60),
+                grid: (3, 4),
+            },
+        );
+        app.cx = crate::view::FrameCx::with_geometries(
+            std::sync::Arc::new(Services::unavailable()),
+            std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+            std::sync::Arc::new(RefOptions::default()),
+            std::sync::Arc::new(geometries),
+        );
+        let mut harness = Harness::new(app);
+        harness.run_steps(2);
+        let rect = harness
+            .rects_containing("Cells")
+            .into_iter()
+            .max_by(|a, b| {
+                ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1])))
+            })
+            .expect("cell canvas renders");
+        let _ = CellSelection::default();
+        (harness, rect)
+    }
+
+    /// Press `button` at the first point, move through the rest in
+    /// separate frames, and release at the last.
+    fn cell_pointer_drag<A: App>(
+        harness: &mut Harness<A>,
+        path: &[egui::Pos2],
+        button: egui::PointerButton,
+    ) {
+        let press = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerMoved(path[0]));
+        harness.inner.input_mut().events.push(press(path[0], true));
+        harness.run_steps(1);
+        for pos in &path[1..] {
+            harness
+                .inner
+                .input_mut()
+                .events
+                .push(egui::Event::PointerMoved(*pos));
+            harness.run_steps(1);
+        }
+        harness
+            .inner
+            .input_mut()
+            .events
+            .push(press(*path.last().expect("path"), false));
+        harness.run_steps(1);
+    }
+
+    fn selected_cells(
+        harness: &Harness<FormApp<sqyre_next_domain::ActionKind>>,
+    ) -> sqyre_next_domain::CellSelection {
+        use sqyre_next_domain::{ActionKind, CoordRef};
+        match &harness.state().value {
+            ActionKind::ForEachCell(f) => match &f.cells {
+                CoordRef::Entity(target) => target.cells.clone().unwrap_or_default(),
+                _ => sqyre_next_domain::CellSelection::default(),
+            },
+            _ => sqyre_next_domain::CellSelection::default(),
+        }
+    }
+
+    /// Right-drag subtracts its rectangle from the selection and
+    /// right-click removes one cell (data-editor-forms.md).
+    #[test]
+    fn cell_canvas_right_drag_subtracts_and_right_click_removes() {
+        use sqyre_next_domain::CellSelection;
+        let (mut harness, rect) = cells_harness(CellSelection::from_range(1, 1, 3, 4));
+        cell_pointer_drag(
+            &mut harness,
+            &[
+                canvas_point(rect, (200, 100), 10, 10),
+                canvas_point(rect, (200, 100), 50, 30),
+            ],
+            egui::PointerButton::Secondary,
+        );
+        let selected = selected_cells(&harness);
+        assert_eq!(selected.len(), 6, "the drag subtracted rows 1-2, cols 1-3");
+        assert!(!selected.contains(1, 1), "the dragged corner is removed");
+        assert!(
+            !selected.contains(2, 3),
+            "the dragged far corner is removed"
+        );
+        assert!(selected.contains(3, 4), "cells outside the drag stay");
+        cell_pointer_drag(
+            &mut harness,
+            &[canvas_point(rect, (200, 100), 70, 50)],
+            egui::PointerButton::Secondary,
+        );
+        let selected = selected_cells(&harness);
+        assert_eq!(selected.len(), 5, "right-click removed one more cell");
+        assert!(!selected.contains(3, 4), "the clicked cell is removed");
+        assert!(selected.contains(3, 3), "its neighbour stays");
+    }
+
+    /// A drag previews from the selection at pointer-down, so
+    /// shrinking the rectangle drops only the preview's cells
+    /// (data-editor-forms.md).
+    #[test]
+    fn cell_canvas_shrinking_a_drag_drops_only_its_preview() {
+        use sqyre_next_domain::CellSelection;
+        let (mut harness, rect) = cells_harness(CellSelection::from_range(3, 4, 3, 4));
+        cell_pointer_drag(
+            &mut harness,
+            &[
+                canvas_point(rect, (200, 100), 10, 10),
+                canvas_point(rect, (200, 100), 50, 30),
+                canvas_point(rect, (200, 100), 10, 10),
+            ],
+            egui::PointerButton::Primary,
+        );
+        let selected = selected_cells(&harness);
+        assert!(selected.contains(1, 1), "the shrunk-to cell is selected");
+        assert!(
+            !selected.contains(2, 3),
+            "the cell the preview grew to is dropped again"
+        );
+        assert!(
+            selected.contains(3, 4),
+            "the pre-existing selection outside the drag survives"
+        );
     }
 
     #[test]
