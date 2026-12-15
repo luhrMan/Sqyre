@@ -7114,6 +7114,30 @@ mod tests {
         );
     }
 
+    /// A list row whose name does not fit is cut short in its
+    /// panel, keeps its whole name as its accessible name, and
+    /// hovering it shows the whole name (surfaces.md).
+    #[test]
+    fn a_long_list_row_is_cut_short_and_hover_shows_it_whole() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [900.0, 700.0]);
+        harness.run_steps(2);
+        let long = "A very long macro name that does not fit the list panel";
+        {
+            let state = harness.state_mut();
+            tagged_macro(state, long, &[]);
+        }
+        harness.run_steps(2);
+        let before = harness.label_rects(long).len();
+        assert_eq!(before, 1, "the row alone bears the whole name");
+        harness.hover_label(long);
+        harness.run();
+        assert!(
+            harness.label_rects(long).len() > before,
+            "hovering the cut row shows its whole name in a tooltip"
+        );
+    }
+
     /// The side panels close from the toolbar and their open
     /// state is saved, nothing else about them (shell.md): the
     /// list and the form leave their panels, widths stay egui's.

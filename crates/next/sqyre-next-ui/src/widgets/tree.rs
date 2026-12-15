@@ -126,10 +126,18 @@ impl Rows<'_> {
                         icon::action_icon(ui, &icon, side, if disabled { weak } else { text });
                     }
                 }
-                if disabled {
-                    ui.label(egui::RichText::new(label).color(weak));
+                // A long row label is cut short in its row, with
+                // its whole text as its accessible name and on
+                // hover (`surfaces.md`).
+                let shown = super::elide::elided_shown(ui, &label, ui.available_width());
+                let response = if disabled {
+                    ui.label(egui::RichText::new(&shown).color(weak))
                 } else {
-                    ui.label(label);
+                    ui.label(&shown)
+                };
+                super::labeled(&response, egui::WidgetType::Label, true, &label);
+                if shown != label {
+                    super::elide::hover_shows_full(ui, &response, &label);
                 }
                 if problem {
                     ui.label(egui::RichText::new("⚠").color(danger));

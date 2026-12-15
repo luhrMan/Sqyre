@@ -55,6 +55,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-app/src/lib.rs::form_rows_fit_the_window`
 - the one where the palette, the chooser, Add Action, a delete confirm and a row menu are open and another page tab is clicked → every surface of the page left closes first, and coming back reopens none
   `Test: crates/next/sqyre-next-app/src/lib.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
+- the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
 
 ### Keys
 

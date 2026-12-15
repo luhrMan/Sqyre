@@ -36,7 +36,15 @@ pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
 pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    ui.selectable_label(selected, label)
+    // A long row label is cut short in the panel, with its whole
+    // text as its accessible name and on hover (`surfaces.md`).
+    let shown = super::elide::elided_shown(ui, label, ui.available_width());
+    let response = ui.selectable_label(selected, &shown);
+    if shown != label {
+        super::selected(&response, egui::WidgetType::Button, true, selected, label);
+        super::elide::hover_shows_full(ui, &response, label);
+    }
+    response
 }
 
 /// A long list over cached rows: only the visible window's rows are
@@ -263,10 +271,6 @@ fn row_menu_open(ui: &egui::Ui, row: &egui::Response) -> (bool, egui::PopupAncho
 /// One selectable row with its row menu: returns whether the row
 /// was clicked and the picked menu command, if any. `id` is the
 /// row's `Path` as an egui `Id` (its menu state keys by it).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
 pub(crate) fn menu_row(
     ui: &mut egui::Ui,
     path: &Path,
@@ -274,7 +278,7 @@ pub(crate) fn menu_row(
     selected: bool,
     items: &[MenuItem],
 ) -> (bool, Option<Command>) {
-    let response = ui.selectable_label(selected, label);
+    let response = list_row_response(ui, label, selected);
     let clicked = response.clicked();
     let (open_now, anchor) = row_menu_open(ui, &response);
     let id = ui.make_persistent_id(path);
