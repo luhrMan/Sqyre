@@ -1320,6 +1320,10 @@ pub struct RunPromptView<'a> {
     pub questions: &'a [PromptDisplayQuestion],
     pub answers: &'a mut Vec<String>,
     pub cells: &'a mut Vec<sqyre_next_domain::CellSelection>,
+    /// This prompt replaced the last while the surface stayed
+    /// open: its first text answer takes the focus again
+    /// (surfaces.md).
+    pub fresh: bool,
 }
 
 impl RunPromptView<'_> {
@@ -1331,6 +1335,10 @@ impl RunPromptView<'_> {
             self.message.clone()
         };
         cx.text(&title);
+        let first_text = self
+            .questions
+            .iter()
+            .position(|question| question.kind == PromptQuestionKind::Text);
         for (index, question) in self.questions.iter().enumerate() {
             let label = if question.label.trim().is_empty() {
                 format!("Question {}", index + 1)
@@ -1344,7 +1352,11 @@ impl RunPromptView<'_> {
                 match question.kind {
                     PromptQuestionKind::Text => {
                         let name = format!("Answer for {label}");
-                        cx.text_edit(&name, answer);
+                        cx.focused_text_edit(
+                            &name,
+                            answer,
+                            self.fresh && first_text == Some(index),
+                        );
                     }
                     PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
                         for option in &question.options {

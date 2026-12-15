@@ -731,6 +731,9 @@ pub struct SqyreApp {
     prompt_service: PromptService,
     /// The pending prompt the answer/cell drafts were made for.
     prompt_seen_id: Option<u64>,
+    /// A new prompt replaced the drafts this frame: its first
+    /// answer field takes the focus (surfaces.md).
+    prompt_focus_pending: bool,
     prompt_questions: Vec<PromptDisplayQuestion>,
     prompt_answers: Vec<String>,
     prompt_cells: Vec<CellSelection>,
@@ -1011,6 +1014,7 @@ impl SqyreApp {
             reported_var_warnings: Vec::new(),
             prompt_service,
             prompt_seen_id: None,
+            prompt_focus_pending: false,
             prompt_questions: Vec::new(),
             prompt_answers: Vec::new(),
             prompt_cells: Vec::new(),
@@ -4093,6 +4097,7 @@ impl SqyreApp {
                 self.prompt_answers = vec![String::new(); count];
                 self.prompt_cells = vec![CellSelection::default(); count];
                 self.prompt_seen_id = Some(pending.id);
+                self.prompt_focus_pending = true;
             }
             Some(_) => {}
             None => {
@@ -7488,6 +7493,7 @@ impl App for SqyreApp {
                 questions: &self.prompt_questions,
                 answers: &mut self.prompt_answers,
                 cells: &mut self.prompt_cells,
+                fresh: self.prompt_focus_pending,
             }),
             suspended: self.bridges.recording.status().is_some()
                 || self.pending_delete.is_some()
@@ -7495,6 +7501,8 @@ impl App for SqyreApp {
             selected_path,
             page: self.page,
         };
+        // This frame's paint takes the fresh prompt's focus.
+        self.prompt_focus_pending = false;
         Frame {
             root: ShellRootView {
                 root: SqyreRoot {
@@ -12825,6 +12833,92 @@ mod tests {
             Some("Farm")
         );
         assert!(app.chooser_rows.is_empty(), "no chooser for one macro");
+    }
+
+    /// A run prompt replaced by the next prompt focuses its
+    /// answer again (surfaces.md): the surface stays open across
+    /// prompts, and each fresh prompt's first text field takes
+    /// the keyboard without a click.
+    #[test]
+    fn a_replaced_run_prompt_focuses_its_answer_again() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let prompt = app.prompt_service.clone();
+        let jobs = app.jobs.clone();
+        let text_question = |label: &str| sqyre_next_domain::PromptQuestion {
+            label: label.into(),
+            variable_name: EntityName::new(label),
+            kind: PromptQuestionKind::Text,
+        };
+        use sqyre_next_ports::RunPrompt as _;
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        let shown = |harness: &mut sqyre_next_ui::test::Harness<SqyreApp>, needle: &str| {
+            for _ in 0..20 {
+                harness.run_steps(2);
+                if harness.has_label_contains(needle) {
+                    return;
+                }
+            }
+            panic!("prompt {needle:?} never showed");
+        };
+        // First prompt: its answer field takes focus on its own.
+        let stop = sqyre_next_ports::StopSignal::never();
+        let first_prompt = prompt.clone();
+        let first = text_question("First");
+        let job1 = jobs.spawn(move || first_prompt.ask("Pick first", &[first], &stop));
+        shown(&mut harness, "Pick first");
+        assert!(
+            harness.label_is_focused("Answer for First"),
+            "the first prompt's answer holds focus"
+        );
+        harness.type_into_label("Answer for First", "one");
+        harness.run_steps(2);
+        harness.click_label("Confirm");
+        harness.run_steps(2);
+        let settled = loop {
+            if let Some(outcome) = jobs
+                .drain::<Result<sqyre_next_ports::PromptOutcome, sqyre_next_ports::PromptError>>(
+                    job1,
+                )
+            {
+                break outcome.expect("first prompt asks");
+            }
+            harness.run_steps(1);
+        };
+        assert_eq!(
+            settled,
+            sqyre_next_ports::PromptOutcome::Answered(vec!["one".into()])
+        );
+
+        // The next prompt replaces it on the same surface: the
+        // new answer field takes focus again, untouched.
+        let stop = sqyre_next_ports::StopSignal::never();
+        let second_prompt = prompt.clone();
+        let second = text_question("Second");
+        let job2 = jobs.spawn(move || second_prompt.ask("Pick second", &[second], &stop));
+        shown(&mut harness, "Pick second");
+        assert!(
+            harness.label_is_focused("Answer for Second"),
+            "the replaced prompt's answer holds focus again"
+        );
+        let pending_id = harness
+            .state()
+            .prompt_service
+            .pending()
+            .expect("pending")
+            .id;
+        harness.state_mut().prompt_service.cancel(pending_id);
+        harness.run_steps(2);
+        let settled = loop {
+            if let Some(outcome) = jobs
+                .drain::<Result<sqyre_next_ports::PromptOutcome, sqyre_next_ports::PromptError>>(
+                    job2,
+                )
+            {
+                break outcome.expect("second prompt asks");
+            }
+            harness.run_steps(1);
+        };
+        assert_eq!(settled, sqyre_next_ports::PromptOutcome::Cancelled);
     }
 
     /// A Prompt answer typed on the surface reaches the waiting

@@ -79,6 +79,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/next/sqyre-next-app/src/lib.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
 - the one where the command palette opens → its search holds focus, ready to type
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_search_is_focused_when_it_appears`
+- the one where a run prompt is answered and the next prompt replaces it on the same surface → the new prompt's first answer field holds focus again, untouched
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_replaced_run_prompt_focuses_its_answer_again`
 - the one where `/` is pressed with no field holding focus → the page's search takes focus; with a field holding focus, the slash goes to that field instead
   `Test: crates/next/sqyre-next-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
 - the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is applied, and the edit stays unapplied

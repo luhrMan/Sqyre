@@ -639,6 +639,17 @@ impl<'a> ShowCx<'a> {
         widgets::singleline(self.ui, label, value)
     }
 
+    /// [`Self::text_edit`] that takes the keyboard focus when
+    /// `focus` (a surface whose content was just replaced
+    /// focuses its first field again, surfaces.md).
+    pub fn focused_text_edit(&mut self, label: &str, value: &mut String, focus: bool) -> bool {
+        let response = widgets::singleline_response(self.ui, label, value);
+        if focus {
+            response.request_focus();
+        }
+        response.changed()
+    }
+
     /// A multi-line text editor bound to `value`, named by `label`.
     /// Returns whether the text changed (callers emit `Edited`).
     pub fn multiline_edit(&mut self, label: &str, value: &mut String, rows: usize) -> bool {
