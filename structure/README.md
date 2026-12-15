@@ -977,7 +977,11 @@ seeding, one launch site, and `page-macros` for one action family —
 land early in `next-ui`'s vertical slice (owner, 2026-12-13) and are
 completed here, not redone. The new settings types keep unusable stored
 values as written and mark their rows, with no clamp-on-load (owner,
-2026-12-13; `plans/next-ui.md` decision 4).
+2026-12-13; `plans/next-ui.md` decision 4). `Settings` lives in
+`sqyre-next-persist::settings` with a fresh wire shape (owner,
+2026-12-14); the app loads it at startup, clamps only at the point of
+use (`run_options()`, theme, panic key), and saves it after each
+applied intent batch when it differs from its last save.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

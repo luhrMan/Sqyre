@@ -5017,6 +5017,7 @@ name = "sqyre-next-persist"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "serde",
  "serde_yaml",
  "sqyre-next-domain",
  "sqyre-next-serialize",

@@ -19,6 +19,7 @@ mod handle;
 mod history;
 mod library;
 mod op;
+pub mod settings;
 
 pub use broken::{BrokenEntry, EntryError};
 pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
@@ -31,4 +32,9 @@ pub use library::{Library, MacroCheck};
 pub use op::{
     ChangeReport, CommitError, Draft, Entity, Held, InItem, InMacro, InProgram, InTree, Made,
     OfProgram, Op, Replace, Target, VariantImage,
+};
+pub use settings::{
+    ActionColorPrefs, DataSettings, HotkeyWhileRunning, ListSort, OverlaySettings, PanicKey,
+    Retained, RetainedChoice, RuntimeSettings, Settings, SettingsError, SoundSettings,
+    UiFontFamily, UiSettings, UnusableRow, DEFAULT_PANIC_KEY, SETTINGS_FILE,
 };

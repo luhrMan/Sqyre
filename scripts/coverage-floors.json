@@ -245,6 +245,12 @@
       "path": "/sqyre-next-app/",
       "floor": 58.6,
       "note": "whole crate (slice app: root value, dispatcher, catalog, seeding); measured−2pp 2026-12-13"
+    },
+    {
+      "name": "next-settings",
+      "path": "sqyre-next-persist/src/settings/",
+      "floor": 83.0,
+      "note": "settings types, retained choices, load/save; measured−2pp 2026-12-14"
     }
   ]
 }

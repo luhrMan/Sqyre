@@ -11,6 +11,7 @@ description = "The Sqyre library: its data folder, db.yaml, and every change to 
 workspace = true
 
 [dependencies]
+serde = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }

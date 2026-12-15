@@ -135,6 +135,11 @@ impl DataDir {
         self.0.join(DB_FILE)
     }
 
+    /// `settings.yaml`: the user's preferences.
+    pub fn settings_file(&self) -> PathBuf {
+        self.0.join(crate::settings::SETTINGS_FILE)
+    }
+
     /// Make the folder if it is not there.
     pub fn create(&self) -> Result<()> {
         fs::create_dir_all(&self.0).map_err(at(&self.0))

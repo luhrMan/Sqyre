@@ -18,9 +18,11 @@ use parking_lot::Mutex;
 use sqyre_next_bridges::{Bridges, ContinueSource};
 use sqyre_next_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
 use sqyre_next_executor::{Launch, RunError, RunKit};
-use sqyre_next_persist::{DataDir, Draft, LibraryHandle, LiveHolders, Op, PersistError};
+use sqyre_next_persist::{
+    DataDir, Draft, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Retained, Settings,
+};
 use sqyre_next_ports::{InputError, MonitorLayout};
-use sqyre_next_theme::Theme;
+use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
     name_matches, App, Command, Frame, FrameCx, Intent, JobId, Jobs, Path, Problems, Segment,
     Severity, SortDir,
@@ -75,8 +77,8 @@ pub struct SqyreApp {
     running_macro: Option<EntityName<kind::Macro>>,
     running_macro_id: Option<EntityId<kind::Macro>>,
     macro_names: Vec<(EntityId<kind::Macro>, String, bool)>,
-    /// The macro list's filter query and sort (view state; the
-    /// sort choice persists per list in settings once those land).
+    /// The macro list's filter query; its sort choice is persisted in
+    /// `settings.ui.macro_sort` and mirrored here for the frame.
     macro_query: String,
     macro_sort: SortDir,
     /// Derived display rows: `macro_names` filtered by the query
@@ -93,9 +95,19 @@ pub struct SqyreApp {
     primary_resolution: Option<Resolution>,
     tree_rows: Vec<sqyre_next_ui::TreeRow>,
     recomputes: u64,
-    /// The app's look, carried per frame; settings will rebuild it
-    /// from the persisted appearance preferences.
-    theme: Theme,
+    /// The user's preferences, loaded at startup and saved when they
+    /// settle (after each intent batch, when changed).
+    settings: Settings,
+    /// The settings as last saved to disk; a save happens only when
+    /// `settings` differs from this.
+    settings_saved: Settings,
+    /// The settings as last attempted to save; a failed save is not
+    /// retried until the settings change again.
+    settings_attempted: Settings,
+    /// Whether settings saving is blocked (the file did not load).
+    settings_blocked: bool,
+    /// The panic key last pushed to the bridges.
+    pushed_panic: Option<Option<sqyre_next_domain::Key>>,
 }
 
 impl SqyreApp {
@@ -114,6 +126,15 @@ impl SqyreApp {
             .err()
             .map(|error| error.to_string());
         let services = Arc::new(build_ui_services(&adapters, &bridges, &shared));
+        let (settings, settings_error) = match Settings::load(data_dir) {
+            Ok(settings) => (settings, None),
+            Err(error) => (Settings::default(), Some(error)),
+        };
+        let settings_blocked = settings_error.is_some();
+        let macro_sort = match settings.ui.macro_sort.effective() {
+            ListSort::Ascending => SortDir::Ascending,
+            ListSort::Descending => SortDir::Descending,
+        };
         let problems = Arc::new(Mutex::new(Problems::new()));
         let options = Arc::new(build_ref_options(handle.library()));
         let snapshot = handle.library().clone();
@@ -141,14 +162,18 @@ impl SqyreApp {
             running_macro_id: None,
             macro_names: Vec::new(),
             macro_query: String::new(),
-            macro_sort: SortDir::Ascending,
+            macro_sort,
             macro_rows: Vec::new(),
             problem_gen: u64::MAX,
             status_seen: 0,
             primary_resolution,
             tree_rows: Vec::new(),
             recomputes: 0,
-            theme: Theme::brand(),
+            settings_saved: settings.clone(),
+            settings_attempted: settings.clone(),
+            settings,
+            settings_blocked,
+            pushed_panic: None,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -159,12 +184,73 @@ impl SqyreApp {
                 .lock()
                 .error(Path::root(), format!("Could not seed General: {message}"));
         }
+        if let Some(error) = settings_error {
+            app.problems
+                .lock()
+                .error(Path::root(), format!("Settings did not load: {error}"));
+        } else {
+            let unusable = app.settings.unusable_rows();
+            if !unusable.is_empty() {
+                let names: Vec<&str> = unusable.iter().map(|row| row.field).collect();
+                app.problems.lock().error(
+                    Path::root(),
+                    format!(
+                        "{} setting value(s) could not be used as stored: {}",
+                        unusable.len(),
+                        names.join(", ")
+                    ),
+                );
+            }
+        }
+        app.sync_panic_key();
         app.refresh_derived();
         Ok(app)
     }
 
     fn report(&self, scope: Path, message: impl Into<String>) {
         self.problems.lock().error(scope, message);
+    }
+
+    /// Push the settings' panic key to the bridges, but only when it
+    /// changed: settings reach runtime objects on change, never per frame.
+    fn sync_panic_key(&mut self) {
+        let effective = self.settings.runtime.panic_key_effective();
+        if self.pushed_panic != Some(effective) {
+            self.bridges.panic_key.set(effective);
+            self.pushed_panic = Some(effective);
+        }
+    }
+
+    /// The app's look, built from the persisted appearance preferences:
+    /// font sizes clamped at this point of use, the accent colour when
+    /// it parses, else the brand palette.
+    fn current_theme(&self) -> Theme {
+        use sqyre_next_persist::settings::bounds;
+        let ui = &self.settings.ui;
+        let palette = match sqyre_next_domain::parse_hex_color(ui.accent_color.trim()) {
+            Some([r, g, b, _]) => Palette::new(sqyre_next_theme::Color::rgb(r, g, b)),
+            None => Palette::brand(),
+        };
+        let base = bounds::UI_FONT_SIZE.clamp(ui.ui_font_size) as f32;
+        let mono = bounds::MONO_FONT_SIZE.clamp(ui.mono_font_size) as f32;
+        Theme::new(palette, base, mono)
+    }
+
+    /// Save the settings when they settled: after an applied intent
+    /// batch, only when they differ from the last save — and once per
+    /// distinct value, so a failing save is reported once, not per frame.
+    fn save_settings_if_changed(&mut self) {
+        if self.settings_blocked
+            || self.settings == self.settings_saved
+            || self.settings == self.settings_attempted
+        {
+            return;
+        }
+        self.settings_attempted = self.settings.clone();
+        match self.settings.save(&self.data_dir) {
+            Ok(()) => self.settings_saved = self.settings.clone(),
+            Err(error) => self.report(Path::root(), format!("Failed to save settings: {error}")),
+        }
     }
 
     fn poll_jobs(&mut self) {
@@ -442,7 +528,7 @@ impl SqyreApp {
         }
         self.bridges.stop.lower();
         let kit = RunKit::new(
-            sqyre_next_domain::RunOptions::default(),
+            self.settings.runtime.run_options(),
             build_run_services(&self.adapters, &self.bridges, &self.shared, &self.data_dir),
             self.lookup.clone(),
             self.catalog.clone(),
@@ -845,6 +931,7 @@ impl App for SqyreApp {
                 newest.map_or(0, |p| p.since),
             )
         };
+        let theme = self.current_theme();
         Frame {
             root: SqyreRoot {
                 toolbar: ToolbarView {
@@ -885,7 +972,7 @@ impl App for SqyreApp {
             },
             cx: &self.cx,
             jobs: self.jobs.clone(),
-            theme: self.theme,
+            theme,
         }
     }
 
@@ -899,6 +986,14 @@ impl App for SqyreApp {
                 Intent::MoveAction(moved) => self.move_action(moved),
             }
         }
+        // The search row's sort toggle edits `macro_sort` in place during
+        // the frame; fold it back into the persisted choice here.
+        self.settings.ui.macro_sort = Retained::Known(match self.macro_sort {
+            SortDir::Ascending => ListSort::Ascending,
+            SortDir::Descending => ListSort::Descending,
+        });
+        self.sync_panic_key();
+        self.save_settings_if_changed();
     }
 
     fn jobs(&self) -> &Jobs {
@@ -933,6 +1028,77 @@ mod tests {
         assert!(coordinates
             .search_areas
             .contains(&NameKey::of(sqyre_next_domain::DEFAULT_SEARCH_AREA)));
+    }
+
+    #[test]
+    fn settings_save_only_when_they_change() {
+        let (mut app, dir) = fixture_app();
+        let file = dir.path().join("data/settings.yaml");
+        app.apply(vec![]);
+        app.apply(vec![]);
+        assert!(!file.exists(), "an unchanged settings writes nothing");
+        app.macro_sort = SortDir::Descending;
+        app.apply(vec![]);
+        let text = std::fs::read_to_string(&file).expect("settings saved");
+        assert!(text.contains("macro_sort: descending"), "{text}");
+        assert_eq!(app.settings, app.settings_saved);
+        app.apply(vec![]);
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            text,
+            "a second unchanged batch rewrites nothing"
+        );
+    }
+
+    #[test]
+    fn sort_toggle_persists_the_choice() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Sorted A to Z");
+        harness.run_steps(2);
+        let state = harness.state();
+        let loaded = Settings::load(&state.data_dir).expect("settings load");
+        assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
+    }
+
+    #[test]
+    fn the_panic_key_reaches_the_bridges_on_change() {
+        let (mut app, _dir) = fixture_app();
+        assert_eq!(
+            app.bridges.panic_key.get(),
+            Some(sqyre_next_domain::Key::Esc),
+            "the default panic key is synced at load"
+        );
+        app.settings.runtime.panic_key = Some(sqyre_next_persist::PanicKey::Unknown("xyz".into()));
+        app.apply(vec![]);
+        assert_eq!(
+            app.bridges.panic_key.get(),
+            None,
+            "an unknown panic key is no panic key"
+        );
+    }
+
+    #[test]
+    fn an_unusable_settings_value_loads_as_written_and_is_reported() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(
+            data.settings_file(),
+            "runtime:\n  loop_limit: 0\n  panic_key: nonsensekey\n",
+        )
+        .expect("settings file");
+        let app = SqyreApp::load(&data).expect("app loads");
+        assert_eq!(app.settings.runtime.loop_limit, 0);
+        let problems = app.problems.lock();
+        let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("could not be used as stored")),
+            "{messages:?}"
+        );
     }
 
     #[test]
