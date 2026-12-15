@@ -548,6 +548,31 @@ impl<'a> ShowCx<'a> {
         widgets::list::list_row(self.ui, label, selected)
     }
 
+    /// A section's title row (`layout.md`): bold body-size title,
+    /// a weak `(n)` count when given, its `help` as a tooltip on
+    /// the title, and `actions` at the right end of the row.
+    pub fn section_heading(
+        &mut self,
+        title: &str,
+        count: Option<usize>,
+        help: &str,
+        actions: impl FnOnce(&mut ShowCx<'_>),
+    ) {
+        let path = self.path.clone();
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        widgets::heading::section_heading(ui, theme, title, count, help, |ui| {
+            let mut inner =
+                ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+            actions(&mut inner);
+        });
+    }
+
+    /// A group's title inside a section (`layout.md`): bold small.
+    pub fn group_heading(&mut self, title: &str) {
+        let (ui, _view_cx, _intents, theme, _place, _textures) = self.parts();
+        widgets::heading::group_heading(ui, theme, title);
+    }
+
     /// A list's search row (lists.md): filter field, sort toggle
     /// when `sort` is given, and the list's `New` command button
     /// when `new` is given. Emits `Edited` at the search path when

@@ -811,7 +811,10 @@ the SearchArea/Point entity editors over them. With that,
 pages. A later fix: the status line is a second top strip directly
 under the toolbar (`shell.md`), not a bottom panel. The side
 panels close from toolbar toggles (hand-painted panel icons),
-only their open state saved (`shell.md`). 0d stays deferred
+only their open state saved (`shell.md`). Section and group
+headings are the renderer's one title row (`layout.md`): bold
+body with weak count, help tooltip and right-end actions; a
+nested field's label titles its card bold small. 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

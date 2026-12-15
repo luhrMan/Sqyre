@@ -24,6 +24,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 
 - the one where a form holds common fields beside a rarely needed one → the common fields show first, the rare one sits collapsed under Advanced below them until Advanced is opened
   `Test: crates/next/sqyre-next-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
+- the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row
+  `Test: crates/next/sqyre-next-ui/src/test.rs::section_heading_shows_count_help_and_actions`
 
 ## Out of scope
 

@@ -277,7 +277,7 @@ pub struct PermissionsView<'a> {
 
 impl View for PermissionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.text("Desktop permissions");
+        cx.section_heading("Desktop permissions", None, "", |_| {});
         cx.text(
             "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
         );

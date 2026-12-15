@@ -156,8 +156,20 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
     changed
 }
 
-fn label_and_mark(row: &mut ShowCx<'_>, spec: &'static FieldSpec, problems: &[crate::Problem]) {
-    let label = row.ui().label(spec.label);
+fn label_and_mark(
+    row: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    problems: &[crate::Problem],
+    group: bool,
+) {
+    // A nested struct's label titles its group (`layout.md`):
+    // bold small above its card, not a plain field label.
+    let label = if group {
+        let theme = row.theme();
+        widgets::heading::group_heading(row.ui(), theme, spec.label)
+    } else {
+        row.ui().label(spec.label)
+    };
     if !spec.help.is_empty() {
         let help = spec.help;
         surface::Surface::tooltip(&label).show(row.ui(), |ui| {
@@ -185,9 +197,10 @@ fn generic_edit(
     problems: &[crate::Problem],
     field: FieldMut<'_>,
 ) -> bool {
+    let group = matches!(field, FieldMut::Nested(_));
     scoped(cx, Segment::Field(spec.key), |cx| {
         cx.horizontal(|row| {
-            label_and_mark(row, spec, problems);
+            label_and_mark(row, spec, problems, group);
             edit_value(row, spec, field)
         })
     })
@@ -213,7 +226,7 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         (FieldMut::Area(value), Some(geometry)) => {
             let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
                 cx.horizontal(|row| {
-                    label_and_mark(row, spec, &problems);
+                    label_and_mark(row, spec, &problems, false);
                     coord_edit(row, spec, &value.to_wire(), |wire| {
                         *value = CoordRef::parse(wire);
                     })
@@ -472,7 +485,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Rows(value) => rows_edit(cx, spec, value),
         FieldMut::Keyed(value) => keyed_edit(cx, spec, value),
         FieldMut::Nested(value) => {
-            // A nested struct is a group: its fields sit in one card.
+            // A nested struct is a group: its fields sit in one
+            // card under its label, which `generic_edit` titles as
+            // the group heading (`layout.md`).
             let path = cx.path().clone();
             let (ui, view_cx, intents, theme, place, textures) = cx.parts();
             crate::widgets::card::card(ui, theme, |ui| {

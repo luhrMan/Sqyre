@@ -2726,6 +2726,96 @@ mod tests {
         );
     }
 
+    struct HeadingRoot;
+
+    impl View for HeadingRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.section_heading("Attempts", Some(3), "Every try, in order", |cx| {
+                if cx.button(
+                    crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLUS),
+                    "New attempt",
+                ) {
+                    cx.intent(Intent::Run(Path::root(), Command::New));
+                }
+            });
+            cx.group_heading("Details");
+        }
+    }
+
+    struct HeadingApp {
+        intents: Vec<Intent>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for HeadingApp {
+        type Root<'a> = HeadingRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: HeadingRoot,
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            self.intents.extend(intents);
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A section heading carries its count, its help tooltip and
+    /// its actions at the row's right end; a group heading is a
+    /// bold small title (layout.md).
+    #[test]
+    fn section_heading_shows_count_help_and_actions() {
+        let mut harness = Harness::new(HeadingApp {
+            intents: Vec::new(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run();
+        assert!(harness.has_label("Attempts"), "the section title shows");
+        assert!(harness.has_label("(3)"), "its count shows weak after it");
+        assert!(harness.has_label("Details"), "the group title shows");
+        let title = harness.label_rects("Attempts")[0];
+        let action = harness.label_rects("New attempt")[0];
+        assert!(
+            action[0] > title[2],
+            "its actions sit at the right end of the title row ({action:?} vs {title:?})"
+        );
+        assert!(
+            !harness.has_label("Every try, in order"),
+            "the help waits for hover"
+        );
+        harness.hover_label("Attempts");
+        harness.run();
+        assert!(
+            harness.has_label("Every try, in order"),
+            "hovering the title shows its help"
+        );
+        harness.click_label("New attempt");
+        harness.run();
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|i| matches!(i, Intent::Run(_, Command::New))),
+            "the heading action still dispatches: {:?}",
+            harness.state().intents
+        );
+    }
+
     /// An icon-only button's tooltip says the words its glyph
     /// replaces, wherever the button appears (surfaces.md).
     #[test]
