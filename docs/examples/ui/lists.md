@@ -43,11 +43,21 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
   `Test: crates/next/sqyre-next-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 
+### Order
+
+- the one where a grouped macro list is reversed with a macro selected → the named groups reverse their order, the trailing Untagged group stays at the end, and the selection stays on the same macro
+  `Test: crates/next/sqyre-next-app/src/lib.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
+- the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
+  `Test: crates/next/sqyre-next-app/src/lib.rs::runtime_variables_keep_their_snapshot_order`  
+  `Test: crates/next/sqyre-next-domain/src/action/meta.rs::table_is_every_type_in_order`
+
 ### Filter
 
 - the one where a filter query is typed in another case, spaces around it → rows whose label or keywords hold it as a case-folding subsequence stay; the command palette's matches list A–Z the same way
   `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`
+- the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
+  `Test: crates/next/sqyre-next-app/src/lib.rs::empty_and_no_match_states_say_so`
 
 ### Groups
 

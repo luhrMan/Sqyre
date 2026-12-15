@@ -59,9 +59,26 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where a macro recording, a point pick and the chooser all wait on Esc → the first Esc finishes the recording, the second cancels the pick, the third goes to the chooser; a prompt surface meanwhile takes the typing its field holds
   `Test: crates/next/sqyre-next-bridges/src/router/tests.rs::esc_goes_to_the_first_taker`
   `Test: crates/next/sqyre-next-ui/src/test.rs::prompt_surface_shows_takes_typing_and_closes_with_its_state`
+- the one where Esc is pressed on the Settings page with nothing open → it returns to the macro page
+  `Test: crates/next/sqyre-next-app/src/lib.rs::esc_on_a_page_with_nothing_open_returns_to_the_macros_page`
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
   `Test: crates/next/sqyre-next-app/src/lib.rs::delete_asks_before_it_commits`
   `Test: crates/next/sqyre-next-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
+- the one where Ctrl+Z, then Delete, is pressed while the macro search field holds focus → neither shortcut acts; the change stays undoable and no delete confirm opens
+  `Test: crates/next/sqyre-next-app/src/lib.rs::shell_shortcuts_do_nothing_while_a_text_field_holds_focus`
+- the one where the command palette opens → its search holds focus, ready to type
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_search_is_focused_when_it_appears`
+- the one where `/` is pressed with no field holding focus → the page's search takes focus; with a field holding focus, the slash goes to that field instead
+  `Test: crates/next/sqyre-next-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
+
+### Accessible names
+
+- the one where the pointer hovers a glyph-only toolbar button → a tooltip shows the words the glyph replaces, as its accessible name already does
+  `Test: crates/next/sqyre-next-ui/src/test.rs::icon_button_hover_tooltip_says_the_controls_own_words`
+- the one where a self-painted row is selected, beside one that is not → both rows name the same kind and their labels, and only the selected one's accessible state says it is selected
+  `Test: crates/next/sqyre-next-ui/src/test.rs::self_painted_row_names_its_kind_label_and_selection`
+- the one where two different glyph buttons are hovered in turn → each tooltip says that button's own words, the same words its accessible name carries
+  `Test: crates/next/sqyre-next-ui/src/test.rs::icon_button_hover_tooltip_says_the_controls_own_words`
 
 ## Out of scope
 

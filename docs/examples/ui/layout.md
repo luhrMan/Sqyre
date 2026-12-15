@@ -20,6 +20,11 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A framed group is one card; nothing frames a group any other way.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
 
+## Examples
+
+- the one where a form holds common fields beside a rarely needed one → the common fields show first, the rare one sits collapsed under Advanced below them until Advanced is opened
+  `Test: crates/next/sqyre-next-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
+
 ## Out of scope
 
 - Which surfaces exist and how they close (see [surfaces.md](surfaces.md))

@@ -25,6 +25,7 @@ struct Fixture<A: App> {
 pub enum TestKey {
     K,
     Z,
+    Slash,
     Enter,
     Escape,
     Delete,
@@ -37,6 +38,7 @@ impl TestKey {
         match self {
             TestKey::K => egui::Key::K,
             TestKey::Z => egui::Key::Z,
+            TestKey::Slash => egui::Key::Slash,
             TestKey::Enter => egui::Key::Enter,
             TestKey::Escape => egui::Key::Escape,
             TestKey::Delete => egui::Key::Delete,
@@ -170,6 +172,22 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).focus();
         self.inner.step();
         self.inner.get_by_label(label).type_text(text);
+    }
+
+    /// Whether the node labelled `label` holds keyboard focus.
+    pub fn label_is_focused(&self, label: &str) -> bool {
+        self.inner
+            .query_by_label(label)
+            .is_some_and(|node| node.is_focused())
+    }
+
+    /// Hover the node labelled `label` (scrolling it into view
+    /// first); panics when absent. Run frames afterwards to let
+    /// hover surfaces appear.
+    pub fn hover_label(&mut self, label: &str) {
+        self.inner.get_by_label(label).scroll_to_me();
+        self.inner.run();
+        self.inner.get_by_label(label).hover();
     }
 
     /// The value of the node labelled `label`, if it has one.
@@ -2291,5 +2309,281 @@ mod tests {
         harness.click_label("Grid icon");
         harness.run();
         assert_eq!(harness.state().clicks, 4);
+    }
+
+    struct SlashRoot<'a> {
+        name: &'a mut String,
+        query: &'a mut String,
+        sort: &'a mut crate::SortDir,
+    }
+
+    impl View for SlashRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text_edit("Name", self.name);
+            cx.search_row("things", None, self.query, Some(self.sort));
+        }
+    }
+
+    struct SlashApp {
+        name: String,
+        query: String,
+        sort: crate::SortDir,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl SlashApp {
+        fn new() -> Self {
+            Self {
+                name: String::new(),
+                query: String::new(),
+                sort: crate::SortDir::default(),
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for SlashApp {
+        type Root<'a> = SlashRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: SlashRoot {
+                    name: &mut self.name,
+                    query: &mut self.query,
+                    sort: &mut self.sort,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// `/` focuses the search, unless another field holds focus
+    /// (surfaces.md).
+    #[test]
+    fn slash_focuses_the_search_unless_a_field_holds_focus() {
+        let mut harness = Harness::new(SlashApp::new());
+        harness.run_steps(2);
+        assert!(!harness.label_is_focused("Search things"));
+        harness.press_test_key(TestKey::Slash);
+        harness.run_steps(2);
+        assert!(
+            harness.label_is_focused("Search things"),
+            "`/` focused the search"
+        );
+
+        let mut harness = Harness::new(SlashApp::new());
+        harness.run_steps(2);
+        harness.inner.get_by_label("Name").focus();
+        harness.run_steps(1);
+        harness.press_test_key(TestKey::Slash);
+        harness.run_steps(2);
+        assert!(harness.label_is_focused("Name"), "the field keeps focus");
+        assert!(
+            !harness.label_is_focused("Search things"),
+            "the search does not take it"
+        );
+    }
+
+    /// A form value with one rarely-needed field, for the walk's
+    /// Advanced group (no shipped action type marks a field
+    /// advanced today; the Settings types render theirs in the
+    /// right panel instead).
+    #[derive(Debug, Default, sqyre_next_domain::Fields)]
+    struct AdvancedFixture {
+        /// The common name.
+        pub name: String,
+        /// A rarely needed knob.
+        #[field(advanced)]
+        pub knob: String,
+        /// Another common switch.
+        pub enabled: bool,
+    }
+
+    impl sqyre_next_domain::Unused for AdvancedFixture {}
+
+    /// Common fields come first; the rarely needed ones sit in one
+    /// Advanced group, collapsed until opened, below them
+    /// (layout.md).
+    #[test]
+    fn advanced_group_is_collapsed_until_opened_and_sits_last() {
+        let mut harness = Harness::new(FormApp::new(AdvancedFixture::default()));
+        harness.run_steps(2);
+        assert!(
+            label_node_count(&harness, "Name") > 0,
+            "common field shows first"
+        );
+        assert!(
+            label_node_count(&harness, "Enabled") > 0,
+            "common field shows first"
+        );
+        assert!(
+            label_node_count(&harness, "Knob") == 0,
+            "the rarely needed field is collapsed away"
+        );
+        assert!(
+            harness.has_label("Advanced"),
+            "the Advanced group is headed"
+        );
+        let advanced_rect = harness
+            .label_rect("Advanced")
+            .expect("Advanced header renders");
+        for label in ["Name", "Enabled"] {
+            let rect = harness
+                .label_rects(label)
+                .into_iter()
+                .min_by(|a, b| a[1].total_cmp(&b[1]))
+                .expect("common label renders");
+            assert!(
+                rect[3] <= advanced_rect[1] + 1.0,
+                "common field {label} sits above Advanced"
+            );
+        }
+        harness.click_label("Advanced");
+        harness.run_steps(2);
+        assert!(
+            label_node_count(&harness, "Knob") == 1,
+            "opening Advanced shows the rarely needed field once"
+        );
+        let knob_rect = harness
+            .label_rects("Knob")
+            .into_iter()
+            .min_by(|a, b| a[1].total_cmp(&b[1]))
+            .expect("Knob renders after opening");
+        assert!(
+            knob_rect[1] >= advanced_rect[1],
+            "the advanced field sits below its header"
+        );
+    }
+
+    /// An icon-only button's tooltip says the words its glyph
+    /// replaces, wherever the button appears (surfaces.md).
+    #[test]
+    fn icon_button_hover_tooltip_says_the_controls_own_words() {
+        let mut harness = Harness::new(CounterApp::new());
+        harness.run();
+        let stop_before = label_node_count(&harness, "Stop here");
+        let grid_before = label_node_count(&harness, "Grid icon");
+        harness.hover_label("Stop here");
+        harness.run();
+        assert_eq!(
+            label_node_count(&harness, "Stop here"),
+            stop_before + 1,
+            "hovering the glyph button shows its words"
+        );
+        harness.hover_label("Grid icon");
+        harness.run();
+        assert_eq!(
+            label_node_count(&harness, "Grid icon"),
+            grid_before + 1,
+            "hovering the painted button shows its words"
+        );
+        assert_eq!(
+            label_node_count(&harness, "Stop here"),
+            stop_before,
+            "the first button's tip does not follow the pointer"
+        );
+    }
+
+    struct SelectedRowRoot {
+        farm: sqyre_next_domain::EntityId<sqyre_next_domain::kind::Macro>,
+        mine: sqyre_next_domain::EntityId<sqyre_next_domain::kind::Macro>,
+    }
+
+    impl View for SelectedRowRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            // The ids are only there to keep the fixture shaped like
+            // a row list; the tabs are the self-painted controls
+            // whose naming carries the selection.
+            let _ = (self.farm, self.mine);
+            cx.tab_button(
+                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLAY),
+                "Farm",
+                true,
+            );
+            cx.tab_button(
+                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::STOP),
+                "Mine",
+                false,
+            );
+        }
+    }
+
+    struct SelectedRowApp {
+        farm: sqyre_next_domain::EntityId<sqyre_next_domain::kind::Macro>,
+        mine: sqyre_next_domain::EntityId<sqyre_next_domain::kind::Macro>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for SelectedRowApp {
+        type Root<'a> = SelectedRowRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: SelectedRowRoot {
+                    farm: self.farm,
+                    mine: self.mine,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A row Sqyre paints itself carries its kind's role, its
+    /// label, and whether it is selected (surfaces.md).
+    #[test]
+    fn self_painted_row_names_its_kind_label_and_selection() {
+        let mut harness = Harness::new(SelectedRowApp {
+            farm: sqyre_next_domain::EntityId::new(),
+            mine: sqyre_next_domain::EntityId::new(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(2);
+        use egui_kittest::kittest::NodeT as _;
+        let farm_node = harness.inner.get_by_label("Farm").accesskit_node();
+        let mine_node = harness.inner.get_by_label("Mine").accesskit_node();
+        assert_eq!(
+            farm_node.role(),
+            mine_node.role(),
+            "both rows name the same kind (role)"
+        );
+        // egui says a selected Button as its toggled property.
+        assert_eq!(
+            farm_node.toggled(),
+            Some(egui::accesskit::Toggled::True),
+            "the selected row says it is selected"
+        );
+        assert_eq!(
+            mine_node.toggled(),
+            Some(egui::accesskit::Toggled::False),
+            "the other row says it is not"
+        );
     }
 }

@@ -8968,6 +8968,164 @@ mod tests {
         assert_eq!(state.page, PageKind::Macros);
     }
 
+    /// Esc on a page with nothing open returns to the macro page:
+    /// the last step of the cascade (surfaces.md).
+    #[test]
+    fn esc_on_a_page_with_nothing_open_returns_to_the_macros_page() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Settings);
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().page,
+            PageKind::Macros,
+            "Esc went back to the macro page"
+        );
+    }
+
+    /// A shell shortcut does nothing while a text field holds
+    /// focus (surfaces.md): undo and Delete wait for the field.
+    #[test]
+    fn shell_shortcuts_do_nothing_while_a_text_field_holds_focus() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let barn =
+            Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Barn"), MacroMeta::default());
+        assert!(app.commit_ops(vec![barn], &Path::root()));
+        app.refresh_derived();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.type_into_label("Search macros", "x");
+        harness.run_steps(2);
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::Z);
+        harness.run_steps(2);
+        assert!(
+            harness
+                .state()
+                .handle
+                .library()
+                .macros()
+                .id(&NameKey::of("Barn"))
+                .is_some(),
+            "undo did not act behind the focused field"
+        );
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Delete);
+        harness.run_steps(2);
+        assert!(
+            harness.state().pending_delete.is_none(),
+            "Delete did not act behind the focused field"
+        );
+    }
+
+    /// A type-to-filter surface focuses its search when it
+    /// appears (surfaces.md).
+    #[test]
+    fn palette_search_is_focused_when_it_appears() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::K);
+        harness.run_steps(2);
+        assert!(harness.state().palette_open, "Ctrl+K opened the palette");
+        assert!(
+            harness.label_is_focused("Search commands"),
+            "its search holds focus"
+        );
+    }
+
+    /// Reversing a grouped list reverses its groups too; the
+    /// trailing group stays at the end and the selection stays
+    /// selected (lists.md).
+    #[test]
+    fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Barley", &["Farm"]);
+        tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+        tagged_macro(&mut app, "Plum", &["Orchard"]);
+        tagged_macro(&mut app, "Solo", &[]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let farm_before = harness.rects_containing("Farm (2)");
+        let orchard_before = harness.rects_containing("Orchard (1)");
+        assert_eq!(farm_before.len(), 1, "Farm header renders");
+        assert_eq!(orchard_before.len(), 1, "Orchard header renders");
+        assert!(
+            farm_before[0][1] < orchard_before[0][1],
+            "A-Z: Farm's group above Orchard's"
+        );
+        harness.click_label("Solo");
+        harness.run_steps(2);
+        let selected = harness.state().selected_macro;
+        assert!(selected.is_some(), "Solo is selected");
+        harness.click_label("Sorted macros A to Z");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().selected_macro,
+            selected,
+            "reversing keeps the selection"
+        );
+        let farm = harness.rects_containing("Farm (2)");
+        let orchard = harness.rects_containing("Orchard (1)");
+        let untagged = harness.rects_containing("Untagged");
+        assert_eq!(farm.len(), 1, "Farm header renders");
+        assert_eq!(orchard.len(), 1, "Orchard header renders");
+        assert_eq!(untagged.len(), 1, "Untagged header renders");
+        assert!(
+            orchard[0][1] < farm[0][1],
+            "Z-A: Orchard's group now sits above Farm's ({orchard:?} vs {farm:?})"
+        );
+        assert!(
+            untagged[0][1] > farm[0][1],
+            "Untagged stays trailing ({untagged:?} vs {farm:?})"
+        );
+    }
+
+    /// A list with its own order keeps it: runtime variables show
+    /// in snapshot order, not name order (lists.md).
+    #[test]
+    fn runtime_variables_keep_their_snapshot_order() {
+        use sqyre_next_ports::RuntimeVars as _;
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        app.shared.live_vars.publish(&[
+            (EntityName::<kind::Variable>::new("zeta"), "1".to_string()),
+            (EntityName::<kind::Variable>::new("alpha"), "2".to_string()),
+            (EntityName::<kind::Variable>::new("mid"), "3".to_string()),
+        ]);
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Variables");
+        harness.run_steps(2);
+        let zeta = harness.rects_containing("zeta =");
+        let alpha = harness.rects_containing("alpha =");
+        let mid = harness.rects_containing("mid =");
+        assert_eq!(zeta.len(), 1, "zeta row renders");
+        assert_eq!(alpha.len(), 1, "alpha row renders");
+        assert_eq!(mid.len(), 1, "mid row renders");
+        assert!(
+            zeta[0][1] < alpha[0][1] && alpha[0][1] < mid[0][1],
+            "snapshot order kept, not A-Z ({zeta:?} {alpha:?} {mid:?})"
+        );
+    }
+
+    /// An empty list says what it would hold; a filter that
+    /// matches nothing says so (lists.md).
+    #[test]
+    fn empty_and_no_match_states_say_so() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(harness.has_label("No macros yet"), "the empty list says so");
+        harness.type_into_label("Search macros", "farm");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("No match for"),
+            "the filter that matches nothing says so"
+        );
+    }
+
     /// Two macros on one chord are offered in one chooser;
     /// picking one launches it (page-shell, overlay-buttons.md).
     #[test]

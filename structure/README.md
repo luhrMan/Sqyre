@@ -1276,6 +1276,12 @@ pressing, context-menu, hub-fan, placement and tooltip rules, the waiting
 Wait-mode, blank-Wait and variable-expansion rules, the search-detection
 wait-choice rule and the playback press rule. The two links to a
 non-existent action-tree unused-fields anchor now point at the map.
+Pile-2 tests (owner-approved, test-only): the surfaces Esc last step,
+shortcut gating behind a focused field, palette and `/` search focus, and
+the accessible-name rules; layout's collapsed Advanced group (exercised on
+a fixture type, as no shipped action field is advanced today); and lists'
+grouped reversal, own-order runtime variables and empty states, each gain
+a headless test and its Example in the same commit.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).
