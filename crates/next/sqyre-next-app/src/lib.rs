@@ -16,10 +16,11 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use sqyre_next_bridges::{Bridges, ContinueSource};
+use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding, ContinueSource};
 use sqyre_next_domain::{
-    kind, Action, Atlas, EntityId, EntityKind, EntityName, Item, MacroMeta, Mask, OverlayButton,
-    Point, ProgramEntityKind, ProgramMeta, Resolution, SearchArea, TagName,
+    kind, Action, Atlas, CellSelection, EntityId, EntityKind, EntityName, Item, MacroMeta, Mask,
+    OverlayButton, Point, ProgramEntityKind, ProgramMeta, PromptQuestionKind, Resolution,
+    SearchArea, TagName,
 };
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
@@ -29,22 +30,25 @@ use sqyre_next_persist::{
 use sqyre_next_ports::{InputError, MonitorLayout, RunCatalog};
 use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
-    name_matches, App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs,
-    MaskScrimState, Path, Problems, Segment, Severity, SortDir,
+    glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
+    Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, Segment, Severity,
+    SortDir,
 };
 use sqyre_next_validate::ValidateError;
 
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
-use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
+use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
-    broken_path, broken_program_path, program_path, variable_path, ActionFormView, AiBuilderView,
-    AtlasCandidateRow, AtlasFormView, DataCenterView, DataEntityRow, DataFormBody, DataFormView,
-    DataPageView, DataSelection, DataTab, ItemFormView, MacroCenterKind, MacroCenterView,
-    MacroListRow, MacroListView, MacroPageView, MaskFormView, MetaFormView, NameRowView,
-    OverlayButtonFormView, PageKind, PageView, PointFormView, ProgramFormView, ProgramListRow,
-    ProgramListView, RightFormView, SearchAreaFormView, SettingsPageView, SettingsSection,
-    SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
-    VariantRow, YamlBuilderView,
+    broken_path, broken_program_path, build_log_rows, chooser_path, palette_path, program_path,
+    run_prompt_path, variable_path, ActionFormView, AiBuilderView, AtlasCandidateRow,
+    AtlasFormView, ChooserRow, DataCenterView, DataEntityRow, DataFormBody, DataFormView,
+    DataPageView, DataSelection, DataTab, ItemFormView, LogDisplayRow, LogsWindowView,
+    MacroCenterKind, MacroCenterView, MacroListRow, MacroListView, MacroPageView, MaskFormView,
+    MetaFormView, NameRowView, OverlayButtonFormView, PageKind, PageView, PermissionRowView,
+    PermissionsView, PointFormView, ProgramFormView, ProgramListRow, ProgramListView,
+    PromptDisplayQuestion, PromptOptionRow, RightFormView, RunPromptView, SearchAreaFormView,
+    SettingsPageView, SettingsSection, ShellOverlaysView, ShellRootView, SqyreRoot, StatusView,
+    ToolbarView, VariableFormView, VariableRow, VariablesCenterView, VariantRow, YamlBuilderView,
 };
 
 /// What the YAML Builder's text was loaded from.
@@ -52,6 +56,35 @@ use view::{
 enum YamlSource {
     Loaded(EntityId<kind::Macro>),
     Broken(EntityName<kind::Macro>),
+}
+
+/// What a command-palette entry does when picked (shell.md:
+/// the shell's commands, and with a query also jumps to macros
+/// and program entities; listed A–Z, ranking nothing).
+#[derive(Clone)]
+enum PaletteAction {
+    Page(PageKind),
+    DataTab(DataTab),
+    MacroView(MacroCenterKind),
+    NewMacro,
+    NewProgram,
+    NewEntity(DataTab),
+    OpenAddAction,
+    AddAction(sqyre_next_domain::ActionType),
+    Macro(EntityId<kind::Macro>),
+    Program(EntityId<kind::Program>),
+    DataEntity(Path),
+}
+
+/// One palette entry before filtering: commands (always offered,
+/// the mutating ones omitted while a macro runs) and, with a
+/// query, jumps.
+struct PaletteEntry {
+    label: String,
+    hint: String,
+    icon: ButtonIcon,
+    action: PaletteAction,
+    jump: bool,
 }
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -607,6 +640,51 @@ pub struct SqyreApp {
     item_zoom: ImageViewState,
     mask_zoom: ImageViewState,
     mask_scrim: MaskScrimState,
+    /// The run Prompt's service: a waiting run blocks on it, the
+    /// frame paints it from `prompt_pending`'s snapshot edits.
+    prompt_service: PromptService,
+    /// The pending prompt the answer/cell drafts were made for.
+    prompt_seen_id: Option<u64>,
+    prompt_questions: Vec<PromptDisplayQuestion>,
+    prompt_answers: Vec<String>,
+    prompt_cells: Vec<CellSelection>,
+    /// Macro chords the hooks fired, queued by the hook thread
+    /// and drained into `chooser_queue` each frame.
+    fired_queue: Arc<Mutex<Vec<EntityName<kind::Macro>>>>,
+    /// Fired macros not yet launched: singles launch at once,
+    /// a chord's several wait in the chooser.
+    chooser_queue: Vec<EntityName<kind::Macro>>,
+    /// The chooser's display rows, derived with the queue.
+    chooser_rows: Vec<ChooserRow>,
+    /// The command palette: open state, its query and keyboard
+    /// selection, and its derived entries/rows.
+    palette_open: bool,
+    palette_seen_open: bool,
+    palette_query: String,
+    palette_selected: usize,
+    palette_entries: Vec<PaletteEntry>,
+    palette_filtered: Vec<usize>,
+    palette_row_views: Vec<PaletteRowView>,
+    /// The Logs window: the action whose log it follows, its
+    /// derived rows and per-image zoom states.
+    logs_action: Option<EntityId<kind::Action>>,
+    logs_open: bool,
+    logs_title: String,
+    logs_for: Option<EntityId<kind::Action>>,
+    logs_seen_len: usize,
+    logs_query: String,
+    logs_rows: Vec<LogDisplayRow>,
+    logs_collapsed: HashSet<usize>,
+    logs_zoom_states: Vec<ImageViewState>,
+    logs_expanded: Option<usize>,
+    logs_pinned: Option<(usize, usize)>,
+    /// The Permissions probe's rows and refresh job.
+    permission_rows: Vec<sqyre_next_adapters::PermissionRow>,
+    permissions_probing: bool,
+    permissions_job: Option<JobId>,
+    permissions_error: Option<String>,
+    permissions_only_needed: bool,
+    permissions_tried: bool,
 }
 
 impl SqyreApp {
@@ -614,6 +692,11 @@ impl SqyreApp {
     /// services. A library that did not load still opens (read-only,
     /// its error as a problem); only platform/input failure refuses.
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
+        // Startup housekeeping (page-shell): prune the trash
+        // older than the keep window. A failure is a problem and
+        // a log line, never a refused start.
+        let prune_error =
+            sqyre_next_persist::prune_trash(data_dir, std::time::SystemTime::now()).err();
         let mut handle = LibraryHandle::load(data_dir);
         let adapters = AdapterSet::new()?;
         let primary_resolution = adapters.capture.primary_resolution();
@@ -629,7 +712,13 @@ impl SqyreApp {
                 .err()
                 .map(|error| error.to_string());
         }
-        let services = Arc::new(build_ui_services(&adapters, &bridges, &shared));
+        let prompt_service = PromptService::new();
+        let services = Arc::new(build_ui_services(
+            &adapters,
+            &bridges,
+            &shared,
+            &prompt_service,
+        ));
         let (settings, settings_error) = match Settings::load(data_dir) {
             Ok(settings) => (settings, None),
             Err(error) => (Settings::default(), Some(error)),
@@ -748,6 +837,38 @@ impl SqyreApp {
             panic_capturing: false,
             panic_captured: None,
             reported_settings: Vec::new(),
+            prompt_service,
+            prompt_seen_id: None,
+            prompt_questions: Vec::new(),
+            prompt_answers: Vec::new(),
+            prompt_cells: Vec::new(),
+            fired_queue: Arc::new(Mutex::new(Vec::new())),
+            chooser_queue: Vec::new(),
+            chooser_rows: Vec::new(),
+            palette_open: false,
+            palette_seen_open: false,
+            palette_query: String::new(),
+            palette_selected: 0,
+            palette_entries: Vec::new(),
+            palette_filtered: Vec::new(),
+            palette_row_views: Vec::new(),
+            logs_action: None,
+            logs_open: false,
+            logs_title: String::new(),
+            logs_for: None,
+            logs_seen_len: 0,
+            logs_query: String::new(),
+            logs_rows: Vec::new(),
+            logs_collapsed: HashSet::new(),
+            logs_zoom_states: Vec::new(),
+            logs_expanded: None,
+            logs_pinned: None,
+            permission_rows: Vec::new(),
+            permissions_probing: false,
+            permissions_job: None,
+            permissions_error: None,
+            permissions_only_needed: false,
+            permissions_tried: false,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -762,6 +883,12 @@ impl SqyreApp {
             app.problems
                 .lock()
                 .error(Path::root(), format!("Settings did not load: {error}"));
+        }
+        if let Some(error) = prune_error {
+            sqyre_next_ports::diag::note(&format!("could not prune old trash: {error}"));
+            app.problems
+                .lock()
+                .error(Path::root(), format!("Could not prune old trash: {error}"));
         }
         app.sync_panic_key();
         app.sync_settings_problems();
@@ -815,6 +942,7 @@ impl SqyreApp {
                 SettingsSection::Sound => {
                     <sqyre_next_persist::SoundSettings as sqyre_next_domain::Fields>::FIELDS
                 }
+                SettingsSection::Permissions => &[],
                 SettingsSection::Data => {
                     <sqyre_next_persist::DataSettings as sqyre_next_domain::Fields>::FIELDS
                 }
@@ -861,6 +989,7 @@ impl SqyreApp {
                 SettingsSection::Sound => {
                     <sqyre_next_persist::SoundSettings as sqyre_next_domain::Fields>::FIELDS
                 }
+                SettingsSection::Permissions => &[],
                 SettingsSection::Data => {
                     <sqyre_next_persist::DataSettings as sqyre_next_domain::Fields>::FIELDS
                 }
@@ -969,6 +1098,12 @@ impl SqyreApp {
         self.selected_variant = None;
         self.renaming_variant = None;
         self.pending_delete = None;
+        self.logs_action = None;
+        self.logs_open = false;
+        self.logs_for = None;
+        self.chooser_queue.clear();
+        self.chooser_rows.clear();
+        self.palette_open = false;
         self.yaml_source = None;
         if let Some(message) = seed_error {
             self.problems
@@ -1010,6 +1145,8 @@ impl SqyreApp {
             .map(Path::macro_)
             .unwrap_or_else(Path::root);
         self.running_macro_id = None;
+        // The palette's mutating commands return when the run ends.
+        self.rebuild_palette();
         match result {
             Some(Ok(())) => {}
             Some(Err(error)) => self.report(scope, error.to_string()),
@@ -1551,9 +1688,14 @@ impl SqyreApp {
             return false;
         }
         self.hooks_tried = true;
+        // Fired macro chords queue here for the frame to drain
+        // (direct fires launch, shared chords open the chooser).
+        let fired_queue = self.fired_queue.clone();
         match sqyre_next_adapters::OsHooks::start(
             self.bridges.clone(),
-            Arc::new(|_fired| {}),
+            Arc::new(move |fired| {
+                fired_queue.lock().extend(fired.macros);
+            }),
             Arc::new(|_error| {}),
         ) {
             Ok(hooks) => {
@@ -2105,6 +2247,33 @@ impl SqyreApp {
             options,
             geometries,
         );
+        // The hotkey chords follow the macros' hotkeys (the
+        // chooser's groups are formed from them), and the palette
+        // rebuilds from the committed library.
+        let bindings: Vec<ChordBinding> = library
+            .macros()
+            .entries()
+            .filter_map(|(_, name, macro_)| {
+                let chord = Chord::new(&macro_.meta.hotkey);
+                (!chord.is_empty()).then(|| ChordBinding {
+                    macro_: name.clone(),
+                    chord,
+                    trigger: macro_.meta.hotkey_trigger,
+                })
+            })
+            .collect();
+        self.bridges.chords.set_bindings(bindings);
+        self.rebuild_palette();
+        if self.logs_action.is_some_and(|action_id| {
+            !library
+                .macros()
+                .iter()
+                .any(|(_, macro_)| macro_.root.find_by_id(action_id).is_some())
+        }) {
+            self.logs_action = None;
+            self.logs_open = false;
+            self.logs_for = None;
+        }
         self.refresh_problem_flags();
         self.derive_data_images();
     }
@@ -2262,27 +2431,527 @@ impl SqyreApp {
         else {
             return;
         };
+        self.launch_named(&name, Launch::Toolbar);
+    }
+
+    /// The one way a run starts, from every origin (toolbar,
+    /// hotkey, chooser pick): one `RunKit`, one error for a macro
+    /// that cannot run. The running mark follows the run, never
+    /// the list selection (S8).
+    fn launch_named(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
+        let id = self.handle.library().macros().id(name.key());
+        let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
         if self.running.is_some() {
-            self.report(
-                Path::macro_(id),
-                format!("{} is already running", name.as_str()),
-            );
+            self.report(scope, format!("{} is already running", name.as_str()));
             return;
         }
+        let Some(id) = id else {
+            self.report(scope, format!("{} is not in the library", name.as_str()));
+            return;
+        };
         self.bridges.stop.lower();
         let kit = RunKit::new(
             self.settings.runtime.run_options(),
-            build_run_services(&self.adapters, &self.bridges, &self.shared, &self.data_dir),
+            build_run_services(
+                &self.adapters,
+                &self.bridges,
+                &self.shared,
+                &self.prompt_service,
+                &self.data_dir,
+            ),
             self.lookup.clone(),
             self.catalog.clone(),
         );
         let job_name = name.clone();
-        let job = self
-            .jobs
-            .spawn(move || kit.launch(Launch::Toolbar, &job_name));
+        let job = self.jobs.spawn(move || kit.launch(origin, &job_name));
         self.running = Some(job);
-        self.running_macro = Some(name);
+        self.running_macro = Some(name.clone());
         self.running_macro_id = Some(id);
+        // The palette leaves out every mutating command while a
+        // macro runs (shell.md), so its entries rebuild here.
+        self.rebuild_palette();
+    }
+
+    /// Rebuild the palette's entries from the library and the
+    /// run state (page-shell): on a commit, at launch and when a
+    /// run ends — never per frame.
+    fn rebuild_palette(&mut self) {
+        let library = self.handle.library().clone();
+        let running = self.running.is_some();
+        let mut entries: Vec<PaletteEntry> = Vec::new();
+        let mut push = |label: String, hint: &str, icon: ButtonIcon, action: PaletteAction| {
+            entries.push(PaletteEntry {
+                label,
+                hint: hint.to_string(),
+                icon,
+                action,
+                jump: false,
+            });
+        };
+        for page in PageKind::LANDED {
+            push(
+                format!("Open {}", page.label()),
+                "Go to",
+                page.icon(),
+                PaletteAction::Page(*page),
+            );
+        }
+        for tab in DataTab::ALL {
+            push(
+                format!("Open {}", tab.label()),
+                "Go to",
+                tab.icon(),
+                PaletteAction::DataTab(*tab),
+            );
+        }
+        for view in [
+            MacroCenterKind::Variables,
+            MacroCenterKind::AiBuilder,
+            MacroCenterKind::YamlBuilder,
+        ] {
+            push(
+                format!("Open {}", view.label()),
+                "Go to",
+                view.icon(),
+                PaletteAction::MacroView(view),
+            );
+        }
+        if !running {
+            push(
+                "New Macro".into(),
+                "New",
+                ButtonIcon::Glyph(glyph::PLUS),
+                PaletteAction::NewMacro,
+            );
+            push(
+                "New Program".into(),
+                "New",
+                ButtonIcon::Glyph(glyph::PLUS),
+                PaletteAction::NewProgram,
+            );
+            for tab in DataTab::ALL {
+                if let Some(kind) = tab.entity_kind() {
+                    push(
+                        format!("New {}", kind.spec().title),
+                        "New",
+                        ButtonIcon::Glyph(glyph::PLUS),
+                        PaletteAction::NewEntity(*tab),
+                    );
+                }
+            }
+            if self.selected_macro.is_some() {
+                push(
+                    "Add Action".into(),
+                    "Action",
+                    ButtonIcon::Glyph(glyph::PLUS),
+                    PaletteAction::OpenAddAction,
+                );
+                for meta in sqyre_next_domain::action_type_table() {
+                    push(
+                        format!("Add {}", meta.label),
+                        "Action",
+                        ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type)),
+                        PaletteAction::AddAction(meta.action_type),
+                    );
+                }
+            }
+        }
+        let temporary = sqyre_next_domain::NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM);
+        for (id, name, _) in library.macros().entries() {
+            entries.push(PaletteEntry {
+                label: name.as_str().to_string(),
+                hint: "Macro".into(),
+                icon: ButtonIcon::Glyph(glyph::PLAY),
+                action: PaletteAction::Macro(id),
+                jump: true,
+            });
+        }
+        for (program_id, program_name, program) in library.programs().entries() {
+            if *program_name.key() == temporary {
+                continue;
+            }
+            entries.push(PaletteEntry {
+                label: program_name.as_str().to_string(),
+                hint: "Program".into(),
+                icon: DataTab::Programs.icon(),
+                action: PaletteAction::Program(program_id),
+                jump: true,
+            });
+            let mut entity = |tab: DataTab, selection: DataSelection| {
+                entries.push(PaletteEntry {
+                    label: selection_name(&library, selection).unwrap_or_default(),
+                    hint: format!(
+                        "{} · {}",
+                        tab.entity_kind()
+                            .map(|kind| kind.spec().title)
+                            .unwrap_or_default(),
+                        program_name.as_str()
+                    ),
+                    icon: tab.icon(),
+                    action: PaletteAction::DataEntity(selection.path(program_id)),
+                    jump: true,
+                });
+            };
+            for (id, _, _) in program.items.entries() {
+                entity(DataTab::Items, DataSelection::Item(id));
+            }
+            if let Some(bucket) = active_bucket(program, self.primary_resolution)
+                .and_then(|resolution| program.coordinates.get(&resolution))
+            {
+                for (id, _, _) in bucket.points.entries() {
+                    entity(DataTab::Points, DataSelection::Point(id));
+                }
+                for (id, _, _) in bucket.search_areas.entries() {
+                    entity(DataTab::SearchAreas, DataSelection::SearchArea(id));
+                }
+            }
+            for (id, _, _) in program.masks.entries() {
+                entity(DataTab::Masks, DataSelection::Mask(id));
+            }
+            for (id, _, _) in program.atlases.entries() {
+                entity(DataTab::Atlases, DataSelection::Atlas(id));
+            }
+            for (id, _, _) in program.overlay_buttons.entries() {
+                entity(DataTab::OverlayButtons, DataSelection::OverlayButton(id));
+            }
+        }
+        self.palette_entries = entries;
+        self.recompute_palette_rows();
+    }
+
+    /// Filter the palette's entries by its query (every list's
+    /// filter) and list them A–Z by label, ranking nothing; with
+    /// no query, commands only (shell.md, lists.md).
+    fn recompute_palette_rows(&mut self) {
+        let query = self.palette_query.clone();
+        let mut filtered: Vec<usize> = self
+            .palette_entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                if query.trim().is_empty() {
+                    // No query: commands only (shell.md).
+                    !entry.jump
+                } else {
+                    name_matches(&query, &entry.label) || name_matches(&query, &entry.hint)
+                }
+            })
+            .map(|(index, _)| index)
+            .collect();
+        filtered.sort_by(|&a, &b| {
+            self.palette_entries[a]
+                .label
+                .to_lowercase()
+                .cmp(&self.palette_entries[b].label.to_lowercase())
+                .then_with(|| {
+                    self.palette_entries[a]
+                        .label
+                        .cmp(&self.palette_entries[b].label)
+                })
+        });
+        self.palette_row_views = filtered
+            .iter()
+            .map(|&index| {
+                let entry = &self.palette_entries[index];
+                PaletteRowView {
+                    label: entry.label.clone(),
+                    hint: entry.hint.clone(),
+                    icon: entry.icon.clone(),
+                }
+            })
+            .collect();
+        self.palette_filtered = filtered;
+        if self.palette_selected >= self.palette_row_views.len() {
+            self.palette_selected = self.palette_row_views.len().saturating_sub(1);
+        }
+    }
+
+    /// Pick the palette row at display `index`: close the palette
+    /// and run its action through the same paths as the toolbar
+    /// tab, search-row New and the tree's Add Action button.
+    fn apply_palette_pick(&mut self, index: usize) {
+        let Some(&entry_index) = self.palette_filtered.get(index) else {
+            return;
+        };
+        let Some(entry) = self.palette_entries.get(entry_index) else {
+            return;
+        };
+        let action = entry.action.clone();
+        self.palette_open = false;
+        self.palette_query.clear();
+        self.palette_selected = 0;
+        self.recompute_palette_rows();
+        match action {
+            PaletteAction::Page(page) => self.select(&page.path()),
+            PaletteAction::DataTab(tab) => {
+                self.page = PageKind::Data;
+                self.select(&tab.path());
+            }
+            PaletteAction::MacroView(view) => {
+                self.page = PageKind::Macros;
+                self.select(&view.path());
+            }
+            PaletteAction::NewMacro => {
+                self.page = PageKind::Macros;
+                self.run_command(&Path::root(), Command::New);
+            }
+            PaletteAction::NewProgram => {
+                self.page = PageKind::Data;
+                self.run_command(&Path::root(), Command::New);
+            }
+            PaletteAction::NewEntity(tab) => {
+                self.page = PageKind::Data;
+                self.data_tab = tab;
+                self.run_command(&Path::root().child(Segment::Named("center")), Command::New);
+            }
+            PaletteAction::OpenAddAction => {
+                self.page = PageKind::Macros;
+                self.macro_view = MacroCenterKind::Tree;
+                if self.selected_macro.is_some() && self.running.is_none() {
+                    self.add_action_open = true;
+                }
+            }
+            PaletteAction::AddAction(action_type) => {
+                self.page = PageKind::Macros;
+                if self.running.is_none() {
+                    self.insert_action(action_type);
+                }
+            }
+            PaletteAction::Macro(id) => {
+                self.page = PageKind::Macros;
+                self.select(&Path::macro_(id));
+            }
+            PaletteAction::Program(id) => {
+                self.page = PageKind::Data;
+                self.select(&program_path(id));
+            }
+            PaletteAction::DataEntity(path) => {
+                self.page = PageKind::Data;
+                self.select(&path);
+            }
+        }
+    }
+
+    /// Drain the hook thread's fired macros into the chooser
+    /// queue and settle what can launch now (page-shell): a
+    /// direct fire and a chord firing one macro launch at once;
+    /// a chord's several wait for the chooser. While a macro
+    /// runs the queue waits (`poll_jobs` settles it after).
+    fn drain_fired(&mut self) {
+        let fired = std::mem::take(&mut *self.fired_queue.lock());
+        for name in fired {
+            if !self.chooser_queue.contains(&name) {
+                self.chooser_queue.push(name);
+            }
+        }
+        if self.running.is_none() && !self.chooser_queue.is_empty() {
+            let pending = partition_pending(&self.chooser_queue, self.handle.library().macros());
+            let mut launch: Vec<EntityName<kind::Macro>> = pending.direct;
+            for group in &pending.groups {
+                if group.macros.len() == 1 {
+                    launch.push(group.macros[0].clone());
+                }
+            }
+            for name in launch {
+                self.chooser_queue.retain(|queued| queued != &name);
+                self.launch_named(&name, Launch::Hotkey);
+                if self.running.is_some() {
+                    break;
+                }
+            }
+        }
+        self.sync_chooser_rows();
+    }
+
+    /// The chooser's display rows from the queue: one group per
+    /// chord and trigger, direct fires under no header.
+    fn sync_chooser_rows(&mut self) {
+        if self.chooser_queue.is_empty() {
+            self.chooser_rows.clear();
+            return;
+        }
+        let pending = partition_pending(&self.chooser_queue, self.handle.library().macros());
+        let mut rows = Vec::new();
+        for group in &pending.groups {
+            let trigger = match group.trigger {
+                sqyre_next_domain::HotkeyTrigger::Press => "on press",
+                sqyre_next_domain::HotkeyTrigger::Release => "on release",
+            };
+            rows.push(ChooserRow::Header(format!("{} ({trigger})", group.chord)));
+            for name in &group.macros {
+                rows.push(ChooserRow::Macro(name.as_str().to_string()));
+            }
+        }
+        for name in &pending.direct {
+            rows.push(ChooserRow::Macro(name.as_str().to_string()));
+        }
+        self.chooser_rows = rows;
+    }
+
+    /// Keep the answer drafts matched to the prompt a run is
+    /// blocked on: a new prompt (its id moves) resets them and
+    /// derives its picker options from the library snapshot.
+    fn sync_prompt(&mut self) {
+        match self.prompt_service.pending() {
+            Some(pending) if self.prompt_seen_id != Some(pending.id) => {
+                self.prompt_questions =
+                    build_prompt_questions(&pending.questions, self.handle.library());
+                let count = pending.questions.len();
+                self.prompt_answers = vec![String::new(); count];
+                self.prompt_cells = vec![CellSelection::default(); count];
+                self.prompt_seen_id = Some(pending.id);
+            }
+            Some(_) => {}
+            None => {
+                self.prompt_seen_id = None;
+                self.prompt_questions.clear();
+                self.prompt_answers.clear();
+                self.prompt_cells.clear();
+            }
+        }
+    }
+
+    /// Answer the pending prompt with the surface's drafts
+    /// (its Confirm): the waiting run writes each answer.
+    fn confirm_prompt(&mut self) {
+        if let Some(pending) = self.prompt_service.pending() {
+            self.prompt_service
+                .answer(pending.id, self.prompt_answers.clone());
+        }
+    }
+
+    /// Keep the Logs window following its action's entries:
+    /// closed when its window closed or its action went away;
+    /// its section defaults reset when the action changes or
+    /// the log shrinks (only Start and the latest attempt open).
+    fn sync_logs(&mut self) {
+        let Some(action_id) = self.logs_action else {
+            return;
+        };
+        if !self.logs_open {
+            self.logs_action = None;
+            self.logs_for = None;
+            self.logs_rows.clear();
+            return;
+        }
+        let entries = self.shared.log.entries_for(action_id);
+        if self.logs_for != Some(action_id) || entries.len() < self.logs_seen_len {
+            let sections = log_section_count(&entries);
+            self.logs_collapsed = (0..sections)
+                .filter(|index| *index != 0 && *index + 1 != sections)
+                .collect();
+            self.logs_for = Some(action_id);
+            self.logs_expanded = None;
+            self.logs_pinned = None;
+            self.logs_title = self
+                .handle
+                .library()
+                .macros()
+                .iter()
+                .find_map(|(_, macro_)| {
+                    macro_
+                        .root
+                        .find_by_id(action_id)
+                        .map(|action| action.display_name())
+                })
+                .unwrap_or_else(|| "Action log".to_string());
+        }
+        self.logs_seen_len = entries.len();
+        self.logs_rows = build_log_rows(
+            &entries,
+            &self.logs_query,
+            &self.logs_collapsed,
+            self.logs_pinned,
+        );
+        let images = self
+            .logs_rows
+            .iter()
+            .filter(|row| {
+                matches!(
+                    row,
+                    LogDisplayRow::Image { .. } | LogDisplayRow::Item { .. }
+                )
+            })
+            .count();
+        self.logs_zoom_states
+            .resize_with(images, ImageViewState::default);
+    }
+
+    /// Poll a finished permissions probe job into its rows.
+    fn poll_permissions(&mut self) {
+        let Some(id) = self.permissions_job else {
+            return;
+        };
+        if !self.jobs.is_done(id) {
+            return;
+        }
+        self.permissions_job = None;
+        self.permissions_probing = false;
+        match self.jobs.drain::<Result<Vec<sqyre_next_adapters::PermissionRow>, sqyre_next_adapters::ProbeError>>(id) {
+            Some(Ok(rows)) => {
+                self.permission_rows = rows;
+                self.permissions_error = None;
+            }
+            Some(Err(error)) => {
+                self.permissions_error = Some(error.to_string());
+            }
+            None => {
+                self.permissions_error = Some("the permissions probe result was lost".into());
+            }
+        }
+    }
+
+    /// Start a probe off the UI thread (Jobs is the only way the
+    /// UI starts background work), unless one is already running.
+    /// The first visit probes on its own; Refresh re-probes.
+    fn maybe_start_permissions_probe(&mut self) {
+        if self.permissions_probing {
+            return;
+        }
+        self.permissions_tried = true;
+        self.permissions_probing = true;
+        self.permissions_error = None;
+        let job = self.jobs.spawn(sqyre_next_adapters::probe_permissions);
+        self.permissions_job = Some(job);
+    }
+
+    /// Open a shell surface by its path (the palette, the Add
+    /// Action picker, an action's Logs window).
+    fn open_path(&mut self, path: &Path) {
+        if *path == palette_path() {
+            self.palette_open = true;
+            self.palette_query.clear();
+            self.palette_selected = 0;
+            self.recompute_palette_rows();
+            return;
+        }
+        if *path == Path::named("add-action") {
+            if self.page == PageKind::Macros
+                && self.macro_view == MacroCenterKind::Tree
+                && self.selected_macro.is_some()
+                && self.running.is_none()
+            {
+                self.add_action_open = true;
+            }
+            return;
+        }
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Named("logs")))
+        {
+            if let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
+                Segment::Action(id) => Some(*id),
+                _ => None,
+            }) {
+                self.logs_action = Some(action_id);
+                self.logs_open = true;
+                self.logs_for = None;
+                self.logs_query.clear();
+                self.logs_expanded = None;
+                self.logs_pinned = None;
+            }
+        }
     }
 
     fn undo_redo(&mut self, undo: bool) {
@@ -2481,6 +3150,13 @@ impl SqyreApp {
                 // node changes (shell.md, surfaces.md).
                 if let Some(page) = PageKind::from_path_name(name) {
                     if PageKind::LANDED.contains(&page) {
+                        if page != self.page {
+                            // Leaving a page closes its surfaces
+                            // first (surfaces.md): the Logs window.
+                            self.logs_action = None;
+                            self.logs_open = false;
+                            self.logs_for = None;
+                        }
                         self.page = page;
                     }
                 }
@@ -2493,6 +3169,11 @@ impl SqyreApp {
                 // A settings section row.
                 if let Some(section) = SettingsSection::from_path_name(name) {
                     self.selected_section = section;
+                    if section == SettingsSection::Permissions {
+                        // The first visit probes on its own, as
+                        // the old panel did on paint.
+                        self.maybe_start_permissions_probe();
+                    }
                 }
                 // A Data Editor tab.
                 if let Some(tab) = DataTab::from_path_name(name) {
@@ -3073,6 +3754,87 @@ impl SqyreApp {
     }
 
     fn edited(&mut self, path: &Path) {
+        // The shell overlays (page-shell) own their Edited paths
+        // on every page: the palette's search and picks, the
+        // chooser's picks, the Logs window's controls.
+        let named = |name: &'static str| {
+            path.segments()
+                .iter()
+                .any(|segment| matches!(segment, Segment::Named(n) if *n == name))
+        };
+        let field = |name: &'static str| {
+            path.segments()
+                .iter()
+                .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
+        };
+        let last_index = path
+            .segments()
+            .iter()
+            .rev()
+            .find_map(|segment| match segment {
+                Segment::Index(index) => Some(*index),
+                _ => None,
+            });
+        if named("palette") {
+            if field("search") {
+                self.palette_selected = 0;
+                self.recompute_palette_rows();
+            } else if let Some(index) = last_index {
+                self.apply_palette_pick(index);
+            }
+            return;
+        }
+        if named("chooser") {
+            if let Some(index) = last_index {
+                if let Some(ChooserRow::Macro(name)) = self.chooser_rows.get(index).cloned() {
+                    let name = EntityName::<kind::Macro>::new(name);
+                    self.chooser_queue.retain(|queued| queued != &name);
+                    self.launch_named(&name, Launch::Hotkey);
+                    self.sync_chooser_rows();
+                }
+            }
+            return;
+        }
+        if named("logs") {
+            if field("log-clear") {
+                if let Some(action_id) = self.logs_action {
+                    self.shared.log.clear_for(action_id);
+                    self.logs_seen_len = 0;
+                }
+            } else if field("log-section") {
+                if let Some(index) = last_index {
+                    if !self.logs_collapsed.remove(&index) {
+                        self.logs_collapsed.insert(index);
+                    }
+                }
+            } else if field("log-image") {
+                if let Some(index) = last_index {
+                    self.logs_expanded = if self.logs_expanded == Some(index) {
+                        None
+                    } else {
+                        Some(index)
+                    };
+                }
+            } else if field("log-find") {
+                let indices: Vec<usize> = path
+                    .segments()
+                    .iter()
+                    .filter_map(|segment| match segment {
+                        Segment::Index(index) => Some(*index),
+                        _ => None,
+                    })
+                    .collect();
+                if let [entry, find] = indices.as_slice() {
+                    let pin = (*entry, *find);
+                    self.logs_pinned = if self.logs_pinned == Some(pin) {
+                        None
+                    } else {
+                        Some(pin)
+                    };
+                }
+            }
+            return;
+        }
         // The Settings page: its search, panic-key row and reload are
         // its own; live field edits need nothing here (the settled
         // save and problem sync run at the end of apply()).
@@ -3084,6 +3846,19 @@ impl SqyreApp {
             };
             if has("search") {
                 self.recompute_settings_sections();
+            } else if has("perm-refresh") {
+                self.maybe_start_permissions_probe();
+            } else if has("perm-share") || has("perm-revoke") || has("perm-shortcuts") {
+                if has("perm-share") {
+                    sqyre_next_adapters::request_share_screen();
+                } else if has("perm-revoke") {
+                    if sqyre_next_adapters::revoke_portal_grants() {
+                        mark_portal_revoked(&mut self.permission_rows);
+                        self.maybe_start_permissions_probe();
+                    }
+                } else {
+                    sqyre_next_adapters::open_system_shortcuts();
+                }
             } else if has("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
                     if let Some(key) = sqyre_next_domain::Key::try_parse(&wire) {
@@ -3399,6 +4174,32 @@ impl SqyreApp {
                     ))
                 }
             };
+        }
+        if let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
+            Segment::Action(id) => Some(*id),
+            _ => None,
+        }) {
+            let target = library.target::<kind::Action>(action_id)?;
+            let name = library
+                .macros()
+                .iter()
+                .find_map(|(_, macro_)| macro_.root.find_by_id(action_id))
+                .map(|action| action.display_name())
+                .unwrap_or_else(|| "action".to_string());
+            return Some((Op::delete(target), format!("Delete action {name}?")));
+        }
+        if let Some(variable_id) = path.segments().iter().find_map(|segment| match segment {
+            Segment::Variable(id) => Some(*id),
+            _ => None,
+        }) {
+            let target = library.target::<kind::Variable>(variable_id)?;
+            let name = self
+                .selected_macro
+                .and_then(|id| library.macros().by_id(id))
+                .and_then(|(_, macro_)| macro_.variable_decls.by_id(variable_id))
+                .map(|(name, _)| name.as_str().to_string())
+                .unwrap_or_else(|| "variable".to_string());
+            return Some((Op::delete(target), format!("Delete variable {name}?")));
         }
         let macro_id = path.segments().iter().find_map(|segment| match segment {
             Segment::Macro(id) => Some(*id),
@@ -4082,6 +4883,44 @@ impl SqyreApp {
                 if let Some(target) = data_target_at(path) {
                     return self.data_command_may(target, command) && self.writable() && !running;
                 }
+                // An action's delete (the Delete shortcut on the
+                // tree selection): every action but the root loop,
+                // which is the macro's own shape, in the selected
+                // macro.
+                let action_id = path.segments().iter().find_map(|segment| match segment {
+                    Segment::Action(id) => Some(*id),
+                    _ => None,
+                });
+                if let Some(action_id) = action_id {
+                    let exists = self.selected_macro.is_some_and(|id| {
+                        self.handle
+                            .library()
+                            .macros()
+                            .by_id(id)
+                            .is_some_and(|(_, macro_)| {
+                                macro_.root.id != action_id
+                                    && macro_.root.find_by_id(action_id).is_some()
+                            })
+                    });
+                    return exists && self.writable() && !running;
+                }
+                // A declared variable's delete (the Variables view).
+                let variable_id = path.segments().iter().find_map(|segment| match segment {
+                    Segment::Variable(id) => Some(*id),
+                    _ => None,
+                });
+                if let Some(variable_id) = variable_id {
+                    let exists = self.selected_macro.is_some_and(|id| {
+                        self.handle
+                            .library()
+                            .macros()
+                            .by_id(id)
+                            .is_some_and(|(_, macro_)| {
+                                macro_.variable_decls.by_id(variable_id).is_some()
+                            })
+                    });
+                    return exists && self.writable() && !running;
+                }
                 let loaded = self
                     .macro_at(path)
                     .is_some_and(|id| self.handle.library().macros().by_id(id).is_some());
@@ -4541,6 +5380,125 @@ fn containing_list_of(
 /// resolution when it holds the name, else the first that does
 /// (map order). Non-literal edges have no geometry (the canvas
 /// stays hidden; numeric editing still works).
+/// The picker options one run Prompt question offers, from the
+/// library snapshot the run launched with: each kind's catalog
+/// list as `Program~Name` answers (a search area also carries
+/// its grid, for the cell pick).
+fn build_prompt_questions(
+    questions: &[sqyre_next_domain::PromptQuestion],
+    library: &sqyre_next_persist::Library,
+) -> Vec<PromptDisplayQuestion> {
+    use sqyre_next_domain::PROGRAM_DELIMITER;
+    let wire = |program: &str, name: &str| format!("{program}{PROGRAM_DELIMITER}{name}");
+    questions
+        .iter()
+        .map(|question| {
+            let mut options = Vec::new();
+            match question.kind {
+                PromptQuestionKind::Text => {}
+                PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
+                    for (program_name, program) in library.programs().iter() {
+                        let program_str = program_name.as_str();
+                        match question.kind {
+                            PromptQuestionKind::Point => {
+                                let mut seen: Vec<String> = Vec::new();
+                                for bucket in program.coordinates.values() {
+                                    for (name, _) in bucket.points.iter() {
+                                        let wire = wire(program_str, name.as_str());
+                                        if !seen.contains(&wire) {
+                                            seen.push(wire.clone());
+                                            options.push(PromptOptionRow {
+                                                label: wire.clone(),
+                                                wire,
+                                                grid: None,
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                for (name, _) in program.atlases.iter() {
+                                    options.push(PromptOptionRow {
+                                        label: format!("{} · {}", program_str, name.as_str()),
+                                        wire: wire(program_str, name.as_str()),
+                                        grid: None,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                PromptQuestionKind::SearchArea => {
+                    for (program_name, program) in library.programs().iter() {
+                        let program_str = program_name.as_str();
+                        let mut seen: Vec<String> = Vec::new();
+                        for bucket in program.coordinates.values() {
+                            for (name, area) in bucket.search_areas.iter() {
+                                let wire = wire(program_str, name.as_str());
+                                if !seen.contains(&wire) {
+                                    seen.push(wire.clone());
+                                    options.push(PromptOptionRow {
+                                        label: wire.clone(),
+                                        wire,
+                                        grid: Some((
+                                            i32::try_from(area.rows.get()).unwrap_or(i32::MAX),
+                                            i32::try_from(area.cols.get()).unwrap_or(i32::MAX),
+                                        )),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+                PromptQuestionKind::Item => {
+                    for (program_name, program) in library.programs().iter() {
+                        let program_str = program_name.as_str();
+                        for (name, _) in program.items.iter() {
+                            let wire = wire(program_str, name.as_str());
+                            options.push(PromptOptionRow {
+                                label: wire.clone(),
+                                wire,
+                                grid: None,
+                            });
+                        }
+                    }
+                }
+            }
+            PromptDisplayQuestion {
+                label: question.label.clone(),
+                variable: question.variable_name.as_str().to_string(),
+                kind: question.kind,
+                options,
+            }
+        })
+        .collect()
+}
+
+/// How many sections a log's entries divide into (Start, when
+/// entries precede the first attempt, plus one per Section).
+fn log_section_count(entries: &[sqyre_next_ports::LogEntry]) -> usize {
+    let has_start = entries
+        .first()
+        .is_some_and(|entry| !matches!(entry, sqyre_next_ports::LogEntry::Section(_)));
+    entries
+        .iter()
+        .filter(|entry| matches!(entry, sqyre_next_ports::LogEntry::Section(_)))
+        .count()
+        + usize::from(has_start)
+}
+
+/// Revoking the portal grants marks the portal rows needed
+/// again (settings-preferences.md), before the re-probe lands.
+fn mark_portal_revoked(rows: &mut [sqyre_next_adapters::PermissionRow]) {
+    for row in rows.iter_mut() {
+        if row.revoked_to_needed() {
+            row.status = sqyre_next_adapters::PermStatus::Needed;
+            row.detail = Some("Portal grant revoked.".into());
+            row.setup_steps.clear();
+        }
+    }
+}
+
 fn build_coord_geometries(
     library: &sqyre_next_persist::Library,
     primary: Option<Resolution>,
@@ -4697,7 +5655,7 @@ fn select_new_macro(app: &mut SqyreApp, before: &HashSet<EntityId<kind::Macro>>)
 }
 
 impl App for SqyreApp {
-    type Root<'a> = SqyreRoot<'a>;
+    type Root<'a> = ShellRootView<'a>;
 
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
         self.poll_jobs();
@@ -4705,6 +5663,14 @@ impl App for SqyreApp {
             self.insert_recorded(started, &events);
         }
         let _ = self.bridges.recording.take_cancelled();
+        // Page-shell syncs: the probe job, the chooser queue, the
+        // run Prompt's drafts, and the Logs window's follow.
+        self.poll_permissions();
+        self.drain_fired();
+        self.sync_prompt();
+        self.sync_logs();
+        let palette_open_now = self.palette_open && !self.palette_seen_open;
+        self.palette_seen_open = self.palette_open;
         self.refresh_problem_flags();
         self.ensure_draft();
         self.ensure_meta_draft();
@@ -4789,6 +5755,21 @@ impl App for SqyreApp {
             "Apply"
         } else {
             "Import"
+        };
+        // The Delete shortcut's target, taken before the Data
+        // page's draft borrow below (data_scope reads the whole
+        // app, which that borrow forbids).
+        let selected_path = match self.page {
+            PageKind::Macros if self.macro_view == MacroCenterKind::Variables => self
+                .selected_variable
+                .map(variable_path)
+                .or_else(|| self.selected_macro.map(Path::macro_)),
+            PageKind::Macros => self
+                .selected_action
+                .map(Path::action)
+                .or_else(|| self.selected_macro.map(Path::macro_)),
+            PageKind::Data => Some(self.data_scope()),
+            PageKind::Settings => None,
         };
         let data_page = if self.page == PageKind::Data {
             Some({
@@ -5013,103 +5994,171 @@ impl App for SqyreApp {
         } else {
             None
         };
-        Frame {
-            root: SqyreRoot {
-                toolbar: ToolbarView {
-                    pages: PageKind::LANDED,
-                    current: self.page,
-                    selected_macro: macro_path.clone(),
-                    running_macro: self
-                        .running_macro
-                        .as_ref()
-                        .map(|name| name.as_str().to_string()),
-                    can_run,
-                    undo,
-                },
-                status: StatusView {
-                    errors,
-                    warnings,
-                    first,
-                    newest_since,
-                    seen_since: &mut self.status_seen,
-                },
-                page: match self.page {
-                    PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
-                        list: MacroListView {
-                            macros: &self.macro_rows,
-                            selected,
-                            selected_broken: self
-                                .selected_broken
-                                .as_ref()
-                                .map(|name| name.as_str()),
-                            query: &mut self.macro_query,
-                            sort: &mut self.macro_sort,
-                            collapsed: &mut self.collapsed_groups,
-                            macro_view: self.macro_view,
-                        },
-                        center: MacroCenterView {
-                            rows: &self.tree_rows,
-                            selected_action: self.selected_action,
-                            macro_path: macro_path.clone().unwrap_or_default(),
-                            rename_text: &mut self.rename_text,
-                            rename_enabled,
-                            confirm_delete,
-                            meta: self.meta_draft.as_mut().map(|draft| MetaFormView {
-                                draft,
-                                path: macro_path.clone().unwrap_or_default(),
-                                dirty: self.meta_dirty,
-                            }),
-                            broken,
-                            broken_delete_enabled,
-                            add_open: &mut self.add_action_open,
-                            view: self.macro_view,
-                            yaml: YamlBuilderView {
-                                text: &mut self.yaml_text,
-                                apply_path: yaml_apply_path,
-                                apply_label: yaml_apply_label,
-                                can_apply: yaml_can_apply,
-                            },
-                            ai: AiBuilderView {
-                                draft: &mut self.ai_draft,
-                                prompt: &self.ai_prompt,
-                                import: &mut self.ai_import,
-                            },
-                            recording_events: self
-                                .bridges
-                                .recording
-                                .status()
-                                .map(|status| status.events),
-                            variables: VariablesCenterView {
-                                declared: &self.variable_rows,
-                                selected: self.selected_variable,
-                                runtime: &self.runtime_snapshot,
-                                builtins: &self.builtin_rows,
-                            },
-                        },
-                        form: if self.macro_view == MacroCenterKind::Variables {
-                            RightFormView::Variable(VariableFormView {
-                                draft: self.var_draft.as_mut(),
-                                variable_id: self.selected_variable,
-                                dirty: self.var_dirty,
-                            })
+        // The Permissions rows' offered actions, derived only
+        // when the section shows (portal session, shortcut state).
+        let permission_views: Vec<PermissionRowView<'_>> = if self.page == PageKind::Settings
+            && self.selected_section == SettingsSection::Permissions
+        {
+            let portal = sqyre_next_adapters::portal_session();
+            let shortcuts = sqyre_next_adapters::system_shortcuts_button();
+            self.permission_rows
+                .iter()
+                .map(|row| PermissionRowView {
+                    row,
+                    share_label: (portal && row.id == "screen_recording").then_some(
+                        if row.status == sqyre_next_adapters::PermStatus::Granted {
+                            "Change shared screen"
                         } else {
-                            RightFormView::Action(ActionFormView {
-                                draft: self.draft.as_mut(),
-                                action_id: self.selected_action,
-                                dirty,
-                            })
+                            "Share screen"
                         },
-                    })),
-                    PageKind::Data => PageView::Data(data_page.expect("data page built above")),
-                    PageKind::Settings => PageView::Settings(SettingsPageView {
-                        sections: &self.settings_sections,
-                        selected: self.selected_section,
-                        query: &mut self.settings_query,
-                        settings: &mut self.settings,
-                        panic_capturing: &mut self.panic_capturing,
-                        panic_captured: &mut self.panic_captured,
-                    }),
+                    ),
+                    show_revoke: portal && row.portal_revocable(),
+                    shortcuts_label: (row.id == "global_shortcuts")
+                        .then_some(shortcuts)
+                        .flatten(),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let prompt_pending = self.prompt_service.pending();
+        let overlays = ShellOverlaysView {
+            palette_open: self.palette_open,
+            palette_open_now,
+            palette_query: &mut self.palette_query,
+            palette_rows: &self.palette_row_views,
+            palette_selected: &mut self.palette_selected,
+            chooser_rows: (!self.chooser_rows.is_empty()).then_some(self.chooser_rows.as_slice()),
+            logs_open: &mut self.logs_open,
+            logs: self.logs_action.map(|action_id| LogsWindowView {
+                path: Path::action(action_id).child(Segment::Named("logs")),
+                title: self.logs_title.clone(),
+                rows: &self.logs_rows,
+                query: &mut self.logs_query,
+                expanded_image: self.logs_expanded,
+                zoom_states: &mut self.logs_zoom_states,
+            }),
+            prompt: prompt_pending.as_ref().map(|pending| RunPromptView {
+                message: pending.message.clone(),
+                questions: &self.prompt_questions,
+                answers: &mut self.prompt_answers,
+                cells: &mut self.prompt_cells,
+            }),
+            suspended: self.bridges.recording.status().is_some() || self.pending_delete.is_some(),
+            selected_path,
+            page: self.page,
+        };
+        Frame {
+            root: ShellRootView {
+                root: SqyreRoot {
+                    toolbar: ToolbarView {
+                        pages: PageKind::LANDED,
+                        current: self.page,
+                        selected_macro: macro_path.clone(),
+                        running_macro: self
+                            .running_macro
+                            .as_ref()
+                            .map(|name| name.as_str().to_string()),
+                        can_run,
+                        undo,
+                    },
+                    status: StatusView {
+                        errors,
+                        warnings,
+                        first,
+                        newest_since,
+                        seen_since: &mut self.status_seen,
+                    },
+                    page: match self.page {
+                        PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
+                            list: MacroListView {
+                                macros: &self.macro_rows,
+                                selected,
+                                selected_broken: self
+                                    .selected_broken
+                                    .as_ref()
+                                    .map(|name| name.as_str()),
+                                query: &mut self.macro_query,
+                                sort: &mut self.macro_sort,
+                                collapsed: &mut self.collapsed_groups,
+                                macro_view: self.macro_view,
+                            },
+                            center: MacroCenterView {
+                                rows: &self.tree_rows,
+                                selected_action: self.selected_action,
+                                macro_path: macro_path.clone().unwrap_or_default(),
+                                rename_text: &mut self.rename_text,
+                                rename_enabled,
+                                confirm_delete,
+                                meta: self.meta_draft.as_mut().map(|draft| MetaFormView {
+                                    draft,
+                                    path: macro_path.clone().unwrap_or_default(),
+                                    dirty: self.meta_dirty,
+                                }),
+                                broken,
+                                broken_delete_enabled,
+                                add_open: &mut self.add_action_open,
+                                view: self.macro_view,
+                                yaml: YamlBuilderView {
+                                    text: &mut self.yaml_text,
+                                    apply_path: yaml_apply_path,
+                                    apply_label: yaml_apply_label,
+                                    can_apply: yaml_can_apply,
+                                },
+                                ai: AiBuilderView {
+                                    draft: &mut self.ai_draft,
+                                    prompt: &self.ai_prompt,
+                                    import: &mut self.ai_import,
+                                },
+                                recording_events: self
+                                    .bridges
+                                    .recording
+                                    .status()
+                                    .map(|status| status.events),
+                                variables: VariablesCenterView {
+                                    declared: &self.variable_rows,
+                                    selected: self.selected_variable,
+                                    runtime: &self.runtime_snapshot,
+                                    builtins: &self.builtin_rows,
+                                },
+                            },
+                            form: if self.macro_view == MacroCenterKind::Variables {
+                                RightFormView::Variable(VariableFormView {
+                                    draft: self.var_draft.as_mut(),
+                                    variable_id: self.selected_variable,
+                                    dirty: self.var_dirty,
+                                })
+                            } else {
+                                RightFormView::Action(ActionFormView {
+                                    draft: self.draft.as_mut(),
+                                    action_id: self.selected_action,
+                                    dirty,
+                                })
+                            },
+                        })),
+                        PageKind::Data => PageView::Data(data_page.expect("data page built above")),
+                        PageKind::Settings => PageView::Settings(SettingsPageView {
+                            sections: &self.settings_sections,
+                            selected: self.selected_section,
+                            query: &mut self.settings_query,
+                            settings: &mut self.settings,
+                            panic_capturing: &mut self.panic_capturing,
+                            panic_captured: &mut self.panic_captured,
+                            permissions: (self.selected_section == SettingsSection::Permissions)
+                                .then_some(PermissionsView {
+                                    rows: permission_views,
+                                    only_needed: &mut self.permissions_only_needed,
+                                    probing: self.permissions_probing,
+                                    error: self.permissions_error.as_deref(),
+                                }),
+                            permissions_missing: self
+                                .permission_rows
+                                .iter()
+                                .any(|row| row.status == sqyre_next_adapters::PermStatus::Needed),
+                        }),
+                    },
                 },
+                overlays,
             },
             cx: &self.cx,
             jobs: self.jobs.clone(),
@@ -5121,7 +6170,7 @@ impl App for SqyreApp {
         for intent in intents {
             match intent {
                 Intent::Select(path) => self.select(&path),
-                Intent::Open(_) => {}
+                Intent::Open(path) => self.open_path(&path),
                 Intent::Close(path) => {
                     if self
                         .pending_delete
@@ -5130,8 +6179,35 @@ impl App for SqyreApp {
                     {
                         self.pending_delete = None;
                     }
+                    if path == palette_path() {
+                        self.palette_open = false;
+                    }
+                    if path == chooser_path() {
+                        self.chooser_queue.clear();
+                        self.chooser_rows.clear();
+                    }
+                    if path == run_prompt_path() {
+                        if let Some(pending) = self.prompt_service.pending() {
+                            self.prompt_service.cancel(pending.id);
+                        }
+                    }
+                    if path
+                        .segments()
+                        .iter()
+                        .any(|segment| matches!(segment, Segment::Named("logs")))
+                    {
+                        self.logs_action = None;
+                        self.logs_open = false;
+                        self.logs_for = None;
+                    }
                 }
-                Intent::Confirm(path) => self.confirm_delete(&path),
+                Intent::Confirm(path) => {
+                    if path == run_prompt_path() {
+                        self.confirm_prompt();
+                    } else {
+                        self.confirm_delete(&path);
+                    }
+                }
                 Intent::Run(path, command) => self.run_command(&path, command),
                 Intent::Edited(path) => self.edited(&path),
                 Intent::MoveAction(moved) => self.move_action(moved),
@@ -7562,6 +8638,453 @@ mod tests {
                 .screenshot(&kept.join("data-editor.png"))
                 .expect("page renders to a screenshot");
         }
+    }
+
+    /// Startup prunes trash past the keep window and keeps the
+    /// recent (page-shell Startup).
+    #[test]
+    fn load_prunes_old_trash_and_keeps_recent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        let now = std::time::SystemTime::now();
+        let now_secs = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("now")
+            .as_secs();
+        let old = data
+            .path()
+            .join("trash/1-11111111-2222-3333-4444-555555555555");
+        let recent = data.path().join(format!(
+            "trash/{now_secs}-11111111-2222-3333-4444-555555555555"
+        ));
+        std::fs::create_dir_all(&old).expect("old trash");
+        std::fs::create_dir_all(&recent).expect("recent trash");
+        let _app = SqyreApp::load(&data).expect("app loads");
+        assert!(!old.exists(), "the old entry was pruned");
+        assert!(recent.exists(), "the recent entry stayed");
+    }
+
+    /// The palette lists commands A–Z with no query, adds jumps
+    /// with one, and leaves out every mutating command while a
+    /// macro runs (shell.md, lists.md).
+    #[test]
+    fn palette_rows_are_commands_then_jumps_a_to_z() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        app.palette_query.clear();
+        app.recompute_palette_rows();
+        let labels: Vec<&str> = app
+            .palette_filtered
+            .iter()
+            .map(|&index| app.palette_entries[index].label.as_str())
+            .collect();
+        assert!(labels.contains(&"New Macro"), "commands show: {labels:?}");
+        assert!(
+            !labels.contains(&"Farm"),
+            "no jumps with no query: {labels:?}"
+        );
+        let mut sorted = labels.clone();
+        sorted.sort_by_key(|label| label.to_lowercase());
+        assert_eq!(labels, sorted, "listed A–Z: {labels:?}");
+        app.palette_query = "far".into();
+        app.recompute_palette_rows();
+        let labels: Vec<&str> = app
+            .palette_filtered
+            .iter()
+            .map(|&index| app.palette_entries[index].label.as_str())
+            .collect();
+        assert!(labels.contains(&"Farm"), "the jump appears: {labels:?}");
+        let job = app.jobs.spawn(|| ());
+        app.running = Some(job);
+        app.rebuild_palette();
+        assert!(
+            !app.palette_entries
+                .iter()
+                .any(|entry| entry.label == "New Macro"),
+            "mutating commands leave the palette while running"
+        );
+        app.running = None;
+    }
+
+    /// Ctrl/Cmd+K opens the palette, a query filters it like
+    /// every list, and Enter picks by the same path as a tab.
+    #[test]
+    fn palette_opens_filters_and_picks() {
+        let (app, _dir, macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::K);
+        harness.run_steps(2);
+        assert!(harness.state().palette_open, "Ctrl+K opened the palette");
+        assert!(harness.has_label("Search commands"), "its search shows");
+        assert!(
+            harness.has_label_contains("Add Action"),
+            "commands show (the first windowful)"
+        );
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("command-palette.png"))
+                .expect("page renders to a screenshot");
+        }
+        harness.type_into_label("Search commands", "far");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Farm — Macro"),
+            "the jump shows as a palette row"
+        );
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(!state.palette_open, "picking closed the palette");
+        assert_eq!(
+            state.selected_macro,
+            Some(macro_id),
+            "the pick selected the macro"
+        );
+        assert_eq!(state.page, PageKind::Macros);
+    }
+
+    /// Two macros on one chord are offered in one chooser;
+    /// picking one launches it (page-shell, overlay-buttons.md).
+    #[test]
+    fn a_shared_chord_opens_the_chooser_and_picking_launches() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let scope = Path::root();
+        let meta = MacroMeta {
+            hotkey: vec![sqyre_next_domain::Key::F1],
+            ..MacroMeta::default()
+        };
+        assert!(app.commit_ops(
+            vec![Op::create::<MacroMeta>(
+                EntityName::<kind::Macro>::new("Mine"),
+                meta
+            )],
+            &scope
+        ));
+        // Farm gets the same chord as Mine.
+        let farm_id = app
+            .handle
+            .library()
+            .macros()
+            .id(&NameKey::of("Farm"))
+            .expect("Farm");
+        let farm_target = app
+            .handle
+            .library()
+            .target::<kind::Macro>(farm_id)
+            .expect("target");
+        let mut farm_draft = app
+            .handle
+            .library()
+            .draft::<MacroMeta>(farm_target)
+            .expect("draft");
+        farm_draft.value.hotkey = vec![sqyre_next_domain::Key::F1];
+        assert!(app.commit_ops(vec![Op::update(farm_draft)], &scope));
+        app.refresh_derived();
+        app.fired_queue.lock().push(EntityName::new("Farm"));
+        app.fired_queue.lock().push(EntityName::new("Mine"));
+        app.fired_queue.lock().push(EntityName::new("Farm"));
+        app.drain_fired();
+        assert!(
+            app.running.is_none(),
+            "a shared chord waits for the chooser, not a launch"
+        );
+        let headers: Vec<&str> = app
+            .chooser_rows
+            .iter()
+            .filter_map(|row| match row {
+                ChooserRow::Header(label) => Some(label.as_str()),
+                ChooserRow::Macro(_) => None,
+            })
+            .collect();
+        assert_eq!(headers.len(), 1, "one group: {:?}", app.chooser_rows);
+        let macros: Vec<&str> = app
+            .chooser_rows
+            .iter()
+            .filter_map(|row| match row {
+                ChooserRow::Macro(name) => Some(name.as_str()),
+                ChooserRow::Header(_) => None,
+            })
+            .collect();
+        assert_eq!(macros, ["Farm", "Mine"], "each once, in queue order");
+        let pick = app
+            .chooser_rows
+            .iter()
+            .position(|row| matches!(row, ChooserRow::Macro(name) if name == "Mine"))
+            .expect("Mine row");
+        app.edited(&chooser_path().child(Segment::Index(pick)));
+        assert_eq!(
+            app.running_macro.as_ref().map(|name| name.as_str()),
+            Some("Mine"),
+            "picking launched it"
+        );
+    }
+
+    /// A chord firing one macro launches it directly, with no
+    /// chooser in between (overlay-buttons.md).
+    #[test]
+    fn a_lone_chord_fire_launches_directly() {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        app.fired_queue.lock().push(EntityName::new("Farm"));
+        app.drain_fired();
+        assert_eq!(
+            app.running_macro.as_ref().map(|name| name.as_str()),
+            Some("Farm")
+        );
+        assert!(app.chooser_rows.is_empty(), "no chooser for one macro");
+    }
+
+    /// A Prompt answer typed on the surface reaches the waiting
+    /// run (waiting-actions.md, page-shell).
+    #[test]
+    fn a_prompt_answer_reaches_the_waiting_run() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let prompt = app.prompt_service.clone();
+        let jobs = app.jobs.clone();
+        let question = sqyre_next_domain::PromptQuestion {
+            label: "Note".into(),
+            variable_name: EntityName::new("Note"),
+            kind: PromptQuestionKind::Text,
+        };
+        use sqyre_next_ports::RunPrompt as _;
+        let stop = sqyre_next_ports::StopSignal::never();
+        let job = jobs.spawn(move || prompt.ask("Pick a note", &[question], &stop));
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        for _ in 0..20 {
+            harness.run_steps(2);
+            if harness.has_label_contains("Pick a note") {
+                break;
+            }
+        }
+        assert!(
+            harness.has_label_contains("Pick a note"),
+            "the prompt surface shows the question"
+        );
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("run-prompt.png"))
+                .expect("page renders to a screenshot");
+        }
+        // Confirm stays disabled while the answer is empty.
+        harness.type_into_label("Answer for Note", "hello");
+        harness.run_steps(2);
+        harness.click_label("Confirm");
+        harness.run_steps(2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let outcome = loop {
+            if let Some(outcome) = jobs
+                .drain::<Result<sqyre_next_ports::PromptOutcome, sqyre_next_ports::PromptError>>(
+                    job,
+                )
+            {
+                break outcome.expect("prompt asks");
+            }
+            assert!(std::time::Instant::now() < deadline, "prompt never settled");
+            harness.run_steps(1);
+        };
+        assert_eq!(
+            outcome,
+            sqyre_next_ports::PromptOutcome::Answered(vec!["hello".into()])
+        );
+    }
+
+    /// The Logs window follows its action: sections collapse,
+    /// finds pin, and Clear empties it (action-logs.md).
+    #[test]
+    fn logs_window_sections_finds_and_clear() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        use sqyre_next_ports::{ActionLogger, DesktopRect, LogEntry, LogFind};
+        app.shared
+            .log
+            .log(action_id, LogEntry::Section("Attempt 1".into()));
+        app.shared
+            .log
+            .log(action_id, LogEntry::Text("looking".into()));
+        app.shared.log.log(
+            action_id,
+            LogEntry::Finds {
+                text: "found:".into(),
+                finds: vec![LogFind {
+                    label: "Find #1".into(),
+                    detail: None,
+                    screen: DesktopRect::new(10, 20, 30, 40),
+                    context: None,
+                }],
+            },
+        );
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.state_mut().apply(vec![Intent::Open(
+            Path::action(action_id).child(Segment::Named("logs")),
+        )]);
+        harness.run_steps(3);
+        assert!(
+            harness.has_label_contains("Attempt 1"),
+            "the attempt section shows"
+        );
+        assert!(harness.has_label("looking"), "its lines show");
+        assert!(
+            harness.has_label("Find #1 screen (10,20)-(40,60)"),
+            "the find row shows"
+        );
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("logs-window.png"))
+                .expect("page renders to a screenshot");
+        }
+        harness.click_label("Find #1 screen (10,20)-(40,60)");
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().logs_pinned,
+            Some((2, 0)),
+            "the find pinned (entry 2, find 0)"
+        );
+        harness.click_label("Attempt 1 (2)");
+        harness.run_steps(2);
+        assert!(
+            !harness.has_label("looking"),
+            "collapsing the section hides its lines"
+        );
+        harness.click_label("Clear log");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("No logs yet"),
+            "Clear emptied the log: {:?}",
+            harness.state().logs_rows
+        );
+    }
+
+    /// Revoking the portal grants marks the portal rows needed
+    /// again (settings-preferences.md).
+    #[test]
+    fn revoke_marks_portal_rows_needed() {
+        let mut rows = vec![
+            sqyre_next_adapters::PermissionRow {
+                id: "screen_recording".into(),
+                title: "Screen recording".into(),
+                summary: String::new(),
+                status: sqyre_next_adapters::PermStatus::Granted,
+                detail: None,
+                setup_steps: vec!["step".into()],
+                copy_command: None,
+            },
+            sqyre_next_adapters::PermissionRow {
+                id: "global_hotkeys".into(),
+                title: "Global hotkeys".into(),
+                summary: String::new(),
+                status: sqyre_next_adapters::PermStatus::Granted,
+                detail: None,
+                setup_steps: Vec::new(),
+                copy_command: None,
+            },
+        ];
+        mark_portal_revoked(&mut rows);
+        assert_eq!(rows[0].status, sqyre_next_adapters::PermStatus::Needed);
+        assert_eq!(
+            rows[1].status,
+            sqyre_next_adapters::PermStatus::Granted,
+            "non-portal rows are untouched"
+        );
+    }
+
+    /// The Permissions section shows the probe's rows, warns in
+    /// the nav while one is needed, and "Only needed" filters to
+    /// the rows still requiring action (settings-preferences.md).
+    #[test]
+    fn permissions_section_rows_and_only_needed() {
+        let (mut app, _dir) = fixture_app();
+        app.apply(vec![
+            Intent::Select(PageKind::Settings.path()),
+            Intent::Select(SettingsSection::Permissions.path()),
+        ]);
+        // The visit started a real probe; drop its job so this
+        // test's injected rows are the ones that show.
+        app.permissions_job = None;
+        app.permissions_probing = false;
+        app.permission_rows = vec![
+            sqyre_next_adapters::PermissionRow {
+                id: "screen_recording".into(),
+                title: "Screen recording".into(),
+                summary: "Capture the desktop.".into(),
+                status: sqyre_next_adapters::PermStatus::Granted,
+                detail: None,
+                setup_steps: Vec::new(),
+                copy_command: None,
+            },
+            sqyre_next_adapters::PermissionRow {
+                id: "automation_input".into(),
+                title: "Desktop automation".into(),
+                summary: "Move the mouse.".into(),
+                status: sqyre_next_adapters::PermStatus::Needed,
+                detail: Some("Allow Remote Interaction.".into()),
+                setup_steps: Vec::new(),
+                copy_command: None,
+            },
+        ];
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        assert!(
+            harness.has_label("Screen recording — Granted"),
+            "the granted row shows"
+        );
+        assert!(
+            harness.has_label("Desktop automation — Needed"),
+            "the needed row shows"
+        );
+        assert!(
+            harness.has_label_contains("Permissions ⚠"),
+            "the nav row warns while one is needed"
+        );
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("settings-permissions.png"))
+                .expect("page renders to a screenshot");
+        }
+        harness.click_label("Only needed");
+        harness.run_steps(2);
+        assert!(
+            !harness.has_label("Screen recording — Granted"),
+            "Only needed hid the granted row"
+        );
+        assert!(
+            harness.has_label("Desktop automation — Needed"),
+            "the needed row stayed"
+        );
+    }
+
+    /// Shell shortcuts: Delete asks before deleting the
+    /// selection, and Ctrl/Cmd+Z undoes (surfaces.md, shell.md).
+    #[test]
+    fn shell_shortcuts_delete_and_undo() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Delete);
+        harness.run_steps(2);
+        assert!(
+            harness.state().pending_delete.is_some(),
+            "Delete asked before deleting the selected action"
+        );
+        harness.click_label("Cancel");
+        harness.run_steps(2);
+        assert!(
+            harness.state().pending_delete.is_none(),
+            "Cancel dismissed the confirm"
+        );
+        harness.press_command_test_key(sqyre_next_ui::test::TestKey::Z);
+        harness.run_steps(2);
+        assert_eq!(
+            harness.state().macro_names.len(),
+            1,
+            "Ctrl+Z undid the insert, not the macro"
+        );
     }
 
     #[test]

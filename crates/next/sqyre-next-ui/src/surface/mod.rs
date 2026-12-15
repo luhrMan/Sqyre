@@ -33,6 +33,9 @@ pub(crate) struct Surface<'a> {
     /// A tooltip for a disabled widget (egui shows those only while
     /// disabled, never while enabled, and vice versa).
     disabled_tip: bool,
+    /// A window's open state, for the close button and Esc: the
+    /// caller owns it (its view state), egui writes it.
+    open: Option<&'a mut bool>,
     /// A context menu's anchor and whether it opens this frame
     /// (a secondary click, or Shift+F10 on the focused row). egui's
     /// Popup state by id keeps it open across frames until a pick
@@ -49,6 +52,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: Some(anchor),
             disabled_tip: false,
+            open: None,
             context: None,
         }
     }
@@ -62,6 +66,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: Some(anchor),
             disabled_tip: true,
+            open: None,
             context: None,
         }
     }
@@ -76,6 +81,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: Some(anchor),
             disabled_tip: false,
+            open: None,
             context: None,
         }
     }
@@ -91,6 +97,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: None,
             disabled_tip: false,
+            open: None,
             context: Some((anchor, open_now)),
         }
     }
@@ -106,6 +113,7 @@ impl<'a> Surface<'a> {
             title: "",
             anchor: None,
             disabled_tip: false,
+            open: None,
             context: None,
         }
     }
@@ -126,6 +134,21 @@ impl<'a> Surface<'a> {
             title,
             anchor: None,
             disabled_tip: false,
+            open: None,
+            context: None,
+        }
+    }
+
+    /// A closable titled window: `open` is the caller's view state,
+    /// written by egui's close button (and Esc while it is top).
+    pub(crate) fn window_open(id: egui::Id, title: &'a str, open: &'a mut bool) -> Self {
+        Self {
+            kind: SurfaceKind::Window,
+            id: Some(id),
+            title,
+            anchor: None,
+            disabled_tip: false,
+            open: Some(open),
             context: None,
         }
     }
@@ -136,7 +159,11 @@ impl<'a> Surface<'a> {
         clippy::disallowed_methods,
         reason = "raw egui containers belong to surface/ (a permitted site)"
     )]
-    pub(crate) fn show<F: FnOnce(&mut egui::Ui)>(&self, ui: &mut egui::Ui, contents: F) -> bool {
+    pub(crate) fn show<F: FnOnce(&mut egui::Ui)>(
+        &mut self,
+        ui: &mut egui::Ui,
+        contents: F,
+    ) -> bool {
         match self.kind {
             SurfaceKind::Tooltip => {
                 let Some(anchor) = self.anchor else {
@@ -183,10 +210,11 @@ impl<'a> Surface<'a> {
                 let Some(id) = self.id else {
                     return false;
                 };
-                egui::Window::new(self.title)
-                    .id(id)
-                    .show(ui.ctx(), contents)
-                    .is_some()
+                let mut window = egui::Window::new(self.title).id(id);
+                if let Some(open) = self.open.as_deref_mut() {
+                    window = window.open(open);
+                }
+                window.show(ui.ctx(), contents).is_some()
             }
         }
     }

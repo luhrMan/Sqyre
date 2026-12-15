@@ -27,6 +27,7 @@ sqyre-ports = { path = "../../sqyre-ports" }
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-hotkeys = { path = "../../sqyre-hotkeys", features = ["hooks"] }
+sqyre-probe = { path = "../../sqyre-probe" }
 
 [dev-dependencies]
 image = { workspace = true }

@@ -9,8 +9,9 @@ use sqyre_next_domain::{
 };
 use sqyre_next_persist::{Draft, UndoState};
 use sqyre_next_ui::{
-    glyph, ActionIconSpec, ButtonIcon, Command, ImageView, ImageViewState, Intent, MaskEditor,
-    Path, PointEditor, SearchAreaEditor, Segment, ShowCx, SortDir, TreeNode, TreeRow, View,
+    glyph, name_matches, ActionIconSpec, ButtonIcon, Command, ImageView, ImageViewState, Intent,
+    MaskEditor, Path, PointEditor, SearchAreaEditor, Segment, ShowCx, SortDir, TreeNode, TreeRow,
+    View,
 };
 
 /// The root value: toolbar, status line, and the current page.
@@ -30,14 +31,15 @@ pub enum PageView<'a> {
     Settings(SettingsPageView<'a>),
 }
 
-/// One Settings section, in nav order. Permissions joins in
-/// `page-shell` (commit 6), between Sound and Data.
+/// One Settings section, in nav order (Permissions between Sound
+/// and Data, from `page-shell`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsSection {
     General,
     Appearance,
     Overlay,
     Sound,
+    Permissions,
     Data,
 }
 
@@ -48,6 +50,7 @@ impl SettingsSection {
         SettingsSection::Appearance,
         SettingsSection::Overlay,
         SettingsSection::Sound,
+        SettingsSection::Permissions,
         SettingsSection::Data,
     ];
 
@@ -58,6 +61,7 @@ impl SettingsSection {
             SettingsSection::Appearance => "Appearance",
             SettingsSection::Overlay => "Overlay",
             SettingsSection::Sound => "Sound",
+            SettingsSection::Permissions => "Permissions",
             SettingsSection::Data => "Data",
         }
     }
@@ -69,6 +73,17 @@ impl SettingsSection {
             SettingsSection::Appearance => &["appearance", "theme", "display"],
             SettingsSection::Overlay => &["overlay", "buttons"],
             SettingsSection::Sound => &["sound", "audio", "cue"],
+            SettingsSection::Permissions => &[
+                "permissions",
+                "permission",
+                "screen recording",
+                "input group",
+                "hotkeys",
+                "portal",
+                "wayland",
+                "access",
+                "revoke",
+            ],
             SettingsSection::Data => &["data", "folder", "backup", "restore", "archive"],
         }
     }
@@ -80,6 +95,7 @@ impl SettingsSection {
             SettingsSection::Appearance => "settings-appearance",
             SettingsSection::Overlay => "settings-overlay",
             SettingsSection::Sound => "settings-sound",
+            SettingsSection::Permissions => "settings-permissions",
             SettingsSection::Data => "settings-data",
         })
     }
@@ -91,6 +107,7 @@ impl SettingsSection {
             "settings-appearance" => Some(SettingsSection::Appearance),
             "settings-overlay" => Some(SettingsSection::Overlay),
             "settings-sound" => Some(SettingsSection::Sound),
+            "settings-permissions" => Some(SettingsSection::Permissions),
             "settings-data" => Some(SettingsSection::Data),
             _ => None,
         }
@@ -110,6 +127,11 @@ pub struct SettingsPageView<'a> {
     /// Panic-key capture state (General section, basic side).
     pub panic_capturing: &'a mut bool,
     pub panic_captured: &'a mut Option<String>,
+    /// The Permissions section's content (probe rows, not a
+    /// settings group), when it is the selected section.
+    pub permissions: Option<PermissionsView<'a>>,
+    /// Whether any permission still needs action (the nav warn).
+    pub permissions_missing: bool,
 }
 
 impl View for SettingsPageView<'_> {
@@ -119,18 +141,36 @@ impl View for SettingsPageView<'_> {
             sections: self.sections,
             selected,
             query: self.query,
+            permissions_missing: self.permissions_missing,
         };
         cx.place(
             sqyre_next_ui::Place::Left,
             Segment::Named("sections"),
             &mut sections_view,
         );
+        if selected == SettingsSection::Permissions {
+            if let Some(permissions) = self.permissions.as_mut() {
+                cx.place(
+                    sqyre_next_ui::Place::Center,
+                    Segment::Named("permissions"),
+                    permissions,
+                );
+            }
+            let mut empty = TextView("Permissions has no advanced settings.");
+            cx.place(
+                sqyre_next_ui::Place::Right,
+                Segment::Named("advanced"),
+                &mut empty,
+            );
+            return;
+        }
         let panic_setting = self.settings.runtime.panic_key.clone();
         let group: &mut dyn sqyre_next_domain::Visit = match selected {
             SettingsSection::General => &mut self.settings.runtime,
             SettingsSection::Appearance => &mut self.settings.ui,
             SettingsSection::Overlay => &mut self.settings.overlay,
             SettingsSection::Sound => &mut self.settings.sound,
+            SettingsSection::Permissions => &mut self.settings.data,
             SettingsSection::Data => &mut self.settings.data,
         };
         let panic_row = if selected == SettingsSection::General {
@@ -158,6 +198,7 @@ impl View for SettingsPageView<'_> {
             SettingsSection::Appearance => &mut self.settings.ui,
             SettingsSection::Overlay => &mut self.settings.overlay,
             SettingsSection::Sound => &mut self.settings.sound,
+            SettingsSection::Permissions => &mut self.settings.data,
             SettingsSection::Data => &mut self.settings.data,
         };
         let mut advanced = SettingsSectionFormView {
@@ -179,6 +220,8 @@ pub struct SettingsSectionsView<'a> {
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
     pub query: &'a mut String,
+    /// The Permissions nav row warns while a permission is missing.
+    pub permissions_missing: bool,
 }
 
 impl View for SettingsSectionsView<'_> {
@@ -189,9 +232,127 @@ impl View for SettingsSectionsView<'_> {
             return;
         }
         for section in self.sections {
-            if cx.selectable_row(section.label(), *section == self.selected) {
+            let label = if *section == SettingsSection::Permissions && self.permissions_missing {
+                format!("{} ⚠", section.label())
+            } else {
+                section.label().to_string()
+            };
+            if cx.selectable_row(&label, *section == self.selected) {
                 cx.intent(Intent::Select(section.path()));
             }
+        }
+    }
+}
+
+/// A plain line of text as a view (an empty panel's word).
+pub struct TextView(pub &'static str);
+
+impl View for TextView {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.text(self.0);
+    }
+}
+
+/// One Permissions row as the page paints it: the probe row plus
+/// the actions this session offers on it.
+pub struct PermissionRowView<'a> {
+    pub row: &'a sqyre_next_adapters::PermissionRow,
+    /// "Share screen" / "Change shared screen", in a portal session.
+    pub share_label: Option<&'static str>,
+    /// The Revoke button shows (portal session, revocable row).
+    pub show_revoke: bool,
+    /// "Change shortcuts" / "Set up shortcuts", when offered.
+    pub shortcuts_label: Option<&'static str>,
+}
+
+/// Centre, Permissions section: what the probe found, by default
+/// not-running until it says otherwise; "Only needed" counts the
+/// rows still requiring action (settings-preferences.md).
+pub struct PermissionsView<'a> {
+    pub rows: Vec<PermissionRowView<'a>>,
+    pub only_needed: &'a mut bool,
+    pub probing: bool,
+    pub error: Option<&'a str>,
+}
+
+impl View for PermissionsView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.text("Desktop permissions");
+        cx.text(
+            "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
+        );
+        cx.horizontal(|cx| {
+            if cx.icon_button_enabled(
+                ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+                "Refresh permissions",
+                !self.probing,
+                "",
+            ) {
+                let path = cx.child_path(Segment::Field("perm-refresh"));
+                cx.intent(Intent::Edited(path));
+            }
+            if cx.tab_button(
+                ButtonIcon::Glyph(glyph::LIST_BULLETS),
+                "Only needed",
+                *self.only_needed,
+            ) {
+                *self.only_needed = !*self.only_needed;
+            }
+        });
+        if self.probing {
+            cx.horizontal(|cx| {
+                cx.spinner();
+                cx.text("Probing screen capture, portals, and input access…");
+            });
+        }
+        if let Some(error) = self.error {
+            cx.text(error);
+        }
+        if self.rows.is_empty() {
+            if !self.probing {
+                cx.text("No permission data yet");
+                cx.text("Refresh runs checks for screen capture, portals, and input access.");
+            }
+            return;
+        }
+        let only_needed = *self.only_needed;
+        for (index, view) in self.rows.iter().enumerate() {
+            let row = view.row;
+            if only_needed && row.status != sqyre_next_adapters::PermStatus::Needed {
+                continue;
+            }
+            cx.text(&format!("{} — {}", row.title, row.status.label()));
+            cx.text(&row.summary);
+            if let Some(detail) = &row.detail {
+                cx.text(detail);
+            }
+            for step in &row.setup_steps {
+                cx.text(&format!("• {step}"));
+            }
+            if let Some(command) = &row.copy_command {
+                cx.horizontal(|cx| {
+                    cx.text(command);
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
+                        cx.copy_text(command);
+                    }
+                });
+            }
+            let base = cx.path().child(Segment::Index(index));
+            cx.horizontal(|cx| {
+                if let Some(label) = view.share_label {
+                    if cx.button(ButtonIcon::Glyph(glyph::PLAY), label) {
+                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
+                    }
+                }
+                if view.show_revoke && cx.button(ButtonIcon::Glyph(glyph::TRASH), "Revoke") {
+                    cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
+                }
+                if let Some(label) = view.shortcuts_label {
+                    if cx.button(ButtonIcon::Glyph(glyph::GEAR), label) {
+                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
+                    }
+                }
+            });
         }
     }
 }
@@ -347,6 +508,12 @@ pub struct ToolbarView<'a> {
 impl View for ToolbarView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
+            if cx.icon_button(
+                ButtonIcon::Glyph(glyph::MAGNIFYING_GLASS),
+                "Command palette",
+            ) {
+                cx.intent(Intent::Open(palette_path()));
+            }
             for page in self.pages {
                 if cx.tab_button(page.icon(), page.label(), *page == self.current) {
                     cx.intent(Intent::Select(page.path()));
@@ -964,6 +1131,583 @@ impl View for ActionFormView<'_> {
         cx.action_form(&mut draft.value);
         let path = Path::action(id);
         cx.update_strip(&path, "action", self.dirty);
+        if cx.button(ButtonIcon::Glyph(glyph::LIST_BULLETS), "Logs") {
+            cx.intent(Intent::Open(path.child(Segment::Named("logs"))));
+        }
+    }
+}
+
+/// The command palette's path: its `Open`/`Close` and its picks
+/// (`Index` into the shown rows) and search (`Field("search")`).
+pub fn palette_path() -> Path {
+    Path::named("palette")
+}
+
+/// The hotkey chooser's path; a pick is its `Index` into the
+/// chooser rows.
+pub fn chooser_path() -> Path {
+    Path::named("chooser")
+}
+
+/// The run Prompt's path (its Confirm/Close).
+pub fn run_prompt_path() -> Path {
+    Path::named("run-prompt")
+}
+
+/// A chooser row as derived: a chord-group header, or a macro
+/// offered under it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChooserRow {
+    Header(String),
+    Macro(String),
+}
+
+/// One option a run Prompt question offers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PromptOptionRow {
+    pub label: String,
+    /// The answer text this option writes (`Program~Name`).
+    pub wire: String,
+    /// A search area's grid, for its cell pick.
+    pub grid: Option<(i32, i32)>,
+}
+
+/// One run Prompt question as painted: its label, its variable,
+/// its kind's picker over `options`.
+pub struct PromptDisplayQuestion {
+    pub label: String,
+    pub variable: String,
+    pub kind: sqyre_next_domain::PromptQuestionKind,
+    pub options: Vec<PromptOptionRow>,
+}
+
+/// The run Prompt surface (waiting-actions.md): one section per
+/// question, each painting its kind's picker over the catalog
+/// options the app derived at ask time; Confirm only once every
+/// question has a non-empty answer.
+pub struct RunPromptView<'a> {
+    pub message: String,
+    pub questions: &'a [PromptDisplayQuestion],
+    pub answers: &'a mut Vec<String>,
+    pub cells: &'a mut Vec<sqyre_next_domain::CellSelection>,
+}
+
+impl RunPromptView<'_> {
+    fn show_body(&mut self, cx: &mut ShowCx<'_>) {
+        use sqyre_next_domain::PromptQuestionKind;
+        let title = if self.message.trim().is_empty() {
+            "Prompt".to_string()
+        } else {
+            self.message.clone()
+        };
+        cx.text(&title);
+        for (index, question) in self.questions.iter().enumerate() {
+            let label = if question.label.trim().is_empty() {
+                format!("Question {}", index + 1)
+            } else {
+                question.label.clone()
+            };
+            cx.scroll_vertical(|cx| {
+                cx.text(&label);
+                cx.text(&format!("→ {{{}}}", question.variable));
+                let answer = &mut self.answers[index];
+                match question.kind {
+                    PromptQuestionKind::Text => {
+                        let name = format!("Answer for {label}");
+                        cx.text_edit(&name, answer);
+                    }
+                    PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
+                        for option in &question.options {
+                            if cx.selectable_row(&option.label, *answer == option.wire) {
+                                *answer = option.wire.clone();
+                                self.cells[index] = sqyre_next_domain::CellSelection::default();
+                            }
+                        }
+                    }
+                    PromptQuestionKind::SearchArea => {
+                        let mut picked: Option<&PromptOptionRow> = None;
+                        for option in &question.options {
+                            let base = answer
+                                .split_once('@')
+                                .map_or(answer.as_str(), |(base, _)| base);
+                            if cx.selectable_row(&option.label, base == option.wire) {
+                                picked = Some(option);
+                            }
+                        }
+                        if let Some(option) = picked {
+                            *answer = option.wire.clone();
+                            self.cells[index] = sqyre_next_domain::CellSelection::default();
+                        }
+                        let base_wire = answer
+                            .split_once('@')
+                            .map_or(answer.as_str(), |(base, _)| base)
+                            .to_string();
+                        if let Some(option) = question.options.iter().find(|o| o.wire == base_wire)
+                        {
+                            if let Some((rows, cols)) = option.grid {
+                                for r in 1..=rows {
+                                    for c in 1..=cols {
+                                        let cell_label = format!("Cell {r},{c}");
+                                        let selected = self.cells[index].contains(r, c);
+                                        if cx.selectable_row(&cell_label, selected) {
+                                            if selected {
+                                                self.cells[index].remove(r, c);
+                                            } else {
+                                                self.cells[index].insert(r, c);
+                                            }
+                                            *answer = if self.cells[index].is_empty() {
+                                                option.wire.clone()
+                                            } else {
+                                                format!(
+                                                    "{}@{}",
+                                                    option.wire,
+                                                    self.cells[index].encode_suffix()
+                                                )
+                                            };
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    PromptQuestionKind::Item => {
+                        for option in &question.options {
+                            let selected = answer.lines().any(|line| line == option.wire);
+                            if cx.selectable_row(&option.label, selected) {
+                                let joined = {
+                                    let mut lines: Vec<&str> = answer
+                                        .lines()
+                                        .filter(|line| *line != option.wire)
+                                        .collect();
+                                    if !selected {
+                                        lines.push(&option.wire);
+                                    }
+                                    lines.join("\n")
+                                };
+                                *answer = joined;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        let ready = self.answers.len() == self.questions.len()
+            && self.answers.iter().all(|answer| !answer.trim().is_empty());
+        cx.horizontal(|cx| {
+            if cx.icon_button_enabled(
+                ButtonIcon::Glyph(glyph::CHECK),
+                "Confirm",
+                ready,
+                "Answer every question first",
+            ) {
+                cx.intent(Intent::Confirm(run_prompt_path()));
+            }
+            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                cx.intent(Intent::Close(run_prompt_path()));
+            }
+        });
+    }
+}
+
+/// One derived display row of an action's log (action-logs.md):
+/// one list in log order, attempts as sections.
+#[derive(Clone, Debug)]
+pub enum LogDisplayRow {
+    Section {
+        index: usize,
+        label: String,
+        /// Entries in the section.
+        count: usize,
+        collapsed: bool,
+    },
+    Text(String),
+    Image {
+        entry: usize,
+        ordinal: usize,
+        image: sqyre_next_ports::LogImage,
+        marks: Vec<sqyre_next_ports::DesktopRect>,
+    },
+    Item {
+        entry: usize,
+        ordinal: usize,
+        card: sqyre_next_ports::ItemCard,
+    },
+    Detail(String),
+    FindsLine(String),
+    Find {
+        entry: usize,
+        find: usize,
+        label: String,
+        pinned: bool,
+    },
+}
+
+/// Flatten log `entries` into display rows: the entries before
+/// the first attempt under "Start", each Section its own group;
+/// `query` filters entries by any of their lines.
+pub fn build_log_rows(
+    entries: &[sqyre_next_ports::LogEntry],
+    query: &str,
+    collapsed: &std::collections::HashSet<usize>,
+    pinned: Option<(usize, usize)>,
+) -> Vec<LogDisplayRow> {
+    use sqyre_next_ports::LogEntry;
+    let matches = |entry: &LogEntry| {
+        query.trim().is_empty() || entry.lines().iter().any(|line| name_matches(query, line))
+    };
+    // Section sizes per entry, in log order.
+    let mut counts: Vec<usize> = Vec::new();
+    let mut current = 0usize;
+    for entry in entries {
+        if matches!(entry, LogEntry::Section(_)) {
+            current = counts.len();
+            counts.push(0);
+        } else {
+            if counts.is_empty() {
+                counts.push(0);
+            }
+            counts[current] += 1;
+        }
+    }
+    let mut rows = Vec::new();
+    let mut section = 0usize;
+    let mut ordinal = 0usize;
+    let mut started = false;
+    for (index, entry) in entries.iter().enumerate() {
+        if let LogEntry::Section(label) = entry {
+            if started {
+                section += 1;
+            }
+            started = true;
+            rows.push(LogDisplayRow::Section {
+                index: section,
+                label: label.clone(),
+                count: counts.get(section).copied().unwrap_or(0),
+                collapsed: collapsed.contains(&section),
+            });
+            continue;
+        }
+        if !started {
+            started = true;
+            rows.push(LogDisplayRow::Section {
+                index: 0,
+                label: "Start".to_string(),
+                count: counts.first().copied().unwrap_or(0),
+                collapsed: collapsed.contains(&0),
+            });
+        }
+        if !matches(entry) {
+            continue;
+        }
+        match entry {
+            LogEntry::Text(text) => rows.push(LogDisplayRow::Text(text.clone())),
+            LogEntry::Image(image) => {
+                let marks = image
+                    .annotations
+                    .iter()
+                    .map(|annotation| annotation.rect)
+                    .collect();
+                rows.push(LogDisplayRow::Image {
+                    entry: index,
+                    ordinal,
+                    image: image.clone(),
+                    marks,
+                });
+                ordinal += 1;
+            }
+            LogEntry::Item(card) => {
+                rows.push(LogDisplayRow::Item {
+                    entry: index,
+                    ordinal,
+                    card: card.clone(),
+                });
+                ordinal += 1;
+                for detail in &card.details {
+                    rows.push(LogDisplayRow::Detail(detail.clone()));
+                }
+                for (find_index, find) in card.finds.iter().enumerate() {
+                    rows.push(LogDisplayRow::Find {
+                        entry: index,
+                        find: find_index,
+                        label: find_label(find),
+                        pinned: pinned == Some((index, find_index)),
+                    });
+                }
+            }
+            LogEntry::Finds { text, finds } => {
+                rows.push(LogDisplayRow::FindsLine(text.clone()));
+                for (find_index, find) in finds.iter().enumerate() {
+                    rows.push(LogDisplayRow::Find {
+                        entry: index,
+                        find: find_index,
+                        label: find_label(find),
+                        pinned: pinned == Some((index, find_index)),
+                    });
+                }
+            }
+            LogEntry::Section(_) => {}
+        }
+    }
+    rows
+}
+
+fn find_label(find: &sqyre_next_ports::LogFind) -> String {
+    let s = find.screen;
+    let at = format!("({},{})-({},{})", s.x, s.y, s.right(), s.bottom());
+    match &find.detail {
+        Some(detail) => format!("{} — {detail} screen {at}", find.label),
+        None => format!("{} screen {at}", find.label),
+    }
+}
+
+/// The Logs window (Window surface): one action's log, following
+/// its entries while shown. Sections collapse by their header
+/// button; an image expands to its zoom view on click; a find
+/// row pins (its desktop outline is the overlay's to paint).
+pub struct LogsWindowView<'a> {
+    pub path: Path,
+    pub title: String,
+    pub rows: &'a [LogDisplayRow],
+    pub query: &'a mut String,
+    pub expanded_image: Option<usize>,
+    pub zoom_states: &'a mut Vec<ImageViewState>,
+}
+
+impl View for LogsWindowView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.horizontal(|cx| {
+            cx.search_row("logs", None, self.query, None);
+            if cx.icon_button(ButtonIcon::Glyph(glyph::ERASER), "Clear log") {
+                let path = self.path.child(Segment::Field("log-clear"));
+                cx.intent(Intent::Edited(path));
+            }
+        });
+        if self.rows.is_empty() {
+            cx.text("No logs yet");
+            return;
+        }
+        let expanded = self.expanded_image;
+        let mut hidden = false;
+        cx.scroll_vertical(|cx| {
+            for row in self.rows {
+                match row {
+                    LogDisplayRow::Section {
+                        index,
+                        label,
+                        count,
+                        collapsed: is_collapsed,
+                    } => {
+                        hidden = *is_collapsed;
+                        let icon = if *is_collapsed {
+                            ButtonIcon::Glyph(glyph::CARET_RIGHT)
+                        } else {
+                            ButtonIcon::Glyph(glyph::CARET_DOWN)
+                        };
+                        if cx.button(icon, &format!("{label} ({count})")) {
+                            let path = self
+                                .path
+                                .child(Segment::Field("log-section"))
+                                .child(Segment::Index(*index));
+                            cx.intent(Intent::Edited(path));
+                        }
+                    }
+                    _ if hidden => {}
+                    LogDisplayRow::Text(text) | LogDisplayRow::Detail(text) => {
+                        cx.text(text);
+                    }
+                    LogDisplayRow::FindsLine(text) => {
+                        cx.text(text);
+                    }
+                    LogDisplayRow::Image {
+                        ordinal,
+                        image,
+                        marks,
+                        ..
+                    } => {
+                        cx.text(&image.label);
+                        if let Some(state) = self.zoom_states.get_mut(*ordinal) {
+                            if cx.log_image(image, state, expanded == Some(*ordinal), marks) {
+                                let path = self
+                                    .path
+                                    .child(Segment::Field("log-image"))
+                                    .child(Segment::Index(*ordinal));
+                                cx.intent(Intent::Edited(path));
+                            }
+                        }
+                    }
+                    LogDisplayRow::Item { ordinal, card, .. } => {
+                        cx.text(&format!("{} — {}", card.title, card.summary));
+                        let marks = card
+                            .thumbnail
+                            .annotations
+                            .iter()
+                            .map(|annotation| annotation.rect)
+                            .collect::<Vec<_>>();
+                        if let Some(state) = self.zoom_states.get_mut(*ordinal) {
+                            if cx.log_image(
+                                &card.thumbnail,
+                                state,
+                                expanded == Some(*ordinal),
+                                &marks,
+                            ) {
+                                let path = self
+                                    .path
+                                    .child(Segment::Field("log-image"))
+                                    .child(Segment::Index(*ordinal));
+                                cx.intent(Intent::Edited(path));
+                            }
+                        }
+                    }
+                    LogDisplayRow::Find {
+                        entry,
+                        find,
+                        label,
+                        pinned,
+                    } => {
+                        if cx.selectable_row(label, *pinned) {
+                            let path = self
+                                .path
+                                .child(Segment::Field("log-find"))
+                                .child(Segment::Index(*entry))
+                                .child(Segment::Index(*find));
+                            cx.intent(Intent::Edited(path));
+                        }
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Everything that opens over a page (page-shell): the palette,
+/// the hotkey chooser, the Logs window and the run Prompt, plus
+/// the shell's own shortcuts (Ctrl/Cmd+K, undo/redo, Add Action,
+/// Delete on the selection — surfaces.md's gate: never while a
+/// text field holds focus or a blocking surface is open).
+pub struct ShellOverlaysView<'a> {
+    pub palette_open: bool,
+    pub palette_open_now: bool,
+    pub palette_query: &'a mut String,
+    pub palette_rows: &'a [sqyre_next_ui::PaletteRowView],
+    pub palette_selected: &'a mut usize,
+    pub chooser_rows: Option<&'a [ChooserRow]>,
+    /// The Logs window's open state (its close button writes it).
+    pub logs_open: &'a mut bool,
+    pub logs: Option<LogsWindowView<'a>>,
+    pub prompt: Option<RunPromptView<'a>>,
+    /// A recorder prompt or a delete confirm owns the keys.
+    pub suspended: bool,
+    pub selected_path: Option<Path>,
+    pub page: PageKind,
+}
+
+impl View for ShellOverlaysView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let presses = cx.key_presses();
+        let prompt_open = self.prompt.is_some();
+        let blocked = self.suspended || prompt_open || self.chooser_rows.is_some();
+        // Ctrl/Cmd+K toggles the palette, unless a blocking
+        // surface owns the keys (a recorder, a confirm, a run
+        // Prompt, the chooser): shell.md, surfaces.md.
+        if presses.palette && !blocked {
+            if self.palette_open {
+                cx.intent(Intent::Close(palette_path()));
+            } else {
+                cx.intent(Intent::Open(palette_path()));
+            }
+        }
+        if self.palette_open && !blocked {
+            let outcome = cx.palette(
+                &palette_path(),
+                self.palette_query,
+                self.palette_rows,
+                self.palette_selected,
+                self.palette_open_now,
+            );
+            match outcome {
+                sqyre_next_ui::PaletteOutcome::Picked(index) => {
+                    let path = palette_path().child(Segment::Index(index));
+                    cx.intent(Intent::Edited(path));
+                }
+                sqyre_next_ui::PaletteOutcome::QueryChanged
+                | sqyre_next_ui::PaletteOutcome::EscapeClear => {
+                    let path = palette_path().child(Segment::Field("search"));
+                    cx.intent(Intent::Edited(path));
+                }
+                sqyre_next_ui::PaletteOutcome::EscapeClose
+                | sqyre_next_ui::PaletteOutcome::Closed => {
+                    cx.intent(Intent::Close(palette_path()));
+                }
+                sqyre_next_ui::PaletteOutcome::Moved | sqyre_next_ui::PaletteOutcome::Open => {}
+            }
+        } else if !blocked && !cx.text_focused() {
+            if presses.undo {
+                cx.intent(Intent::Run(Path::root(), Command::Undo));
+            } else if presses.redo {
+                cx.intent(Intent::Run(Path::root(), Command::Redo));
+            } else if presses.add_action {
+                cx.intent(Intent::Open(Path::named("add-action")));
+            } else if presses.delete {
+                if let Some(path) = &self.selected_path {
+                    cx.intent(Intent::Run(path.clone(), Command::Delete));
+                }
+            }
+        }
+        // Esc with nothing open returns to the macro page
+        // (surfaces.md), the last step of its cascade.
+        if presses.escape
+            && !self.palette_open
+            && !blocked
+            && self.logs.is_none()
+            && !cx.text_focused()
+            && self.page != PageKind::Macros
+        {
+            cx.intent(Intent::Select(PageKind::Macros.path()));
+        }
+        if let Some(rows) = self.chooser_rows {
+            cx.prompt_dialog(&chooser_path(), |cx| {
+                cx.text("Choose a macro");
+                for (index, row) in rows.iter().enumerate() {
+                    match row {
+                        ChooserRow::Header(label) => {
+                            cx.text(label);
+                        }
+                        ChooserRow::Macro(name) => {
+                            if cx.button(ButtonIcon::Glyph(glyph::PLAY), name) {
+                                let path = chooser_path().child(Segment::Index(index));
+                                cx.intent(Intent::Edited(path));
+                            }
+                        }
+                    }
+                }
+                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                    cx.intent(Intent::Close(chooser_path()));
+                }
+            });
+        }
+        if let Some(logs) = self.logs.as_mut() {
+            let path = logs.path.clone();
+            let title = logs.title.clone();
+            cx.window_surface(&path, &title, self.logs_open, logs);
+        }
+        if let Some(prompt) = self.prompt.as_mut() {
+            let path = run_prompt_path();
+            cx.prompt_dialog(&path, |cx| prompt.show_body(cx));
+        }
+    }
+}
+
+/// The root the shell shows: the derived root (toolbar, status,
+/// page) first, then the page-shell overlays over it.
+pub struct ShellRootView<'a> {
+    pub root: SqyreRoot<'a>,
+    pub overlays: ShellOverlaysView<'a>,
+}
+
+impl View for ShellRootView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        self.root.show(cx);
+        self.overlays.show(cx);
     }
 }
 

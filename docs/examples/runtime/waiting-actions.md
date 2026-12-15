@@ -40,6 +40,8 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_stop_during_a_continue_key_wait_ends_the_run`
 - the one where a Prompt is answered, then cancelled → the answer is in its variable (and not in the log), then the run stops  
   `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_prompt_writes_its_answers_and_cancel_stops_the_run`
+- the one where a run reaches a Prompt → its questions paint on the prompt surface over the catalog the run launched with, and Confirm hands the typed answers to the waiting run  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_prompt_answer_reaches_the_waiting_run`
 
 ### Detection waits
 

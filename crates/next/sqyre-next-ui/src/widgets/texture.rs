@@ -92,6 +92,36 @@ impl TextureStore {
         texture
     }
 
+    /// The texture for raw RGBA `pixels` of `width` × `height`
+    /// (a run log's kept frame, cached by content), or `None` when
+    /// the pixels do not fit the size.
+    pub(crate) fn rgba(
+        &mut self,
+        ctx: &egui::Context,
+        name: &'static str,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+    ) -> Option<egui::TextureHandle> {
+        if width == 0
+            || height == 0
+            || pixels.len() != width as usize * height as usize * 4
+            || pixels.len() > MAX_IMAGE_BYTES
+        {
+            return None;
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        use std::hash::Hash;
+        (width, height, pixels).hash(&mut hasher);
+        let key = TextureKey::Image(hasher.finish());
+        if let Some(texture) = self.textures.get(&key) {
+            return Some(texture.clone());
+        }
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], pixels);
+        Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
+    }
+
     /// The decoded texture for image `bytes` (cached by content),
     /// or `None` when they do not decode.
     pub(crate) fn bytes(

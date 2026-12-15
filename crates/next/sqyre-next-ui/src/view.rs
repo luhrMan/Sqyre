@@ -652,6 +652,210 @@ impl<'a> ShowCx<'a> {
         });
     }
 
+    /// Whether a text field holds the keyboard focus: a shell
+    /// shortcut acts only when it does not (surfaces.md).
+    pub fn text_focused(&self) -> bool {
+        self.ui.ctx().egui_wants_keyboard_input()
+    }
+
+    /// The key presses this frame offered, raw (the caller gates
+    /// them: surfaces.md's shortcut rule). Chords match their
+    /// event's own modifiers, as the tree's Alt+Arrow does.
+    pub fn key_presses(&self) -> KeyPresses {
+        let mut presses = KeyPresses::default();
+        self.ui.input(|i| {
+            for event in &i.events {
+                let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } = event
+                else {
+                    continue;
+                };
+                let command = modifiers.command;
+                match key {
+                    egui::Key::K if command && !modifiers.shift && !modifiers.alt => {
+                        presses.palette = true;
+                    }
+                    egui::Key::Z if command && !modifiers.shift => presses.undo = true,
+                    egui::Key::Y if command && !modifiers.shift => presses.redo = true,
+                    egui::Key::Z if command && modifiers.shift => presses.redo = true,
+                    egui::Key::A if command => presses.add_action = true,
+                    egui::Key::Delete => presses.delete = true,
+                    egui::Key::ArrowUp => presses.up = true,
+                    egui::Key::ArrowDown => presses.down = true,
+                    egui::Key::Enter => presses.enter = true,
+                    egui::Key::Escape => presses.escape = true,
+                    _ => {}
+                }
+            }
+        });
+        presses
+    }
+
+    /// Copy `text` to the clipboard (a permission row's shell
+    /// command). The text is the caller's, already on screen.
+    pub fn copy_text(&self, text: &str) {
+        self.ui.ctx().copy_text(text.to_string());
+    }
+
+    /// A blocking prompt surface at `path` (the Prompt kind)
+    /// whose body `contents` paints, buttons included: the run
+    /// Prompt and the hotkey chooser. Opening and closing are the
+    /// caller's state, as in [`Self::confirm_prompt`].
+    pub fn prompt_dialog(&mut self, path: &Path, contents: impl FnOnce(&mut ShowCx<'_>)) {
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let id = ui.make_persistent_id(path);
+        crate::surface::Surface::prompt(id).show(ui, |ui| {
+            let mut cx =
+                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
+            contents(&mut cx);
+        });
+    }
+
+    /// A closable window surface at `path` (the Window kind):
+    /// `open` is the caller's view state, written false by egui's
+    /// close button. Returns whether it showed this frame.
+    pub fn window_surface<V: View>(
+        &mut self,
+        path: &Path,
+        title: &str,
+        open: &mut bool,
+        view: &mut V,
+    ) -> bool {
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let id = ui.make_persistent_id(path);
+        crate::surface::Surface::window_open(id, title, open).show(ui, |ui| {
+            let mut cx =
+                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
+            view.show(&mut cx);
+        })
+    }
+
+    /// The command palette (Popup kind, anchored top-centre):
+    /// its search field (focused when it appears), the rows the
+    /// app derived, and the keys Sqyre decides (surfaces.md: Esc
+    /// clears a typed query, then closes). `selected` is the
+    /// keyboard selection, adjusted here in place.
+    pub fn palette(
+        &mut self,
+        path: &Path,
+        query: &mut String,
+        rows: &[PaletteRowView],
+        selected: &mut usize,
+        open_now: bool,
+    ) -> PaletteOutcome {
+        // Esc is consumed before the popup sees it, so it can
+        // clear the query first and keep the palette open. The
+        // popup still shows this frame (forced open): skipping
+        // a frame of showing would let it close itself.
+        let escape = self
+            .ui
+            .input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
+        let mut escape_clear = false;
+        if escape {
+            if query.is_empty() {
+                return PaletteOutcome::EscapeClose;
+            }
+            query.clear();
+            *selected = 0;
+            escape_clear = true;
+        }
+        let mut outcome = PaletteOutcome::Open;
+        let (step, enter) = self.ui.input_mut(|i| {
+            if take_key(&mut i.events, egui::Key::ArrowUp) {
+                (Some(-1i32), false)
+            } else if take_key(&mut i.events, egui::Key::ArrowDown) {
+                (Some(1i32), false)
+            } else {
+                (None, take_key(&mut i.events, egui::Key::Enter))
+            }
+        });
+        if let Some(step) = step {
+            if rows.is_empty() {
+                *selected = 0;
+            } else {
+                let next = (*selected as i32 + step).clamp(0, rows.len() as i32 - 1);
+                *selected = next as usize;
+            }
+            outcome = PaletteOutcome::Moved;
+        } else if enter {
+            if rows.is_empty() {
+                return PaletteOutcome::Open;
+            }
+            return PaletteOutcome::Picked((*selected).min(rows.len() - 1));
+        }
+        let content = self.ui.ctx().content_rect();
+        let width = content.width() * 0.5;
+        let top = content.top() + sqyre_next_theme::Size::EditorMin.points();
+        let anchor = egui::Rect::from_min_size(
+            egui::pos2(content.center().x - width / 2.0, top),
+            egui::vec2(width, 0.0),
+        );
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let id = ui.make_persistent_id(path);
+        let mut picked = None;
+        let mut changed = false;
+        let shown = crate::surface::Surface::context_menu(
+            id,
+            egui::PopupAnchor::ParentRect(anchor),
+            open_now || escape_clear,
+        )
+        .show(ui, |ui| {
+            let mut cx =
+                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
+            let response = widgets::singleline_response(cx.ui(), "Search commands", query);
+            if open_now {
+                response.request_focus();
+            }
+            changed = response.changed();
+            if rows.is_empty() {
+                if query.trim().is_empty() {
+                    cx.text("No commands");
+                } else {
+                    cx.text(&format!("No match for \"{}\"", query.trim()));
+                }
+            } else {
+                picked = widgets::palette::palette_rows(ui, rows, *selected);
+            }
+        });
+        if let Some(index) = picked {
+            return PaletteOutcome::Picked(index);
+        }
+        if escape_clear {
+            return PaletteOutcome::EscapeClear;
+        }
+        if changed {
+            return PaletteOutcome::QueryChanged;
+        }
+        if !shown {
+            return PaletteOutcome::Closed;
+        }
+        outcome
+    }
+
+    /// One run-log frame (`image`) with its marks outlined:
+    /// fitted, zoomable, expanded to its zoom view when
+    /// `expanded`. Returns whether it was clicked.
+    pub fn log_image(
+        &mut self,
+        image: &sqyre_next_ports::LogImage,
+        state: &mut crate::widgets::image_view::ImageViewState,
+        expanded: bool,
+        marks: &[sqyre_next_ports::DesktopRect],
+    ) -> bool {
+        let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
+        let available = ui.available_width();
+        let box_size = if expanded {
+            egui::vec2(available, (available * 1.5).clamp(240.0, 480.0))
+        } else {
+            egui::vec2(available, (available * 0.75).clamp(80.0, 240.0))
+        };
+        widgets::image_view::log_image_view(ui, textures, state, image, marks, box_size, theme)
+    }
+
     /// The action tree over `rows` (app-cached, in pre-order),
     /// scrolled in its own area and keyed by this node's path.
     pub fn tree_view(
@@ -676,6 +880,76 @@ impl<'a> ShowCx<'a> {
             })
             .inner
     }
+}
+
+/// The key presses one frame offered (see
+/// [`ShowCx::key_presses`]): shell chords and the palette's own
+/// navigation, raw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyPresses {
+    /// Ctrl/Cmd+K: the command palette toggle.
+    pub palette: bool,
+    /// Ctrl/Cmd+Z.
+    pub undo: bool,
+    /// Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y.
+    pub redo: bool,
+    /// Ctrl/Cmd+A: open the Add Action picker.
+    pub add_action: bool,
+    /// The Delete key, on a selection.
+    pub delete: bool,
+    pub up: bool,
+    pub down: bool,
+    pub enter: bool,
+    pub escape: bool,
+}
+
+/// Take one pressed `key` event out of this frame's input, if it
+/// is there (the palette consumes its own keys before the popup
+/// and the text field see them).
+fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {
+    if let Some(pos) = events.iter().position(|event| {
+        matches!(
+            event,
+            egui::Event::Key {
+                key: pressed,
+                pressed: true,
+                ..
+            } if *pressed == key
+        )
+    }) {
+        events.remove(pos);
+        true
+    } else {
+        false
+    }
+}
+
+/// One palette row, as the app derived it (lists.md: A–Z, no
+/// ranking): its label, its hint, its leading icon.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaletteRowView {
+    pub label: String,
+    pub hint: String,
+    pub icon: ButtonIcon,
+}
+
+/// What the palette did this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaletteOutcome {
+    /// The row at this index into the shown rows was picked.
+    Picked(usize),
+    /// The search text changed: the app refilters its rows.
+    QueryChanged,
+    /// Arrow keys moved the keyboard selection.
+    Moved,
+    /// Esc cleared the typed query; the palette stays open.
+    EscapeClear,
+    /// Esc on an empty query: the palette closes.
+    EscapeClose,
+    /// The popup closed itself (a press outside it).
+    Closed,
+    /// Still open, nothing happened.
+    Open,
 }
 
 /// What a menu row did this frame.

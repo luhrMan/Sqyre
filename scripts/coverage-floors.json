@@ -229,6 +229,12 @@
       "note": "template and pixel search over vision: one region per capture, the matcher's own close distance when unset; measured−2pp 2026-12-13"
     },
     {
+      "name": "next-adapters-probe",
+      "path": "sqyre-next-adapters/src/probe.rs",
+      "floor": 23.0,
+      "note": "Permissions probe rows and portal actions over the kept probe; the live probe itself runs only from the Settings page; measured−2pp 2026-12-14"
+    },
+    {
       "name": "sqyre-next-theme",
       "path": "/sqyre-next-theme/",
       "floor": 85.4,
@@ -239,6 +245,12 @@
       "path": "/sqyre-next-ui/",
       "floor": 52.7,
       "note": "whole crate (renderer; shell/live paths stay lightly covered until the pages complete); measured−2pp 2026-12-13"
+    },
+    {
+      "name": "next-ui-palette",
+      "path": "sqyre-next-ui/src/widgets/palette.rs",
+      "floor": 86.6,
+      "note": "the command palette's rows: the selection window over A–Z entries; measured−2pp 2026-12-14"
     },
     {
       "name": "sqyre-next-app",

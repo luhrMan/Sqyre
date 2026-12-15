@@ -26,6 +26,13 @@ A preference the user changes is saved once it settles and comes back next time,
 - "Only needed" filtering counts rows that still require action.
 - Revoking portal permission marks related rows as needed again.
 
+## Examples
+
+- the one where the probe finds one permission needed and one granted → the Permissions nav row warns, both rows show, and "Only needed" hides the granted one  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::permissions_section_rows_and_only_needed`
+- the one where the portal grants are revoked → the portal rows are needed again, the rest untouched  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::revoke_marks_portal_rows_needed`
+
 ## Out of scope
 
 - First-run permissions intro wizard chrome (shell lifecycle)

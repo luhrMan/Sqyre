@@ -4942,6 +4942,7 @@ dependencies = [
  "sqyre-next-domain",
  "sqyre-next-ports",
  "sqyre-ports",
+ "sqyre-probe",
  "sqyre-vision",
  "tempfile",
  "thiserror 2.0.21",

@@ -19,6 +19,33 @@ struct Fixture<A: App> {
     textures: crate::widgets::texture::TextureStore,
 }
 
+/// A key a consumer-crate test presses, without naming egui
+/// (the app crate names no egui type, I19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TestKey {
+    K,
+    Z,
+    Enter,
+    Escape,
+    Delete,
+    ArrowUp,
+    ArrowDown,
+}
+
+impl TestKey {
+    fn egui_key(self) -> egui::Key {
+        match self {
+            TestKey::K => egui::Key::K,
+            TestKey::Z => egui::Key::Z,
+            TestKey::Enter => egui::Key::Enter,
+            TestKey::Escape => egui::Key::Escape,
+            TestKey::Delete => egui::Key::Delete,
+            TestKey::ArrowUp => egui::Key::ArrowUp,
+            TestKey::ArrowDown => egui::Key::ArrowDown,
+        }
+    }
+}
+
 /// Drives one fixture app headlessly: frames, clicks, label queries
 /// and screenshots, with the real shell frame loop.
 pub struct Harness<A: App> {
@@ -111,6 +138,21 @@ impl<A: App> Harness<A> {
         self.inner.get_by_label(label).scroll_to_me();
         self.inner.run();
         self.inner.get_by_label(label).click_secondary();
+    }
+
+    /// Press a [`TestKey`]: the egui-free vocabulary consumer
+    /// crates test with (the app names no egui type, I19), and
+    /// the renderer's own fixtures use too, so no public item
+    /// here names an egui type.
+    pub fn press_test_key(&mut self, key: TestKey) {
+        self.inner.key_press(key.egui_key());
+    }
+
+    /// Press a [`TestKey`] with the platform command modifier
+    /// (Ctrl on Linux/Windows, Cmd on macOS) held.
+    pub fn press_command_test_key(&mut self, key: TestKey) {
+        self.inner
+            .key_press_modifiers(egui::Modifiers::COMMAND, key.egui_key());
     }
 
     /// Press Alt+ArrowDown (`down`) or Alt+ArrowUp, then release.
@@ -328,6 +370,284 @@ mod tests {
         harness.run();
         assert!(harness.has_label("Deep content"));
         audit_shot(&mut harness, "window-surface");
+    }
+
+    struct PaletteRoot<'a> {
+        query: &'a mut String,
+        selected: &'a mut usize,
+        picked: &'a mut Option<usize>,
+        closed: &'a mut bool,
+        open_now: &'a mut bool,
+    }
+
+    impl View for PaletteRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let rows = vec![
+                crate::PaletteRowView {
+                    label: "Farm".into(),
+                    hint: "Macro".into(),
+                    icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                },
+                crate::PaletteRowView {
+                    label: "Fish".into(),
+                    hint: "Macro".into(),
+                    icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                },
+                crate::PaletteRowView {
+                    label: "Feed".into(),
+                    hint: "Macro".into(),
+                    icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                },
+            ];
+            let outcome = cx.palette(
+                &Path::named("palette"),
+                self.query,
+                &rows,
+                self.selected,
+                *self.open_now,
+            );
+            *self.open_now = false;
+            match outcome {
+                crate::PaletteOutcome::Picked(index) => *self.picked = Some(index),
+                crate::PaletteOutcome::EscapeClose | crate::PaletteOutcome::Closed => {
+                    *self.closed = true;
+                }
+                crate::PaletteOutcome::QueryChanged
+                | crate::PaletteOutcome::EscapeClear
+                | crate::PaletteOutcome::Moved
+                | crate::PaletteOutcome::Open => {}
+            }
+        }
+    }
+
+    struct PaletteApp {
+        query: String,
+        selected: usize,
+        picked: Option<usize>,
+        closed: bool,
+        open_now: bool,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl PaletteApp {
+        fn new() -> Self {
+            Self {
+                query: String::new(),
+                selected: 0,
+                picked: None,
+                closed: false,
+                open_now: true,
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for PaletteApp {
+        type Root<'a> = PaletteRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: PaletteRoot {
+                    query: &mut self.query,
+                    selected: &mut self.selected,
+                    picked: &mut self.picked,
+                    closed: &mut self.closed,
+                    open_now: &mut self.open_now,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// The palette opens focused on its search, arrows move its
+    /// keyboard selection and Enter picks it (surfaces.md).
+    #[test]
+    fn palette_arrows_move_and_enter_picks() {
+        let mut harness = Harness::new(PaletteApp::new());
+        harness.run_steps(3);
+        assert!(harness.has_label("Search commands"), "palette search shows");
+        assert!(harness.has_label_contains("Farm"), "rows show");
+        audit_shot(&mut harness, "palette");
+        harness.press_test_key(TestKey::ArrowDown);
+        harness.run_steps(2);
+        assert_eq!(harness.state().selected, 1, "the selection moved");
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(2);
+        assert_eq!(harness.state().picked, Some(1), "Enter picked the row");
+    }
+
+    /// Esc clears a typed query first, then closes (surfaces.md).
+    #[test]
+    fn palette_escape_clears_query_then_closes() {
+        let mut harness = Harness::new(PaletteApp::new());
+        harness.state_mut().query = "fa".into();
+        harness.run_steps(3);
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        assert!(harness.state().query.is_empty(), "first Esc only cleared");
+        assert!(!harness.state().closed, "still open after clearing");
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        assert!(harness.state().closed, "second Esc closed it");
+    }
+
+    struct LabelRoot(&'static str);
+
+    impl View for LabelRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text(self.0);
+        }
+    }
+
+    struct WindowOpenRoot<'a> {
+        open: &'a mut bool,
+    }
+
+    impl View for WindowOpenRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let mut child = LabelRoot("Log content");
+            cx.window_surface(&Path::named("logs"), "Logs", self.open, &mut child);
+        }
+    }
+
+    struct WindowOpenApp {
+        open: bool,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for WindowOpenApp {
+        type Root<'a> = WindowOpenRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: WindowOpenRoot {
+                    open: &mut self.open,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A closable window follows its caller's open state: the
+    /// close button (or Esc) writes it false, the window goes.
+    #[test]
+    fn window_surface_follows_its_open_state() {
+        let mut harness = Harness::new(WindowOpenApp {
+            open: true,
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run();
+        assert!(harness.has_label("Log content"), "window contents show");
+        audit_shot(&mut harness, "window-open-surface");
+        harness.state_mut().open = false;
+        harness.run();
+        assert!(
+            !harness.has_label("Log content"),
+            "closing the state closes the window"
+        );
+    }
+
+    struct LogImageRoot<'a> {
+        state: &'a mut crate::ImageViewState,
+        clicked: &'a mut bool,
+    }
+
+    impl View for LogImageRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let image = sqyre_next_ports::LogImage {
+                label: "region".into(),
+                width: 2,
+                height: 2,
+                rgba: std::sync::Arc::new(vec![
+                    255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255,
+                ]),
+                annotations: Vec::new(),
+            };
+            if cx.log_image(
+                &image,
+                self.state,
+                false,
+                &[sqyre_next_ports::DesktopRect::new(0, 0, 1, 1)],
+            ) {
+                *self.clicked = true;
+            }
+        }
+    }
+
+    struct LogImageApp {
+        state: crate::ImageViewState,
+        clicked: bool,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for LogImageApp {
+        type Root<'a> = LogImageRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: LogImageRoot {
+                    state: &mut self.state,
+                    clicked: &mut self.clicked,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A log frame paints its texture under its label, marks and
+    /// all, without needing saved image bytes (action-logs.md).
+    #[test]
+    fn log_image_paints_its_frame() {
+        let mut harness = Harness::new(LogImageApp {
+            state: crate::ImageViewState::default(),
+            clicked: false,
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run();
+        assert!(harness.has_label("region"), "the frame is named");
+        audit_shot(&mut harness, "log-image");
     }
 
     struct PromptRoot<'a> {

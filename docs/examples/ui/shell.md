@@ -43,6 +43,11 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/next/sqyre-next-app/src/lib.rs::command_enablement_table`
+- the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_opens_filters_and_picks`
+- the one where Delete is pressed on the selected action, then Ctrl/Cmd+Z → the delete asks first, Cancel keeps it, and undo undoes the last change  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::shell_shortcuts_delete_and_undo`
 - the one where a declared Number variable starts with a non-number → its row is marked, the macro does not run, and saving elsewhere does not rewrite it; an empty start is allowed  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_number_variable_start_must_be_a_number`
 - the one where db.yaml holds a macro that does not load → it stays in the library and is saved back as written  

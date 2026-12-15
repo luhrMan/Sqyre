@@ -1017,7 +1017,24 @@ whose only command is Delete through the door by name), the
 macro's meta edits in the centre over its own draft, and
 Alt+Arrow moves an action beside its sibling. The Add Action
 picker inserts a blank of any type at the selected place as one
-commit and selects it.
+commit and selects it. Commit 6 has landed: `page-shell` (the
+command palette, Ctrl/Cmd+K or the toolbar button — commands
+always, macro and program-entity jumps with a query, A–Z with
+no ranking, mutating commands out while a macro runs; shell
+shortcuts — undo/redo, Add Action, Delete on the selection —
+under `surfaces.md`'s gate; the hotkey chooser over a fired
+chord's group, a lone fire launching directly; the Logs window,
+a Window surface from the action form's Logs button, sections
+collapsed but Start and the latest, finds pinned here with
+their desktop outline painting with `next-overlay`'s marks
+surface; the run Prompt surface over one shared prompt service,
+every question kind's picker over the launch snapshot, Cancel
+stopping the run; Settings → Permissions — probe rows from
+`sqyre-next-adapters` over the kept probe, refreshed off the UI
+thread through Jobs, only-needed filtering, revoke marking the
+portal rows needed again before the re-probe; and startup
+pruning of old trash in `SqyreApp::load`, a failure a root
+problem and a log line, never a refused start).
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

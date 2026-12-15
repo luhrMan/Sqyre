@@ -18,6 +18,7 @@ mod hooks;
 mod input;
 mod map;
 mod ocr;
+mod probe;
 mod search;
 mod window;
 
@@ -26,5 +27,9 @@ pub use capture::OsCapture;
 pub use hooks::{HooksError, OsHooks};
 pub use input::{OsHeldInputs, OsInput};
 pub use ocr::VisionOcr;
+pub use probe::{
+    open_system_shortcuts, portal_session, probe_permissions, request_share_screen,
+    revoke_portal_grants, system_shortcuts_button, PermStatus, PermissionRow, ProbeError,
+};
 pub use search::VisionSearch;
 pub use window::OsWindows;

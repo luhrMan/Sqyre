@@ -149,12 +149,31 @@ pub(crate) fn search_row(
             + usize::from(!query.is_empty())
             + usize::from(sort.is_some())
             + usize::from(show_new);
-        if super::singleline_bounded(
+        let response = super::singleline_bounded_response(
             ui,
             &label,
             query,
             super::bare_icon_width(ui) * buttons as f32,
-        ) {
+        );
+        // `/` focuses this search unless another field has focus
+        // (surfaces.md).
+        let slash = !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key {
+                            key: egui::Key::Slash,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+        if slash {
+            response.request_focus();
+        }
+        if response.changed() {
             outcome.changed = true;
         }
         if !query.is_empty() && super::icon_button(ui, &ButtonIcon::Glyph(glyph::X), "Clear search")

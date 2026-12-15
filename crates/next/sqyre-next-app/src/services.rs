@@ -7,9 +7,12 @@
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use parking_lot::{Condvar, Mutex};
 use sqyre_next_adapters::{OsCapture, OsHeldInputs, OsInput, OsWindows, VisionOcr, VisionSearch};
 use sqyre_next_bridges::Bridges;
+use sqyre_next_domain::PromptQuestion;
 use sqyre_next_executor::{RunServices, SystemClock};
 use sqyre_next_persist::DataDir;
 use sqyre_next_ports::{
@@ -58,18 +61,125 @@ impl Default for SharedSinks {
     }
 }
 
-/// A Prompt with no surface yet: cancelling stops the run, which is
-/// the honest outcome until `page-shell` shows the prompt surface.
-struct CancelPrompt;
+/// How often a waiting Prompt looks at the stop flag, which
+/// cannot wake it (the continue wait's own poll, `next-run`).
+const STOP_POLL: Duration = Duration::from_millis(50);
 
-impl RunPrompt for CancelPrompt {
+/// One Prompt a run is blocked on, as the UI sees it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingPrompt {
+    /// Monotonic id: a new prompt reusing the surface focuses and
+    /// resets it again (surfaces.md).
+    pub id: u64,
+    pub message: String,
+    pub questions: Vec<PromptQuestion>,
+}
+
+#[derive(Default)]
+struct PromptState {
+    pending: Option<PendingPrompt>,
+    outcome: Option<PromptOutcome>,
+    next_id: u64,
+}
+
+/// The run Prompt's surface service (page-shell): a run thread
+/// blocks in [`RunPrompt::ask`] until the UI answers through
+/// [`PromptService::answer`] or [`PromptService::cancel`], or the
+/// run is stopped. A value the app hands to UI and runs alike —
+/// no global behind it (I9). One prompt at a time.
+#[derive(Clone, Default)]
+pub struct PromptService {
+    state: Arc<Mutex<PromptState>>,
+    wake: Arc<Condvar>,
+}
+
+impl PromptService {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The prompt waiting now, if any.
+    pub fn pending(&self) -> Option<PendingPrompt> {
+        self.state.lock().pending.clone()
+    }
+
+    /// Answer prompt `id` (the UI's Confirm): the waiting run
+    /// returns the answers. `false` when `id` is not waiting.
+    pub fn answer(&self, id: u64, answers: Vec<String>) -> bool {
+        self.settle(id, PromptOutcome::Answered(answers))
+    }
+
+    /// Cancel prompt `id` (the UI's Cancel): the run stops,
+    /// writing nothing (waiting-actions.md).
+    pub fn cancel(&self, id: u64) -> bool {
+        self.settle(id, PromptOutcome::Cancelled)
+    }
+
+    fn settle(&self, id: u64, outcome: PromptOutcome) -> bool {
+        let mut state = self.state.lock();
+        let waiting = state
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.id == id && state.outcome.is_none());
+        if waiting {
+            state.outcome = Some(outcome);
+            self.wake.notify_all();
+        }
+        waiting
+    }
+}
+
+/// Why a second Prompt could not open while one waits: the
+/// cause travels as the ports `Backend` source, never flattened.
+#[derive(Debug, thiserror::Error)]
+#[error("another prompt is already open")]
+struct PromptBusy;
+
+impl RunPrompt for PromptService {
     fn ask(
         &self,
-        _message: &str,
-        _questions: &[sqyre_next_domain::PromptQuestion],
-        _stop: &StopSignal,
+        message: &str,
+        questions: &[PromptQuestion],
+        stop: &StopSignal,
     ) -> Result<PromptOutcome, PromptError> {
-        Ok(PromptOutcome::Cancelled)
+        let id = {
+            let mut state = self.state.lock();
+            if state.pending.is_some() {
+                return Err(PromptError::Backend {
+                    op: "ask",
+                    source: Arc::new(PromptBusy),
+                });
+            }
+            state.next_id += 1;
+            let id = state.next_id;
+            state.pending = Some(PendingPrompt {
+                id,
+                message: message.to_string(),
+                questions: questions.to_vec(),
+            });
+            state.outcome = None;
+            id
+        };
+        loop {
+            if stop.is_stopped() {
+                let mut state = self.state.lock();
+                if state
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| pending.id == id)
+                {
+                    state.pending = None;
+                    state.outcome = None;
+                }
+                return Ok(PromptOutcome::Stopped);
+            }
+            let mut state = self.state.lock();
+            if let Some(outcome) = state.outcome.take() {
+                state.pending = None;
+                return Ok(outcome);
+            }
+            self.wake.wait_for(&mut state, STOP_POLL);
+        }
     }
 }
 
@@ -79,6 +189,7 @@ pub fn build_ui_services(
     adapters: &AdapterSet,
     bridges: &Bridges,
     shared: &SharedSinks,
+    prompt: &PromptService,
 ) -> Services {
     Services {
         capturer: Some(adapters.capture.clone()),
@@ -89,7 +200,7 @@ pub fn build_ui_services(
         templates: adapters.search.clone(),
         pixels: adapters.search.clone(),
         waiter: Arc::new(bridges.continue_wait.clone()),
-        prompt: Arc::new(CancelPrompt),
+        prompt: Arc::new(prompt.clone()),
         detection: Arc::new(SpanCounter::new(|| {}, || {})),
         log: shared.log.clone(),
         highlights: shared.highlights.clone(),
@@ -104,6 +215,7 @@ pub fn build_run_services(
     adapters: &AdapterSet,
     bridges: &Bridges,
     shared: &SharedSinks,
+    prompt: &PromptService,
     data_dir: &DataDir,
 ) -> RunServices {
     let variables_dir: PathBuf = data_dir.path().join("variables");
@@ -117,7 +229,7 @@ pub fn build_run_services(
         pixels: adapters.search.clone(),
         ocr: adapters.ocr.clone(),
         waiter: Arc::new(bridges.continue_wait.clone()),
-        prompt: Arc::new(CancelPrompt),
+        prompt: Arc::new(prompt.clone()),
         log: shared.log.clone(),
         highlights: shared.highlights.clone(),
         click_fx: shared.click_fx.clone(),
@@ -127,5 +239,86 @@ pub fn build_run_services(
         stop: bridges.stop.signal(),
         variables_dir: Some(variables_dir),
         poll_interval: NonZeroU32::new(100).expect("100 is nonzero"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_next_domain::{EntityName, PromptQuestionKind};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
+
+    fn text_question() -> PromptQuestion {
+        PromptQuestion {
+            label: "Note".into(),
+            variable_name: EntityName::new("Note"),
+            kind: PromptQuestionKind::Text,
+        }
+    }
+
+    /// Ask on a job thread and wait (bounded) until it pends.
+    fn ask_pending(
+        service: &PromptService,
+        stop: &StopSignal,
+    ) -> (sqyre_next_ui::JobId, PendingPrompt, sqyre_next_ui::Jobs) {
+        let jobs = sqyre_next_ui::Jobs::new();
+        let run_service = service.clone();
+        let stop = stop.clone();
+        let questions = vec![text_question()];
+        let id = jobs.spawn(move || run_service.ask("Pick", &questions, &stop));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(pending) = service.pending() {
+                return (id, pending, jobs);
+            }
+            assert!(Instant::now() < deadline, "prompt never pended");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn finish(
+        jobs: &sqyre_next_ui::Jobs,
+        id: sqyre_next_ui::JobId,
+    ) -> Result<PromptOutcome, PromptError> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(outcome) = jobs.drain(id) {
+                return outcome;
+            }
+            assert!(Instant::now() < deadline, "prompt never settled");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn an_answer_reaches_the_waiting_run() {
+        let service = PromptService::new();
+        let (id, pending, jobs) = ask_pending(&service, &StopSignal::never());
+        assert!(service.answer(pending.id, vec!["Game~Spot".into()]));
+        assert_eq!(
+            finish(&jobs, id).expect("asked"),
+            PromptOutcome::Answered(vec!["Game~Spot".into()])
+        );
+        assert!(service.pending().is_none());
+    }
+
+    #[test]
+    fn a_cancel_stops_the_waiting_run_without_answers() {
+        let service = PromptService::new();
+        let (id, pending, jobs) = ask_pending(&service, &StopSignal::never());
+        assert!(service.cancel(pending.id));
+        assert_eq!(finish(&jobs, id).expect("asked"), PromptOutcome::Cancelled);
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_promptly() {
+        let service = PromptService::new();
+        let flag = Arc::new(AtomicBool::new(false));
+        let stop = StopSignal::of(flag.clone());
+        let (id, _pending, jobs) = ask_pending(&service, &stop);
+        flag.store(true, Ordering::SeqCst);
+        assert_eq!(finish(&jobs, id).expect("asked"), PromptOutcome::Stopped);
+        assert!(service.pending().is_none());
     }
 }

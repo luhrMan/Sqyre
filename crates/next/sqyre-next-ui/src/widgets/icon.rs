@@ -92,6 +92,8 @@ pub mod glyph {
     pub const CIRCLE: &str = regular::CIRCLE;
     pub const MAP_TRIFOLD: &str = regular::MAP_TRIFOLD;
     pub const PLAY_CIRCLE: &str = regular::PLAY_CIRCLE;
+    // Shell chrome (page-shell): the palette and the logs window.
+    pub const LIST_BULLETS: &str = regular::LIST_BULLETS;
 }
 
 /// Stroke width relative to the icon side: thin enough that hollow

@@ -36,7 +36,10 @@ pub use problem::{Problem, Problems, Severity};
 pub use repaint::Repaint;
 pub use services::{Capability, Services};
 pub use shell::{run, RunError, ShellOptions};
-pub use view::{App, Frame, FrameCx, RefOption, RefOptions, RowOutcome, ShowCx, View, ViewCx};
+pub use view::{
+    App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, RefOption, RefOptions,
+    RowOutcome, ShowCx, View, ViewCx,
+};
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,
 };

@@ -399,6 +399,61 @@ pub(crate) fn image_view(
     (response, content)
 }
 
+/// A run log's kept frame (`image`): fitted and zoomable like
+/// [`image_view`], with `marks` (rectangles in the image's own
+/// pixels: its annotations and the finds shown on it) outlined over
+/// the painted content. Returns whether it was clicked (the caller
+/// expands it to its zoom view).
+pub(crate) fn log_image_view(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    state: &mut ImageViewState,
+    image: &sqyre_next_ports::LogImage,
+    marks: &[sqyre_next_ports::DesktopRect],
+    box_size: egui::Vec2,
+    theme: &Theme,
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
+    let tex = textures.rgba(
+        ui.ctx(),
+        "log-image",
+        image.width,
+        image.height,
+        &image.rgba,
+    );
+    let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
+    if let Some(tex) = &tex {
+        let [w, h] = tex.size();
+        let image_size = egui::Vec2::new(w as f32, h as f32);
+        handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
+        handle_pan_drag(&response, rect, image_size, state);
+        handle_middle_pan(ui, &response, rect, image_size, state);
+        if !marks.is_empty() && content.is_positive() {
+            let transform = image_to_screen(image_size, content);
+            let pen = Pen::new(ui.painter());
+            let accent = crate::shell::to_egui_color(theme.palette().accent);
+            let stroke = pen.stroke(Points::from(sqyre_next_theme::Line::Mark), accent);
+            for mark in marks {
+                let corners = egui::Rect::from_min_max(
+                    egui::pos2(mark.x as f32, mark.y as f32),
+                    egui::pos2(mark.right() as f32, mark.bottom() as f32),
+                );
+                let shown = transform.transform_rect(corners).intersect(rect);
+                if shown.is_positive() {
+                    pen.rect_stroke(
+                        shown,
+                        Points::from(sqyre_next_theme::Radius::Xs),
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        }
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &image.label));
+    response.clicked()
+}
+
 /// The zoomable image view as a walk node: the same fitted,
 /// wheel-zoomed, pannable preview `image_view` paints, for callers
 /// (the Data Editor's item image) that show saved bytes under a
