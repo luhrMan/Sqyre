@@ -209,6 +209,60 @@ fn loading_reads_each_items_icon_variants() {
     assert_eq!(names("Sword"), ["Original"]);
 }
 
+/// The layout's public answers: an item's variant files under the
+/// data dir in name order, and a mask's image when it is on disk.
+#[test]
+fn variant_files_and_mask_file_answer_the_layout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = DataDir::at(tmp.path());
+    let text = concat!(
+        "macros: {}\n",
+        "programs:\n",
+        "  Game:\n",
+        "    items:\n",
+        "      Bag: {}\n",
+        "    masks:\n",
+        "      Shade: {}\n",
+        "      Blank: {}\n",
+    );
+    std::fs::write(data.db_file(), text).unwrap();
+    let icons = data.path().join("images/icons/Game");
+    std::fs::create_dir_all(&icons).unwrap();
+    for file in ["Bag~Original.png", "Bag~Gold.png"] {
+        std::fs::write(icons.join(file), b"png").unwrap();
+    }
+    let masks = data.path().join("images/masks/Game");
+    std::fs::create_dir_all(&masks).unwrap();
+    std::fs::write(masks.join("Shade.png"), b"png").unwrap();
+
+    let mut library = Library::load(&data).unwrap();
+    library.scan_variants(&data).unwrap();
+
+    let program = library.program(&key("game")).unwrap();
+    let bag = program.items.id(&key("Bag")).unwrap();
+    assert_eq!(
+        library.variant_files(&data, bag),
+        [
+            data.path().join("images/icons/Game/Bag~Gold.png"),
+            data.path().join("images/icons/Game/Bag~Original.png"),
+        ]
+    );
+    assert_eq!(
+        library.mask_file(&data, &key("game"), &key("Shade")),
+        Some(data.path().join("images/masks/Game/Shade.png"))
+    );
+    assert_eq!(
+        library.mask_file(&data, &key("game"), &key("Blank")),
+        None,
+        "a mask with no image on disk has no file"
+    );
+    assert_eq!(
+        library.mask_file(&data, &key("game"), &key("Nope")),
+        None,
+        "an unknown mask has no file"
+    );
+}
+
 /// Two files naming one variant in two spellings: the first in sorted
 /// order is the variant, and the other stays on disk.
 #[test]

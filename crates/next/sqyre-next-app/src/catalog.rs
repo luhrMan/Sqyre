@@ -46,10 +46,8 @@ impl MacroLookup for LibraryLookup {
 }
 
 /// `RunCatalog` over a snapshot: programs in domain types, item
-/// variant files and mask images as paths under the data dir (the
-/// layout persist's `files.rs` owns, reconstructed here because the
-/// paths themselves stay persist's private detail until `next-app`
-/// owns the public `variant_files`).
+/// variant files and mask images as paths under the data dir,
+/// answered by persist (the file layout's one owner).
 pub struct LibraryCatalog {
     library: Library,
     data_dir: DataDir,
@@ -67,43 +65,14 @@ impl RunCatalog for LibraryCatalog {
     }
 
     fn variant_files(&self, program: &NameKey, item: &NameKey) -> Vec<PathBuf> {
-        let Some(program_entity) = self.library.program(program) else {
+        let Some(item_id) = self.library.program(program).and_then(|p| p.items.id(item)) else {
             return Vec::new();
         };
-        let Some(program_name) = self.library.programs().name(program) else {
-            return Vec::new();
-        };
-        let Some(item_id) = program_entity.items.id(item) else {
-            return Vec::new();
-        };
-        let Some(item_name) = program_entity.items.name(item) else {
-            return Vec::new();
-        };
-        let Some(variants) = self.library.variants(item_id) else {
-            return Vec::new();
-        };
-        variants
-            .iter()
-            .map(|(variant_name, _)| {
-                self.data_dir.path().join(format!(
-                    "images/icons/{program}/{item}~{variant}.png",
-                    program = program_name.as_str(),
-                    item = item_name.as_str(),
-                    variant = variant_name.as_str(),
-                ))
-            })
-            .collect()
+        self.library.variant_files(&self.data_dir, item_id)
     }
 
     fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
-        let program_name = self.library.programs().name(program)?;
-        let mask_name = self.library.program(program)?.masks.name(mask)?;
-        let path = self.data_dir.path().join(format!(
-            "images/masks/{}/{}.png",
-            program_name.as_str(),
-            mask_name.as_str()
-        ));
-        path.is_file().then_some(path)
+        self.library.mask_file(&self.data_dir, program, mask)
     }
 }
 

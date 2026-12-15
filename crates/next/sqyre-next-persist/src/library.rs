@@ -138,6 +138,59 @@ impl Library {
         self.variants.get(&item)
     }
 
+    /// The icon files of `item`'s variants under `data`, in name
+    /// order: the file layout's one owner (`files.rs`) answering,
+    /// so no other crate reconstructs its strings.
+    pub fn variant_files(
+        &self,
+        data: &DataDir,
+        item: EntityId<kind::Item>,
+    ) -> Vec<std::path::PathBuf> {
+        let Some((program_name, item_name)) =
+            self.programs.iter().find_map(|(program_name, program)| {
+                program
+                    .items
+                    .by_id(item)
+                    .map(|(item_name, _)| (program_name, item_name))
+            })
+        else {
+            return Vec::new();
+        };
+        let Some(variants) = self.variants(item) else {
+            return Vec::new();
+        };
+        variants
+            .iter()
+            .map(|(variant_name, ())| {
+                data.path().join(files::variant_file(
+                    program_name,
+                    item_name.as_str(),
+                    variant_name.as_str(),
+                ))
+            })
+            .collect()
+    }
+
+    /// The image file of mask `mask` in `program`, when the
+    /// library holds the mask and its image is on disk.
+    pub fn mask_file(
+        &self,
+        data: &DataDir,
+        program: &NameKey,
+        mask: &NameKey,
+    ) -> Option<std::path::PathBuf> {
+        let program_name = self.programs.name(program)?;
+        let holder = self.program(program)?;
+        let mask_name = holder.masks.name(mask)?;
+        let relative = files::entity_file(
+            EntityKind::Of(sqyre_next_domain::ProgramEntityKind::Mask),
+            program_name,
+            mask_name.as_str(),
+        )?;
+        let path = data.path().join(relative);
+        path.is_file().then_some(path)
+    }
+
     /// Reads each item's icon files into its variant list: `{item}~{variant}.png`
     /// in `images/icons/{program}/`. A file whose variant name is one already
     /// read (differing only in case) is left on disk, ignored.
