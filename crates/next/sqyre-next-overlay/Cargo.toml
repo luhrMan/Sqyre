@@ -22,6 +22,7 @@ fontdue = "0.9"
 epaint_default_fonts = "0.36"
 resvg = { workspace = true }
 sqyre-next-adapters = { path = "../sqyre-next-adapters" }
+sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-persist = { path = "../sqyre-next-persist" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }

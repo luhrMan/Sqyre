@@ -9,6 +9,11 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 - The search-area outline and the recorded-point markers are gold rectangles drawn by one surface per session: layer-shell surfaces on Wayland (X11 windows when the compositor has no layer-shell), X11 windows on X11, popups on Windows.
 - Both are click-through and topmost, so markers show on Wayland as the outline does.
 
+## Examples
+
+- the one where a search area is rubber-banded, held, then released too small → four gold edges show once, the same rectangle again sends nothing, and the too-small release clears them  
+  `Test: crates/next/sqyre-next-overlay/src/marks.rs::the_outline_sends_its_four_edges_once`
+
 ## Out of scope
 
 - What each recorder does with its keys and clicks: [ui/recording-input.md](../ui/recording-input.md)

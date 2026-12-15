@@ -19,6 +19,8 @@ mod hooks;
 pub mod host;
 mod input;
 mod map;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod marks;
 mod ocr;
 mod probe;
 mod search;

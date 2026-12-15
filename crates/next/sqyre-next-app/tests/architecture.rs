@@ -76,6 +76,7 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
             "sqyre-next-ports",
             "sqyre-next-domain",
             "sqyre-next-adapters",
+            "sqyre-next-bridges",
         ],
     ),
     (

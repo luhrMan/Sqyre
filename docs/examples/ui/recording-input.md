@@ -12,6 +12,11 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - A chord or color recorded from an action editor goes back to the form that started it: an action's form, Add Action's defaults, or the record review. If two started one, the later one gets it and the other stops waiting. A recording no editor started (the toolbar's macro hotkey record) goes to the selected macro's hotkey, never into an open draft. A failed color sample shows its error on the form that asked.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
+## Examples
+
+- the one where a point pick is armed and the grab reports a press at (50, 60) → the pick finishes there, the grab disarms, and input returns to the hook  
+  `Test: crates/next/sqyre-next-overlay/src/recording.rs::the_grab_feeds_the_bridge_and_disarms_when_the_pick_finishes`
+
 ## Out of scope
 
 - Wait / move / tap / snap thresholds (Settings → Recording; runtime)

@@ -5029,6 +5029,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "resvg",
  "sqyre-next-adapters",
+ "sqyre-next-bridges",
  "sqyre-next-domain",
  "sqyre-next-persist",
  "sqyre-next-ports",

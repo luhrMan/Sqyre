@@ -1173,7 +1173,16 @@ while no run holds the session and the button's program owns the
 current window, `FrameToken` reuse, immediate found/not-found, the
 found-map cleared on pause; the copied anti-stuck/stale machinery
 does not carry over (a stated behaviour change from the shipped
-app: portal-HUD flicker behaviour differs).
+app: portal-HUD flicker behaviour differs). Commit 6 landed after
+it: marks, click flash, and the recording grab are this crate's
+hosts over an adapters seam (Decision 5) —
+`SelectionOutline`/`PointMarkerOverlay` policy over a `MarkSurface`
+pool (the pool windows stay the kept capture crate's), the
+click-flash worker as the `SharedClickFx` listener, and
+`RecordingOverlay` driven by the bridges' `ScreenClick`/`Recording`
+values with the grab/input-cover policy copied and the coords-HUD
+placement as pure policy for the app to paint; the Logs window's
+pinned find now has its desktop outline host.
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

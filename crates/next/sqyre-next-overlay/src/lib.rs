@@ -54,6 +54,8 @@ mod assets;
 pub mod button_visibility;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod chooser_hit;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod click_fx;
 pub mod context_menu;
 mod env;
 pub mod focus_gate;
@@ -75,6 +77,8 @@ pub mod hub_layout;
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod macro_overlay;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod marks;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod os_popup;
 pub mod outline_geometry;
@@ -84,6 +88,8 @@ mod pending_wake;
 pub mod popup_menu;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 pub mod raster;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod recording;
 #[cfg(target_os = "windows")]
 pub mod win;
 

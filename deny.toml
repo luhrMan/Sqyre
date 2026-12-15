@@ -185,6 +185,7 @@ name = "sqyre-next-bridges"
 wrappers = [
   "sqyre-next-adapters",
   "sqyre-next-app",
+  "sqyre-next-overlay",
 ]
 
 [[bans.deny]]

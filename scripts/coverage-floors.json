@@ -485,6 +485,30 @@
       "path": "sqyre-next-adapters/src/host.rs",
       "floor": 56.3,
       "note": "overlay host primitives over kept crates (omit hook, button polls, cursors, monitors); measured-2pp 2026-12-14 (commit 2)"
+    },
+    {
+      "name": "next-overlay-marks",
+      "path": "sqyre-next-overlay/src/marks.rs",
+      "floor": 79.1,
+      "note": "selection outline + point markers over a recording surface; pool windows live-only; measured-2pp 2026-12-14 (commit 6)"
+    },
+    {
+      "name": "next-overlay-click-fx",
+      "path": "sqyre-next-overlay/src/click_fx.rs",
+      "floor": 23.6,
+      "note": "click-flash coalesce/expire machine; worker thread live-only; measured-2pp 2026-12-14 (commit 6)"
+    },
+    {
+      "name": "next-overlay-recording",
+      "path": "sqyre-next-overlay/src/recording.rs",
+      "floor": 40.0,
+      "note": "recording grab/cover policy over fake grab/cover seams; OS windows live-only; measured-2pp 2026-12-14 (commit 6)"
+    },
+    {
+      "name": "next-adapters-marks",
+      "path": "sqyre-next-adapters/src/marks.rs",
+      "floor": 7.5,
+      "note": "marks pool + selection grab + input cover over kept capture; windows live-only, grab mapping tested; measured-2pp 2026-12-14 (commit 6)"
     }
   ]
 }
