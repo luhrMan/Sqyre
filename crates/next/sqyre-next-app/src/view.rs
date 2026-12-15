@@ -165,6 +165,7 @@ impl View for StatusView<'_> {
 pub enum MacroCenterKind {
     Tree,
     Variables,
+    AiBuilder,
     YamlBuilder,
 }
 
@@ -173,6 +174,7 @@ impl MacroCenterKind {
     pub const LANDED: &'static [MacroCenterKind] = &[
         MacroCenterKind::Tree,
         MacroCenterKind::Variables,
+        MacroCenterKind::AiBuilder,
         MacroCenterKind::YamlBuilder,
     ];
 
@@ -181,6 +183,7 @@ impl MacroCenterKind {
         match self {
             MacroCenterKind::Tree => "Macro tree",
             MacroCenterKind::Variables => "Variables",
+            MacroCenterKind::AiBuilder => "AI Macro Builder",
             MacroCenterKind::YamlBuilder => "YAML Macro Builder",
         }
     }
@@ -190,6 +193,7 @@ impl MacroCenterKind {
         match self {
             MacroCenterKind::Tree => ButtonIcon::Glyph(glyph::TREE_STRUCTURE),
             MacroCenterKind::Variables => ButtonIcon::Glyph(glyph::BRACKETS_SQUARE),
+            MacroCenterKind::AiBuilder => ButtonIcon::Glyph(glyph::SPARKLE),
             MacroCenterKind::YamlBuilder => ButtonIcon::Glyph(glyph::BRACKETS_CURLY),
         }
     }
@@ -199,6 +203,7 @@ impl MacroCenterKind {
         Path::named(match self {
             MacroCenterKind::Tree => "macro-view-tree",
             MacroCenterKind::Variables => "macro-view-variables",
+            MacroCenterKind::AiBuilder => "macro-view-ai",
             MacroCenterKind::YamlBuilder => "macro-view-yaml",
         })
     }
@@ -208,6 +213,7 @@ impl MacroCenterKind {
         match name {
             "macro-view-tree" => Some(MacroCenterKind::Tree),
             "macro-view-variables" => Some(MacroCenterKind::Variables),
+            "macro-view-ai" => Some(MacroCenterKind::AiBuilder),
             "macro-view-yaml" => Some(MacroCenterKind::YamlBuilder),
             _ => None,
         }
@@ -394,6 +400,53 @@ pub struct MacroCenterView<'a> {
     pub variables: VariablesCenterView<'a>,
     /// The YAML Builder's centre content.
     pub yaml: YamlBuilderView<'a>,
+    /// The AI Builder's centre content.
+    pub ai: AiBuilderView<'a>,
+}
+
+/// Centre, AI Macro Builder view: describe the macro, generate a
+/// prompt to paste into any AI tool, then paste its YAML back and
+/// import it. Generate/Import arrive as `Edited` at their fields.
+pub struct AiBuilderView<'a> {
+    pub draft: &'a mut String,
+    pub prompt: &'a str,
+    pub import: &'a mut String,
+}
+
+impl View for AiBuilderView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.text("Describe the macro");
+        if cx.multiline_edit("Describe the macro", self.draft, 6) {
+            let path = cx.child_path(Segment::Field("ai-draft"));
+            cx.intent(Intent::Edited(path));
+        }
+        if cx.icon_button_enabled(
+            ButtonIcon::Glyph(glyph::SPARKLE),
+            "Generate prompt",
+            !self.draft.trim().is_empty(),
+            "",
+        ) {
+            let path = cx.child_path(Segment::Field("ai-generate"));
+            cx.intent(Intent::Edited(path));
+        }
+        cx.text("Generated prompt");
+        cx.multiline_view("Generated prompt", self.prompt, 10);
+        cx.text("Import AI response");
+        cx.text("Paste the YAML macro returned by the AI.");
+        if cx.multiline_edit("Import AI response", self.import, 8) {
+            let path = cx.child_path(Segment::Field("ai-import-text"));
+            cx.intent(Intent::Edited(path));
+        }
+        if cx.icon_button_enabled(
+            ButtonIcon::Glyph(glyph::PLUS),
+            "Import",
+            !self.import.trim().is_empty(),
+            "",
+        ) {
+            let path = cx.child_path(Segment::Field("ai-import"));
+            cx.intent(Intent::Edited(path));
+        }
+    }
 }
 
 /// Centre, YAML Builder view: the selected macro's YAML as a
@@ -520,6 +573,10 @@ impl View for MacroCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         if self.view == MacroCenterKind::YamlBuilder {
             self.yaml.show(cx);
+            return;
+        }
+        if self.view == MacroCenterKind::AiBuilder {
+            self.ai.show(cx);
             return;
         }
         if let Some((name, error)) = &self.broken {

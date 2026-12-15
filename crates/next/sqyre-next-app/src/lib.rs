@@ -32,9 +32,10 @@ use sqyre_next_validate::ValidateError;
 use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
 use services::{build_run_services, build_ui_services, AdapterSet, SharedSinks};
 use view::{
-    broken_path, variable_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroListRow,
-    MacroListView, MacroPageView, MetaFormView, PageKind, PageView, RightFormView, SqyreRoot,
-    StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView, YamlBuilderView,
+    broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
+    MacroListRow, MacroListView, MacroPageView, MetaFormView, PageKind, PageView, RightFormView,
+    SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
+    YamlBuilderView,
 };
 
 /// What the YAML Builder's text was loaded from.
@@ -144,6 +145,10 @@ pub struct SqyreApp {
     yaml_text: String,
     yaml_loaded_text: String,
     yaml_source: Option<YamlSource>,
+    /// The AI Builder's description, generated prompt and pasted reply.
+    ai_draft: String,
+    ai_prompt: String,
+    ai_import: String,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -256,6 +261,9 @@ impl SqyreApp {
             yaml_text: String::new(),
             yaml_loaded_text: String::new(),
             yaml_source: None,
+            ai_draft: String::new(),
+            ai_prompt: String::new(),
+            ai_import: String::new(),
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -647,6 +655,104 @@ impl SqyreApp {
             }
             self.yaml_source = None;
             self.refresh_derived();
+        }
+    }
+
+    /// The AI Builder's prompt: the description, the action table,
+    /// the catalog's entities, and the document shape to return.
+    fn build_ai_prompt(&self) -> String {
+        use std::fmt::Write as _;
+        let mut out = String::new();
+        let _ = writeln!(
+            out,
+            "Write one Sqyre macro as a single YAML document. Reply with only the YAML, no markdown fences.\n"
+        );
+        let _ = writeln!(out, "Describe the macro:\n{}\n", self.ai_draft.trim());
+        let _ = writeln!(out, "Available actions (type, what it does):");
+        for meta in sqyre_next_domain::action_type_table() {
+            let _ = writeln!(out, "- {}: {}", meta.label, meta.description);
+        }
+        let _ = writeln!(out, "\nPrograms and their entities (Program~Name):");
+        let library = self.handle.library();
+        for (program_name, program) in library.programs().iter() {
+            let mut entities: Vec<String> = Vec::new();
+            for (name, _) in program.items.iter() {
+                entities.push(format!("{}~{}", program_name.as_str(), name.as_str()));
+            }
+            let mut points: Vec<String> = Vec::new();
+            let mut areas: Vec<String> = Vec::new();
+            for coordinates in program.coordinates.values() {
+                for (name, _) in coordinates.points.iter() {
+                    let entity = format!("{}~{}", program_name.as_str(), name.as_str());
+                    if !points.contains(&entity) {
+                        points.push(entity);
+                    }
+                }
+                for (name, _) in coordinates.search_areas.iter() {
+                    let entity = format!("{}~{}", program_name.as_str(), name.as_str());
+                    if !areas.contains(&entity) {
+                        areas.push(entity);
+                    }
+                }
+            }
+            entities.append(&mut points);
+            entities.append(&mut areas);
+            entities.sort();
+            let _ = writeln!(out, "- {}: {}", program_name.as_str(), entities.join(", "));
+        }
+        let names: Vec<&str> = self
+            .macro_names
+            .iter()
+            .map(|(_, name, _, _)| name.as_str())
+            .collect();
+        let _ = writeln!(
+            out,
+            "\nExisting macro names (choose a different name for the new macro): {}",
+            names.join(", ")
+        );
+        out.push_str(
+            "\nThe document is one macro: `name: <the macro's name>` first, then \
+             `root:` a loop (`type: loop`, `subactions: [...]`), then optional \
+             `globaldelay`, `keyboarddelay`, `mousedelay`, `hotkey`, `tags` and \
+             `variables:`. Actions nest under `subactions:` (and `elseactions:` \
+             where an Else branch is enabled).",
+        );
+        out
+    }
+
+    /// Import the AI reply: decode (a whole `db.yaml` is refused —
+    /// a document decoder reads one macro document, no name at the
+    /// top level of a database), validate, and commit it as a new
+    /// macro under a free name, then select it in the tree view.
+    fn import_ai(&mut self) {
+        let (decoded_name, decoded) =
+            match sqyre_next_serialize::decode_macro_document(&self.ai_import) {
+                Ok(decoded) => decoded,
+                Err(error) => {
+                    self.report(Path::root(), format!("AI import: {error}"));
+                    return;
+                }
+            };
+        if let Err(error) = sqyre_next_validate::validate_macro(&decoded) {
+            self.report(Path::root(), format!("AI import: {error}"));
+            return;
+        }
+        let before: HashSet<EntityId<kind::Macro>> =
+            self.macro_names.iter().map(|(id, _, _, _)| *id).collect();
+        let op = Op::replace_macro_document(None, decoded_name, decoded);
+        if self.commit_ops(vec![op], &Path::root()) {
+            self.ai_import.clear();
+            self.refresh_derived();
+            if let Some((id, _, _, _)) = self
+                .macro_names
+                .iter()
+                .find(|(id, _, _, _)| !before.contains(id))
+            {
+                self.selected_macro = Some(*id);
+                self.selected_broken = None;
+                self.selected_action = None;
+                self.macro_view = MacroCenterKind::Tree;
+            }
         }
     }
 
@@ -1322,6 +1428,23 @@ impl SqyreApp {
             .any(|segment| matches!(segment, Segment::Field("search")))
         {
             self.recompute_macro_rows();
+            return;
+        }
+        // AI Builder buttons arrive as Edited at their fields.
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("ai-generate")))
+        {
+            self.ai_prompt = self.build_ai_prompt();
+            return;
+        }
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("ai-import")))
+        {
+            self.import_ai();
             return;
         }
         // A list group header toggled (the view already flipped the
@@ -2245,6 +2368,11 @@ impl App for SqyreApp {
                             apply_path: yaml_apply_path,
                             apply_label: yaml_apply_label,
                             can_apply: yaml_can_apply,
+                        },
+                        ai: AiBuilderView {
+                            draft: &mut self.ai_draft,
+                            prompt: &self.ai_prompt,
+                            import: &mut self.ai_import,
                         },
                         variables: VariablesCenterView {
                             declared: &self.variable_rows,
@@ -3830,6 +3958,72 @@ mod tests {
             .library()
             .macro_(&NameKey::of("Imported"))
             .is_some());
+    }
+
+    /// The AI Builder: describe, generate a prompt naming the actions
+    /// and catalog, paste a reply, import it as a new selected macro;
+    /// a whole database as the reply is refused.
+    #[test]
+    fn ai_builder_generates_a_prompt_and_imports() {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        app.macro_view = MacroCenterKind::AiBuilder;
+        app.ai_draft = "Click the start button when it appears".to_string();
+        app.apply(vec![Intent::Edited(
+            Path::root().child(Segment::Field("ai-generate")),
+        )]);
+        let prompt = app.ai_prompt.clone();
+        assert!(prompt.contains("Click the start button"), "{prompt}");
+        assert!(prompt.contains("Mouse Move"), "action table: {prompt}");
+        assert!(prompt.contains("General"), "catalog named: {prompt}");
+        assert!(prompt.contains("name: <the macro's name>"), "{prompt}");
+        // Import a valid reply.
+        app.ai_import = sqyre_next_serialize::encode_macro_document(
+            &EntityName::<kind::Macro>::new("Imported AI"),
+            &sqyre_next_domain::Macro::with_meta(MacroMeta::default()),
+        )
+        .expect("encode");
+        app.apply(vec![Intent::Edited(
+            Path::root().child(Segment::Field("ai-import")),
+        )]);
+        assert!(
+            app.handle
+                .library()
+                .macro_(&NameKey::of("Imported AI"))
+                .is_some(),
+            "imported"
+        );
+        assert_eq!(app.macro_view, MacroCenterKind::Tree, "shows the import");
+        assert!(
+            app.selected_macro.is_some_and(|id| app
+                .macro_names
+                .iter()
+                .any(|(mid, name, _, _)| *mid == id && name == "Imported AI")),
+            "import selected"
+        );
+        assert!(app.ai_import.is_empty(), "import text cleared");
+        // A whole database is refused.
+        app.macro_view = MacroCenterKind::AiBuilder;
+        app.ai_import = "macros:\n  X: {}\nprograms: {}\n".to_string();
+        let before = app.handle.library().macros().len();
+        app.apply(vec![Intent::Edited(
+            Path::root().child(Segment::Field("ai-import")),
+        )]);
+        assert_eq!(
+            app.handle.library().macros().len(),
+            before,
+            "nothing imported"
+        );
+        let messages: Vec<String> = app
+            .problems
+            .lock()
+            .iter()
+            .map(|p| p.message.clone())
+            .collect();
+        assert!(
+            messages.iter().any(|m| m.contains("AI import:")),
+            "{messages:?}"
+        );
     }
 
     /// Owner-copy broken count for the 0d live gate: set
