@@ -90,10 +90,14 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-app/src/lib.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/next/sqyre-next-app/src/lib.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
+- the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and the Temporary search area lands in the asking field
+  `Test: crates/next/sqyre-next-app/src/lib.rs::capture_polling_keeps_running_on_another_page`
 - the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
   `Test: crates/next/sqyre-next-app/src/lib.rs::ai_builder_tab_click_shows_the_ai_view`
 - the one where the Variables view's Built-ins list is read → each row reads "name — description"
   `Test: crates/next/sqyre-next-app/src/lib.rs::builtin_rows_read_name_dash_description`
+- the one where the Variables view shows with nothing selected, then the declared row "count: Text" is clicked → the right panel asks for a selection first, then shows count's form (its Initial value) over a draft of the declaration
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_declared_variables_form_shows_on_the_right`
 - the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_query_jumps_to_a_program_entity`
 

@@ -12297,6 +12297,116 @@ mod tests {
         );
     }
 
+    /// Capture polling keeps running on every page (shell.md): a
+    /// screen pick armed on Macros finishes while Settings shows —
+    /// the clicks land in the asking field and hotkeys resume.
+    #[test]
+    fn capture_polling_keeps_running_on_another_page() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        harness.click_button_label("Pick Search area on screen");
+        harness.run_steps(2);
+        assert!(
+            harness.state().bridges.screen_click.is_armed(),
+            "the pick armed on the Macros page"
+        );
+        // The window is hidden while the capture is armed, so the
+        // tab cannot be clicked; show the other page as it would.
+        harness.state_mut().show_page(PageKind::Settings);
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Settings);
+        {
+            let state = harness.state_mut();
+            state.bridges.screen_click.left_press_at(10, 20);
+            state.bridges.screen_click.left_press_at(110, 70);
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            !state.bridges.screen_click.is_armed(),
+            "the pick finished while Settings showed"
+        );
+        assert!(!state.bridges.chords.is_suspended(), "hotkeys resumed");
+        let draft = state.draft.as_ref().expect("draft");
+        match &draft.value.kind {
+            ActionKind::ImageSearch(search) => assert_eq!(
+                search.detection.search_area.to_wire(),
+                "temporary~Rec001",
+                "the finished pick landed in its field"
+            ),
+            other => panic!("expected Image Search, got {other:?}"),
+        }
+    }
+
+    /// Selecting a declared variable edits it on the right
+    /// (shell.md): before the pick the right panel asks for a
+    /// selection; after it, the variable's form shows instead.
+    #[test]
+    fn a_declared_variables_form_shows_on_the_right() {
+        use sqyre_next_domain::VariableType;
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let macro_id = app.macro_names[0].0;
+        let target = app
+            .handle
+            .library()
+            .target::<kind::Macro>(macro_id)
+            .expect("target");
+        let decl = sqyre_next_domain::VariableDecl {
+            type_: VariableType::Text,
+            initial_value: "3".to_string(),
+            ..sqyre_next_domain::VariableDecl::default()
+        };
+        let created = Op::create::<sqyre_next_domain::VariableDecl>(
+            sqyre_next_persist::InMacro {
+                macro_: target,
+                name: EntityName::<kind::Variable>::new("count"),
+            },
+            decl,
+        );
+        assert!(app.commit_ops(vec![created], &Path::root()));
+        app.refresh_derived();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Variables");
+        harness.run_steps(2);
+        assert_eq!(harness.state().macro_view, MacroCenterKind::Variables);
+        assert!(
+            harness.has_label("Select a variable"),
+            "the right panel waits for a selection"
+        );
+        assert!(
+            harness.rects_containing("Initial value").is_empty(),
+            "no variable form yet"
+        );
+        harness.click_label("count: Text");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.selected_variable.is_some(),
+            "the declared row selected the variable"
+        );
+        let draft = state.var_draft.as_ref().expect("variable draft");
+        assert_eq!(
+            draft.value.initial_value, "3",
+            "the form edits the declaration"
+        );
+        assert!(
+            !harness.has_label("Select a variable"),
+            "the form replaced the prompt"
+        );
+        assert!(
+            !harness.rects_containing("Initial value").is_empty(),
+            "the variable's form shows on the right"
+        );
+    }
+
     /// Leaving a page closes every surface of the page it leaves —
     /// the palette, the chooser, Add Action, a delete confirm and an
     /// egui row menu — and coming back reopens none (surfaces.md).
