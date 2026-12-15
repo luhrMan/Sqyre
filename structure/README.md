@@ -1255,6 +1255,12 @@ and empty outputs writing nothing are accepted with examples; the fields
 rules on one editor per kind, bounded ranges and unused fields are removed,
 and the two links that pointed at the removed unused-fields section now
 point at the fields map.
+Pile-1 ballot continued (owner): the shell rules on the three panels, the
+Macros views, the Data Editor and Settings layouts, the AI import refusal
+and imports as new macros, and the action-tree rules on Navigate placement
+and the Run Macro gate, are accepted with examples; the shell loading rules
+and the broken-macro builder-opening rule, and the action-tree Disable,
+inheritance and moving rules, are removed.
 
 **Deletes** the superseded maps. **Enforced by** `map_citations.rs` over
 `crates/next/` (parity gate 1).

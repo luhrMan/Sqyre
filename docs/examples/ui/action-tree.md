@@ -13,13 +13,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### Else and Disable
 
-- **Disable** follows [lists.md](lists.md): the row shows disabled and is skipped when the macro runs, with everything it would run. The root loop can't be disabled, moved or deleted.
-- Disabled is inherited for display and running, never written: rows under a disabled action show disabled and do not run, but keep their own flag and stay editable.
 - Else is a branch that starts disabled. If, Image Search, OCR and Find Pixel have one; other actions do not. Its Enable reads **Add else**, and while disabled it is hidden rather than shown disabled. Its menu offers Disable but not Delete; its actions stay until its action is deleted, and a saved action whose Else already has actions stays enabled.
-
-### Moving
-
-- An action is moved by dragging its row between rows or into a branch. An Else branch's own row does not move.
 
 ### Where actions go
 
@@ -66,6 +60,14 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/next/sqyre-next-domain/src/count.rs::evaluating_gives_passes_or_says_why_not`
 - the one where a Loop count is empty, 0, 3 or "{n}*2" → it saves; "-1" or "many" → validation reports Count  
   `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_count_is_a_whole_number_from_zero_or_an_expression`
+
+### Where actions go
+
+- the one where a Navigate Key is made outside a Navigate Select, or a non-key action inside one → the placement is refused, and a loaded action out of place is reported on its row
+  `Test: crates/next/sqyre-next-domain/src/action/tree.rs::navigate_key_goes_only_directly_under_navigate_select`  
+  `Test: crates/next/sqyre-next-validate/src/lib.rs::validate_action_tree_rejects_misplaced_navigate_key`
+- the one where a running macro calls a macro that will not run on its own → the run stops with an error naming it, before any of its actions
+  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
 
 ## Out of scope
 

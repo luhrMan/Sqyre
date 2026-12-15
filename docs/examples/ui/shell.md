@@ -21,18 +21,11 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
 - **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings.
 
-### Loading
-
-- A macro or program in `db.yaml` that does not load stays as written and its name stays taken ([entities.md](entities.md)). The macro list shows a macro that does not load under Untagged, with its problem and why on hover; its only command is Delete, and selecting it opens its YAML in the YAML Macro Builder.
-- When `db.yaml` itself does not load, the macro list says why, and nothing is saved until it loads: every change says it was not saved, and the file stays as written. Settings → Data reload reads it again.
-
 ### Builders
 
 - The AI Macro Builder's import checks its macro and refuses a whole `db.yaml`.
 - Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; moving the data folder or loading the library again clears them.
 - An AI or YAML import is a new macro ([entities.md](entities.md#names)), and a YAML Apply under a new name renames the macro; each is one save and one undo step.
-- A macro that does not load opens in the YAML Macro Builder as written, marked "does not load", with its load error on the status line. Apply replaces it with the macro once its YAML loads and checks out, under a free name, and selects it; Run Macro actions that called it follow that name.
-
 ### Commands
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
@@ -69,6 +62,21 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::an_undo_that_can_not_be_saved_changes_nothing_and_stays`
 - the one where any run of creates, renames (a case-only one included), deletes and edits is undone → the library is as it was, every identity and live filter included  
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::undo_inverts_every_commit_and_redo_inverts_every_undo`
+- the one where a page shows → the left panel holds its lists, the middle the selected thing and the right panel its selected part, each panel-safely in any declaration order
+  `Test: crates/next/sqyre-next-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
+- the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
+  `Test: crates/next/sqyre-next-app/src/lib.rs::slice_page_renders_and_save_round_trips`  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::variables_view_marks_and_gates_a_number_start`  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_builder_applies_the_edited_document`
+- the one where the Data Editor opens → the program list with New program in its search row is left, the seven editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
+  `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_new_program_and_tabs_render`
+- the one where Settings opens → its sections and search are left, the selected section's basic settings are centre, and its advanced settings are right
+  `Test: crates/next/sqyre-next-app/src/lib.rs::settings_page_edits_live_and_saves_when_settled`
+- the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
+  `Test: crates/next/sqyre-next-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
+- the one where a YAML or AI import is applied → a new macro lands under a free name in one save
+  `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_builder_refuses_invalid_and_imports_new`  
+  `Test: crates/next/sqyre-next-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
 
 ## Out of scope
 
