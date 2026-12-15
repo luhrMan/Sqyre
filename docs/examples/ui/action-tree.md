@@ -73,6 +73,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where every action type is asked whether it has an Else branch → exactly If, Image Search, OCR and Find Pixel do
   `Test: crates/next/sqyre-next-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
+- the one where an Image Search row is right-clicked → its menu offers Edit, Add else, Disable and Delete; Add else shows the Else folder, whose own menu offers Disable but not Delete, and Disable on the row marks the action disabled
+  `Test: crates/next/sqyre-next-app/src/lib.rs::tree_row_menu_adds_else_and_toggles_disabled`
 
 ### Image Search targets
 

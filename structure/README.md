@@ -818,7 +818,10 @@ nested field's label titles its card bold small. Long row
 labels elide in their panels, whole text as accessible name
 and hover tooltip (`surfaces.md`). Search fields carry their
 name as a visible hint, which stays their accessible name
-(`surfaces.md`). 0d stays deferred
+(`surfaces.md`). Tree rows carry context menus (Edit, Add
+else, Disable/Enable, Delete; the Else folder's only Disable)
+and the form's enabling checkbox reads Add else while hidden
+(`action-tree.md`). 0d stays deferred
 by the owner's decision (2026-12-13); the commits after the slice
 complete it in order.
 

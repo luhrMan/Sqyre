@@ -138,9 +138,12 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
     if action.has_else() {
         changed |= scoped(cx, Segment::Field("elseenabled"), |cx| {
             cx.horizontal(|row| {
-                row.ui().label("Else");
+                // Enabling the branch reads "Add else" while it is
+                // hidden (`action-tree.md`).
                 let mut on = action.else_folder_visible();
-                let toggled = widgets::checkbox(row.ui(), "", &mut on, "Else");
+                let label = if on { "Else" } else { "Add else" };
+                row.ui().label(label);
+                let toggled = widgets::checkbox(row.ui(), "", &mut on, label);
                 if toggled {
                     if on {
                         action.enable_else_folder();

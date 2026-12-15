@@ -1167,6 +1167,61 @@ impl SqyreApp {
         self.reported_settings = desired;
     }
 
+    /// Show or hide one action's Else branch (`action-tree.md`):
+    /// on its draft when it has unsaved edits (they save together),
+    /// else as one commit.
+    fn set_else_visible(&mut self, id: EntityId<kind::Action>, visible: bool) {
+        if self.selected_action == Some(id) {
+            if let Some(draft) = self.draft.as_mut() {
+                let _changed = if visible {
+                    draft.value.enable_else_folder()
+                } else {
+                    draft.value.disable_else_folder()
+                };
+                self.recompute_draft_dirty();
+                return;
+            }
+        }
+        let library = self.handle.library();
+        let Some(target) = library.target::<kind::Action>(id) else {
+            return;
+        };
+        let Some(mut draft) = library.draft::<Action>(target) else {
+            return;
+        };
+        if visible {
+            draft.value.enable_else_folder();
+        } else {
+            draft.value.disable_else_folder();
+        }
+        if self.commit_ops(vec![Op::update(draft)], &Path::action(id)) {
+            self.refresh_derived();
+        }
+    }
+
+    /// Flip one action's Disabled flag (`action-tree.md`), on its
+    /// draft when it has one, else as one commit.
+    fn toggle_action_disabled(&mut self, id: EntityId<kind::Action>) {
+        if self.selected_action == Some(id) {
+            if let Some(draft) = self.draft.as_mut() {
+                draft.value.flags.disabled = !draft.value.flags.disabled;
+                self.recompute_draft_dirty();
+                return;
+            }
+        }
+        let library = self.handle.library();
+        let Some(target) = library.target::<kind::Action>(id) else {
+            return;
+        };
+        let Some(mut draft) = library.draft::<Action>(target) else {
+            return;
+        };
+        draft.value.flags.disabled = !draft.value.flags.disabled;
+        if self.commit_ops(vec![Op::update(draft)], &Path::action(id)) {
+            self.refresh_derived();
+        }
+    }
+
     /// Unknown-variable warnings on the selected macro's action
     /// fields (fields.md: shown on the field, never blocking a
     /// save), synced like the settings problems: the desired set
@@ -4109,6 +4164,24 @@ impl SqyreApp {
                 self.settings.ui.left_panel_open,
                 self.settings.ui.right_panel_open,
             );
+            return;
+        }
+        // The tree row menu's mutations (`action-tree.md`): Add
+        // else, Hide else and Disable/Enable act on the named
+        // action — its draft when it has one, else one commit.
+        if field("add-else") || field("hide-else") || field("toggle-disabled") {
+            if let Some(id) = path.segments().iter().find_map(|segment| match segment {
+                Segment::Action(id) => Some(*id),
+                _ => None,
+            }) {
+                if field("add-else") {
+                    self.set_else_visible(id, true);
+                } else if field("hide-else") {
+                    self.set_else_visible(id, false);
+                } else {
+                    self.toggle_action_disabled(id);
+                }
+            }
             return;
         }
         // The Settings page: its search, panic-key row and reload are
@@ -7183,6 +7256,93 @@ mod tests {
         );
     }
 
+    /// Right-clicking an action row offers Edit, Add else (while
+    /// its branch is hidden), Disable and Delete; the Else
+    /// folder's menu offers Disable but not Delete
+    /// (action-tree.md).
+    #[test]
+    fn tree_row_menu_adds_else_and_toggles_disabled() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        let add_else_before = harness.label_rects("Add else").len();
+        harness.secondary_click_largest_label_containing("Find");
+        harness.run();
+        assert!(
+            harness.label_rects("Add else").len() > add_else_before,
+            "the menu offers Add else beside the form's label"
+        );
+        assert!(!harness.label_rects("Disable").is_empty(), "and Disable");
+        assert!(!harness.label_rects("Delete").is_empty(), "and Delete");
+        harness.click_button_label("Add else");
+        harness.run_steps(2);
+        assert!(
+            harness
+                .state()
+                .draft
+                .as_ref()
+                .expect("draft")
+                .value
+                .else_folder_visible(),
+            "Add else enabled the branch on the draft"
+        );
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        harness.run_steps(2);
+        assert!(
+            !harness.label_rects("Else (0)").is_empty(),
+            "the Else folder row shows after saving"
+        );
+        harness.secondary_click_label("Else (0)");
+        harness.run();
+        assert!(
+            !harness.label_rects("Disable").is_empty(),
+            "the Else folder's menu offers Disable"
+        );
+        assert!(harness.label_rects("Delete").is_empty(), "but not Delete");
+        harness.click_button_label("Disable");
+        harness.run_steps(2);
+        assert!(
+            !harness
+                .state()
+                .draft
+                .as_ref()
+                .expect("draft")
+                .value
+                .else_folder_visible(),
+            "the folder menu hid the branch again"
+        );
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        harness.run_steps(2);
+        assert!(
+            harness.label_rects("Else (0)").is_empty(),
+            "the hidden branch leaves the tree"
+        );
+        // The action row's Disable toggles the action itself.
+        harness.secondary_click_largest_label_containing("Find");
+        harness.run();
+        harness.click_button_label("Disable");
+        harness.run_steps(2);
+        assert!(
+            harness
+                .state()
+                .draft
+                .as_ref()
+                .expect("draft")
+                .value
+                .flags
+                .disabled,
+            "Disable marked the action disabled"
+        );
+    }
+
     /// A field referencing a variable the macro does not know
     /// warns on the field (fields.md), and the warning never
     /// blocks the save; fixing the text clears it.
@@ -7404,7 +7564,7 @@ mod tests {
             "Save action",
             "Revert action",
             "Disabled",
-            "Else",
+            "Add else",
             "Macro name",
             "Rename",
         ] {

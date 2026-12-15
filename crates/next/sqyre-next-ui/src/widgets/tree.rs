@@ -60,6 +60,11 @@ pub struct TreeRow {
     /// mark rolls up the tree). Derived by the app per problems
     /// generation, never computed by the walk.
     pub problem: bool,
+    /// The row's action has an Else branch (its menu offers
+    /// "Add else" while the branch is hidden).
+    pub has_else: bool,
+    /// The row's action's Else folder shows in the tree.
+    pub else_visible: bool,
 }
 
 /// A completed drag move, ready to commit as one `Op::move_action`.
@@ -68,6 +73,18 @@ pub struct TreeMove {
     pub source: EntityId<kind::Action>,
     pub to: TreeNodeRef,
     pub slot: InsertSlot,
+}
+
+/// What a tree row's context menu picked (`action-tree.md`:
+/// right-click a row to edit it, add its Else branch, disable it
+/// or delete it; an Else folder's menu only disables it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeMenuPick {
+    Edit(EntityId<kind::Action>),
+    AddElse(EntityId<kind::Action>),
+    ToggleDisabled(EntityId<kind::Action>),
+    Delete(EntityId<kind::Action>),
+    HideElse(EntityId<kind::Action>),
 }
 
 /// What one tree frame produced.
@@ -79,6 +96,8 @@ pub struct TreeOutcome {
     pub moved: Option<TreeMove>,
     /// Alt+Arrow moved the selected action beside its sibling.
     pub kbd_move: Option<TreeMove>,
+    /// A context-menu pick on one row.
+    pub menu: Option<TreeMenuPick>,
 }
 
 struct Rows<'a> {
@@ -88,6 +107,10 @@ struct Rows<'a> {
     weak_color: egui::Color32,
     text_color: egui::Color32,
     danger_color: egui::Color32,
+    /// The selected action, for Shift+F10 on its row.
+    selected: Option<EntityId<kind::Action>>,
+    /// A context-menu pick made inside a row's `label_ui`.
+    menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
 }
 
 /// The pastel fill of `category` (exhaustive: a new category is a
@@ -115,8 +138,14 @@ impl Rows<'_> {
         let danger = self.danger_color;
         let disabled = row.disabled;
         let problem = row.problem;
+        let node = row.node;
+        let has_else = row.has_else;
+        let else_visible = row.else_visible;
+        let is_selected = self.selected == Some(node.owner());
+        let menu_pick = self.menu_pick.clone();
         move |ui: &mut egui::Ui| {
             let label = label.clone();
+            let rect = ui.available_rect_before_wrap();
             ui.horizontal(|ui| {
                 match category {
                     Some(category) => {
@@ -143,6 +172,90 @@ impl Rows<'_> {
                     ui.label(egui::RichText::new("⚠").color(danger));
                 }
             });
+            // The row's context menu (`action-tree.md`): a
+            // secondary click in the row, or Shift+F10 on the
+            // selected row (the list rows' chord, `lists.md`).
+            let sense = ui.interact(
+                rect,
+                ui.make_persistent_id(("tree-row-sense", node)),
+                egui::Sense::click(),
+            );
+            let secondary = sense.secondary_clicked();
+            let keyed = is_selected
+                && sense.has_focus()
+                && ui.input(|i| {
+                    i.events.iter().any(|event| {
+                        matches!(
+                            event,
+                            egui::Event::Key {
+                                key: egui::Key::F10,
+                                pressed: true,
+                                modifiers,
+                                ..
+                            } if modifiers.shift
+                        )
+                    })
+                });
+            let anchor = if secondary {
+                egui::PopupAnchor::PointerFixed
+            } else {
+                egui::PopupAnchor::ParentRect(rect)
+            };
+            let menu_id = ui.make_persistent_id(("tree-row-menu", node));
+            crate::surface::Surface::context_menu(menu_id, anchor, secondary || keyed).show(
+                ui,
+                |ui| {
+                    let owner = node.owner();
+                    let items: Vec<(super::icon::ButtonIcon, &str, TreeMenuPick)> = match node {
+                        TreeNode::Action(_) => {
+                            let mut items = vec![(
+                                super::icon::ButtonIcon::Glyph(super::icon::glyph::PENCIL),
+                                "Edit",
+                                TreeMenuPick::Edit(owner),
+                            )];
+                            if has_else && !else_visible {
+                                items.push((
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::PLUS),
+                                    "Add else",
+                                    TreeMenuPick::AddElse(owner),
+                                ));
+                            }
+                            items.push(if disabled {
+                                (
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::PLAY),
+                                    "Enable",
+                                    TreeMenuPick::ToggleDisabled(owner),
+                                )
+                            } else {
+                                (
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
+                                    "Disable",
+                                    TreeMenuPick::ToggleDisabled(owner),
+                                )
+                            });
+                            items.push((
+                                super::icon::ButtonIcon::Glyph(super::icon::glyph::TRASH),
+                                "Delete",
+                                TreeMenuPick::Delete(owner),
+                            ));
+                            items
+                        }
+                        TreeNode::Else(_) => {
+                            vec![(
+                                super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
+                                "Disable",
+                                TreeMenuPick::HideElse(owner),
+                            )]
+                        }
+                    };
+                    for (icon, label, pick) in items {
+                        if super::button(ui, &icon, label) {
+                            *menu_pick.borrow_mut() = Some(pick);
+                            crate::surface::close_popups(ui.ctx());
+                        }
+                    }
+                },
+            );
         }
     }
 }
@@ -202,6 +315,8 @@ pub(crate) fn tree_view(
         weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
         danger_color,
+        selected,
+        menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
     };
     let mut outcome = TreeOutcome::default();
     egui::ScrollArea::vertical()
@@ -241,6 +356,7 @@ pub(crate) fn tree_view(
                 }
             }
         });
+    outcome.menu = view.menu_pick.borrow_mut().take();
     // Alt+Arrow moves the selected action beside its sibling, the
     // keyboard twin of a drag drop.
     let move_down = ui.input(|i| {
@@ -443,6 +559,8 @@ mod tests {
             disabled: false,
             is_dir: false,
             problem: false,
+            has_else: false,
+            else_visible: false,
         }
     }
 

@@ -1105,6 +1105,28 @@ impl View for MacroCenterView<'_> {
             let path = Path::action(moved.source).child(Segment::Field(direction));
             cx.intent(Intent::Run(path, Command::Move));
         }
+        if let Some(pick) = outcome.menu {
+            match pick {
+                sqyre_next_ui::TreeMenuPick::Edit(id) => {
+                    cx.intent(Intent::Select(Path::action(id)));
+                }
+                sqyre_next_ui::TreeMenuPick::AddElse(id) => {
+                    let path = Path::action(id).child(Segment::Field("add-else"));
+                    cx.intent(Intent::Edited(path));
+                }
+                sqyre_next_ui::TreeMenuPick::ToggleDisabled(id) => {
+                    let path = Path::action(id).child(Segment::Field("toggle-disabled"));
+                    cx.intent(Intent::Edited(path));
+                }
+                sqyre_next_ui::TreeMenuPick::HideElse(id) => {
+                    let path = Path::action(id).child(Segment::Field("hide-else"));
+                    cx.intent(Intent::Edited(path));
+                }
+                sqyre_next_ui::TreeMenuPick::Delete(id) => {
+                    cx.intent(Intent::Run(Path::action(id), Command::Delete));
+                }
+            }
+        }
         // The Add Action picker (own-order list, lists.md): a type pick
         // inserts a blank of that type at the selected place.
         if !macro_path.is_root() {
@@ -1828,6 +1850,8 @@ fn push_action(
         disabled,
         is_dir: action.is_branch() || action.else_folder_visible(),
         problem: false,
+        has_else: action.has_else(),
+        else_visible: action.else_folder_visible(),
     });
     if action.is_branch() {
         for child in action.children() {
@@ -1852,6 +1876,8 @@ fn push_action(
             disabled,
             is_dir: true,
             problem: false,
+            has_else: false,
+            else_visible: false,
         });
         for child in kids {
             push_action(

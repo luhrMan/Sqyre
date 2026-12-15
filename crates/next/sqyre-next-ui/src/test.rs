@@ -187,6 +187,26 @@ impl<A: App> Harness<A> {
             .click_accesskit();
     }
 
+    /// Click the button labelled `label` via its AccessKit action
+    /// (the role has to pick the button itself when a form label
+    /// shares its words, as a menu item's does); panics when
+    /// absent.
+    pub fn click_button_label(&mut self, label: &str) {
+        let role = egui::accesskit::Role::Button;
+        let first = self
+            .inner
+            .query_all_by_role_and_label(role, label)
+            .next()
+            .unwrap_or_else(|| panic!("no button labelled {label:?}"));
+        first.scroll_to_me();
+        self.inner.run();
+        self.inner
+            .query_all_by_role_and_label(role, label)
+            .next()
+            .expect("button survives the scroll")
+            .click_accesskit();
+    }
+
     /// Right-click the node labelled `label`, scrolling it into
     /// view first; panics when absent.
     pub fn secondary_click_label(&mut self, label: &str) {
