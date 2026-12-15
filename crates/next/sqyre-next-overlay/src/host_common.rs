@@ -17,6 +17,11 @@ pub type WakeFn = Arc<dyn Fn() + Send + Sync>;
 /// A plain closure value over the app's stop flag (Decision 7).
 pub type StopFn = Arc<dyn Fn() + Send + Sync>;
 
+/// Capture-omit callback: `hook(true)` hides every button from
+/// detection captures, `hook(false)` shows them again. The façade
+/// hands it to its one `SpanCounter` as the hide/show pair.
+pub type OmitHook = Arc<dyn Fn(bool) + Send + Sync>;
+
 /// Desired on-screen button (physical pixels, host desktop coordinates).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverlayButtonSpec {

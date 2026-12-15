@@ -48,6 +48,8 @@ pub struct ButtonFace {
     pub brand: bool,
 }
 
+#[cfg(target_os = "android")]
+pub mod android;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
 mod assets;
 #[cfg(any(target_os = "android", test))]
@@ -67,7 +69,12 @@ pub mod host_common;
 pub mod host_core;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod host_handle;
-#[cfg(any(target_os = "linux", target_os = "windows", test))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "android",
+    test
+))]
 pub mod host_press;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod hub_dismiss;
@@ -75,7 +82,7 @@ pub mod hub_fan;
 pub mod hub_layout;
 #[cfg(target_os = "linux")]
 pub mod linux;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
 pub mod macro_overlay;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod marks;
@@ -93,6 +100,8 @@ pub mod recording;
 #[cfg(target_os = "windows")]
 pub mod win;
 
+#[cfg(target_os = "android")]
+pub use android::{AndroidButtonHost, AndroidHostServices};
 pub use context_menu::{
     action_from_context_pick, context_menu_row_names, OverlayButtonContextAction, CTX_DISABLE,
     CTX_OPEN_SETTINGS,
@@ -106,7 +115,9 @@ pub use host_common::{
 };
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(target_os = "android")]
+pub use macro_overlay::AndroidServices;
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
 pub use macro_overlay::{
     GateServices, MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,
 };

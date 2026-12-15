@@ -42,10 +42,9 @@ pub enum HostCmd {
     Shutdown,
 }
 
-/// Capture-omit callback: `hook(true)` hides the buttons from detection
-/// captures, `hook(false)` shows them again. The façade hands it to its
-/// one `SpanCounter` as the hide/show pair; no process global holds it.
-pub type OmitHook = Arc<dyn Fn(bool) + Send + Sync>;
+/// Capture-omit callback (see [`crate::host_common::OmitHook`]): no
+/// process global holds it.
+pub use crate::host_common::OmitHook;
 
 /// Omit hook for hosts that hide their own surfaces: send
 /// [`HostCmd::SetCaptureOmit`] and wait briefly for the host thread's ack.

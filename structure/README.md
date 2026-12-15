@@ -1188,7 +1188,13 @@ persist's one narrow seam (`default_quick_access_hub_button` +
 repair behind `Writer::ensure_quick_access_hub`, bypassing only
 the named-after-a-macro check for the reserved hub name) closes
 the blocker `sqyre-next-app`'s `seed.rs` recorded, with a negative
-test that ordinary creation still refuses macro-less names.
+test that ordinary creation still refuses macro-less names. Commit 8
+landed after it: the Android hybrid (Decision 3) — this crate owns
+the Android host logic (the copied reconcile/visibility rules on
+ports matching and the run-session reader), window calls go through
+a new adapters surface over `sqyre-android`, and taps/moves/context
+arrive as constructor closures wired to real `ShellEvents` methods
+(move/context added there as drained values, with tests).
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's

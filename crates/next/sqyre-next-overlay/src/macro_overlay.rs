@@ -11,37 +11,49 @@
 //! Clicks, moves, and context picks drain as typed values for the app's
 //! next frame; host threads never wait on the app.
 
+use crate::focus_gate::button_is_focus_gated;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::focus_gate::{
-    apply_active_focus, apply_no_focus, button_is_focus_gated, focus_for_overlay_button,
-    keep_focus_gated_button, suppress_over_sqyre, window_is_our_process,
-    window_is_transient_shell_focus, FocusSlot,
+    apply_active_focus, apply_no_focus, focus_for_overlay_button, keep_focus_gated_button,
+    suppress_over_sqyre, window_is_our_process, window_is_transient_shell_focus, FocusSlot,
 };
 use crate::gate_poll::{GatePoller, GateTarget, GateWatch};
 #[cfg(target_os = "linux")]
 use crate::host_common::HotkeyChooserSpec;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::host_common::OverlayButtonSpec;
 use crate::host_common::{
-    HostQueues, HotkeyChooserResult, OverlayButtonMove, OverlayButtonSpec, StopFn, WakeFn,
+    HostQueues, HotkeyChooserResult, OmitHook, OverlayButtonMove, StopFn, WakeFn,
 };
-use crate::host_handle::{HostHandle, HostStartError, OmitHook};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::host_handle::{HostHandle, HostStartError};
 use parking_lot::Mutex;
 use sqyre_next_domain::{
     kind, Bounded, EntityName, ItemRef, OverlayButton, Percent, Rgb, PROGRAM_DELIMITER,
 };
 use sqyre_next_persist::settings::OverlaySettings;
 use sqyre_next_ports::diag::note;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_next_ports::WindowInfo;
 use sqyre_next_ports::{
     CaptureSession, DesktopRect, MonitorLayout, OverlayDetection, RunCatalog, ScreenCapturer,
-    SpanCounter, TemplateSearch, WindowBinding, WindowFocuser, WindowInfo,
+    SpanCounter, TemplateSearch, WindowBinding, WindowFocuser,
 };
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::thread::{self, JoinHandle};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::time::{Duration, Instant};
 
 use crate::hub_layout::HubAction;
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 const FOCUS_POLL: Duration = Duration::from_millis(500);
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 const FOCUS_ERR_LOG_EVERY: Duration = Duration::from_secs(5);
 
 use sqyre_next_theme::{Color, BRAND_CREAM, BRAND_GOLD};
@@ -63,10 +75,29 @@ pub struct OverlayServices {
     pub stop_raiser: StopFn,
     /// Runs another app frame when the hosts queue work.
     pub wake: WakeFn,
+    /// Android host wiring (Android only): the windows surface and
+    /// tap/move/context closures over the app's shell events.
+    #[cfg(target_os = "android")]
+    pub android: Option<AndroidServices>,
     /// The visibility gate's ports, when capture/search are available.
     /// Without them gated buttons simply stay hidden (the found-map's
     /// default), never shown stale.
     pub gate: Option<GateServices>,
+}
+
+/// Android wiring for [`MacroOverlay`]'s Android host: windows plus
+/// the tap/move/context closures (the app wires them to its real
+/// shell-event methods; nothing here is a placeholder slot).
+#[cfg(target_os = "android")]
+pub struct AndroidServices {
+    /// Overlay window calls (adapters over the kept bridge).
+    pub windows: Arc<sqyre_next_adapters::overlay_windows::OverlayWindows>,
+    /// A tap that fires: launch this macro (by name).
+    pub on_tap_run: Arc<dyn Fn(&str) + Send + Sync>,
+    /// A relocate drag settled: queue the move for one commit.
+    pub on_move: Arc<dyn Fn(&str, i32, i32) + Send + Sync>,
+    /// A long-press pick (`disable` / `open_settings` wire words).
+    pub on_context: Arc<dyn Fn(&str, &str) + Send + Sync>,
 }
 
 /// The ports the visibility gate poller searches through.
@@ -172,8 +203,10 @@ pub struct MacroOverlay {
     /// host polls no cursor through it.
     #[cfg(target_os = "linux")]
     session: Arc<dyn CaptureSession>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     monitors: Arc<dyn MonitorLayout>,
     focuser: Arc<dyn WindowFocuser>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     wake: WakeFn,
     /// The one detection counter: first span hides, last drop shows.
     detection: Arc<SpanCounter>,
@@ -187,13 +220,25 @@ pub struct MacroOverlay {
     found_map: Arc<Mutex<HashMap<String, bool>>>,
     gate_services: Option<GateServices>,
     gate_poller: Mutex<Option<Arc<GatePoller>>>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     host: Option<HostHandle>,
+    #[cfg(target_os = "android")]
+    android_host: Option<crate::android::AndroidButtonHost>,
+    #[cfg(target_os = "android")]
+    android_services: Option<AndroidServices>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     focus_slot: Arc<Mutex<FocusSlot>>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     focus_poller: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_focus_err_log: Option<Instant>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_sync_sig: Option<(usize, bool, bool, usize, usize, bool, bool)>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_specs: Option<Vec<OverlayButtonSpec>>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_relocate: Option<bool>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_keep_above: Option<bool>,
     hub_fan_interactive: bool,
     hub_fan_dismiss: bool,
@@ -221,8 +266,10 @@ impl MacroOverlay {
         Self {
             #[cfg(target_os = "linux")]
             session: services.session,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             monitors: services.monitors,
             focuser: services.focuser,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             wake: services.wake,
             detection,
             omit_slot,
@@ -230,13 +277,25 @@ impl MacroOverlay {
             found_map,
             gate_services: services.gate,
             gate_poller: Mutex::new(None),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             host: None,
+            #[cfg(target_os = "android")]
+            android_host: None,
+            #[cfg(target_os = "android")]
+            android_services: services.android,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             focus_slot: Arc::new(Mutex::new(FocusSlot::idle())),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             focus_poller: Mutex::new(None),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_focus_err_log: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_sync_sig: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_specs: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_relocate: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_keep_above: None,
             hub_fan_interactive: false,
             hub_fan_dismiss: false,
@@ -263,6 +322,15 @@ impl MacroOverlay {
             .store(snapshot.settings.press_stops_run, Ordering::Relaxed);
         self.detection
             .set_buttons_in_detection(snapshot.settings.buttons_in_detection);
+        #[cfg(target_os = "android")]
+        self.sync_android(snapshot);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.sync_desktop(snapshot);
+    }
+
+    /// Desktop sync: focus gate here, map/unmap on the native host.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn sync_desktop(&mut self, snapshot: &OverlaySnapshot) {
         let hub_enabled = snapshot.hub.iter().any(|h| h.button.enabled);
         if snapshot.preview.is_none() && snapshot.buttons.is_empty() && !hub_enabled {
             self.set_gate_watches(Vec::new());
@@ -458,6 +526,7 @@ impl MacroOverlay {
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn hide_hotkey_chooser(&self) {
         if let Some(host) = &self.host {
             host.hide_chooser();
@@ -516,7 +585,10 @@ impl MacroOverlay {
         }
         self.hub_fan_interactive = enabled;
         // Force the next sync to rebuild specs so hit input updates.
-        self.last_specs = None;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            self.last_specs = None;
+        }
     }
 
     /// Listen for a global left-press outside hub chrome and collapse the fan.
@@ -525,6 +597,7 @@ impl MacroOverlay {
             return;
         }
         self.hub_fan_dismiss = enabled;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if let Some(host) = &self.host {
             host.set_hub_fan_dismiss(enabled);
             self.last_hub_fan_dismiss = Some(enabled);
@@ -538,12 +611,14 @@ impl MacroOverlay {
         if !send {
             return;
         }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if let Some(host) = &self.host {
             host.set_hub_fan(expanded, snap);
             self.last_hub_fan_expanded = Some(expanded);
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn set_relocate_mode(&mut self, enabled: bool) {
         if self.last_relocate == Some(enabled) {
             return;
@@ -559,6 +634,7 @@ impl MacroOverlay {
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn set_relocate_keep_above(&mut self, enabled: bool) {
         if self.last_keep_above == Some(enabled) {
             return;
@@ -570,6 +646,7 @@ impl MacroOverlay {
     }
 
     /// Start the native host on first use with the app's click queue.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn ensure_host(&mut self) {
         if self.host.is_some() {
             return;
@@ -602,6 +679,7 @@ impl MacroOverlay {
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn ensure_focus_poller(&self) {
         let mut slot = self.focus_poller.lock();
         if slot.is_some() {
@@ -621,6 +699,7 @@ impl MacroOverlay {
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn stop_focus_poller(&self) {
         let mut slot = self.focus_poller.lock();
         if let Some((stop, join)) = slot.take() {
@@ -629,6 +708,7 @@ impl MacroOverlay {
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn resolve_focus_views(&mut self) -> (Option<WindowInfo>, Option<WindowInfo>, bool) {
         let mut g = self.focus_slot.lock();
         if let Some(err) = g.last_err.take() {
@@ -644,6 +724,86 @@ impl MacroOverlay {
         }
         (g.cached.clone(), g.last_foreign.clone(), g.sqyre_focused)
     }
+
+    /// Android sync: every spec goes to the accessibility host, which
+    /// applies the focus and image gates itself (the activity does
+    /// not draw while another app is in front).
+    #[cfg(target_os = "android")]
+    fn sync_android(&mut self, snapshot: &OverlaySnapshot) {
+        let watches: Vec<GateWatch> = snapshot.buttons.iter().filter_map(gate_watch).collect();
+        self.set_gate_watches(watches);
+        let ppp = snapshot.ui_scale.max(0.01);
+        let preview_id = snapshot.preview.as_ref().map(|b| spec_id(b));
+        let mut specs: Vec<crate::button_visibility::AndroidButtonSpec> = Vec::new();
+        for btn in &snapshot.buttons {
+            if preview_id.as_deref() == Some(spec_id(btn).as_str()) {
+                continue;
+            }
+            specs.push(android_spec(btn, ppp, snapshot.relocate, false));
+        }
+        if let Some(btn) = snapshot.preview.as_deref() {
+            specs.push(android_spec(btn, ppp, true, true));
+        }
+        for hb in snapshot.hub.iter().filter(|h| h.button.enabled) {
+            specs.push(crate::button_visibility::AndroidButtonSpec {
+                id: hb.id.clone(),
+                macro_name: hb.macro_name.clone(),
+                program: sqyre_next_domain::GENERAL_PROGRAM.to_string(),
+                process_path: String::new(),
+                window_title: String::new(),
+                face: button_face(
+                    &hb.button,
+                    hb.button.x.round() as i32,
+                    hb.button.y.round() as i32,
+                    ppp,
+                ),
+                focus_gated: false,
+                visibility_gated: false,
+                editor_pinned: false,
+            });
+        }
+        if specs.is_empty() {
+            if let Some(host) = self.android_host.take() {
+                host.shutdown();
+            }
+            return;
+        }
+        self.ensure_android_host();
+        if let Some(host) = &self.android_host {
+            host.set_relocate(snapshot.relocate);
+            host.set_show_over_sqyre(snapshot.settings.buttons_over_sqyre);
+            host.set_buttons(specs);
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn ensure_android_host(&mut self) {
+        if self.android_host.is_some() {
+            return;
+        }
+        let Some(android) = self.android_services.as_ref() else {
+            note("overlay: android host not wired (no AndroidServices)");
+            return;
+        };
+        let services = crate::android::AndroidHostServices {
+            windows: Arc::clone(&android.windows),
+            focuser: Arc::clone(&self.focuser),
+            running: Arc::clone(&self.queues.running_macro),
+            press_stops: Arc::clone(&self.queues.press_stops),
+            found_map: Arc::clone(&self.found_map),
+            stop_raiser: Arc::clone(&self.queues.stop_raiser),
+            on_tap_run: Arc::clone(&android.on_tap_run),
+            on_move: Arc::clone(&android.on_move),
+            on_context: Arc::clone(&android.on_context),
+        };
+        match crate::android::AndroidButtonHost::start(services) {
+            Some(host) => {
+                *self.omit_slot.lock() = Some(host.omit_hook());
+                self.android_host = Some(host);
+            }
+            None => note("overlay: android button host failed to start"),
+        }
+    }
 }
 
 impl Drop for MacroOverlay {
@@ -651,8 +811,14 @@ impl Drop for MacroOverlay {
         if let Some(poller) = self.gate_poller.lock().take() {
             poller.shutdown();
         }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         self.stop_focus_poller();
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if let Some(host) = self.host.take() {
+            host.shutdown();
+        }
+        #[cfg(target_os = "android")]
+        if let Some(host) = self.android_host.take() {
             host.shutdown();
         }
     }
@@ -667,6 +833,7 @@ fn omit_call(slot: &Arc<Mutex<Option<OmitHook>>>, omit: bool) {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn focus_poll_loop(
     focus_slot: Arc<Mutex<FocusSlot>>,
     stop: Arc<AtomicBool>,
@@ -711,6 +878,7 @@ fn focus_poll_loop(
 }
 
 /// `error: source` for diagnostics (`Display` alone drops the spawn cause).
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn start_error_detail(e: &HostStartError) -> String {
     match std::error::Error::source(e) {
         Some(source) => format!("{e}: {source}"),
@@ -720,6 +888,7 @@ fn start_error_detail(e: &HostStartError) -> String {
 
 /// Whether `name` is the macro the run session is running: by key (I6),
 /// never by a list selection.
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn button_busy(running: &Option<EntityName<kind::Macro>>, name: &EntityName<kind::Macro>) -> bool {
     running.as_ref().is_some_and(|n| n.key() == name.key())
 }
@@ -733,6 +902,32 @@ fn spec_id(btn: &ResolvedButton) -> String {
         PROGRAM_DELIMITER,
         btn.name.as_str()
     )
+}
+
+/// One Android button spec from a resolved snapshot button:
+/// `ungate` (relocate/preview) drops the focus and image gates.
+#[cfg(target_os = "android")]
+fn android_spec(
+    btn: &ResolvedButton,
+    ppp: f32,
+    ungate: bool,
+    editor_pinned: bool,
+) -> crate::button_visibility::AndroidButtonSpec {
+    let (process_path, window_title) = match &btn.binding {
+        Some(b) => (b.process_path.clone(), b.window_title.clone()),
+        None => (String::new(), String::new()),
+    };
+    crate::button_visibility::AndroidButtonSpec {
+        id: spec_id(btn),
+        macro_name: btn.name.as_str().to_string(),
+        program: btn.program.as_str().to_string(),
+        process_path,
+        window_title,
+        face: button_face(&btn.button, btn.x, btn.y, ppp),
+        focus_gated: !ungate && button_is_focus_gated(btn.program.as_str()),
+        visibility_gated: !ungate && btn.button.show_when_found.is_some(),
+        editor_pinned,
+    }
 }
 
 /// The gate look for one resolved button, when it is gated and its
@@ -771,6 +966,7 @@ fn gate_watch(btn: &ResolvedButton) -> Option<GateWatch> {
     })
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButtonSpec {
     OverlayButtonSpec {
         id: spec_id(btn),
@@ -784,6 +980,7 @@ fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButt
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn spec_from_hub(
     hb: &crate::hub_layout::HubButton,
     ppp: f32,
@@ -809,6 +1006,7 @@ fn spec_from_hub(
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 fn hub_tip(id: &str) -> String {
     if id == crate::HUB_FACE_ID {
         return "Sqyre".into();

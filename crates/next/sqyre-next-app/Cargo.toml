@@ -32,6 +32,7 @@ sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-executor = { path = "../sqyre-next-executor" }
 sqyre-next-persist = { path = "../sqyre-next-persist" }
 sqyre-next-serialize = { path = "../sqyre-next-serialize" }
+sqyre-next-overlay = { path = "../sqyre-next-overlay" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
 sqyre-next-theme = { path = "../sqyre-next-theme" }
 sqyre-next-ui = { path = "../sqyre-next-ui" }

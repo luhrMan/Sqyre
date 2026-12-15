@@ -52,6 +52,10 @@ pub struct ActiveRun {
 struct Shared {
     kit: Mutex<Option<AndroidKit>>,
     active: Mutex<Option<ActiveRun>>,
+    /// Relocate drags queued by the overlay host, drained per frame.
+    pending_moves: Mutex<Vec<sqyre_next_overlay::OverlayButtonMove>>,
+    /// Context picks queued by the overlay host, drained per frame.
+    pending_contexts: Mutex<Vec<sqyre_next_overlay::OverlayButtonContextAction>>,
 }
 
 /// The app's shell slots, handed to the Android bridge once. A tap
@@ -151,6 +155,51 @@ impl ShellEvents {
             job,
             overlay: true,
         });
+    }
+
+    /// A relocate drag settled on the overlay host: queue the move
+    /// for the next frame's one-undo-step commit. The host already
+    /// moved its window; this value only reaches the library door.
+    pub fn request_overlay_move(&self, id: &str, x: i32, y: i32) {
+        self.shared
+            .pending_moves
+            .lock()
+            .push(sqyre_next_overlay::OverlayButtonMove {
+                id: id.to_string(),
+                x,
+                y,
+            });
+        sqyre_next_ports::diag::note(&format!("overlay: move queued id={id} x={x} y={y}"));
+    }
+
+    /// A long-press context pick (`disable` / `open_settings`): queue
+    /// the typed action for the next frame (disable commits through
+    /// the door; settings opens the Overlay settings page).
+    pub fn request_overlay_context(&self, id: &str, action: &str) {
+        let row = match action {
+            "open_settings" => sqyre_next_overlay::CTX_OPEN_SETTINGS,
+            "disable" => sqyre_next_overlay::CTX_DISABLE,
+            other => {
+                sqyre_next_ports::diag::note(&format!(
+                    "overlay: unknown context action={other} id={id}"
+                ));
+                return;
+            }
+        };
+        let Some(action) = sqyre_next_overlay::action_from_context_pick(id, row) else {
+            return;
+        };
+        self.shared.pending_contexts.lock().push(action);
+    }
+
+    /// Relocate drags queued since the last drain, in order.
+    pub fn take_overlay_moves(&self) -> Vec<sqyre_next_overlay::OverlayButtonMove> {
+        std::mem::take(&mut *self.shared.pending_moves.lock())
+    }
+
+    /// Context picks queued since the last drain, in order.
+    pub fn take_overlay_contexts(&self) -> Vec<sqyre_next_overlay::OverlayButtonContextAction> {
+        std::mem::take(&mut *self.shared.pending_contexts.lock())
     }
 
     /// Replace the kit snapshot: called when a commit lands (from
@@ -273,6 +322,49 @@ mod tests {
             "the tap was reported at the root"
         );
         assert!(!events.is_running(), "nothing launched without a kit");
+    }
+
+    #[test]
+    fn overlay_moves_queue_for_the_next_frames_commit() {
+        let (events, _bridges, _problems) = events();
+        events.request_overlay_move("Game~Farm", 30, 40);
+        events.request_overlay_move("Game~Farm", 50, 60);
+        assert_eq!(
+            events.take_overlay_moves(),
+            vec![
+                sqyre_next_overlay::OverlayButtonMove {
+                    id: "Game~Farm".into(),
+                    x: 30,
+                    y: 40
+                },
+                sqyre_next_overlay::OverlayButtonMove {
+                    id: "Game~Farm".into(),
+                    x: 50,
+                    y: 60
+                },
+            ]
+        );
+        assert!(events.take_overlay_moves().is_empty(), "drained once");
+    }
+
+    #[test]
+    fn overlay_context_picks_map_to_typed_actions() {
+        let (events, _bridges, _problems) = events();
+        events.request_overlay_context("Game~Farm", "disable");
+        events.request_overlay_context("Game~Farm", "open_settings");
+        events.request_overlay_context("Game~Farm", "bogus");
+        assert_eq!(
+            events.take_overlay_contexts(),
+            vec![
+                sqyre_next_overlay::OverlayButtonContextAction::Disable {
+                    button_id: "Game~Farm".into(),
+                },
+                sqyre_next_overlay::OverlayButtonContextAction::OpenSettings {
+                    button_id: "Game~Farm".into(),
+                },
+            ],
+            "unknown actions queue nothing"
+        );
     }
 
     #[test]

@@ -19,14 +19,18 @@ egui-phosphor = { workspace = true }
 parking_lot = { workspace = true }
 thiserror = { workspace = true }
 fontdue = "0.9"
-epaint_default_fonts = "0.36"
 resvg = { workspace = true }
 sqyre-next-adapters = { path = "../sqyre-next-adapters" }
-sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-persist = { path = "../sqyre-next-persist" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
 sqyre-next-theme = { path = "../sqyre-next-theme" }
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+# Desktop-only: the bundled UI font fallback and the recording
+# bridges' values (the Android host needs neither).
+epaint_default_fonts = "0.36"
+sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11 = { workspace = true }
