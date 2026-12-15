@@ -122,8 +122,8 @@ still blocks gate 1, by kind:
   action; pill variable-reference chips; the Logs hover outline
   on the desktop and the zoom view's
   hovered-find emphasis; the cell canvas over the saved image, its
-  grid control and per-cell strokes; the toolbar's macro-hotkey
-  record entry; a move-data-folder entry point.
+  grid control and per-cell strokes; a move-data-folder entry
+  point.
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend

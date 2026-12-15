@@ -35,6 +35,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/next/sqyre-next-app/src/lib.rs::a_later_key_recorder_takes_the_chord_from_the_first`
 - the one where a Find Pixel's Target color pick lands where no capture can sample → the pick finishes, hotkeys resume, the field keeps its color, and "Could not sample the color" is reported on that field
   `Test: crates/next/sqyre-next-app/src/lib.rs::a_failed_color_sample_is_reported_on_its_form`
+- the one where the toolbar's Record macro hotkey is clicked with an action selected, Ctrl+B is pressed and Save is clicked → the chord lands in the selected macro's hotkey form, the open action draft is untouched, and the entry is gone from the Settings page
+  `Test: crates/next/sqyre-next-app/src/lib.rs::toolbar_record_hotkey_goes_to_the_selected_macros_hotkey`
 
 ## Out of scope
 

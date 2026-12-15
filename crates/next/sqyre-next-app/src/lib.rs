@@ -1456,6 +1456,32 @@ impl SqyreApp {
         let Some((origin, single)) = resolved else {
             return;
         };
+        self.begin_key_record(origin, single);
+    }
+
+    /// Open the key recorder for the selected macro's hotkey,
+    /// started from no editor (the toolbar's record entry,
+    /// `recording-input.md`): it goes to the macro meta form's
+    /// hotkey, never into an open action draft. Macro hotkeys
+    /// suspend while it is open.
+    fn open_meta_key_record(&mut self) {
+        self.ensure_meta_draft();
+        let Some(single) = self
+            .meta_draft
+            .as_ref()
+            .and_then(|draft| Self::key_field_at(&draft.value, &[Segment::Field("hotkey")]))
+        else {
+            return;
+        };
+        self.begin_key_record(
+            KeyRecordOrigin::Meta(vec![Segment::Field("hotkey")]),
+            single,
+        );
+    }
+
+    /// Begin waiting on a chord for `origin` (see
+    /// `open_key_record`): hotkeys suspend until it settles.
+    fn begin_key_record(&mut self, origin: KeyRecordOrigin, single: bool) {
         self.bridges.chords.suspend();
         self.key_record = Some(KeyRecord {
             origin,
@@ -5200,6 +5226,13 @@ impl SqyreApp {
                 self.settings.ui.left_panel_open,
                 self.settings.ui.right_panel_open,
             );
+            return;
+        }
+        // The toolbar's macro-hotkey record entry
+        // (`recording-input.md`): no editor started it, so it
+        // goes to the selected macro's hotkey form.
+        if field("toolbar-record-hotkey") {
+            self.open_meta_key_record();
             return;
         }
         // The tree row menu's mutations (`action-tree.md`): Add
@@ -9015,6 +9048,67 @@ mod tests {
             meta.value.hotkey.is_empty(),
             "the first form got nothing: {:?}",
             meta.value.hotkey
+        );
+    }
+
+    /// The toolbar's macro-hotkey record entry
+    /// (recording-input.md): started from no editor, the chord
+    /// goes to the selected macro's hotkey form — never into
+    /// the open action draft — and the entry leaves the toolbar
+    /// off the Macros page.
+    #[test]
+    fn toolbar_record_hotkey_goes_to_the_selected_macros_hotkey() {
+        use sqyre_next_domain::Key;
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Record macro hotkey"),
+            "the toolbar entry shows for the selected macro"
+        );
+        harness.click_label("Record macro hotkey");
+        harness.run_steps(2);
+        assert!(
+            harness.state().key_record.is_some(),
+            "the recorder opened from the toolbar"
+        );
+        assert!(
+            harness.state().bridges.chords.is_suspended(),
+            "hotkeys suspend while it waits"
+        );
+        {
+            let state = harness.state_mut();
+            state
+                .bridges
+                .chords
+                .on_pressed_keys(&std::collections::HashSet::from([Key::Ctrl, Key::B]));
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        harness.click_button_label("Save");
+        harness.run_steps(2);
+        let state = harness.state();
+        let meta = state.meta_draft.as_ref().expect("meta draft");
+        assert_eq!(
+            meta.value.hotkey,
+            vec![Key::Ctrl, Key::B],
+            "the chord went to the selected macro's hotkey form"
+        );
+        let draft = state.draft.as_ref().expect("action draft");
+        assert!(
+            matches!(&draft.value.kind, ActionKind::ImageSearch(_)),
+            "the open action draft was never the target: {:?}",
+            draft.value.kind
+        );
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert!(
+            !harness.has_label("Record macro hotkey"),
+            "the entry is a Macros page command"
         );
     }
 

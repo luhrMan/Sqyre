@@ -542,6 +542,22 @@ impl View for ToolbarView<'_> {
                     }
                 }
             }
+            // The toolbar's macro-hotkey record entry
+            // (recording-input.md): on the Macros page, for the
+            // selected macro, while no macro runs.
+            if self.current == PageKind::Macros && self.selected_macro.is_some() {
+                let running = self.running_macro.is_some();
+                if cx.icon_button_enabled(
+                    ButtonIcon::Glyph(glyph::RECORD),
+                    "Record macro hotkey",
+                    !running,
+                    "Stop the run to record a hotkey",
+                ) {
+                    cx.intent(Intent::Edited(
+                        Path::root().child(Segment::Field("toolbar-record-hotkey")),
+                    ));
+                }
+            }
             let left_label = if self.left_open {
                 "Hide left panel"
             } else {
