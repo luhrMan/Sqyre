@@ -1142,6 +1142,11 @@ impl SqyreApp {
                     || specs(*section).iter().any(|spec| {
                         name_matches(&query, spec.label) || name_matches(&query, spec.help)
                     })
+                    // "advanced" names every Advanced knob
+                    // (lists.md): a section holding one stays,
+                    // its advanced panel showing them unwrapped.
+                    || (name_matches(&query, "advanced")
+                        && specs(*section).iter().any(|spec| spec.advanced))
             })
             .collect();
         if !self.settings_sections.contains(&self.selected_section) {
@@ -11002,6 +11007,53 @@ mod tests {
                 .macro_(&NameKey::of("External"))
                 .is_some(),
             "reloaded from disk"
+        );
+    }
+
+    /// The settings search's "advanced" names every Advanced knob
+    /// (lists.md): sections holding one stay — General first, so
+    /// selected — sections with none go, and the knob itself
+    /// shows in the right panel, which never collapses it.
+    #[test]
+    fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        harness.type_into_label("Search settings", "advanced");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            state.settings_sections.contains(&SettingsSection::General),
+            "General holds advanced knobs"
+        );
+        assert!(
+            state.settings_sections.contains(&SettingsSection::Data),
+            "Data holds advanced knobs"
+        );
+        assert!(
+            !state.settings_sections.contains(&SettingsSection::Sound),
+            "Sound holds none"
+        );
+        assert!(
+            !state
+                .settings_sections
+                .contains(&SettingsSection::Permissions),
+            "Permissions holds none"
+        );
+        assert_eq!(
+            state.selected_section,
+            SettingsSection::General,
+            "the first match is selected"
+        );
+        assert!(
+            !harness.rects_containing("Worker threads").is_empty(),
+            "the advanced knob shows in the right panel"
+        );
+        assert!(
+            !harness.has_label("Sound"),
+            "Sound's nav row is filtered out"
         );
     }
 
