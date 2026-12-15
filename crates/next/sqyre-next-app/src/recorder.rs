@@ -28,6 +28,18 @@ pub struct TempPoint {
     pub y: i32,
 }
 
+/// The next free `RecNNN` name (shared with screen picks, which
+/// create their points and areas in the same Temporary program).
+pub(super) fn next_name(taken: &HashSet<String>) -> String {
+    for i in 1..10_000 {
+        let name = format!("Rec{i:03}");
+        if !taken.contains(&name) {
+            return name;
+        }
+    }
+    format!("Rec{}", taken.len() + 1)
+}
+
 /// Convert `events` (since `started`) to actions and temp points.
 /// `used_names` holds the Temporary program's existing point names;
 /// new points take the next free `RecNNN` names.
@@ -58,16 +70,6 @@ pub fn events_to_actions(
     fn press_action(input: PressInput, state: PressState) -> Action {
         Action::new(ActionKind::Press(Press::new(input, state)))
     }
-    fn next_name(taken: &HashSet<String>) -> String {
-        for i in 1..10_000 {
-            let name = format!("Rec{i:03}");
-            if !taken.contains(&name) {
-                return name;
-            }
-        }
-        format!("Rec{}", taken.len() + 1)
-    }
-
     macro_rules! ensure_move {
         ($x:expr, $y:expr, $at:expr) => {{
             let (x, y, at) = ($x, $y, $at);

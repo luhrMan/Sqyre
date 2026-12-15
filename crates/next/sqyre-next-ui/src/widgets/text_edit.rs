@@ -109,6 +109,22 @@ pub(crate) fn multiline_response(
     response
 }
 
+/// [`singleline_bounded`] with `{variable}` completion
+/// (`fields.md`): bounded for a trailing widget, completing as
+/// [`singleline_with_var_completion`]. Returns whether the text
+/// changed (typed or picked).
+pub(crate) fn singleline_bounded_with_var_completion(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    reserve: f32,
+    known: &[String],
+) -> bool {
+    let response = singleline_sized(ui, label, value, Some(reserve), None);
+    let completed = super::var_completion_menu(ui, &response, value, known);
+    response.changed() || completed
+}
+
 /// [`singleline_response`] with `{variable}` completion
 /// (`fields.md`): while the value ends in an unfinished `{…`,
 /// its matching known names hang below the editor as a menu;

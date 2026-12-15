@@ -398,8 +398,21 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
             let known = cx.variable_names();
-            let changed =
-                widgets::singleline_with_var_completion(cx.ui(), spec.label, &mut text, &known);
+            let reserve = widgets::bare_icon_width(cx.ui());
+            let changed = widgets::singleline_bounded_with_var_completion(
+                cx.ui(),
+                spec.label,
+                &mut text,
+                reserve,
+                &known,
+            );
+            if widgets::icon_button(
+                cx.ui(),
+                &ButtonIcon::Glyph(glyph::MAP_PIN),
+                &format!("Sample {} on screen", spec.label),
+            ) {
+                cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
+            }
             if changed {
                 *value = ColorSource::parse(&text);
             }
@@ -571,7 +584,7 @@ fn coord_edit(
     mut set: impl FnMut(&str),
 ) -> bool {
     let mut text = current.to_string();
-    let reserve = widgets::bare_icon_width(cx.ui());
+    let reserve = widgets::bare_icon_width(cx.ui()) * 2.0;
     let mut changed = widgets::singleline_bounded(cx.ui(), spec.label, &mut text, reserve);
     let kind = match spec.kind {
         sqyre_next_domain::FieldKind::Coord(kind) => sqyre_next_domain::EntityKind::Of(kind),
@@ -583,6 +596,13 @@ fn coord_edit(
         changed = true;
     } else if changed {
         set(&text);
+    }
+    if widgets::icon_button(
+        cx.ui(),
+        &ButtonIcon::Glyph(glyph::MAP_PIN),
+        &format!("Pick {} on screen", spec.label),
+    ) {
+        cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
     }
     changed
 }

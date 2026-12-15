@@ -122,6 +122,14 @@ struct KeyRecord {
     prev_pressed: Vec<sqyre_next_domain::Key>,
 }
 
+/// A screen pick armed from a form field (`recording-input.md`):
+/// the field's walk segments below the action form and its full
+/// walk path (for error reports on the asking form).
+struct ScreenPick {
+    segments: Vec<Segment>,
+    path: Path,
+}
+
 /// The reference field whose picker is open in the right panel
 /// (`shell.md`): the action it belongs to, its field segments
 /// below that action's form (`Field`/`Index` walk segments), and
@@ -739,6 +747,8 @@ pub struct SqyreApp {
     /// A saved record's chord still held down, keeping hotkeys
     /// suspended until it is released.
     record_release: Option<Vec<sqyre_next_domain::Key>>,
+    /// A screen pick armed from a form field, until it finishes.
+    screen_pick: Option<ScreenPick>,
     palette_seen_open: bool,
     palette_query: String,
     palette_selected: usize,
@@ -1003,6 +1013,7 @@ impl SqyreApp {
             ref_picker: None,
             key_record: None,
             record_release: None,
+            screen_pick: None,
             palette_seen_open: false,
             palette_query: String::new(),
             palette_selected: 0,
@@ -1636,6 +1647,361 @@ impl SqyreApp {
                 FieldMut::Toggle(toggled) => {
                     if let Some(inner) = toggled.on_mut() {
                         done = Self::set_key_field(inner, rest, chord);
+                    }
+                }
+                _ => {}
+            }
+        });
+        done
+    }
+
+    /// Arm a screen pick for the coord/color field at `path`
+    /// (its last segment is the pick button's `pick-screen`),
+    /// in the selected action's form (`recording-input.md`):
+    /// the grab takes the desktop until the pick finishes.
+    /// Macro hotkeys suspend while it is armed.
+    fn open_screen_pick(&mut self, path: &Path) {
+        let segments = path.segments();
+        let Some((_, field_path)) = segments.split_last() else {
+            return;
+        };
+        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
+        if !field_path.starts_with(form_prefix) {
+            return;
+        }
+        let rest = field_path[form_prefix.len()..].to_vec();
+        let target = self
+            .draft
+            .as_ref()
+            .and_then(|draft| Self::coord_target_at(&draft.value.kind, &rest));
+        let Some(target) = target else {
+            return;
+        };
+        self.bridges.chords.suspend();
+        self.bridges.screen_click.arm(target);
+        self.screen_pick = Some(ScreenPick {
+            segments: rest,
+            path: path.clone(),
+        });
+    }
+
+    /// A finished screen pick (`recording-input.md`): a point or
+    /// area becomes a Temporary-program entity and goes into its
+    /// field; a color sample is read at the picked spot, its
+    /// failure reported on the asking form. Hotkeys resume.
+    fn poll_screen_pick(&mut self) {
+        if self.screen_pick.is_none() {
+            return;
+        }
+        let Some(picked) = self.bridges.screen_click.take() else {
+            return;
+        };
+        let Some(pick) = self.screen_pick.take() else {
+            return;
+        };
+        self.bridges.chords.resume();
+        use sqyre_next_bridges::Picked;
+        match picked {
+            Picked::Cancelled => {}
+            Picked::Point { x, y } => {
+                if let Some(wire) = self.create_temp_point(x, y) {
+                    self.set_picked_coord(&pick, &wire);
+                }
+            }
+            Picked::Area { rect, .. } => {
+                if let Some(wire) = self.create_temp_area(rect) {
+                    self.set_picked_coord(&pick, &wire);
+                }
+            }
+            Picked::Color { x, y } => match self.sample_color(x, y) {
+                Ok(rgb) => self.set_picked_coord(&pick, &rgb.to_string()),
+                Err(error) => {
+                    self.report(
+                        pick.path.clone(),
+                        format!("Could not sample the color: {error}"),
+                    );
+                }
+            },
+        }
+    }
+
+    fn set_picked_coord(&mut self, pick: &ScreenPick, wire: &str) {
+        if let Some(draft) = self.draft.as_mut() {
+            if Self::set_coord_field(&mut draft.value.kind, &pick.segments, wire) {
+                self.recompute_draft_dirty();
+            }
+        }
+    }
+
+    /// The pixel at a picked spot, for a color sample.
+    fn sample_color(&self, x: i32, y: i32) -> Result<sqyre_next_domain::Rgb, String> {
+        use sqyre_next_ports::ScreenCapturer as _;
+        let rect = sqyre_next_ports::DesktopRect::new(x, y, 1, 1);
+        let capture = self
+            .adapters
+            .capture
+            .capture(rect, sqyre_next_ports::Freshness::Fresh)
+            .map_err(|error| error.to_string())?;
+        capture
+            .image
+            .pixel(0, 0)
+            .map(|[r, g, b]| sqyre_next_domain::Rgb::new(r, g, b))
+            .ok_or_else(|| "the capture came back empty".to_string())
+    }
+
+    /// Create the Temporary program's next `RecNNN` point at a
+    /// picked spot (monitor-relative, as the recorder's points
+    /// are), returning its wire reference.
+    fn create_temp_point(&mut self, x: i32, y: i32) -> Option<String> {
+        use sqyre_next_domain::{MonitorSlot, NameKey, ScalarValue};
+        let library = self.handle.library().clone();
+        let temp_id = library
+            .programs()
+            .id(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))?;
+        let temp_target = library.target::<kind::Program>(temp_id)?;
+        let taken: std::collections::HashSet<String> = library
+            .program(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))
+            .map(|program| {
+                program
+                    .coordinates
+                    .values()
+                    .flat_map(|bucket| {
+                        bucket
+                            .points
+                            .entries()
+                            .map(|(_, name, _)| name.as_str().to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let name = recorder::next_name(&taken);
+        let monitors = self.adapters.capture.monitors();
+        let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, x, y);
+        let resolution = self
+            .primary_resolution
+            .or_else(|| monitors.first().and_then(|m| m.resolution()))
+            .unwrap_or(sqyre_next_domain::Resolution::new(
+                std::num::NonZeroU32::new(1920).expect("1920 nonzero"),
+                std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
+            ));
+        let op = Op::create::<sqyre_next_domain::Point>(
+            InProgram {
+                program: temp_target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new(name.clone()),
+            },
+            sqyre_next_domain::Point {
+                monitor: MonitorSlot::new(
+                    std::num::NonZeroU32::new(u32::try_from(index + 1).unwrap_or(1))
+                        .expect("monitor index is positive"),
+                ),
+                x: ScalarValue::Int(i64::from(rel_x)),
+                y: ScalarValue::Int(i64::from(rel_y)),
+            },
+        );
+        if self.commit_ops(vec![op], &Path::root()) {
+            self.refresh_derived();
+            Some(format!("{}~{name}", sqyre_next_domain::TEMPORARY_PROGRAM))
+        } else {
+            None
+        }
+    }
+
+    /// Create the Temporary program's next `RecNNN` search area
+    /// over a picked rectangle, returning its wire reference.
+    fn create_temp_area(&mut self, rect: sqyre_next_ports::DesktopRect) -> Option<String> {
+        use sqyre_next_domain::{MonitorSlot, NameKey, ScalarValue};
+        let library = self.handle.library().clone();
+        let temp_id = library
+            .programs()
+            .id(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))?;
+        let temp_target = library.target::<kind::Program>(temp_id)?;
+        let taken: std::collections::HashSet<String> = library
+            .program(&NameKey::of(sqyre_next_domain::TEMPORARY_PROGRAM))
+            .map(|program| {
+                program
+                    .coordinates
+                    .values()
+                    .flat_map(|bucket| {
+                        bucket
+                            .search_areas
+                            .entries()
+                            .map(|(_, name, _)| name.as_str().to_string())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let name = recorder::next_name(&taken);
+        let monitors = self.adapters.capture.monitors();
+        let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, rect.x, rect.y);
+        let resolution = self
+            .primary_resolution
+            .or_else(|| monitors.first().and_then(|m| m.resolution()))
+            .unwrap_or(sqyre_next_domain::Resolution::new(
+                std::num::NonZeroU32::new(1920).expect("1920 nonzero"),
+                std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
+            ));
+        let area = sqyre_next_domain::SearchArea {
+            monitor: MonitorSlot::new(
+                std::num::NonZeroU32::new(u32::try_from(index + 1).unwrap_or(1))
+                    .expect("monitor index is positive"),
+            ),
+            left_x: ScalarValue::Int(i64::from(rel_x)),
+            top_y: ScalarValue::Int(i64::from(rel_y)),
+            right_x: ScalarValue::Int(i64::from(rel_x + rect.w)),
+            bottom_y: ScalarValue::Int(i64::from(rel_y + rect.h)),
+            ..sqyre_next_domain::SearchArea::default()
+        };
+        let op = Op::create::<sqyre_next_domain::SearchArea>(
+            InProgram {
+                program: temp_target,
+                at: resolution,
+                name: EntityName::<kind::SearchArea>::new(name.clone()),
+            },
+            area,
+        );
+        if self.commit_ops(vec![op], &Path::root()) {
+            self.refresh_derived();
+            Some(format!("{}~{name}", sqyre_next_domain::TEMPORARY_PROGRAM))
+        } else {
+            None
+        }
+    }
+
+    /// What a pick at `segments` in `fields` would take: a point,
+    /// an area or a color, by its field kind.
+    fn coord_target_at(
+        fields: &dyn sqyre_next_domain::Visit,
+        segments: &[Segment],
+    ) -> Option<sqyre_next_bridges::ClickTarget> {
+        use sqyre_next_bridges::ClickTarget;
+        let (first, rest) = segments.split_first()?;
+        let Segment::Field(key) = first else {
+            return None;
+        };
+        let mut found: Option<ClickTarget> = None;
+        fields.visit(&mut |spec, value| {
+            if found.is_some() || spec.key != *key {
+                return;
+            }
+            if rest.is_empty() {
+                found = match value {
+                    FieldRef::Point(_) => Some(ClickTarget::Point),
+                    FieldRef::Area(_) => Some(ClickTarget::Area),
+                    FieldRef::Color(_) => Some(ClickTarget::Color),
+                    FieldRef::OneOf(chosen) => match chosen.chosen().1 {
+                        FieldRef::Point(_) => Some(ClickTarget::Point),
+                        FieldRef::Area(_) => Some(ClickTarget::Area),
+                        FieldRef::Color(_) => Some(ClickTarget::Color),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                return;
+            }
+            match value {
+                FieldRef::Rows(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        if *i < rows.len() {
+                            found = Self::coord_target_at(rows.row(*i), &rest[1..]);
+                        }
+                    }
+                }
+                FieldRef::Keyed(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        if *i < rows.len() {
+                            found = Self::coord_target_at(rows.row(*i), &rest[1..]);
+                        }
+                    }
+                }
+                FieldRef::Nested(inner) => {
+                    found = Self::coord_target_at(inner, rest);
+                }
+                FieldRef::Toggle(Some(inner)) => {
+                    found = Self::coord_target_at(inner, rest);
+                }
+                _ => {}
+            }
+        });
+        found
+    }
+
+    /// Write `wire` into the coord/color field at `segments`.
+    fn set_coord_field(
+        fields: &mut dyn sqyre_next_domain::Visit,
+        segments: &[Segment],
+        wire: &str,
+    ) -> bool {
+        let Some((first, rest)) = segments.split_first() else {
+            return false;
+        };
+        let Segment::Field(key) = first else {
+            return false;
+        };
+        let mut done = false;
+        fields.visit_mut(&mut |spec, value| {
+            if done || spec.key != *key {
+                return;
+            }
+            if rest.is_empty() {
+                match value {
+                    FieldMut::Point(slot) => {
+                        *slot = sqyre_next_domain::CoordRef::parse(wire);
+                        done = true;
+                    }
+                    FieldMut::Area(slot) => {
+                        *slot = sqyre_next_domain::CoordRef::parse(wire);
+                        done = true;
+                    }
+                    FieldMut::Color(slot) => {
+                        *slot = sqyre_next_domain::ColorSource::parse(wire);
+                        done = true;
+                    }
+                    FieldMut::OneOf(chosen) => {
+                        let (_alt_spec, alt) = chosen.chosen_mut();
+                        match alt {
+                            FieldMut::Point(slot) => {
+                                *slot = sqyre_next_domain::CoordRef::parse(wire);
+                                done = true;
+                            }
+                            FieldMut::Area(slot) => {
+                                *slot = sqyre_next_domain::CoordRef::parse(wire);
+                                done = true;
+                            }
+                            FieldMut::Color(slot) => {
+                                *slot = sqyre_next_domain::ColorSource::parse(wire);
+                                done = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            match value {
+                FieldMut::Rows(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        let i = *i;
+                        if i < rows.len() {
+                            done = Self::set_coord_field(rows.row_mut(i), &rest[1..], wire);
+                        }
+                    }
+                }
+                FieldMut::Keyed(rows) => {
+                    if let Some(Segment::Index(i)) = rest.first() {
+                        let i = *i;
+                        if i < rows.len() {
+                            done = Self::set_coord_field(rows.row_mut(i), &rest[1..], wire);
+                        }
+                    }
+                }
+                FieldMut::Nested(inner) => {
+                    done = Self::set_coord_field(inner, rest, wire);
+                }
+                FieldMut::Toggle(toggled) => {
+                    if let Some(inner) = toggled.on_mut() {
+                        done = Self::set_coord_field(inner, rest, wire);
                     }
                 }
                 _ => {}
@@ -2423,6 +2789,37 @@ impl SqyreApp {
         }
     }
 
+    /// Absolute desktop pixels to the monitor-relative point the
+    /// catalog stores, on the monitor holding it (else the nearest,
+    /// clamped inside): the one conversion recorder points and
+    /// screen picks share.
+    fn monitor_relative(
+        monitors: &[sqyre_next_ports::Monitor],
+        x: i32,
+        y: i32,
+    ) -> (usize, i32, i32) {
+        let (index, rect) = monitors
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (i, m.rect))
+            .find(|(_, r)| x >= r.x && x < r.x + r.w.max(1) && y >= r.y && y < r.y + r.h.max(1))
+            .unwrap_or_else(|| {
+                monitors
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (i, m.rect))
+                    .min_by_key(|(_, r)| {
+                        let dx = (x - r.x).max(r.x + r.w - x).max(0);
+                        let dy = (y - r.y).max(r.y + r.h - y).max(0);
+                        dx.abs() + dy.abs()
+                    })
+                    .unwrap_or((0, sqyre_next_ports::DesktopRect::new(0, 0, 1920, 1080)))
+            });
+        let rel_x = (x - rect.x).clamp(0, rect.w.max(1) - 1);
+        let rel_y = (y - rect.y).clamp(0, rect.h.max(1) - 1);
+        (index, rel_x, rel_y)
+    }
+
     /// A finished recording becomes actions (and their Temporary
     /// points) inserted at the selected place, as one commit.
     fn insert_recorded(
@@ -2498,33 +2895,7 @@ impl SqyreApp {
                     std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
                 ));
             for point in &points {
-                // Absolute desktop pixels to the monitor-relative point
-                // the catalog stores, on the monitor holding it (else
-                // the nearest, clamped inside).
-                let (index, rect) = monitors
-                    .iter()
-                    .enumerate()
-                    .map(|(i, m)| (i, m.rect))
-                    .find(|(_, r)| {
-                        point.x >= r.x
-                            && point.x < r.x + r.w.max(1)
-                            && point.y >= r.y
-                            && point.y < r.y + r.h.max(1)
-                    })
-                    .unwrap_or_else(|| {
-                        monitors
-                            .iter()
-                            .enumerate()
-                            .map(|(i, m)| (i, m.rect))
-                            .min_by_key(|(_, r)| {
-                                let dx = (point.x - r.x).max(r.x + r.w - point.x).max(0);
-                                let dy = (point.y - r.y).max(r.y + r.h - point.y).max(0);
-                                dx.abs() + dy.abs()
-                            })
-                            .unwrap_or((0, sqyre_next_ports::DesktopRect::new(0, 0, 1920, 1080)))
-                    });
-                let rel_x = (point.x - rect.x).clamp(0, rect.w.max(1) - 1);
-                let rel_y = (point.y - rect.y).clamp(0, rect.h.max(1) - 1);
+                let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, point.x, point.y);
                 ops.push(Op::create::<sqyre_next_domain::Point>(
                     sqyre_next_persist::InProgram {
                         program: temp_target,
@@ -4665,6 +5036,10 @@ impl SqyreApp {
         }
         if field("record") {
             self.open_key_record(path);
+            return;
+        }
+        if field("pick-screen") {
+            self.open_screen_pick(path);
             return;
         }
         // A picker pick (`shell.md`): the index under the open
@@ -7116,6 +7491,7 @@ impl App for SqyreApp {
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
         self.poll_key_record();
+        self.poll_screen_pick();
         self.sync_panic_key();
         self.save_settings_if_changed();
         // A settled settings change rebuilds the Android kit (its
@@ -8243,6 +8619,117 @@ mod tests {
             2,
             "Cancel saved nothing"
         );
+    }
+
+    /// A search-area field's pick button arms a screen pick;
+    /// two clicks write a Temporary search area into the field
+    /// (`recording-input.md`).
+    #[test]
+    fn screen_pick_area_writes_a_temporary_search_area() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        harness.click_button_label("Pick Search area on screen");
+        harness.run_steps(2);
+        assert!(
+            harness.state().bridges.screen_click.is_armed(),
+            "the pick armed"
+        );
+        assert!(
+            harness.state().bridges.chords.is_suspended(),
+            "hotkeys suspend while armed"
+        );
+        {
+            let state = harness.state_mut();
+            state.bridges.screen_click.left_press_at(10, 20);
+            state.bridges.screen_click.left_press_at(110, 70);
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        assert!(
+            !harness.state().bridges.screen_click.is_armed(),
+            "the pick disarmed"
+        );
+        assert!(
+            !harness.state().bridges.chords.is_suspended(),
+            "hotkeys resumed"
+        );
+        let state = harness.state();
+        let draft = state.draft.as_ref().expect("draft");
+        match &draft.value.kind {
+            ActionKind::ImageSearch(search) => assert_eq!(
+                search.detection.search_area.to_wire(),
+                "temporary~Rec001",
+                "the picked area went into the field"
+            ),
+            other => panic!("expected Image Search, got {other:?}"),
+        }
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+        harness.run_steps(2);
+        let state = harness.state();
+        let saved = state
+            .handle
+            .library()
+            .macros()
+            .by_id(state.selected_macro.expect("macro"))
+            .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
+            .expect("saved action");
+        match &saved.kind {
+            ActionKind::ImageSearch(search) => assert_eq!(
+                search.detection.search_area.to_wire(),
+                "temporary~Rec001",
+                "and saved"
+            ),
+            other => panic!("expected Image Search, got {other:?}"),
+        }
+    }
+
+    /// A point field's pick button arms a point pick; the click
+    /// writes a Temporary point into the field
+    /// (`recording-input.md`).
+    #[test]
+    fn screen_pick_point_writes_a_temporary_point() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        tagged_macro(harness.state_mut(), "Farm", &[]);
+        harness.run_steps(2);
+        harness.click_label("Add action");
+        harness.run_steps(1);
+        harness.click_label("Mouse Move");
+        harness.run_steps(2);
+        harness.click_button_label("Pick Point on screen");
+        harness.run_steps(2);
+        assert!(
+            harness.state().bridges.screen_click.is_armed(),
+            "the pick armed"
+        );
+        {
+            let state = harness.state_mut();
+            state.bridges.screen_click.left_press_at(5, 6);
+            state.apply(vec![]);
+        }
+        harness.run_steps(2);
+        assert!(
+            !harness.state().bridges.screen_click.is_armed(),
+            "the pick disarmed"
+        );
+        let state = harness.state();
+        let draft = state.draft.as_ref().expect("draft");
+        match &draft.value.kind {
+            ActionKind::Move(move_) => assert_eq!(
+                move_.point.to_wire(),
+                "temporary~Rec001",
+                "the picked point went into the field"
+            ),
+            other => panic!("expected Move, got {other:?}"),
+        }
     }
 
     /// A field referencing a variable the macro does not know

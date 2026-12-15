@@ -1099,8 +1099,9 @@ top, its screen rect in words); hover-enlarge and the desktop
 hover outline remain later (`action-logs.md`). The key
 recorder prompt records chords back to their origin forms
 with hotkeys suspended until release
-(`recording-input.md`); screen-click arming from forms and
-hide-during-recording follow.
+(`recording-input.md`). Screen picks arm from coord and
+color fields, writing Temporary points and areas (a color
+sampled at the spot); hide-during-recording follows.
 
 1. **The app's side of the intents.** Derived data is computed when a
    commit or an `Edited` changes its source, and cached; no frame clones

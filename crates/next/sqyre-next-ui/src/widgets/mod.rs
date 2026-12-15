@@ -37,7 +37,8 @@ pub(crate) use num_entry::{
 };
 pub(crate) use text_edit::{
     multiline, multiline_view, multiline_with_at_completion, singleline, singleline_bounded,
-    singleline_bounded_hinted_response, singleline_hinted_response, singleline_with_var_completion,
+    singleline_bounded_hinted_response, singleline_bounded_with_var_completion,
+    singleline_hinted_response, singleline_with_var_completion,
 };
 
 /// The width a bare icon-only button takes (icon box plus button
