@@ -7,6 +7,7 @@ use crate::raster::{self, ButtonPaint};
 use sqyre_next_adapters::host::{
     attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom,
 };
+use sqyre_next_ports::{CaptureSession, MonitorLayout};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
@@ -26,13 +27,17 @@ pub enum OverlayError {
 }
 
 /// Start the layer-shell host thread.
-pub fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
+pub fn start(
+    queues: HostQueues,
+    session: Arc<dyn CaptureSession>,
+    monitors: Arc<dyn MonitorLayout>,
+) -> Result<HostHandle, HostStartError> {
     HostHandle::spawn(
         HostBackend::LayerShell,
         "sqyre-wl-overlay",
         queues,
         ack_omit_hook,
-        host_loop::host_loop,
+        move |cmd_rx, queues, stop| host_loop::host_loop(cmd_rx, queues, stop, session, monitors),
     )
 }
 
@@ -66,6 +71,10 @@ struct HostState {
     pointer: Option<wl_pointer::WlPointer>,
     /// Buttons, shared queues, fan, and relocate / capture-omit flags.
     core: HostCore<WlButton>,
+    /// Capture session the desktop cursor samples go through.
+    session: Arc<dyn CaptureSession>,
+    /// Monitor layout tooltip and chooser placement picks from.
+    monitors: Arc<dyn MonitorLayout>,
     /// wl_surface id → button id
     surface_to_button: HashMap<u32, String>,
     tip: Option<TipSurface>,

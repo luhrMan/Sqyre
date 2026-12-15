@@ -3,8 +3,7 @@
 //! A backend supplies only its thread body and how it hides buttons from
 //! detection captures; the setters, shutdown, and `Drop` live here.
 
-use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec};
-use egui::Context as EguiContext;
+use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec, WakeFn};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,8 +25,8 @@ pub enum HostCmd {
     SetRelocateKeepAbove(bool),
     /// Replace the image-gate found map Arc (poller recreate / late wire-up).
     SetVisibilityMap(Arc<Mutex<HashMap<String, bool>>>),
-    /// egui context woken right after a click (busy UI / drain).
-    SetWake(EguiContext),
+    /// Closure woken right after a click (busy UI / drain).
+    SetWake(WakeFn),
     /// Listen for a global left-press outside hub chrome and enqueue dismiss.
     SetHubFanDismiss(bool),
     /// Expand/collapse the hub fan on the host clock (`snap` skips travel).
@@ -43,8 +42,9 @@ pub enum HostCmd {
     Shutdown,
 }
 
-/// Capture-omit callback installed through the adapters host seam
-/// (`sqyre_next_adapters::host::set_overlay_omit_hook`).
+/// Capture-omit callback: `hook(true)` hides the buttons from detection
+/// captures, `hook(false)` shows them again. The façade hands it to its
+/// one `SpanCounter` as the hide/show pair; no process global holds it.
 pub type OmitHook = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// Omit hook for hosts that hide their own surfaces: send
@@ -117,11 +117,13 @@ pub struct HostHandle {
     stop: Arc<AtomicBool>,
     join: Mutex<Option<JoinHandle<()>>>,
     backend: HostBackend,
+    omit_hook: OmitHook,
 }
 
 impl HostHandle {
-    /// Spawn `body` on a named thread, then install the hook `omit_hook` builds
-    /// from the command sender.
+    /// Spawn `body` on a named thread. The hook `omit_hook` builds from
+    /// the command sender stays with the handle (see [`Self::omit_hook`]);
+    /// nothing is installed into any other crate's global.
     pub fn spawn<F>(
         backend: HostBackend,
         thread_name: &str,
@@ -133,20 +135,25 @@ impl HostHandle {
         F: FnOnce(Receiver<HostCmd>, HostQueues, Arc<AtomicBool>) + Send + 'static,
     {
         let (cmd_tx, cmd_rx) = mpsc::channel();
+        let hook = omit_hook(cmd_tx.clone());
         let stop = Arc::new(AtomicBool::new(false));
         let stop_t = Arc::clone(&stop);
         let join = thread::Builder::new()
             .name(thread_name.into())
             .spawn(move || body(cmd_rx, queues, stop_t))
             .map_err(|source| HostStartError::Spawn { backend, source })?;
-        let hook = omit_hook(cmd_tx.clone());
-        sqyre_next_adapters::host::set_overlay_omit_hook(Some(hook));
         Ok(Self {
             cmd_tx,
             stop,
             join: Mutex::new(Some(join)),
             backend,
+            omit_hook: hook,
         })
+    }
+
+    /// This host's capture-omit hook (hide `true` / show `false`).
+    pub fn omit_hook(&self) -> OmitHook {
+        Arc::clone(&self.omit_hook)
     }
 
     pub fn backend(&self) -> HostBackend {
@@ -173,8 +180,8 @@ impl HostHandle {
         self.send(HostCmd::SetVisibilityMap(map));
     }
 
-    pub fn set_wake(&self, ctx: EguiContext) {
-        self.send(HostCmd::SetWake(ctx));
+    pub fn set_wake(&self, wake: WakeFn) {
+        self.send(HostCmd::SetWake(wake));
     }
 
     pub fn set_hub_fan_dismiss(&self, enabled: bool) {
@@ -194,14 +201,13 @@ impl HostHandle {
         self.send(HostCmd::HideChooser);
     }
 
-    /// Stop the thread and drop the capture-omit hook.
+    /// Stop the thread.
     ///
     /// Display close or window teardown under a busy game can stall for
     /// seconds, so on process exit the thread is abandoned instead of joined.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Relaxed);
         self.send(HostCmd::Shutdown);
-        sqyre_next_adapters::host::set_overlay_omit_hook(None);
         if let Some(join) = self.join.lock().take() {
             if sqyre_next_ports::diag::process_exiting() {
                 sqyre_next_ports::diag::note(&format!(

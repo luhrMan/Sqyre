@@ -1130,12 +1130,40 @@ deleted there where a port replaces it); the root drops
 `#![forbid(unsafe_code)]` into the architecture suite's named FFI
 set (X11/Wayland/Win32, every block `// SAFETY:`-kept). The hosts
 paint and answer exactly as copied, driven only by tests until
-commit 9 wires the app; the consolidation inventory 2a–2c runs
-next, before any reshaping.
+commit 9 wires the app.
+
+The consolidation inventory 2a–2c (Decision 1) ran next and produced
+no commits: Phases D–H already match their rules in the copy (they
+landed in the old tree on 2026-12-08, commits `52ae4100`,
+`15422f35`, `5c43d433`, `64ec09df`, `a6338878`, before the copy
+source `f40e66e1`), proven by the copied suites —
+`satellites_listed_before_the_hub_follow_its_new_position`,
+`a_click_fires_on_release_over_the_same_button_only`,
+`the_press_decides_stop_busy_or_fire`,
+`opening_the_fan_arms_outside_dismiss_and_closing_disarms_it`,
+`a_tip_goes_on_the_monitor_under_the_button_centre`,
+`layered_update_repaints_every_paint_change` and the `popup_menu`
+tests — with every host calling the one `reconcile_specs`,
+`press_button`/`release_button`, `layout_tip` and `PopupMenu`
+(backend notes kept: X11 unmaps/restacks nothing on press and takes
+the click-through release from the poll, Windows captures on every
+press, Wayland arms dismiss on fan-open like the others). The
+consolidation doc's step-17 live check stays owed at the parity
+gate. Commit 3 landed after it: `MacroOverlay::new` takes ports
+values by constructor (capture session, monitor layout, window
+focuser, the run-session mark slot, stop-raiser and wake closures —
+no egui type in the public API, and the crate's direct `egui`
+dependency is gone with the last `egui::Context` use), owns the one
+`SpanCounter` (the adapters omit-hook surface is deleted with it),
+and `sync` takes the app-resolved `OverlaySnapshot` while clicks
+drain as typed `OverlayClick` values; the press decision and the
+running mark are cited from `overlay-buttons.md`, and the
+architecture test gains its source half (no renderer path in this
+crate's sources).
 
 **Enforced by** the `cargo deny` rows for overlay; `architecture.rs`
 (the app suite's layer edges over every new crate, this crate's
-manifest test).
+manifest and source tests).
 
 ### `next-maps`
 **After** `next-model` · **Fixes** S37 (maps organized by history)

@@ -1,12 +1,11 @@
-//! Wake the egui loop when an overlay click is queued.
+//! Wake the app loop when an overlay click is queued.
 //!
-//! Overlay fires only drain on a ROOT frame; a single `request_repaint`
-//! is not enough on an unfocused idle window, so [`DrainWaker`] keeps
-//! nudging until the queue empties. Copied from `sqyre-ui`'s
-//! `host/wake.rs` at `f40e66e1` (its sleep-poll test does not carry
-//! over: tests here never sleep).
+//! Overlay fires only drain on an app frame; a single wake can be lost on
+//! an unfocused idle window, so [`DrainWaker`] keeps nudging until the
+//! queue empties. The wake itself is a plain closure value (Decision 7):
+//! this module names no egui type.
 
-use egui::Context;
+use crate::host_common::WakeFn;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -30,17 +29,17 @@ impl DrainWaker {
         }
     }
 
-    /// `request_repaint` now and keep nudging until `pending` is empty.
+    /// Wake now and keep nudging until `pending` is empty.
     pub fn wake_until_drained<T: Send + 'static>(
         &'static self,
-        ctx: &Context,
+        wake: &WakeFn,
         pending: &Arc<Mutex<Vec<T>>>,
     ) {
-        ctx.request_repaint();
-        self.start_nudge(ctx.clone(), Arc::clone(pending));
+        wake();
+        self.start_nudge(Arc::clone(wake), Arc::clone(pending));
     }
 
-    fn start_nudge<T: Send + 'static>(&'static self, ctx: Context, pending: Arc<Mutex<Vec<T>>>) {
+    fn start_nudge<T: Send + 'static>(&'static self, wake: WakeFn, pending: Arc<Mutex<Vec<T>>>) {
         if self
             .nudging
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -55,14 +54,14 @@ impl DrainWaker {
                     if pending.lock().is_empty() {
                         break;
                     }
-                    ctx.request_repaint();
+                    wake();
                     thread::sleep(NUDGE_INTERVAL);
                 }
                 self.nudging.store(false, Ordering::SeqCst);
                 // Something may have queued while we were clearing the flag.
                 if !pending.lock().is_empty() {
-                    ctx.request_repaint();
-                    self.start_nudge(ctx, pending);
+                    wake();
+                    self.start_nudge(wake, pending);
                 }
             });
         if spawned.is_err() {

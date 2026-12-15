@@ -3,8 +3,19 @@
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
 use crate::{ButtonFace, OverlayButtonContextAction};
 use parking_lot::Mutex;
+use sqyre_next_domain::{kind, EntityName};
+use sqyre_next_ports::{DesktopRect, MonitorLayout};
 use std::collections::HashMap;
 use std::sync::{atomic::AtomicBool, Arc};
+
+/// Asks the app to run another frame (a click queued, a menu closed, a
+/// relocate drag moved). A plain closure value: no egui type crosses this
+/// crate's host API (Decision 7).
+pub type WakeFn = Arc<dyn Fn() + Send + Sync>;
+
+/// Asks the app to stop the running macro (a press-to-stop release).
+/// A plain closure value over the app's stop flag (Decision 7).
+pub type StopFn = Arc<dyn Fn() + Send + Sync>;
 
 /// Desired on-screen button (physical pixels, host desktop coordinates).
 #[derive(Debug, Clone, PartialEq)]
@@ -57,18 +68,19 @@ pub struct HostQueues {
     pub pending: Arc<Mutex<Vec<String>>>,
     /// Positions committed by relocate drags.
     pub pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
-    /// Name of the macro the worker is running (busy and press-to-stop).
-    pub running_macro: Arc<Mutex<Option<String>>>,
+    /// Name of the macro the worker is running (busy and press-to-stop):
+    /// the run session's own mark, updated by the app on launch/finish.
+    /// Never a list selection (overlay-buttons.md).
+    pub running_macro: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
     /// Outcome of the native hotkey chooser.
     pub pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
     /// Context-menu picks (Open settings / Disable).
     pub pending_context: Arc<Mutex<Vec<OverlayButtonContextAction>>>,
     /// Image-gate found map (id → show). The app may swap in a new Arc.
     pub visibility: Arc<Mutex<HashMap<String, bool>>>,
-    /// Worker stop flag, the writable half of a ports `StopSignal` over the
-    /// same `Arc`. A press during a run calls it without waiting for egui.
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub run_stop: Arc<AtomicBool>,
+    /// Raises the app's stop on a press-to-stop release, on the host
+    /// thread, without waiting for a frame.
+    pub stop_raiser: StopFn,
     /// When true, a press while a macro is running requests stop.
     pub press_stops: Arc<AtomicBool>,
 }
@@ -83,8 +95,7 @@ impl HostQueues {
             pending_chooser: Arc::default(),
             pending_context: Arc::default(),
             visibility: Arc::default(),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            run_stop: Arc::new(AtomicBool::new(false)),
+            stop_raiser: Arc::new(|| {}),
             press_stops: Arc::new(AtomicBool::new(true)),
         }
     }
@@ -94,6 +105,12 @@ impl Default for HostQueues {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Every monitor rectangle the layout knows, in slot order (the rects
+/// popup placement picks from).
+pub fn monitor_rects(layout: &dyn MonitorLayout) -> Vec<DesktopRect> {
+    layout.monitors().into_iter().map(|m| m.rect).collect()
 }
 
 /// What a spec update changed, for the minimal repaint/reshape path.
@@ -586,6 +603,28 @@ mod tests {
         ctx.found.insert("gated".into(), false);
         ctx.relocate = true;
         assert!(button_should_show("gated", true, &ctx));
+    }
+
+    #[test]
+    fn monitor_rects_read_the_layout_in_slot_order() {
+        let rects = [
+            sqyre_next_ports::DesktopRect {
+                x: 0,
+                y: 0,
+                w: 1920,
+                h: 1080,
+            },
+            sqyre_next_ports::DesktopRect {
+                x: 1920,
+                y: 0,
+                w: 2560,
+                h: 1440,
+            },
+        ];
+        let layout = sqyre_next_ports::test_support::FixedMonitors::new(rects.to_vec());
+        assert_eq!(monitor_rects(&layout), rects);
+        let empty = sqyre_next_ports::test_support::FixedMonitors::new(vec![]);
+        assert!(monitor_rects(&empty).is_empty());
     }
 
     #[test]

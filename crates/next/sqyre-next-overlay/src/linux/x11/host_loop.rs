@@ -7,7 +7,13 @@ use super::visibility::{
 use super::*;
 use crate::host_core::{apply_hub_fan_cmd, tick_hub_fan, HostCore};
 
-pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc<AtomicBool>) {
+pub(super) fn host_loop(
+    cmd_rx: Receiver<HostCmd>,
+    queues: HostQueues,
+    stop: Arc<AtomicBool>,
+    session: Arc<dyn CaptureSession>,
+    monitors: Arc<dyn MonitorLayout>,
+) {
     let Ok(x_display) = XDisplay::open() else {
         note("overlay-x11: XOpenDisplay failed");
         return;
@@ -97,6 +103,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         argb_gc: std::ptr::null_mut(),
         press_stops: queues.press_stops.load(Ordering::Relaxed),
         core: HostCore::new(queues),
+        session,
+        monitors,
         running_label: None,
         passthrough_hits,
         click_through: false,
@@ -125,7 +133,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
     let mut last_relocate_raise = Instant::now();
     let mut last_btn1 = false;
     let mut last_btn3 = false;
-    let mut last_running: Option<String> = None;
+    let mut last_running: Option<sqyre_next_domain::EntityName<sqyre_next_domain::kind::Macro>> =
+        None;
     // Press already reported as missing its release (logged once per press).
     let mut lost_release_noted: Option<String> = None;
 
@@ -134,7 +143,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
             match cmd_rx.try_recv() {
                 Ok(HostCmd::SetButtons(specs)) => {
                     crate::host_core::reconcile_specs(&mut state, specs);
-                    apply_running_busy(&mut state, last_running.as_deref());
+                    apply_running_busy(&mut state, last_running.as_ref());
                     if state.core.relocate && state.relocate_keep_above && state.drag.is_none() {
                         raise_all_hits(&state);
                         last_relocate_raise = Instant::now();
@@ -156,8 +165,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
                     apply_gate_visibility(&mut state);
                     note("overlay-x11: visibility map replaced");
                 }
-                Ok(HostCmd::SetWake(ctx)) => {
-                    state.core.wake = Some(ctx);
+                Ok(HostCmd::SetWake(wake)) => {
+                    state.core.wake = Some(wake);
                 }
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
                     if state.core.set_hub_fan_dismiss(enabled) {
@@ -194,7 +203,7 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         let running_now = state.core.queues.running_macro.lock().clone();
         state.running_label = running_now.clone();
         if running_now != last_running {
-            apply_running_busy(&mut state, running_now.as_deref());
+            apply_running_busy(&mut state, running_now.as_ref());
             last_running = running_now;
             stall_raised = false;
             last_x_growth = Instant::now();
@@ -308,8 +317,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         // A single request_repaint is often ignored while a fullscreen game has
         // focus (same reason the drain waker exists). Keep nudging until drain.
         if !state.core.queues.pending.lock().is_empty() {
-            if let Some(ctx) = &state.core.wake {
-                ctx.request_repaint();
+            if let Some(wake) = &state.core.wake {
+                wake();
             }
         }
 

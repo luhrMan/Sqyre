@@ -37,6 +37,13 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ## Examples
 
+### Pressing
+
+- the one where a macro is running and press-to-stop is on → a press on any button stops the run on release; with press-to-stop off the busy button ignores the press while others fire; with nothing running a press fires  
+  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
+- the one where Farm is running while Idle is selected in the list → Farm stays marked and Idle does not; resyncing with the same selection changes nothing, and only the run session itself moving the mark moves it  
+  `Test: crates/next/sqyre-next-overlay/src/macro_overlay.rs::the_running_mark_follows_the_run_session_not_a_selection`
+
 ### Hotkey chooser
 
 - the one where Farm and Mine are both `ctrl+f1` on press, Fish is `ctrl+f1` on release, and Farm is queued twice → one group offers Farm and Mine, Fish is its own group, Farm shows once  

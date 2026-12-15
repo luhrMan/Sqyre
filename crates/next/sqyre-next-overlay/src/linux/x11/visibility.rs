@@ -124,8 +124,11 @@ pub(super) fn apply_busy_hit_shape(
 /// While busy and press-to-stop is off, empty the hit ShapeInput so macro mouse
 /// clicks reach the game. When press-to-stop is on, keep the hit so a press can
 /// stop the run. When cleared: restore hit shape and raise above the game.
-pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
-    let running = running.map(str::trim).filter(|s| !s.is_empty());
+pub(super) fn apply_running_busy(
+    state: &mut HostState,
+    running: Option<&sqyre_next_domain::EntityName<sqyre_next_domain::kind::Macro>>,
+) {
+    let running = running.filter(|n| !n.as_str().trim().is_empty());
     let mut flipped = false;
     let mut became_idle = false;
     let ids: Vec<String> = state.core.buttons.keys().cloned().collect();
@@ -133,7 +136,8 @@ pub(super) fn apply_running_busy(state: &mut HostState, running: Option<&str>) {
         let Some(btn) = state.core.buttons.get_mut(&id) else {
             continue;
         };
-        let want = running.is_some_and(|n| btn.spec.macro_name.eq_ignore_ascii_case(n));
+        let want = running
+            .is_some_and(|n| sqyre_next_domain::NameKey::of(&btn.spec.macro_name) == *n.key());
         if btn.spec.busy == want {
             continue;
         }

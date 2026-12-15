@@ -91,19 +91,28 @@ thread_local! {
 /// Start the Win32 host thread. Clicks enqueue into `pending` immediately.
 ///
 /// Capture omit sets display affinity on the capture thread instead of a host command.
-pub fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
+pub fn start(
+    queues: HostQueues,
+    monitors: Arc<dyn sqyre_next_ports::MonitorLayout>,
+) -> Result<HostHandle, HostStartError> {
     let hwnds = Arc::new(Mutex::new(Vec::new()));
     let hwnds_hook = Arc::clone(&hwnds);
+    // The omit hook's own flag: the loop copies it into `core.capture_omit`
+    // and new windows read it for their initial affinity. No kept-crate
+    // global is read (the façade's SpanCounter drives the hook).
+    let omitted = Arc::new(AtomicBool::new(false));
+    let omitted_hook = Arc::clone(&omitted);
     HostHandle::spawn(
         HostBackend::Win32,
         "sqyre-win-overlay",
         queues,
         |_| {
             Arc::new(move |omit| {
+                omitted_hook.store(omit, Ordering::Relaxed);
                 apply_affinity(&hwnds_hook.lock(), omit);
             })
         },
-        move |cmd_rx, queues, stop| host_loop(cmd_rx, queues, hwnds, stop),
+        move |cmd_rx, queues, stop| host_loop(cmd_rx, queues, hwnds, omitted, monitors, stop),
     )
 }
 
@@ -136,6 +145,10 @@ struct HostState {
     tip: Option<TipWindow>,
     context: Option<ContextMenuWindow>,
     hwnds: Arc<Mutex<Vec<ShareHwnd>>>,
+    /// Capture-omit flag the omit hook sets (see `start`).
+    omitted: Arc<AtomicBool>,
+    /// Monitor layout tooltip and menu placement picks from.
+    monitors: Arc<dyn sqyre_next_ports::MonitorLayout>,
     drag: Option<RelocateDrag>,
     arrow: HCURSOR,
     size_all: HCURSOR,
@@ -147,6 +160,8 @@ fn host_loop(
     cmd_rx: Receiver<HostCmd>,
     queues: HostQueues,
     hwnds: Arc<Mutex<Vec<ShareHwnd>>>,
+    omitted: Arc<AtomicBool>,
+    monitors: Arc<dyn sqyre_next_ports::MonitorLayout>,
     stop: Arc<AtomicBool>,
 ) {
     if ensure_class().is_err() {
@@ -168,6 +183,8 @@ fn host_loop(
         tip: None,
         context: None,
         hwnds,
+        omitted,
+        monitors,
         drag: None,
         arrow,
         size_all,
@@ -192,7 +209,7 @@ fn host_loop(
                     state.core.queues.visibility = map;
                     apply_visibility(&mut state);
                 }
-                Ok(HostCmd::SetWake(ctx)) => state.core.wake = Some(ctx),
+                Ok(HostCmd::SetWake(wake)) => state.core.wake = Some(wake),
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
                     if state.core.set_hub_fan_dismiss(enabled) {
                         note(&format!("overlay-win: hub_fan_dismiss={enabled}"));
@@ -225,7 +242,7 @@ fn host_loop(
         unsafe { drain_messages() };
         tick_busy(&mut state);
         // Capture omit is a process-wide flag here (display affinity), not a command.
-        state.core.capture_omit = sqyre_next_adapters::host::overlay_capture_omitted();
+        state.core.capture_omit = state.omitted.load(Ordering::Relaxed);
         let fan_animating = tick_hub_fan(&mut state);
         apply_visibility(&mut state);
         poll_context_menu_escape(&mut state);
@@ -399,7 +416,7 @@ fn create_button(state: &mut HostState, spec: OverlayButtonSpec) -> Option<LiveB
         .ok()?
     };
     set_round_region(hwnd, w, h, spec.face.corner_radius);
-    if sqyre_next_adapters::host::overlay_capture_omitted() {
+    if state.omitted.load(Ordering::Relaxed) {
         apply_affinity(&[ShareHwnd(hwnd)], true);
     }
     let mut live = Live::new(
@@ -491,7 +508,7 @@ fn show_tip(state: &mut HostState, id: &str) {
     }) {
         return;
     }
-    let monitors = sqyre_next_adapters::host::preferred_monitor_rects();
+    let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
     let Some(layout) = crate::os_popup::layout_tip(&btn.spec, &monitors) else {
         hide_tip(state);
         return;
@@ -532,7 +549,7 @@ fn show_tip(state: &mut HostState, id: &str) {
             }
         };
         set_round_region(hwnd, tw, th, tip_corner_px(ui_scale));
-        if sqyre_next_adapters::host::overlay_capture_omitted() {
+        if state.omitted.load(Ordering::Relaxed) {
             apply_affinity(&[ShareHwnd(hwnd)], true);
         }
         state.tip = Some(TipWindow {
@@ -594,7 +611,7 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
         button_id: id.to_string(),
     };
     let names = crate::context_menu_row_names();
-    let monitors = sqyre_next_adapters::host::preferred_monitor_rects();
+    let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
     let Some((menu, rgba)) = PopupMenu::open(purpose, title, names, pt.x, pt.y, &monitors) else {
         note("overlay-win: context menu raster empty");
         return;
@@ -624,7 +641,7 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
         }
     };
     set_round_region(hwnd, w, h, TIP_CORNER_PX);
-    if sqyre_next_adapters::host::overlay_capture_omitted() {
+    if state.omitted.load(Ordering::Relaxed) {
         apply_affinity(&[ShareHwnd(hwnd)], true);
     }
     blit_layered(hwnd, x, y, w, h, &rgba_to_bgra(&rgba));
@@ -640,8 +657,8 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     });
     sync_hwnd_list(state);
     note(&format!("overlay-win: context menu id={id} at {x},{y}"));
-    if let Some(ctx) = &state.core.wake {
-        ctx.request_repaint();
+    if let Some(wake) = &state.core.wake {
+        wake();
     }
 }
 
@@ -862,8 +879,8 @@ fn hit_test(state: &HostState, hwnd: HWND, screen_x: i32, screen_y: i32) -> LRES
         .queues
         .running_macro
         .lock()
-        .as_deref()
-        .is_some_and(|n| !n.trim().is_empty());
+        .as_ref()
+        .is_some_and(|n| !n.as_str().trim().is_empty());
     let pass = !btn.spec.input_enabled
         || (btn.spec.busy && running && !state.core.queues.press_stops.load(Ordering::Relaxed));
     if pass {

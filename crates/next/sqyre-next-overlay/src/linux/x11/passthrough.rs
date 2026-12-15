@@ -256,7 +256,7 @@ pub(super) fn passthrough_hit_xy(
 /// position. A portal move while X is frozen means the cursor left XWayland.
 pub(super) fn sample_pointer_seat(state: &HostState) -> (Option<RootPointer>, Option<(i32, i32)>) {
     let x11 = state.query_pointer();
-    let portal = sqyre_next_adapters::host::portal_cursor_position();
+    let portal = state.session.cursor(CursorSource::Session);
     (x11, portal)
 }
 

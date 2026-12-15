@@ -481,6 +481,12 @@
       "note": "X11 raise/visibility policy mostly live; measured-2pp 2026-12-14 (commit 2)"
     },
     {
+      "name": "next-overlay-macro-overlay",
+      "path": "sqyre-next-overlay/src/macro_overlay.rs",
+      "floor": 56.6,
+      "note": "façade sync, drains, spec building over fakes; host and poller threads live-only; measured-2pp 2026-12-14 (commit 3)"
+    },
+    {
       "name": "next-adapters-host",
       "path": "sqyre-next-adapters/src/host.rs",
       "floor": 56.3,

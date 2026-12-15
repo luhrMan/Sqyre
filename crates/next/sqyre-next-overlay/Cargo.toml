@@ -15,7 +15,6 @@ sandbox = []
 test-support = ["sqyre-next-ports/test-support"]
 
 [dependencies]
-egui = { workspace = true }
 egui-phosphor = { workspace = true }
 parking_lot = { workspace = true }
 thiserror = { workspace = true }
@@ -24,6 +23,7 @@ epaint_default_fonts = "0.36"
 resvg = { workspace = true }
 sqyre-next-adapters = { path = "../sqyre-next-adapters" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
+sqyre-next-persist = { path = "../sqyre-next-persist" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
 
 [target.'cfg(target_os = "linux")'.dependencies]

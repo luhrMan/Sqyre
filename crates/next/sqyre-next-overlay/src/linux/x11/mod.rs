@@ -31,14 +31,15 @@
 
 use crate::focus_gate::{OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 use crate::host_common::{
-    spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserSpec, OverlayButtonSpec,
-    SpecDelta, TipRefreshInput,
+    monitor_rects, spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserSpec,
+    OverlayButtonSpec, SpecDelta, TipRefreshInput,
 };
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_corner_px, ButtonPaint, TIP_BG_RGB, TIP_CORNER_PX};
 use sqyre_next_adapters::host::{OverlayWindow, RootPointer, XDisplay};
 use sqyre_next_ports::diag::{event_log, mark_site, note};
+use sqyre_next_ports::{CaptureSession, CursorSource, MonitorLayout};
 use std::cell::Cell;
 use std::os::fd::RawFd;
 use std::os::raw::{c_char, c_int, c_long, c_uint, c_ulong};
@@ -104,13 +105,17 @@ pub enum OverlayError {
 }
 
 /// Start the X11 host thread. Clicks enqueue into `pending` immediately (do not wait for ROOT).
-pub fn start(queues: HostQueues) -> Result<HostHandle, HostStartError> {
+pub fn start(
+    queues: HostQueues,
+    session: Arc<dyn CaptureSession>,
+    monitors: Arc<dyn MonitorLayout>,
+) -> Result<HostHandle, HostStartError> {
     HostHandle::spawn(
         HostBackend::X11,
         "sqyre-x11-overlay",
         queues,
         ack_omit_hook,
-        host_loop::host_loop,
+        move |cmd_rx, queues, stop| host_loop::host_loop(cmd_rx, queues, stop, session, monitors),
     )
 }
 
@@ -194,6 +199,10 @@ struct HostState {
     gc: *mut x11::xlib::_XGC,
     /// Buttons, shared queues, fan, and relocate / capture-omit flags.
     core: HostCore<X11Button>,
+    /// Capture session the portal cursor samples go through.
+    session: Arc<dyn CaptureSession>,
+    /// Monitor layout tooltip and menu placement picks from.
+    monitors: Arc<dyn MonitorLayout>,
     tip: Option<TipWindow>,
     chooser: Option<ChooserWindow>,
     /// Wayland click-absorb + fleur cursor while Overlay relocate is on.
@@ -218,7 +227,7 @@ struct HostState {
     /// Last loaded value of the shared press-to-stop flag.
     press_stops: bool,
     /// Name in the running-macro slot, refreshed before events are drained.
-    running_label: Option<String>,
+    running_label: Option<sqyre_next_domain::EntityName<sqyre_next_domain::kind::Macro>>,
     /// Wayland session where a foreign X11 window can wall a confined pointer.
     /// Hits stay interactive until [`HostState::click_through`] is set.
     passthrough_hits: bool,
@@ -656,7 +665,7 @@ fn on_overlay_release(state: &mut HostState, x: i32, y: i32) {
 }
 
 fn show_tip_for(state: &mut HostState, button_id: &str) {
-    let monitors = sqyre_next_adapters::host::preferred_monitor_rects();
+    let monitors = monitor_rects(state.monitors.as_ref());
     let Some(layout) = state
         .core
         .buttons

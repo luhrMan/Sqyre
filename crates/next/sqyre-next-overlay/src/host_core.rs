@@ -8,7 +8,7 @@
 use crate::host_common::{
     button_should_show, prepare_hub_satellite_spec, spec_delta, tip_refresh_decision,
     GateVisibilityCtx, HostQueues, OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView,
-    TipRefreshInput,
+    TipRefreshInput, WakeFn,
 };
 use crate::host_press::{
     is_hub_face_token, overlay_press_kind, should_coalesce_hub_click, OverlayPressKind,
@@ -70,8 +70,8 @@ pub struct HostCore<B> {
     pub capture_omit: bool,
     /// Left-drag relocates buttons instead of clicking them.
     pub relocate: bool,
-    /// egui context woken after a click.
-    pub wake: Option<egui::Context>,
+    /// Asked to run another app frame after a click, menu, or drag.
+    pub wake: Option<WakeFn>,
     /// Left press waiting for its release.
     pub press: PressMachine,
     pub buttons: HashMap<String, Live<B>>,
@@ -265,8 +265,8 @@ pub fn enqueue_click<H: HubFanHost>(host: &H, id: &str, macro_name: &str) {
             q.push(macro_name.to_string());
         }
     }
-    if let Some(ctx) = &core.wake {
-        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(ctx, &core.queues.pending);
+    if let Some(wake) = &core.wake {
+        crate::pending_wake::OVERLAY_WAKER.wake_until_drained(wake, &core.queues.pending);
     }
 }
 
@@ -281,8 +281,8 @@ pub fn press_button<H: HubFanHost>(host: &mut H, id: &str) -> OverlayPressKind {
         .queues
         .running_macro
         .lock()
-        .as_deref()
-        .is_some_and(|n| !n.trim().is_empty());
+        .as_ref()
+        .is_some_and(|n| !n.as_str().trim().is_empty());
     let press_stops = core.queues.press_stops.load(Ordering::Relaxed);
     let kind = overlay_press_kind(btn.spec.input_enabled, press_stops, running, btn.spec.busy);
     match kind {
@@ -315,7 +315,7 @@ pub fn release_button<H: HubFanHost>(host: &mut H, over: Option<&str>) -> Option
         PressAction::Stop => {
             mark_site(&format!("overlay-{tag}:press-stop:{id}"));
             note(&format!("overlay-{tag}: press-stop id={id}"));
-            host.core().queues.run_stop.store(true, Ordering::SeqCst);
+            (host.core().queues.stop_raiser)();
         }
         PressAction::Fire => {
             let name = host
@@ -435,8 +435,8 @@ impl RelocateDrag {
             y: face.y,
         };
         core.queues.pending_moves.lock().push(mv.clone());
-        if let Some(ctx) = &core.wake {
-            ctx.request_repaint();
+        if let Some(wake) = &core.wake {
+            wake();
         }
         Some(mv)
     }
@@ -458,8 +458,8 @@ pub fn deliver_menu_result<B>(core: &HostCore<B>, result: crate::popup_menu::Men
         MenuResult::Context(Some(action)) => core.queues.pending_context.lock().push(action),
         MenuResult::Context(None) => {}
     }
-    if let Some(ctx) = &core.wake {
-        ctx.request_repaint();
+    if let Some(wake) = &core.wake {
+        wake();
     }
 }
 
@@ -592,6 +592,7 @@ pub fn tick_hub_fan<H: HubFanHost>(host: &mut H) -> bool {
 pub(crate) mod tests {
     use super::*;
     use crate::ButtonFace;
+    use std::sync::Arc;
 
     pub fn spec(id: &str, x: i32, y: i32, size: u32) -> OverlayButtonSpec {
         OverlayButtonSpec {
@@ -806,14 +807,19 @@ pub(crate) mod tests {
         busy.busy = true;
         host.add(busy, true);
         host.add(spec("idle", 100, 0, 40), true);
-        *host.core.queues.running_macro.lock() = Some("busy".into());
+        *host.core.queues.running_macro.lock() = Some(sqyre_next_domain::EntityName::new("busy"));
+        let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped_t = Arc::clone(&stopped);
+        host.core.queues.stop_raiser = Arc::new(move || stopped_t.store(true, Ordering::SeqCst));
 
         // Press-to-stop on (default): any press stops the run on release.
         assert_eq!(press_button(&mut host, "idle"), OverlayPressKind::Stop);
+        assert!(!stopped.load(Ordering::SeqCst), "nothing fires on press");
         assert_eq!(
             release_button(&mut host, Some("idle")),
             Some(PressAction::Stop)
         );
+        assert!(stopped.load(Ordering::SeqCst), "the release raises stop");
         assert!(pending(&host).is_empty());
 
         // Off: the busy button ignores presses, others fire.

@@ -120,7 +120,7 @@ fn show_menu(
 ) {
     close_menu(state, None);
     hide_tip(state);
-    let monitors = sqyre_next_adapters::host::preferred_monitor_rects();
+    let monitors = monitor_rects(state.monitors.as_ref());
     let Some((menu, rgba)) = PopupMenu::open(purpose, title, names, anchor_x, anchor_y, &monitors)
     else {
         note("overlay-x11: chooser raster empty");
@@ -180,8 +180,8 @@ fn show_menu(
         "overlay:chooser:shown:grab={grab_status}:ok={grab_ok}:n={}",
         row_n.saturating_sub(1)
     ));
-    if let Some(ctx) = &state.core.wake {
-        ctx.request_repaint();
+    if let Some(wake) = &state.core.wake {
+        wake();
     }
 }
 

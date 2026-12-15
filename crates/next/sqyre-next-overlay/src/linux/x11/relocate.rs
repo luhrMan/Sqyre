@@ -196,8 +196,8 @@ pub(super) fn relocate_drag_to(state: &mut HostState, root_x: i32, root_y: i32) 
         ));
     }
     if motion_n == 1 || motion_n.is_multiple_of(15) {
-        if let Some(ctx) = &state.core.wake {
-            ctx.request_repaint();
+        if let Some(wake) = &state.core.wake {
+            wake();
         }
     }
 }
@@ -247,7 +247,7 @@ pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, 
     let p = state.query_pointer()?;
     let x11_pos = (p.x, p.y);
     let btn1 = p.button1 || sqyre_next_adapters::host::left_button_down();
-    let portal = sqyre_next_adapters::host::portal_cursor_position();
+    let portal = state.session.cursor(CursorSource::Session);
     let x11_moved = pointer_moved(state.last_x11_pos, Some(x11_pos));
     let portal_moved = pointer_moved(state.last_portal_pos, portal);
     update_portal_alignment(state, Some(x11_pos), portal, x11_moved, portal_moved);
@@ -355,7 +355,7 @@ pub(super) fn begin_relocate_drag(
 }
 
 pub(super) fn shield_desktop_bounds(state: &HostState) -> (i32, i32, u32, u32) {
-    let rects = sqyre_next_adapters::host::preferred_monitor_rects();
+    let rects = monitor_rects(state.monitors.as_ref());
     if !rects.is_empty() {
         let mut min_x = i32::MAX;
         let mut min_y = i32::MAX;

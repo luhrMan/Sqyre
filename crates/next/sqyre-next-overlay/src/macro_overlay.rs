@@ -1,0 +1,984 @@
+//! Floating overlay buttons: the façade over the native button hosts.
+//!
+//! The app builds this once from ports values (Decision 7) and drives it
+//! with an app-resolved snapshot: enabled buttons with their desktop
+//! positions already worked out, the hub's rested satellites, and the
+//! overlay settings. Nothing here reads a list selection: the running
+//! mark (busy, press-to-stop, the gate's pause) follows the run session's
+//! own slot, an `Arc<Mutex<Option<EntityName>>>` the app updates on
+//! launch and finish.
+//!
+//! Clicks, moves, and context picks drain as typed values for the app's
+//! next frame; host threads never wait on the app.
+
+use crate::focus_gate::{
+    apply_active_focus, apply_no_focus, button_is_focus_gated, focus_for_overlay_button,
+    keep_focus_gated_button, suppress_over_sqyre, window_is_our_process,
+    window_is_transient_shell_focus, FocusSlot,
+};
+#[cfg(target_os = "linux")]
+use crate::host_common::HotkeyChooserSpec;
+use crate::host_common::{
+    HostQueues, HotkeyChooserResult, OverlayButtonMove, OverlayButtonSpec, StopFn, WakeFn,
+};
+use crate::host_handle::{HostHandle, HostStartError, OmitHook};
+use parking_lot::Mutex;
+use sqyre_next_domain::{kind, Bounded, EntityName, OverlayButton, Rgb, PROGRAM_DELIMITER};
+use sqyre_next_persist::settings::OverlaySettings;
+use sqyre_next_ports::diag::note;
+use sqyre_next_ports::{
+    CaptureSession, MonitorLayout, OverlayDetection, SpanCounter, WindowBinding, WindowFocuser,
+    WindowInfo,
+};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crate::hub_layout::HubAction;
+
+const FOCUS_POLL: Duration = Duration::from_millis(500);
+const FOCUS_ERR_LOG_EVERY: Duration = Duration::from_secs(5);
+
+/// Seeded border and hover colour (`#dc9d2e`, Sqyre gold).
+const GOLD_RGB: Rgb = Rgb::new(0xdc, 0x9d, 0x2e);
+/// Seeded icon colour (`#f5e6c0`, brand cream).
+const CREAM_RGB: Rgb = Rgb::new(0xf5, 0xe6, 0xc0);
+/// Seeded background colour (black).
+const BLACK_RGB: Rgb = Rgb::new(0, 0, 0);
+
+/// The ports values the façade is built from. All are values the app
+/// already holds for its own services; the façade installs nothing into
+/// any global (I9).
+pub struct OverlayServices {
+    /// Capture session the hosts' cursor reads go through.
+    pub session: Arc<dyn CaptureSession>,
+    /// Monitor layout the hosts' popup placement picks from.
+    pub monitors: Arc<dyn MonitorLayout>,
+    /// Window list/active reads for the focus poller.
+    pub focuser: Arc<dyn WindowFocuser>,
+    /// The run session's mark: `Some` while a macro runs. Shared with the
+    /// app, which writes it on launch/finish; the façade only reads it.
+    pub running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    /// Raises the run's stop on a press-to-stop release.
+    pub stop_raiser: StopFn,
+    /// Runs another app frame when the hosts queue work.
+    pub wake: WakeFn,
+}
+
+/// One enabled button as the app resolved it for a sync: stored values,
+/// the desktop position in physical pixels, and the program's window
+/// binding (empty path falls back to the program name, as today).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedButton {
+    /// Program the button belongs to (`General` buttons ignore focus).
+    pub program: EntityName<kind::Program>,
+    /// Macro the button fires (also the stored button's name).
+    pub name: EntityName<kind::Macro>,
+    /// Stored button values (size, colours, gate).
+    pub button: OverlayButton,
+    /// Resolved desktop position, physical pixels.
+    pub x: i32,
+    /// Resolved desktop position, physical pixels.
+    pub y: i32,
+    /// The program's recorded window binding, when it has one.
+    pub binding: Option<WindowBinding>,
+}
+
+/// What one `sync` shows. Rebuilt by the app on commit/settings change;
+/// the façade re-derives specs (and focus gating) from it each sync.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverlaySnapshot {
+    /// Enabled buttons in resolved form (the shown program's, while editing).
+    pub buttons: Vec<ResolvedButton>,
+    /// The Data Editor's live preview button, shown ungated.
+    pub preview: Option<Box<ResolvedButton>>,
+    /// Hub face + rested satellites ([`crate::hub_overlay_buttons`]).
+    pub hub: Vec<crate::hub_layout::HubButton>,
+    /// Overlay settings (press-to-stop, over-Sqyre, in-detection).
+    pub settings: OverlaySettings,
+    /// Drag-to-relocate mode (Overlay Buttons tab active).
+    pub relocate: bool,
+    /// egui pixels-per-point the specs' faces and tips scale by.
+    pub ui_scale: f32,
+}
+
+impl OverlaySnapshot {
+    /// Nothing shown (recording's screen-click capture, no buttons yet).
+    pub fn empty(settings: OverlaySettings, ui_scale: f32) -> Self {
+        Self {
+            buttons: Vec::new(),
+            preview: None,
+            hub: Vec::new(),
+            settings,
+            relocate: false,
+            ui_scale,
+        }
+    }
+}
+
+/// One drained button click: a macro to launch, or a hub action.
+/// Macro identity is by `NameKey` (I6): `Macro(a) == Macro(b)` says the
+/// names key alike, whatever their spelling.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverlayClick {
+    /// Fire this macro through the one launch path.
+    Macro(EntityName<kind::Macro>),
+    /// Toggle the hub fan.
+    HubFace,
+    /// Collapse the fan (outside press).
+    HubDismiss,
+    /// A radial satellite fired.
+    Satellite(HubAction),
+}
+
+impl OverlayClick {
+    fn from_token(token: &str) -> Self {
+        if token == crate::HUB_FACE_ID {
+            Self::HubFace
+        } else if token == crate::HUB_DISMISS_TOKEN {
+            Self::HubDismiss
+        } else if let Some(action) = HubAction::from_token(token) {
+            Self::Satellite(action)
+        } else {
+            Self::Macro(EntityName::new(token))
+        }
+    }
+}
+
+/// The overlay façade: owns the host thread, the focus poller, and the
+/// one [`SpanCounter`] whose hide/show the hosts honour.
+pub struct MacroOverlay {
+    /// Only the Linux hosts read the session (cursor samples); the Win32
+    /// host polls no cursor through it.
+    #[cfg(target_os = "linux")]
+    session: Arc<dyn CaptureSession>,
+    monitors: Arc<dyn MonitorLayout>,
+    focuser: Arc<dyn WindowFocuser>,
+    wake: WakeFn,
+    /// The one detection counter: first span hides, last drop shows.
+    detection: Arc<SpanCounter>,
+    /// The running host's omit hook, filled when the host starts (before
+    /// that there is nothing on screen to hide).
+    omit_slot: Arc<Mutex<Option<OmitHook>>>,
+    /// Slots shared with the native host thread.
+    queues: HostQueues,
+    host: Option<HostHandle>,
+    focus_slot: Arc<Mutex<FocusSlot>>,
+    focus_poller: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
+    last_focus_err_log: Option<Instant>,
+    last_sync_sig: Option<(usize, bool, bool, usize, usize, bool, bool)>,
+    last_specs: Option<Vec<OverlayButtonSpec>>,
+    last_relocate: Option<bool>,
+    last_keep_above: Option<bool>,
+    hub_fan_interactive: bool,
+    hub_fan_dismiss: bool,
+    last_hub_fan_dismiss: Option<bool>,
+    hub_fan_expanded: bool,
+    last_hub_fan_expanded: Option<bool>,
+}
+
+impl MacroOverlay {
+    /// Build from ports values. Starts no thread: the host and the focus
+    /// poller start on the first non-empty sync, as today's façade did.
+    pub fn new(services: OverlayServices) -> Self {
+        let omit_slot: Arc<Mutex<Option<OmitHook>>> = Arc::new(Mutex::new(None));
+        let hide_slot = Arc::clone(&omit_slot);
+        let show_slot = Arc::clone(&omit_slot);
+        let detection = SpanCounter::new(
+            move || omit_call(&hide_slot, true),
+            move || omit_call(&show_slot, false),
+        );
+        let mut queues = HostQueues::new();
+        queues.running_macro = Arc::clone(&services.running);
+        queues.stop_raiser = Arc::clone(&services.stop_raiser);
+        Self {
+            #[cfg(target_os = "linux")]
+            session: services.session,
+            monitors: services.monitors,
+            focuser: services.focuser,
+            wake: services.wake,
+            detection,
+            omit_slot,
+            queues,
+            host: None,
+            focus_slot: Arc::new(Mutex::new(FocusSlot::idle())),
+            focus_poller: Mutex::new(None),
+            last_focus_err_log: None,
+            last_sync_sig: None,
+            last_specs: None,
+            last_relocate: None,
+            last_keep_above: None,
+            hub_fan_interactive: false,
+            hub_fan_dismiss: false,
+            last_hub_fan_dismiss: None,
+            hub_fan_expanded: false,
+            last_hub_fan_expanded: None,
+        }
+    }
+
+    /// The façade's one detection counter, for the app's service sets.
+    pub fn detection(&self) -> Arc<SpanCounter> {
+        Arc::clone(&self.detection)
+    }
+
+    /// The run-session mark slot (the same `Arc` the app updates).
+    pub fn running_macro_slot(&self) -> Arc<Mutex<Option<EntityName<kind::Macro>>>> {
+        Arc::clone(&self.queues.running_macro)
+    }
+
+    /// Show/hide buttons from the snapshot; clicks queue for draining.
+    pub fn sync(&mut self, snapshot: &OverlaySnapshot) {
+        self.queues
+            .press_stops
+            .store(snapshot.settings.press_stops_run, Ordering::Relaxed);
+        self.detection
+            .set_buttons_in_detection(snapshot.settings.buttons_in_detection);
+        let hub_enabled = snapshot.hub.iter().any(|h| h.button.enabled);
+        if snapshot.preview.is_none() && snapshot.buttons.is_empty() && !hub_enabled {
+            self.stop_focus_poller();
+            if let Some(host) = &self.host {
+                host.set_buttons(Vec::new());
+            }
+            self.last_specs = Some(Vec::new());
+            self.set_relocate_mode(false);
+            return;
+        }
+
+        self.ensure_focus_poller();
+        let (focus, last_foreign, sqyre_focused) = self.resolve_focus_views();
+        let hide_over_sqyre = suppress_over_sqyre(
+            snapshot.settings.buttons_over_sqyre,
+            sqyre_focused,
+            snapshot.relocate,
+        );
+        let running = self.queues.running_macro.lock().clone();
+        let preview_id = snapshot.preview.as_ref().map(|b| spec_id(b));
+        let ppp = snapshot.ui_scale.max(0.01);
+        let mut any_gated = false;
+        let mut gated_skips = 0usize;
+        let mut shown = 0usize;
+        let mut busy_shown = 0usize;
+        let mut specs: Vec<OverlayButtonSpec> = Vec::new();
+
+        for btn in &snapshot.buttons {
+            if preview_id.as_deref() == Some(spec_id(btn).as_str()) {
+                continue;
+            }
+            if hide_over_sqyre {
+                continue;
+            }
+            let gated = button_is_focus_gated(btn.program.as_str());
+            if gated {
+                any_gated = true;
+                // Overlay editor open: keep the selected program's buttons
+                // hosted for relocate even when OS focus is elsewhere.
+                if !snapshot.relocate {
+                    let gate_active = btn.button.show_when_found.is_some();
+                    let win = focus_for_overlay_button(
+                        gated,
+                        gate_active,
+                        focus.as_ref(),
+                        last_foreign.as_ref(),
+                    );
+                    if !keep_focus_gated_button(
+                        btn.binding.as_ref(),
+                        btn.program.as_str(),
+                        gate_active,
+                        win,
+                    ) {
+                        gated_skips += 1;
+                        continue;
+                    }
+                }
+            }
+            let busy = button_busy(&running, &btn.name);
+            if busy {
+                busy_shown += 1;
+            }
+            let mut spec = spec_from_resolved(btn, busy, ppp);
+            if snapshot.relocate {
+                spec.visibility_gated = false;
+            }
+            specs.push(spec);
+            shown += 1;
+        }
+
+        if let Some(btn) = snapshot.preview.as_deref() {
+            let busy = button_busy(&running, &btn.name);
+            if busy {
+                busy_shown += 1;
+            }
+            let mut spec = spec_from_resolved(btn, busy, ppp);
+            spec.visibility_gated = false;
+            specs.push(spec);
+            shown += 1;
+        }
+
+        // Hub (+ radial satellites) are Sqyre chrome: no focus gate.
+        for hb in snapshot.hub.iter().filter(|h| h.button.enabled) {
+            specs.push(spec_from_hub(hb, ppp, self.hub_fan_interactive));
+            shown += 1;
+        }
+
+        // Raise OR buttons above Sqyre while editing unless a foreign/game
+        // window owns focus (MapRaised over fullscreen XWayland latches a
+        // drag freeze).
+        let foreign_focus = focus
+            .as_ref()
+            .is_some_and(|w| !window_is_our_process(w) && !window_is_transient_shell_focus(w));
+        let keep_above = snapshot.relocate && !foreign_focus;
+
+        let sig = (
+            shown,
+            any_gated,
+            snapshot.preview.is_some(),
+            busy_shown,
+            gated_skips,
+            snapshot.relocate,
+            hide_over_sqyre,
+        );
+        if self.last_sync_sig != Some(sig) {
+            self.last_sync_sig = Some(sig);
+            let focus_label = focus
+                .as_ref()
+                .map(|w| format!("{} ({})", w.process_name.trim(), w.process_path.trim()))
+                .unwrap_or_else(|| sqyre_next_domain::EMPTY_NONE.into());
+            note(&format!(
+                "overlay: sync shown={shown} busy={busy_shown} gated={any_gated} skips={gated_skips} preview={} relocate={} keep_above={keep_above} hide_over_sqyre={hide_over_sqyre} focus={focus_label}",
+                snapshot.preview.is_some(),
+                snapshot.relocate,
+            ));
+        }
+
+        self.ensure_host();
+        // keep_above before relocate_mode so the first X11 map uses MapRaised.
+        if snapshot.relocate {
+            self.set_relocate_keep_above(keep_above);
+            self.set_relocate_mode(true);
+        } else {
+            self.set_relocate_mode(false);
+            self.set_relocate_keep_above(false);
+        }
+        if let Some(host) = &self.host {
+            // Fan target before button specs so first place uses the new t.
+            if self.last_hub_fan_expanded != Some(self.hub_fan_expanded) {
+                host.set_hub_fan(self.hub_fan_expanded, false);
+                self.last_hub_fan_expanded = Some(self.hub_fan_expanded);
+            }
+            if self.last_specs.as_ref() != Some(&specs) {
+                host.set_buttons(specs.clone());
+                self.last_specs = Some(specs);
+            }
+            // Host may have been created after the first dismiss flag was set.
+            if self.last_hub_fan_dismiss != Some(self.hub_fan_dismiss) {
+                host.set_hub_fan_dismiss(self.hub_fan_dismiss);
+                self.last_hub_fan_dismiss = Some(self.hub_fan_dismiss);
+            }
+        }
+    }
+
+    /// Clicks queued on the host threads, as typed values.
+    pub fn drain_clicks(&self) -> Vec<OverlayClick> {
+        std::mem::take(&mut *self.queues.pending.lock())
+            .iter()
+            .map(|t| OverlayClick::from_token(t))
+            .collect()
+    }
+
+    /// Positions committed by drag-relocate while the Overlay editor tab is open.
+    pub fn drain_moves(&self) -> Vec<OverlayButtonMove> {
+        std::mem::take(&mut *self.queues.pending_moves.lock())
+    }
+
+    /// Context-menu picks from native overlay hosts (Open settings / Disable).
+    pub fn drain_context_actions(&self) -> Vec<crate::OverlayButtonContextAction> {
+        std::mem::take(&mut *self.queues.pending_context.lock())
+    }
+
+    /// Show the native near-cursor macro picker (Linux). Anchored where
+    /// the app resolved it. `false` off Linux or when no host runs.
+    pub fn show_hotkey_chooser(
+        &mut self,
+        title: impl Into<String>,
+        names: Vec<String>,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.ensure_host();
+            let Some(host) = &self.host else {
+                return false;
+            };
+            *self.queues.pending_chooser.lock() = None;
+            host.show_chooser(HotkeyChooserSpec {
+                title: title.into(),
+                names,
+                x,
+                y,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (title.into(), names, x, y);
+            false
+        }
+    }
+
+    pub fn hide_hotkey_chooser(&self) {
+        if let Some(host) = &self.host {
+            host.hide_chooser();
+        }
+    }
+
+    pub fn take_hotkey_chooser_result(&self) -> Option<HotkeyChooserResult> {
+        self.queues.pending_chooser.lock().take()
+    }
+
+    /// Shared image-gate found map (the native host maps/unmaps without
+    /// waiting for a frame). Forwards a replacement to a running host.
+    pub fn set_visibility_map(&mut self, map: Arc<Mutex<HashMap<String, bool>>>) {
+        if Arc::ptr_eq(&self.queues.visibility, &map) {
+            return;
+        }
+        self.queues.visibility = Arc::clone(&map);
+        if let Some(host) = &self.host {
+            host.set_visibility_map(map);
+        }
+    }
+
+    /// Hub satellite presses: only when the fan is fully open (not traveling).
+    pub fn set_hub_fan_interactive(&mut self, enabled: bool) {
+        if self.hub_fan_interactive == enabled {
+            return;
+        }
+        self.hub_fan_interactive = enabled;
+        // Force the next sync to rebuild specs so hit input updates.
+        self.last_specs = None;
+    }
+
+    /// Listen for a global left-press outside hub chrome and collapse the fan.
+    pub fn set_hub_fan_dismiss(&mut self, enabled: bool) {
+        if self.last_hub_fan_dismiss == Some(enabled) {
+            return;
+        }
+        self.hub_fan_dismiss = enabled;
+        if let Some(host) = &self.host {
+            host.set_hub_fan_dismiss(enabled);
+            self.last_hub_fan_dismiss = Some(enabled);
+        }
+    }
+
+    /// Drive hub fan expand/collapse on the overlay host clock.
+    pub fn set_hub_fan(&mut self, expanded: bool, snap: bool) {
+        self.hub_fan_expanded = expanded;
+        let send = snap || self.last_hub_fan_expanded != Some(expanded);
+        if !send {
+            return;
+        }
+        if let Some(host) = &self.host {
+            host.set_hub_fan(expanded, snap);
+            self.last_hub_fan_expanded = Some(expanded);
+        }
+    }
+
+    fn set_relocate_mode(&mut self, enabled: bool) {
+        if self.last_relocate == Some(enabled) {
+            return;
+        }
+        // Only record the mode once the host accepted it — otherwise a
+        // pre-host call could skip the real SetRelocateMode after start.
+        if let Some(host) = &self.host {
+            host.set_relocate_mode(enabled);
+            self.last_relocate = Some(enabled);
+            if !enabled {
+                self.last_keep_above = Some(false);
+            }
+        }
+    }
+
+    fn set_relocate_keep_above(&mut self, enabled: bool) {
+        if self.last_keep_above == Some(enabled) {
+            return;
+        }
+        if let Some(host) = &self.host {
+            host.set_relocate_keep_above(enabled);
+            self.last_keep_above = Some(enabled);
+        }
+    }
+
+    /// Start the native host on first use with the app's click queue.
+    fn ensure_host(&mut self) {
+        if self.host.is_some() {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        let started = crate::linux::start(
+            self.queues.clone(),
+            Arc::clone(&self.session),
+            Arc::clone(&self.monitors),
+        );
+        #[cfg(target_os = "windows")]
+        let started = crate::win::start(self.queues.clone(), Arc::clone(&self.monitors));
+        match started {
+            Ok(host) => {
+                note(&format!(
+                    "overlay: using native {} button host (direct enqueue)",
+                    host.backend().name()
+                ));
+                *self.omit_slot.lock() = Some(host.omit_hook());
+                host.set_wake(Arc::clone(&self.wake));
+                self.host = Some(host);
+                self.last_specs = None;
+                self.last_relocate = None;
+                self.last_keep_above = None;
+            }
+            Err(e) => note(&format!(
+                "overlay: native button host failed: {}",
+                start_error_detail(&e)
+            )),
+        }
+    }
+
+    fn ensure_focus_poller(&self) {
+        let mut slot = self.focus_poller.lock();
+        if slot.is_some() {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_t = Arc::clone(&stop);
+        let focus_slot = Arc::clone(&self.focus_slot);
+        let focuser = Arc::clone(&self.focuser);
+        let wake = Arc::clone(&self.wake);
+        let join = thread::Builder::new()
+            .name("sqyre-overlay-focus".into())
+            .spawn(move || focus_poll_loop(focus_slot, stop_t, focuser, wake))
+            .ok();
+        if let Some(join) = join {
+            *slot = Some((stop, join));
+        }
+    }
+
+    fn stop_focus_poller(&self) {
+        let mut slot = self.focus_poller.lock();
+        if let Some((stop, join)) = slot.take() {
+            stop.store(true, Ordering::Relaxed);
+            let _ = join.join();
+        }
+    }
+
+    fn resolve_focus_views(&mut self) -> (Option<WindowInfo>, Option<WindowInfo>, bool) {
+        let mut g = self.focus_slot.lock();
+        if let Some(err) = g.last_err.take() {
+            let now = Instant::now();
+            let should_log = self
+                .last_focus_err_log
+                .map(|t| now.duration_since(t) >= FOCUS_ERR_LOG_EVERY)
+                .unwrap_or(true);
+            if should_log {
+                self.last_focus_err_log = Some(now);
+                note(&format!("overlay: active window read failed: {err}"));
+            }
+        }
+        (g.cached.clone(), g.last_foreign.clone(), g.sqyre_focused)
+    }
+}
+
+impl Drop for MacroOverlay {
+    fn drop(&mut self) {
+        self.stop_focus_poller();
+        if let Some(host) = self.host.take() {
+            host.shutdown();
+        }
+    }
+}
+
+fn omit_call(slot: &Arc<Mutex<Option<OmitHook>>>, omit: bool) {
+    // Clone out first: the hook waits for the host thread's ack, and the
+    // slot lock must not be held across it.
+    let hook = slot.lock().clone();
+    if let Some(hook) = hook {
+        hook(omit);
+    }
+}
+
+fn focus_poll_loop(
+    focus_slot: Arc<Mutex<FocusSlot>>,
+    stop: Arc<AtomicBool>,
+    focuser: Arc<dyn WindowFocuser>,
+    wake: WakeFn,
+) {
+    while !stop.load(Ordering::Relaxed) {
+        match focuser.active() {
+            Ok(Some(active)) => {
+                let mut g = focus_slot.lock();
+                let repaint = apply_active_focus(&mut g, &active);
+                g.last_err = None;
+                drop(g);
+                if repaint {
+                    wake();
+                }
+            }
+            Ok(None) => {
+                let mut g = focus_slot.lock();
+                let repaint = apply_no_focus(&mut g);
+                g.last_err = None;
+                drop(g);
+                if repaint {
+                    wake();
+                }
+            }
+            Err(e) => {
+                let mut g = focus_slot.lock();
+                g.last_err = Some(e.to_string());
+                g.last_err_at = Some(Instant::now());
+            }
+        }
+        // Short slices so stop_focus_poller can join quickly on quit.
+        let deadline = Instant::now() + FOCUS_POLL;
+        while Instant::now() < deadline {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// `error: source` for diagnostics (`Display` alone drops the spawn cause).
+fn start_error_detail(e: &HostStartError) -> String {
+    match std::error::Error::source(e) {
+        Some(source) => format!("{e}: {source}"),
+        None => e.to_string(),
+    }
+}
+
+/// Whether `name` is the macro the run session is running: by key (I6),
+/// never by a list selection.
+fn button_busy(running: &Option<EntityName<kind::Macro>>, name: &EntityName<kind::Macro>) -> bool {
+    running.as_ref().is_some_and(|n| n.key() == name.key())
+}
+
+/// Spec id for a resolved button: `program~macro`, the same join the
+/// visibility map and relocate moves key on.
+fn spec_id(btn: &ResolvedButton) -> String {
+    format!(
+        "{}{}{}",
+        btn.program.as_str(),
+        PROGRAM_DELIMITER,
+        btn.name.as_str()
+    )
+}
+
+fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButtonSpec {
+    OverlayButtonSpec {
+        id: spec_id(btn),
+        macro_name: btn.name.as_str().to_string(),
+        face: button_face(&btn.button, btn.x, btn.y, ppp),
+        tip: btn.name.as_str().trim().to_string(),
+        ui_scale: ppp,
+        busy,
+        visibility_gated: btn.button.show_when_found.is_some(),
+        input_enabled: true,
+    }
+}
+
+fn spec_from_hub(
+    hb: &crate::hub_layout::HubButton,
+    ppp: f32,
+    hub_fan_interactive: bool,
+) -> OverlayButtonSpec {
+    OverlayButtonSpec {
+        id: hb.id.clone(),
+        macro_name: hb.macro_name.clone(),
+        face: button_face(
+            &hb.button,
+            hb.button.x.round() as i32,
+            hb.button.y.round() as i32,
+            ppp,
+        ),
+        tip: hub_tip(&hb.id),
+        ui_scale: ppp,
+        busy: false,
+        visibility_gated: false,
+        input_enabled: match HubAction::from_token(&hb.id) {
+            Some(_) => hub_fan_interactive,
+            None => true,
+        },
+    }
+}
+
+fn hub_tip(id: &str) -> String {
+    if id == crate::HUB_FACE_ID {
+        return "Sqyre".into();
+    }
+    match HubAction::from_token(id) {
+        Some(HubAction::NewPoint) => "New Point".into(),
+        Some(HubAction::NewSearchArea) => "New Search Area".into(),
+        Some(HubAction::ScreenCap) => "Screen Cap".into(),
+        Some(HubAction::ToggleWindow) => "Show / Hide Sqyre".into(),
+        None => id.to_string(),
+    }
+}
+
+/// Painted face for one stored button at resolved desktop position.
+fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::ButtonFace {
+    let ppp = ppp.max(0.01);
+    let size_pt = Bounded::BUTTON_SIZE.clamp(button.size) as f32;
+    let phys = (size_pt * ppp).round().max(1.0);
+    let brand = button.icon.trim() == crate::HUB_ICON_ID;
+    crate::ButtonFace {
+        x,
+        y,
+        w: phys as u32,
+        h: phys as u32,
+        bg: rgba(button.bg_color, button.bg_alpha, BLACK_RGB),
+        border: rgba(button.border_color, button.border_alpha, GOLD_RGB),
+        // Round to whole physical pixels so high-DPI borders stay a single
+        // crisp ring instead of a soft double fringe from fractional coverage.
+        border_width: {
+            let w = (Bounded::BORDER_WIDTH.clamp(button.border_width) as f32 * ppp).max(0.0);
+            if w <= 0.0 {
+                0.0
+            } else {
+                w.round().max(1.0)
+            }
+        },
+        corner_radius: (Bounded::CORNER_RADIUS.clamp(button.corner_radius) as f32 * ppp).max(0.0),
+        icon_glyph: if brand {
+            '\u{0}'
+        } else {
+            resolve_icon_glyph(&button.icon)
+        },
+        icon: rgba(button.icon_color, button.icon_alpha, CREAM_RGB),
+        icon_hover: rgba(button.icon_hover_color, button.icon_alpha, GOLD_RGB),
+        brand,
+    }
+}
+
+fn rgba(color: Option<Rgb>, alpha: u8, fallback: Rgb) -> [u8; 4] {
+    let c = color.unwrap_or(fallback);
+    [c.r, c.g, c.b, alpha]
+}
+
+/// Icon catalog id → Phosphor glyph, as today's overlay resolved it:
+/// kebab-case ids from the Phosphor table, unknown ids fall back to play.
+fn resolve_icon_glyph(id: &str) -> char {
+    use std::sync::OnceLock;
+    static CATALOG: OnceLock<Vec<(String, char)>> = OnceLock::new();
+    let catalog = CATALOG.get_or_init(|| {
+        egui_phosphor::regular::ICONS
+            .iter()
+            .map(|&(screaming, glyph)| {
+                (
+                    screaming.to_ascii_lowercase().replace('_', "-"),
+                    glyph.chars().next().unwrap_or('\u{0}'),
+                )
+            })
+            .collect()
+    });
+    let fallback = catalog
+        .iter()
+        .find(|(i, _)| i == "play")
+        .or_else(|| catalog.first());
+    let id = id.trim();
+    if id.is_empty() {
+        return fallback.map(|(_, g)| *g).unwrap_or('\u{0}');
+    }
+    catalog
+        .iter()
+        .find(|(i, _)| i == id)
+        .or(fallback)
+        .map(|(_, g)| *g)
+        .unwrap_or('\u{0}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_next_domain::kind;
+    use sqyre_next_ports::test_support::{FixedMonitors, IdleSession, ListedWindows};
+    use sqyre_next_ports::DesktopRect;
+
+    fn services(running: Arc<Mutex<Option<EntityName<kind::Macro>>>>) -> OverlayServices {
+        OverlayServices {
+            session: Arc::new(IdleSession { warning: None }),
+            monitors: Arc::new(FixedMonitors::new(vec![DesktopRect {
+                x: 0,
+                y: 0,
+                w: 1920,
+                h: 1080,
+            }])),
+            focuser: Arc::new(ListedWindows::new(vec![])),
+            running,
+            stop_raiser: Arc::new(|| {}),
+            wake: Arc::new(|| {}),
+        }
+    }
+
+    fn resolved(program: &str, name: &str) -> ResolvedButton {
+        ResolvedButton {
+            program: EntityName::new(program),
+            name: EntityName::new(name),
+            button: OverlayButton::default(),
+            x: 10,
+            y: 20,
+            binding: None,
+        }
+    }
+
+    fn snapshot(buttons: Vec<ResolvedButton>) -> OverlaySnapshot {
+        OverlaySnapshot {
+            buttons,
+            preview: None,
+            hub: Vec::new(),
+            settings: OverlaySettings::default(),
+            relocate: false,
+            ui_scale: 1.0,
+        }
+    }
+
+    fn busy_by_id(overlay: &MacroOverlay) -> Vec<(String, bool)> {
+        overlay
+            .last_specs
+            .as_ref()
+            .expect("synced specs")
+            .iter()
+            .map(|s| (s.id.clone(), s.busy))
+            .collect()
+    }
+
+    #[test]
+    fn the_running_mark_follows_the_run_session_not_a_selection() {
+        let running = Arc::new(Mutex::new(Some(EntityName::<kind::Macro>::new("Busy"))));
+        let mut overlay = MacroOverlay::new(services(Arc::clone(&running)));
+        let snap = snapshot(vec![
+            resolved("General", "Busy"),
+            resolved("General", "Idle"),
+        ]);
+        overlay.sync(&snap);
+        assert_eq!(
+            busy_by_id(&overlay),
+            vec![
+                ("General~Busy".to_string(), true),
+                ("General~Idle".to_string(), false)
+            ],
+            "the session's macro is busy"
+        );
+
+        // Selecting (or whatever the app's list does) is not an input to
+        // this façade: a resync with the same snapshot changes nothing.
+        let selection = EntityName::<kind::Macro>::new("Idle");
+        assert_eq!(selection.as_str(), "Idle");
+        overlay.sync(&snap);
+        assert_eq!(
+            busy_by_id(&overlay),
+            vec![
+                ("General~Busy".to_string(), true),
+                ("General~Idle".to_string(), false)
+            ],
+        );
+
+        // The mark moves only when the run session does (by key, I6).
+        *running.lock() = Some(EntityName::new("idle"));
+        overlay.sync(&snap);
+        assert_eq!(
+            busy_by_id(&overlay),
+            vec![
+                ("General~Busy".to_string(), false),
+                ("General~Idle".to_string(), true)
+            ],
+        );
+        *running.lock() = None;
+        overlay.sync(&snap);
+        assert!(busy_by_id(&overlay).iter().all(|(_, b)| !b));
+    }
+
+    #[test]
+    fn press_decisions_read_the_run_session() {
+        use crate::host_press::{overlay_press_kind, OverlayPressKind};
+        // (running macro, press_to_stop, button, expected decision) — the
+        // busy flag the façade derives from the session slot feeds the
+        // shared press policy.
+        let cases: Vec<(Option<&str>, bool, &str, OverlayPressKind)> = vec![
+            (Some("Busy"), true, "Idle", OverlayPressKind::Stop),
+            (Some("Busy"), true, "Busy", OverlayPressKind::Stop),
+            (Some("Busy"), false, "Busy", OverlayPressKind::IgnoreBusy),
+            (Some("Busy"), false, "Idle", OverlayPressKind::Fire),
+            (None, true, "Idle", OverlayPressKind::Fire),
+            (None, false, "Busy", OverlayPressKind::Fire),
+        ];
+        for (running_name, press_stops, button, want) in cases {
+            let running = running_name.map(EntityName::<kind::Macro>::new);
+            let name = EntityName::<kind::Macro>::new(button);
+            let busy = button_busy(&running, &name);
+            let kind = overlay_press_kind(true, press_stops, running.is_some(), busy);
+            assert_eq!(
+                kind, want,
+                "running={running_name:?} press_stops={press_stops} button={button}"
+            );
+        }
+    }
+
+    #[test]
+    fn specs_carry_gate_flags_and_preview_is_ungated() {
+        let running = Arc::new(Mutex::new(None));
+        let mut overlay = MacroOverlay::new(services(running));
+        let mut gated = resolved("General", "Gated");
+        gated.button.show_when_found = Some(sqyre_next_domain::ShowWhenFound::default());
+        let mut preview = resolved("General", "Gated");
+        preview.button = gated.button.clone();
+        let mut snap = snapshot(vec![gated]);
+        snap.preview = Some(Box::new(preview));
+        overlay.sync(&snap);
+        let specs = overlay.last_specs.as_ref().expect("specs");
+        assert_eq!(specs.len(), 1, "preview replaces its button: {specs:?}");
+        assert!(!specs[0].visibility_gated, "preview never gate-hides");
+
+        let mut snap = snapshot(vec![resolved("General", "Gated")]);
+        snap.buttons[0].button.show_when_found = Some(sqyre_next_domain::ShowWhenFound::default());
+        overlay.sync(&snap);
+        let specs = overlay.last_specs.as_ref().expect("specs");
+        assert!(
+            specs[0].visibility_gated,
+            "a gate button gates without preview"
+        );
+    }
+
+    #[test]
+    fn clicks_drain_as_typed_values() {
+        let running = Arc::new(Mutex::new(None));
+        let overlay = MacroOverlay::new(services(running));
+        overlay.queues.pending.lock().extend([
+            "Farm".to_string(),
+            crate::HUB_FACE_ID.to_string(),
+            crate::HUB_DISMISS_TOKEN.to_string(),
+            HubAction::NewPoint.token().to_string(),
+        ]);
+        let clicks = overlay.drain_clicks();
+        assert_eq!(
+            clicks,
+            vec![
+                OverlayClick::Macro(EntityName::new("farm")),
+                OverlayClick::HubFace,
+                OverlayClick::HubDismiss,
+                OverlayClick::Satellite(HubAction::NewPoint),
+            ],
+            "macro names compare by key (I6)"
+        );
+        assert!(overlay.drain_clicks().is_empty());
+    }
+
+    #[test]
+    fn face_reads_stored_values() {
+        let mut btn = resolved("General", "Farm");
+        btn.button.size = 40.0;
+        let face = button_face(&btn.button, 5, 6, 2.0);
+        assert_eq!((face.x, face.y, face.w), (5, 6, 80));
+        assert_eq!(face.border, [0xdc, 0x9d, 0x2e, 255], "seeded gold border");
+        assert_eq!(face.icon, [0xf5, 0xe6, 0xc0, 255], "seeded cream icon");
+        assert_eq!(face.bg[3], 0, "stored no-background alpha");
+    }
+}

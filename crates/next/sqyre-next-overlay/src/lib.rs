@@ -6,8 +6,9 @@
 //! copied the OS-neutral host logic headless from `sqyre-overlay` at
 //! `f40e66e1` (mechanical substitutions only, listed in that commit);
 //! commit 2 copies the platform hosts (X11, Wayland layer-shell,
-//! Win32) from the same commit, driven only by tests until the
-//! constructor reshape in commit 3 and the wiring in commit 9.
+//! Win32) from the same commit; commit 3 reshapes the façade onto
+//! constructor services ([`MacroOverlay`]), ahead of the app wiring in
+//! commit 9.
 
 // The FFI exception (`next-overlay` commit 2): this crate's platform
 // hosts are X11 / layer-shell / Win32 FFI, so the root carries no
@@ -74,6 +75,8 @@ pub mod hub_fan;
 pub mod hub_layout;
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod macro_overlay;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod os_popup;
 pub mod outline_geometry;
@@ -99,6 +102,10 @@ pub use host_common::{
 };
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub use macro_overlay::{
+    MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,
+};
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub use os_popup::{
     clamp_popup_origin, monitor_for_point, place_cursor_popup, place_tip_near_button,

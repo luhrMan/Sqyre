@@ -4,18 +4,17 @@
 //! The one seam those hosts cannot build without: this crate is the
 //! only new crate that may name a kept one (I24), and the hosts' own
 //! windows are built on the kept capture crate's display, window and
-//! layer-shell types until the switch-over reshapes capture. The
-//! capture-omit hook is the named kept global here (`set_overlay_omit_hook`
-//! over `sqyre-capture`): commit 3 of `next-overlay` re-owns it behind
-//! the constructor's `OverlayDetection`/`SpanCounter` and deletes
-//! this surface if nothing else needs it, locks and removal together.
-//! Cursor and monitor reads likewise move behind the constructor's
-//! ports values in commit 3; until then they are the kept crates'
-//! reads, mapped here and nowhere else.
+//! layer-shell types until the switch-over reshapes capture.
+//! The capture-omit hook this module briefly carried (`set_overlay_omit_hook`
+//! over `sqyre-capture`) was deleted in `next-overlay` commit 3: the
+//! overlay façade's one `SpanCounter` owns hide/show behind its
+//! constructor, and nothing else in the new tree needs the kept global.
+//! The reads that remain here (button polls, session facts) are the kept
+//! crates' reads mapped here and nowhere else, until the switch-over
+//! reshapes the kept crates onto the new ports.
 
 use crate::map;
 use sqyre_next_ports::DesktopRect;
-use std::sync::Arc;
 
 #[cfg(target_os = "linux")]
 pub use sqyre_capture::linux::x11::display::{RootPointer, XDisplay};
@@ -32,18 +31,6 @@ pub use sqyre_capture::{
 /// with [`DesktopRect`] at a call site in the copied hosts.
 #[cfg(target_os = "linux")]
 pub use sqyre_ports::DesktopRect as KeptDesktopRect;
-
-/// Hand a hide/show hook to the kept capture crate's omit gate:
-/// `hook(true)` omits the buttons from detection captures,
-/// `hook(false)` shows them again. Replaces any previous hook.
-pub fn set_overlay_omit_hook(hook: Option<Arc<dyn Fn(bool) + Send + Sync>>) {
-    sqyre_capture::set_overlay_omit_hook(hook);
-}
-
-/// Whether the buttons are currently left out of detection captures.
-pub fn overlay_capture_omitted() -> bool {
-    sqyre_capture::overlay_capture_omitted()
-}
 
 /// True while the physical left mouse button is held (any focused surface).
 pub fn left_button_down() -> bool {
@@ -101,16 +88,6 @@ pub fn cosmic_desktop_session() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn omit_state_starts_shown_and_clears() {
-        assert!(
-            !overlay_capture_omitted(),
-            "nothing omitted this process yet"
-        );
-        set_overlay_omit_hook(None);
-        assert!(!overlay_capture_omitted());
-    }
 
     #[test]
     fn button_polls_read_the_hook_atomics() {

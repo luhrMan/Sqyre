@@ -156,7 +156,18 @@ fn live_click_through_map_raised_skipped_inner() {
     queues.press_stops.store(false, Ordering::Relaxed);
     let running = Arc::clone(&queues.running_macro);
 
-    let host = match super::start(queues) {
+    let host = match super::start(
+        queues,
+        Arc::new(sqyre_next_ports::test_support::IdleSession { warning: None }),
+        Arc::new(sqyre_next_ports::test_support::FixedMonitors::new(vec![
+            sqyre_next_ports::DesktopRect {
+                x: 0,
+                y: 0,
+                w: 1920,
+                h: 1080,
+            },
+        ])),
+    ) {
         Ok(h) => h,
         Err(e) => {
             cleanup(display, game);
@@ -193,7 +204,7 @@ fn live_click_through_map_raised_skipped_inner() {
 
     // Busy→idle calls raise_all_hits; under click-through that must skip MapRaised.
     MAP_RAISED_SKIP_COUNT.store(0, Ordering::Relaxed);
-    *running.lock() = Some("hold-bench".into());
+    *running.lock() = Some(sqyre_next_domain::EntityName::new("hold-bench"));
     std::thread::sleep(Duration::from_millis(150));
     *running.lock() = None;
     std::thread::sleep(Duration::from_millis(200));

@@ -5022,7 +5022,6 @@ dependencies = [
 name = "sqyre-next-overlay"
 version = "0.1.0"
 dependencies = [
- "egui",
  "egui-phosphor",
  "epaint_default_fonts",
  "fontdue",
@@ -5031,6 +5030,7 @@ dependencies = [
  "resvg",
  "sqyre-next-adapters",
  "sqyre-next-domain",
+ "sqyre-next-persist",
  "sqyre-next-ports",
  "thiserror 2.0.21",
  "wayland-client",

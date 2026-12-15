@@ -13,7 +13,13 @@ use sqyre_next_adapters::host::LayerShellConn;
 use sqyre_next_ports::diag::{event_log, note};
 use std::time::Instant;
 
-pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc<AtomicBool>) {
+pub(super) fn host_loop(
+    cmd_rx: Receiver<HostCmd>,
+    queues: HostQueues,
+    stop: Arc<AtomicBool>,
+    session: Arc<dyn CaptureSession>,
+    monitors: Arc<dyn MonitorLayout>,
+) {
     let mut conn = match LayerShellConn::connect() {
         Ok(c) => c,
         Err(e) => {
@@ -41,6 +47,8 @@ pub(super) fn host_loop(cmd_rx: Receiver<HostCmd>, queues: HostQueues, stop: Arc
         conn,
         pointer: Some(pointer),
         core: HostCore::new(queues),
+        session,
+        monitors,
         surface_to_button: HashMap::new(),
         tip: None,
         chooser: None,
@@ -107,8 +115,8 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
         HostCmd::SetVisibilityMap(map) => {
             state.core.queues.visibility = map;
         }
-        HostCmd::SetWake(ctx) => {
-            state.core.wake = Some(ctx);
+        HostCmd::SetWake(wake) => {
+            state.core.wake = Some(wake);
         }
         HostCmd::SetHubFanDismiss(on) => {
             if state.core.set_hub_fan_dismiss(on) {
@@ -358,7 +366,7 @@ fn reposition_button(state: &mut HostState, id: &str) {
         .running_macro
         .lock()
         .as_ref()
-        .is_some_and(|n| n == &spec.macro_name);
+        .is_some_and(|n| n.key() == &sqyre_next_domain::NameKey::of(&spec.macro_name));
     let (pw, ph, pixels) = paint_button_pixels(&spec, hovered, busy);
     let image = ArgbImage {
         w: pw,
@@ -419,7 +427,7 @@ fn refresh_busy(state: &mut HostState) {
         .core
         .buttons
         .iter()
-        .filter(|(_, b)| b.spec.macro_name == name)
+        .filter(|(_, b)| sqyre_next_domain::NameKey::of(&b.spec.macro_name) == *name.key())
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {
@@ -429,14 +437,17 @@ fn refresh_busy(state: &mut HostState) {
 
 fn drain_pointer(state: &mut HostState) {
     // Prefer portal/desktop cursor; fall back to LayerShellState.grab samples.
-    let ptr = sqyre_next_adapters::host::desktop_cursor_position().or_else(|| {
-        let g = state.conn.state.grab;
-        if g.moved {
-            Some((g.x, g.y))
-        } else {
-            None
-        }
-    });
+    let ptr = state
+        .session
+        .cursor(sqyre_next_ports::CursorSource::Desktop)
+        .or_else(|| {
+            let g = state.conn.state.grab;
+            if g.moved {
+                Some((g.x, g.y))
+            } else {
+                None
+            }
+        });
     let Some((px, py)) = ptr else {
         // Still check escape / clicks from grab accum when exclusive grab isn't ours —
         // for overlay we synthesize clicks via seat only when over our surfaces.
@@ -540,7 +551,7 @@ fn update_hover(state: &mut HostState, over: Option<&str>) {
 }
 
 fn show_tip_for(state: &mut HostState, id: &str) {
-    let monitors = sqyre_next_adapters::host::preferred_monitor_rects();
+    let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
     let layout = state
         .core
         .buttons
@@ -614,7 +625,7 @@ fn hide_tip(state: &mut HostState) {
 
 fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec) {
     close_menu(state, None);
-    let monitors = sqyre_next_adapters::host::preferred_monitor_rects();
+    let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
     let Some((menu, rgba)) = PopupMenu::open(
         MenuPurpose::Chooser,
         spec.title,
