@@ -241,10 +241,12 @@ impl HeldInputs for RecordingInput {
     }
 }
 
-/// A fixed list of open windows; records what it activated.
+/// A fixed list of open windows; records what it activated. A
+/// failing one answers every list with the same error.
 #[derive(Debug, Default)]
 pub struct ListedWindows {
     windows: Vec<WindowInfo>,
+    error: Option<FocusError>,
     active: Mutex<Option<WindowInfo>>,
     activated: Mutex<Vec<WindowInfo>>,
 }
@@ -257,6 +259,14 @@ impl ListedWindows {
         }
     }
 
+    /// One whose every list fails with `error`.
+    pub fn failing(error: FocusError) -> Self {
+        Self {
+            error: Some(error),
+            ..Self::default()
+        }
+    }
+
     /// The windows activated so far, in order.
     pub fn activated(&self) -> Vec<WindowInfo> {
         self.activated.lock().clone()
@@ -265,7 +275,10 @@ impl ListedWindows {
 
 impl WindowFocuser for ListedWindows {
     fn list(&self) -> Result<Vec<WindowInfo>, FocusError> {
-        Ok(self.windows.clone())
+        match &self.error {
+            Some(error) => Err(error.clone()),
+            None => Ok(self.windows.clone()),
+        }
     }
 
     fn active(&self) -> Result<Option<WindowInfo>, FocusError> {
@@ -487,10 +500,11 @@ impl FilePicker for ScriptedPicker {
     }
 }
 
-/// Reveals recorded in order; every reveal succeeds.
+/// Reveals recorded in order; scripted answers run out to success.
 #[derive(Debug, Default)]
 pub struct RecordingRevealer {
     revealed: Mutex<Vec<PathBuf>>,
+    answers: Mutex<std::collections::VecDeque<Result<(), RevealError>>>,
 }
 
 impl RecordingRevealer {
@@ -498,7 +512,15 @@ impl RecordingRevealer {
         Self::default()
     }
 
-    /// The paths revealed so far, in order.
+    /// Reveals answered in order, then success.
+    pub fn scripted(answers: Vec<Result<(), RevealError>>) -> Self {
+        Self {
+            answers: Mutex::new(answers.into()),
+            ..Self::default()
+        }
+    }
+
+    /// The paths revealed (attempted) so far, in order.
     pub fn revealed(&self) -> Vec<PathBuf> {
         self.revealed.lock().clone()
     }
@@ -507,7 +529,7 @@ impl RecordingRevealer {
 impl PathRevealer for RecordingRevealer {
     fn reveal(&self, path: &std::path::Path) -> Result<(), RevealError> {
         self.revealed.lock().push(path.to_path_buf());
-        Ok(())
+        self.answers.lock().pop_front().unwrap_or(Ok(()))
     }
 }
 

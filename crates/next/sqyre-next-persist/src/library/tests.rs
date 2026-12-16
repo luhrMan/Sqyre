@@ -299,6 +299,23 @@ fn variant_files_and_mask_file_answer_the_layout() {
         None,
         "an unknown mask has no file"
     );
+    assert_eq!(
+        library.process_icon_file(&data, &key("game")),
+        None,
+        "a program with no saved icon has no file"
+    );
+    let process = data.path().join("images/process");
+    std::fs::create_dir_all(&process).unwrap();
+    std::fs::write(process.join("Game.png"), b"png").unwrap();
+    assert_eq!(
+        library.process_icon_file(&data, &key("GAME")),
+        Some(data.path().join("images/process/Game.png"))
+    );
+    assert_eq!(
+        library.process_icon_file(&data, &key("Nope")),
+        None,
+        "an unknown program has no process icon"
+    );
 }
 
 /// Two files naming one variant in two spellings: the first in sorted

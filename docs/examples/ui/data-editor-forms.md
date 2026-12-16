@@ -43,6 +43,34 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 
 ## Examples
 
+### Running program
+
+- the one where Game has no bound window → the row leads with the window glyph button, names "(none)", shows no folder, and no process icon stands
+  `Test: crates/next/sqyre-next-app/src/lib.rs::an_unbound_program_row_leads_with_the_window_glyph_and_no_folder`
+- the one where Game's saved process icon is on disk and Game is bound to /games/farm → that saved icon leads the row instead of the window glyph
+  `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_leads_with_the_saved_process_icon_when_bound`
+- the one where Zeta Farm and Alpha Fish windows are listed → the picker rows stand in the focuser's own order with Zeta above Alpha, not A–Z
+  `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_keeps_the_window_lists_own_order`
+- the one where the picker search is given "FRM" over Farm Game and Zeta Fish → Farm Game stays and Zeta Fish goes
+  `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_filter_matches_case_folding_subsequence`
+- the one where Farm Game, carrying its OS icon, is clicked in the picker → the draft holds /games/farm and Farm Game and is dirty until Save, the picker closes, the picked icon leads the row, and the folder labelled /games/farm appears
+  `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_pick_sets_the_draft_binding`
+- the one where Esc is pressed in the picker with "farm" typed → the picker closes and the draft is unchanged and clean
+  `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_escape_closes_without_picking`
+- the one where bound Game's Clear is clicked → the draft's path and title are empty and dirty, the leading icon is the window glyph again, and the folder is gone
+  `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_clear_empties_the_binding`
+- the one where bound Game's folder, whose tooltip is /games/farm, is clicked → the revealer receives /games/farm and no problem stands at the row
+  `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_folder_reveals_the_bound_path`
+- the one where revealing /games/farm fails → the attempting path is recorded and the failure is a problem at the row, with Game's list row marked too
+  `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_reveal_failure_is_reported_at_the_row`
+- the one where Game's path is the package com.example.game, as Android bindings hold it → the folder is labelled with the package and clicking it hands that package unchanged to the revealer, for its App info screen
+  `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_android_package_reveals_as_app_info_path`
+- the one where listing windows fails → the picker shows why, and the failure is also a problem at the row
+  `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_list_failure_is_reported_at_the_row`
+- the one where the bound path is a directory, then a file → the directory reveals itself and the file its parent folder; on Windows the file is selected instead
+  `Test: crates/next/sqyre-next-adapters/src/files.rs::a_directory_reveals_itself_and_a_file_its_parent`
+  `Test: crates/next/sqyre-next-adapters/src/files.rs::explorer_selects_a_file_and_opens_a_directory`
+
 ### Atlas members
 
 - the one where an atlas member is disabled → the enabled-members walk excludes it, so the mover's neighbor layout skips it while the member stays in the atlas

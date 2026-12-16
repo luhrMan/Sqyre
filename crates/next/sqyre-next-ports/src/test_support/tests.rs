@@ -253,6 +253,28 @@ fn scripted_picks_answer_in_order_then_cancel_and_record_reveals() {
         revealer.revealed(),
         vec![PathBuf::from("/games/farm/farm.exe")]
     );
+
+    let failing = RecordingRevealer::scripted(vec![Err(RevealError::NotFound {
+        path: PathBuf::from("/games/farm/farm.exe"),
+    })]);
+    assert!(matches!(
+        failing.reveal(Path::new("/games/farm/farm.exe")),
+        Err(RevealError::NotFound { .. })
+    ));
+    failing
+        .reveal(Path::new("/games/farm/farm.exe"))
+        .expect("after the script, reveals succeed");
+    assert_eq!(
+        failing.revealed().len(),
+        2,
+        "attempts are recorded either way"
+    );
+
+    let windows = ListedWindows::failing(crate::FocusError::Unsupported);
+    assert!(matches!(
+        windows.list(),
+        Err(crate::FocusError::Unsupported)
+    ));
 }
 
 #[test]

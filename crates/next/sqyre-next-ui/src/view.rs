@@ -144,6 +144,52 @@ impl RefOption {
     }
 }
 
+/// A running program's loaded process icon, as the row paints it:
+/// the OS icon a listed window carried (raw RGBA), or the saved
+/// process icon's PNG bytes. `None` at the row is the window glyph.
+#[derive(Clone, Copy, Debug)]
+pub enum ProcessIconView<'a> {
+    Rgba(&'a sqyre_next_ports::ProcessIcon),
+    Bytes(&'a [u8]),
+}
+
+/// One window the picker offers, in the focuser's own order
+/// (`lists.md`): its list label, its index into the app's window
+/// list, and whether it is the binding the draft already holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowPickerRow {
+    pub label: String,
+    pub window: usize,
+    pub current: bool,
+}
+
+/// The window picker's content while it shows: the filter query
+/// (focused when `fresh`, as every type-to-filter surface is,
+/// `surfaces.md`), the already-filtered rows in own order, and
+/// the list job's state (loading spinner, or its error).
+pub struct WindowPickerView<'a> {
+    pub query: &'a mut String,
+    pub rows: &'a [WindowPickerRow],
+    pub loading: bool,
+    pub error: Option<&'a str>,
+    pub fresh: bool,
+}
+
+/// What the running-program row did this frame
+/// (`data-editor-forms.md`): the leading icon asked to open the
+/// picker, Clear emptied the binding, the folder asked to reveal
+/// the path, or the picker took a pick, closed (Esc or a press
+/// outside), or changed its filter query.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunningProgramOutcome {
+    pub pick_clicked: bool,
+    pub clear_clicked: bool,
+    pub reveal_clicked: bool,
+    pub picked: Option<usize>,
+    pub picker_closed: bool,
+    pub query_changed: bool,
+}
+
 /// Reference options by kind, precomputed by the app when its source
 /// changes (derived data reaches the walk already made).
 #[derive(Clone, Debug, Default)]
@@ -1131,6 +1177,194 @@ impl<'a> ShowCx<'a> {
         }
         if !shown {
             return PaletteOutcome::Closed;
+        }
+        outcome
+    }
+
+    /// The program form's running-program row
+    /// (`data-editor-forms.md`): one leading icon — the loaded
+    /// process icon when `icon` is given, otherwise the window
+    /// glyph — whose click opens the window picker as a Popup
+    /// surface from the row; beside it the eraser that clears the
+    /// binding, the bound name (the title, else the path, else
+    /// "(none)"), a problem mark for problems at `row_path`, and
+    /// the folder glyph shown only while a process path stands,
+    /// its tooltip and accessible name that path. While `picker`
+    /// is given, its Popup hangs from the leading icon: the
+    /// search takes focus when it appears, Esc closes it, and a
+    /// row click picks that window and closes it. The caller
+    /// turns the outcome into intents.
+    pub fn running_program_row(
+        &mut self,
+        row_path: &Path,
+        process_path: &str,
+        window_title: &str,
+        icon: Option<ProcessIconView<'_>>,
+        picker: Option<&mut WindowPickerView<'_>>,
+    ) -> RunningProgramOutcome {
+        let problems = self.cx.problems_at(row_path);
+        let problem_note = (!problems.is_empty()).then(|| {
+            problems
+                .iter()
+                .map(|problem| problem.message.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        let pick_reason = self.cx.unavailable(Capability::WindowFocus);
+        let reveal_reason = self.cx.unavailable(Capability::FolderReveal);
+        let path = process_path.trim();
+        let title = window_title.trim();
+        let name = if path.is_empty() {
+            sqyre_next_domain::EMPTY_NONE.to_string()
+        } else if title.is_empty() {
+            path.to_string()
+        } else {
+            title.to_string()
+        };
+        let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
+        let tex = match icon {
+            Some(ProcessIconView::Rgba(icon)) => textures.rgba(
+                ui.ctx(),
+                "process-icon",
+                icon.width,
+                icon.height,
+                &icon.rgba,
+            ),
+            Some(ProcessIconView::Bytes(bytes)) => textures.bytes(ui.ctx(), "process-icon", bytes),
+            None => None,
+        };
+        let danger = crate::shell::to_egui_color(theme.palette().danger);
+        let accent = crate::shell::to_egui_color(theme.palette().accent);
+        let mut outcome = RunningProgramOutcome::default();
+        let anchor = ui
+            .horizontal(|ui| {
+                let enabled = pick_reason.is_none();
+                let anchor = match tex {
+                    Some(tex) => widgets::icon_image_response(ui, tex.id(), "Pick window", enabled),
+                    None => widgets::icon_only_response(
+                        ui,
+                        &ButtonIcon::Glyph(glyph::APP_WINDOW),
+                        "Pick window",
+                        enabled,
+                    ),
+                };
+                if !enabled {
+                    if let Some(reason) = pick_reason {
+                        crate::surface::Surface::tooltip_disabled(&anchor).show(ui, |ui| {
+                            ui.label(reason);
+                        });
+                    }
+                }
+                if anchor.clicked() {
+                    outcome.pick_clicked = true;
+                }
+                // Clear sits next to the picker it empties.
+                let has_binding = !path.is_empty() || !title.is_empty();
+                if widgets::icon_button_enabled(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::ERASER),
+                    "Clear",
+                    has_binding,
+                    "",
+                ) {
+                    outcome.clear_clicked = true;
+                }
+                let name_response = ui.monospace(&name);
+                crate::surface::Surface::tooltip(&name_response).show(ui, |ui| {
+                    ui.label(
+                        "Process and window title that must own focus for this \
+                         program's overlay buttons to show.",
+                    );
+                });
+                if let Some(note) = &problem_note {
+                    let mark = ui.colored_label(danger, "⚠");
+                    crate::surface::Surface::tooltip(&mark).show(ui, |ui| {
+                        ui.label(note);
+                    });
+                }
+                if !path.is_empty() {
+                    let enabled = reveal_reason.is_none();
+                    let folder = widgets::icon_only_response(
+                        ui,
+                        &ButtonIcon::Glyph(glyph::FOLDER),
+                        path,
+                        enabled,
+                    );
+                    if !enabled {
+                        if let Some(reason) = reveal_reason {
+                            crate::surface::Surface::tooltip_disabled(&folder).show(ui, |ui| {
+                                ui.label(reason);
+                            });
+                        }
+                    }
+                    if folder.clicked() {
+                        outcome.reveal_clicked = true;
+                    }
+                }
+                anchor
+            })
+            .inner;
+        if let Some(picker) = picker {
+            // Esc closes the picker (taken here, before the popup
+            // and any other surface sees it).
+            if ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape)) {
+                outcome.picker_closed = true;
+            } else {
+                let id = ui.make_persistent_id(row_path);
+                let mut picked = None;
+                let mut query_changed = false;
+                let shown = crate::surface::Surface::context_menu(
+                    id,
+                    egui::PopupAnchor::ParentRect(anchor.rect),
+                    true,
+                )
+                .show(ui, |ui| {
+                    let response =
+                        widgets::singleline_hinted_response(ui, "Search windows", picker.query);
+                    if picker.fresh {
+                        response.request_focus();
+                    }
+                    query_changed = response.changed();
+                    if picker.loading {
+                        ui.horizontal(|ui| {
+                            widgets::spinner::spinner(
+                                ui,
+                                textures,
+                                widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
+                                accent,
+                            );
+                            ui.label("Loading windows…");
+                        });
+                    }
+                    if let Some(error) = picker.error {
+                        ui.label(error);
+                    }
+                    if picker.rows.is_empty() && !picker.loading && picker.error.is_none() {
+                        if picker.query.trim().is_empty() {
+                            ui.label("No windows yet");
+                        } else {
+                            ui.label(format!("No match for \"{}\"", picker.query.trim()));
+                        }
+                    }
+                    for row in picker.rows {
+                        let response =
+                            widgets::list::list_row_response(ui, &row.label, row.current);
+                        if response.clicked() {
+                            picked = Some(row.window);
+                            crate::surface::close_popups(ui.ctx());
+                        }
+                    }
+                });
+                if let Some(window) = picked {
+                    outcome.picked = Some(window);
+                }
+                if query_changed {
+                    outcome.query_changed = true;
+                }
+                if !shown {
+                    outcome.picker_closed = true;
+                }
+            }
         }
         outcome
     }

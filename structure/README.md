@@ -109,18 +109,20 @@ port) and implemented `lists.md`'s filter-opens-groups clause.
 `map_citations.rs` now also fails a map with no cited examples. What
 still blocks gate 1, by kind:
 
-- **Deferred features (owner):** the Running program rules (window
-  picker, folder reveal, Android app-info), adding a variant by
-  picking an image, the hub's Screen Cap / Show-Hide satellites,
-  the search row's refresh action and the move-data-folder entry
-  point (owner, 2026-12-15: both wait on the file-picker service
-  and window-list design in the new ports; a typed-path entry was
+- **Deferred features (owner):** adding a variant by picking an
+  image, the hub's Screen Cap / Show-Hide satellites, the search
+  row's refresh action and the move-data-folder entry point
+  (owner, 2026-12-15: both wait on the file-picker service and
+  window-list design in the new ports; a typed-path entry was
   considered and not taken). The ports have since landed: blocking
   `FilePicker` and `PathRevealer` in `sqyre-next-ports` (run on a
   Job; `rfd` on the desktop, the shell's document picks on Android,
   App info for a package), and the window list needed no new port —
-  `WindowFocuser::list` is the one list. What remains is the wiring
-  in `next-app`/`next-ui` (see Deferred).
+  `WindowFocuser::list` is the one list. The Running program rules
+  (window picker, folder reveal, Android app-info) have since been
+  wired in `next-app`/`next-ui` over those services and leave this
+  list; image picking, refresh, move-data-folder and the hub
+  satellites remain deferred (see Deferred).
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend
@@ -221,18 +223,26 @@ Deferred, each waiting on the owner:
   new ports directly. This supersedes `next-run` decision 12's pointer
   at `next-app`.
 - **Image picking in the Data Editor** (a new icon variant's image, a
-  mask's image) and the program form's **window picker / folder
-  row**: deferred from `next-app` commit 5 (owner, 2026-12-14). They
-  wait for a file-picker service and a window list in the new ports;
-  until then those controls are absent, never stubbed, and images
-  already on disk still read for thumbnails and previews. The
+  mask's image): deferred from `next-app` commit 5 (owner,
+  2026-12-14). It waits for the file-picker service's wiring in
+  `next-app`; until then that control is absent, never stubbed,
+  and images already on disk still read for thumbnails and
+  previews. The program form's **window picker / folder row**,
+  deferred with it, has since landed (owner, 2026-12-15): the row
+  leads with the loaded process icon (a listed or picked window's
+  OS icon, else the saved icon while bound as saved) or the
+  window glyph, opens a Popup picker listing windows through
+  `WindowFocuser::list` on Jobs (own order, list filter matching,
+  Esc closes; a pick writes the `ProgramMeta` draft, no new
+  commit door), Clear empties that draft, and the folder — only
+  with a path, the package on Android — reveals through
+  `PathRevealer`, failures as problems at the row. The
   **move-data-folder entry point** and a list search row's
-  **refresh action** wait on the same services (owner, 2026-12-15;
-  a typed-path entry point was considered and not taken). The
-  services have landed (`FilePicker`/`PathRevealer` ports, `rfd` and
-  Android-document adapter impls, `ScriptedPicker`/
-  `RecordingRevealer` fakes); the controls' wiring in `next-app` is
-  what remains, refresh included (a library rescan, not a pick).
+  **refresh action** stay deferred (owner, 2026-12-15; a
+  typed-path entry point was considered and not taken), refresh
+  included (a library rescan, not a pick); the hub's Screen Cap /
+  Show-Hide satellites stay deferred with them, needing their own
+  capture/window-toggle service design — none is stubbed.
 
 ## Milestones
 
@@ -1076,10 +1086,19 @@ view, and the mask editor previewing over an item image. An atlas
 form adds members from the active bucket and edits its collection
 only; an overlay button's macro picker renames it (delete +
 create in one commit, fields carried over). Image picking (a new
-variant's image, a mask's image), the program form's window
-picker and folder row, and the Match Check / Screen Cap tools are
-deferred: the new ports have no file-picker or window-list
-service yet, and no map rule names the tools.
+variant's image, a mask's image) and the Match Check / Screen Cap
+tools are deferred: no map rule names the tools, and image
+picking's wiring waits on the file-picker service in `next-app`.
+The program form's running-program row has since landed: one
+leading icon (the loaded process icon — a listed or picked
+window's OS icon, else the saved icon while bound as saved — or
+the window glyph) opening a Popup window picker over
+`WindowFocuser::list` fetched on Jobs (own order, case-folding
+subsequence filter, Esc closes; a pick writes the `ProgramMeta`
+draft's path and title and Save commits it as before), an eraser
+clearing that draft, and a folder glyph only with a path (the
+package on Android) revealing through `PathRevealer`, success or
+a problem at the row's path and never silence.
 The macro list groups by tag path (one row per tag, nested
 headers, trailing Untagged with the macros that do not load,
 whose only command is Delete through the door by name), the

@@ -6,14 +6,14 @@
 use sqyre_next_domain::{
     kind, Action, ActionKind, Atlas, AtlasTarget, ColorSource, Condition, Count, EntityId,
     EntityKind, FieldRef, FieldSpec, Item, LoopJumpMode, MacroMeta, MatchMode, OverlayButton,
-    PressInput, PressState, ProgramEntityKind, ProgramMeta, RepeatMode, ScalarValue, Show,
+    PressInput, PressState, ProgramEntityKind, ProgramMeta, RepeatMode, ScalarValue, Show, TagName,
     TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 use sqyre_next_persist::{Draft, UndoState};
 use sqyre_next_ui::{
     glyph, name_matches, ActionIconSpec, ButtonIcon, Command, ImageView, ImageViewState, Intent,
-    MaskEditor, Path, PointEditor, RefOption, SearchAreaEditor, Segment, ShowCx, SortDir, TreeNode,
-    TreeRow, View,
+    MaskEditor, Path, PointEditor, ProcessIconView, RefOption, SearchAreaEditor, Segment, ShowCx,
+    SortDir, TreeNode, TreeRow, View, WindowPickerView,
 };
 
 /// The root value: toolbar, status line, and the current page.
@@ -2740,6 +2740,20 @@ pub fn program_path(id: EntityId<kind::Program>) -> Path {
     Path::root().child(Segment::Program(id))
 }
 
+/// The running-program row's path: where its problems are
+/// reported (a failed folder reveal, a failed window list) and
+/// what its Clear and folder actions are commanded at.
+pub fn running_program_path(id: EntityId<kind::Program>) -> Path {
+    program_path(id).child(Segment::Field("running-program"))
+}
+
+/// The window picker's path: its `Open`/`Close` and its picks
+/// (`window-pick` with a library-window `Index`) and search
+/// (`window-search`).
+pub fn window_picker_path(id: EntityId<kind::Program>) -> Path {
+    program_path(id).child(Segment::Field("window-picker"))
+}
+
 /// The path the broken-program centre is commanded at (its only
 /// command is Delete).
 pub fn broken_program_path() -> Path {
@@ -3088,12 +3102,19 @@ impl View for NameRowView<'_> {
     }
 }
 
-/// Centre on the Programs tab: the selected program's name row and
-/// meta form over its draft, with the Save/Revert strip.
+/// Centre on the Programs tab: the selected program's name row,
+/// its running-program row and tags over its meta draft, with the
+/// Save/Revert strip. The binding itself is the row's picker and
+/// eraser, never typed fields (`data-editor-forms.md`).
 pub struct ProgramFormView<'a> {
     pub name: NameRowView<'a>,
     pub draft: Option<&'a mut Draft<ProgramMeta>>,
     pub dirty: bool,
+    /// The row's leading icon: the loaded process icon when one
+    /// stands for the draft binding, else the window glyph.
+    pub icon: Option<ProcessIconView<'a>>,
+    /// The window picker, while it stands open over the row.
+    pub picker: Option<WindowPickerView<'a>>,
 }
 
 impl View for ProgramFormView<'_> {
@@ -3101,7 +3122,60 @@ impl View for ProgramFormView<'_> {
         self.name.show(cx);
         match self.draft.as_deref_mut() {
             Some(draft) => {
-                cx.form(&mut draft.value);
+                let row_path = self.name.path.child(Segment::Field("running-program"));
+                let picker_path = self.name.path.child(Segment::Field("window-picker"));
+                let outcome = cx.running_program_row(
+                    &row_path,
+                    &draft.value.process_path,
+                    &draft.value.window_title,
+                    self.icon,
+                    self.picker.as_mut(),
+                );
+                if outcome.pick_clicked {
+                    cx.intent(Intent::Open(picker_path.clone()));
+                }
+                if outcome.clear_clicked {
+                    cx.intent(Intent::Edited(
+                        row_path.child(Segment::Field("running-clear")),
+                    ));
+                }
+                if outcome.reveal_clicked {
+                    cx.intent(Intent::Edited(
+                        row_path.child(Segment::Field("running-reveal")),
+                    ));
+                }
+                if outcome.query_changed {
+                    cx.intent(Intent::Edited(
+                        picker_path.child(Segment::Field("window-search")),
+                    ));
+                }
+                if let Some(window) = outcome.picked {
+                    let path = picker_path
+                        .child(Segment::Field("window-pick"))
+                        .child(Segment::Index(window));
+                    cx.intent(Intent::Edited(path));
+                }
+                if outcome.picker_closed {
+                    cx.intent(Intent::Close(picker_path));
+                }
+                cx.horizontal(|cx| {
+                    cx.text("Tags:");
+                    let mut text = draft
+                        .value
+                        .tags
+                        .iter()
+                        .map(|tag| tag.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    if cx.text_edit("Tags", &mut text) {
+                        draft.value.tags = text
+                            .split(',')
+                            .map(|part| TagName::new(part.trim()))
+                            .filter(|tag| !tag.is_empty())
+                            .collect();
+                        cx.intent(Intent::Edited(cx.child_path(Segment::Field("tags"))));
+                    }
+                });
                 cx.update_strip(&self.name.path.clone(), "program", self.dirty);
             }
             None => {

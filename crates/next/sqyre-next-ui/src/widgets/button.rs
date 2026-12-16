@@ -41,7 +41,9 @@ pub(crate) fn button_danger(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -
             super::labeled(&response, egui::Role::Button, true, label);
             response
         }
-        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, true, true, false, false),
+        ButtonIcon::Painted(spec) => {
+            painted_row(ui, RowIcon::Spec(spec), label, true, true, false, false)
+        }
     };
     response.clicked()
 }
@@ -75,7 +77,9 @@ fn button_enabled_response(
             super::labeled(&response, egui::Role::Button, enabled, label);
             response
         }
-        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false, false),
+        ButtonIcon::Painted(spec) => {
+            painted_row(ui, RowIcon::Spec(spec), label, enabled, true, false, false)
+        }
     };
     disabled_tip(ui, &response, label, enabled, tip, false);
     response
@@ -96,7 +100,9 @@ pub(crate) fn tab_button(
 ) -> bool {
     let response = match icon {
         ButtonIcon::Glyph(glyph) => ui.add(egui::Button::new(*glyph).selected(selected)),
-        ButtonIcon::Painted(spec) => painted_row(ui, spec, label, true, false, true, selected),
+        ButtonIcon::Painted(spec) => {
+            painted_row(ui, RowIcon::Spec(spec), label, true, false, true, selected)
+        }
     };
     super::selected(&response, egui::Role::Button, true, selected, label);
     crate::surface::Surface::tooltip(&response).show(ui, |ui| {
@@ -139,13 +145,48 @@ pub(crate) fn icon_only_response(
         ButtonIcon::Glyph(glyph) => ActionIconSpec::Glyph(glyph),
         ButtonIcon::Painted(spec) => spec.clone(),
     };
-    let response = painted_row(ui, &spec, label, enabled, false, true, false);
+    let response = painted_row(ui, RowIcon::Spec(&spec), label, enabled, false, true, false);
     if enabled {
         crate::surface::Surface::tooltip(&response).show(ui, |ui| {
             ui.label(label);
         });
     }
     response
+}
+
+/// A bare icon-only button showing a texture instead of a glyph:
+/// the running-program row's process icon, with the same hit size
+/// and hover chrome as [`icon_only_response`]. The label is its
+/// accessible name and hover tip; no frame shows until hover,
+/// press, or focus.
+pub(crate) fn icon_image_response(
+    ui: &mut egui::Ui,
+    tex: egui::TextureId,
+    label: &str,
+    enabled: bool,
+) -> egui::Response {
+    let response = painted_row(
+        ui,
+        RowIcon::Texture(tex),
+        label,
+        enabled,
+        false,
+        true,
+        false,
+    );
+    if enabled {
+        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+            ui.label(label);
+        });
+    }
+    response
+}
+
+/// What a button row paints in its icon box: a painted spec, or a
+/// texture (a process icon the renderer resolved from its store).
+enum RowIcon<'a> {
+    Spec(&'a ActionIconSpec),
+    Texture(egui::TextureId),
 }
 
 /// The disabled reason as a tip; an icon-only button falls back to
@@ -179,7 +220,7 @@ fn disabled_tip(
 /// chrome at rest — only on hover, press, or keyboard focus.
 fn painted_row(
     ui: &mut egui::Ui,
-    spec: &ActionIconSpec,
+    icon: RowIcon,
     label: &str,
     enabled: bool,
     show_text: bool,
@@ -265,7 +306,13 @@ fn painted_row(
         rect.min + egui::vec2(spacing.button_padding.x, (rect.height() - icon_side) / 2.0),
         egui::vec2(icon_side, icon_side),
     );
-    paint(ui.painter(), icon_rect, spec, color);
+    match icon {
+        RowIcon::Spec(spec) => paint(ui.painter(), icon_rect, spec, color),
+        RowIcon::Texture(tex) => {
+            let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE);
+            pen.image(tex, icon_rect, uv, egui::Color32::WHITE);
+        }
+    }
     if let Some(galley) = galley {
         let text_pos = egui::pos2(
             icon_rect.max.x + spacing.item_spacing.x,

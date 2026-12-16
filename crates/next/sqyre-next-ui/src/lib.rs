@@ -39,8 +39,9 @@ pub use services::{Capability, Services};
 pub use shell::run_android;
 pub use shell::{run, RunError, ShellOptions};
 pub use view::{
-    App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, RefOption, RefOptions,
-    RowOutcome, ShowCx, SidePanel, TargetTint, View, ViewCx,
+    App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, ProcessIconView, RefOption,
+    RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel, TargetTint, View, ViewCx,
+    WindowPickerRow, WindowPickerView,
 };
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,

@@ -171,6 +171,21 @@ impl Library {
             .collect()
     }
 
+    /// The saved process icon of `program`, when the library holds
+    /// the program and its icon is on disk: the running-program
+    /// row's leading icon while the program is bound as saved.
+    pub fn process_icon_file(
+        &self,
+        data: &DataDir,
+        program: &NameKey,
+    ) -> Option<std::path::PathBuf> {
+        let program_name = self.programs.name(program)?;
+        let relative =
+            files::entity_file(EntityKind::Program, program_name, program_name.as_str())?;
+        let path = data.path().join(relative);
+        path.is_file().then_some(path)
+    }
+
     /// The image file of mask `mask` in `program`, when the
     /// library holds the mask and its image is on disk.
     pub fn mask_file(

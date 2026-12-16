@@ -35,12 +35,12 @@ use sqyre_next_persist::{
     DataDir, Draft, InProgram, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Replace,
     Retained, Settings,
 };
-use sqyre_next_ports::{InputError, RunCatalog};
+use sqyre_next_ports::{FocusError, InputError, ProcessIcon, RunCatalog, WindowInfo};
 use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
     glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
-    Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, Segment, Severity,
-    SortDir, TargetTint, TreeNode,
+    Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, ProcessIconView, Segment,
+    Severity, SortDir, TargetTint, TreeNode, WindowPickerRow, WindowPickerView,
 };
 use sqyre_next_validate::{ValidateError, WarningSeg};
 
@@ -48,16 +48,16 @@ use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLo
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
     broken_path, broken_program_path, build_log_rows, chooser_path, palette_path, program_path,
-    replace_path, run_prompt_path, variable_path, ActionFormView, AiBuilderView, AtlasCandidateRow,
-    AtlasFormView, ChooserRow, DataCenterView, DataEntityRow, DataFormBody, DataFormView,
-    DataPageView, DataSelection, DataTab, ItemFormView, LogDisplayRow, LogsWindowView,
-    MacroCenterKind, MacroCenterView, MacroListRow, MacroListView, MacroPageView, MaskFormView,
-    MetaFormView, NameRowView, OverlayButtonFormView, PageKind, PageView, PermissionRowView,
-    PermissionsView, PointFormView, ProgramFormView, ProgramListRow, ProgramListView,
-    PromptDisplayQuestion, PromptOptionRow, ReplacePromptView, RightFormView, RunPromptView,
-    SearchAreaFormView, SettingsPageView, SettingsSection, ShellOverlaysView, ShellRootView,
-    SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow, VariablesCenterView,
-    VariantRow, YamlBuilderView,
+    replace_path, run_prompt_path, running_program_path, variable_path, window_picker_path,
+    ActionFormView, AiBuilderView, AtlasCandidateRow, AtlasFormView, ChooserRow, DataCenterView,
+    DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection, DataTab, ItemFormView,
+    LogDisplayRow, LogsWindowView, MacroCenterKind, MacroCenterView, MacroListRow, MacroListView,
+    MacroPageView, MaskFormView, MetaFormView, NameRowView, OverlayButtonFormView, PageKind,
+    PageView, PermissionRowView, PermissionsView, PointFormView, ProgramFormView, ProgramListRow,
+    ProgramListView, PromptDisplayQuestion, PromptOptionRow, ReplacePromptView, RightFormView,
+    RunPromptView, SearchAreaFormView, SettingsPageView, SettingsSection, ShellOverlaysView,
+    ShellRootView, SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow,
+    VariablesCenterView, VariantRow, YamlBuilderView,
 };
 
 /// What the YAML Builder's text was loaded from.
@@ -188,6 +188,32 @@ struct RefPicker {
     action: EntityId<kind::Action>,
     segments: Vec<Segment>,
     path: Path,
+}
+
+/// The window picker open over one program's running-program row
+/// (`data-editor-forms.md`): the focuser's own-order window list,
+/// fetched on a job when it opened, its filter query, and the
+/// already-filtered display rows. A pick writes the window's
+/// binding into the program draft (the existing draft path, no
+/// new commit door) and closes it.
+struct WindowPicker {
+    program: EntityId<kind::Program>,
+    query: String,
+    windows: Vec<WindowInfo>,
+    rows: Vec<WindowPickerRow>,
+    job: Option<JobId>,
+    loading: bool,
+    error: Option<String>,
+}
+
+/// The running-program row's loaded icon for the draft binding:
+/// the OS icon a listed or picked window carried, or the saved
+/// process icon's bytes. Resolved by `sync_program_icon` whenever
+/// the binding, the window list or the saved icon moves, so the
+/// walk only reads it.
+enum ProgramIcon {
+    Window(ProcessIcon),
+    Saved(Arc<[u8]>),
 }
 
 /// One action's wire bytes, for the draft-dirty measure.
@@ -835,6 +861,20 @@ pub struct SqyreApp {
     permissions_error: Option<String>,
     permissions_only_needed: bool,
     permissions_tried: bool,
+    /// The window picker over the selected program's
+    /// running-program row, while it stands open.
+    window_picker: Option<WindowPicker>,
+    /// Whether the picker already showed a frame (its search
+    /// takes focus when it appears, `surfaces.md`).
+    window_picker_seen_open: bool,
+    /// The OS icon of the last listed or picked window for a
+    /// binding, keyed by that binding's (path, title).
+    program_window_icon: Option<(String, String, Option<ProcessIcon>)>,
+    /// The selected program's saved process icon bytes, keyed by
+    /// the process path saved with them (derived at refresh).
+    saved_program_icon: Option<(String, Arc<[u8]>)>,
+    /// The row's effective leading icon for the draft binding.
+    program_icon: Option<ProgramIcon>,
 }
 
 impl SqyreApp {
@@ -1123,6 +1163,11 @@ impl SqyreApp {
             permissions_error: None,
             permissions_only_needed: false,
             permissions_tried: false,
+            window_picker: None,
+            window_picker_seen_open: false,
+            program_window_icon: None,
+            saved_program_icon: None,
+            program_icon: None,
         };
         if let Some(error) = app.handle.load_error() {
             let message = error.to_string();
@@ -2439,6 +2484,11 @@ impl SqyreApp {
         self.chooser_queue.clear();
         self.chooser_rows.clear();
         self.palette_open = false;
+        self.window_picker = None;
+        self.window_picker_seen_open = false;
+        self.program_window_icon = None;
+        self.saved_program_icon = None;
+        self.program_icon = None;
         self.yaml_source = None;
         if let Some(message) = seed_error {
             self.problems
@@ -2837,6 +2887,10 @@ impl SqyreApp {
             true => {
                 self.problems.lock().retain_not_at(&scope);
                 self.data_base = None;
+                // The saved value moved: file-derived state (the
+                // saved process icon's gate included) re-derives
+                // on the next frame.
+                self.data_derived_for = None;
                 self.refresh_derived();
                 self.ensure_data_draft();
             }
@@ -3708,7 +3762,12 @@ impl SqyreApp {
         }
         for row in &mut self.program_rows {
             if let ProgramListRow::Loaded { id, problem, .. } = row {
-                *problem = scopes.contains(&program_path(*id));
+                // At the program or below it (its running-program
+                // row included): the list row carries the mark (I17).
+                let base = program_path(*id);
+                *problem = scopes
+                    .iter()
+                    .any(|scope| scope.segments().starts_with(base.segments()));
             }
         }
         for row in &mut self.data_rows {
@@ -4335,6 +4394,285 @@ impl SqyreApp {
         self.permissions_job = Some(job);
     }
 
+    /// Drop the window picker when the form it opened from is no
+    /// longer showing (another page, tab or program): leaving
+    /// closes its surfaces (`surfaces.md`).
+    fn sync_window_picker(&mut self) {
+        let valid = self.page == PageKind::Data
+            && self.data_tab == DataTab::Programs
+            && self
+                .window_picker
+                .as_ref()
+                .is_some_and(|picker| Some(picker.program) == self.selected_program)
+            && matches!(&self.data_draft, Some(DataDraft::Program(draft)) if Some(draft.target().id()) == self.selected_program);
+        if !valid {
+            self.window_picker = None;
+            self.window_picker_seen_open = false;
+        }
+    }
+
+    /// Open the window picker for `program`'s row: list windows
+    /// off the UI thread through Jobs, like the permissions
+    /// probe. Reopening the open picker keeps its list and query.
+    fn open_window_picker(&mut self, program: EntityId<kind::Program>) {
+        if self.page != PageKind::Data
+            || self.data_tab != DataTab::Programs
+            || self.selected_program != Some(program)
+        {
+            return;
+        }
+        if self
+            .window_picker
+            .as_ref()
+            .is_some_and(|picker| picker.program == program)
+        {
+            return;
+        }
+        let focuser = self.adapters.windows.clone();
+        let job = self.jobs.spawn(move || focuser.list());
+        self.window_picker = Some(WindowPicker {
+            program,
+            query: String::new(),
+            windows: Vec::new(),
+            rows: Vec::new(),
+            job: Some(job),
+            loading: true,
+            error: None,
+        });
+        self.window_picker_seen_open = false;
+    }
+
+    /// Poll a finished window-list job into the picker, and from
+    /// a window matching the draft binding, its OS icon.
+    fn poll_window_picker(&mut self) {
+        let (program, result) = {
+            let Some(picker) = self.window_picker.as_mut() else {
+                return;
+            };
+            let Some(job) = picker.job else {
+                return;
+            };
+            if !self.jobs.is_done(job) {
+                return;
+            }
+            picker.job = None;
+            picker.loading = false;
+            let result = self.jobs.drain::<Result<Vec<WindowInfo>, FocusError>>(job);
+            let program = picker.program;
+            match &result {
+                Some(Ok(windows)) => {
+                    picker.windows = windows.clone();
+                    picker.error = None;
+                }
+                Some(Err(error)) => {
+                    picker.error = Some(error.to_string());
+                }
+                None => {
+                    picker.error = Some("the window list result was lost".into());
+                }
+            }
+            (program, result)
+        };
+        match result {
+            Some(Ok(windows)) => {
+                self.recompute_window_rows();
+                if let Some(DataDraft::Program(draft)) = &self.data_draft {
+                    if draft.target().id() == program && !draft.value.process_path.trim().is_empty()
+                    {
+                        let binding = sqyre_next_ports::WindowBinding {
+                            process_path: draft.value.process_path.clone(),
+                            window_title: draft.value.window_title.clone(),
+                        };
+                        if let Some(window) = binding.pick(&windows) {
+                            self.program_window_icon = Some((
+                                draft.value.process_path.clone(),
+                                draft.value.window_title.clone(),
+                                window.icon.clone(),
+                            ));
+                        }
+                    }
+                }
+                self.sync_program_icon();
+            }
+            Some(Err(error)) => {
+                self.problems.lock().error(
+                    running_program_path(program),
+                    format!("Could not list windows: {error}"),
+                );
+            }
+            None => {
+                self.problems.lock().error(
+                    running_program_path(program),
+                    "Could not list windows: the window list result was lost",
+                );
+            }
+        }
+    }
+
+    /// Rebuild the picker's display rows: the focuser's windows
+    /// in their own order (`lists.md`), filtered by the query as
+    /// every list filter matches (case-folding subsequence of
+    /// title, process name or path), the bound window current.
+    fn recompute_window_rows(&mut self) {
+        let Some(picker) = self.window_picker.as_mut() else {
+            return;
+        };
+        let binding = match &self.data_draft {
+            Some(DataDraft::Program(draft)) => Some(sqyre_next_ports::WindowBinding {
+                process_path: draft.value.process_path.clone(),
+                window_title: draft.value.window_title.clone(),
+            }),
+            _ => None,
+        };
+        let bound = binding.as_ref().is_some_and(|binding| {
+            !binding.process_path.trim().is_empty() || !binding.window_title.trim().is_empty()
+        });
+        let query = picker.query.clone();
+        picker.rows = picker
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(_, window)| {
+                query.trim().is_empty()
+                    || name_matches(&query, &window.title)
+                    || name_matches(&query, &window.process_name)
+                    || name_matches(&query, &window.process_path)
+            })
+            .map(|(index, window)| WindowPickerRow {
+                label: window.label(),
+                window: index,
+                current: bound
+                    && binding
+                        .as_ref()
+                        .is_some_and(|binding| binding.matches(window)),
+            })
+            .collect();
+    }
+
+    /// Pick window `index`: write its binding into the program
+    /// draft (the existing `ProgramMeta` draft path — Save still
+    /// commits it as one `Update`), remember its icon, and close
+    /// the picker. On Android the window's path is its package.
+    fn apply_window_pick(&mut self, index: usize) {
+        let Some(window) = self
+            .window_picker
+            .as_ref()
+            .and_then(|picker| picker.windows.get(index).cloned())
+        else {
+            return;
+        };
+        let Some(picker) = self.window_picker.take() else {
+            return;
+        };
+        self.window_picker_seen_open = false;
+        let program = picker.program;
+        if self.selected_program != Some(program) {
+            return;
+        }
+        if let Some(DataDraft::Program(draft)) = &mut self.data_draft {
+            if draft.target().id() != program {
+                return;
+            }
+            draft.value.process_path = window.process_key().to_string();
+            draft.value.window_title = window.title.clone();
+            self.program_window_icon = Some((
+                draft.value.process_path.clone(),
+                draft.value.window_title.clone(),
+                window.icon.clone(),
+            ));
+        }
+        self.recompute_data_dirty();
+        self.sync_program_icon();
+        self.problems
+            .lock()
+            .retain_not_at(&running_program_path(program));
+    }
+
+    /// The row's eraser: empty the draft binding (unsaved until
+    /// Save, like every draft edit), and drop its icon.
+    fn clear_running_program(&mut self) {
+        if let Some(DataDraft::Program(draft)) = &mut self.data_draft {
+            draft.value.process_path.clear();
+            draft.value.window_title.clear();
+        }
+        self.program_window_icon = None;
+        self.recompute_data_dirty();
+        self.sync_program_icon();
+        if let Some(program) = self.selected_program {
+            self.problems
+                .lock()
+                .retain_not_at(&running_program_path(program));
+        }
+    }
+
+    /// The row's folder: open the draft's process path (on
+    /// Android, the package's App info screen) through the
+    /// revealer service. Success clears any earlier failure at
+    /// the row; failure is a problem there, never silence.
+    fn reveal_program_folder(&mut self) {
+        let Some(program) = self.selected_program else {
+            return;
+        };
+        let path = match &self.data_draft {
+            Some(DataDraft::Program(draft)) if draft.target().id() == program => {
+                draft.value.process_path.trim().to_string()
+            }
+            _ => return,
+        };
+        if path.is_empty() {
+            return;
+        }
+        let row_path = running_program_path(program);
+        match self.adapters.revealer.reveal(std::path::Path::new(&path)) {
+            Ok(()) => {
+                self.problems.lock().retain_not_at(&row_path);
+            }
+            Err(error) => {
+                self.problems
+                    .lock()
+                    .error(row_path, format!("Could not open folder: {error}"));
+            }
+        }
+    }
+
+    /// Resolve the row's effective leading icon from the draft
+    /// binding: a listed or picked window's icon for exactly
+    /// that binding, else the saved process icon while the draft
+    /// path is the saved path, else the window glyph (`None`).
+    fn sync_program_icon(&mut self) {
+        let binding = match &self.data_draft {
+            Some(DataDraft::Program(draft))
+                if Some(draft.target().id()) == self.selected_program =>
+            {
+                (
+                    draft.value.process_path.clone(),
+                    draft.value.window_title.clone(),
+                )
+            }
+            _ => {
+                self.program_icon = None;
+                return;
+            }
+        };
+        if binding.0.trim().is_empty() {
+            self.program_icon = None;
+            return;
+        }
+        if let Some((path, title, icon)) = &self.program_window_icon {
+            if *path == binding.0 && *title == binding.1 {
+                self.program_icon = icon.clone().map(ProgramIcon::Window);
+                return;
+            }
+        }
+        if let Some((saved_path, bytes)) = &self.saved_program_icon {
+            if *saved_path == binding.0 {
+                self.program_icon = Some(ProgramIcon::Saved(bytes.clone()));
+                return;
+            }
+        }
+        self.program_icon = None;
+    }
+
     /// Open a shell surface by its path (the palette, the Add
     /// Action picker, an action's Logs window).
     fn open_path(&mut self, path: &Path) {
@@ -4352,6 +4690,17 @@ impl SqyreApp {
                 && self.running.is_none()
             {
                 self.add_action_open = true;
+            }
+            return;
+        }
+        // The running program row's window picker: a Popup over
+        // the program form (`data-editor-forms.md`).
+        if path.segments().last() == Some(&Segment::Field("window-picker")) {
+            if let Some(program) = path.segments().iter().find_map(|segment| match segment {
+                Segment::Program(id) => Some(*id),
+                _ => None,
+            }) {
+                self.open_window_picker(program);
             }
             return;
         }
@@ -4532,6 +4881,8 @@ impl SqyreApp {
         self.pending_delete = None;
         self.pending_replace = None;
         self.ref_picker = None;
+        self.window_picker = None;
+        self.window_picker_seen_open = false;
     }
 
     /// Show `page`, closing the surfaces of the page it leaves
@@ -5064,6 +5415,7 @@ impl SqyreApp {
         self.mask_image_bytes = None;
         self.mask_preview_bytes = None;
         self.mask_has_image = false;
+        self.saved_program_icon = None;
         self.atlas_candidates.clear();
         self.atlas_member_paths.clear();
         let Some(program_id) = self.selected_program else {
@@ -5073,6 +5425,7 @@ impl SqyreApp {
                 selection: self.selected_data,
                 variant: self.selected_variant,
             });
+            self.sync_program_icon();
             return;
         };
         let library = self.handle.library().clone();
@@ -5083,6 +5436,7 @@ impl SqyreApp {
                 selection: self.selected_data,
                 variant: self.selected_variant,
             });
+            self.sync_program_icon();
             return;
         };
         let program_name = program_name.clone();
@@ -5226,6 +5580,20 @@ impl SqyreApp {
             }
             _ => {
                 self.selected_variant = None;
+                // No entity selected: the Programs tab's form.
+                // Its saved process icon (when one is on disk)
+                // leads the running-program row while the draft
+                // path is the saved path (`sync_program_icon`).
+                if self.selected_data.is_none() {
+                    if let Some(path) =
+                        library.process_icon_file(&self.data_dir, program_name.key())
+                    {
+                        if let Ok(bytes) = std::fs::read(&path) {
+                            self.saved_program_icon =
+                                Some((program.meta.process_path.clone(), Arc::from(bytes)));
+                        }
+                    }
+                }
             }
         }
         self.data_derived_for = Some(DataDerivationKey {
@@ -5233,6 +5601,7 @@ impl SqyreApp {
             selection: self.selected_data,
             variant: self.selected_variant,
         });
+        self.sync_program_icon();
     }
 
     fn edited(&mut self, path: &Path) {
@@ -5323,6 +5692,28 @@ impl SqyreApp {
             } else if field("replace-clear") {
                 self.confirm_replace(Replace::Clear);
             }
+            return;
+        }
+        // The running program row and its window picker
+        // (`data-editor-forms.md`): the filter refilters the
+        // picker's rows, a pick writes the draft binding, Clear
+        // empties it, and the folder reveals the draft path.
+        if field("window-search") {
+            self.recompute_window_rows();
+            return;
+        }
+        if field("window-pick") {
+            if let Some(index) = last_index {
+                self.apply_window_pick(index);
+            }
+            return;
+        }
+        if field("running-clear") {
+            self.clear_running_program();
+            return;
+        }
+        if field("running-reveal") {
+            self.reveal_program_folder();
             return;
         }
         // The toolbar's panel toggles (`shell.md`): flip the saved
@@ -7465,8 +7856,12 @@ impl App for SqyreApp {
         self.drain_fired();
         self.sync_prompt();
         self.sync_logs();
+        self.sync_window_picker();
+        self.poll_window_picker();
         let palette_open_now = self.palette_open && !self.palette_seen_open;
         self.palette_seen_open = self.palette_open;
+        let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
+        self.window_picker_seen_open = self.window_picker.is_some();
         self.refresh_problem_flags();
         self.ensure_draft();
         self.ensure_meta_draft();
@@ -7630,6 +8025,22 @@ impl App for SqyreApp {
                                 .any(|segment| matches!(segment, Segment::Program(_)))
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
+                // The running-program row's icon and picker,
+                // resolved before the draft borrow below like the
+                // reference picker (disjoint fields of `self`).
+                let program_icon_view = match &self.program_icon {
+                    Some(ProgramIcon::Window(icon)) => Some(ProcessIconView::Rgba(icon)),
+                    Some(ProgramIcon::Saved(bytes)) => Some(ProcessIconView::Bytes(bytes)),
+                    None => None,
+                };
+                let window_picker_view =
+                    self.window_picker.as_mut().map(|picker| WindowPickerView {
+                        query: &mut picker.query,
+                        rows: &picker.rows,
+                        loading: picker.loading,
+                        error: picker.error.as_deref(),
+                        fresh: window_open_now,
+                    });
                 let (body, program_form) = match &mut self.data_draft {
                     Some(DataDraft::Item(draft)) => (
                         DataFormBody::Item(Box::new(ItemFormView {
@@ -7740,6 +8151,8 @@ impl App for SqyreApp {
                             ),
                             draft: Some(draft),
                             dirty: self.data_dirty,
+                            icon: program_icon_view,
+                            picker: window_picker_view,
                         }),
                     ),
                     None => (
@@ -8024,6 +8437,14 @@ impl App for SqyreApp {
                     if path == chooser_path() {
                         self.chooser_queue.clear();
                         self.chooser_rows.clear();
+                    }
+                    if self
+                        .window_picker
+                        .as_ref()
+                        .is_some_and(|picker| window_picker_path(picker.program) == path)
+                    {
+                        self.window_picker = None;
+                        self.window_picker_seen_open = false;
                     }
                     if path == replace_path() {
                         self.pending_replace = None;
@@ -11803,8 +12224,12 @@ mod tests {
         // General was seeded and refresh selects the first program:
         // the Programs tab centre is its form.
         assert!(
-            !harness.label_rects("Process").is_empty(),
-            "program meta form renders"
+            harness.has_label("Pick window"),
+            "the running-program row leads the program form"
+        );
+        assert!(
+            harness.has_label("(none)"),
+            "an unbound program names no running window"
         );
         harness.click_label("New programs");
         harness.run_steps(2);
@@ -11817,6 +12242,380 @@ mod tests {
         assert_eq!(
             state.data_rename_text, "New Program",
             "the new program is selected, its name in the row"
+        );
+    }
+
+    /// Create a program bound to (`path`, `title`) through the
+    /// door and select it.
+    fn commit_bound_program(
+        app: &mut SqyreApp,
+        name: &str,
+        path: &str,
+        title: &str,
+    ) -> EntityId<kind::Program> {
+        let meta = ProgramMeta {
+            process_path: path.to_string(),
+            window_title: title.to_string(),
+            tags: Vec::new(),
+        };
+        let op = Op::create::<ProgramMeta>(EntityName::<kind::Program>::new(name), meta);
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+        let id = app
+            .program_names
+            .iter()
+            .find(|(_, n)| n == name)
+            .map(|(id, _)| *id)
+            .expect("program created");
+        select_program(app, id);
+        id
+    }
+
+    /// Open the Data Editor over `app` (its selected program's
+    /// Programs-tab form showing).
+    fn open_data_editor(app: SqyreApp) -> sqyre_next_ui::test::Harness<SqyreApp> {
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness
+    }
+
+    /// Select `id` as the Data Editor's program (its draft
+    /// rebuilds on the next frame).
+    fn select_program(app: &mut SqyreApp, id: EntityId<kind::Program>) {
+        app.selected_program = Some(id);
+        app.selected_broken_program = None;
+        app.selected_data = None;
+        app.data_draft = None;
+        app.data_base = None;
+        app.data_dirty = false;
+    }
+
+    /// The selected program draft's binding.
+    fn program_binding(app: &SqyreApp) -> (String, String) {
+        match &app.data_draft {
+            Some(DataDraft::Program(draft)) => (
+                draft.value.process_path.clone(),
+                draft.value.window_title.clone(),
+            ),
+            other => panic!("program draft open, got {}", other.is_some()),
+        }
+    }
+
+    #[test]
+    fn an_unbound_program_row_leads_with_the_window_glyph_and_no_folder() {
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            sqyre_next_ports::test_support::window("Farm Game", "farm", "/games/farm"),
+        ]));
+        let harness = open_data_editor(app);
+        assert!(
+            harness.has_label("Pick window"),
+            "the leading icon is the window picker button"
+        );
+        assert!(harness.has_label("(none)"), "the row names no window");
+        let state = harness.state();
+        assert_eq!(program_binding(state), (String::new(), String::new()));
+        assert!(
+            state.program_icon.is_none(),
+            "no loaded process icon stands for an empty binding"
+        );
+        assert!(
+            !harness.has_label("/games/farm"),
+            "no folder button stands without a process path"
+        );
+    }
+
+    #[test]
+    fn running_program_leads_with_the_saved_process_icon_when_bound() {
+        // A 1x1 red RGBA PNG, the saved icon on disk.
+        const PNG: [u8; 70] = [
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207,
+            192, 240, 31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66,
+            96, 130,
+        ];
+        let (mut app, dir) = fixture_app();
+        let _game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let icons = dir.path().join("data/images/process");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        std::fs::write(icons.join("Game.png"), PNG).expect("saved icon");
+        let mut harness = open_data_editor(app);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(
+            matches!(&state.program_icon, Some(ProgramIcon::Saved(bytes)) if bytes.as_ref() == PNG.as_slice()),
+            "the saved process icon is the leading icon while bound as saved"
+        );
+        assert!(harness.has_label("Pick window"));
+    }
+
+    #[test]
+    fn window_picker_keeps_the_window_lists_own_order() {
+        use sqyre_next_ports::test_support::window;
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            window("Zeta Farm", "zeta", "/games/zeta"),
+            window("Alpha Fish", "alpha", "/games/alpha"),
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        let state = harness.state();
+        let picker = state.window_picker.as_ref().expect("picker open");
+        let order: Vec<usize> = picker.rows.iter().map(|row| row.window).collect();
+        assert_eq!(order, vec![0, 1], "the focuser's order, not A-Z");
+        let zeta = *harness
+            .rects_containing("Zeta Farm")
+            .first()
+            .expect("zeta row paints");
+        let alpha = *harness
+            .rects_containing("Alpha Fish")
+            .first()
+            .expect("alpha row paints");
+        assert!(zeta[1] < alpha[1], "zeta's row stands above alpha's");
+    }
+
+    #[test]
+    fn window_picker_filter_matches_case_folding_subsequence() {
+        use sqyre_next_ports::test_support::window;
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            window("Farm Game", "farm", "/games/farm"),
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        harness.type_into_label("Search windows", "FRM");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Farm Game"),
+            "a case-folding subsequence keeps its row"
+        );
+        assert!(
+            !harness.has_label_contains("Zeta Fish"),
+            "the row it does not match goes"
+        );
+        let picker = harness
+            .state()
+            .window_picker
+            .as_ref()
+            .expect("picker still open");
+        assert_eq!(picker.rows.len(), 1);
+        assert_eq!(picker.rows[0].window, 0);
+    }
+
+    #[test]
+    fn window_picker_pick_sets_the_draft_binding() {
+        use sqyre_next_ports::test_support::window;
+        let icon = ProcessIcon {
+            width: 2,
+            height: 2,
+            rgba: [255, 0, 0, 255].repeat(4),
+        };
+        let mut farm = window("Farm Game", "farm", "/games/farm");
+        farm.icon = Some(icon.clone());
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            farm.clone(),
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        harness.click_largest_label_containing("Farm Game");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(
+            program_binding(state),
+            ("/games/farm".to_string(), "Farm Game".to_string()),
+            "the pick wrote the draft binding"
+        );
+        assert!(state.data_dirty, "the draft is dirty until Save");
+        assert!(state.window_picker.is_none(), "the picker closed on pick");
+        assert!(
+            matches!(&state.program_icon, Some(ProgramIcon::Window(picked)) if *picked == icon),
+            "the picked window's icon now leads the row"
+        );
+        assert!(
+            harness.has_label("/games/farm"),
+            "the folder appears, labelled with the path"
+        );
+    }
+
+    #[test]
+    fn window_picker_escape_closes_without_picking() {
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            sqyre_next_ports::test_support::window("Farm Game", "farm", "/games/farm"),
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        harness.type_into_label("Search windows", "farm");
+        harness.run_steps(2);
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        let state = harness.state();
+        assert!(state.window_picker.is_none(), "Esc closed the picker");
+        assert_eq!(program_binding(state), (String::new(), String::new()));
+        assert!(!state.data_dirty, "nothing was picked");
+    }
+
+    #[test]
+    fn running_program_clear_empties_the_binding() {
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        // The saved path is the draft's base, so the draft starts clean.
+        let mut harness = open_data_editor(app);
+        assert!(
+            harness.has_label("/games/farm"),
+            "the folder stands while bound"
+        );
+        harness.click_label("Clear");
+        harness.run_steps(2);
+        let state = harness.state();
+        assert_eq!(
+            program_binding(state),
+            (String::new(), String::new()),
+            "clear emptied both fields"
+        );
+        assert!(state.data_dirty, "clearing is a draft edit");
+        assert!(state.program_icon.is_none(), "no icon stands unbound");
+        assert!(
+            !harness.has_label("/games/farm"),
+            "the folder goes with the path"
+        );
+    }
+
+    #[test]
+    fn running_program_folder_reveals_the_bound_path() {
+        let (mut app, _dir) = fixture_app();
+        let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let revealer = Arc::new(sqyre_next_ports::test_support::RecordingRevealer::new());
+        app.adapters.revealer = revealer.clone();
+        let mut harness = open_data_editor(app);
+        harness.click_label("/games/farm");
+        harness.run_steps(2);
+        assert_eq!(
+            revealer.revealed(),
+            vec![std::path::PathBuf::from("/games/farm")],
+            "the folder revealed the tooltip path"
+        );
+        let problems = harness.state().problems.lock();
+        assert!(
+            problems.at(&running_program_path(game)).count() == 0,
+            "a successful reveal reports no problem"
+        );
+    }
+
+    #[test]
+    fn running_program_reveal_failure_is_reported_at_the_row() {
+        let (mut app, _dir) = fixture_app();
+        let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let revealer = Arc::new(sqyre_next_ports::test_support::RecordingRevealer::scripted(
+            vec![Err(sqyre_next_ports::RevealError::NotFound {
+                path: std::path::PathBuf::from("/games/farm"),
+            })],
+        ));
+        app.adapters.revealer = revealer.clone();
+        let mut harness = open_data_editor(app);
+        harness.click_label("/games/farm");
+        harness.run_steps(3);
+        assert_eq!(
+            revealer.revealed(),
+            vec![std::path::PathBuf::from("/games/farm")],
+            "the reveal was attempted at the path"
+        );
+        let state = harness.state();
+        let problems = state.problems.lock();
+        let row_path = running_program_path(game);
+        let row_problems: Vec<String> = problems
+            .at(&row_path)
+            .map(|problem| problem.message.clone())
+            .collect();
+        assert!(
+            row_problems
+                .iter()
+                .any(|message| message.contains("Could not open folder")),
+            "the failure landed as a problem at the row: {row_problems:?}"
+        );
+        assert!(
+            state.program_rows.iter().any(
+                |row| matches!(row, ProgramListRow::Loaded { id, problem: true, .. } if *id == game)
+            ),
+            "the program's list row carries the mark too"
+        );
+    }
+
+    #[test]
+    fn running_program_android_package_reveals_as_app_info_path() {
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_bound_program(&mut app, "Game", "com.example.game", "Farm Game");
+        let revealer = Arc::new(sqyre_next_ports::test_support::RecordingRevealer::new());
+        app.adapters.revealer = revealer.clone();
+        let mut harness = open_data_editor(app);
+        assert!(
+            harness.has_label("com.example.game"),
+            "the folder's tooltip path is the package"
+        );
+        harness.click_label("com.example.game");
+        harness.run_steps(2);
+        assert_eq!(
+            revealer.revealed(),
+            vec![std::path::PathBuf::from("com.example.game")],
+            "the package reached the revealer unchanged (its App info screen)"
+        );
+    }
+
+    #[test]
+    fn window_picker_list_failure_is_reported_at_the_row() {
+        let (mut app, _dir) = fixture_app();
+        let game = commit_program(&mut app, "Game");
+        select_program(&mut app, game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::failing(
+            FocusError::Unsupported,
+        ));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        let state = harness.state();
+        let picker = state.window_picker.as_ref().expect("picker open");
+        assert!(
+            picker
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("not supported")),
+            "the picker shows why the list failed: {:?}",
+            picker.error
+        );
+        let problems = state.problems.lock();
+        let row_path = running_program_path(game);
+        let at_row: Vec<&str> = problems
+            .at(&row_path)
+            .map(|problem| problem.message.as_str())
+            .collect();
+        assert!(
+            at_row
+                .iter()
+                .any(|message| message.contains("Could not list windows")),
+            "and the failure is a problem at the row: {at_row:?} (all: {:?})",
+            problems
+                .iter()
+                .map(|p| p.message.as_str())
+                .collect::<Vec<_>>()
         );
     }
 
