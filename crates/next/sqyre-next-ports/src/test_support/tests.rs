@@ -207,6 +207,55 @@ fn scripted_waits_end_stopped_when_stopped_or_out_of_answers() {
 }
 
 #[test]
+fn scripted_picks_answer_in_order_then_cancel_and_record_reveals() {
+    use crate::FileFilter;
+    assert_eq!(
+        FileFilter::Images.extensions(),
+        ["png", "jpg", "jpeg", "bmp"]
+    );
+    assert_eq!(FileFilter::Zip.mime_types(), ["application/zip"]);
+    assert_eq!(FileFilter::Audio.extensions(), ["mp3"]);
+
+    let picker = ScriptedPicker::new(vec![
+        Ok(PickOutcome::Picked(PathBuf::from("/tmp/sword.png"))),
+        Ok(PickOutcome::Picked(PathBuf::from("/tmp/data"))),
+    ]);
+    let file_req = FilePickRequest {
+        title: "Add icon variant".into(),
+        start_dir: None,
+        filter: FileFilter::Images,
+    };
+    let folder_req = FilePickRequest {
+        title: "Move data folder".into(),
+        start_dir: Some(PathBuf::from("/tmp")),
+        filter: FileFilter::Images,
+    };
+    assert_eq!(
+        picker.pick_file(&file_req).expect("picked"),
+        PickOutcome::Picked(PathBuf::from("/tmp/sword.png"))
+    );
+    assert_eq!(
+        picker.pick_folder(&folder_req).expect("picked"),
+        PickOutcome::Picked(PathBuf::from("/tmp/data"))
+    );
+    assert_eq!(
+        picker.pick_file(&file_req).expect("cancelled"),
+        PickOutcome::Cancelled,
+        "after the script the user cancels"
+    );
+    assert_eq!(picker.asked(), vec![file_req.clone(), folder_req, file_req]);
+
+    let revealer = RecordingRevealer::new();
+    revealer
+        .reveal(Path::new("/games/farm/farm.exe"))
+        .expect("revealed");
+    assert_eq!(
+        revealer.revealed(),
+        vec![PathBuf::from("/games/farm/farm.exe")]
+    );
+}
+
+#[test]
 fn a_map_lookup_misses_unknown_names() {
     let checked =
         RunnableMacro::check(&sqyre_next_domain::Macro::new(0, Vec::new())).expect("valid");

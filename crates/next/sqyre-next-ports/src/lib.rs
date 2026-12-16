@@ -14,6 +14,7 @@ mod click_fx;
 mod detection;
 pub mod diag;
 mod env;
+mod files;
 mod geometry;
 mod highlight;
 mod image;
@@ -38,6 +39,9 @@ pub use capture::{
 };
 pub use click_fx::{ClickFx, SharedClickFx};
 pub use detection::{DetectionSpan, OverlayDetection, SpanCounter};
+pub use files::{
+    FileFilter, FilePickError, FilePickRequest, FilePicker, PathRevealer, PickOutcome, RevealError,
+};
 pub use geometry::{DesktopRect, Monitor};
 pub use highlight::{Highlight, HighlightSnapshot, Highlighter, SharedHighlighter};
 pub use image::{Capture, FrameToken, Freshness, ImageBuf, ImageSizeError};

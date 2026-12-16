@@ -4,9 +4,10 @@
 use crate::Capture;
 use crate::{
     CaptureError, CaptureSession, CaptureStatus, ChordWait, ContinueWaiter, CursorSource,
-    DesktopRect, FocusError, FrameToken, Freshness, HeldInputs, ImageBuf, Input, InputError,
-    LookupError, MacroLookup, Monitor, MonitorLayout, Motion, NamedMacro, Ocr, OcrError, OcrFinds,
-    OcrInput, OcrOutput, OcrTarget, OcrWord, PixelInput, PixelSearch, PromptError, PromptOutcome,
+    DesktopRect, FilePickError, FilePickRequest, FilePicker, FocusError, FrameToken, Freshness,
+    HeldInputs, ImageBuf, Input, InputError, LookupError, MacroLookup, Monitor, MonitorLayout,
+    Motion, NamedMacro, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrTarget, OcrWord,
+    PathRevealer, PickOutcome, PixelInput, PixelSearch, PromptError, PromptOutcome, RevealError,
     RunCatalog, RunPrompt, ScreenCapturer, SearchError, SearchInput, SearchOutput, SessionWarning,
     StopSignal, Stroke, TemplateSearch, WaitError, WaitOutcome, WindowFocuser, WindowInfo,
 };
@@ -446,6 +447,67 @@ impl RunPrompt for ScriptedPrompt {
             return Ok(PromptOutcome::Stopped);
         }
         self.0.next().unwrap_or(Ok(PromptOutcome::Stopped))
+    }
+}
+
+/// Picks answered in order, files and folders from one script; after
+/// the script, the user cancels. Every request is recorded.
+#[derive(Debug)]
+pub struct ScriptedPicker {
+    script: Script<Result<PickOutcome, FilePickError>>,
+    asked: Mutex<Vec<FilePickRequest>>,
+}
+
+impl ScriptedPicker {
+    pub fn new(answers: Vec<Result<PickOutcome, FilePickError>>) -> Self {
+        Self {
+            script: Script::new(answers),
+            asked: Mutex::default(),
+        }
+    }
+
+    /// The requests asked so far, in order.
+    pub fn asked(&self) -> Vec<FilePickRequest> {
+        self.asked.lock().clone()
+    }
+
+    fn answer(&self, request: &FilePickRequest) -> Result<PickOutcome, FilePickError> {
+        self.asked.lock().push(request.clone());
+        self.script.next().unwrap_or(Ok(PickOutcome::Cancelled))
+    }
+}
+
+impl FilePicker for ScriptedPicker {
+    fn pick_file(&self, request: &FilePickRequest) -> Result<PickOutcome, FilePickError> {
+        self.answer(request)
+    }
+
+    fn pick_folder(&self, request: &FilePickRequest) -> Result<PickOutcome, FilePickError> {
+        self.answer(request)
+    }
+}
+
+/// Reveals recorded in order; every reveal succeeds.
+#[derive(Debug, Default)]
+pub struct RecordingRevealer {
+    revealed: Mutex<Vec<PathBuf>>,
+}
+
+impl RecordingRevealer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The paths revealed so far, in order.
+    pub fn revealed(&self) -> Vec<PathBuf> {
+        self.revealed.lock().clone()
+    }
+}
+
+impl PathRevealer for RecordingRevealer {
+    fn reveal(&self, path: &std::path::Path) -> Result<(), RevealError> {
+        self.revealed.lock().push(path.to_path_buf());
+        Ok(())
     }
 }
 
