@@ -52,14 +52,14 @@ pub(crate) fn bare_icon_width(ui: &egui::Ui) -> f32 {
 }
 
 /// Name a widget for assistive tech (its AccessKit label).
-pub(crate) fn labeled(response: &egui::Response, ty: egui::WidgetType, enabled: bool, label: &str) {
+pub(crate) fn labeled(response: &egui::Response, ty: egui::Role, enabled: bool, label: &str) {
     response.widget_info(|| egui::WidgetInfo::labeled(ty, enabled, label));
 }
 
 /// Name a toggle widget for assistive tech.
 pub(crate) fn selected(
     response: &egui::Response,
-    ty: egui::WidgetType,
+    ty: egui::Role,
     enabled: bool,
     is_selected: bool,
     label: &str,

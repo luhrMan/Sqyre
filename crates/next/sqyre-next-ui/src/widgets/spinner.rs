@@ -26,7 +26,7 @@ pub(crate) fn spinner(
 ) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(side.get(), side.get()), egui::Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::new(egui::WidgetType::ProgressIndicator));
+    response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
     if ui.is_rect_visible(rect) {
         // The glyph fills most of the allocated square, letterboxed
         // to the S's own aspect inside paint.

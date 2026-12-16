@@ -105,15 +105,18 @@ impl<A: App> Harness<A> {
         &mut self.inner.state_mut().app
     }
 
-    /// Whether exactly one node is labelled `label`.
+    /// Whether any node is labelled `label`. (egui 0.38 names a
+    /// popup and its contents alike, so a label can match twice;
+    /// existence is the question these helpers answer.)
     pub fn has_label(&self, label: &str) -> bool {
-        self.inner.query_by_label(label).is_some()
+        self.inner.query_all_by_label(label).next().is_some()
     }
 
     /// Whether a progress indicator exists (the spinner, today).
     pub fn has_progress_indicator(&self) -> bool {
         self.inner
-            .query_by_role(egui::accesskit::Role::ProgressIndicator)
+            .query_all_by_role(egui::accesskit::Role::ProgressIndicator)
+            .next()
             .is_some()
     }
 
@@ -125,16 +128,37 @@ impl<A: App> Harness<A> {
 
     /// Whether any node's label contains `label`.
     pub fn has_label_contains(&self, label: &str) -> bool {
-        self.inner.query_by_label_contains(label).is_some()
+        self.inner
+            .query_all_by_label_contains(label)
+            .next()
+            .is_some()
+    }
+
+    /// Run `f` on the first node labelled `label`; panics when
+    /// absent. (egui 0.38 can name a container and its child alike,
+    /// so a label may match twice; these helpers take the first.)
+    fn with_node<R>(&mut self, label: &str, f: impl FnOnce(egui_kittest::Node<'_>) -> R) -> R {
+        // egui 0.38 popups and modals size invisibly on their first
+        // frame: a node just opened may need one more frame to exist
+        // in the tree. Run it, then look again before failing.
+        if self.inner.query_all_by_label(label).next().is_none() {
+            self.inner.run();
+        }
+        let node = self
+            .inner
+            .query_all_by_label(label)
+            .next()
+            .unwrap_or_else(|| panic!("no node labelled {label:?}"));
+        f(node)
     }
 
     /// Click the node labelled `label` via its AccessKit action
     /// (which also reaches widgets scrolled out of view), after
     /// scrolling it into view; panics when absent.
     pub fn click_label(&mut self, label: &str) {
-        self.inner.get_by_label(label).scroll_to_me();
+        self.with_node(label, |node| node.scroll_to_me());
         self.inner.run();
-        self.inner.get_by_label(label).click_accesskit();
+        self.with_node(label, |node| node.click_accesskit());
     }
 
     /// Click the largest node whose label contains `needle`
@@ -166,9 +190,9 @@ impl<A: App> Harness<A> {
     /// areas repainting): scrolls into view, runs `steps` frames,
     /// then clicks via AccessKit. Panics when absent.
     pub fn click_label_after_steps(&mut self, label: &str, steps: usize) {
-        self.inner.get_by_label(label).scroll_to_me();
+        self.with_node(label, |node| node.scroll_to_me());
         self.run_steps(steps);
-        self.inner.get_by_label(label).click_accesskit();
+        self.with_node(label, |node| node.click_accesskit());
     }
 
     /// Toggle the checkbox labelled `label` via its AccessKit
@@ -176,6 +200,14 @@ impl<A: App> Harness<A> {
     /// the words, so the role has to pick the checkbox itself.)
     pub fn click_checkbox_label(&mut self, label: &str) {
         let role = egui::accesskit::Role::CheckBox;
+        if self
+            .inner
+            .query_all_by_role_and_label(role, label)
+            .next()
+            .is_none()
+        {
+            self.inner.run();
+        }
         let first = self
             .inner
             .query_all_by_role_and_label(role, label)
@@ -196,6 +228,14 @@ impl<A: App> Harness<A> {
     /// absent.
     pub fn click_button_label(&mut self, label: &str) {
         let role = egui::accesskit::Role::Button;
+        if self
+            .inner
+            .query_all_by_role_and_label(role, label)
+            .next()
+            .is_none()
+        {
+            self.inner.run();
+        }
         let first = self
             .inner
             .query_all_by_role_and_label(role, label)
@@ -231,9 +271,9 @@ impl<A: App> Harness<A> {
     /// Right-click the node labelled `label`, scrolling it into
     /// view first; panics when absent.
     pub fn secondary_click_label(&mut self, label: &str) {
-        self.inner.get_by_label(label).scroll_to_me();
+        self.with_node(label, |node| node.scroll_to_me());
         self.inner.run();
-        self.inner.get_by_label(label).click_secondary();
+        self.with_node(label, |node| node.click_secondary());
     }
 
     /// Right-click the largest node whose label contains `needle`
@@ -287,22 +327,23 @@ impl<A: App> Harness<A> {
 
     /// Focus the node labelled `label` and type `text` into it.
     pub fn type_into_label(&mut self, label: &str, text: &str) {
-        self.inner.get_by_label(label).focus();
+        self.with_node(label, |node| node.focus());
         self.inner.step();
-        self.inner.get_by_label(label).type_text(text);
+        self.with_node(label, |node| node.type_text(text));
     }
 
     /// Give the node labelled `label` the keyboard focus, as a
     /// Tab or click into it would.
     pub fn focus_label(&mut self, label: &str) {
-        self.inner.get_by_label(label).focus();
+        self.with_node(label, |node| node.focus());
         self.inner.run();
     }
 
     /// Whether the node labelled `label` holds keyboard focus.
     pub fn label_is_focused(&self, label: &str) -> bool {
         self.inner
-            .query_by_label(label)
+            .query_all_by_label(label)
+            .next()
             .is_some_and(|node| node.is_focused())
     }
 
@@ -310,9 +351,9 @@ impl<A: App> Harness<A> {
     /// first); panics when absent. Run frames afterwards to let
     /// hover surfaces appear.
     pub fn hover_label(&mut self, label: &str) {
-        self.inner.get_by_label(label).scroll_to_me();
+        self.with_node(label, |node| node.scroll_to_me());
         self.inner.run();
-        self.inner.get_by_label(label).hover();
+        self.with_node(label, |node| node.hover());
     }
 
     /// Hover the largest node whose label contains `needle`
@@ -1768,7 +1809,8 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::SHIFT,
         });
-        harness.run_steps(1);
+        // egui 0.38 menus size invisibly on their first frame.
+        harness.run_steps(2);
         assert!(harness.has_label("Delete"), "Shift+F10 opens the menu");
         harness.click_label("Duplicate");
         harness.run_steps(1);
@@ -1782,7 +1824,7 @@ mod tests {
             harness.state().intents
         );
         harness.secondary_click_label("Farm");
-        harness.run_steps(1);
+        harness.run_steps(2);
         assert!(harness.has_label("Duplicate"), "the menu opens on the row");
         assert!(harness.has_label("Delete"));
         harness.click_label("Delete");
@@ -1930,7 +1972,9 @@ mod tests {
         harness.run_steps(1);
         assert!(!harness.has_label("Boom"), "nothing to pop yet");
         harness.state_mut().newest = 1;
-        harness.run_steps(1);
+        // egui 0.38 popups size invisibly on their first frame; the
+        // pop is visible on the next.
+        harness.run_steps(2);
         assert!(harness.has_label("Boom"), "the new problem pops");
         assert_eq!(harness.state().seen, 1, "the watermark moved");
         harness.run_steps(1);

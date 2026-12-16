@@ -14,12 +14,18 @@ workspace = true
 test-support = ["dep:egui_kittest", "sqyre-next-ports/test-support"]
 
 [dependencies]
-eframe = { workspace = true }
-egui = { workspace = true }
-egui-phosphor = { workspace = true }
-egui_ltreeview = { workspace = true }
+# The next tree rides egui 0.38 while the frozen tree stays on the
+# workspace pin (0.36); the two majors coexist until the switch-over
+# deletes the old consumers and the pin consolidates.
+eframe = "0.38"
+# default_fonts + monochrome_emoji_fonts: egui 0.37 stopped bundling
+# fallback fonts by default, and epaint panics on a missing glyph
+# (the ⚠ problem marks live in Noto Emoji).
+egui = { version = "0.38", features = ["default_fonts", "monochrome_emoji_fonts"] }
+egui-phosphor = { version = "0.15", default-features = false, features = ["regular", "fill"] }
+egui_ltreeview = "0.11"
 image = { workspace = true }
-egui_kittest = { workspace = true, optional = true, features = ["snapshot", "wgpu"] }
+egui_kittest = { version = "0.38", optional = true, features = ["snapshot", "wgpu"] }
 parking_lot = { workspace = true }
 thiserror = { workspace = true }
 sqyre-next-fields-derive = { path = "../sqyre-next-fields-derive" }
@@ -29,11 +35,11 @@ sqyre-next-ports = { path = "../sqyre-next-ports" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Android renders through Glow (`run_android`); desktop stays wgpu.
-eframe = { workspace = true, features = ["glow"] }
+eframe = { version = "0.38", features = ["glow"] }
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [dev-dependencies]
 trybuild = { workspace = true }
-egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+egui_kittest = { version = "0.38", features = ["snapshot", "wgpu"] }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-ports = { path = "../sqyre-next-ports", features = ["test-support"] }

@@ -280,7 +280,7 @@ impl Rows<'_> {
                 } else {
                     ui.label(&shown)
                 };
-                super::labeled(&response, egui::WidgetType::Label, true, &label);
+                super::labeled(&response, egui::Role::Label, true, &label);
                 if shown != label {
                     super::elide::hover_shows_full(ui, &response, &label);
                 }
@@ -547,6 +547,7 @@ pub(crate) fn tree_view(
                         }
                     }
                     TreeAction::DragExternal(_) | TreeAction::MoveExternal(_) => {}
+                    TreeAction::DirOpened(_) | TreeAction::DirClosed(_) => {}
                 }
             }
         });

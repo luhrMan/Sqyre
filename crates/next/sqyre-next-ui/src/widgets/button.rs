@@ -38,7 +38,7 @@ pub(crate) fn button_danger(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -
                     .fill(egui::Color32::TRANSPARENT)
                     .stroke(egui::Stroke::new(1.0, danger)),
             );
-            super::labeled(&response, egui::WidgetType::Button, true, label);
+            super::labeled(&response, egui::Role::Button, true, label);
             response
         }
         ButtonIcon::Painted(spec) => painted_row(ui, spec, label, true, true, false, false),
@@ -72,7 +72,7 @@ fn button_enabled_response(
     let response = match icon {
         ButtonIcon::Glyph(glyph) => {
             let response = ui.add_enabled(enabled, egui::Button::new(format!("{glyph} {label}")));
-            super::labeled(&response, egui::WidgetType::Button, enabled, label);
+            super::labeled(&response, egui::Role::Button, enabled, label);
             response
         }
         ButtonIcon::Painted(spec) => painted_row(ui, spec, label, enabled, true, false, false),
@@ -98,7 +98,7 @@ pub(crate) fn tab_button(
         ButtonIcon::Glyph(glyph) => ui.add(egui::Button::new(*glyph).selected(selected)),
         ButtonIcon::Painted(spec) => painted_row(ui, spec, label, true, false, true, selected),
     };
-    super::selected(&response, egui::WidgetType::Button, true, selected, label);
+    super::selected(&response, egui::Role::Button, true, selected, label);
     crate::surface::Surface::tooltip(&response).show(ui, |ui| {
         ui.label(label);
     });
@@ -273,6 +273,6 @@ fn painted_row(
         );
         pen.galley(text_pos, galley, color);
     }
-    super::labeled(&response, egui::WidgetType::Button, enabled, label);
+    super::labeled(&response, egui::Role::Button, enabled, label);
     response
 }

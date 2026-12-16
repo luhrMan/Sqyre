@@ -10800,7 +10800,9 @@ mod tests {
             "its load error shows"
         );
         harness.click_label("Delete");
-        harness.run_steps(2);
+        // The click lands a frame later and the modal sizes
+        // invisibly on its first (egui 0.38): three frames to paint.
+        harness.run_steps(3);
         assert!(
             harness.state().pending_delete.is_some(),
             "delete asks first"
@@ -13847,7 +13849,7 @@ mod tests {
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         harness.secondary_click_largest_label_containing("Farm");
-        harness.run_steps(1);
+        harness.run_steps(2);
         assert!(harness.has_label("Duplicate"), "the row menu opens");
         {
             let state = harness.state_mut();

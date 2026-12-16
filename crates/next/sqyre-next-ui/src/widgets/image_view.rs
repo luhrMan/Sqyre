@@ -261,7 +261,7 @@ pub(crate) fn paint_image(
             viewport
         }
         Some(tex) => {
-            let [w, h] = tex.size();
+            let [w, h] = tex.resolution();
             let content = image_content_rect(
                 viewport,
                 egui::Vec2::new(w as f32, h as f32),
@@ -389,13 +389,13 @@ pub(crate) fn image_view(
     let tex = textures.bytes(ui.ctx(), "image-view", bytes);
     let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
     if let Some(tex) = &tex {
-        let [w, h] = tex.size();
+        let [w, h] = tex.resolution();
         let image_size = egui::Vec2::new(w as f32, h as f32);
         handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
         handle_pan_drag(&response, rect, image_size, state);
         handle_middle_pan(ui, &response, rect, image_size, state);
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, alt));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, alt));
     (response, content)
 }
 
@@ -461,7 +461,7 @@ pub(crate) fn paint_hover_image(
     ) else {
         return egui::Rect::NOTHING;
     };
-    let [w, h] = tex.size();
+    let [w, h] = tex.resolution();
     let image_size = egui::Vec2::new(w as f32, h as f32);
     let scale = fit_scale(
         image_size.x,
@@ -527,7 +527,7 @@ pub(crate) fn log_image_view(
     );
     let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
     if let Some(tex) = &tex {
-        let [w, h] = tex.size();
+        let [w, h] = tex.resolution();
         let image_size = egui::Vec2::new(w as f32, h as f32);
         handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
         handle_pan_drag(&response, rect, image_size, state);
@@ -556,7 +556,7 @@ pub(crate) fn log_image_view(
             );
         }
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &image.label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &image.label));
     let clicked = response.clicked();
     (clicked, response)
 }
@@ -649,6 +649,7 @@ mod tests {
                     delta: egui::Vec2::ZERO,
                     modifiers: egui::Modifiers::NONE,
                     phase: egui::TouchPhase::Start,
+                    source: egui::MouseWheelSource::Wheel,
                 },
             ],
             ..Default::default()
@@ -664,6 +665,7 @@ mod tests {
                 delta: egui::vec2(0.0, 600.0),
                 modifiers: egui::Modifiers::NONE,
                 phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
             }],
             ..Default::default()
         };

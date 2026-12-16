@@ -169,7 +169,11 @@ mod tests {
             egui::ColorImage::filled([3, 3], egui::Color32::GREEN),
         );
         assert_eq!(first.id(), replaced.id(), "replace keeps the handle");
-        assert_eq!(replaced.size(), [3, 3], "the new image replaced the old");
+        assert_eq!(
+            replaced.resolution(),
+            [3, 3],
+            "the new image replaced the old"
+        );
     }
 
     fn png_bytes(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
@@ -188,7 +192,7 @@ mod tests {
         let mut store = TextureStore::new();
         let red = png_bytes(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]);
         let first = store.bytes(&ctx, "img", &red).expect("png decodes");
-        assert_eq!(first.size(), [2, 1]);
+        assert_eq!(first.resolution(), [2, 1]);
         let again = store.bytes(&ctx, "img", &red).expect("cached");
         assert_eq!(first.id(), again.id(), "same bytes, same texture");
         let blue = png_bytes(1, 1, &[0, 0, 255, 255]);

@@ -82,7 +82,7 @@ fn singleline_sized(
         edit = edit.text_color(color);
     }
     let response = ui.add(edit);
-    super::labeled(&response, egui::WidgetType::TextEdit, true, label);
+    super::labeled(&response, egui::Role::TextInput, true, label);
     response
 }
 
@@ -109,7 +109,7 @@ pub(crate) fn multiline_response(
             .desired_rows(rows)
             .font(egui::TextStyle::Monospace),
     );
-    super::labeled(&response, egui::WidgetType::TextEdit, true, label);
+    super::labeled(&response, egui::Role::TextInput, true, label);
     response
 }
 
@@ -187,5 +187,5 @@ pub(crate) fn multiline_view(ui: &mut egui::Ui, label: &str, value: &str, rows: 
             .interactive(false)
             .font(egui::TextStyle::Monospace),
     );
-    super::labeled(&response, egui::WidgetType::TextEdit, false, label);
+    super::labeled(&response, egui::Role::TextInput, false, label);
 }

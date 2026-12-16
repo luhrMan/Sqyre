@@ -45,7 +45,7 @@ pub(crate) fn bounded_f64(
                 .show_value(false)
                 .text(""),
         );
-        super::labeled(&slider, egui::WidgetType::Slider, true, label);
+        super::labeled(&slider, egui::Role::Slider, true, label);
         changed |= slider.changed();
         if super::button::icon_button(
             ui,
@@ -86,7 +86,7 @@ pub(crate) fn bounded_i64(
                 .show_value(false)
                 .text(""),
         );
-        super::labeled(&slider, egui::WidgetType::Slider, true, label);
+        super::labeled(&slider, egui::Role::Slider, true, label);
         changed |= slider.changed();
         if super::button::icon_button(
             ui,
@@ -156,7 +156,7 @@ fn bounded_u32(
                 .show_value(false)
                 .text(""),
         );
-        super::labeled(&slider, egui::WidgetType::Slider, true, label);
+        super::labeled(&slider, egui::Role::Slider, true, label);
         changed |= slider.changed();
         if super::button::icon_button(
             ui,

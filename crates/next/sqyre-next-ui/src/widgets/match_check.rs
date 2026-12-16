@@ -596,9 +596,7 @@ impl View for MatchCheckView<'_> {
         let available = ui.available_width();
         let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
         let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Match check")
-        });
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Match check"));
         let underlay = self
             .underlay_bytes
             .and_then(|bytes| textures.bytes(ui.ctx(), "match-check-underlay", bytes));

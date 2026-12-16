@@ -126,8 +126,7 @@ impl<'a> Pill<'a> {
             galley,
             fg,
         );
-        response
-            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, self.text));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, self.text));
         response
     }
 }

@@ -33,7 +33,7 @@ pub(crate) fn combo(
         current_label.to_string()
     };
     let response = ui.add(egui::Button::new(button_text));
-    super::labeled(&response, egui::WidgetType::ComboBox, true, label);
+    super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-next-combo", label));
     let mut picked = None;
     surface::Surface::menu(id, &response).show(ui, |ui| {
@@ -99,7 +99,7 @@ pub(crate) fn picker(
     options: &[RefOption],
 ) -> Option<String> {
     let response = ui.add(egui::Button::new(picker_button_text(current)));
-    super::labeled(&response, egui::WidgetType::ComboBox, true, label);
+    super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-next-picker", label));
     let mut picked = None;
     surface::Surface::menu(id, &response).show(ui, |ui| {
