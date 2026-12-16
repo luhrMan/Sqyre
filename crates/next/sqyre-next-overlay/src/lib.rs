@@ -118,6 +118,8 @@ pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};
 #[cfg(target_os = "android")]
 pub use macro_overlay::AndroidServices;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub use macro_overlay::HostServices;
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
 pub use macro_overlay::{
     GateServices, MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,

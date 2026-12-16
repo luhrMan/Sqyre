@@ -74,6 +74,17 @@ trait GrabLike: Send {
 /// Opens one grab (production: the adapters' `SelectionGrab`).
 type GrabFactory = Arc<dyn Fn() -> Result<Box<dyn GrabLike>, CaptureError> + Send + Sync>;
 
+/// Opens one marks pool surface (production: the adapters' pool).
+type PoolFactory = Arc<dyn Fn(usize) -> Result<PoolSurface, CaptureError> + Send + Sync>;
+
+/// The refusal a factory gives when there is no desktop host to open on.
+fn no_host(op: &'static str) -> CaptureError {
+    CaptureError::Backend {
+        op,
+        source: Arc::new(std::fmt::Error),
+    }
+}
+
 struct ProdGrab(sqyre_next_adapters::marks::SelectionGrab);
 
 impl GrabLike for ProdGrab {
@@ -161,6 +172,7 @@ pub struct RecordingOverlay {
     monitors: Arc<dyn MonitorLayout>,
     wake: Arc<dyn Fn() + Send + Sync>,
     grab_factory: GrabFactory,
+    pool_factory: PoolFactory,
     #[cfg(target_os = "linux")]
     cover_factory: CoverFactory,
     /// Wayland session: the input cover owns selection instead of the
@@ -194,25 +206,75 @@ pub struct RecordingOverlay {
 impl RecordingOverlay {
     /// Production host: adapters grab/cover/pools, ports cursor.
     pub fn new(
+        session: Arc<dyn CaptureSession>,
+        monitors: Arc<dyn MonitorLayout>,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Self {
+        Self::assemble(
+            session,
+            monitors,
+            wake,
+            Arc::new(|| {
+                sqyre_next_adapters::marks::SelectionGrab::open()
+                    .map(|g| Box::new(ProdGrab(g)) as Box<dyn GrabLike>)
+            }),
+            #[cfg(target_os = "linux")]
+            Arc::new(|| {
+                InputCover::open_input_cover().map(|c| Box::new(ProdCover(c)) as Box<dyn CoverLike>)
+            }),
+            Arc::new(PoolSurface::open),
+            #[cfg(target_os = "linux")]
+            sqyre_next_adapters::host::has_wayland(),
+        )
+    }
+
+    /// No desktop host (a headless test): the grab, cover and marks
+    /// factories refuse to open, so `sync` keeps its policy — arming,
+    /// HUD placement, bridge feeds — but no window opens anywhere.
+    /// The failures land on the same `*_failed` paths a desktop that
+    /// refuses its surfaces takes.
+    pub fn unhosted(
+        session: Arc<dyn CaptureSession>,
+        monitors: Arc<dyn MonitorLayout>,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Self {
+        Self::assemble(
+            session,
+            monitors,
+            wake,
+            Arc::new(|| Err(no_host("open the grab"))),
+            #[cfg(target_os = "linux")]
+            Arc::new(|| {
+                Err(sqyre_next_adapters::marks::CoverOpenError::Failed(no_host(
+                    "open the input cover",
+                )))
+            }),
+            Arc::new(|_| Err(no_host("open the marks"))),
+            #[cfg(target_os = "linux")]
+            false,
+        )
+    }
+
+    fn assemble(
         _session: Arc<dyn CaptureSession>,
         monitors: Arc<dyn MonitorLayout>,
         wake: Arc<dyn Fn() + Send + Sync>,
+        grab_factory: GrabFactory,
+        #[cfg(target_os = "linux")] cover_factory: CoverFactory,
+        pool_factory: PoolFactory,
+        #[cfg(target_os = "linux")] wayland_cover: bool,
     ) -> Self {
         Self {
             #[cfg(target_os = "linux")]
             session: _session,
             monitors,
             wake,
-            grab_factory: Arc::new(|| {
-                sqyre_next_adapters::marks::SelectionGrab::open()
-                    .map(|g| Box::new(ProdGrab(g)) as Box<dyn GrabLike>)
-            }),
+            grab_factory,
+            pool_factory,
             #[cfg(target_os = "linux")]
-            cover_factory: Arc::new(|| {
-                InputCover::open_input_cover().map(|c| Box::new(ProdCover(c)) as Box<dyn CoverLike>)
-            }),
+            cover_factory,
             #[cfg(target_os = "linux")]
-            wayland_cover: sqyre_next_adapters::host::has_wayland(),
+            wayland_cover,
             stop: None,
             join: None,
             outline: None,
@@ -546,7 +608,7 @@ impl RecordingOverlay {
             return;
         }
         mark_site("outline:open");
-        match PoolSurface::open(4).map(SelectionOutline::over) {
+        match (self.pool_factory)(4).map(SelectionOutline::over) {
             Ok(o) => self.outline = Some(o),
             Err(e) => {
                 self.outline_failed = true;
@@ -580,7 +642,7 @@ impl RecordingOverlay {
             return;
         }
         if self.markers.is_none() && !self.markers_failed {
-            match PoolSurface::open(0).map(PointMarkerOverlay::over) {
+            match (self.pool_factory)(0).map(PointMarkerOverlay::over) {
                 Ok(overlay) => self.markers = Some(overlay),
                 Err(e) => {
                     self.markers_failed = true;

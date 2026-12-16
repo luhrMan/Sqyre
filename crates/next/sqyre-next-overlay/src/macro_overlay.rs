@@ -33,11 +33,15 @@ use sqyre_next_domain::{
 };
 use sqyre_next_persist::settings::OverlaySettings;
 use sqyre_next_ports::diag::note;
+#[cfg(target_os = "linux")]
+use sqyre_next_ports::CaptureSession;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_next_ports::MonitorLayout;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_next_ports::WindowInfo;
 use sqyre_next_ports::{
-    CaptureSession, DesktopRect, MonitorLayout, RunCatalog, ScreenCapturer, SpanCounter,
-    TemplateSearch, WindowBinding, WindowFocuser,
+    DesktopRect, RunCatalog, ScreenCapturer, SpanCounter, TemplateSearch, WindowBinding,
+    WindowFocuser,
 };
 use std::collections::HashMap;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -58,14 +62,29 @@ const FOCUS_ERR_LOG_EVERY: Duration = Duration::from_secs(5);
 
 use sqyre_next_theme::{Color, BRAND_CREAM, BRAND_GOLD};
 
+/// What the native button host starts from: the capture session its
+/// cursor reads go through (Linux only; the Win32 host polls no cursor
+/// through it) and the monitor layout its popup placement picks from.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[derive(Clone)]
+pub struct HostServices {
+    /// Capture session the hosts' cursor reads go through.
+    #[cfg(target_os = "linux")]
+    pub session: Arc<dyn CaptureSession>,
+    /// Monitor layout the hosts' popup placement picks from.
+    pub monitors: Arc<dyn MonitorLayout>,
+}
+
 /// The ports values the façade is built from. All are values the app
 /// already holds for its own services; the façade installs nothing into
 /// any global (I9).
 pub struct OverlayServices {
-    /// Capture session the hosts' cursor reads go through.
-    pub session: Arc<dyn CaptureSession>,
-    /// Monitor layout the hosts' popup placement picks from.
-    pub monitors: Arc<dyn MonitorLayout>,
+    /// The native button host's values, when there is a desktop to host
+    /// on. `None` (a headless test) starts no host and no focus poller:
+    /// syncs still derive their specs and clicks still drain, but no
+    /// window opens anywhere.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub host: Option<HostServices>,
     /// Window list/active reads for the focus poller.
     pub focuser: Arc<dyn WindowFocuser>,
     /// The run session's mark: `Some` while a macro runs. Shared with the
@@ -201,12 +220,10 @@ impl OverlayClick {
 /// The overlay façade: owns the host thread, the focus poller, and the
 /// one [`SpanCounter`] whose hide/show the hosts honour.
 pub struct MacroOverlay {
-    /// Only the Linux hosts read the session (cursor samples); the Win32
-    /// host polls no cursor through it.
-    #[cfg(target_os = "linux")]
-    session: Arc<dyn CaptureSession>,
+    /// The native host's starting values, when a host may start at all
+    /// (see [`OverlayServices::host`]).
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    monitors: Arc<dyn MonitorLayout>,
+    host_services: Option<HostServices>,
     focuser: Arc<dyn WindowFocuser>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     wake: WakeFn,
@@ -266,10 +283,8 @@ impl MacroOverlay {
         let found_map: Arc<Mutex<HashMap<String, bool>>> = Arc::new(Mutex::new(HashMap::new()));
         queues.visibility = Arc::clone(&found_map);
         Self {
-            #[cfg(target_os = "linux")]
-            session: services.session,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
-            monitors: services.monitors,
+            host_services: services.host,
             focuser: services.focuser,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             wake: services.wake,
@@ -462,15 +477,20 @@ impl MacroOverlay {
             self.set_relocate_mode(false);
             self.set_relocate_keep_above(false);
         }
+        // The specs are the façade's own derivation, host or none: keep
+        // the last-sent mirror current even when no host receives it.
+        let specs_changed = self.last_specs.as_ref() != Some(&specs);
+        if specs_changed {
+            self.last_specs = Some(specs.clone());
+        }
         if let Some(host) = &self.host {
             // Fan target before button specs so first place uses the new t.
             if self.last_hub_fan_expanded != Some(self.hub_fan_expanded) {
                 host.set_hub_fan(self.hub_fan_expanded, false);
                 self.last_hub_fan_expanded = Some(self.hub_fan_expanded);
             }
-            if self.last_specs.as_ref() != Some(&specs) {
+            if specs_changed {
                 host.set_buttons(specs.clone());
-                self.last_specs = Some(specs);
             }
             // Host may have been created after the first dismiss flag was set.
             if self.last_hub_fan_dismiss != Some(self.hub_fan_dismiss) {
@@ -653,14 +673,17 @@ impl MacroOverlay {
         if self.host.is_some() {
             return;
         }
+        let Some(host_services) = &self.host_services else {
+            return;
+        };
         #[cfg(target_os = "linux")]
         let started = crate::linux::start(
             self.queues.clone(),
-            Arc::clone(&self.session),
-            Arc::clone(&self.monitors),
+            Arc::clone(&host_services.session),
+            Arc::clone(&host_services.monitors),
         );
         #[cfg(target_os = "windows")]
-        let started = crate::win::start(self.queues.clone(), Arc::clone(&self.monitors));
+        let started = crate::win::start(self.queues.clone(), Arc::clone(&host_services.monitors));
         match started {
             Ok(host) => {
                 note(&format!(
@@ -683,6 +706,11 @@ impl MacroOverlay {
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn ensure_focus_poller(&self) {
+        // No host, no poller: the poller exists to feed the host's
+        // focus gating, and a headless façade never polls the desktop.
+        if self.host_services.is_none() {
+            return;
+        }
         let mut slot = self.focus_poller.lock();
         if slot.is_some() {
             return;
@@ -1102,18 +1130,14 @@ fn resolve_icon_glyph(id: &str) -> char {
 mod tests {
     use super::*;
     use sqyre_next_domain::kind;
-    use sqyre_next_ports::test_support::{FixedMonitors, IdleSession, ListedWindows};
-    use sqyre_next_ports::DesktopRect;
+    use sqyre_next_ports::test_support::ListedWindows;
 
     fn services(running: Arc<Mutex<Option<EntityName<kind::Macro>>>>) -> OverlayServices {
         OverlayServices {
-            session: Arc::new(IdleSession { warning: None }),
-            monitors: Arc::new(FixedMonitors::new(vec![DesktopRect {
-                x: 0,
-                y: 0,
-                w: 1920,
-                h: 1080,
-            }])),
+            // No host: these tests assert the derived specs, and must
+            // not open windows on the developer's desktop to do it.
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            host: None,
             focuser: Arc::new(ListedWindows::new(vec![])),
             running,
             stop_raiser: Arc::new(|| {}),

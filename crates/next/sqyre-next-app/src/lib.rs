@@ -35,7 +35,7 @@ use sqyre_next_persist::{
     DataDir, Draft, InProgram, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Replace,
     Retained, Settings,
 };
-use sqyre_next_ports::{InputError, MonitorLayout, RunCatalog};
+use sqyre_next_ports::{InputError, RunCatalog};
 use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
     glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
@@ -842,21 +842,33 @@ impl SqyreApp {
     /// services. A library that did not load still opens (read-only,
     /// its error as a problem); only platform/input failure refuses.
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
+        Self::build(data_dir, AdapterSet::new()?)
+    }
+
+    /// The app this crate's tests run: the same build over the fake
+    /// adapter set, so no test opens a window, reads a window list,
+    /// or sends a keystroke to the developer's desktop.
+    #[cfg(test)]
+    fn load_headless(data_dir: &DataDir) -> Result<Self, StartupError> {
+        Self::build(data_dir, AdapterSet::fake())
+    }
+
+    fn build(data_dir: &DataDir, adapters: AdapterSet) -> Result<Self, StartupError> {
         // Startup housekeeping (page-shell): prune the trash
         // older than the keep window. A failure is a problem and
         // a log line, never a refused start.
         let prune_error =
             sqyre_next_persist::prune_trash(data_dir, std::time::SystemTime::now()).err();
         let mut handle = LibraryHandle::load(data_dir);
-        let adapters = AdapterSet::new()?;
-        let primary_resolution = adapters.capture.primary_resolution();
+        let primary_resolution = adapters.monitors.primary_resolution();
         let bridges = Bridges::new(android::continue_source());
         let jobs = Jobs::new();
         let shared = SharedSinks::default();
         let mut live_filters = collect_live_filters(handle.library());
-        let mut seed_error = seed::seed_general(&mut handle, &*adapters.capture, &mut live_filters)
-            .err()
-            .map(|error| error.to_string());
+        let mut seed_error =
+            seed::seed_general(&mut handle, &*adapters.monitors, &mut live_filters)
+                .err()
+                .map(|error| error.to_string());
         if seed_error.is_none() {
             seed_error = seed::ensure_temporary_program(&mut handle, &mut live_filters)
                 .err()
@@ -872,8 +884,6 @@ impl SqyreApp {
         // are built from. Its one SpanCounter serves both builders.
         let overlay_running: Arc<Mutex<Option<EntityName<kind::Macro>>>> =
             Arc::new(Mutex::new(None));
-        let overlay_session: Arc<dyn sqyre_next_ports::CaptureSession> = adapters.capture.clone();
-        let overlay_monitors: Arc<dyn sqyre_next_ports::MonitorLayout> = adapters.capture.clone();
         let overlay_wake = {
             let jobs = jobs.clone();
             move || jobs.wake()
@@ -896,9 +906,9 @@ impl SqyreApp {
         };
         let gate_catalog: Arc<dyn sqyre_next_ports::RunCatalog> = catalog.clone();
         let overlay = sqyre_next_overlay::MacroOverlay::new(sqyre_next_overlay::OverlayServices {
-            session: overlay_session.clone(),
-            monitors: overlay_monitors.clone(),
-            focuser: Arc::new(sqyre_next_adapters::OsWindows),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            host: adapters.host.clone(),
+            focuser: adapters.windows.clone(),
             running: Arc::clone(&overlay_running),
             stop_raiser: {
                 let stop = bridges.stop.clone();
@@ -908,21 +918,33 @@ impl SqyreApp {
             #[cfg(target_os = "android")]
             android: android_services,
             gate: Some(sqyre_next_overlay::GateServices {
-                capturer: adapters.capture.clone(),
-                search: adapters.search.clone(),
+                capturer: adapters.capturer.clone(),
+                search: adapters.templates.clone(),
                 catalog: gate_catalog,
             }),
         });
         let detection = overlay.detection();
         #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let recording_overlay = sqyre_next_overlay::recording::RecordingOverlay::new(
-            overlay_session,
-            overlay_monitors,
-            Arc::new({
+        let recording_overlay = {
+            let wake = Arc::new({
                 let jobs = jobs.clone();
                 move || jobs.wake()
-            }),
-        );
+            });
+            // No host values, no native surfaces (the fake set tests run on).
+            if adapters.host.is_some() {
+                sqyre_next_overlay::recording::RecordingOverlay::new(
+                    adapters.session.clone(),
+                    adapters.monitors.clone(),
+                    wake,
+                )
+            } else {
+                sqyre_next_overlay::recording::RecordingOverlay::unhosted(
+                    adapters.session.clone(),
+                    adapters.monitors.clone(),
+                    wake,
+                )
+            }
+        };
         let services = Arc::new(build_ui_services(
             &adapters,
             &bridges,
@@ -946,7 +968,7 @@ impl SqyreApp {
         let options = Arc::new(build_ref_options(handle.library()));
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
-        let monitor_count = adapters.capture.monitors().len();
+        let monitor_count = adapters.monitors.monitors().len();
         let mut app = Self {
             handle,
             data_dir: data_dir.clone(),
@@ -1830,11 +1852,10 @@ impl SqyreApp {
 
     /// The pixel at a picked spot, for a color sample.
     fn sample_color(&self, x: i32, y: i32) -> Result<sqyre_next_domain::Rgb, String> {
-        use sqyre_next_ports::ScreenCapturer as _;
         let rect = sqyre_next_ports::DesktopRect::new(x, y, 1, 1);
         let capture = self
             .adapters
-            .capture
+            .capturer
             .capture(rect, sqyre_next_ports::Freshness::Fresh)
             .map_err(|error| error.to_string())?;
         capture
@@ -1870,7 +1891,7 @@ impl SqyreApp {
             })
             .unwrap_or_default();
         let name = recorder::next_name(&taken);
-        let monitors = self.adapters.capture.monitors();
+        let monitors = self.adapters.monitors.monitors();
         let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, x, y);
         let resolution = self
             .primary_resolution
@@ -1927,7 +1948,7 @@ impl SqyreApp {
             })
             .unwrap_or_default();
         let name = recorder::next_name(&taken);
-        let monitors = self.adapters.capture.monitors();
+        let monitors = self.adapters.monitors.monitors();
         let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, rect.x, rect.y);
         let resolution = self
             .primary_resolution
@@ -2377,10 +2398,13 @@ impl SqyreApp {
             );
             return;
         }
-        let mut seed_error =
-            seed::seed_general(&mut handle, &*self.adapters.capture, &mut self.live_filters)
-                .err()
-                .map(|error| error.to_string());
+        let mut seed_error = seed::seed_general(
+            &mut handle,
+            &*self.adapters.monitors,
+            &mut self.live_filters,
+        )
+        .err()
+        .map(|error| error.to_string());
         if seed_error.is_none() {
             seed_error = seed::ensure_temporary_program(&mut handle, &mut self.live_filters)
                 .err()
@@ -3161,7 +3185,7 @@ impl SqyreApp {
                 );
                 return;
             };
-            let monitors = self.adapters.capture.monitors();
+            let monitors = self.adapters.monitors.monitors();
             let resolution = self
                 .primary_resolution
                 .or_else(|| monitors.first().and_then(|m| m.resolution()))
@@ -8121,7 +8145,7 @@ mod tests {
     fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");
         let data = DataDir::at(dir.path().join("data"));
-        let app = SqyreApp::load(&data).expect("app loads on an empty data dir");
+        let app = SqyreApp::load_headless(&data).expect("app loads on an empty data dir");
         (app, dir)
     }
 
@@ -8200,7 +8224,7 @@ mod tests {
             "runtime:\n  loop_limit: 0\n  panic_key: nonsensekey\n",
         )
         .expect("settings file");
-        let app = SqyreApp::load(&data).expect("app loads");
+        let app = SqyreApp::load_headless(&data).expect("app loads");
         assert_eq!(app.settings.runtime.loop_limit, 0);
         let problems = app.problems.lock();
         let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
@@ -8239,7 +8263,7 @@ mod tests {
         data.create().expect("data dir");
         std::fs::write(data.settings_file(), "runtime:\n  panic_key: nonsensekey\n")
             .expect("settings file");
-        let app = SqyreApp::load(&data).expect("app loads");
+        let app = SqyreApp::load_headless(&data).expect("app loads");
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         harness.click_label("Settings");
@@ -10198,7 +10222,7 @@ mod tests {
         let data = DataDir::at(dir.path().join("data"));
         data.create().expect("data dir");
         std::fs::write(data.db_file(), "this is not a db\n").expect("bad db");
-        let mut app = SqyreApp::load(&data).expect("app opens read-only");
+        let mut app = SqyreApp::load_headless(&data).expect("app opens read-only");
         assert!(!app.writable(), "no writer");
         assert!(
             !app.command_enabled(&Path::root(), Command::New),
@@ -10711,7 +10735,7 @@ mod tests {
             );
         }
         let data = DataDir::at(dir.path().join("data"));
-        let app = SqyreApp::load(&data).expect("app reloads");
+        let app = SqyreApp::load_headless(&data).expect("app reloads");
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         assert!(
@@ -10751,7 +10775,7 @@ mod tests {
             "macros:\n  Good:\n    root:\n      type: loop\n      name: root\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
         )
         .expect("db");
-        let app = SqyreApp::load(&data).expect("app loads");
+        let app = SqyreApp::load_headless(&data).expect("app loads");
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         assert!(harness.has_label_contains("Bad"), "broken row renders");
@@ -11379,7 +11403,7 @@ mod tests {
             "macros:\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
         )
         .expect("db");
-        let app = SqyreApp::load(&data).expect("app loads");
+        let app = SqyreApp::load_headless(&data).expect("app loads");
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         harness.click_label("Bad ⚠");
@@ -11617,7 +11641,7 @@ mod tests {
         let data = DataDir::at(dir.path().join("data"));
         data.create().expect("data dir");
         std::fs::write(data.settings_file(), "runtime:\n  loop_limit: 0\n").expect("settings");
-        let app = SqyreApp::load(&data).expect("app loads");
+        let app = SqyreApp::load_headless(&data).expect("app loads");
         let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         harness.click_label("Settings");
@@ -13309,7 +13333,7 @@ mod tests {
         ));
         std::fs::create_dir_all(&old).expect("old trash");
         std::fs::create_dir_all(&recent).expect("recent trash");
-        let _app = SqyreApp::load(&data).expect("app loads");
+        let _app = SqyreApp::load_headless(&data).expect("app loads");
         assert!(!old.exists(), "the old entry was pruned");
         assert!(recent.exists(), "the recent entry stayed");
     }

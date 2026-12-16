@@ -15,28 +15,87 @@ use sqyre_next_bridges::Bridges;
 use sqyre_next_domain::PromptQuestion;
 use sqyre_next_executor::{RunServices, SystemClock};
 use sqyre_next_persist::DataDir;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_next_ports::CaptureSession;
 use sqyre_next_ports::{
-    PromptError, PromptOutcome, RunPrompt, SharedActionLog, SharedClickFx, SharedHighlighter,
-    SharedRuntimeVars, SpanCounter, StopSignal,
+    HeldInputs, Input, MonitorLayout, Ocr, PixelSearch, PromptError, PromptOutcome, RunPrompt,
+    ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter, SharedRuntimeVars,
+    SpanCounter, StopSignal, TemplateSearch, WindowFocuser,
 };
 use sqyre_next_ui::Services;
 
-/// The OS adapters, built once at startup and shared by every run.
+/// The platform services, built once at startup and shared by every
+/// run: one trait object per port, over the OS adapters in production
+/// (`new`) and over the ports fakes in tests (`fake`). The desktop
+/// hosts' starting values ride along (`host`): a fake set has none, so
+/// a test app opens no window anywhere.
 pub struct AdapterSet {
-    pub capture: Arc<OsCapture>,
-    pub input: Arc<OsInput>,
-    pub search: Arc<VisionSearch>,
-    pub ocr: Arc<VisionOcr>,
+    pub capturer: Arc<dyn ScreenCapturer>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub session: Arc<dyn CaptureSession>,
+    pub monitors: Arc<dyn MonitorLayout>,
+    pub input: Arc<dyn Input>,
+    pub held: Arc<dyn HeldInputs>,
+    pub windows: Arc<dyn WindowFocuser>,
+    pub templates: Arc<dyn TemplateSearch>,
+    pub pixels: Arc<dyn PixelSearch>,
+    pub ocr: Arc<dyn Ocr>,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub host: Option<sqyre_next_overlay::HostServices>,
 }
 
 impl AdapterSet {
     pub fn new() -> Result<Self, sqyre_next_ports::InputError> {
+        let capture = Arc::new(OsCapture::new());
+        let search = Arc::new(VisionSearch::new());
         Ok(Self {
-            capture: Arc::new(OsCapture::new()),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            host: Some(sqyre_next_overlay::HostServices {
+                #[cfg(target_os = "linux")]
+                session: capture.clone(),
+                monitors: capture.clone(),
+            }),
+            capturer: capture.clone(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            session: capture.clone(),
+            monitors: capture,
             input: Arc::new(OsInput::new()?),
-            search: Arc::new(VisionSearch::new()),
+            held: Arc::new(OsHeldInputs),
+            windows: Arc::new(OsWindows),
+            templates: search.clone(),
+            pixels: search,
             ocr: Arc::new(VisionOcr::new()),
         })
+    }
+
+    /// The headless set tests run on: every port a fake, no host, so
+    /// nothing touches a display, a pointer, or a window list
+    /// (`crates/AGENTS.md`: tests run headless and deterministic).
+    #[cfg(test)]
+    pub(crate) fn fake() -> Self {
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        use sqyre_next_ports::test_support::IdleSession;
+        use sqyre_next_ports::test_support::{
+            FixedMonitors, ListedWindows, RecordingInput, ScriptedOcr, ScriptedPixels,
+            ScriptedSearch, SolidCapturer,
+        };
+        use sqyre_next_ports::DesktopRect;
+        let input = Arc::new(RecordingInput::new());
+        let desktop = DesktopRect::new(0, 0, 1920, 1080);
+        Self {
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            host: None,
+            capturer: Arc::new(SolidCapturer::new(desktop, [0, 0, 0])),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            session: Arc::new(IdleSession { warning: None }),
+            monitors: Arc::new(FixedMonitors::new(vec![desktop])),
+            input: input.clone(),
+            held: input,
+            windows: Arc::new(ListedWindows::new(vec![])),
+            templates: Arc::new(ScriptedSearch::new(vec![])),
+            pixels: Arc::new(ScriptedPixels::new(vec![])),
+            ocr: Arc::new(ScriptedOcr::new(vec![])),
+        }
     }
 }
 
@@ -201,13 +260,13 @@ pub fn build_ui_services(
     detection: Arc<SpanCounter>,
 ) -> Services {
     Services {
-        capturer: Some(adapters.capture.clone()),
+        capturer: Some(adapters.capturer.clone()),
         ocr: Some(adapters.ocr.clone()),
-        focuser: Some(Arc::new(OsWindows)),
+        focuser: Some(adapters.windows.clone()),
         input: adapters.input.clone(),
-        held: Arc::new(OsHeldInputs),
-        templates: adapters.search.clone(),
-        pixels: adapters.search.clone(),
+        held: adapters.held.clone(),
+        templates: adapters.templates.clone(),
+        pixels: adapters.pixels.clone(),
         waiter: Arc::new(bridges.continue_wait.clone()),
         prompt: Arc::new(prompt.clone()),
         detection: Arc::new(detection),
@@ -231,12 +290,12 @@ pub fn build_run_services(
     let variables_dir: PathBuf = data_dir.path().join("variables");
     RunServices {
         input: adapters.input.clone(),
-        held: Arc::new(OsHeldInputs),
-        capturer: adapters.capture.clone(),
-        monitors: adapters.capture.clone(),
-        windows: Arc::new(OsWindows),
-        templates: adapters.search.clone(),
-        pixels: adapters.search.clone(),
+        held: adapters.held.clone(),
+        capturer: adapters.capturer.clone(),
+        monitors: adapters.monitors.clone(),
+        windows: adapters.windows.clone(),
+        templates: adapters.templates.clone(),
+        pixels: adapters.pixels.clone(),
         ocr: adapters.ocr.clone(),
         waiter: Arc::new(bridges.continue_wait.clone()),
         prompt: Arc::new(prompt.clone()),

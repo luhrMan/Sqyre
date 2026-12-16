@@ -13,7 +13,7 @@ use sqyre_next_domain::{
 use sqyre_next_executor::Launch;
 use sqyre_next_overlay::{HubAction, OverlayClick, OverlaySnapshot, ResolvedButton};
 use sqyre_next_persist::{Library, Op};
-use sqyre_next_ports::{DesktopRect, MonitorLayout, OverlayDetection, WindowBinding};
+use sqyre_next_ports::{DesktopRect, OverlayDetection, WindowBinding};
 use sqyre_next_ui::Path;
 
 /// Live placement facts a snapshot rebuild resolves against.
@@ -88,7 +88,7 @@ impl SqyreApp {
     fn overlay_ui_scale(&self) -> f32 {
         let os_scale = self
             .adapters
-            .capture
+            .monitors
             .primary_scale()
             .filter(|s| *s > 0.0)
             .unwrap_or(1.0);
@@ -269,11 +269,11 @@ impl SqyreApp {
     fn build_overlay_snapshot(&self) -> OverlaySnapshot {
         let library = self.handle.library();
         let ctx = PlaceCtx {
-            monitors: self.adapters.capture.monitors(),
-            primary: self.adapters.capture.primary_resolution(),
+            monitors: self.adapters.monitors.monitors(),
+            primary: self.adapters.monitors.primary_resolution(),
             live_scale: self
                 .adapters
-                .capture
+                .monitors
                 .primary_scale()
                 .filter(|s| *s > 0.0)
                 .unwrap_or(1.0),
@@ -626,7 +626,7 @@ mod tests {
     fn app() -> (SqyreApp, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");
         let data = DataDir::at(dir.path().join("data"));
-        (SqyreApp::load(&data).expect("app loads"), dir)
+        (SqyreApp::load_headless(&data).expect("app loads"), dir)
     }
 
     #[test]
