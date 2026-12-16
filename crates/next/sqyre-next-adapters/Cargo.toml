@@ -25,6 +25,9 @@ sqyre-android = { path = "../../sqyre-android" }
 sqyre-domain = { path = "../../sqyre-domain" }
 sqyre-ports = { path = "../../sqyre-ports" }
 
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = { workspace = true }
+
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-hotkeys = { path = "../../sqyre-hotkeys", features = ["hooks"] }

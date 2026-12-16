@@ -4934,6 +4934,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "parking_lot 0.13.0",
+ "rfd",
  "sqyre-android",
  "sqyre-capture",
  "sqyre-domain",

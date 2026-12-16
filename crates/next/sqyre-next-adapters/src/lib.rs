@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod capture;
+mod files;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod hooks;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -30,6 +31,7 @@ mod shell;
 mod window;
 
 pub use capture::OsCapture;
+pub use files::{OsFilePicker, OsPathRevealer};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use hooks::{HooksError, OsHooks};
 pub use input::{OsHeldInputs, OsInput};
