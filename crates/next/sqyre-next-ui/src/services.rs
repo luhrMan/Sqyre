@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use sqyre_next_ports::{
-    ActionLogger, ClickFx, ContinueWaiter, HeldInputs, Highlighter, Input, Ocr, OverlayDetection,
-    PixelSearch, RunPrompt, RuntimeVars, ScreenCapturer, TemplateSearch, WindowFocuser,
+    ActionLogger, ClickFx, ContinueWaiter, FilePicker, HeldInputs, Highlighter, Input, Ocr,
+    OverlayDetection, PathRevealer, PixelSearch, RunPrompt, RuntimeVars, ScreenCapturer,
+    TemplateSearch, WindowFocuser,
 };
 
 /// A capability a platform may not have, asked about through `ViewCx`.
@@ -15,6 +16,8 @@ pub enum Capability {
     Capture,
     Ocr,
     WindowFocus,
+    FilePicker,
+    FolderReveal,
 }
 
 /// Runs nothing and hides nothing: the overlay detection stand-in for
@@ -40,6 +43,11 @@ pub struct Services {
     pub ocr: Option<Arc<dyn Ocr>>,
     /// Window listing/activation, when the platform offers it.
     pub focuser: Option<Arc<dyn WindowFocuser>>,
+    /// Native file and folder pickers, when the platform offers them.
+    /// A pick blocks, so the app runs it on a job.
+    pub picker: Option<Arc<dyn FilePicker>>,
+    /// Opening a program's folder, when the platform offers it.
+    pub revealer: Option<Arc<dyn PathRevealer>>,
     pub input: Arc<dyn Input>,
     pub held: Arc<dyn HeldInputs>,
     pub templates: Arc<dyn TemplateSearch>,
@@ -60,6 +68,8 @@ impl Services {
             Capability::Capture => self.capturer.is_some(),
             Capability::Ocr => self.ocr.is_some(),
             Capability::WindowFocus => self.focuser.is_some(),
+            Capability::FilePicker => self.picker.is_some(),
+            Capability::FolderReveal => self.revealer.is_some(),
         }
     }
 
@@ -73,6 +83,8 @@ impl Services {
             Capability::Capture => "screen capture is not available here",
             Capability::Ocr => "OCR is not available here",
             Capability::WindowFocus => "window focus is not available here",
+            Capability::FilePicker => "file picking is not available here",
+            Capability::FolderReveal => "opening folders is not available here",
         })
     }
 
@@ -93,6 +105,8 @@ impl Services {
             capturer: None,
             ocr: None,
             focuser: None,
+            picker: None,
+            revealer: None,
             input: recording.clone(),
             held: recording,
             templates: Arc::new(ScriptedSearch::new(vec![Ok(ScriptedSearch::nothing())])),

@@ -221,10 +221,9 @@ fn explorer_arg(path: &Path, is_dir: bool) -> String {
 fn checked_status(command: &mut std::process::Command) -> Result<(), std::io::Error> {
     match command.status() {
         Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("file manager exited {status}"),
-        )),
+        Ok(status) => Err(std::io::Error::other(format!(
+            "file manager exited {status}"
+        ))),
         Err(e) => Err(e),
     }
 }

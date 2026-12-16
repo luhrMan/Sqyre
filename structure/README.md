@@ -115,7 +115,12 @@ still blocks gate 1, by kind:
   the search row's refresh action and the move-data-folder entry
   point (owner, 2026-12-15: both wait on the file-picker service
   and window-list design in the new ports; a typed-path entry was
-  considered and not taken) (see Deferred).
+  considered and not taken). The ports have since landed: blocking
+  `FilePicker` and `PathRevealer` in `sqyre-next-ports` (run on a
+  Job; `rfd` on the desktop, the shell's document picks on Android,
+  App info for a package), and the window list needed no new port —
+  `WindowFocuser::list` is the one list. What remains is the wiring
+  in `next-app`/`next-ui` (see Deferred).
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend
@@ -223,7 +228,11 @@ Deferred, each waiting on the owner:
   already on disk still read for thumbnails and previews. The
   **move-data-folder entry point** and a list search row's
   **refresh action** wait on the same services (owner, 2026-12-15;
-  a typed-path entry point was considered and not taken).
+  a typed-path entry point was considered and not taken). The
+  services have landed (`FilePicker`/`PathRevealer` ports, `rfd` and
+  Android-document adapter impls, `ScriptedPicker`/
+  `RecordingRevealer` fakes); the controls' wiring in `next-app` is
+  what remains, refresh included (a library rescan, not a pick).
 
 ## Milestones
 

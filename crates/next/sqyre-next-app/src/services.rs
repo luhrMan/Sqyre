@@ -10,7 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::{Condvar, Mutex};
-use sqyre_next_adapters::{OsCapture, OsHeldInputs, OsInput, OsWindows, VisionOcr, VisionSearch};
+use sqyre_next_adapters::{
+    OsCapture, OsFilePicker, OsHeldInputs, OsInput, OsPathRevealer, OsWindows, VisionOcr,
+    VisionSearch,
+};
 use sqyre_next_bridges::Bridges;
 use sqyre_next_domain::PromptQuestion;
 use sqyre_next_executor::{RunServices, SystemClock};
@@ -18,9 +21,9 @@ use sqyre_next_persist::DataDir;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_next_ports::CaptureSession;
 use sqyre_next_ports::{
-    HeldInputs, Input, MonitorLayout, Ocr, PixelSearch, PromptError, PromptOutcome, RunPrompt,
-    ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter, SharedRuntimeVars,
-    SpanCounter, StopSignal, TemplateSearch, WindowFocuser,
+    FilePicker, HeldInputs, Input, MonitorLayout, Ocr, PathRevealer, PixelSearch, PromptError,
+    PromptOutcome, RunPrompt, ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter,
+    SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch, WindowFocuser,
 };
 use sqyre_next_ui::Services;
 
@@ -37,6 +40,8 @@ pub struct AdapterSet {
     pub input: Arc<dyn Input>,
     pub held: Arc<dyn HeldInputs>,
     pub windows: Arc<dyn WindowFocuser>,
+    pub picker: Arc<dyn FilePicker>,
+    pub revealer: Arc<dyn PathRevealer>,
     pub templates: Arc<dyn TemplateSearch>,
     pub pixels: Arc<dyn PixelSearch>,
     pub ocr: Arc<dyn Ocr>,
@@ -62,6 +67,8 @@ impl AdapterSet {
             input: Arc::new(OsInput::new()?),
             held: Arc::new(OsHeldInputs),
             windows: Arc::new(OsWindows),
+            picker: Arc::new(OsFilePicker::new()),
+            revealer: Arc::new(OsPathRevealer),
             templates: search.clone(),
             pixels: search,
             ocr: Arc::new(VisionOcr::new()),
@@ -76,8 +83,8 @@ impl AdapterSet {
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         use sqyre_next_ports::test_support::IdleSession;
         use sqyre_next_ports::test_support::{
-            FixedMonitors, ListedWindows, RecordingInput, ScriptedOcr, ScriptedPixels,
-            ScriptedSearch, SolidCapturer,
+            FixedMonitors, ListedWindows, RecordingInput, RecordingRevealer, ScriptedOcr,
+            ScriptedPicker, ScriptedPixels, ScriptedSearch, SolidCapturer,
         };
         use sqyre_next_ports::DesktopRect;
         let input = Arc::new(RecordingInput::new());
@@ -92,6 +99,8 @@ impl AdapterSet {
             input: input.clone(),
             held: input,
             windows: Arc::new(ListedWindows::new(vec![])),
+            picker: Arc::new(ScriptedPicker::new(vec![])),
+            revealer: Arc::new(RecordingRevealer::new()),
             templates: Arc::new(ScriptedSearch::new(vec![])),
             pixels: Arc::new(ScriptedPixels::new(vec![])),
             ocr: Arc::new(ScriptedOcr::new(vec![])),
@@ -263,6 +272,8 @@ pub fn build_ui_services(
         capturer: Some(adapters.capturer.clone()),
         ocr: Some(adapters.ocr.clone()),
         focuser: Some(adapters.windows.clone()),
+        picker: Some(adapters.picker.clone()),
+        revealer: Some(adapters.revealer.clone()),
         input: adapters.input.clone(),
         held: adapters.held.clone(),
         templates: adapters.templates.clone(),
