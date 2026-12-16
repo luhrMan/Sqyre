@@ -121,8 +121,10 @@ still blocks gate 1, by kind:
   `WindowFocuser::list` is the one list. The Running program rules
   (window picker, folder reveal, Android app-info) have since been
   wired in `next-app`/`next-ui` over those services and leave this
-  list; image picking, refresh, move-data-folder and the hub
-  satellites remain deferred (see Deferred).
+  list; image picking (a new variant's image, a mask's image, over
+  `FilePicker` on Jobs) has since been wired the same way and
+  leaves it too; refresh, move-data-folder and the hub satellites
+  remain deferred (see Deferred).
 - **Live-only clauses (gate 2's hand checks, not gate 1 tests):**
   native-code dispatch and typing routing in `playback-input.md`;
   the marks surfaces' platform windows, click-through and backend
@@ -223,12 +225,17 @@ Deferred, each waiting on the owner:
   new ports directly. This supersedes `next-run` decision 12's pointer
   at `next-app`.
 - **Image picking in the Data Editor** (a new icon variant's image, a
-  mask's image): deferred from `next-app` commit 5 (owner,
-  2026-12-14). It waits for the file-picker service's wiring in
-  `next-app`; until then that control is absent, never stubbed,
-  and images already on disk still read for thumbnails and
-  previews. The program form's **window picker / folder row**,
-  deferred with it, has since landed (owner, 2026-12-15): the row
+  mask's image) has landed over the file-picker service in
+  `next-app`: picked through `FilePicker` on a Job (Images filter;
+  the picked file read and encoded as PNG on the job), a new
+  variant created through the door with the picked bytes and
+  selected, a mask's image set or removed through persist's
+  `Op::set_mask_image` seam (the shape settings stay stored beneath
+  it, and removal falls back to them); a cancelled pick is silent
+  and failures are problems at the asking form. The program
+  form's **window picker / folder row**, deferred with it from
+  `next-app` commit 5 (owner, 2026-12-14), has since landed
+  (owner, 2026-12-15): the row
   leads with the loaded process icon (a listed or picked window's
   OS icon, else the saved icon while bound as saved) or the
   window glyph, opens a Popup picker listing windows through
@@ -1085,10 +1092,16 @@ persist), the selected variant's image in the zoomable image
 view, and the mask editor previewing over an item image. An atlas
 form adds members from the active bucket and edits its collection
 only; an overlay button's macro picker renames it (delete +
-create in one commit, fields carried over). Image picking (a new
-variant's image, a mask's image) and the Match Check / Screen Cap
-tools are deferred: no map rule names the tools, and image
-picking's wiring waits on the file-picker service in `next-app`.
+create in one commit, fields carried over). Image picking has since landed: the item
+form's Pick variant image and the mask form's Pick / Remove mask
+image run `FilePicker` (Images) on Jobs — the picked file read and
+encoded as PNG on the job — creating the variant through the door
+with the picked bytes and selecting it, or setting the mask's
+image through persist's `Op::set_mask_image` seam (removal asks
+first and falls back to the stored shape settings); a cancelled
+pick is silent and failures are problems at the asking form. The
+Match Check / Screen Cap tools stay deferred: no map rule names
+the tools.
 The program form's running-program row has since landed: one
 leading icon (the loaded process icon — a listed or picked
 window's OS icon, else the saved icon while bound as saved — or

@@ -27,15 +27,18 @@ use parking_lot::Mutex;
 use sqyre_next_bridges::{partition_pending, Bridges, Chord, ChordBinding};
 use sqyre_next_domain::{
     kind, Action, ActionKind, Atlas, CellSelection, EntityId, EntityKind, EntityName, FieldMut,
-    FieldRef, Item, ItemRef, Macro, MacroMeta, Mask, OverlayButton, Point, ProgramEntityKind,
-    ProgramMeta, PromptQuestionKind, Resolution, SearchArea, TagName,
+    FieldRef, Item, ItemRef, Macro, MacroMeta, Mask, NameKey, OverlayButton, Point,
+    ProgramEntityKind, ProgramMeta, PromptQuestionKind, Resolution, SearchArea, TagName,
 };
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
-    DataDir, Draft, InProgram, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Replace,
-    Retained, Settings,
+    DataDir, Draft, InItem, InProgram, Library, LibraryHandle, ListSort, LiveHolders, MaskImage,
+    Op, PersistError, Replace, Retained, Settings, VariantImage,
 };
-use sqyre_next_ports::{FocusError, InputError, ProcessIcon, RunCatalog, WindowInfo};
+use sqyre_next_ports::{
+    FileFilter, FilePickError, FilePickRequest, FocusError, InputError, PickOutcome, ProcessIcon,
+    RunCatalog, WindowInfo,
+};
 use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
     glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
@@ -204,6 +207,161 @@ struct WindowPicker {
     job: Option<JobId>,
     loading: bool,
     error: Option<String>,
+}
+
+/// An image pick running on a job for one Data Editor form: a new
+/// icon variant's image in the item form, or a mask's image in the
+/// mask form (`data-editor-forms.md`). The native dialog replaces
+/// the window picker's list fetch; the answer lands the same way.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ImagePickTarget {
+    Variant {
+        program: EntityId<kind::Program>,
+        item: EntityId<kind::Item>,
+    },
+    Mask {
+        program: EntityId<kind::Program>,
+        mask: EntityId<kind::Mask>,
+    },
+}
+
+impl ImagePickTarget {
+    /// The asking form's path, where a failed pick is a problem.
+    fn scope(self) -> Path {
+        match self {
+            ImagePickTarget::Variant { program, item } => DataSelection::Item(item).path(program),
+            ImagePickTarget::Mask { program, mask } => DataSelection::Mask(mask).path(program),
+        }
+    }
+}
+
+/// A pick field while its job runs.
+struct PendingImagePick {
+    target: ImagePickTarget,
+    job: JobId,
+}
+
+/// One picked image, read and encoded as PNG on its job: its file's
+/// stem (a new variant's name starts from it) and its bytes.
+struct PickedImage {
+    stem: String,
+    png: Arc<[u8]>,
+}
+
+/// Why a pick gave no image. A cancelled pick is none of these: it
+/// changes nothing and reports nothing.
+#[derive(Debug, thiserror::Error)]
+enum ImagePickError {
+    /// The platform picker failed or is absent here.
+    #[error(transparent)]
+    Picker(#[from] FilePickError),
+    /// The picked file could not be read.
+    #[error("could not read {}: {source}", path.display())]
+    Read {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    /// The picked file is over the size a pick may decode.
+    #[error("the picked image {} is too large ({bytes} bytes)", path.display())]
+    TooLarge {
+        path: std::path::PathBuf,
+        bytes: usize,
+    },
+    /// The picked file does not decode as an image.
+    #[error("could not decode {} as an image: {source}", path.display())]
+    Decode {
+        path: std::path::PathBuf,
+        #[source]
+        source: image::ImageError,
+    },
+    /// The decoded image could not be encoded back as PNG.
+    #[error("could not encode the picked image as PNG: {source}")]
+    Encode {
+        #[source]
+        source: image::ImageError,
+    },
+}
+
+/// The size a picked image may be before it is refused rather than
+/// decoded: today's bounded-decode cap, in bytes.
+const MAX_PICKED_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// The image at `path` encoded as PNG: a PNG file's bytes as read,
+/// any other decodable image re-encoded. Runs on the pick's job,
+/// never in a frame.
+fn picked_image_as_png(path: &std::path::Path) -> Result<PickedImage, ImagePickError> {
+    let bytes = std::fs::read(path).map_err(|source| ImagePickError::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    if bytes.len() > MAX_PICKED_IMAGE_BYTES {
+        return Err(ImagePickError::TooLarge {
+            path: path.to_path_buf(),
+            bytes: bytes.len(),
+        });
+    }
+    let png: Arc<[u8]> = if bytes.starts_with(&PNG_SIGNATURE) {
+        Arc::from(bytes)
+    } else {
+        let decoded = image::load_from_memory(&bytes).map_err(|source| ImagePickError::Decode {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let mut out = Vec::new();
+        {
+            let encoder = image::codecs::png::PngEncoder::new(&mut out);
+            use image::ImageEncoder as _;
+            encoder
+                .write_image(
+                    &decoded.to_rgba8().into_raw(),
+                    decoded.width(),
+                    decoded.height(),
+                    image::ExtendedColorType::Rgba8,
+                )
+                .map_err(|source| ImagePickError::Encode { source })?;
+        }
+        Arc::from(out)
+    };
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    Ok(PickedImage { stem, png })
+}
+
+/// A new variant's name from its picked file's stem, with a counter
+/// while the item already holds that name. An item with no variants
+/// names its first Original in persist whatever this says.
+fn picked_variant_name(
+    stem: &str,
+    library: &Library,
+    item: EntityId<kind::Item>,
+) -> EntityName<kind::Variant> {
+    let taken: HashSet<NameKey> = library
+        .variants(item)
+        .map(|variants| {
+            variants
+                .entries()
+                .map(|(_, name, ())| name.key().clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let base = if stem.is_empty() {
+        "New variant".to_string()
+    } else {
+        stem.to_string()
+    };
+    let mut candidate = base.clone();
+    let mut counter = 2;
+    while taken.contains(&NameKey::of(&candidate)) {
+        candidate = format!("{base} {counter}");
+        counter += 1;
+    }
+    EntityName::new(candidate)
 }
 
 /// The running-program row's loaded icon for the draft binding:
@@ -864,6 +1022,9 @@ pub struct SqyreApp {
     /// The window picker over the selected program's
     /// running-program row, while it stands open.
     window_picker: Option<WindowPicker>,
+    /// An image pick running on a job for the item or mask form,
+    /// while its dialog is unanswered.
+    image_pick: Option<PendingImagePick>,
     /// Whether the picker already showed a frame (its search
     /// takes focus when it appears, `surfaces.md`).
     window_picker_seen_open: bool,
@@ -1164,6 +1325,7 @@ impl SqyreApp {
             permissions_only_needed: false,
             permissions_tried: false,
             window_picker: None,
+            image_pick: None,
             window_picker_seen_open: false,
             program_window_icon: None,
             saved_program_icon: None,
@@ -4635,6 +4797,189 @@ impl SqyreApp {
         }
     }
 
+    /// The item form's pick: a new variant's image, picked off the
+    /// UI thread (the `FilePicker` blocks, so it rides a Job like
+    /// the window list, never a frame).
+    fn start_variant_pick(&mut self) {
+        let (Some(program), Some(DataSelection::Item(item))) =
+            (self.selected_program, self.selected_data)
+        else {
+            return;
+        };
+        if self.page != PageKind::Data || self.data_tab != DataTab::Items {
+            return;
+        }
+        self.start_image_pick(
+            ImagePickTarget::Variant { program, item },
+            "Pick variant image",
+        );
+    }
+
+    /// The mask form's pick: the mask's image, replacing the one it
+    /// had. Same shape as the variant pick.
+    fn start_mask_pick(&mut self) {
+        let (Some(program), Some(DataSelection::Mask(mask))) =
+            (self.selected_program, self.selected_data)
+        else {
+            return;
+        };
+        if self.page != PageKind::Data || self.data_tab != DataTab::Masks {
+            return;
+        }
+        self.start_image_pick(ImagePickTarget::Mask { program, mask }, "Pick mask image");
+    }
+
+    /// Run one image pick on a job: the dialog, then the picked
+    /// file read and encoded as PNG off the UI thread. A second
+    /// pick while one runs, or while a macro runs or the library
+    /// is read-only, starts nothing (its button stands disabled).
+    fn start_image_pick(&mut self, target: ImagePickTarget, title: &'static str) {
+        if self.image_pick.is_some() || self.running.is_some() || !self.writable() {
+            return;
+        }
+        let picker = self.adapters.picker.clone();
+        let request = FilePickRequest {
+            title: title.to_string(),
+            start_dir: None,
+            filter: FileFilter::Images,
+        };
+        let job = self
+            .jobs
+            .spawn(move || -> Result<Option<PickedImage>, ImagePickError> {
+                match picker.pick_file(&request)? {
+                    PickOutcome::Cancelled => Ok(None),
+                    PickOutcome::Picked(path) => Ok(Some(picked_image_as_png(&path)?)),
+                }
+            });
+        self.image_pick = Some(PendingImagePick { target, job });
+    }
+
+    /// Forget a pick whose asking form is no longer showing (another
+    /// page, tab, program or entity): its answer, when it lands,
+    /// goes nowhere, like a closed window picker's list.
+    fn sync_image_pick(&mut self) {
+        let valid = self.image_pick.as_ref().is_some_and(|pending| {
+            self.page == PageKind::Data
+                && match pending.target {
+                    ImagePickTarget::Variant { program, item } => {
+                        self.data_tab == DataTab::Items
+                            && self.selected_program == Some(program)
+                            && self.selected_data == Some(DataSelection::Item(item))
+                    }
+                    ImagePickTarget::Mask { program, mask } => {
+                        self.data_tab == DataTab::Masks
+                            && self.selected_program == Some(program)
+                            && self.selected_data == Some(DataSelection::Mask(mask))
+                    }
+                }
+        });
+        if !valid {
+            self.image_pick = None;
+        }
+    }
+
+    /// Poll a finished pick job into its form: a cancel changes
+    /// nothing and reports nothing; a failure or an unreadable or
+    /// undecodable file is a problem at the form, with the draft
+    /// and the library untouched; a picked image commits through
+    /// the door as one undo step.
+    fn poll_image_pick(&mut self) {
+        let Some(pending) = self.image_pick.as_ref() else {
+            return;
+        };
+        if !self.jobs.is_done(pending.job) {
+            return;
+        }
+        let pending = self.image_pick.take().expect("pick checked above");
+        let scope = pending.target.scope();
+        match self
+            .jobs
+            .drain::<Result<Option<PickedImage>, ImagePickError>>(pending.job)
+        {
+            Some(Ok(Some(picked))) => match pending.target {
+                ImagePickTarget::Variant { program, item } => {
+                    self.apply_picked_variant(program, item, &picked, &scope)
+                }
+                ImagePickTarget::Mask { program, mask } => {
+                    self.apply_picked_mask_image(program, mask, &picked, &scope)
+                }
+            },
+            Some(Ok(None)) => {}
+            Some(Err(error)) => {
+                self.problems
+                    .lock()
+                    .error(scope, format!("Could not pick an image: {error}"));
+            }
+            None => {
+                self.problems
+                    .lock()
+                    .error(scope, "Could not pick an image: the pick result was lost");
+            }
+        }
+    }
+
+    /// A picked image becomes a new variant of `item` through the
+    /// door (its file written by persist in the same step), and is
+    /// selected afterwards like the other variant commands.
+    fn apply_picked_variant(
+        &mut self,
+        _program: EntityId<kind::Program>,
+        item: EntityId<kind::Item>,
+        picked: &PickedImage,
+        scope: &Path,
+    ) {
+        let library = self.handle.library().clone();
+        let Some(item_target) = library.target::<kind::Item>(item) else {
+            return;
+        };
+        let before: HashSet<EntityId<kind::Variant>> = library
+            .variants(item)
+            .map(|variants| variants.entries().map(|(id, _, ())| id).collect())
+            .unwrap_or_default();
+        let name = picked_variant_name(&picked.stem, &library, item);
+        let op = Op::create::<VariantImage>(
+            InItem {
+                item: item_target,
+                name,
+                overwrite: false,
+            },
+            VariantImage::png(picked.png.clone()),
+        );
+        if !self.commit_ops(vec![op], scope) {
+            return;
+        }
+        self.problems.lock().retain_not_at(scope);
+        self.refresh_derived();
+        let library = self.handle.library().clone();
+        if let Some(variants) = library.variants(item) {
+            if let Some((id, _, ())) = variants.entries().find(|(id, _, ())| !before.contains(id)) {
+                self.selected_variant = Some(id);
+            }
+        }
+    }
+
+    /// A picked image becomes `mask`'s image through the door: the
+    /// editor then previews over it with the geometry hidden,
+    /// exactly as for an image already on disk, and the stored
+    /// shape settings stay stored beneath it.
+    fn apply_picked_mask_image(
+        &mut self,
+        _program: EntityId<kind::Program>,
+        mask: EntityId<kind::Mask>,
+        picked: &PickedImage,
+        scope: &Path,
+    ) {
+        let library = self.handle.library().clone();
+        let Some(mask_target) = library.target::<kind::Mask>(mask) else {
+            return;
+        };
+        let op = Op::set_mask_image(mask_target, Some(MaskImage::png(picked.png.clone())));
+        if self.commit_ops(vec![op], scope) {
+            self.problems.lock().retain_not_at(scope);
+            self.refresh_derived();
+        }
+    }
+
     /// Resolve the row's effective leading icon from the draft
     /// binding: a listed or picked window's icon for exactly
     /// that binding, else the saved process icon while the draft
@@ -5694,6 +6039,22 @@ impl SqyreApp {
             }
             return;
         }
+        // The Data Editor's image picks (`data-editor-forms.md`):
+        // the item and mask forms' Pick buttons start a pick on a
+        // job; removing a mask's image asks first, like every
+        // delete of saved data (`surfaces.md`).
+        if field("variant-pick") {
+            self.start_variant_pick();
+            return;
+        }
+        if field("mask-pick") {
+            self.start_mask_pick();
+            return;
+        }
+        if field("mask-image-remove") {
+            self.request_delete(path);
+            return;
+        }
         // The running program row and its window picker
         // (`data-editor-forms.md`): the filter refilters the
         // picker's rows, a pick writes the draft binding, Clear
@@ -6089,6 +6450,21 @@ impl SqyreApp {
             return Some((
                 Op::delete_broken_macro(name.clone()),
                 format!("Delete macro {}?", name.as_str()),
+            ));
+        }
+        if has_field("mask-image-remove") {
+            let (Some(_program), Some(DataSelection::Mask(id))) =
+                (self.selected_program, self.selected_data)
+            else {
+                return None;
+            };
+            let name = selection_name(library, DataSelection::Mask(id))?;
+            let target = library.target::<kind::Mask>(id)?;
+            return Some((
+                Op::set_mask_image(target, None),
+                format!(
+                    "Remove the mask image for “{name}”? Searches fall back to the shape settings."
+                ),
             ));
         }
         if let Some(target) = data_target_at(path) {
@@ -7858,6 +8234,8 @@ impl App for SqyreApp {
         self.sync_logs();
         self.sync_window_picker();
         self.poll_window_picker();
+        self.sync_image_pick();
+        self.poll_image_pick();
         let palette_open_now = self.palette_open && !self.palette_seen_open;
         self.palette_seen_open = self.palette_open;
         let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
@@ -7981,6 +8359,8 @@ impl App for SqyreApp {
                     !matches!(draft, DataDraft::Program(_) | DataDraft::OverlayButton(_))
                 }) && self
                     .command_enabled(&entity_path, Command::Rename);
+                let image_actions_enabled =
+                    self.writable() && self.running.is_none() && self.image_pick.is_none();
                 let variant_rename_enabled = match (
                     self.selected_program,
                     self.selected_data,
@@ -8013,6 +8393,15 @@ impl App for SqyreApp {
                         matches!(pending.path.segments().last(), Some(Segment::Variant(_)))
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
+                let mask_remove_confirm =
+                    self.pending_delete
+                        .as_ref()
+                        .filter(|pending| {
+                            pending.path.segments().iter().any(|segment| {
+                                matches!(segment, Segment::Field("mask-image-remove"))
+                            })
+                        })
+                        .map(|pending| (pending.path.clone(), pending.message.clone()));
                 let data_confirm = self
                     .pending_delete
                     .as_ref()
@@ -8056,6 +8445,7 @@ impl App for SqyreApp {
                             renaming: &mut self.renaming_variant,
                             rename_text: &mut self.variant_rename_text,
                             variant_rename_enabled,
+                            pick_enabled: image_actions_enabled,
                             image_bytes: self.item_image_bytes.clone(),
                             item_path: entity_path.clone(),
                             zoom: &mut self.item_zoom,
@@ -8113,6 +8503,9 @@ impl App for SqyreApp {
                             }),
                             path: entity_path.clone(),
                             dirty: self.data_dirty,
+                            has_image: self.mask_has_image,
+                            image_actions_enabled,
+                            confirm_remove: mask_remove_confirm,
                         })),
                         None,
                     ),
@@ -12616,6 +13009,567 @@ mod tests {
                 .iter()
                 .map(|p| p.message.as_str())
                 .collect::<Vec<_>>()
+        );
+    }
+
+    /// A 1x1 red RGBA PNG, the picked file's bytes.
+    const ONE_PIXEL_PNG: [u8; 70] = [
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
+        0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
+        31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+
+    /// Create item `name` in `program` through the door and select its id.
+    fn commit_item(
+        app: &mut SqyreApp,
+        program_id: EntityId<kind::Program>,
+        name: &str,
+    ) -> EntityId<kind::Item> {
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let op = Op::create::<Item>(
+            InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::Item>::new(name),
+            },
+            Item::default(),
+        );
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+        let library = app.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("program");
+        let id = program
+            .items
+            .entries()
+            .find(|(_, n, _)| n.as_str() == name)
+            .map(|(id, _, _)| id)
+            .expect("item created");
+        id
+    }
+
+    /// Give `item` a variant `name` holding `bytes`, through the door.
+    fn commit_variant(app: &mut SqyreApp, item_id: EntityId<kind::Item>, name: &str, bytes: &[u8]) {
+        use sqyre_next_persist::VariantImage;
+        let item_target = app
+            .handle
+            .library()
+            .target::<kind::Item>(item_id)
+            .expect("item target");
+        let op = Op::create::<VariantImage>(
+            InItem {
+                item: item_target,
+                name: EntityName::<kind::Variant>::new(name),
+                overwrite: false,
+            },
+            VariantImage::png(bytes.to_vec()),
+        );
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+    }
+
+    /// Create mask `name` with `mask` in `program` through the door.
+    fn commit_mask(
+        app: &mut SqyreApp,
+        program_id: EntityId<kind::Program>,
+        name: &str,
+        mask: Mask,
+    ) -> EntityId<kind::Mask> {
+        let program_target = app
+            .handle
+            .library()
+            .target::<kind::Program>(program_id)
+            .expect("program target");
+        let op = Op::create::<Mask>(
+            InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::Mask>::new(name),
+            },
+            mask,
+        );
+        assert!(app.commit_ops(vec![op], &Path::root()));
+        app.refresh_derived();
+        let library = app.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("program");
+        let id = program
+            .masks
+            .entries()
+            .find(|(_, n, _)| n.as_str() == name)
+            .map(|(id, _, _)| id)
+            .expect("mask created");
+        id
+    }
+
+    /// A file a scripted pick can answer with, outside the data dir.
+    fn write_pick(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
+        let incoming = dir.path().join("incoming");
+        std::fs::create_dir_all(&incoming).expect("incoming folder");
+        let path = incoming.join(name);
+        std::fs::write(&path, bytes).expect("picked file written");
+        path
+    }
+
+    /// The Data Editor on `item` of `program`, its form showing.
+    fn data_editor_on_item(
+        app: SqyreApp,
+        program: &str,
+        item: &str,
+    ) -> sqyre_next_ui::test::Harness<SqyreApp> {
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label(program);
+        harness.run_steps(2);
+        harness.click_label("Items");
+        harness.run_steps(2);
+        harness.click_label(item);
+        harness.run_steps(2);
+        harness
+    }
+
+    /// The Data Editor on `mask` of `program`, its form showing.
+    fn data_editor_on_mask(
+        app: SqyreApp,
+        program: &str,
+        mask: &str,
+    ) -> sqyre_next_ui::test::Harness<SqyreApp> {
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Data Editor");
+        harness.run_steps(2);
+        harness.click_label(program);
+        harness.run_steps(2);
+        harness.click_label("Masks");
+        harness.run_steps(2);
+        harness.click_label(mask);
+        harness.run_steps(2);
+        harness
+    }
+
+    /// The problems reported exactly at `path`, as messages.
+    fn problems_at(app: &SqyreApp, path: &Path) -> Vec<String> {
+        app.problems
+            .lock()
+            .at(path)
+            .map(|problem| problem.message.clone())
+            .collect()
+    }
+
+    #[test]
+    fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
+        use sqyre_next_domain::StackSize;
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let item_id = commit_item(&mut app, program_id, "Bag");
+        commit_variant(&mut app, item_id, "Original", b"one");
+        let picked = write_pick(&dir, "gold.png", &ONE_PIXEL_PNG);
+        let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
+        app.adapters.picker = picker.clone();
+
+        let mut harness = data_editor_on_item(app, "Game", "Bag");
+        assert!(
+            harness.has_label("Pick variant image"),
+            "the item form offers the pick beside its variants"
+        );
+        harness.click_label("Pick variant image");
+        harness.run_steps(6);
+
+        let asked = picker.asked();
+        assert_eq!(asked.len(), 1, "one pick asked");
+        assert_eq!(asked[0].filter, FileFilter::Images, "an images pick");
+        let gold_file = dir.path().join("data/images/icons/Game/Bag~gold.png");
+        assert_eq!(
+            std::fs::read(&gold_file).expect("the variant file was written"),
+            ONE_PIXEL_PNG.to_vec(),
+            "the picked bytes are the variant's"
+        );
+        {
+            let state = harness.state();
+            let names: Vec<&str> = state
+                .variant_rows
+                .iter()
+                .map(|row| row.name.as_str())
+                .collect();
+            assert_eq!(names.len(), 2, "the new variant lists: {names:?}");
+            assert!(names.contains(&"gold"), "gold lists: {names:?}");
+            let gold_id = state
+                .variant_rows
+                .iter()
+                .find(|row| row.name == "gold")
+                .map(|row| row.id)
+                .expect("gold row");
+            assert_eq!(
+                state.selected_variant,
+                Some(gold_id),
+                "the picked variant is selected afterwards"
+            );
+            assert_eq!(
+                state.item_image_bytes.as_deref(),
+                Some(&ONE_PIXEL_PNG[..]),
+                "the form shows the picked image"
+            );
+        }
+        // Saving the item's own edits leaves the variant standing.
+        let item_path = DataSelection::Item(item_id).path(program_id);
+        {
+            let state = harness.state_mut();
+            match &mut state.data_draft {
+                Some(DataDraft::Item(draft)) => {
+                    draft.value.stack_max =
+                        StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
+                }
+                _other => panic!("item draft open"),
+            }
+            state.recompute_data_dirty();
+            state.apply(vec![Intent::Run(item_path.clone(), Command::Save)]);
+        }
+        harness.run_steps(2);
+        assert!(
+            harness
+                .state()
+                .variant_rows
+                .iter()
+                .any(|row| row.name == "gold"),
+            "the variant survives the item's Save"
+        );
+        // Undo walks the Save back, then the pick's commit: the
+        // variant and its file go; redo brings both back.
+        {
+            let state = harness.state_mut();
+            state.apply(vec![
+                Intent::Run(Path::root(), Command::Undo),
+                Intent::Run(Path::root(), Command::Undo),
+            ]);
+        }
+        harness.run_steps(4);
+        {
+            let state = harness.state();
+            let names: Vec<&str> = state
+                .variant_rows
+                .iter()
+                .map(|row| row.name.as_str())
+                .collect();
+            assert_eq!(names, ["Original"], "undo took the picked variant");
+        }
+        assert!(!gold_file.is_file(), "undo took its file");
+        {
+            let state = harness.state_mut();
+            state.apply(vec![
+                Intent::Run(Path::root(), Command::Redo),
+                Intent::Run(Path::root(), Command::Redo),
+            ]);
+        }
+        harness.run_steps(4);
+        assert!(
+            harness
+                .state()
+                .variant_rows
+                .iter()
+                .any(|row| row.name == "gold"),
+            "redo brought the picked variant back"
+        );
+        assert_eq!(
+            std::fs::read(&gold_file).expect("redo restored the file"),
+            ONE_PIXEL_PNG.to_vec()
+        );
+    }
+
+    #[test]
+    fn a_first_picked_variant_is_original_with_the_picked_bytes() {
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let item_id = commit_item(&mut app, program_id, "Bag");
+        let picked = write_pick(&dir, "gold.png", &ONE_PIXEL_PNG);
+        let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
+        app.adapters.picker = picker;
+
+        let mut harness = data_editor_on_item(app, "Game", "Bag");
+        harness.click_label("Pick variant image");
+        harness.run_steps(6);
+        let state = harness.state();
+        let names: Vec<&str> = state
+            .variant_rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Original"], "an item's first variant is Original");
+        assert_eq!(
+            state.selected_variant,
+            state.variant_rows.first().map(|row| row.id),
+            "the picked variant is selected"
+        );
+        assert_eq!(
+            state.item_image_bytes.as_deref(),
+            Some(&ONE_PIXEL_PNG[..]),
+            "the variant starts from the picked image, not a blank"
+        );
+        let file = dir.path().join("data/images/icons/Game/Bag~Original.png");
+        assert_eq!(
+            std::fs::read(&file).expect("the variant file was written"),
+            ONE_PIXEL_PNG.to_vec()
+        );
+        let _ = item_id;
+    }
+
+    #[test]
+    fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
+        use sqyre_next_domain::{Percent, ScalarValue};
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let mask_id = commit_mask(&mut app, program_id, "Round", Mask::default());
+        let picked = write_pick(&dir, "ring.png", &ONE_PIXEL_PNG);
+        let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
+        app.adapters.picker = picker.clone();
+
+        let mut harness = data_editor_on_mask(app, "Game", "Round");
+        assert!(harness.has_label("Centre x"), "the shape fields stand");
+        assert!(
+            !harness.has_label("Remove mask image"),
+            "no image, no remove"
+        );
+        // A saved shape edit the image must not lose.
+        let mask_path = DataSelection::Mask(mask_id).path(program_id);
+        {
+            let state = harness.state_mut();
+            match &mut state.data_draft {
+                Some(DataDraft::Mask(draft)) => {
+                    draft.value.base = Percent(ScalarValue::Int(25));
+                }
+                _other => panic!("mask draft open"),
+            }
+            state.recompute_data_dirty();
+            state.apply(vec![Intent::Run(mask_path.clone(), Command::Save)]);
+        }
+        harness.run_steps(2);
+
+        harness.click_label("Pick mask image");
+        harness.run_steps(6);
+        let asked = picker.asked();
+        assert_eq!(asked.len(), 1, "one pick asked");
+        assert_eq!(asked[0].filter, FileFilter::Images, "an images pick");
+        let mask_file = dir.path().join("data/images/masks/Game/Round.png");
+        assert_eq!(
+            std::fs::read(&mask_file).expect("the mask image was written"),
+            ONE_PIXEL_PNG.to_vec()
+        );
+        {
+            let state = harness.state();
+            assert!(state.mask_has_image, "the mask has its picked image");
+            assert_eq!(
+                state.mask_image_bytes.as_deref(),
+                Some(&ONE_PIXEL_PNG[..]),
+                "the editor previews over the picked image"
+            );
+        }
+        assert!(
+            !harness.has_label("Centre x"),
+            "the shape geometry hides while the image stands"
+        );
+        assert!(
+            harness.has_label_contains("Shape settings are kept"),
+            "the form says the shape settings stay"
+        );
+        assert!(harness.has_label("Remove mask image"));
+
+        harness.click_label("Remove mask image");
+        harness.run_steps(6);
+        assert!(
+            harness.has_label_contains("Remove the mask image"),
+            "removing asks first"
+        );
+        assert!(mask_file.is_file(), "nothing removed before confirming");
+        harness.click_label("Remove");
+        harness.run_steps(4);
+        {
+            let state = harness.state();
+            assert!(!state.mask_has_image, "the image is gone");
+            assert_eq!(state.mask_image_bytes, None);
+            let library = state.handle.library().clone();
+            let (_, program) = library.programs().by_id(program_id).expect("Game");
+            let (_, mask) = program.masks.by_id(mask_id).expect("Round kept");
+            assert_eq!(
+                mask.base,
+                Percent(ScalarValue::Int(25)),
+                "the stored shape settings survive beneath the image"
+            );
+        }
+        assert!(!mask_file.is_file(), "the image file left with the removal");
+        assert!(
+            harness.has_label("Centre x"),
+            "removal falls back to the shape fields"
+        );
+    }
+
+    #[test]
+    fn cancelling_a_variant_image_pick_changes_nothing() {
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let item_id = commit_item(&mut app, program_id, "Bag");
+        commit_variant(&mut app, item_id, "Original", b"one");
+        let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Cancelled)]));
+        app.adapters.picker = picker.clone();
+
+        let mut harness = data_editor_on_item(app, "Game", "Bag");
+        harness.click_label("Pick variant image");
+        harness.run_steps(6);
+        assert_eq!(picker.asked().len(), 1, "the pick was asked");
+        let state = harness.state();
+        let names: Vec<&str> = state
+            .variant_rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Original"], "cancel created nothing");
+        let item_path = DataSelection::Item(item_id).path(program_id);
+        assert!(
+            problems_at(state, &item_path).is_empty(),
+            "cancel reports nothing"
+        );
+        let gold = dir.path().join("data/images/icons/Game/Bag~gold.png");
+        assert!(!gold.is_file());
+    }
+
+    #[test]
+    fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let mask_id = commit_mask(&mut app, program_id, "Round", Mask::default());
+        let picker = Arc::new(ScriptedPicker::new(vec![
+            Ok(PickOutcome::Cancelled),
+            Err(FilePickError::Unsupported),
+        ]));
+        app.adapters.picker = picker.clone();
+
+        let mut harness = data_editor_on_mask(app, "Game", "Round");
+        let mask_path = DataSelection::Mask(mask_id).path(program_id);
+        harness.click_label("Pick mask image");
+        harness.run_steps(6);
+        {
+            let state = harness.state();
+            assert!(!state.mask_has_image, "cancel set no image");
+            assert!(
+                problems_at(state, &mask_path).is_empty(),
+                "cancel reports nothing at the mask form"
+            );
+        }
+        harness.click_label("Pick mask image");
+        harness.run_steps(6);
+        assert_eq!(picker.asked().len(), 2, "both picks were asked");
+        {
+            let state = harness.state();
+            assert!(!state.mask_has_image, "a failed pick set no image");
+            let problems = problems_at(state, &mask_path);
+            assert!(
+                problems.iter().any(|message| {
+                    message.contains("Could not pick an image") && message.contains("not available")
+                }),
+                "the failure is a problem at the mask form: {problems:?}"
+            );
+        }
+        let file = dir.path().join("data/images/masks/Game/Round.png");
+        assert!(!file.is_file(), "nothing was created");
+        assert!(harness.has_label("Centre x"), "the shape fields stand");
+    }
+
+    #[test]
+    fn a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing() {
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, _dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let item_id = commit_item(&mut app, program_id, "Bag");
+        commit_variant(&mut app, item_id, "Original", b"one");
+        let picker = Arc::new(ScriptedPicker::new(vec![Err(FilePickError::Unsupported)]));
+        app.adapters.picker = picker;
+
+        let mut harness = data_editor_on_item(app, "Game", "Bag");
+        harness.click_label("Pick variant image");
+        harness.run_steps(6);
+        let state = harness.state();
+        let names: Vec<&str> = state
+            .variant_rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Original"], "a failed pick created nothing");
+        let item_path = DataSelection::Item(item_id).path(program_id);
+        let problems = problems_at(state, &item_path);
+        assert!(
+            problems.iter().any(|message| {
+                message.contains("Could not pick an image") && message.contains("not available")
+            }),
+            "the failure is a problem at the item form: {problems:?}"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing() {
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let item_id = commit_item(&mut app, program_id, "Bag");
+        commit_variant(&mut app, item_id, "Original", b"one");
+        let missing = dir.path().join("incoming/gone.png");
+        let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(missing))]));
+        app.adapters.picker = picker;
+
+        let mut harness = data_editor_on_item(app, "Game", "Bag");
+        harness.click_label("Pick variant image");
+        harness.run_steps(6);
+        let state = harness.state();
+        let names: Vec<&str> = state
+            .variant_rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Original"], "an unreadable pick created nothing");
+        let item_path = DataSelection::Item(item_id).path(program_id);
+        let problems = problems_at(state, &item_path);
+        assert!(
+            problems
+                .iter()
+                .any(|message| message.contains("could not read")),
+            "the unreadable file is a problem at the item form: {problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing() {
+        use sqyre_next_ports::test_support::ScriptedPicker;
+        let (mut app, dir) = fixture_app();
+        let program_id = commit_program(&mut app, "Game");
+        let item_id = commit_item(&mut app, program_id, "Bag");
+        commit_variant(&mut app, item_id, "Original", b"one");
+        let picked = write_pick(&dir, "notes.png", b"not an image");
+        let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
+        app.adapters.picker = picker;
+
+        let mut harness = data_editor_on_item(app, "Game", "Bag");
+        harness.click_label("Pick variant image");
+        harness.run_steps(6);
+        let state = harness.state();
+        let names: Vec<&str> = state
+            .variant_rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Original"], "a non-image pick created nothing");
+        let item_path = DataSelection::Item(item_id).path(program_id);
+        let problems = problems_at(state, &item_path);
+        assert!(
+            problems
+                .iter()
+                .any(|message| message.contains("could not decode")),
+            "the non-image file is a problem at the item form: {problems:?}"
         );
     }
 

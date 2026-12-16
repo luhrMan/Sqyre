@@ -78,6 +78,7 @@ pub mod glyph {
     pub const FOLDER: &str = regular::FOLDER;
     pub const GEAR: &str = regular::GEAR;
     pub const HOUSE: &str = regular::HOUSE;
+    pub const IMAGE: &str = regular::IMAGE;
     pub const MAGNIFYING_GLASS: &str = regular::MAGNIFYING_GLASS;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;

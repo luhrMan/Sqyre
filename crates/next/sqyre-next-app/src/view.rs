@@ -3242,6 +3242,8 @@ pub struct ItemFormView<'a> {
     pub rename_text: &'a mut String,
     /// Whether renaming the variant may run.
     pub variant_rename_enabled: bool,
+    /// Whether picking a new variant's image may run.
+    pub pick_enabled: bool,
     /// The selected variant's image bytes, when its file reads.
     pub image_bytes: Option<std::sync::Arc<[u8]>>,
     pub item_path: Path,
@@ -3301,6 +3303,15 @@ impl View for ItemFormView<'_> {
                 }
             }
         }
+        if cx.icon_button_enabled(
+            ButtonIcon::Glyph(glyph::PLUS),
+            "Pick variant image",
+            self.pick_enabled,
+            "A macro is running, or the library is read-only",
+        ) {
+            let path = cx.child_path(Segment::Field("variant-pick"));
+            cx.intent(Intent::Edited(path));
+        }
         if let Some((path, message)) = &self.confirm_delete {
             if matches!(path.segments().last(), Some(Segment::Variant(_))) {
                 cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
@@ -3354,7 +3365,8 @@ impl View for SearchAreaFormView<'_> {
     }
 }
 
-/// Right, Masks tab: the mask's name row, its editor (shape fields
+/// Right, Masks tab: the mask's name row, its image actions
+/// (pick one, or remove the one it has), its editor (shape fields
 /// or, while it has an image, only Inverse — plus the live preview
 /// scrim), and the Update strip.
 pub struct MaskFormView<'a> {
@@ -3362,16 +3374,50 @@ pub struct MaskFormView<'a> {
     pub editor: Option<MaskEditor<'a>>,
     pub path: Path,
     pub dirty: bool,
+    /// Whether the mask has an image on disk (its Remove stands
+    /// only then).
+    pub has_image: bool,
+    /// Whether picking or removing the image may run.
+    pub image_actions_enabled: bool,
+    /// A mask-image removal awaiting confirmation: its path and prompt.
+    pub confirm_remove: Option<(Path, String)>,
 }
 
 impl View for MaskFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
         match self.editor.as_mut() {
-            Some(editor) => editor.show(cx),
+            Some(editor) => {
+                cx.horizontal(|cx| {
+                    if cx.icon_button_enabled(
+                        ButtonIcon::Glyph(glyph::IMAGE),
+                        "Pick mask image",
+                        self.image_actions_enabled,
+                        "A macro is running, or the library is read-only",
+                    ) {
+                        let path = cx.child_path(Segment::Field("mask-pick"));
+                        cx.intent(Intent::Edited(path));
+                    }
+                    if self.has_image
+                        && cx.icon_button_enabled(
+                            ButtonIcon::Glyph(glyph::ERASER),
+                            "Remove mask image",
+                            self.image_actions_enabled,
+                            "A macro is running, or the library is read-only",
+                        )
+                    {
+                        let path = cx.child_path(Segment::Field("mask-image-remove"));
+                        cx.intent(Intent::Edited(path));
+                    }
+                });
+                editor.show(cx);
+            }
             None => {
                 cx.text("Select a mask");
             }
+        }
+        if let Some((path, message)) = &self.confirm_remove {
+            cx.confirm_prompt(path, message, "Remove", ButtonIcon::Glyph(glyph::ERASER));
         }
         cx.update_strip(&self.path.clone(), "mask", self.dirty);
     }

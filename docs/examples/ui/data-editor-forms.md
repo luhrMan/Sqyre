@@ -6,6 +6,8 @@ The program form identifies a bound app with one icon, and the folder opens that
 
 A collection picks out parts of the catalog: an atlas collects search areas and points from the active resolution bucket, and a search-area cell pick collects cells of one search area's grid. Editing a collection changes only the collection; what it refers to stays in the catalog.
 
+An item's icon variants and a mask's image can start from a picked image file; a mask without one keeps its shape settings.
+
 An overlay button belongs to a program and starts one macro; how it is named after that macro and follows it is in [entities.md](entities.md).
 
 ## Rules
@@ -31,9 +33,17 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - A drag works on the selection from when the pointer went down ([surfaces.md](surfaces.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own selection stroke inside the cell.
 
+### Item images
+
+- Pick variant image starts a new variant from the picked image, through the same commit door as every other change: an item's first variant is Original, a later one takes the picked file's name with a counter while that name is taken, and the new variant is selected afterwards.
+- Cancelling the pick changes nothing and reports nothing. A pick that fails, or a file that no longer reads or does not decode as an image, is a problem at the item form and creates nothing.
+
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
+- Pick mask image sets the mask's image from the picked file, replacing any image it had. While an image is set the shape geometry is hidden and unused, the shape settings stay stored, and the editor previews over the image.
+- Remove mask image asks first ([surfaces.md](surfaces.md)); removing the image falls back to the stored shape settings.
+- Cancelling the pick changes nothing and reports nothing. A failed pick is a problem at the mask form, and the mask is unchanged.
 ### Overlay buttons
 
 - Overlay buttons are stored in their program.
@@ -97,10 +107,31 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - the one where Game's Inv search area has a saved image on disk and is selected in the Data Editor → its bytes reach the editor's canvas and the walk's cell-canvas geometry for the same area
   `Test: crates/next/sqyre-next-app/src/lib.rs::a_search_areas_saved_image_reaches_its_canvases`
 
+### Item images
+
+- the one where Bag, holding Original, picks gold.png → a gold variant is created with the picked bytes, selected with its image showing, and both survive the item's Save and an undo/redo through the door
+  `Test: crates/next/sqyre-next-app/src/lib.rs::picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes`
+- the one where Bag has no variant yet and picks gold.png → its first variant is Original, holding the picked image rather than a blank
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_first_picked_variant_is_original_with_the_picked_bytes`
+- the one where the variant pick is cancelled → Bag's variants are unchanged and no problem stands at the item form
+  `Test: crates/next/sqyre-next-app/src/lib.rs::cancelling_a_variant_image_pick_changes_nothing`
+- the one where picking fails for Bag → the failure is a problem at the item form and no variant is created
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
+- the one where the picked file no longer reads → the failure is a problem at the item form and no variant is created
+  `Test: crates/next/sqyre-next-app/src/lib.rs::an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing`
+- the one where the picked file does not decode as an image → the failure is a problem at the item form and no variant is created
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
+
 ### Masks
 
 - the one where a circle mask and a rectangle mask are edited → the circle's base and height and the rectangle's radius are left unused, hidden and unchecked, their values kept
   `Test: crates/next/sqyre-next-domain/src/program.rs::a_mask_leaves_unused_what_its_shape_has_not`
+- the one where Round, its shape width saved at 25, picks ring.png → the mask image is the picked bytes, the shape fields hide, the form says the shape settings stay, and the stored width is still 25 beneath the image
+  `Test: crates/next/sqyre-next-app/src/lib.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
+- the one where Round's picked image is removed and the prompt confirmed → the image file is gone and the saved shape fields stand again, width still 25
+  `Test: crates/next/sqyre-next-app/src/lib.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
+- the one where Round's mask pick is cancelled, then fails → the cancel changes nothing and reports nothing; the failure is a problem at the mask form, no image is set, and the shape fields stand
+  `Test: crates/next/sqyre-next-app/src/lib.rs::a_cancelled_or_failed_mask_image_pick_changes_nothing`
 
 ### Overlay buttons
 

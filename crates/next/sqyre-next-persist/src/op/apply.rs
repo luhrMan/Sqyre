@@ -5,8 +5,8 @@
 //! follows through every reference in the copy's macros and programs.
 
 use super::{
-    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, OfProgram, Replace, Updated,
-    VariantImage,
+    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, MaskImage, OfProgram, Replace,
+    Updated, VariantImage,
 };
 use crate::files::{self, FileStep};
 use crate::Library;
@@ -315,6 +315,7 @@ impl Preview {
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
             Change::SeedTemporaryProgram => self.seed_temporary_program(),
             Change::SeedQuickAccessHub => self.seed_quick_access_hub(),
+            Change::SetMaskImage { target, image } => self.set_mask_image(*target, image),
             Change::ReplaceMacroDocument {
                 replaces,
                 name,
@@ -422,6 +423,38 @@ impl Preview {
             to: path,
             png: image.shared(),
         });
+        self.files.extend(steps);
+        Ok(())
+    }
+
+    /// A mask's image set or removed: the file it had goes to the
+    /// trash (undo brings it back), then the new bytes are written
+    /// when `image` says so. The mask itself does not change.
+    fn set_mask_image(
+        &mut self,
+        target: EntityId<kind::Mask>,
+        image: &Option<MaskImage>,
+    ) -> Result<()> {
+        let found = locate::<kind::Mask>(&self.library, target).ok_or(CommitError::NotFound(
+            EntityKind::Of(ProgramEntityKind::Mask),
+        ))?;
+        let path = files::entity_file(
+            EntityKind::Of(ProgramEntityKind::Mask),
+            &found.program_name,
+            found.name.as_str(),
+        )
+        // A mask's file is its one image, so it always has a layout.
+        .expect("a mask has a file layout");
+        let mut steps = vec![FileStep::Trash {
+            path: path.clone(),
+            required: false,
+        }];
+        if let Some(image) = image {
+            steps.push(FileStep::Write {
+                to: path,
+                png: image.shared(),
+            });
+        }
         self.files.extend(steps);
         Ok(())
     }

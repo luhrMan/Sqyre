@@ -1,7 +1,7 @@
 use super::*;
-use crate::op::{InItem, Replace, VariantImage};
+use crate::op::{InItem, InProgram, MaskImage, Replace, VariantImage};
 use crate::Target;
-use sqyre_next_domain::{kind, EntityName, MacroMeta, NameKey};
+use sqyre_next_domain::{kind, EntityName, MacroMeta, Mask, NameKey};
 
 const DB: &str = r#"macros:
   Farm:
@@ -400,6 +400,88 @@ fn overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restore
         )
         .unwrap_err();
     assert!(matches!(taken, CommitError::Taken(_)), "{taken}");
+}
+
+/// A mask's image is set, replaced and removed through the door: the
+/// mask itself never changes, the old bytes wait in the trash, and
+/// undo walks each step back.
+#[test]
+fn a_masks_image_is_set_replaced_and_removed_and_undo_restores_it() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+    let game = writer.library().programs().id(&key("Game")).unwrap();
+    let game_target = writer.library().target(game).unwrap();
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::create::<Mask>(
+            InProgram {
+                program: game_target,
+                at: (),
+                name: EntityName::new("Round"),
+            },
+            Mask::default(),
+        )],
+    );
+    let mask = {
+        let library = writer.library();
+        let id = library
+            .programs()
+            .by_id(game)
+            .unwrap()
+            .1
+            .masks
+            .id(&key("Round"))
+            .unwrap();
+        library.target(id).unwrap()
+    };
+    let file = "images/masks/Game/Round.png";
+    assert!(content(&data, file).is_none(), "no image yet");
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::set_mask_image(
+            mask,
+            Some(MaskImage::png(b"one".to_vec())),
+        )],
+    );
+    assert_eq!(content(&data, file).as_deref(), Some(&b"one"[..]));
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::set_mask_image(
+            mask,
+            Some(MaskImage::png(b"two".to_vec())),
+        )],
+    );
+    assert_eq!(content(&data, file).as_deref(), Some(&b"two"[..]));
+    assert!(
+        trashed(&data, file, b"one"),
+        "the replaced bytes wait in the trash"
+    );
+
+    commit(writer, &mut filters, vec![Op::set_mask_image(mask, None)]);
+    assert!(content(&data, file).is_none(), "removing takes the file");
+    assert!(trashed(&data, file, b"two"));
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(
+        content(&data, file).as_deref(),
+        Some(&b"two"[..]),
+        "undo removal"
+    );
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(
+        content(&data, file).as_deref(),
+        Some(&b"one"[..]),
+        "undo replace"
+    );
+    writer.undo(live(&mut filters)).unwrap();
+    assert!(content(&data, file).is_none(), "undo set");
 }
 
 /// Original can't be renamed or deleted, and an item keeps its last variant,

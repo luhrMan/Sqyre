@@ -5493,6 +5493,7 @@ dependencies = [
 name = "sqyre-next-app"
 version = "0.1.0"
 dependencies = [
+ "image",
  "parking_lot 0.13.0",
  "serde",
  "serde_json",

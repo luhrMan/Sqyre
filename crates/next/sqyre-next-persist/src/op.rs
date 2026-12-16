@@ -128,6 +128,31 @@ impl VariantImage {
     }
 }
 
+/// The PNG bytes of one mask's image. A mask's shape settings are its
+/// draft; its image is a file beside the mask ops, set or removed by
+/// [`Op::set_mask_image`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaskImage {
+    png: Arc<[u8]>,
+}
+
+impl MaskImage {
+    /// The bytes of an encoded PNG.
+    pub fn png(bytes: impl Into<Arc<[u8]>>) -> Self {
+        Self { png: bytes.into() }
+    }
+
+    /// The encoded PNG.
+    pub fn bytes(&self) -> &[u8] {
+        &self.png
+    }
+
+    /// The bytes, shared with a commit's file step.
+    pub(crate) fn shared(&self) -> Arc<[u8]> {
+        self.png.clone()
+    }
+}
+
 /// How a rename onto a taken name treats the entity holding that name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Replace {
@@ -243,6 +268,20 @@ impl Op {
         }
     }
 
+    /// The mask `target`'s image set from `image`, replacing the one it
+    /// had, or removed when `image` is `None`. The mask's shape
+    /// settings stay stored either way; searches fall back to them
+    /// while no image file is there. One undo step: the replaced or
+    /// removed file waits in the trash.
+    pub fn set_mask_image(target: Target<kind::Mask>, image: Option<MaskImage>) -> Op {
+        Op {
+            change: Change::SetMaskImage {
+                target: target.id,
+                image,
+            },
+        }
+    }
+
     /// The action moved into list `to` of a tree, at `slot`.
     pub fn move_action(target: Target<kind::Action>, to: TreeNodeRef, slot: InsertSlot) -> Op {
         Op {
@@ -275,6 +314,11 @@ pub(crate) enum Change {
     /// The Quick Access Hub button is seeded into General (or its
     /// locked face repaired): created with General, never by a user op.
     SeedQuickAccessHub,
+    /// A mask's image set from `image`, or removed when `None`.
+    SetMaskImage {
+        target: EntityId<kind::Mask>,
+        image: Option<MaskImage>,
+    },
     /// A whole macro document replaces the macro it names (or joins
     /// the library when `replaces` is `None`).
     ReplaceMacroDocument {
