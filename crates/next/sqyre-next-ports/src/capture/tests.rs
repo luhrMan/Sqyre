@@ -71,6 +71,19 @@ fn capture_area_clamps_then_captures() {
 }
 
 #[test]
+fn a_solid_desktop_refuses_a_capture_outside_it() {
+    let capturer = SolidCapturer::new(DesktopRect::new(0, 0, 50, 40), [9, 8, 7]);
+    assert!(matches!(
+        capturer.capture(DesktopRect::new(60, 0, 1, 1), Freshness::Latest),
+        Err(CaptureError::OutsideDesktop { .. })
+    ));
+    assert!(matches!(
+        capturer.capture(DesktopRect::new(10, 10, 0, 5), Freshness::Latest),
+        Err(CaptureError::EmptyArea { .. })
+    ));
+}
+
+#[test]
 fn a_layout_offers_at_least_one_monitor() {
     let none = FixedMonitors::new(Vec::new());
     assert_eq!(none.count(), 1);

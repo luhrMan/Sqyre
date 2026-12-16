@@ -55,6 +55,18 @@ impl ScreenCapturer for SolidCapturer {
     }
 
     fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError> {
+        // The desktop ends at its bounds, as a real capturer's does:
+        // a caller asking outside them gets the same refusal.
+        if rect.is_empty() {
+            return Err(CaptureError::EmptyArea { area: rect });
+        }
+        if rect.x < self.bounds.x
+            || rect.y < self.bounds.y
+            || rect.right() > self.bounds.right()
+            || rect.bottom() > self.bounds.bottom()
+        {
+            return Err(CaptureError::OutsideDesktop { area: rect });
+        }
         let frame = {
             let mut frame = self.frame.lock();
             if freshness == Freshness::Fresh {
