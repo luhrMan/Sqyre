@@ -2,7 +2,7 @@
 //!
 //! Pure logic only: the platform [`crate::marks::MarkSurface`]s draw the rectangles.
 
-use sqyre_ports::DesktopRect;
+use sqyre_next_ports::DesktopRect;
 
 /// Thickness (px) of each outline edge window.
 pub(crate) const EDGE_PX: i32 = 2;

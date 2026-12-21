@@ -4,6 +4,8 @@
 //! The display is the whole virtual desktop: one monitor at (0, 0) in physical pixels,
 //! the same space accessibility gestures use.
 
+use crate::AutomationError;
+use crate::RgbCapture;
 use crate::{
     crop_packed_rgba, crop_packed_rgba_to_rgb, CaptureError, NotReady, ProcessIcon, WindowInfo,
     PROCESS_ICON_TARGET_PX,
@@ -12,7 +14,7 @@ use image::RgbaImage;
 use sqyre_android::{
     bridge, frames, prefer_screenshot, AndroidError, Frame, LaunchableApp, Projection,
 };
-use sqyre_ports::{AutomationError, DesktopRect, RgbCapture};
+use sqyre_next_ports::DesktopRect;
 use std::time::Duration;
 
 /// How long one capture waits for the projection to deliver a frame.
@@ -64,7 +66,7 @@ impl OsCapturer {
         let _omit = crate::detection_omit_guard();
         let fresh = fresh || crate::detection_omit_needs_fresh_frame();
         let vb = self.virtual_bounds_ref().ok();
-        let rect = sqyre_ports::clamp_search_rect(left, top, right, bottom, vb)?;
+        let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
         let (generation, frame) = load_frame(fresh)?;
         Ok((to_rgb(&frame, rect)?, rect, generation))
     }
@@ -126,7 +128,7 @@ fn load_frame(fresh: bool) -> Result<(u64, Frame), CaptureError> {
 /// One accessibility screenshot. A recent cached frame satisfies a non-fresh read.
 /// Failure is a real error: it must not look like consent is still pending.
 fn screenshot_frame(fresh: bool) -> Result<(u64, Frame), CaptureError> {
-    sqyre_ports::mark_site(if fresh {
+    sqyre_next_ports::diag::mark_site(if fresh {
         "cap:shot:fresh"
     } else {
         "cap:shot:latest"
@@ -146,18 +148,18 @@ fn shot_error(error: AndroidError) -> CaptureError {
 }
 
 fn latest_frame() -> Result<(u64, Frame), CaptureError> {
-    sqyre_ports::mark_site("cap:latest:req");
+    sqyre_next_ports::diag::mark_site("cap:latest:req");
     let t = std::time::Instant::now();
     let r = frames()
         .latest(FRAME_WAIT)
         .map_err(start_projection_on_error);
-    sqyre_ports::mark_site(if r.is_ok() {
+    sqyre_next_ports::diag::mark_site(if r.is_ok() {
         "cap:latest:ok"
     } else {
         "cap:latest:err"
     });
     if t.elapsed() > Duration::from_millis(400) {
-        sqyre_ports::note(&format!(
+        sqyre_next_ports::diag::note(&format!(
             "cap: latest slow elapsed={}ms ok={}",
             t.elapsed().as_millis(),
             r.is_ok()
@@ -167,18 +169,18 @@ fn latest_frame() -> Result<(u64, Frame), CaptureError> {
 }
 
 fn fresh_frame() -> Result<(u64, Frame), CaptureError> {
-    sqyre_ports::mark_site("cap:fresh:req");
+    sqyre_next_ports::diag::mark_site("cap:fresh:req");
     let t = std::time::Instant::now();
     let r = frames()
         .fresh(FRAME_WAIT)
         .map_err(start_projection_on_error);
-    sqyre_ports::mark_site(if r.is_ok() {
+    sqyre_next_ports::diag::mark_site(if r.is_ok() {
         "cap:fresh:ok"
     } else {
         "cap:fresh:err"
     });
     if t.elapsed() > Duration::from_millis(400) {
-        sqyre_ports::note(&format!(
+        sqyre_next_ports::diag::note(&format!(
             "cap: fresh slow elapsed={}ms ok={}",
             t.elapsed().as_millis(),
             r.is_ok()
@@ -293,7 +295,7 @@ pub fn process_icon(process_path: &str) -> Option<ProcessIcon> {
             rgba: i.rgba,
         }),
         Err(e) => {
-            sqyre_ports::note(&format!("app icon {package}: {e}"));
+            sqyre_next_ports::diag::note(&format!("app icon {package}: {e}"));
             None
         }
     }
@@ -306,8 +308,8 @@ pub fn process_icon(process_path: &str) -> Option<ProcessIcon> {
 pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     if frames().shell_visible() {
         return Ok(Some(WindowInfo {
-            title: sqyre_ports::APP_NAME.into(),
-            process_name: sqyre_ports::APP_NAME.into(),
+            title: crate::APP_NAME.into(),
+            process_name: crate::APP_NAME.into(),
             process_path: crate::ANDROID_APP_PACKAGE.into(),
             icon: None,
         }));
@@ -331,7 +333,7 @@ fn window_info(app: &LaunchableApp) -> WindowInfo {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OsWindowFocuser;
 
-impl sqyre_ports::WindowFocuser for OsWindowFocuser {
+impl crate::WindowFocuser for OsWindowFocuser {
     fn focus(&self, process_path: &str, window_title: &str) -> Result<(), AutomationError> {
         let package = process_path.trim();
         if package.is_empty() {
@@ -350,7 +352,7 @@ impl sqyre_ports::WindowFocuser for OsWindowFocuser {
         })
     }
 
-    fn focused(&self) -> Result<Option<sqyre_ports::FocusedWindow>, AutomationError> {
+    fn focused(&self) -> Result<Option<crate::FocusedWindow>, AutomationError> {
         crate::focused_window_target()
     }
 }

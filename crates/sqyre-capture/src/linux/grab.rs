@@ -20,7 +20,7 @@ impl SelectionGrab {
             match LayerSelectionGrab::open() {
                 Ok(layer) => return Ok(Self::Layer(Box::new(layer))),
                 Err(e) => {
-                    sqyre_ports::cap_log(
+                    sqyre_next_ports::diag::cap_log(
                         "GRAB",
                         "layer-fail",
                         &format!("falling back to X11: {e}"),

@@ -18,7 +18,7 @@ pub(crate) fn probe_input(
         caps.insert(
             Capability::InputOpen,
             timed(|| {
-                if sqyre_ports::portal_input_ready()
+                if sqyre_capture::portal_input_ready()
                     || sqyre_capture::portal_remote_desktop_granted()
                 {
                     // The capturer returns on the first frame, which on COSMIC can
@@ -38,7 +38,7 @@ pub(crate) fn probe_input(
                         }
                     };
                 }
-                if sqyre_ports::portal_screencast_granted() {
+                if sqyre_capture::portal_screencast_granted() {
                     cap_log("INPUT", "fail", "reason=no_remote_interaction");
                     CapabilityResult::fail(String::from(
                         "enable Allow Remote Interaction in the screen share dialog",
@@ -53,7 +53,7 @@ pub(crate) fn probe_input(
         );
         caps.insert(
             Capability::InputWaylandImpl,
-            if sqyre_ports::portal_input_ready() {
+            if sqyre_capture::portal_input_ready() {
                 CapabilityResult {
                     status: CapStatus::Ok,
                     backend: Some("eis".into()),

@@ -2,8 +2,8 @@
 
 use super::app_resolve::resolve_app_id;
 use crate::window_match::titles_equal;
+use crate::AutomationError;
 use crate::{window_matches_process, CaptureError, WindowInfo};
-use sqyre_ports::AutomationError;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_client::protocol::{wl_output, wl_registry, wl_seat};

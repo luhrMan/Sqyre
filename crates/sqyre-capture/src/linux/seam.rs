@@ -7,9 +7,9 @@ use sqyre_next_ports::InputError;
 use std::sync::Arc;
 
 /// A kept automation failure, as the input port's error.
-pub(crate) fn input_error(op: &'static str, e: sqyre_ports::AutomationError) -> InputError {
+pub(crate) fn input_error(op: &'static str, e: crate::AutomationError) -> InputError {
     match e {
-        sqyre_ports::AutomationError::Unsupported(_) => InputError::Unsupported { op },
+        crate::AutomationError::Unsupported(_) => InputError::Unsupported { op },
         other => InputError::Backend {
             op,
             source: Arc::new(other),

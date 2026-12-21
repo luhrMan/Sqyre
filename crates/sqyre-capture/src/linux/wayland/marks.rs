@@ -4,7 +4,10 @@
 use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
 use crate::marks::MarkSurface;
 use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
-use sqyre_ports::{cap_log, event_log, CaptureError, DesktopRect};
+use crate::CaptureError;
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::diag::event_log;
+use sqyre_next_ports::DesktopRect;
 use wayland_client::protocol::wl_surface;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
@@ -35,7 +38,7 @@ impl LayerMarkSurface {
         if outputs.is_empty() {
             return Err(CaptureError::Message("no wl_output for marks".into()));
         }
-        let cosmic = sqyre_ports::cosmic_desktop_session();
+        let cosmic = crate::cosmic_desktop_session();
         let monitor_rects: Vec<DesktopRect> = outputs
             .iter()
             .map(|o| output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic))

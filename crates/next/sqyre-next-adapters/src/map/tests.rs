@@ -29,6 +29,12 @@ same_by_wire!(
     sqyre_next_domain::MouseButton,
     sqyre_domain::MouseButton
 );
+
+#[test]
+fn a_kept_error_is_the_port_errors_source() {
+    let cause = cause(std::io::Error::other("kept"));
+    assert_eq!(cause.to_string(), "kept");
+}
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 #[test]
 fn every_perm_status_maps_by_name() {
@@ -78,129 +84,6 @@ fn a_permission_item_maps_to_the_new_row() {
         row.copy_command.as_deref(),
         Some("sudo usermod -aG input $USER")
     );
-}
-
-#[test]
-fn a_rect_keeps_its_corner_and_size_both_ways() {
-    let old = sqyre_ports::DesktopRect::new(-5, 7, 30, 40);
-    let new = rect(old);
-    assert_eq!(new, DesktopRect::new(-5, 7, 30, 40));
-    assert_eq!(rect_to_old(new), old);
-}
-
-#[test]
-fn capture_errors_keep_their_kind_and_the_rest_their_source() {
-    use sqyre_ports::CaptureError as Old;
-    use sqyre_ports::NotReady as OldNotReady;
-    let area = DesktopRect::new(1, 2, 3, 4);
-    let got = |e| capture_error("capture", e, area);
-    assert!(matches!(got(Old::EmptyRect), CaptureError::EmptyArea { area: a } if a == area));
-    assert!(matches!(
-        got(Old::EmptySearchArea {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0
-        }),
-        CaptureError::EmptyArea { .. }
-    ));
-    assert!(
-        matches!(got(Old::OutsideVirtualDesktop), CaptureError::OutsideDesktop { area: a } if a == area)
-    );
-    assert!(matches!(
-        got(Old::UnsupportedPlatform),
-        CaptureError::Unsupported
-    ));
-    let not_ready = [
-        (
-            OldNotReady::AwaitingPortalPermission,
-            NotReady::AwaitingPermission,
-        ),
-        (
-            OldNotReady::AwaitingProjection,
-            NotReady::AwaitingPermission,
-        ),
-        (
-            OldNotReady::AwaitingFirstFrame,
-            NotReady::AwaitingFirstFrame,
-        ),
-        (OldNotReady::NoFrameYet, NotReady::NoFrameYet),
-        (OldNotReady::StreamRestarting, NotReady::StreamRestarting),
-    ];
-    for (old, new) in not_ready {
-        let e = got(Old::NotReady(old));
-        assert!(
-            matches!(e, CaptureError::NotReady(n) if n == new),
-            "{old:?}"
-        );
-        assert!(e.is_retryable());
-    }
-    let e = got(Old::Portal("session closed".into()));
-    assert!(matches!(e, CaptureError::Backend { op: "capture", .. }));
-    let source = std::error::Error::source(&e).expect("the kept error is the source");
-    assert_eq!(source.to_string(), "portal capture: session closed");
-}
-
-#[test]
-fn focus_errors_keep_unsupported_and_not_found() {
-    use sqyre_ports::AutomationError as Old;
-    let w = WindowInfo {
-        title: "Inventory".into(),
-        process_name: "game".into(),
-        process_path: String::new(),
-        icon: None,
-    };
-    let missing = Old::WindowNotFound {
-        process_path: "game".into(),
-        title: "Inventory".into(),
-    };
-    match focus_error(&w, missing) {
-        FocusError::NotFound { binding } => {
-            assert_eq!(binding.process_path, "game", "the window's process key");
-            assert_eq!(binding.window_title, "Inventory");
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(matches!(
-        focus_error(&w, Old::Unsupported("focus")),
-        FocusError::Unsupported
-    ));
-    assert!(matches!(
-        focus_error(&w, Old::InvalidArg("x".into())),
-        FocusError::Backend { .. }
-    ));
-    assert!(matches!(
-        list_error("list", sqyre_ports::CaptureError::UnsupportedPlatform),
-        FocusError::Unsupported
-    ));
-    assert!(matches!(
-        list_error("list", sqyre_ports::CaptureError::QueryPointer),
-        FocusError::Backend { op: "list", .. }
-    ));
-}
-
-#[test]
-fn a_window_keeps_its_names_and_icon() {
-    let old = sqyre_ports::WindowInfo {
-        title: "T".into(),
-        process_name: "n".into(),
-        process_path: "/p".into(),
-        icon: Some(sqyre_ports::ProcessIcon {
-            width: 1,
-            height: 1,
-            rgba: vec![1, 2, 3, 4],
-        }),
-    };
-    let new = window(old);
-    assert_eq!(
-        (
-            new.title.as_str(),
-            new.process_name.as_str(),
-            new.process_path.as_str()
-        ),
-        ("T", "n", "/p")
-    );
-    assert_eq!(new.icon.map(|i| i.rgba), Some(vec![1, 2, 3, 4]));
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]

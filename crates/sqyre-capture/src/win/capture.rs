@@ -2,9 +2,10 @@
 
 use crate::error::CaptureError;
 use crate::pixel_convert::zpixmap_to_rgb;
+use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::Mutex;
-use sqyre_ports::{DesktopRect, RgbCapture};
+use sqyre_next_ports::DesktopRect;
 use windows::core::BOOL;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -86,9 +87,9 @@ impl OsCapturer {
         let _omit = crate::detection_omit_guard();
         let capture_blt = crate::overlay_buttons_in_detection();
         let vb = self.virtual_bounds_ref().ok();
-        let rect = sqyre_ports::clamp_search_rect(left, top, right, bottom, vb)?;
+        let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
         let img = capture_rect_rgb_gdi(rect, capture_blt)?;
-        Ok((img, rect, sqyre_ports::unique_frame_token()))
+        Ok((img, rect, crate::unique_frame_token()))
     }
 
     /// No CPU frame mirror on GDI — no-op.
@@ -366,7 +367,7 @@ unsafe extern "system" fn monitor_enum_proc(
     lparam: LPARAM,
 ) -> BOOL {
     // Continue enumeration after a panic so one bad monitor does not abort the walk.
-    sqyre_ports::catch_ffi("win_capture.monitor_enum_proc", BOOL(1), || {
+    crate::catch_ffi("win_capture.monitor_enum_proc", BOOL(1), || {
         // SAFETY: `lparam` is the `&mut Vec<DesktopRect>` passed by EnumDisplayMonitors' caller, live
         // and unaliased for the synchronous enumeration; `lprc` is null-checked before reading.
         unsafe {

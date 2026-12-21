@@ -1,8 +1,10 @@
 //! Windows window list + activate + process icons.
 
 use crate::window_match::{paths_equal, pick_matching_icon, titles_equal};
+use crate::AutomationError;
+use crate::FocusedWindow;
+use crate::WindowFocuser;
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
-use sqyre_ports::{AutomationError, FocusedWindow, WindowFocuser};
 use std::collections::HashSet;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
@@ -137,7 +139,7 @@ fn enum_top_level_windows() -> Result<Vec<HWND>, AutomationError> {
 }
 
 unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    sqyre_ports::catch_ffi("win_focus.enum_windows_proc", BOOL(1), || {
+    crate::catch_ffi("win_focus.enum_windows_proc", BOOL(1), || {
         // SAFETY: `lparam` is the `Vec<HWND>` pointer passed from `enum_top_level_windows`.
         unsafe {
             let list = &mut *(lparam.0 as *mut Vec<HWND>);
@@ -526,17 +528,17 @@ pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
         if title.trim() != crate::OVERLAY_WM_TITLE {
             continue;
         }
-        sqyre_ports::mark_site(&format!("win:overlay_transparency:apply:{key}"));
+        sqyre_next_ports::diag::mark_site(&format!("win:overlay_transparency:apply:{key}"));
         enable_dwm_per_pixel_alpha(hwnd)?;
         hinted.insert(key);
         newly += 1;
     }
-    sqyre_ports::mark_site(&format!("win:overlay_transparency:done:new={newly}"));
+    sqyre_next_ports::diag::mark_site(&format!("win:overlay_transparency:done:new={newly}"));
     Ok(())
 }
 
 unsafe extern "system" fn enum_overlay_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    sqyre_ports::catch_ffi("win_focus.enum_overlay_windows_proc", BOOL(1), || {
+    crate::catch_ffi("win_focus.enum_overlay_windows_proc", BOOL(1), || {
         // SAFETY: `lparam` is the `Vec<HWND>` pointer from `enable_overlay_window_transparency`.
         unsafe {
             let list = &mut *(lparam.0 as *mut Vec<HWND>);

@@ -2,7 +2,8 @@
 
 use super::layer_surface::{attach_transparent, output_desktop_rect, GrabAccum, LayerShellConn};
 use crate::selection_grab::GrabPoll;
-use sqyre_ports::{cap_log, CaptureError};
+use crate::CaptureError;
+use sqyre_next_ports::diag::cap_log;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_surface};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
@@ -48,7 +49,7 @@ impl LayerSelectionGrab {
         let Some(out) = outputs.into_iter().next() else {
             return Err(CaptureError::Message("no wl_output for grab".into()));
         };
-        let cosmic = sqyre_ports::cosmic_desktop_session();
+        let cosmic = crate::cosmic_desktop_session();
         let desktop = output_desktop_rect(out.x, out.y, out.width, out.height, out.scale, cosmic);
         let (surface, layer) = self.conn.create_overlay_surface(
             &out.output,

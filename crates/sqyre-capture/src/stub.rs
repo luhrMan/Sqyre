@@ -1,5 +1,7 @@
+use crate::CaptureError;
+use crate::RgbCapture;
 use image::RgbaImage;
-use sqyre_ports::{CaptureError, DesktopRect, RgbCapture, ScreenCapturer};
+use sqyre_next_ports::DesktopRect;
 
 /// Capturer that always fails — for headless CI / tests without display.
 #[derive(Debug, Default)]
@@ -51,22 +53,5 @@ impl NullCapturer {
             .into_iter()
             .map(|r| (r.w, r.h))
             .collect())
-    }
-}
-
-impl ScreenCapturer for NullCapturer {
-    fn capture_monitor(&mut self, _display_index: i32) -> Result<RgbaImage, CaptureError> {
-        Err(CaptureError::Message("NullCapturer: no display".into()))
-    }
-    fn capture_rect(&mut self, _rect: DesktopRect) -> Result<RgbaImage, CaptureError> {
-        Err(CaptureError::Message("NullCapturer: no display".into()))
-    }
-    fn virtual_bounds(&mut self) -> Result<DesktopRect, CaptureError> {
-        Ok(DesktopRect {
-            x: 0,
-            y: 0,
-            w: 1,
-            h: 1,
-        })
     }
 }

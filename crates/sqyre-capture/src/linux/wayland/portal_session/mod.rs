@@ -2,9 +2,11 @@
 
 use crate::error::CaptureError;
 use crate::linux::wayland::eis::EisInput;
+use crate::AutomationError;
+use crate::APP_DIR_NAME;
 use parking_lot::Mutex;
-use sqyre_ports::cap_log;
-use sqyre_ports::{AutomationError, DesktopRect, APP_DIR_NAME};
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::DesktopRect;
 use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -518,7 +520,7 @@ async fn finish_pipewire_setup(
     // (and the PipeWire frame) is physical, so shift the origin before the
     // overlap pack — a vertical pair overlaps in logical space and would
     // otherwise be laid out side by side.
-    if sqyre_ports::cosmic_desktop_session() {
+    if crate::cosmic_desktop_session() {
         place_cosmic_streams(
             &mut streams,
             &super::compositor_kick::snapshot_output_geoms(),

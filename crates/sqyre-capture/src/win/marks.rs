@@ -21,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::marks::MarkSurface;
 use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
-use sqyre_ports::DesktopRect;
+use sqyre_next_ports::DesktopRect;
 
 const CLASS_NAME: windows::core::PCWSTR = w!("SqyreMark");
 
@@ -219,7 +219,7 @@ unsafe extern "system" fn mark_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    sqyre_ports::catch_ffi("win_marks.mark_wnd_proc", None, || {
+    crate::catch_ffi("win_marks.mark_wnd_proc", None, || {
         Some(if msg == WM_NCHITTEST {
             // Click-through so screen-click recording still receives the clicks.
             LRESULT(HTTRANSPARENT as isize)

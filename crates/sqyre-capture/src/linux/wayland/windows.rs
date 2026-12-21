@@ -3,8 +3,10 @@
 use super::{atspi_windows, clients, foreign_toplevel};
 use crate::linux::x11::focus as x11_focus;
 use crate::window_match::{paths_equal, titles_equal};
+use crate::AutomationError;
+use crate::FocusedWindow;
+use crate::WindowFocuser;
 use crate::{CaptureError, WindowInfo};
-use sqyre_ports::{AutomationError, FocusedWindow, WindowFocuser};
 
 /// Bring a window to the front by executable path + window title.
 #[derive(Debug, Default, Clone, Copy)]
@@ -31,7 +33,7 @@ pub(crate) fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
         clients.as_deref().unwrap_or(&[]),
         x11.as_deref().unwrap_or(&[]),
     ]);
-    sqyre_ports::cap_log(
+    sqyre_next_ports::diag::cap_log(
         "FOCUS",
         if merged.is_empty() { "fail" } else { "ok" },
         &format!(
@@ -225,7 +227,7 @@ fn is_app_id_key(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_ports::test_support::window;
+    use crate::window;
 
     /// Merging two backends' lists: one entry per app window, keeping the
     /// most useful process path.

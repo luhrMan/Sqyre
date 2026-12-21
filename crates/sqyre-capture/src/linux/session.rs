@@ -1,6 +1,8 @@
 //! Linux session / desktop environment detection for backend selection and probes.
 
-use sqyre_ports::{event_log, LinuxSessionKind};
+use sqyre_next_ports::diag::event_log;
+
+use crate::LinuxSessionKind;
 
 /// Which capture backend Sqyre should prefer on this session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

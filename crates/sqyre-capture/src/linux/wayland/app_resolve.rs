@@ -134,7 +134,7 @@ fn desktop_dirs() -> Vec<PathBuf> {
 }
 
 fn parse_desktop_file(path: &Path) -> Option<DesktopFile> {
-    let bytes = sqyre_ports::read_file_capped(path, MAX_DESKTOP_FILE_BYTES).ok()?;
+    let bytes = crate::image_limits::read_file_capped(path, MAX_DESKTOP_FILE_BYTES).ok()?;
     let raw = String::from_utf8_lossy(&bytes);
     let mut parsed = parse_desktop_entry(&raw)?;
     parsed.app_id = path.file_stem().map(|s| s.to_string_lossy().into_owned());
@@ -455,7 +455,7 @@ fn launched_desktop_file(raw: &str) -> Option<DesktopFile> {
 }
 
 fn environ_value(pid: u32, key: &str) -> Option<String> {
-    let raw = sqyre_ports::read_file_capped(
+    let raw = crate::image_limits::read_file_capped(
         Path::new(&format!("/proc/{pid}/environ")),
         MAX_PROC_ENVIRON_BYTES,
     )
@@ -528,8 +528,12 @@ fn load_icon_file(path: &Path) -> Option<ProcessIcon> {
     if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "") {
         return None;
     }
-    let bytes = sqyre_ports::read_file_capped(path, sqyre_ports::MAX_IMAGE_FILE_BYTES).ok()?;
-    let img = sqyre_ports::decode_image_bounded(&bytes).ok()?.into_rgba8();
+    let bytes =
+        crate::image_limits::read_file_capped(path, crate::image_limits::MAX_IMAGE_FILE_BYTES)
+            .ok()?;
+    let img = crate::image_limits::decode_image_bounded(&bytes)
+        .ok()?
+        .into_rgba8();
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return None;

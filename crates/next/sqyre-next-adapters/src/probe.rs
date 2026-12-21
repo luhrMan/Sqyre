@@ -137,17 +137,17 @@ mod backend {
     }
 
     pub(super) fn revoke() -> bool {
-        sqyre_ports::revoke_portal_grants();
+        sqyre_capture::revoke_portal_grants();
         true
     }
 
     pub(super) fn share() -> bool {
-        sqyre_ports::request_portal_screencast_picker();
+        sqyre_capture::request_portal_screencast_picker();
         true
     }
 
     pub(super) fn portal_session() -> bool {
-        sqyre_ports::shared_capturer_open_may_block()
+        sqyre_capture::shared_capturer_open_may_block()
     }
 
     pub(super) fn shortcuts_button() -> Option<&'static str> {

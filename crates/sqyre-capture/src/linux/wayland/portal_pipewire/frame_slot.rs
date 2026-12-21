@@ -2,9 +2,11 @@
 
 use super::{KICK_RECT_MAX, LOGGED_FRAME_DROUGHT, STALE_REGION_AGE};
 use crate::error::CaptureError;
+use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
-use sqyre_ports::{cap_log, DesktopRect, RgbCapture};
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::DesktopRect;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -188,7 +190,7 @@ pub(super) fn cache_crop_geom(
         return Err(CaptureError::EmptyRect);
     }
     if !cache.ready {
-        return Err(sqyre_ports::NotReady::NoFrameYet.into());
+        return Err(crate::NotReady::NoFrameYet.into());
     }
 
     let vb = cache.virtual_bounds;

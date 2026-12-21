@@ -7,8 +7,8 @@
 
 use super::display::XDisplay;
 use crate::linux::fd_poll::poll_readable_timeout;
-use sqyre_domain::{key_for_evdev_code, Key, MouseButton};
-use sqyre_ports::CaptureError;
+use crate::CaptureError;
+use sqyre_next_domain::{key_for_evdev_code, Key, MouseButton};
 use std::cell::RefCell;
 use std::os::fd::BorrowedFd;
 use std::os::raw::{c_char, c_int};
@@ -28,7 +28,7 @@ use x11::xrecord::{
 /// How long one wait on the data connection lasts before `stop` is checked again.
 const STOP_POLL: Duration = Duration::from_millis(100);
 
-/// X11 keycodes are evdev codes offset by 8 (see `sqyre_domain::native_keys`).
+/// X11 keycodes are evdev codes offset by 8 (see `sqyre_next_domain::native_keys`).
 const X11_KEYCODE_OFFSET: u8 = 8;
 
 /// One device event seen by [`watch_input`]; input Sqyre does not name is dropped.
@@ -248,7 +248,7 @@ fn core_button(detail: u8) -> Option<MouseButton> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::evdev_code;
+    use sqyre_next_domain::evdev_code;
     use x11::xlib::Expose;
 
     fn wire_event(kind: c_int, detail: u8, root: (i16, i16)) -> [u8; 32] {

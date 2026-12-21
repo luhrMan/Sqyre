@@ -13,7 +13,8 @@ mod permissions_panel;
 mod window_list;
 
 use serde::Serialize;
-use sqyre_ports::{event_log, LinuxSessionKind};
+use sqyre_capture::LinuxSessionKind;
+use sqyre_ports::event_log;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use web_time::Instant as WebInstant;
@@ -201,7 +202,6 @@ pub fn default_required_caps() -> Vec<Capability> {
 
 /// Run all capability probes once and return a structured report.
 pub fn run_probe(opts: &ProbeOptions) -> ProbeReport {
-    sqyre_capture::wire_ports_capture_status();
     let started = Instant::now();
     let session = detect_session();
     session.log_native();

@@ -1,7 +1,7 @@
 //! Keep overlay buttons out of detection captures when the user turns that off.
 //!
 //! Each search-area grab calls [`detection_omit_guard`]. The app also holds a
-//! [`sqyre_ports::OverlayMacroHide`] from macro start until the run thread exits.
+//! [`crate::overlay_omit::OverlayMacroHide`] from macro start until the run thread exits.
 //! A grab alone restores after a short idle, which is shorter than the gap
 //! between attempts, so the buttons flash back on during the macro. The macro
 //! span keeps them hidden the whole run.
@@ -11,6 +11,7 @@
 
 use crate::overlay_omit_gate::{OmitEffect, OmitGate};
 use parking_lot::{Condvar, Mutex};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -37,6 +38,56 @@ static STATE: Mutex<State> = Mutex::new(State {
 });
 static WAKE: Condvar = Condvar::new();
 static WORKER: std::sync::Once = std::sync::Once::new();
+static MACRO_HIDE_DEPTH: AtomicU32 = AtomicU32::new(0);
+static MACRO_HIDE_ENTER: Mutex<Option<Arc<dyn Fn() + Send + Sync>>> = Mutex::new(None);
+static MACRO_HIDE_LEAVE: Mutex<Option<Arc<dyn Fn() + Send + Sync>>> = Mutex::new(None);
+
+/// True while at least one macro hide span is held.
+pub fn overlay_macro_hide_held() -> bool {
+    MACRO_HIDE_DEPTH.load(Ordering::SeqCst) > 0
+}
+
+/// `enter` runs as a macro starts; `leave` when the outermost one ends.
+pub fn set_overlay_macro_hide_hooks(
+    enter: Option<Arc<dyn Fn() + Send + Sync>>,
+    leave: Option<Arc<dyn Fn() + Send + Sync>>,
+) {
+    *MACRO_HIDE_ENTER.lock() = enter;
+    *MACRO_HIDE_LEAVE.lock() = leave;
+}
+
+/// Hide overlay buttons for one macro when "appear in detection" is off.
+pub struct OverlayMacroHide {
+    live: bool,
+}
+
+impl OverlayMacroHide {
+    pub fn enter() -> Self {
+        MACRO_HIDE_DEPTH.fetch_add(1, Ordering::SeqCst);
+        let span = Self { live: true };
+        let hook = MACRO_HIDE_ENTER.lock().clone();
+        if let Some(hook) = hook {
+            hook();
+        }
+        span
+    }
+}
+
+impl Drop for OverlayMacroHide {
+    fn drop(&mut self) {
+        if !self.live {
+            return;
+        }
+        self.live = false;
+        let prev = MACRO_HIDE_DEPTH.fetch_sub(1, Ordering::SeqCst);
+        if prev == 1 {
+            let hook = MACRO_HIDE_LEAVE.lock().clone();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+    }
+}
 
 fn apply_effect(effect: OmitEffect, hook: &Option<Hook>) {
     match effect {
@@ -63,9 +114,7 @@ pub fn set_overlay_buttons_in_detection(include: bool) {
     let _gate = GATE.lock();
     let (effect, hook) = {
         let mut state = STATE.lock();
-        let effect = state
-            .gate
-            .set_include(include, sqyre_ports::overlay_macro_hide_held());
+        let effect = state.gate.set_include(include, overlay_macro_hide_held());
         (effect, state.hook.clone())
     };
     apply_effect(effect, &hook);
@@ -89,7 +138,7 @@ pub fn set_overlay_omit_hook(hook: Option<Hook>) {
 /// Omit overlay buttons for this detection grab when the setting is off.
 ///
 /// Dropping the guard schedules a restore 150 ms later unless an
-/// [`sqyre_ports::OverlayMacroHide`] is still open. That span keeps the buttons
+/// [`crate::overlay_omit::OverlayMacroHide`] is still open. That span keeps the buttons
 /// hidden for the whole macro instead of flashing them between attempts.
 pub fn detection_omit_guard() -> DetectionOmitGuard {
     ensure_span_hooks();
@@ -134,7 +183,7 @@ impl Drop for DetectionOmitGuard {
             let mut state = STATE.lock();
             let effect = state
                 .gate
-                .leave_detection(sqyre_ports::overlay_macro_hide_held(), Instant::now());
+                .leave_detection(overlay_macro_hide_held(), Instant::now());
             (effect, state.hook.clone())
         };
         apply_effect(effect, &hook);
@@ -144,7 +193,7 @@ impl Drop for DetectionOmitGuard {
 fn ensure_span_hooks() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        sqyre_ports::set_overlay_macro_hide_hooks(
+        set_overlay_macro_hide_hooks(
             Some(Arc::new(enter_macro_hide)),
             Some(Arc::new(leave_macro_hide)),
         );
@@ -164,7 +213,7 @@ fn enter_macro_hide() {
 
 fn leave_macro_hide() {
     let _gate = GATE.lock();
-    if sqyre_ports::overlay_macro_hide_held() {
+    if overlay_macro_hide_held() {
         return;
     }
     let (effect, hook) = {
@@ -193,7 +242,7 @@ fn ensure_worker() {
                     let mut state = STATE.lock();
                     let effect = state.gate.try_idle_restore(
                         generation,
-                        sqyre_ports::overlay_macro_hide_held(),
+                        overlay_macro_hide_held(),
                         Instant::now(),
                     );
                     (effect, state.hook.clone())
@@ -208,10 +257,7 @@ pub fn restore_overlay_omit_now() {
     let _gate = GATE.lock();
     let (effect, hook) = {
         let mut state = STATE.lock();
-        let effect = if state.gate.omitted
-            && state.gate.depth == 0
-            && !sqyre_ports::overlay_macro_hide_held()
-        {
+        let effect = if state.gate.omitted && state.gate.depth == 0 && !overlay_macro_hide_held() {
             state.gate.begin_restore();
             OmitEffect::Show
         } else {
@@ -282,7 +328,7 @@ mod tests {
             log_hook.lock().push(omit);
         })));
 
-        let shown = sqyre_ports::OverlayMacroHide::enter();
+        let shown = OverlayMacroHide::enter();
         assert!(
             log.lock().is_empty(),
             "buttons stay up when detection includes them"
@@ -290,7 +336,7 @@ mod tests {
         drop(shown);
 
         set_overlay_buttons_in_detection(false);
-        let hidden = sqyre_ports::OverlayMacroHide::enter();
+        let hidden = OverlayMacroHide::enter();
         assert_eq!(log.lock().as_slice(), &[true]);
         {
             let grab = detection_omit_guard();

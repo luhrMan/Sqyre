@@ -3,7 +3,8 @@
 use crate::{
     fnv1a_hex, timed, CapStatus, Capability, CapabilityResult, ProbeOptions, SessionReport,
 };
-use sqyre_ports::{cap_log, DesktopRect, ScreenCapturer};
+use sqyre_capture::DesktopRect;
+use sqyre_ports::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_capture(
@@ -19,7 +20,7 @@ pub(crate) fn probe_capture(
     caps.insert(
         Capability::CaptureOpen,
         timed(|| {
-            if opts.in_app && sqyre_ports::shared_capturer_open_may_block() {
+            if opts.in_app && sqyre_capture::shared_capturer_open_may_block() {
                 return match sqyre_capture::shared_capturer_if_ready() {
                     Some(Ok(_)) => {
                         cap_log("CAP", "ok", &format!("backend={backend} op=open"));
@@ -81,7 +82,7 @@ pub(crate) fn probe_capture(
             let Ok(capturer) = sqyre_capture::shared_capturer() else {
                 return CapabilityResult::fail("capture.open failed");
             };
-            let mut wrap = sqyre_capture::SharedRunCapturer(capturer);
+            let wrap = sqyre_capture::SharedRunCapturer(capturer);
             let vb = match wrap.virtual_bounds() {
                 Ok(v) => v,
                 Err(e) => return CapabilityResult::fail(e.to_string()),
@@ -132,7 +133,7 @@ pub(crate) fn probe_capture(
             let Ok(capturer) = sqyre_capture::shared_capturer() else {
                 return CapabilityResult::skip("capture.open failed");
             };
-            let mut wrap = sqyre_capture::SharedRunCapturer(capturer);
+            let wrap = sqyre_capture::SharedRunCapturer(capturer);
             match wrap.monitor_sizes() {
                 Ok(sizes) if sizes.len() > 1 => CapabilityResult {
                     status: CapStatus::Ok,

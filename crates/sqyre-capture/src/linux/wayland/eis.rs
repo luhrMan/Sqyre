@@ -3,14 +3,16 @@
 //! GNOME 46+ ignores `NotifyPointer*` once the session is on EIS. Absolute
 //! pointer also needs ScreenCast streams on the same Remote Desktop session.
 
+use crate::cosmic_desktop_session;
 use crate::error::CaptureError;
 use crate::linux::fd_poll::poll_readable_timeout;
+use crate::AutomationError;
+use crate::APP_ID;
 use reis::ei::{self, button::ButtonState, keyboard::KeyState};
 use reis::event::{Device, DeviceCapability, EiEvent, EiEventConverter, Region};
 use reis::handshake::EiHandshaker;
 use reis::PendingRequestResult;
-use sqyre_ports::cap_log;
-use sqyre_ports::{cosmic_desktop_session, AutomationError, APP_ID};
+use sqyre_next_ports::diag::cap_log;
 use std::io::ErrorKind;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;

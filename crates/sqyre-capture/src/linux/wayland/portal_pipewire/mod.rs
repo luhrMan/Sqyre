@@ -3,12 +3,15 @@
 use super::portal_session::stage_mutation_recent;
 use crate::error::CaptureError;
 use crate::linux::session::{LinuxCaptureBackend, LinuxSessionInfo};
+use crate::RgbCapture;
+use crate::APP_ID;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
 use pipewire as pw;
 use pw::spa::param::video::VideoInfoRaw;
-use sqyre_ports::{cap_log, mark_site};
-use sqyre_ports::{DesktopRect, RgbCapture, APP_ID};
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::diag::mark_site;
+use sqyre_next_ports::DesktopRect;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::Arc;
@@ -567,7 +570,7 @@ impl PortalCapturer {
 
     fn dead_err(&self) -> Option<CaptureError> {
         self.is_dead()
-            .then(|| sqyre_ports::NotReady::StreamRestarting.into())
+            .then(|| crate::NotReady::StreamRestarting.into())
     }
 
     /// Capture after waiting for a new PipeWire frame on the overlapping stream.
@@ -691,7 +694,7 @@ impl PortalCapturer {
         if !LOGGED_FRAME_DROUGHT.swap(true, Ordering::SeqCst) {
             cap_log("PORTAL", "wait", &format!("result=no-frame gen={min_gen}"));
         }
-        Err(sqyre_ports::NotReady::NoFrameYet.into())
+        Err(crate::NotReady::NoFrameYet.into())
     }
 
     /// Kick only when it cannot steal activation (layer-shell). The windowed-xdg
@@ -807,7 +810,7 @@ impl Drop for PortalCapturer {
             // On process quit, don't block the UI thread on PipeWire / portal
             // Session::Close — the kernel reaps the thread and D-Bus disconnect
             // ends the screencast. Mid-session reset still joins.
-            if sqyre_ports::process_exiting() {
+            if sqyre_next_ports::diag::process_exiting() {
                 cap_log("PORTAL", "drop", "pw_join=abandon");
                 mark_site("portal:drop:abandon_pw");
                 // Detach: dropping JoinHandle without join does not abort the thread.

@@ -2,11 +2,15 @@
 
 #[cfg(target_os = "android")]
 mod android;
+mod automation_error;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod click_fx_host;
 mod error;
+mod ffi;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod grab_stub;
+#[cfg(target_os = "linux")]
+mod image_limits;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -22,7 +26,10 @@ mod outline_stub;
 mod overlay_omit;
 mod overlay_omit_gate;
 mod pixel_convert;
+mod ports;
+mod rgb;
 mod selection_grab;
+mod session_desktop;
 #[macro_use]
 mod shared_run;
 mod stub;
@@ -33,7 +40,30 @@ mod window_match;
 
 mod ports_bridge;
 
+pub use automation_error::{AutomationError, FocusedWindow, WindowFocuser};
 pub use error::{linux_session_capture_warning, CaptureError, NotReady};
+pub use ffi::catch_ffi;
+pub use ports::{OsCapture, OsWindows};
+pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
+pub use session_desktop::{
+    cosmic_desktop_session, LinuxSessionKind, APP_DIR_NAME, APP_ID, APP_NAME,
+};
+pub use sqyre_next_ports::{DesktopRect, ProcessIcon, WindowInfo};
+
+/// A window with no icon, for tests.
+#[cfg(test)]
+pub(crate) fn window(
+    title: impl Into<String>,
+    process_name: impl Into<String>,
+    process_path: impl Into<String>,
+) -> WindowInfo {
+    WindowInfo {
+        title: title.into(),
+        process_name: process_name.into(),
+        process_path: process_path.into(),
+        icon: None,
+    }
+}
 #[cfg(target_os = "linux")]
 pub use linux::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
@@ -43,12 +73,13 @@ pub use linux::{
 pub use overlay_omit::{
     detection_omit_guard, detection_omit_needs_fresh_frame, overlay_buttons_in_detection,
     overlay_capture_omitted, set_overlay_buttons_in_detection, set_overlay_omit_hook,
+    OverlayMacroHide,
 };
 pub use pixel_convert::{
     crop_packed_rgba, crop_packed_rgba_to_rgb, strip_rgba_row_to_rgb, swizzle_row_to_rgba,
     zpixmap_to_rgb, zpixmap_to_rgba, PixelConvertError, RgbaSrcFormat, PARALLEL_ROW_GATE,
 };
-pub use ports_bridge::{portal_stream_frames, wire_ports_capture_status};
+pub use ports_bridge::portal_stream_frames;
 pub use selection_grab::GrabPoll;
 pub use stub::NullCapturer;
 
@@ -84,7 +115,7 @@ pub use click_fx_host::ClickFxHost;
 #[cfg(target_os = "linux")]
 pub use linux::x11::display::x11_root_pointer;
 #[cfg(target_os = "linux")]
-pub use linux::{cosmic_desktop_session, linux_input, LinuxInput, PortalRemoteInput, X11Input};
+pub use linux::{linux_input, LinuxInput, PortalRemoteInput, X11Input};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use marks::{MarkSurface, OsMarkSurface, PointMarkerOverlay, SelectionOutline};
 
@@ -153,42 +184,23 @@ pub fn shared_capturer_open_superseded() -> bool {
 pub struct SharedRunCapturer(pub std::sync::Arc<OsCapturer>);
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-impl sqyre_ports::ScreenCapturer for SharedRunCapturer {
-    fn capture_monitor(
-        &mut self,
-        _display_index: i32,
-    ) -> Result<image::RgbaImage, sqyre_ports::CaptureError> {
-        Err(sqyre_ports::CaptureError::UnsupportedPlatform)
+impl SharedRunCapturer {
+    pub fn capture_rect(
+        &self,
+        _rect: sqyre_next_ports::DesktopRect,
+    ) -> Result<image::RgbaImage, crate::CaptureError> {
+        Err(crate::CaptureError::UnsupportedPlatform)
     }
-    fn capture_rect(
-        &mut self,
-        _rect: sqyre_ports::DesktopRect,
-    ) -> Result<image::RgbaImage, sqyre_ports::CaptureError> {
-        Err(sqyre_ports::CaptureError::UnsupportedPlatform)
-    }
-    fn virtual_bounds(&mut self) -> Result<sqyre_ports::DesktopRect, sqyre_ports::CaptureError> {
-        Ok(sqyre_ports::DesktopRect {
+    pub fn virtual_bounds(&self) -> Result<sqyre_next_ports::DesktopRect, crate::CaptureError> {
+        Ok(sqyre_next_ports::DesktopRect {
             x: 0,
             y: 0,
             w: 1,
             h: 1,
         })
     }
-}
-
-use sqyre_ports::{ProcessIcon, WindowDirectory, WindowInfo};
-
-/// The OS [`WindowDirectory`]: [`list_open_windows`] + [`process_icon`].
-#[derive(Debug, Clone, Copy, Default)]
-pub struct OsWindowDirectory;
-
-impl WindowDirectory for OsWindowDirectory {
-    fn open_windows(&self) -> Result<Vec<WindowInfo>, CaptureError> {
-        list_open_windows()
-    }
-
-    fn process_icon(&self, process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-        process_icon(process_path, window_title)
+    pub fn monitor_sizes(&self) -> Result<Vec<(i32, i32)>, crate::CaptureError> {
+        Ok(vec![(1, 1)])
     }
 }
 
@@ -232,8 +244,8 @@ pub fn process_icon(_process_path: &str, _window_title: &str) -> Option<ProcessI
 /// Xinerama / RandR output rects (physical layout). Independent of how many
 /// ScreenCast streams the portal currently has open.
 #[cfg(target_os = "linux")]
-fn physical_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
-    use sqyre_ports::DesktopRect;
+fn physical_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
+    use sqyre_next_ports::DesktopRect;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
@@ -252,9 +264,9 @@ fn physical_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
 }
 
 fn usable_desktop_rects(
-    rects: impl IntoIterator<Item = sqyre_ports::DesktopRect>,
-) -> Vec<sqyre_ports::DesktopRect> {
-    let mut usable: Vec<sqyre_ports::DesktopRect> =
+    rects: impl IntoIterator<Item = sqyre_next_ports::DesktopRect>,
+) -> Vec<sqyre_next_ports::DesktopRect> {
+    let mut usable: Vec<sqyre_next_ports::DesktopRect> =
         rects.into_iter().filter(|r| r.w > 1 && r.h > 1).collect();
     usable.sort_by_key(|r| (r.x, r.y, r.w, r.h));
     usable.dedup();
@@ -265,9 +277,9 @@ fn usable_desktop_rects(
 /// Move `primary` to index 0; remaining monitors keep their relative order.
 /// Used so Sqyre slot 1 matches the OS "primary" / Monitor 1 display.
 pub(crate) fn with_primary_monitor_first(
-    mut rects: Vec<sqyre_ports::DesktopRect>,
-    primary: Option<sqyre_ports::DesktopRect>,
-) -> Vec<sqyre_ports::DesktopRect> {
+    mut rects: Vec<sqyre_next_ports::DesktopRect>,
+    primary: Option<sqyre_next_ports::DesktopRect>,
+) -> Vec<sqyre_next_ports::DesktopRect> {
     if rects.len() < 2 {
         return rects;
     }
@@ -291,7 +303,7 @@ pub(crate) fn with_primary_monitor_first(
     rects
 }
 
-fn query_os_primary_rect() -> Option<sqyre_ports::DesktopRect> {
+fn query_os_primary_rect() -> Option<sqyre_next_ports::DesktopRect> {
     #[cfg(target_os = "linux")]
     {
         crate::linux::x11::capture::query_x11_primary_rect()
@@ -309,8 +321,7 @@ fn query_os_primary_rect() -> Option<sqyre_ports::DesktopRect> {
 /// Live ScreenCast/X11 capturer rects. On Linux, prefer Xinerama/RandR when it
 /// reports **more** outputs than the portal (partial ScreenCast streams must not
 /// shrink the logical slot map and reseed General).
-pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
-    wire_ports_capture_status();
+pub fn preferred_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
     let capture = shared_capturer_nonblocking()
         .ok()
         .and_then(|c| c.monitor_rects_ref().ok())
@@ -319,7 +330,7 @@ pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
     #[cfg(target_os = "linux")]
     let x11 = usable_desktop_rects(physical_monitor_rects());
     #[cfg(not(target_os = "linux"))]
-    let x11: Vec<sqyre_ports::DesktopRect> = Vec::new();
+    let x11: Vec<sqyre_next_ports::DesktopRect> = Vec::new();
     // Prefer the richer layout. Incomplete portal (1 of N streams) must not win.
     let use_x11 = x11.len() > capture.len();
     if use_x11 {
@@ -331,16 +342,9 @@ pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
     }
 }
 
-/// Sorted 1-based monitor slots from [`preferred_monitor_rects`].
-pub fn monitor_slots() -> Vec<sqyre_ports::MonitorSlot> {
-    preferred_monitor_rects()
-        .into_iter()
-        .enumerate()
-        .map(|(i, rect)| sqyre_ports::MonitorSlot {
-            index: (i + 1) as u32,
-            rect,
-        })
-        .collect()
+/// Sorted 1-based monitors from [`preferred_monitor_rects`].
+pub fn monitor_slots() -> Vec<sqyre_next_ports::Monitor> {
+    crate::ports::monitors_from_rects(preferred_monitor_rects())
 }
 
 /// Slot-1 live monitor resolution key (`"{w}x{h}"`).
@@ -441,7 +445,7 @@ pub fn portal_input_ready() -> bool {
 
 /// Block until Wayland EIS is ready, the handshake fails, or the wait budget is spent.
 #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-pub fn portal_input_wait() -> Result<(), sqyre_ports::AutomationError> {
+pub fn portal_input_wait() -> Result<(), crate::AutomationError> {
     linux::wayland::portal_input_wait()
 }
 
@@ -460,7 +464,6 @@ pub fn portal_cursor_position() -> Option<(i32, i32)> {
 
 /// Absolute desktop cursor in physical pixels (portal → X11 capturer → Win32).
 pub fn desktop_cursor_position() -> Option<(i32, i32)> {
-    wire_ports_capture_status();
     if let Some(pos) = portal_cursor_position() {
         return Some(pos);
     }
@@ -651,34 +654,13 @@ pub fn enable_per_monitor_dpi_v2() {
 
 /// Number of displays from the live capturer, or `1` when capture is unavailable.
 pub fn monitor_count() -> usize {
-    use sqyre_ports::ScreenCapturer;
     let Ok(capturer) = shared_capturer() else {
         return 1;
     };
-    let mut wrap = SharedRunCapturer(capturer);
-    wrap.monitor_sizes().map(|s| s.len().max(1)).unwrap_or(1)
-}
-
-/// Process-wide [`sqyre_ports::MonitorLayout`] for app UI / catalog seeding.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct OsMonitorLayout;
-
-impl sqyre_ports::MonitorLayout for OsMonitorLayout {
-    fn preferred_rects(&self) -> Vec<sqyre_ports::DesktopRect> {
-        preferred_monitor_rects()
-    }
-
-    fn count(&self) -> usize {
-        monitor_count()
-    }
-
-    fn primary_resolution_key(&self) -> Option<String> {
-        main_monitor_resolution_key()
-    }
-
-    fn primary_scale(&self) -> Option<f32> {
-        main_monitor_scale()
-    }
+    capturer
+        .monitor_sizes_ref()
+        .map(|s| s.len().max(1))
+        .unwrap_or(1)
 }
 
 /// Open top-level windows with stable executable path and title.
@@ -771,12 +753,11 @@ pub fn active_window_is_our_process() -> bool {
     window_is_our_process(&win)
 }
 
-/// Focused window as a Focus Window target ([`sqyre_ports::WindowFocuser::focused`]).
+/// Focused window as a Focus Window target ([`crate::WindowFocuser::focused`]).
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
-pub(crate) fn focused_window_target(
-) -> Result<Option<sqyre_ports::FocusedWindow>, sqyre_ports::AutomationError> {
-    let win =
-        get_active_window().map_err(|e| sqyre_ports::AutomationError::Message(e.to_string()))?;
+pub(crate) fn focused_window_target() -> Result<Option<crate::FocusedWindow>, crate::AutomationError>
+{
+    let win = get_active_window().map_err(|e| crate::AutomationError::Message(e.to_string()))?;
     Ok(win.as_ref().and_then(focus_target_of))
 }
 
@@ -787,7 +768,7 @@ pub(crate) fn focused_window_target(
     target_os = "android",
     test
 ))]
-fn focus_target_of(win: &WindowInfo) -> Option<sqyre_ports::FocusedWindow> {
+fn focus_target_of(win: &WindowInfo) -> Option<crate::FocusedWindow> {
     let title = win.title.trim();
     if title.is_empty() || title_is_overlay_chrome(title) {
         return None;
@@ -796,7 +777,7 @@ fn focus_target_of(win: &WindowInfo) -> Option<sqyre_ports::FocusedWindow> {
         .into_iter()
         .map(|s| s.trim())
         .find(|s| !s.is_empty())?;
-    Some(sqyre_ports::FocusedWindow {
+    Some(crate::FocusedWindow {
         process_path: path.to_string(),
         window_title: title.to_string(),
     })
@@ -988,24 +969,24 @@ pub fn window_matches_binding(win: &WindowInfo, process_path: &str, window_title
 pub struct OsWindowFocuser;
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-impl sqyre_ports::WindowFocuser for OsWindowFocuser {
+impl crate::WindowFocuser for OsWindowFocuser {
     fn focus(
         &self,
         _process_path: &str,
         _window_title: &str,
-    ) -> Result<(), sqyre_ports::AutomationError> {
-        Err(sqyre_ports::AutomationError::Unsupported("focus window"))
+    ) -> Result<(), crate::AutomationError> {
+        Err(crate::AutomationError::Unsupported("focus window"))
     }
 
-    fn focused(&self) -> Result<Option<sqyre_ports::FocusedWindow>, sqyre_ports::AutomationError> {
-        Err(sqyre_ports::AutomationError::Unsupported("focused window"))
+    fn focused(&self) -> Result<Option<crate::FocusedWindow>, crate::AutomationError> {
+        Err(crate::AutomationError::Unsupported("focused window"))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use sqyre_ports::test_support::window;
-    use sqyre_ports::DesktopRect;
+    use crate::window;
+    use sqyre_next_ports::DesktopRect;
 
     #[test]
     fn focus_target_prefers_path_then_process_name() {
@@ -1020,7 +1001,7 @@ mod tests {
     fn focus_target_skips_overlay_and_unaddressable_windows() {
         assert!(crate::focus_target_of(&window(
             crate::OVERLAY_WM_TITLE,
-            sqyre_ports::APP_ID,
+            crate::APP_ID,
             "/bin/sqyre"
         ))
         .is_none());
@@ -1192,11 +1173,11 @@ mod tests {
         let shell = window("gnome-shell", "gnome-shell", "/usr/bin/gnome-shell");
         assert!(super::window_is_transient_shell_focus(&shell));
 
-        let overlay = window(super::OVERLAY_WM_TITLE, sqyre_ports::APP_ID, "");
+        let overlay = window(super::OVERLAY_WM_TITLE, crate::APP_ID, "");
         assert!(super::window_is_transient_shell_focus(&overlay));
         assert!(super::window_is_our_process(&overlay));
 
-        let tip = window(super::OVERLAY_TIP_WM_TITLE, sqyre_ports::APP_ID, "");
+        let tip = window(super::OVERLAY_TIP_WM_TITLE, crate::APP_ID, "");
         assert!(super::window_is_transient_shell_focus(&tip));
         assert!(super::window_is_our_process(&tip));
 

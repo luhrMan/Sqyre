@@ -16,8 +16,8 @@ default = []
 portal-capture = ["dep:ashpd", "dep:pipewire", "dep:pollster", "dep:reis"]
 
 [dependencies]
-sqyre-domain = { path = "../sqyre-domain" }
-sqyre-ports = { path = "../sqyre-ports" }
+sqyre-next-domain = { path = "../next/sqyre-next-domain" }
+sqyre-next-ports = { path = "../next/sqyre-next-ports" }
 image = { workspace = true }
 pulp = { workspace = true }
 rayon = { workspace = true }
@@ -26,8 +26,6 @@ web-time = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-sqyre-next-domain = { path = "../next/sqyre-next-domain" }
-sqyre-next-ports = { path = "../next/sqyre-next-ports" }
 x11 = { workspace = true }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
@@ -57,7 +55,6 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
-sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }
 criterion = { workspace = true }
 
 [[bench]]

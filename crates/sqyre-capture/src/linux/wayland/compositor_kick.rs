@@ -13,7 +13,9 @@ use super::layer_surface::{
     attach_transparent, layer_shell_logical, output_desktop_rect, AttachedShm, OutputSlot,
     WaylandGlobals,
 };
-use sqyre_ports::{cap_log, mark_site, DesktopRect};
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::diag::mark_site;
+use sqyre_next_ports::DesktopRect;
 use std::fs::File;
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -171,7 +173,7 @@ impl Drop for DamageKick {
         if let Some(t) = self.thread.take() {
             // A in-flight compositor round-trip can block join for seconds; on
             // process exit abandon the kick thread (fds reclaimed on exit).
-            if sqyre_ports::process_exiting() {
+            if sqyre_next_ports::diag::process_exiting() {
                 cap_log(
                     "PORTAL",
                     "kick-drop",
@@ -327,7 +329,7 @@ impl KickConn {
             o.scale.max(1),
             o.output,
         );
-        let cosmic = sqyre_ports::cosmic_desktop_session();
+        let cosmic = crate::cosmic_desktop_session();
         let desktop = output_desktop_rect(out_x, out_y, out_w, out_h, scale, cosmic);
         let kick = clamp_kick_rect(rect, desktop);
         if kick.w <= 1 || kick.h <= 1 {
@@ -607,7 +609,7 @@ fn write_flip_pixel(file: &mut File, flip: u8) -> std::io::Result<()> {
 
 /// First output whose desktop rect overlaps `rect` (cloned for the pulse path).
 fn overlapping_output(state: &KickState, rect: DesktopRect) -> Option<OutputSlot> {
-    let cosmic = sqyre_ports::cosmic_desktop_session();
+    let cosmic = crate::cosmic_desktop_session();
     state
         .globals
         .outputs

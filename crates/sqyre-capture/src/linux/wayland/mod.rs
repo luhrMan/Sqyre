@@ -49,7 +49,7 @@ pub(crate) use app_resolve::{
     desktop_icon_for_app_id, desktop_icon_for_pid, process_from_pid as process_identity,
 };
 
-use sqyre_ports::CaptureError;
+use crate::CaptureError;
 
 /// Whether a Wayland portal capture backend is wired into Sqyre.
 pub fn portal_capture_implemented() -> bool {

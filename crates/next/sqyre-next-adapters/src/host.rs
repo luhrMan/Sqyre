@@ -13,7 +13,6 @@
 //! crates' reads mapped here and nowhere else, until the switch-over
 //! reshapes the kept crates onto the new ports.
 
-use crate::map;
 use sqyre_next_ports::DesktopRect;
 
 #[cfg(target_os = "linux")]
@@ -25,12 +24,9 @@ pub use sqyre_capture::{
     attach_argb_pixels, output_desktop_rect, GrabAccum, LayerShellConn, OutputGeom,
 };
 
-/// The kept capture crate's desktop rect, the type its layer-shell
-/// surface calls speak until the switch-over reshapes capture onto
-/// the new ports rect. Named `Kept_` so it can never be confused
-/// with [`DesktopRect`] at a call site in the copied hosts.
+/// The desktop rect the kept capture crate's layer-shell surfaces speak.
 #[cfg(target_os = "linux")]
-pub use sqyre_ports::DesktopRect as KeptDesktopRect;
+pub use sqyre_next_ports::DesktopRect as KeptDesktopRect;
 
 /// True while the physical left mouse button is held (any focused surface).
 pub fn left_button_down() -> bool {
@@ -61,10 +57,7 @@ pub fn portal_stream_frames() -> u64 {
 /// Every monitor rectangle the kept capture status knows, mapped to
 /// ports rects.
 pub fn preferred_monitor_rects() -> Vec<DesktopRect> {
-    sqyre_ports::preferred_monitor_rects()
-        .into_iter()
-        .map(map::rect)
-        .collect()
+    sqyre_capture::preferred_monitor_rects()
 }
 
 /// Whether this Linux session is Wayland (from environment facts).
@@ -82,7 +75,7 @@ pub fn layer_overlay_available() -> bool {
 /// Whether any session desktop env var names COSMIC.
 #[cfg(target_os = "linux")]
 pub fn cosmic_desktop_session() -> bool {
-    sqyre_ports::cosmic_desktop_session()
+    sqyre_capture::cosmic_desktop_session()
 }
 
 #[cfg(test)]
@@ -100,5 +93,18 @@ mod tests {
     fn monitor_rects_map_without_panicking() {
         // Headless there may be none; the mapping itself must hold.
         let _rects = preferred_monitor_rects();
+    }
+
+    #[test]
+    fn session_reads_do_not_panic() {
+        let _ = portal_cursor_position();
+        let _ = desktop_cursor_position();
+        let _ = portal_stream_frames();
+        #[cfg(target_os = "linux")]
+        {
+            let _ = has_wayland();
+            let _ = layer_overlay_available();
+            let _ = cosmic_desktop_session();
+        }
     }
 }

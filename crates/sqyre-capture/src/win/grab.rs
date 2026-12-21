@@ -266,7 +266,7 @@ unsafe extern "system" fn grab_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    sqyre_ports::catch_ffi("win_grab.grab_wnd_proc", None, || {
+    crate::catch_ffi("win_grab.grab_wnd_proc", None, || {
         // SAFETY: invoked by the system with a valid `hwnd` of our class and its message params,
         // which are forwarded unchanged to DefWindowProcW; other calls take no pointers.
         Some(unsafe {

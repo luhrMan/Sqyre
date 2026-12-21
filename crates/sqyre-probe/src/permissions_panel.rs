@@ -46,7 +46,7 @@ fn cap_ok(caps: &BTreeMap<Capability, CapabilityResult>, key: Capability) -> boo
 }
 
 fn live_capture_granted() -> bool {
-    sqyre_ports::portal_screencast_granted()
+    sqyre_capture::portal_screencast_granted()
 }
 
 fn cap_fail_detail(
@@ -76,7 +76,7 @@ fn screen_recording_item(
         || cap_ok(caps, Capability::PortalScreencast)
     {
         (PermStatus::Granted, None)
-    } else if sqyre_ports::shared_capturer_is_opening() {
+    } else if sqyre_capture::shared_capturer_is_opening() {
         (
             PermStatus::Checking,
             Some("Waiting for the screen sharing dialog.".into()),
@@ -278,7 +278,7 @@ mod tests {
 
     fn session_wayland() -> SessionReport {
         SessionReport {
-            kind: crate::SessionKind::Linux(sqyre_ports::LinuxSessionKind::Wayland),
+            kind: crate::SessionKind::Linux(sqyre_capture::LinuxSessionKind::Wayland),
             desktop: Some("GNOME".into()),
             compositor: Some("mutter".into()),
             portal_version: None,

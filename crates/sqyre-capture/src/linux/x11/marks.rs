@@ -22,7 +22,8 @@ use crate::linux::x11::window::alloc_stroke_pixel;
 use crate::linux::x11::window::OverlayWindow;
 use crate::marks::MarkSurface;
 use crate::CaptureError;
-use sqyre_ports::{event_log, DesktopRect};
+use sqyre_next_ports::diag::event_log;
+use sqyre_next_ports::DesktopRect;
 
 /// `ShapeInput` from `X11/extensions/shapeconst.h` — empty region = click-through.
 const SHAPE_INPUT: c_int = 2;
@@ -215,7 +216,7 @@ impl MarkSurface for X11MarkSurface {
 
 impl Drop for X11MarkSurface {
     fn drop(&mut self) {
-        sqyre_ports::mark_site("marks:drop:start");
+        sqyre_next_ports::diag::mark_site("marks:drop:start");
         // Destroy windows without XFlush (avoids multi-second stalls under a busy
         // fullscreen XWayland client). The connections then close on a helper
         // thread: leaking their client slots every open/drop cycle hits "Maximum
@@ -226,7 +227,7 @@ impl Drop for X11MarkSurface {
                 XDestroyWindow(self.display.as_ptr(), win);
             }
         }
-        sqyre_ports::mark_site("marks:drop:done");
+        sqyre_next_ports::diag::mark_site("marks:drop:done");
     }
 }
 

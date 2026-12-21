@@ -17,7 +17,8 @@ use pw::spa::buffer::{meta::MetaCursor, ChunkFlags};
 use pw::spa::param::video::VideoInfoRaw;
 use pw::spa::pod::Pod;
 use pw::stream::StreamRc;
-use sqyre_ports::{cap_log, mark_site};
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::diag::mark_site;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -453,7 +454,7 @@ pub(super) fn portal_pw_thread(
     REMOTE_DESKTOP_GRANTED.store(false, Ordering::SeqCst);
     // Session Drop may call portal Close over D-Bus (often ~1–2s on GNOME).
     // On process exit, forget the hold — disconnect tears the session down.
-    if sqyre_ports::process_exiting() {
+    if sqyre_next_ports::diag::process_exiting() {
         mark_site("portal:pw:forget_session");
         std::mem::forget(portal_hold);
     } else {

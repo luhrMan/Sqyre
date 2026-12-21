@@ -3,10 +3,10 @@
 use super::display::XDisplay;
 use crate::linux::seam::input_error;
 use crate::linux::X11Input;
+use crate::AutomationError;
 use parking_lot::Mutex;
 use sqyre_next_domain::MouseButton;
 use sqyre_next_ports::InputError;
-use sqyre_ports::AutomationError;
 use x11::xlib::{
     CurrentTime, Display, False, XChangeKeyboardMapping, XDisplayKeycodes, XFlush, XFree,
     XGetKeyboardMapping, XKeysymToKeycode, XSync,

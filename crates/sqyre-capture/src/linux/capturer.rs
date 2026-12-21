@@ -3,8 +3,9 @@
 use crate::error::CaptureError;
 use crate::linux::session::{LinuxCaptureBackend, LinuxSessionInfo};
 use crate::linux::x11::capture::X11Capturer;
+use crate::RgbCapture;
 use image::RgbaImage;
-use sqyre_ports::{DesktopRect, RgbCapture};
+use sqyre_next_ports::DesktopRect;
 use std::time::Duration;
 
 #[cfg(feature = "portal-capture")]
@@ -109,13 +110,13 @@ impl OsCapturer {
         let _omit = crate::detection_omit_guard();
         let fresh = fresh || crate::detection_omit_needs_fresh_frame();
         let vb = self.virtual_bounds_ref().ok();
-        let rect = sqyre_ports::clamp_search_rect(left, top, right, bottom, vb)?;
+        let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
         let img = if fresh {
             self.capture_rect_rgb_fresh_ref(rect)?
         } else {
             self.capture_rect_rgb_ref(rect)?
         };
-        Ok((img, rect, sqyre_ports::unique_frame_token()))
+        Ok((img, rect, crate::unique_frame_token()))
     }
 
     pub fn virtual_bounds_ref(&self) -> Result<DesktopRect, CaptureError> {

@@ -17,7 +17,7 @@ use crate::outline_geometry::{
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
 use image::RgbaImage;
-use sqyre_ports::DesktopRect;
+use sqyre_next_ports::DesktopRect;
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int, c_uint, c_ulong};
 use std::ptr;
@@ -81,7 +81,7 @@ impl FrozenSelectionOverlay {
     /// Prefers a 32-bit ARGB window so the gold rubber-band is opaque while the
     /// rest stays transparent. Falls back to a low-opacity InputOutput cover.
     pub fn open_input_cover() -> Result<Self, CaptureError> {
-        sqyre_ports::mark_site("snapshot:input_cover");
+        sqyre_next_ports::diag::mark_site("snapshot:input_cover");
         let bounds = input_cover_bounds()?;
         let display = XDisplay::open()?;
         // SAFETY: `display` is live; failure paths free what they created and
@@ -91,14 +91,14 @@ impl FrozenSelectionOverlay {
 
     /// Capture the current desktop and map a cover window over it.
     pub fn capture_and_open() -> Result<Self, CaptureError> {
-        sqyre_ports::mark_site("snapshot:capture_start");
+        sqyre_next_ports::diag::mark_site("snapshot:capture_start");
         let cap = crate::shared_capturer_nonblocking()?;
         let bounds = cap.virtual_bounds_ref()?;
-        sqyre_ports::mark_site("snapshot:capture_rect");
+        sqyre_next_ports::diag::mark_site("snapshot:capture_rect");
         let image = cap.capture_rect_ref(bounds)?;
-        sqyre_ports::mark_site("snapshot:map");
+        sqyre_next_ports::diag::mark_site("snapshot:map");
         let overlay = Self::open(image, bounds)?;
-        sqyre_ports::mark_site("snapshot:ready");
+        sqyre_next_ports::diag::mark_site("snapshot:ready");
         Ok(overlay)
     }
 
@@ -275,7 +275,7 @@ impl FrozenSelectionOverlay {
         }
         let ms = t0.elapsed().as_millis();
         if ms >= 32 {
-            sqyre_ports::note(&format!(
+            sqyre_next_ports::diag::note(&format!(
                 "snapshot paint slow ms={ms} edges={}",
                 rect.is_some()
             ));
@@ -285,7 +285,7 @@ impl FrozenSelectionOverlay {
 
 impl Drop for FrozenSelectionOverlay {
     fn drop(&mut self) {
-        sqyre_ports::mark_site("snapshot:drop:start");
+        sqyre_next_ports::diag::mark_site("snapshot:drop:start");
         let t0 = std::time::Instant::now();
         let display = self.display.as_ptr();
         // SAFETY: destroy only resources we created on `display`, which stays
@@ -308,12 +308,12 @@ impl Drop for FrozenSelectionOverlay {
                 XFreeCursor(display, self.cursor);
             }
         }
-        sqyre_ports::cap_log(
+        sqyre_next_ports::diag::cap_log(
             "SNAPSHOT",
             "drop",
             &format!("ms={}", t0.elapsed().as_millis()),
         );
-        sqyre_ports::mark_site("snapshot:drop:done");
+        sqyre_next_ports::diag::mark_site("snapshot:drop:done");
     }
 }
 
@@ -417,7 +417,7 @@ unsafe fn map_input_overlay(
         XFlush(display);
 
         let mode = if argb { "argb" } else { "opacity" };
-        sqyre_ports::event_log(
+        sqyre_next_ports::diag::event_log(
             "SQYRE_SNAPSHOT",
             &[
                 ("op", "input_cover"),
@@ -429,7 +429,7 @@ unsafe fn map_input_overlay(
                 ("depth", &depth.to_string()),
             ],
         );
-        sqyre_ports::mark_site("snapshot:ready");
+        sqyre_next_ports::diag::mark_site("snapshot:ready");
 
         let _ = visual; // used above for gold / create
         Ok(FrozenSelectionOverlay {
@@ -604,7 +604,7 @@ unsafe fn map_overlay(
         let _ = XSetInputFocus(display, window, RevertToParent, CurrentTime);
         XFlush(display);
 
-        sqyre_ports::event_log(
+        sqyre_next_ports::diag::event_log(
             "SQYRE_SNAPSHOT",
             &[
                 ("op", "open"),
@@ -730,10 +730,10 @@ mod tests {
     #[test]
     fn retryable_portal_not_ready() {
         assert!(snapshot_capture_retryable(
-            &sqyre_ports::NotReady::NoFrameYet.into()
+            &crate::NotReady::NoFrameYet.into()
         ));
         assert!(snapshot_capture_retryable(
-            &sqyre_ports::NotReady::AwaitingPortalPermission.into()
+            &crate::NotReady::AwaitingPortalPermission.into()
         ));
         assert!(!snapshot_capture_retryable(&CaptureError::EmptyRect));
         // Message text no longer drives the retry decision.

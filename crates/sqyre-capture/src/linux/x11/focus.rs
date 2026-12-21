@@ -2,9 +2,9 @@
 
 use crate::linux::x11::display::XDisplay;
 use crate::window_match::{pick_matching_icon, titles_equal};
+use crate::AutomationError;
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use parking_lot::Mutex;
-use sqyre_ports::AutomationError;
 use std::collections::HashSet;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_ulong;
@@ -51,7 +51,11 @@ pub fn set_wm_class(win: u64, app_id: &str) {
         ok
     };
     if set {
-        sqyre_ports::cap_log("PORTAL", "wmclass", &format!("xid={win:#x} class={app_id}"));
+        sqyre_next_ports::diag::cap_log(
+            "PORTAL",
+            "wmclass",
+            &format!("xid={win:#x} class={app_id}"),
+        );
     }
 }
 
@@ -87,7 +91,7 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
         unsafe { active_on_display(display) }
     });
     if let Err(ref e) = result {
-        sqyre_ports::note(&format!("x11:get_active_window err: {e}"));
+        sqyre_next_ports::diag::note(&format!("x11:get_active_window err: {e}"));
     }
     result
 }
@@ -134,7 +138,7 @@ pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
         unsafe { skip_taskbar_on_display(display) }
     });
     if let Err(ref e) = result {
-        sqyre_ports::note(&format!("x11:skip_taskbar err: {e}"));
+        sqyre_next_ports::diag::note(&format!("x11:skip_taskbar err: {e}"));
     }
     result
 }
@@ -147,7 +151,7 @@ pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
         unsafe { enable_overlay_transparency_on_display(display) }
     });
     if let Err(ref e) = result {
-        sqyre_ports::note(&format!("x11:overlay_transparency err: {e}"));
+        sqyre_next_ports::diag::note(&format!("x11:overlay_transparency err: {e}"));
     }
     result
 }

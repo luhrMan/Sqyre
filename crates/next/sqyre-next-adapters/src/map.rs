@@ -5,10 +5,7 @@
 //! compile until it is mapped (the mapping tests hold the lists the same
 //! length, by wire name).
 
-use sqyre_next_ports::{
-    BackendCause, CaptureError, DesktopRect, FocusError, NotReady, ProcessIcon, WindowBinding,
-    WindowInfo,
-};
+use sqyre_next_ports::BackendCause;
 use std::sync::Arc;
 
 /// Both ways, for an enum production reads in both directions (the hook
@@ -44,87 +41,9 @@ both_ways_enum!(button: sqyre_next_domain::MouseButton, sqyre_domain::MouseButto
     Left, Right, Middle
 });
 
-pub(crate) fn rect(r: sqyre_ports::DesktopRect) -> DesktopRect {
-    DesktopRect::new(r.x, r.y, r.w, r.h)
-}
-
-/// The reverse of [`rect`], which only a test reads back.
-#[cfg(test)]
-pub(crate) fn rect_to_old(r: DesktopRect) -> sqyre_ports::DesktopRect {
-    sqyre_ports::DesktopRect::new(r.x, r.y, r.w, r.h)
-}
-
 /// A kept crate's error, as a port error's source.
 pub(crate) fn cause(e: impl std::error::Error + Send + Sync + 'static) -> BackendCause {
     Arc::new(e)
-}
-
-/// A capture failure of `area` (the area asked for, when there was one).
-pub(crate) fn capture_error(
-    op: &'static str,
-    e: sqyre_ports::CaptureError,
-    area: DesktopRect,
-) -> CaptureError {
-    use sqyre_ports::CaptureError as Old;
-    use sqyre_ports::NotReady as OldNotReady;
-    match e {
-        Old::EmptyRect | Old::EmptySearchArea { .. } => CaptureError::EmptyArea { area },
-        Old::OutsideVirtualDesktop => CaptureError::OutsideDesktop { area },
-        Old::UnsupportedPlatform => CaptureError::Unsupported,
-        Old::NotReady(n) => CaptureError::NotReady(match n {
-            OldNotReady::AwaitingPortalPermission | OldNotReady::AwaitingProjection => {
-                NotReady::AwaitingPermission
-            }
-            OldNotReady::AwaitingFirstFrame => NotReady::AwaitingFirstFrame,
-            OldNotReady::NoFrameYet => NotReady::NoFrameYet,
-            OldNotReady::StreamRestarting => NotReady::StreamRestarting,
-        }),
-        other => CaptureError::Backend {
-            op,
-            source: cause(other),
-        },
-    }
-}
-
-/// A failure activating `window`.
-pub(crate) fn focus_error(window: &WindowInfo, e: sqyre_ports::AutomationError) -> FocusError {
-    match e {
-        sqyre_ports::AutomationError::WindowNotFound { .. } => FocusError::NotFound {
-            binding: WindowBinding {
-                process_path: window.process_key().to_string(),
-                window_title: window.title.clone(),
-            },
-        },
-        sqyre_ports::AutomationError::Unsupported(_) => FocusError::Unsupported,
-        other => FocusError::Backend {
-            op: "activate a window",
-            source: cause(other),
-        },
-    }
-}
-
-/// A failure listing windows.
-pub(crate) fn list_error(op: &'static str, e: sqyre_ports::CaptureError) -> FocusError {
-    match e {
-        sqyre_ports::CaptureError::UnsupportedPlatform => FocusError::Unsupported,
-        other => FocusError::Backend {
-            op,
-            source: cause(other),
-        },
-    }
-}
-
-pub(crate) fn window(w: sqyre_ports::WindowInfo) -> WindowInfo {
-    WindowInfo {
-        title: w.title,
-        process_name: w.process_name,
-        process_path: w.process_path,
-        icon: w.icon.map(|i| ProcessIcon {
-            width: i.width,
-            height: i.height,
-            rgba: i.rgba,
-        }),
-    }
 }
 
 /// One way only (the probe reads old rows, nothing writes them

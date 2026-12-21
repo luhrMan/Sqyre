@@ -102,11 +102,7 @@ impl MarkPool {
     /// Show exactly `rects`, growing the pool as needed.
     pub fn set_rects(&mut self, rects: &[DesktopRect]) {
         use sqyre_capture::MarkSurface as _;
-        let old: Vec<sqyre_ports::DesktopRect> = rects
-            .iter()
-            .map(|r| sqyre_ports::DesktopRect::new(r.x, r.y, r.w, r.h))
-            .collect();
-        self.inner.set_rects(&old);
+        self.inner.set_rects(rects);
     }
 
     /// The backend's name, for logs.
@@ -119,11 +115,7 @@ impl MarkPool {
     /// desktop bounds), when it can tell.
     #[cfg(target_os = "linux")]
     pub fn virtual_rects(&self) -> Vec<DesktopRect> {
-        self.inner
-            .virtual_rects()
-            .into_iter()
-            .map(crate::map::rect)
-            .collect()
+        self.inner.virtual_rects()
     }
 }
 
@@ -204,11 +196,7 @@ impl InputCover {
 
     /// The cover bounds, when it can tell.
     pub fn virtual_rects(&self) -> Vec<DesktopRect> {
-        self.inner
-            .virtual_rects()
-            .into_iter()
-            .map(crate::map::rect)
-            .collect()
+        self.inner.virtual_rects()
     }
 
     /// The hex colour under `(x, y)` in the cover's pixels, when it has any.

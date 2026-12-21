@@ -41,7 +41,7 @@ impl XDisplay {
         // SAFETY: a null name selects `$DISPLAY`; the result is null-checked.
         let raw = unsafe { XOpenDisplay(ptr::null()) };
         let Some(ptr) = NonNull::new(raw) else {
-            sqyre_ports::note(&format!(
+            sqyre_next_ports::diag::note(&format!(
                 "x11: XOpenDisplay failed secondary={}",
                 super::secondary::count()
             ));
@@ -116,7 +116,7 @@ impl XDisplay {
 impl Drop for XDisplay {
     fn drop(&mut self) {
         let key = self.ptr.as_ptr() as usize;
-        if sqyre_ports::process_exiting() {
+        if sqyre_next_ports::diag::process_exiting() {
             // The kernel reclaims the socket at exit; `XCloseDisplay` can block
             // for seconds under a busy XWayland client, so skip it.
             super::secondary::unregister(self.ptr.as_ptr());
@@ -134,7 +134,9 @@ impl Drop for XDisplay {
                 .name("sqyre-xclose".into())
                 .spawn(close);
             if let Err(e) = spawned {
-                sqyre_ports::note(&format!("x11: close thread failed, closing inline: {e}"));
+                sqyre_next_ports::diag::note(&format!(
+                    "x11: close thread failed, closing inline: {e}"
+                ));
                 close();
             }
         } else {

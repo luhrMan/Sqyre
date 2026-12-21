@@ -1,6 +1,8 @@
 //! Shared wlr-layer-shell + wl_shm helpers for kick, outline, grab, and overlays.
 
-use sqyre_ports::{CaptureError, DesktopRect};
+use crate::CaptureError;
+
+use sqyre_next_ports::DesktopRect;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
@@ -404,7 +406,7 @@ impl LayerShellConn {
 
     /// First output whose desktop rect overlaps `rect`.
     pub fn overlapping_output(&self, rect: DesktopRect) -> Option<OutputGeom> {
-        let cosmic = sqyre_ports::cosmic_desktop_session();
+        let cosmic = crate::cosmic_desktop_session();
         self.outputs().into_iter().find(|o| {
             let dest = output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic);
             dest.overlaps(rect)
@@ -491,7 +493,7 @@ impl LayerShellConn {
         rect: DesktopRect,
         output: &OutputGeom,
     ) -> (u32, u32) {
-        let cosmic = sqyre_ports::cosmic_desktop_session();
+        let cosmic = crate::cosmic_desktop_session();
         let desktop = output_desktop_rect(
             output.x,
             output.y,

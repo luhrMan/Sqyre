@@ -4,8 +4,9 @@
 //! compositor does not advertise foreign-toplevel and AT-SPI has no applications.
 
 use super::app_resolve::{desktop_app_id_for_pid, desktop_label_for_pid, process_from_pid};
+use crate::AutomationError;
+use crate::APP_ID;
 use crate::{CaptureError, WindowInfo};
-use sqyre_ports::{AutomationError, APP_ID};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -110,7 +111,7 @@ fn activate_freedesktop_application(app_id: &str) -> Result<bool, AutomationErro
     match proxy.call::<_, _, ()>("Activate", &(platform,)) {
         Ok(()) => Ok(true),
         Err(e) => {
-            sqyre_ports::note(&format!("wayland clients: Activate {app_id}: {e}"));
+            sqyre_next_ports::diag::note(&format!("wayland clients: Activate {app_id}: {e}"));
             Ok(false)
         }
     }

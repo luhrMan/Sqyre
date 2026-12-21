@@ -13,7 +13,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::{CaptureError, SelectionOutline};
-use sqyre_ports::{cap_log, event_log, mark_site, note};
+use sqyre_next_ports::diag::cap_log;
+use sqyre_next_ports::diag::event_log;
+use sqyre_next_ports::diag::mark_site;
+use sqyre_next_ports::diag::note;
 
 /// Hollow square edge length (virtual-desktop pixels).
 const FLASH_PX: i32 = 48;
