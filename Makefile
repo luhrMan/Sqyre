@@ -235,6 +235,12 @@ ifeq ($(HOST_OS),linux)
 	else \
 		$(CARGO) test -p sqyre-capture --features portal-capture $(CARGO_FLAGS); \
 	fi
+	@# OsHooks tests live in sqyre-hotkeys; the crate's default features omit hooks.
+	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
+		$(CARGO) nextest run -p sqyre-hotkeys --features hooks $(CARGO_FLAGS); \
+	else \
+		$(CARGO) test -p sqyre-hotkeys --features hooks $(CARGO_FLAGS); \
+	fi
 endif
 	$(MAKE) doctest
 

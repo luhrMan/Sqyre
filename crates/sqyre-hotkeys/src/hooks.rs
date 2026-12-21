@@ -72,14 +72,9 @@ pub fn linux_evdev_watching() -> bool {
 /// A RECORD event as a [`HookEvent`]. RECORD delivers root coordinates.
 fn hook_event(input: RecordedInput) -> HookEvent {
     match input {
-        RecordedInput::Key { key, pressed } => HookEvent::Key {
-            key: sqyre_domain::Key::try_parse(key.as_str())
-                .expect("RECORD keys are in the vocabulary"),
-            pressed,
-        },
+        RecordedInput::Key { key, pressed } => HookEvent::Key { key, pressed },
         RecordedInput::Button { button, pressed } => HookEvent::Button {
-            button: sqyre_domain::MouseButton::try_parse(button.as_str())
-                .expect("RECORD buttons are in the vocabulary"),
+            button,
             pressed,
             at: None,
         },

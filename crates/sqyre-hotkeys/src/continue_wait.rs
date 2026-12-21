@@ -1,7 +1,7 @@
 //! Shared continue-chord wait used by Pause and NavigateSelect.
 
 use parking_lot::{Condvar, Mutex};
-use sqyre_domain::{validate_not_failsafe, Key};
+use sqyre_next_domain::{validate_not_failsafe, Key};
 
 use crate::HotkeyError;
 use std::collections::HashSet;
@@ -286,7 +286,7 @@ mod tests {
         let b = ContinueWaitBridge::new(ContinueSource::Unavailable);
         let stop = AtomicBool::new(false);
         let err = b
-            .wait_for_continue(&[sqyre_domain::Key::F9], false, &stop)
+            .wait_for_continue(&[sqyre_next_domain::Key::F9], false, &stop)
             .unwrap_err();
         assert!(matches!(err, HotkeyError::WaitUnavailable));
     }
@@ -302,7 +302,7 @@ mod tests {
             }
             bridge.signal_continue();
         });
-        b.wait_for_continue(&[sqyre_domain::Key::F9], false, &stop)
+        b.wait_for_continue(&[sqyre_next_domain::Key::F9], false, &stop)
             .unwrap();
         handle.join().unwrap();
     }
@@ -322,7 +322,10 @@ mod tests {
         let stop = AtomicBool::new(false);
         let err = b
             .wait_for_any_chord(
-                &[vec![sqyre_domain::Key::Up], vec![sqyre_domain::Key::Down]],
+                &[
+                    vec![sqyre_next_domain::Key::Up],
+                    vec![sqyre_next_domain::Key::Down],
+                ],
                 &[],
                 false,
                 &stop,
@@ -337,7 +340,7 @@ mod tests {
             let b = ContinueWaitBridge::new(source);
             let (stop_flag, handle) = spawn_stop_on_waiting(&b);
             let err = b
-                .wait_for_continue(&[sqyre_domain::Key::F9], false, stop_flag.as_ref())
+                .wait_for_continue(&[sqyre_next_domain::Key::F9], false, stop_flag.as_ref())
                 .unwrap_err();
             assert!(matches!(err, HotkeyError::Stopped), "{source:?}");
             handle.join().unwrap();
@@ -354,10 +357,10 @@ mod tests {
                 thread::yield_now();
             }
             let mut pressed = HashSet::new();
-            pressed.insert(sqyre_domain::Key::F9);
+            pressed.insert(sqyre_next_domain::Key::F9);
             bridge.on_pressed_keys(&pressed);
         });
-        b.wait_for_continue(&[sqyre_domain::Key::F9], false, &stop)
+        b.wait_for_continue(&[sqyre_next_domain::Key::F9], false, &stop)
             .unwrap();
         handle.join().unwrap();
     }
@@ -372,15 +375,15 @@ mod tests {
                 thread::yield_now();
             }
             let mut pressed = HashSet::new();
-            pressed.insert(sqyre_domain::Key::Ctrl);
-            pressed.insert(sqyre_domain::Key::A);
+            pressed.insert(sqyre_next_domain::Key::Ctrl);
+            pressed.insert(sqyre_next_domain::Key::A);
             bridge.on_pressed_keys(&pressed);
         });
         let idx = b
             .wait_for_any_chord(
                 &[
-                    vec![sqyre_domain::Key::A],
-                    vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
+                    vec![sqyre_next_domain::Key::A],
+                    vec![sqyre_next_domain::Key::Ctrl, sqyre_next_domain::Key::A],
                 ],
                 &[],
                 false,
@@ -400,11 +403,11 @@ mod tests {
             while !bridge.inner.state.lock().waiting {
                 thread::yield_now();
             }
-            let pressed = HashSet::from([sqyre_domain::Key::RCtrl, sqyre_domain::Key::A]);
+            let pressed = HashSet::from([sqyre_next_domain::Key::RCtrl, sqyre_next_domain::Key::A]);
             bridge.on_pressed_keys(&pressed);
         });
         b.wait_for_continue(
-            &[sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
+            &[sqyre_next_domain::Key::Ctrl, sqyre_next_domain::Key::A],
             false,
             &stop,
         )

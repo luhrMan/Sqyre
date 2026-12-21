@@ -108,8 +108,6 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-domain"
 wrappers = [
-  "sqyre-hotkeys",
-  "sqyre-next-adapters",
   "sqyre-ports",
 ]
 
@@ -145,6 +143,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-next-bridges"
 wrappers = [
+  "sqyre-hotkeys",
   "sqyre-next-adapters",
   "sqyre-next-app",
   "sqyre-next-overlay",
@@ -155,6 +154,7 @@ name = "sqyre-next-domain"
 wrappers = [
   "sqyre-android",
   "sqyre-capture",
+  "sqyre-hotkeys",
   "sqyre-input",
   "sqyre-match",
   "sqyre-vision",
@@ -238,7 +238,6 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-ports"
 wrappers = [
-  "sqyre-hotkeys",
   "sqyre-next-adapters",
   "sqyre-probe",
 ]

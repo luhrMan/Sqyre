@@ -11,7 +11,6 @@ description = "The new tree's ports over the kept crates: the one new crate that
 workspace = true
 
 [dependencies]
-parking_lot = { workspace = true }
 thiserror = { workspace = true }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-ports = { path = "../sqyre-next-ports" }
@@ -20,16 +19,13 @@ sqyre-capture = { path = "../../sqyre-capture" }
 sqyre-input = { path = "../../sqyre-input" }
 sqyre-vision = { path = "../../sqyre-vision" }
 sqyre-android = { path = "../../sqyre-android" }
-# The old types the kept crates' API speaks (next-run decision 11; ends at
-# the switch-over).
-sqyre-domain = { path = "../../sqyre-domain" }
+# Probe still speaks the old permission rows (ends when probe moves).
 sqyre-ports = { path = "../../sqyre-ports" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rfd = { workspace = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
-sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-hotkeys = { path = "../../sqyre-hotkeys", features = ["hooks"] }
 sqyre-probe = { path = "../../sqyre-probe" }
 # The tray icon rasterizes from the brand SVG on the two tray platforms.

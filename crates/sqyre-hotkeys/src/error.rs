@@ -16,5 +16,5 @@ pub enum HotkeyError {
     #[error("stopped")]
     Stopped,
     #[error(transparent)]
-    Key(#[from] sqyre_domain::KeyError),
+    Key(#[from] sqyre_next_domain::KeyError),
 }

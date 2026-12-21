@@ -25,6 +25,7 @@ const KEPT_CRATES: &[&str] = &[
 const MOVED_CRATES: &[&str] = &[
     "sqyre-android",
     "sqyre-capture",
+    "sqyre-hotkeys",
     "sqyre-input",
     "sqyre-match",
     "sqyre-vision",

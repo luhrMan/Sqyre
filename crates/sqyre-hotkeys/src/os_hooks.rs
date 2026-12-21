@@ -1,0 +1,149 @@
+//! The OS hooks feeding the new tree's one router.
+
+use crate::{HookEvent, HookTap, OsHotkeys, TapError, TapHandle};
+use parking_lot::Mutex;
+use sqyre_next_bridges::{Bridges, Fired, Router};
+use std::sync::Arc;
+
+/// Why the OS hooks did not start, or stopped on their own.
+#[derive(Debug, thiserror::Error)]
+pub enum HooksError {
+    #[error("cannot start the global key hooks")]
+    Start(#[source] TapError),
+    #[error("the global key hooks stopped")]
+    Ended(#[source] TapError),
+}
+
+/// The running OS hooks; dropping it stops them.
+pub struct OsHooks {
+    _tap: TapHandle,
+}
+
+/// Where a hook event goes: the router, then whoever acts on what fired.
+struct Feed {
+    router: Mutex<Router>,
+    on_fired: Arc<dyn Fn(Fired) + Send + Sync>,
+}
+
+impl OsHooks {
+    /// Route the OS hooks' events over `bridges`. `on_fired` gets each
+    /// key's stop and macro chords; `on_end`, why the watch ended early.
+    pub fn start(
+        bridges: Bridges,
+        on_fired: Arc<dyn Fn(Fired) + Send + Sync>,
+        on_end: Arc<dyn Fn(HooksError) + Send + Sync>,
+    ) -> Result<Self, HooksError> {
+        let moves = bridges.clone();
+        let feed = Arc::new(Feed {
+            router: Mutex::new(Router::new(bridges)),
+            on_fired,
+        });
+        let tap = HookTap {
+            on_event: Arc::new(move |event| deliver(&feed, event)),
+            wants_moves: Arc::new(move || moves.wants_moves()),
+            on_end: Arc::new(move |e| on_end(HooksError::Ended(e))),
+        };
+        let tap = OsHotkeys::tap(tap).map_err(HooksError::Start)?;
+        Ok(Self { _tap: tap })
+    }
+}
+
+/// The kept hook event, in the bridges' event type. Both speak the new keys.
+fn to_router(event: HookEvent) -> sqyre_next_bridges::HookEvent {
+    use sqyre_next_bridges::HookEvent as New;
+    match event {
+        HookEvent::Key { key, pressed } => New::Key { key, pressed },
+        HookEvent::Button {
+            button,
+            pressed,
+            at,
+        } => New::Button {
+            button,
+            pressed,
+            at,
+        },
+        HookEvent::Move { x, y } => New::Move { x, y },
+    }
+}
+
+/// Route one hook event, then run what it fired with the router released.
+fn deliver(feed: &Feed, event: HookEvent) {
+    let effects = feed.router.lock().route(to_router(event));
+    let fired = effects.run();
+    if fired != Fired::default() {
+        (feed.on_fired)(fired);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqyre_next_bridges::{Chord, ChordBinding, ContinueSource, Stop};
+    use sqyre_next_domain::{EntityName, HotkeyTrigger, Key, MouseButton};
+
+    fn feed(panic_key: Option<Key>) -> (Arc<Feed>, Bridges, Arc<Mutex<Vec<Fired>>>) {
+        let bridges = Bridges::new(ContinueSource::Keys);
+        bridges.panic_key.set(panic_key);
+        let fired = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&fired);
+        let feed = Arc::new(Feed {
+            router: Mutex::new(Router::new(bridges.clone())),
+            on_fired: Arc::new(move |f| sink.lock().push(f)),
+        });
+        (feed, bridges, fired)
+    }
+
+    fn key(feed: &Feed, key: Key, pressed: bool) {
+        deliver(feed, HookEvent::Key { key, pressed });
+    }
+
+    #[test]
+    fn a_hook_event_fires_a_chord_and_the_panic_key_through_the_router() {
+        let (feed, bridges, fired) = feed(Some(Key::F12));
+        bridges.chords.set_bindings(vec![ChordBinding {
+            macro_: EntityName::new("Farm"),
+            chord: Chord::new(&[Key::Ctrl, Key::F1]),
+            trigger: HotkeyTrigger::Press,
+        }]);
+        key(&feed, Key::Ctrl, true);
+        key(&feed, Key::F1, true);
+        key(&feed, Key::F1, false);
+        key(&feed, Key::Ctrl, false);
+        key(&feed, Key::F12, true);
+        key(&feed, Key::F12, false);
+        let fired = fired.lock();
+        assert_eq!(fired.len(), 2, "{fired:?}");
+        assert_eq!(fired[0].macros, vec![EntityName::new("Farm")]);
+        assert_eq!(fired[1].stop, Some(Stop::PanicKey));
+        assert!(bridges.stop.is_raised());
+    }
+
+    #[test]
+    fn a_held_ctrl_alt_shift_esc_is_the_failsafe() {
+        let (feed, bridges, fired) = feed(None);
+        for k in [Key::Ctrl, Key::Alt, Key::Shift, Key::Esc] {
+            key(&feed, k, true);
+        }
+        assert_eq!(
+            fired.lock().last().and_then(|f| f.stop),
+            Some(Stop::Failsafe)
+        );
+        assert!(bridges.stop.is_raised());
+    }
+
+    #[test]
+    fn buttons_and_moves_fire_nothing_and_moves_are_unwanted_until_a_bridge_asks() {
+        let (feed, bridges, fired) = feed(Some(Key::F12));
+        deliver(
+            &feed,
+            HookEvent::Button {
+                button: MouseButton::Left,
+                pressed: true,
+                at: Some((3, 4)),
+            },
+        );
+        deliver(&feed, HookEvent::Move { x: 1, y: 2 });
+        assert!(fired.lock().is_empty());
+        assert!(!bridges.wants_moves());
+    }
+}

@@ -13,7 +13,7 @@ use ashpd::desktop::global_shortcuts::{
 use ashpd::desktop::{ResponseError, Session};
 use futures_util::{stream, StreamExt};
 use parking_lot::Mutex;
-use sqyre_domain::Key;
+use sqyre_next_domain::Key;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;

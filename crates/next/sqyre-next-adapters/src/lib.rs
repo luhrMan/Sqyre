@@ -1,9 +1,7 @@
 //! The new tree's ports over the kept crates.
 //!
-//! This is the one new crate that names a kept crate (I24), and, until the
-//! switch-over, the old `sqyre-domain` and `sqyre-ports` types their API
-//! speaks (`structure/plans/next-run.md` decision 11). Every old type is
-//! mapped to its new one in [`map`], nowhere else. A kept crate's error
+//! This is the one new crate that names a kept crate (I24). A kept crate
+//! that still speaks an old type is mapped in [`map`]. A kept crate's error
 //! travels as the port error's typed source (decision 9).
 //!
 //! The kept crates keep their own globals (the shared capturer, the OCR
@@ -15,8 +13,6 @@
 mod capture;
 mod env;
 mod files;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-mod hooks;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod host;
 mod input;
@@ -34,8 +30,6 @@ mod window;
 
 pub use capture::OsCapture;
 pub use files::{OsFilePicker, OsPathRevealer};
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-pub use hooks::{HooksError, OsHooks};
 pub use input::{OsHeldInputs, OsInput};
 pub use ocr::VisionOcr;
 pub use probe::{
@@ -44,5 +38,7 @@ pub use probe::{
 };
 pub use search::VisionSearch;
 pub use shell::{install_shell_handlers, DocumentPicks};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub use sqyre_hotkeys::{HooksError, OsHooks};
 pub use tray::OsTray;
 pub use window::OsWindows;

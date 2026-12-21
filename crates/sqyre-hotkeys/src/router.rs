@@ -9,7 +9,7 @@ use crate::macro_hotkeys::MacroHotkeyBridge;
 use crate::macro_record::MacroRecordBridge;
 use crate::screen_click::ScreenClickBridge;
 use crate::service::HotkeyCallbacks;
-use sqyre_domain::{Key, MouseButton};
+use sqyre_next_domain::{Key, MouseButton};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -212,7 +212,7 @@ mod tests {
     use crate::continue_wait::ContinueSource;
     use crate::macro_hotkeys::MacroHotkeyBinding;
     use parking_lot::Mutex;
-    use sqyre_domain::HotkeyTrigger;
+    use sqyre_next_domain::HotkeyTrigger;
     use std::sync::atomic::AtomicUsize;
     use std::thread;
 

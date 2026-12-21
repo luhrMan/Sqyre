@@ -18,7 +18,7 @@ pub struct HotkeyCallbacks {
     pub on_warn: Arc<dyn Fn(String) + Send + Sync>,
     /// Single key that stops a running macro; `None` disables panic stop. Shared
     /// so Settings edits apply live without restarting the hook.
-    pub panic_key: Arc<parking_lot::RwLock<Option<sqyre_domain::Key>>>,
+    pub panic_key: Arc<parking_lot::RwLock<Option<sqyre_next_domain::Key>>>,
 }
 
 impl Default for HotkeyCallbacks {
@@ -28,7 +28,7 @@ impl Default for HotkeyCallbacks {
             on_failsafe: Arc::new(|| {}),
             on_macro_hotkey: Arc::new(|_| {}),
             on_warn: Arc::new(|_| {}),
-            panic_key: Arc::new(parking_lot::RwLock::new(Some(sqyre_domain::Key::Esc))),
+            panic_key: Arc::new(parking_lot::RwLock::new(Some(sqyre_next_domain::Key::Esc))),
         }
     }
 }

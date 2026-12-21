@@ -4,7 +4,6 @@ mod continue_wait;
 mod error;
 mod macro_hotkeys;
 mod macro_record;
-mod pending;
 mod pointer_buttons;
 mod popup_escape;
 mod screen_click;
@@ -15,11 +14,10 @@ pub use macro_hotkeys::{
     chord_all_pressed, chord_fully_released, format_hotkey, MacroHotkeyBinding, MacroHotkeyBridge,
 };
 pub use macro_record::{MacroRecordBridge, MacroRecordEvent};
-pub use pending::{chord_of, partition_pending, ChordGroup, ChordKey};
 pub use pointer_buttons::{left_button_down, right_button_down};
 pub use popup_escape::{claim_popup_escape, take_popup_escape};
 pub use screen_click::ScreenClickBridge;
-pub use sqyre_domain::{
+pub use sqyre_next_domain::{
     failsafe_modifiers_held, is_failsafe_chord, validate_continue_key, validate_not_failsafe,
     KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
 };
@@ -44,6 +42,12 @@ mod router;
 
 #[cfg(feature = "hooks")]
 pub use router::HookEvent;
+
+#[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
+mod os_hooks;
+
+#[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
+pub use os_hooks::{HooksError, OsHooks};
 
 #[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
 mod tap;

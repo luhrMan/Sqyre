@@ -20,7 +20,7 @@ use crate::screen_click::ScreenClickBridge;
 use crate::service::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
 use crate::HookTap;
 use parking_lot::{Mutex, RwLock};
-use sqyre_domain::MouseButton;
+use sqyre_next_domain::MouseButton;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
@@ -294,7 +294,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
     let extended = kb.flags.contains(LLKHF_EXTENDED);
-    let Some(key) = sqyre_domain::key_for_windows_vk(kb.vkCode, extended) else {
+    let Some(key) = sqyre_next_domain::key_for_windows_vk(kb.vkCode, extended) else {
         return;
     };
     let is_press = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
