@@ -14,7 +14,7 @@ pub(crate) fn probe_input(
     #[cfg(target_os = "linux")]
     let input = sqyre_capture::linux_input();
     #[cfg(target_os = "linux")]
-    if let sqyre_ports::LinuxInput::Portal { portal, .. } = &input {
+    if let sqyre_capture::LinuxInput::Portal { portal, .. } = &input {
         caps.insert(
             Capability::InputOpen,
             timed(|| {
@@ -73,8 +73,8 @@ pub(crate) fn probe_input(
             // reach the X server the way a run would.
             #[cfg(target_os = "linux")]
             let x11 = match &input {
-                sqyre_ports::LinuxInput::X11(x11) => x11,
-                sqyre_ports::LinuxInput::Portal { xwayland, .. } => xwayland,
+                sqyre_capture::LinuxInput::X11(x11) => x11,
+                sqyre_capture::LinuxInput::Portal { xwayland, .. } => xwayland,
             };
             #[cfg(target_os = "linux")]
             let (open, backend) = (

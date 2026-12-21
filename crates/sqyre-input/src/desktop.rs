@@ -1,16 +1,16 @@
-//! OS-neutral parts of the desktop `AutomationBackend` (Linux and Windows):
+//! OS-neutral parts of the desktop input backend (Linux and Windows):
 //! held-input tracking, the clipboard, and the pure move math. Each OS's [`crate::platform`] module implements the backend.
 //!
 //! Tracks keys/buttons this process has pressed so hard exits (failsafe /
 //! `process::exit`) can still release them — executor cleanup never runs then.
 
 use crate::held::HeldInputs;
+use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
-use sqyre_domain::{Key, MouseButton};
-use sqyre_ports::{AutomationError, MoveOptions};
+use sqyre_next_domain::{Key, MouseButton};
+use sqyre_next_ports::InputError;
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
 
 /// Keys/buttons currently held via `key_down` / click-down.
 static HELD: LazyLock<Mutex<HeldInputs>> = LazyLock::new(|| Mutex::new(HeldInputs::default()));
@@ -42,8 +42,8 @@ pub(crate) type Leftover = (HashSet<Key>, HashSet<MouseButton>);
 /// Press `key` with `send`, then track it as held.
 pub(crate) fn key_down(
     key: Key,
-    send: impl FnOnce() -> Result<(), AutomationError>,
-) -> Result<(), AutomationError> {
+    send: impl FnOnce() -> Result<(), InputError>,
+) -> Result<(), InputError> {
     send()?;
     with_held(|h| h.note_key_down(key));
     Ok(())
@@ -53,9 +53,9 @@ pub(crate) fn key_down(
 /// the key stuck down for the user, so the error names the key.
 pub(crate) fn key_up(
     key: Key,
-    send: impl FnOnce() -> Result<(), AutomationError>,
-) -> Result<(), AutomationError> {
-    send().map_err(|e| AutomationError::Message(format!("key up {key}: {e}")))?;
+    send: impl FnOnce() -> Result<(), InputError>,
+) -> Result<(), InputError> {
+    send().map_err(|e| backend("press a key", e))?;
     with_held(|h| h.note_key_up(key));
     Ok(())
 }
@@ -71,26 +71,20 @@ pub(crate) fn note_button(button: MouseButton, down: bool) {
     });
 }
 
-pub(crate) fn milli_sleep(ms: i32) {
-    if ms > 0 {
-        std::thread::sleep(Duration::from_millis(ms as u64));
-    }
-}
-
 pub(crate) fn write_clipboard(
     clipboard: &mut Option<Clipboard>,
     s: &str,
-) -> Result<(), AutomationError> {
-    let clip = clipboard
-        .as_mut()
-        .ok_or(AutomationError::Unsupported("clipboard"))?;
+) -> Result<(), InputError> {
+    let clip = clipboard.as_mut().ok_or(InputError::Unsupported {
+        op: "write the clipboard",
+    })?;
     clip.set_text(s.to_string())
-        .map_err(|e| AutomationError::Message(format!("clipboard: {e}")))
+        .map_err(|e| backend("write the clipboard", e))
 }
 
-/// Windows smooth-move duration from [`MoveOptions`].
+/// Windows smooth-move duration from [`MovePlan`].
 #[cfg(any(test, target_os = "windows"))]
-pub(crate) fn smooth_moving_time_secs(opts: MoveOptions) -> f32 {
+pub(crate) fn smooth_moving_time_secs(opts: MovePlan) -> f32 {
     if !opts.smooth {
         return 0.0;
     }
@@ -105,10 +99,10 @@ pub(crate) fn smooth_moving_time_secs(opts: MoveOptions) -> f32 {
 /// Distance-aware smooth-move duration and step interval for Linux.
 ///
 /// Each warp round-trips through the X server (through XWayland on GNOME
-/// Wayland), so Sqyre caps the warp count and uses [`MoveOptions::delay_ms`] as
+/// Wayland), so Sqyre caps the warp count and uses [`MovePlan::delay_ms`] as
 /// the step interval.
 #[cfg(any(test, target_os = "linux"))]
-pub(crate) fn linux_smooth_move_plan(opts: MoveOptions, dx: i32, dy: i32) -> (f32, u64) {
+pub(crate) fn linux_smooth_move_plan(opts: MovePlan, dx: i32, dy: i32) -> (f32, u64) {
     let step_ms = opts.delay_ms.max(1) as u64;
     let distance = ((dx * dx + dy * dy) as f64).sqrt();
     // ~8 px per warp, at most 100 warps (Wayland/XWayland is costly per warp).
@@ -191,7 +185,7 @@ mod tests {
 
     #[test]
     fn smooth_move_time_clamped() {
-        let opts = MoveOptions {
+        let opts = MovePlan {
             smooth: true,
             low: 0.05,
             high: 0.2,
@@ -199,7 +193,7 @@ mod tests {
         };
         assert!((smooth_moving_time_secs(opts) - 2.0).abs() < f32::EPSILON);
         assert_eq!(
-            smooth_moving_time_secs(MoveOptions {
+            smooth_moving_time_secs(MovePlan {
                 smooth: false,
                 ..opts
             }),
@@ -209,7 +203,7 @@ mod tests {
 
     #[test]
     fn linux_smooth_move_plan_caps_warps_and_duration() {
-        let opts = MoveOptions {
+        let opts = MovePlan {
             smooth: true,
             low: 0.05,
             high: 0.2,
@@ -225,7 +219,7 @@ mod tests {
         assert!((dur_long - 0.1).abs() < f32::EPSILON);
 
         // Duration capped at smooth_high when steps would exceed it.
-        let slow = MoveOptions {
+        let slow = MovePlan {
             smooth: true,
             low: 0.05,
             high: 0.2,

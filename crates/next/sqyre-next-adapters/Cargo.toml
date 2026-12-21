@@ -40,7 +40,3 @@ ksni = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tray-icon = { workspace = true }
-
-[dev-dependencies]
-image = { workspace = true }
-tempfile = { workspace = true }

@@ -23,7 +23,7 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - the one where a press says Down, Up or Tap → exactly the down, the up, or down-then-up goes out
   `Test: crates/next/sqyre-next-executor/src/input/tests.rs::a_press_sends_down_up_or_both_and_a_smooth_move_says_so`
 - the one where DISPLAY names no server → opening the input backend still succeeds, and the first key press is what fails, from the action that needs it
-  `Test: crates/next/sqyre-next-adapters/src/input/tests.rs::opening_input_needs_no_x_server_but_a_key_does`
+  `Test: crates/next/sqyre-next-adapters/src/input.rs::opening_input_needs_no_x_server_but_a_key_does`
 
 ## Out of scope
 

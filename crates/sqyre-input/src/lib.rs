@@ -1,4 +1,4 @@
-//! OS `AutomationBackend`: native key codes and native mouse and text input, arboard on desktop,
+//! OS input: native key codes and native mouse and text input, arboard on desktop,
 //! accessibility gestures on Android.
 
 #[cfg(target_os = "android")]
@@ -9,6 +9,8 @@ mod desktop;
 mod held;
 #[cfg(target_os = "linux")]
 mod linux;
+mod os;
+mod plan;
 #[cfg(target_os = "windows")]
 mod win;
 
@@ -21,5 +23,6 @@ use win as platform;
 pub use android::{prepare_for_automation, release_held_inputs, OsAutomation};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use desktop::release_held_inputs;
+pub use os::{OsHeldInputs, OsInput};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use platform::{prepare_for_automation, OsAutomation};

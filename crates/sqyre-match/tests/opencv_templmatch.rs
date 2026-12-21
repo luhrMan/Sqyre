@@ -3,8 +3,7 @@
 //! Compares [`match_template`] against naive OpenCV formulas at a fixed ROI point,
 //! and checks all-ones binary mask ≈ no mask.
 
-use sqyre_domain::MatchMethod;
-use sqyre_match::{match_template, ImageBuf};
+use sqyre_match::{match_template, ImageBuf, MatchMethod};
 
 const IMG_W: usize = 160;
 const IMG_H: usize = 100;

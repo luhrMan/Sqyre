@@ -1,16 +1,16 @@
 //! One template-file match: the per-template pipeline Image Search and the
 //! Data Editor's Match Check both run, so the two cannot drift.
 
+use crate::VisionError;
 use crate::{
     get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
     scale_for_match,
 };
-use sqyre_domain::{Bounded, MatchMap, MatchMethod, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
-    match_template_with_prepared, prepare_search, prepare_template, ImageBuf, MatchError,
-    SearchPrep,
+    match_template_with_prepared, prepare_search, prepare_template, ImageBuf, MatchError, MatchMap,
+    MatchMethod, SearchPrep,
 };
-use sqyre_ports::PortError;
+use sqyre_next_domain::{Bounded, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -50,7 +50,7 @@ pub enum TemplateMatchError {
     #[error("prepare template: {0}")]
     Prepare(#[source] MatchError),
     #[error("prepare template: {0}")]
-    PrepareCached(#[source] PortError),
+    PrepareCached(#[source] VisionError),
     #[error(transparent)]
     Match(#[from] MatchError),
 }
@@ -60,7 +60,7 @@ pub enum TemplateMatchError {
 /// `Err` only when the template cannot be loaded. At full scale the prepared
 /// template comes from the cache and the caller's search prep is reused;
 /// below it, search, template and mask are scaled and prepared afresh.
-pub fn match_template_file(input: TemplateMatchInput<'_>) -> Result<TemplateMatch, PortError> {
+pub fn match_template_file(input: TemplateMatchInput<'_>) -> Result<TemplateMatch, VisionError> {
     let template =
         get_cached_blurred_template(input.template_path, input.blur_kernel, input.plane_flip)?;
     let mask = input

@@ -17,21 +17,6 @@ macro_rules! same_by_wire {
     };
 }
 
-/// Production maps these one way only: every new variant's old spelling
-/// is its own, and the lists are the same length, so the mapping is a
-/// bijection.
-macro_rules! to_old_by_wire {
-    ($name:ident, $module:ident, $new:ty, $old:ty) => {
-        #[test]
-        fn $name() {
-            for &v in <$new>::ALL {
-                assert_eq!($module::to_old(v).as_str(), v.as_str(), "{v:?}");
-            }
-            assert_eq!(<$new>::ALL.len(), <$old>::ALL.len(), "the same list");
-        }
-    };
-}
-
 same_by_wire!(
     every_key_maps_by_name,
     key,
@@ -44,25 +29,6 @@ same_by_wire!(
     sqyre_next_domain::MouseButton,
     sqyre_domain::MouseButton
 );
-to_old_by_wire!(
-    every_flip_maps_by_name,
-    flip,
-    sqyre_next_domain::PlaneFlip,
-    sqyre_domain::PlaneFlip
-);
-to_old_by_wire!(
-    every_method_maps_by_name,
-    method,
-    sqyre_next_domain::MatchMethod,
-    sqyre_domain::MatchMethod
-);
-to_old_by_wire!(
-    every_ocr_mode_maps_by_name,
-    ocr_mode,
-    sqyre_next_domain::OcrMatchMode,
-    sqyre_domain::OcrMatchMode
-);
-
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 #[test]
 fn every_perm_status_maps_by_name() {
@@ -112,12 +78,6 @@ fn a_permission_item_maps_to_the_new_row() {
         row.copy_command.as_deref(),
         Some("sudo usermod -aG input $USER")
     );
-}
-
-#[test]
-fn scroll_up_is_up() {
-    assert!(scroll_up(ScrollDirection::Up));
-    assert!(!scroll_up(ScrollDirection::Down));
 }
 
 #[test]
@@ -182,16 +142,8 @@ fn capture_errors_keep_their_kind_and_the_rest_their_source() {
 }
 
 #[test]
-fn input_and_focus_errors_keep_unsupported_and_not_found() {
+fn focus_errors_keep_unsupported_and_not_found() {
     use sqyre_ports::AutomationError as Old;
-    assert!(matches!(
-        input_error("type", Old::Unsupported("type")),
-        InputError::Unsupported { op: "type" }
-    ));
-    let e = input_error("type", Old::InvalidArg("x".into()));
-    assert!(matches!(e, InputError::Backend { op: "type", .. }));
-    assert!(std::error::Error::source(&e).is_some());
-
     let w = WindowInfo {
         title: "Inventory".into(),
         process_name: "game".into(),

@@ -5,31 +5,11 @@
 //! compile until it is mapped (the mapping tests hold the lists the same
 //! length, by wire name).
 
-use sqyre_next_domain::ScrollDirection;
 use sqyre_next_ports::{
-    BackendCause, CaptureError, DesktopRect, FocusError, InputError, NotReady, ProcessIcon,
-    WindowBinding, WindowInfo,
+    BackendCause, CaptureError, DesktopRect, FocusError, NotReady, ProcessIcon, WindowBinding,
+    WindowInfo,
 };
 use std::sync::Arc;
-
-/// `to_old` for an enum both trees spell the same way. The match is
-/// exhaustive, so a variant added on either side does not compile here
-/// until it is mapped; with the same-length `ALL` tables the mapping
-/// tests prove the bijection by wire name.
-macro_rules! to_old_enum {
-    ($module:ident: $new:path, $old:path { $($variant:ident),+ $(,)? }) => {
-        pub(crate) mod $module {
-            use $new as New;
-            use $old as Old;
-
-            pub(crate) fn to_old(v: New) -> Old {
-                match v {
-                    $(New::$variant => Old::$variant,)+
-                }
-            }
-        }
-    };
-}
 
 /// Both ways, for an enum production reads in both directions (the hook
 /// feed reads old keys and buttons). `from_old` exists only where that
@@ -40,6 +20,7 @@ macro_rules! both_ways_enum {
             use $new as New;
             use $old as Old;
 
+            #[cfg(test)]
             pub(crate) fn to_old(v: New) -> Old {
                 match v {
                     $(New::$variant => Old::$variant,)+
@@ -62,23 +43,6 @@ both_ways_enum!(key: sqyre_next_domain::Key, sqyre_domain::Key {
 both_ways_enum!(button: sqyre_next_domain::MouseButton, sqyre_domain::MouseButton {
     Left, Right, Middle
 });
-to_old_enum!(flip: sqyre_next_domain::PlaneFlip, sqyre_domain::PlaneFlip {
-    None, Horizontal, Vertical, Both
-});
-to_old_enum!(method: sqyre_next_domain::MatchMethod, sqyre_domain::MatchMethod {
-    SqdiffNormed, CcorrNormed, CcoeffNormed
-});
-to_old_enum!(ocr_mode: sqyre_next_domain::OcrMatchMode, sqyre_domain::OcrMatchMode {
-    Exact, Contains, Fragment, Regex
-});
-
-/// The old automation's scroll takes "up?".
-pub(crate) fn scroll_up(direction: ScrollDirection) -> bool {
-    match direction {
-        ScrollDirection::Up => true,
-        ScrollDirection::Down => false,
-    }
-}
 
 pub(crate) fn rect(r: sqyre_ports::DesktopRect) -> DesktopRect {
     DesktopRect::new(r.x, r.y, r.w, r.h)
@@ -116,16 +80,6 @@ pub(crate) fn capture_error(
             OldNotReady::StreamRestarting => NotReady::StreamRestarting,
         }),
         other => CaptureError::Backend {
-            op,
-            source: cause(other),
-        },
-    }
-}
-
-pub(crate) fn input_error(op: &'static str, e: sqyre_ports::AutomationError) -> InputError {
-    match e {
-        sqyre_ports::AutomationError::Unsupported(_) => InputError::Unsupported { op },
-        other => InputError::Backend {
             op,
             source: cause(other),
         },

@@ -4526,7 +4526,7 @@ version = "0.1.0"
 dependencies = [
  "jni",
  "parking_lot 0.13.0",
- "sqyre-domain",
+ "sqyre-next-domain",
  "thiserror 2.0.21",
 ]
 
@@ -4546,6 +4546,8 @@ dependencies = [
  "reis",
  "sqyre-android",
  "sqyre-domain",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
  "sqyre-ports",
  "thiserror 2.0.21",
  "wayland-client",
@@ -4592,9 +4594,11 @@ name = "sqyre-input"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "parking_lot 0.13.0",
  "sqyre-android",
- "sqyre-domain",
- "sqyre-ports",
+ "sqyre-capture",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
  "windows",
 ]
 
@@ -4608,7 +4612,7 @@ dependencies = [
  "purecv",
  "rayon",
  "rustfft",
- "sqyre-domain",
+ "sqyre-next-domain",
  "thiserror 2.0.21",
 ]
 
@@ -4616,7 +4620,6 @@ dependencies = [
 name = "sqyre-next-adapters"
 version = "0.1.0"
 dependencies = [
- "image",
  "ksni",
  "parking_lot 0.13.0",
  "resvg",
@@ -4632,7 +4635,6 @@ dependencies = [
  "sqyre-ports",
  "sqyre-probe",
  "sqyre-vision",
- "tempfile",
  "thiserror 2.0.21",
  "tray-icon",
 ]
@@ -4858,9 +4860,9 @@ dependencies = [
  "rayon",
  "regex",
  "rten",
- "sqyre-domain",
  "sqyre-match",
- "sqyre-ports",
+ "sqyre-next-domain",
+ "sqyre-next-ports",
  "tempfile",
  "thiserror 2.0.21",
 ]

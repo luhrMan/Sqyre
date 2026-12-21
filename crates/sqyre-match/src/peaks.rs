@@ -1,7 +1,7 @@
 use crate::image::Point;
 use rayon::prelude::*;
-use sqyre_domain::MatchMap;
-use sqyre_domain::MatchMethod;
+use sqyre_next_domain::MatchMap;
+use sqyre_next_domain::MatchMethod;
 use std::collections::HashMap;
 
 /// Default distance for spatially deduplicating nearby match peaks.

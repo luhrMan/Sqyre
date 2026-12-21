@@ -137,7 +137,7 @@ impl<'a> Scan<'a> {
 }
 
 fn parse_hex(s: &str) -> Option<(i32, i32, i32)> {
-    let [r, g, b, _] = sqyre_domain::parse_hex_color(s)?;
+    let [r, g, b, _] = sqyre_next_domain::parse_hex_color(s)?;
     Some((r as i32, g as i32, b as i32))
 }
 

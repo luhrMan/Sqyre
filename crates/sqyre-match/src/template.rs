@@ -3,7 +3,7 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
-use sqyre_domain::{MatchMap, MatchMethod};
+use sqyre_next_domain::{MatchMap, MatchMethod};
 use std::collections::HashMap;
 use std::sync::Arc;
 use thiserror::Error;

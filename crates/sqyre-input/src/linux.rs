@@ -1,14 +1,14 @@
-//! Linux `AutomationBackend`: on Wayland the portal's EIS session for keys and
+//! Linux input: on Wayland the portal's EIS session for keys and
 //! the mouse, with text the key vocabulary cannot spell typed over XWayland;
 //! on X11 everything through capture's XTest input.
 
 use crate::desktop::{self, Leftover};
 use crate::held::{release_held_into, HeldReleaseSink};
+use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
-use sqyre_domain::{Key, MouseButton};
-use sqyre_ports::{
-    AutomationBackend, AutomationError, LinuxInput, MoveOptions, PortalRemoteInput, X11Input,
-};
+use sqyre_capture::{LinuxInput, PortalRemoteInput, X11Input};
+use sqyre_next_domain::{Key, MouseButton};
+use sqyre_next_ports::InputError;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -43,8 +43,8 @@ fn x11_of(input: &LinuxInput) -> &Arc<dyn X11Input> {
 }
 
 /// Press or release `key` by its evdev code, through the portal or XTest.
-fn send_key(input: &LinuxInput, key: Key, down: bool) -> Result<(), AutomationError> {
-    let evdev = sqyre_domain::evdev_code(key);
+fn send_key(input: &LinuxInput, key: Key, down: bool) -> Result<(), InputError> {
+    let evdev = sqyre_next_domain::evdev_code(key);
     match input {
         LinuxInput::Portal { portal, .. } => {
             if down {
@@ -57,7 +57,7 @@ fn send_key(input: &LinuxInput, key: Key, down: bool) -> Result<(), AutomationEr
 }
 
 /// Press or release `button` through the portal or XTest.
-fn send_button(input: &LinuxInput, button: MouseButton, down: bool) -> Result<(), AutomationError> {
+fn send_button(input: &LinuxInput, button: MouseButton, down: bool) -> Result<(), InputError> {
     match input {
         LinuxInput::Portal { portal, .. } => {
             if down {
@@ -87,11 +87,11 @@ pub(crate) fn release_held(keys: HashSet<Key>, buttons: HashSet<MouseButton>) ->
 struct NativeHeldSink(LinuxInput);
 
 impl HeldReleaseSink for NativeHeldSink {
-    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
+    fn key_up(&mut self, key: Key) -> Result<(), InputError> {
         send_key(&self.0, key, false)
     }
 
-    fn button_up(&mut self, button: MouseButton) -> Result<(), AutomationError> {
+    fn button_up(&mut self, button: MouseButton) -> Result<(), InputError> {
         send_button(&self.0, button, false)
     }
 }
@@ -103,7 +103,7 @@ pub fn prepare_for_automation() {}
 fn run_linux_smooth_move(
     start: (i32, i32),
     end: (i32, i32),
-    opts: MoveOptions,
+    opts: MovePlan,
     mut warp: impl FnMut(i32, i32),
 ) {
     let dx = end.0 - start.0;
@@ -132,7 +132,7 @@ fn run_linux_smooth_move(
 }
 
 /// XTest move: an instant warp, or a timed path of warps from the pointer.
-fn move_mouse_x11(x11: &dyn X11Input, x: i32, y: i32, opts: MoveOptions) {
+fn move_mouse_x11(x11: &dyn X11Input, x: i32, y: i32, opts: MovePlan) {
     let start = opts.smooth.then(|| x11.pointer()).flatten();
     let Some(start) = start else {
         let _ = x11.move_to(x, y);
@@ -149,7 +149,7 @@ fn move_mouse_portal(
     start: Option<(i32, i32)>,
     x: i32,
     y: i32,
-    opts: MoveOptions,
+    opts: MovePlan,
 ) {
     let Some(start) = start else {
         portal.note("input: portal smooth has no start pos, instant warp");
@@ -170,13 +170,9 @@ fn move_mouse_portal(
 }
 
 /// Press and release `key` through the portal, inside Shift when `shift`.
-fn portal_type(
-    portal: &dyn PortalRemoteInput,
-    key: Key,
-    shift: bool,
-) -> Result<(), AutomationError> {
-    let shift_code = sqyre_domain::evdev_code(Key::Shift);
-    let code = sqyre_domain::evdev_code(key);
+fn portal_type(portal: &dyn PortalRemoteInput, key: Key, shift: bool) -> Result<(), InputError> {
+    let shift_code = sqyre_next_domain::evdev_code(Key::Shift);
+    let code = sqyre_next_domain::evdev_code(key);
     if shift {
         portal.key(shift_code, true)?;
     }
@@ -212,9 +208,7 @@ impl OsAutomation {
     /// One Scroll action: [`SCROLL_NOTCHES`] notches on either backend.
     /// X11's wheel takes one event per notch; the portal sends one
     /// discrete notch per call, so it is called [`SCROLL_NOTCHES`] times.
-    /// Additive for `sqyre-next-adapters` (the new tree's port is one
-    /// Scroll action per call); the old tree's `scroll` is unchanged.
-    pub fn scroll_action(&mut self, up: bool) -> Result<(), AutomationError> {
+    pub fn scroll_action(&mut self, up: bool) -> Result<(), InputError> {
         match &self.input {
             LinuxInput::Portal { portal, .. } => {
                 portal.ensure()?;
@@ -225,12 +219,8 @@ impl OsAutomation {
     }
 }
 
-impl AutomationBackend for OsAutomation {
-    fn milli_sleep(&mut self, ms: i32) {
-        desktop::milli_sleep(ms);
-    }
-
-    fn move_to(&mut self, x: i32, y: i32, opts: MoveOptions) {
+impl OsAutomation {
+    pub(crate) fn move_to(&mut self, x: i32, y: i32, opts: MovePlan) {
         let Some(portal) = portal_of(&self.input) else {
             move_mouse_x11(x11_of(&self.input).as_ref(), x, y, opts);
             return;
@@ -242,7 +232,7 @@ impl AutomationBackend for OsAutomation {
         // Cosmic keeps only the first absolute warp of an emulation
         // sequence. A smooth path's first step is one pixel, and the
         // next run then sees last_pos == target and sends nothing.
-        if opts.smooth && !sqyre_ports::cosmic_desktop_session() {
+        if opts.smooth && !sqyre_capture::cosmic_desktop_session() {
             let start = portal
                 .cursor_pos()
                 .or_else(|| portal.last_pos())
@@ -253,53 +243,43 @@ impl AutomationBackend for OsAutomation {
         }
     }
 
-    fn cursor_position(&mut self) -> Option<(i32, i32)> {
+    pub(crate) fn cursor_position(&mut self) -> Option<(i32, i32)> {
         match portal_of(&self.input) {
             Some(portal) => portal.cursor_pos().or_else(|| portal.last_pos()),
             None => x11_of(&self.input).pointer(),
         }
     }
 
-    fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
+    pub(crate) fn click(&mut self, button: MouseButton, down: bool) -> Result<(), InputError> {
         send_button(&self.input, button, down)?;
         desktop::note_button(button, down);
         Ok(())
     }
 
-    fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
-        match &self.input {
-            LinuxInput::Portal { portal, .. } => {
-                portal.ensure()?;
-                portal.scroll(up)
-            }
-            LinuxInput::X11(x11) => (0..SCROLL_NOTCHES).try_for_each(|_| x11.wheel(up)),
-        }
-    }
-
-    fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
+    pub(crate) fn key_down(&mut self, key: Key) -> Result<(), InputError> {
         desktop::key_down(key, || send_key(&self.input, key, true))
     }
 
-    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
+    pub(crate) fn key_up(&mut self, key: Key) -> Result<(), InputError> {
         desktop::key_up(key, || send_key(&self.input, key, false))
     }
 
     /// On Wayland a letter or digit the key vocabulary spells is pressed
     /// through the portal (with Shift for a capital); anything else (`!`,
     /// `é`) is typed over XWayland, which only reaches X11 windows.
-    fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
+    pub(crate) fn type_char(&mut self, ch: char) -> Result<(), InputError> {
         if let Some(portal) = portal_of(&self.input) {
             if let Some(key) = Key::try_parse(&ch.to_ascii_lowercase().to_string()) {
                 if portal.ensure().is_ok() {
                     return portal_type(portal.as_ref(), key, ch.is_ascii_uppercase())
-                        .map_err(|e| AutomationError::Message(format!("type {ch:?}: {e}")));
+                        .map_err(|e| backend("type", e));
                 }
             }
         }
         x11_of(&self.input).type_char(ch)
     }
 
-    fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {
+    pub(crate) fn write_clipboard(&mut self, s: &str) -> Result<(), InputError> {
         desktop::write_clipboard(&mut self.clipboard, s)
     }
 }
@@ -323,7 +303,7 @@ mod tests {
     struct Recording(Mutex<Vec<Sent>>);
 
     impl Recording {
-        fn push(&self, sent: Sent) -> Result<(), AutomationError> {
+        fn push(&self, sent: Sent) -> Result<(), InputError> {
             self.0.lock().unwrap().push(sent);
             Ok(())
         }
@@ -334,22 +314,22 @@ mod tests {
     }
 
     impl X11Input for Recording {
-        fn key(&self, evdev: u32, down: bool) -> Result<(), AutomationError> {
+        fn key(&self, evdev: u32, down: bool) -> Result<(), InputError> {
             self.push(Sent::Key(evdev, down))
         }
-        fn button(&self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
+        fn button(&self, button: MouseButton, down: bool) -> Result<(), InputError> {
             self.push(Sent::Button(button, down))
         }
-        fn wheel(&self, up: bool) -> Result<(), AutomationError> {
+        fn wheel(&self, up: bool) -> Result<(), InputError> {
             self.push(Sent::Wheel(up))
         }
-        fn move_to(&self, x: i32, y: i32) -> Result<(), AutomationError> {
+        fn move_to(&self, x: i32, y: i32) -> Result<(), InputError> {
             self.push(Sent::Move(x, y))
         }
         fn pointer(&self) -> Option<(i32, i32)> {
             Some((0, 0))
         }
-        fn type_char(&self, ch: char) -> Result<(), AutomationError> {
+        fn type_char(&self, ch: char) -> Result<(), InputError> {
             self.push(Sent::Type(ch))
         }
     }
@@ -358,22 +338,22 @@ mod tests {
         fn ready(&self) -> bool {
             true
         }
-        fn ensure(&self) -> Result<(), AutomationError> {
+        fn ensure(&self) -> Result<(), InputError> {
             Ok(())
         }
         fn last_pos(&self) -> Option<(i32, i32)> {
             None
         }
-        fn move_pointer(&self, x: i32, y: i32) -> Result<(), AutomationError> {
+        fn move_pointer(&self, x: i32, y: i32) -> Result<(), InputError> {
             self.push(Sent::Move(x, y))
         }
-        fn click(&self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
+        fn click(&self, button: MouseButton, down: bool) -> Result<(), InputError> {
             self.push(Sent::Button(button, down))
         }
-        fn key(&self, evdev: u32, down: bool) -> Result<(), AutomationError> {
+        fn key(&self, evdev: u32, down: bool) -> Result<(), InputError> {
             self.push(Sent::Key(evdev, down))
         }
-        fn scroll(&self, up: bool) -> Result<(), AutomationError> {
+        fn scroll(&self, up: bool) -> Result<(), InputError> {
             self.push(Sent::Scroll(up))
         }
     }
@@ -420,8 +400,8 @@ mod tests {
         let mut os = OsAutomation::new(LinuxInput::X11(rec.clone()));
         os.click(MouseButton::Right, true).unwrap();
         os.click(MouseButton::Right, false).unwrap();
-        os.scroll(false).unwrap();
-        os.move_to(-5, 40, MoveOptions::default());
+        os.scroll_action(false).unwrap();
+        os.move_to(-5, 40, MovePlan::default());
         for ch in ['A', '!', 'é'] {
             os.type_char(ch).unwrap();
         }
@@ -455,8 +435,8 @@ mod tests {
             os.type_char(ch).unwrap();
         }
         let (shift, a) = (
-            sqyre_domain::evdev_code(Key::Shift),
-            sqyre_domain::evdev_code(Key::A),
+            sqyre_next_domain::evdev_code(Key::Shift),
+            sqyre_next_domain::evdev_code(Key::A),
         );
         assert_eq!(
             portal.take(),

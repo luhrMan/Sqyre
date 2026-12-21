@@ -1,9 +1,12 @@
-//! [`sqyre_ports::X11Input`] over XTest on one registered connection.
+//! [`crate::linux::X11Input`] over XTest on one registered connection.
 
 use super::display::XDisplay;
+use crate::linux::seam::input_error;
+use crate::linux::X11Input;
 use parking_lot::Mutex;
-use sqyre_domain::MouseButton;
-use sqyre_ports::{AutomationError, X11Input};
+use sqyre_next_domain::MouseButton;
+use sqyre_next_ports::InputError;
+use sqyre_ports::AutomationError;
 use x11::xlib::{
     CurrentTime, Display, False, XChangeKeyboardMapping, XDisplayKeycodes, XFlush, XFree,
     XGetKeyboardMapping, XKeysymToKeycode, XSync,
@@ -145,12 +148,13 @@ unsafe fn bind(display: *mut Display, keycode: u8, keysym: u64) {
 pub struct XTestInput;
 
 impl X11Input for XTestInput {
-    fn key(&self, evdev: u32, down: bool) -> Result<(), AutomationError> {
+    fn key(&self, evdev: u32, down: bool) -> Result<(), InputError> {
         // SAFETY: `with_display` hands over a live, locked connection.
         with_display(|d| unsafe { fake_key(d.as_ptr(), evdev + EVDEV_TO_X_KEYCODE, down) })
+            .map_err(|e| input_error("press a key", e))
     }
 
-    fn button(&self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
+    fn button(&self, button: MouseButton, down: bool) -> Result<(), InputError> {
         let number = button_number(button);
         with_display(|d| {
             let d = d.as_ptr();
@@ -162,9 +166,10 @@ impl X11Input for XTestInput {
             };
             refused(&format!("button {number}"), sent)
         })
+        .map_err(|e| input_error("press a mouse button", e))
     }
 
-    fn wheel(&self, up: bool) -> Result<(), AutomationError> {
+    fn wheel(&self, up: bool) -> Result<(), InputError> {
         let number = if up { 4 } else { 5 };
         with_display(|d| {
             let d = d.as_ptr();
@@ -177,9 +182,10 @@ impl X11Input for XTestInput {
             unsafe { XFlush(d) };
             Ok(())
         })
+        .map_err(|e| input_error("scroll", e))
     }
 
-    fn move_to(&self, x: i32, y: i32) -> Result<(), AutomationError> {
+    fn move_to(&self, x: i32, y: i32) -> Result<(), InputError> {
         with_display(|d| {
             let d = d.as_ptr();
             // SAFETY: `with_display` hands over a live, locked connection;
@@ -191,13 +197,14 @@ impl X11Input for XTestInput {
             };
             refused(&format!("motion to {x},{y}"), sent)
         })
+        .map_err(|e| input_error("move the pointer", e))
     }
 
     fn pointer(&self) -> Option<(i32, i32)> {
         with_display(|d| Ok(d.pointer())).ok().flatten()
     }
 
-    fn type_char(&self, ch: char) -> Result<(), AutomationError> {
+    fn type_char(&self, ch: char) -> Result<(), InputError> {
         let keysym = char_keysym(ch);
         with_display(|d| {
             let d = d.as_ptr();
@@ -241,6 +248,7 @@ impl X11Input for XTestInput {
                 }
             }
         })
+        .map_err(|e| input_error("type", e))
     }
 }
 

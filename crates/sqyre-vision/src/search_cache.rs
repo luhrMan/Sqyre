@@ -8,10 +8,11 @@
 //! [`sqyre_match::clear_match_scratch`]).
 
 use crate::image_util::{flip_image_buf, flip_mask_u8, load_rgb_image, mask_as_u8, resize_mask};
+use crate::VisionError;
 use parking_lot::{Mutex, RwLock};
-use sqyre_domain::{MatchMethod, PlaneFlip};
+use sqyre_match::MatchMethod;
 use sqyre_match::{blur_image_owned, prepare_template, ImageBuf, PreparedTemplate};
-use sqyre_ports::PortError;
+use sqyre_next_domain::PlaneFlip;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -387,7 +388,7 @@ pub fn get_cached_blurred_template(
     icon_path: &Path,
     blur_kernel: i32,
     plane_flip: PlaneFlip,
-) -> Result<Arc<ImageBuf>, PortError> {
+) -> Result<Arc<ImageBuf>, VisionError> {
     let key = template_cache_key(icon_path, blur_kernel, plane_flip);
 
     // Hot path: skip `stat` when an entry is already present for this key.
@@ -395,8 +396,9 @@ pub fn get_cached_blurred_template(
         return Ok(hit);
     }
 
-    let mod_time = file_mtime(icon_path)
-        .ok_or_else(|| PortError::Message(format!("stat {}: missing", icon_path.display())))?;
+    let mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
+        path: icon_path.to_path_buf(),
+    })?;
 
     if let Some(hit) = template_cache_hit(&key, mod_time, blur_kernel) {
         return Ok(hit);
@@ -415,10 +417,13 @@ pub fn get_cached_blurred_template(
 
     let raw = load_rgb_image(icon_path)?;
     let oriented = flip_image_buf(&raw, plane_flip);
-    let blurred = Arc::new(
-        blur_image_owned(oriented, blur_kernel)
-            .map_err(|e| PortError::Message(format!("blur {}: {e}", icon_path.display())))?,
-    );
+    let blurred =
+        Arc::new(
+            blur_image_owned(oriented, blur_kernel).map_err(|source| VisionError::Blur {
+                path: icon_path.to_path_buf(),
+                source,
+            })?,
+        );
     let bytes = blurred.data.len();
 
     cache().write().insert_template(
@@ -533,15 +538,16 @@ pub fn get_cached_prepared_template(
     mask_path: Option<&Path>,
     mask: Option<&[u8]>,
     method: MatchMethod,
-) -> Result<Arc<PreparedTemplate>, PortError> {
+) -> Result<Arc<PreparedTemplate>, VisionError> {
     let key = prepared_cache_key(icon_path, blur_kernel, plane_flip, mask_path, method);
 
     if let Some(hit) = prepared_cache_hit_trusted(&key, blur_kernel) {
         return Ok(hit);
     }
 
-    let tmpl_mod_time = file_mtime(icon_path)
-        .ok_or_else(|| PortError::Message(format!("stat {}: missing", icon_path.display())))?;
+    let tmpl_mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
+        path: icon_path.to_path_buf(),
+    })?;
     let mask_mod_time = mask_path.and_then(file_mtime);
 
     if let Some(hit) = prepared_cache_hit(&key, tmpl_mod_time, mask_mod_time, blur_kernel) {
@@ -558,8 +564,11 @@ pub fn get_cached_prepared_template(
         return Ok(hit);
     }
 
-    let prepared = Arc::new(prepare_template(template, mask, method).map_err(|e| {
-        PortError::Message(format!("prepare template {}: {e}", icon_path.display()))
+    let prepared = Arc::new(prepare_template(template, mask, method).map_err(|source| {
+        VisionError::Prepare {
+            path: icon_path.to_path_buf(),
+            source,
+        }
     })?);
     let bytes = prepared.approx_bytes();
 

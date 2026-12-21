@@ -7,6 +7,7 @@ pub(crate) mod fd_poll;
 pub(crate) mod grab;
 mod input;
 pub(crate) mod marks;
+mod seam;
 pub mod session;
 pub mod wayland;
 pub mod x11;
@@ -16,4 +17,6 @@ pub use capturer::{
     shared_capturer_open_superseded, OsCapturer, SharedRunCapturer,
 };
 pub use input::linux_input;
+pub use seam::{LinuxInput, PortalRemoteInput, X11Input};
 pub use session::{LinuxCaptureBackend, LinuxSessionInfo};
+pub use sqyre_ports::cosmic_desktop_session;

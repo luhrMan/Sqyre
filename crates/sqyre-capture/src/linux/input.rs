@@ -1,6 +1,6 @@
 //! Which input providers `OsAutomation` uses in this Linux session.
 
-use sqyre_ports::LinuxInput;
+use super::seam::LinuxInput;
 use std::sync::Arc;
 
 /// Portal EIS on Wayland (with the `portal-capture` feature), XTest otherwise.

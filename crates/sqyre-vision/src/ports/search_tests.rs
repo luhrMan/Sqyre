@@ -94,10 +94,6 @@ fn pixels_of_the_colour_are_found_and_clustered() {
             close_distance: NonZeroU32::new(close),
         })
     };
-    // Within the named distance of a kept pixel a pixel is the same find:
-    // the touching pair is one find even at 1, the far pixel joins it at
-    // a Chebyshev distance of 6, and unset is the matcher's own distance
-    // (10), which gathers all three.
     assert_eq!(find(1), vec![(2, 3), (8, 8)], "{:?}", find(1));
     assert_eq!(find(5).len(), 2, "{:?}", find(5));
     assert_eq!(find(6), vec![(2, 3)], "{:?}", find(6));

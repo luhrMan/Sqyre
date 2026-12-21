@@ -17,8 +17,8 @@ rayon = { workspace = true }
 regex = { workspace = true }
 thiserror = { workspace = true }
 sqyre-match = { path = "../sqyre-match" }
-sqyre-domain = { path = "../sqyre-domain" }
-sqyre-ports = { path = "../sqyre-ports" }
+sqyre-next-domain = { path = "../next/sqyre-next-domain" }
+sqyre-next-ports = { path = "../next/sqyre-next-ports" }
 ocrs = { workspace = true }
 rten = { workspace = true }
 

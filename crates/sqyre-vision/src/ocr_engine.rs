@@ -6,10 +6,10 @@
 //! model files, for testing different weights without a rebuild.
 
 use crate::ocr_boxes::{text_from_ocr_boxes, OcrRecognition, OcrWordBox};
+use crate::VisionError;
 use ocrs::{ImageSource, OcrEngineParams, TextItem};
 use rten::Model;
 use sqyre_match::ImageBuf;
-use sqyre_ports::PortError;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -25,19 +25,28 @@ static RECOGNITION_MODEL: &[u8] = include_bytes!(concat!(
     "/assets/ocr-models/text-recognition.onnx"
 ));
 
-fn recognize_with(engine: &ocrs::OcrEngine, img: &ImageBuf) -> Result<OcrRecognition, PortError> {
+fn recognize_with(engine: &ocrs::OcrEngine, img: &ImageBuf) -> Result<OcrRecognition, VisionError> {
     let src = ImageSource::from_bytes(&img.data, (img.width as u32, img.height as u32))
-        .map_err(|e| PortError::invalid(format!("OCR input: {e}")))?;
+        .map_err(|source| VisionError::OcrInput { source })?;
     let input = engine
         .prepare_input(src)
-        .map_err(|e| PortError::Message(format!("OCR prepare: {e}")))?;
+        .map_err(|source| VisionError::OcrEngine {
+            op: "prepare",
+            source,
+        })?;
     let word_rects = engine
         .detect_words(&input)
-        .map_err(|e| PortError::Message(format!("OCR detect: {e}")))?;
+        .map_err(|source| VisionError::OcrEngine {
+            op: "detect",
+            source,
+        })?;
     let line_rects = engine.find_text_lines(&input, &word_rects);
     let lines = engine
         .recognize_text(&input, &line_rects)
-        .map_err(|e| PortError::Message(format!("OCR recognize: {e}")))?;
+        .map_err(|source| VisionError::OcrEngine {
+            op: "recognize",
+            source,
+        })?;
 
     let mut words = Vec::new();
     let mut line_texts = Vec::new();
@@ -65,7 +74,7 @@ fn recognize_with(engine: &ocrs::OcrEngine, img: &ImageBuf) -> Result<OcrRecogni
 ///
 /// Prefer [`OcrsEngine::recognize`] — this constructs a fresh engine each call.
 #[cfg(test)]
-fn recognize_embedded(img: &ImageBuf) -> Result<OcrRecognition, PortError> {
+fn recognize_embedded(img: &ImageBuf) -> Result<OcrRecognition, VisionError> {
     let engine = OcrsEngine::new()?;
     recognize_with(&engine.engine, img)
 }
@@ -86,46 +95,49 @@ impl std::fmt::Debug for OcrsEngine {
 
 impl OcrsEngine {
     /// Load the embedded detection + recognition models.
-    pub fn new() -> Result<Self, PortError> {
-        Self::from_models(|| {
+    pub fn new() -> Result<Self, VisionError> {
+        let loaded = (|| {
             Ok((
                 Model::load_static_slice(DETECTION_MODEL)?,
                 Model::load_static_slice(RECOGNITION_MODEL)?,
             ))
-        })
+        })()
+        .map_err(|source| VisionError::OcrLoad { source })?;
+        Self::from_models(loaded)
     }
 
     /// Load models from a directory containing `text-detection.onnx` and
     /// `text-recognition.onnx` (`SQYRE_OCR_MODELS` override).
-    fn from_dir(dir: impl AsRef<Path>) -> Result<Self, PortError> {
+    fn from_dir(dir: impl AsRef<Path>) -> Result<Self, VisionError> {
         let dir = dir.as_ref().to_path_buf();
-        Self::from_models(|| {
+        let loaded = (|| {
             Ok((
                 Model::load_file(dir.join(DETECTION_FILE))?,
                 Model::load_file(dir.join(RECOGNITION_FILE))?,
             ))
-        })
-        .map_err(|e| PortError::Message(format!("OCR load {}: {e}", dir.display())))
+        })()
+        .map_err(|source| VisionError::OcrLoadDir {
+            path: dir.clone(),
+            source,
+        })?;
+        Self::from_models(loaded)
     }
 
-    fn from_models(
-        load: impl FnOnce() -> Result<(Model, Model), rten::LoadError>,
-    ) -> Result<Self, PortError> {
-        let (detection, recognition) =
-            load().map_err(|e| PortError::Message(format!("OCR load: {e}")))?;
+    fn from_models(models: (Model, Model)) -> Result<Self, VisionError> {
+        let (detection, recognition) = models;
         let engine = ocrs::OcrEngine::new(OcrEngineParams {
             detection_model: Some(detection),
             recognition_model: Some(recognition),
             ..Default::default()
         })
-        .map_err(|e| PortError::Message(format!("OCR init: {e}")))?;
+        .map_err(|source| VisionError::OcrInit { source })?;
         Ok(Self { engine })
     }
 
     /// Embedded models, or the `SQYRE_OCR_MODELS` directory when set. The
     /// override is authoritative — a missing or incomplete dir is an error,
     /// not a silent fallback to the embedded pair.
-    pub fn from_env_or_system() -> Result<Self, PortError> {
+    pub fn from_env_or_system() -> Result<Self, VisionError> {
         Self::from_override_dir(
             std::env::var("SQYRE_OCR_MODELS")
                 .ok()
@@ -137,27 +149,31 @@ impl OcrsEngine {
 
     /// `Some(dir)` loads from `dir` (errors are authoritative); `None` uses
     /// the embedded models.
-    fn from_override_dir(dir: Option<&Path>) -> Result<Self, PortError> {
+    fn from_override_dir(dir: Option<&Path>) -> Result<Self, VisionError> {
         match dir {
             Some(dir) => Self::from_dir(dir),
             None => Self::new(),
         }
     }
 
-    pub fn recognize(&self, img: &ImageBuf) -> Result<OcrRecognition, PortError> {
+    pub fn recognize(&self, img: &ImageBuf) -> Result<OcrRecognition, VisionError> {
         recognize_with(&self.engine, img)
     }
 }
 
 /// Process-wide OCR engine (cloned via [`Arc`]).
-static SHARED_OCR: OnceLock<Result<Arc<OcrsEngine>, PortError>> = OnceLock::new();
+static SHARED_OCR: OnceLock<Result<Arc<OcrsEngine>, std::sync::Arc<VisionError>>> = OnceLock::new();
 
 /// Shared [`OcrsEngine`], initialized once and reused by the startup probe and macro
 /// runs so models aren't reloaded on every run.
-pub fn shared_ocrs() -> Result<Arc<OcrsEngine>, PortError> {
-    match SHARED_OCR.get_or_init(|| OcrsEngine::from_env_or_system().map(Arc::new)) {
+pub fn shared_ocrs() -> Result<Arc<OcrsEngine>, std::sync::Arc<VisionError>> {
+    match SHARED_OCR.get_or_init(|| {
+        OcrsEngine::from_env_or_system()
+            .map(Arc::new)
+            .map_err(std::sync::Arc::new)
+    }) {
         Ok(engine) => Ok(Arc::clone(engine)),
-        Err(e) => Err(e.clone()),
+        Err(e) => Err(std::sync::Arc::clone(e)),
     }
 }
 

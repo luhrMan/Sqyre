@@ -20,6 +20,16 @@ const KEPT_CRATES: &[&str] = &[
     "sqyre-probe",
 ];
 
+/// Kept crates already moved onto the new domain and ports.
+/// Capture names those crates for the Linux input seam `sqyre-input` uses.
+const MOVED_CRATES: &[&str] = &[
+    "sqyre-android",
+    "sqyre-capture",
+    "sqyre-input",
+    "sqyre-match",
+    "sqyre-vision",
+];
+
 const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
     (
         "sqyre-next-app",
@@ -336,7 +346,7 @@ fn i24_no_new_crate_depends_on_old_or_kept_and_no_old_or_kept_depends_on_new() {
         let source = package_name(&package);
         for dep in package_dependencies(&package) {
             assert!(
-                !is_new_crate(&dep),
+                !is_new_crate(&dep) || MOVED_CRATES.contains(&source),
                 "I24: old or kept crate `{source}` depends on new crate `{dep}`"
             );
         }

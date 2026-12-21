@@ -4,7 +4,7 @@
 //! other actions run. Down records the press; up turns it into one gesture: a tap,
 //! a long-press as long as the hold, or a swipe when the pointer moved in between.
 
-use sqyre_domain::MouseButton;
+use sqyre_next_domain::MouseButton;
 use std::time::Instant;
 use thiserror::Error;
 

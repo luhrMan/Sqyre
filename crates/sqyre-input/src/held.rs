@@ -3,7 +3,8 @@
 //! Hold state is OS-neutral so abort/failsafe paths can be tested without a
 //! display, portal, or `/dev/input`.
 
-use sqyre_domain::{Key, MouseButton};
+use sqyre_next_domain::{Key, MouseButton};
+use sqyre_next_ports::InputError;
 use std::collections::HashSet;
 
 /// Keys/buttons this process still has down (after a successful `key_down` /
@@ -48,8 +49,8 @@ impl HeldInputs {
 /// Sink used by [`release_held_into`] — production wraps the OS input;
 /// tests use a recording fake.
 pub trait HeldReleaseSink {
-    fn key_up(&mut self, key: Key) -> Result<(), sqyre_ports::AutomationError>;
-    fn button_up(&mut self, button: MouseButton) -> Result<(), sqyre_ports::AutomationError>;
+    fn key_up(&mut self, key: Key) -> Result<(), InputError>;
+    fn button_up(&mut self, button: MouseButton) -> Result<(), InputError>;
 }
 
 /// Release via `sink`. When `sink` is `None`, returns the inputs unchanged so
@@ -82,12 +83,12 @@ mod tests {
     }
 
     impl HeldReleaseSink for RecordingSink {
-        fn key_up(&mut self, key: Key) -> Result<(), sqyre_ports::AutomationError> {
+        fn key_up(&mut self, key: Key) -> Result<(), InputError> {
             self.keys.push(key);
             Ok(())
         }
 
-        fn button_up(&mut self, button: MouseButton) -> Result<(), sqyre_ports::AutomationError> {
+        fn button_up(&mut self, button: MouseButton) -> Result<(), InputError> {
             self.buttons.push(button);
             Ok(())
         }

@@ -17,7 +17,7 @@ purecv = { workspace = true }
 rayon = { workspace = true }
 rustfft = { workspace = true }
 thiserror = { workspace = true }
-sqyre-domain = { path = "../sqyre-domain" }
+sqyre-next-domain = { path = "../next/sqyre-next-domain" }
 
 [dev-dependencies]
 criterion = { workspace = true }

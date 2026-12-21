@@ -1,22 +1,19 @@
+use crate::error::VisionError;
+use crate::image_limits::{decode_image_bounded, read_file_capped, MAX_IMAGE_FILE_BYTES};
 use image::RgbaImage;
 use rayon::prelude::*;
-use sqyre_domain::PlaneFlip;
 use sqyre_match::{map_rgb_to_gray_u8, ImageBuf};
-use sqyre_ports::{PortError, RgbCapture};
-
-/// Wrap a packed RGB capture as an `ImageBuf` (reuses the pixel buffer).
-pub fn rgb_capture_to_image_buf(capture: RgbCapture) -> ImageBuf {
-    ImageBuf::from_raw(
-        capture.width as usize,
-        capture.height as usize,
-        3,
-        capture.data,
-    )
-}
+use sqyre_next_domain::PlaneFlip;
 
 /// Convert RGBA capture to 3-channel RGB `ImageBuf` (R, G, B byte order).
 pub fn rgba_to_rgb_buf(img: &RgbaImage) -> ImageBuf {
-    rgb_capture_to_image_buf(RgbCapture::from_rgba(img))
+    let width = img.width() as usize;
+    let height = img.height() as usize;
+    let mut data = vec![0u8; width * height * 3];
+    data.par_chunks_exact_mut(3)
+        .zip(img.as_raw().par_chunks_exact(4))
+        .for_each(|(dst, src)| dst.copy_from_slice(&src[..3]));
+    ImageBuf::from_raw(width, height, 3, data)
 }
 
 /// Convert RGB `ImageBuf` to grayscale (Rec.601 luma).
@@ -44,11 +41,17 @@ pub fn rgb_to_grayscale(img: &ImageBuf) -> ImageBuf {
     ImageBuf::from_raw(img.width, img.height, 1, data)
 }
 
-pub fn load_rgb_image(path: &std::path::Path) -> Result<ImageBuf, PortError> {
-    let bytes = sqyre_ports::read_file_capped(path, sqyre_ports::MAX_IMAGE_FILE_BYTES)
-        .map_err(|e| PortError::Message(format!("load {}: {e}", path.display())))?;
-    let img = sqyre_ports::decode_image_bounded(&bytes)
-        .map_err(|e| PortError::Message(format!("load {}: {e}", path.display())))?
+pub fn load_rgb_image(path: &std::path::Path) -> Result<ImageBuf, VisionError> {
+    let bytes =
+        read_file_capped(path, MAX_IMAGE_FILE_BYTES).map_err(|source| VisionError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    let img = decode_image_bounded(&bytes)
+        .map_err(|source| VisionError::Decode {
+            path: path.to_path_buf(),
+            source,
+        })?
         .to_rgb8();
     let w = img.width() as usize;
     let h = img.height() as usize;

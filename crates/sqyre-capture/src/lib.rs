@@ -82,9 +82,9 @@ pub use win::focus::OsWindowFocuser;
 pub use click_fx_host::ClickFxHost;
 
 #[cfg(target_os = "linux")]
-pub use linux::linux_input;
-#[cfg(target_os = "linux")]
 pub use linux::x11::display::x11_root_pointer;
+#[cfg(target_os = "linux")]
+pub use linux::{cosmic_desktop_session, linux_input, LinuxInput, PortalRemoteInput, X11Input};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use marks::{MarkSurface, OsMarkSurface, PointMarkerOverlay, SelectionOutline};
 

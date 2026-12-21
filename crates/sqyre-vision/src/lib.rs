@@ -1,9 +1,12 @@
 //! Image-search utilities: RGB load, PureCV matcher façade, find-pixel, OCR helpers.
 
+mod error;
 mod find_pixel;
+mod image_limits;
 mod image_util;
 mod match_scale;
 mod ocr_boxes;
+mod ports;
 
 mod ocr_engine;
 mod ocr_preprocess;
@@ -11,16 +14,18 @@ mod search;
 mod search_cache;
 mod template_match;
 
+pub use error::VisionError;
 pub use find_pixel::{find_pixels, find_pixels_clustered};
 pub use image_util::{
     flip_image_buf, flip_mask_u8, load_rgb_image, mask_as_u8, resize_mask, resize_nearest,
-    rgb_capture_to_image_buf, rgb_to_grayscale, rgba_to_rgb_buf,
+    rgb_to_grayscale, rgba_to_rgb_buf,
 };
 pub use match_scale::{remap_point_to_source, scale_for_match, ScaledMatchInputs};
 pub use ocr_boxes::{
     find_target_occurrences, ocr_text_matches, text_from_ocr_boxes, OcrMatch, OcrMatchError,
     OcrRecognition, OcrWordBox, TargetOccurrence,
 };
+pub use ports::{VisionOcr, VisionSearch};
 pub use template_match::{
     match_template_file, TemplateMatch, TemplateMatchError, TemplateMatchInput,
 };

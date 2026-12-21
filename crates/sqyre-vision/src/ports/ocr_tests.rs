@@ -102,12 +102,12 @@ fn preparing_follows_the_actions_fields_and_steps_are_named_and_rgb() {
         ["Grayscale", "Blur", "Threshold", "Resize", "Ready for OCR"]
     );
 
-    let gray = sqyre_vision::ImageBuf::from_raw(2, 1, 1, vec![7, 9]);
+    let gray = MatchImage::from_raw(2, 1, 1, vec![7, 9]);
     assert_eq!(
         rgb(&gray).map(|i| i.rgb().to_vec()),
         Some(vec![7, 7, 7, 9, 9, 9])
     );
-    let colour = sqyre_vision::ImageBuf::from_raw(1, 1, 3, vec![1, 2, 3]);
+    let colour = MatchImage::from_raw(1, 1, 3, vec![1, 2, 3]);
     assert_eq!(rgb(&colour).map(|i| i.rgb().to_vec()), Some(vec![1, 2, 3]));
-    assert!(rgb(&sqyre_vision::ImageBuf::from_raw(1, 1, 4, vec![0; 4])).is_none());
+    assert!(rgb(&MatchImage::from_raw(1, 1, 4, vec![0; 4])).is_none());
 }

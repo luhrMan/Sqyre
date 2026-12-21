@@ -182,7 +182,7 @@
     },
     {
       "name": "next-adapters-search",
-      "path": "sqyre-next-adapters/src/search.rs",
+      "path": "sqyre-vision/src/ports/search.rs",
       "floor": 91.3,
       "note": "template and pixel search over vision: one region per capture, the matcher's own close distance when unset; measured−2pp 2026-12-13"
     },

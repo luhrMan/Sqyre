@@ -1,4 +1,4 @@
-//! Windows `AutomationBackend`: keys by `SendInput` with the VK table, the
+//! Windows input: keys by `SendInput` with the VK table, the
 //! cursor by `SetCursorPos` over the virtual desktop, and `SendInput` mouse and
 //! Unicode events for clicks, scrolls and text.
 //!
@@ -7,9 +7,10 @@
 
 use crate::desktop::{self, Leftover};
 use crate::held::{release_held_into, HeldReleaseSink};
+use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
-use sqyre_domain::{Key, MouseButton};
-use sqyre_ports::{AutomationBackend, AutomationError, MoveOptions};
+use sqyre_next_domain::{Key, MouseButton};
+use sqyre_next_ports::InputError;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -17,17 +18,20 @@ use std::time::Duration;
 fn send_inputs(
     inputs: &[windows::Win32::UI::Input::KeyboardAndMouse::INPUT],
     what: &str,
-) -> Result<(), AutomationError> {
+) -> Result<(), InputError> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT};
     // SAFETY: `inputs` is a live slice of fully initialized INPUT values.
     let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
     if sent as usize == inputs.len() {
         Ok(())
     } else {
-        Err(AutomationError::Message(format!(
-            "SendInput {what}: {}",
-            std::io::Error::last_os_error()
-        )))
+        Err(backend(
+            "send input",
+            std::io::Error::other(format!(
+                "SendInput {what}: {}",
+                std::io::Error::last_os_error()
+            )),
+        ))
     }
 }
 
@@ -52,20 +56,20 @@ fn mouse_input(flags: u32, data: i32) -> windows::Win32::UI::Input::KeyboardAndM
 }
 
 /// Press or release `button` with `SendInput`.
-fn send_button(button: MouseButton, down: bool) -> Result<(), AutomationError> {
+fn send_button(button: MouseButton, down: bool) -> Result<(), InputError> {
     let flags = desktop::win_button_flags(button, down);
     send_inputs(&[mouse_input(flags, 0)], &format!("button {button:?}"))
 }
 
 /// Turn the wheel one Scroll action's worth with `SendInput`.
-fn send_scroll(up: bool) -> Result<(), AutomationError> {
+fn send_scroll(up: bool) -> Result<(), InputError> {
     use windows::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_WHEEL;
     let input = mouse_input(MOUSEEVENTF_WHEEL.0, desktop::win_wheel_data(up));
     send_inputs(&[input], "wheel")
 }
 
 /// Type `ch` as Unicode with `SendInput`, whatever the keyboard layout.
-fn send_char(ch: char) -> Result<(), AutomationError> {
+fn send_char(ch: char) -> Result<(), InputError> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
     };
@@ -94,16 +98,16 @@ fn send_char(ch: char) -> Result<(), AutomationError> {
 /// Press or release `key` with one `SendInput`: the VK table's code, its scan
 /// code (games often read only that) and the extended bit, so the right-hand
 /// modifiers, arrows and the navigation block are not taken for numpad keys.
-fn send_key(key: Key, down: bool) -> Result<(), AutomationError> {
+fn send_key(key: Key, down: bool) -> Result<(), InputError> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         MapVirtualKeyW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
     };
-    let vk = sqyre_domain::windows_vk(key);
+    let vk = sqyre_next_domain::windows_vk(key);
     // SAFETY: a pure keyboard-layout lookup.
     let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
     let mut flags = KEYBD_EVENT_FLAGS(0);
-    if sqyre_domain::windows_is_extended(key) {
+    if sqyre_next_domain::windows_is_extended(key) {
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
     if !down {
@@ -133,11 +137,11 @@ pub(crate) fn release_held(keys: HashSet<Key>, buttons: HashSet<MouseButton>) ->
 struct NativeHeldSink;
 
 impl HeldReleaseSink for NativeHeldSink {
-    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
+    fn key_up(&mut self, key: Key) -> Result<(), InputError> {
         send_key(key, false)
     }
 
-    fn button_up(&mut self, button: MouseButton) -> Result<(), AutomationError> {
+    fn button_up(&mut self, button: MouseButton) -> Result<(), InputError> {
         send_button(button, false)
     }
 }
@@ -548,29 +552,16 @@ impl OsAutomation {
     }
 
     /// One Scroll action: one wheel event carrying three notches (see
-    /// `desktop::win_wheel_data`). Additive for `sqyre-next-adapters`;
-    /// the old tree's `scroll` is the same call.
-    pub fn scroll_action(&mut self, up: bool) -> Result<(), AutomationError> {
-        <Self as AutomationBackend>::scroll(self, up)
-    }
-}
-
-impl Default for OsAutomation {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl AutomationBackend for OsAutomation {
-    fn milli_sleep(&mut self, ms: i32) {
-        desktop::milli_sleep(ms);
+    /// `desktop::win_wheel_data`).
+    pub fn scroll_action(&mut self, up: bool) -> Result<(), InputError> {
+        send_scroll(up)
     }
 
-    fn move_to(&mut self, x: i32, y: i32, opts: MoveOptions) {
+    pub(crate) fn move_to(&mut self, x: i32, y: i32, opts: MovePlan) {
         move_mouse_windows(x, y, desktop::smooth_moving_time_secs(opts));
     }
 
-    fn cursor_position(&mut self) -> Option<(i32, i32)> {
+    pub(crate) fn cursor_position(&mut self) -> Option<(i32, i32)> {
         use windows::Win32::Foundation::POINT;
         use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
         let mut pt = POINT::default();
@@ -578,29 +569,31 @@ impl AutomationBackend for OsAutomation {
         unsafe { GetCursorPos(&mut pt) }.ok().map(|_| (pt.x, pt.y))
     }
 
-    fn click(&mut self, button: MouseButton, down: bool) -> Result<(), AutomationError> {
+    pub(crate) fn click(&mut self, button: MouseButton, down: bool) -> Result<(), InputError> {
         send_button(button, down)?;
         desktop::note_button(button, down);
         Ok(())
     }
 
-    fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
-        send_scroll(up)
-    }
-
-    fn key_down(&mut self, key: Key) -> Result<(), AutomationError> {
+    pub(crate) fn key_down(&mut self, key: Key) -> Result<(), InputError> {
         desktop::key_down(key, || send_key(key, true))
     }
 
-    fn key_up(&mut self, key: Key) -> Result<(), AutomationError> {
+    pub(crate) fn key_up(&mut self, key: Key) -> Result<(), InputError> {
         desktop::key_up(key, || send_key(key, false))
     }
 
-    fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
+    pub(crate) fn type_char(&mut self, ch: char) -> Result<(), InputError> {
         send_char(ch)
     }
 
-    fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {
+    pub(crate) fn write_clipboard(&mut self, s: &str) -> Result<(), InputError> {
         desktop::write_clipboard(&mut self.clipboard, s)
+    }
+}
+
+impl Default for OsAutomation {
+    fn default() -> Self {
+        Self::new()
     }
 }

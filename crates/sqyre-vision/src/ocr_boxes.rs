@@ -1,6 +1,6 @@
 //! Word-box target location.
 
-use sqyre_domain::OcrMatchMode;
+use sqyre_next_domain::OcrMatchMode;
 
 /// One OCR word and its axis-aligned box in image coordinates (inclusive min, exclusive max).
 #[derive(Debug, Clone, PartialEq, Eq)]
