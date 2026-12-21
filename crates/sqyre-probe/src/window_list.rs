@@ -1,7 +1,7 @@
 //! Window checks: list and active window.
 
 use crate::{timed, CapStatus, Capability, CapabilityResult, ProbeOptions};
-use sqyre_ports::cap_log;
+use sqyre_next_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_windows(

@@ -20,8 +20,9 @@ portal-capture = ["sqyre-capture/portal-capture"]
 [dependencies]
 sqyre-capture = { path = "../sqyre-capture" }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
-sqyre-ports = { path = "../sqyre-ports" }
+sqyre-next-ports = { path = "../next/sqyre-next-ports" }
 serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
 serde_json = { workspace = true }
 web-time = { workspace = true }
 

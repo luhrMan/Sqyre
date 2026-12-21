@@ -10,11 +10,12 @@ mod linux_portal;
 mod outline_grab;
 mod permissions;
 mod permissions_panel;
+mod settings;
 mod window_list;
 
 use serde::Serialize;
 use sqyre_capture::LinuxSessionKind;
-use sqyre_ports::event_log;
+use sqyre_next_ports::diag::event_log;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use web_time::Instant as WebInstant;
@@ -22,7 +23,11 @@ use web_time::Instant as WebInstant;
 pub use capability::Capability;
 pub use checksum::fnv1a_hex;
 pub use permissions::user_can_open_evdev;
-pub use permissions_panel::{build_permission_items, PermissionItem};
+pub use permissions_panel::{build_permission_items, PermStatus, PermissionItem};
+pub use settings::{
+    open_system_shortcuts, portal_session, probe_permissions, request_share_screen,
+    revoke_portal_grants, system_shortcuts_button, PermissionRow, ProbeError,
+};
 
 /// Result of one capability check.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

@@ -4,7 +4,7 @@ use crate::{
     fnv1a_hex, timed, CapStatus, Capability, CapabilityResult, ProbeOptions, SessionReport,
 };
 use sqyre_capture::DesktopRect;
-use sqyre_ports::cap_log;
+use sqyre_next_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_capture(

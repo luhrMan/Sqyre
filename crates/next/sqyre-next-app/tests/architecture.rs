@@ -28,6 +28,7 @@ const MOVED_CRATES: &[&str] = &[
     "sqyre-hotkeys",
     "sqyre-input",
     "sqyre-match",
+    "sqyre-probe",
     "sqyre-vision",
 ];
 

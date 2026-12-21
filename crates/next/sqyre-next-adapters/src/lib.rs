@@ -1,8 +1,7 @@
 //! The new tree's ports over the kept crates.
 //!
-//! This is the one new crate that names a kept crate (I24). A kept crate
-//! that still speaks an old type is mapped in [`map`]. A kept crate's error
-//! travels as the port error's typed source (decision 9).
+//! This is the one new crate that names a kept crate (I24). A kept crate's
+//! error travels as the port error's typed source (decision 9).
 //!
 //! The kept crates keep their own globals (the shared capturer, the OCR
 //! engine, the OS hooks); an adapter holds the handle one returns and adds

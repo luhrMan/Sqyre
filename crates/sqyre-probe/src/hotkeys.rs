@@ -2,7 +2,7 @@
 
 use crate::{timed, CapStatus, Capability, CapabilityResult};
 use sqyre_hotkeys::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
-use sqyre_ports::cap_log;
+use sqyre_next_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
 /// The hook the app's [`sqyre_hotkeys::default_hotkeys`] would start.

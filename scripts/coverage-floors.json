@@ -188,7 +188,7 @@
     },
     {
       "name": "next-adapters-probe",
-      "path": "sqyre-next-adapters/src/probe.rs",
+      "path": "sqyre-probe/src/settings.rs",
       "floor": 23.0,
       "note": "Permissions probe rows and portal actions over the kept probe; the live probe itself runs only from the Settings page; measured−2pp 2026-12-14"
     },

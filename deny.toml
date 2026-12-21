@@ -157,6 +157,7 @@ wrappers = [
   "sqyre-hotkeys",
   "sqyre-input",
   "sqyre-match",
+  "sqyre-probe",
   "sqyre-vision",
   "sqyre-next-adapters",
   "sqyre-next-app",
@@ -195,6 +196,7 @@ name = "sqyre-next-ports"
 wrappers = [
   "sqyre-capture",
   "sqyre-input",
+  "sqyre-probe",
   "sqyre-vision",
   "sqyre-next-adapters",
   "sqyre-next-app",
@@ -239,7 +241,6 @@ wrappers = [
 name = "sqyre-ports"
 wrappers = [
   "sqyre-next-adapters",
-  "sqyre-probe",
 ]
 
 [[bans.deny]]

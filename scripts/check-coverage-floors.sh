@@ -51,6 +51,7 @@ else
 		-p sqyre-vision \
 		-p sqyre-input \
 		-p sqyre-capture \
+		-p sqyre-probe \
 		-p sqyre-next-domain \
 		-p sqyre-next-serialize \
 		-p sqyre-next-validate \

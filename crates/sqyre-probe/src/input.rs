@@ -1,7 +1,7 @@
 //! Input check: the automation backend the app's run would open.
 
 use crate::{timed, CapStatus, Capability, CapabilityResult, SessionReport};
-use sqyre_ports::cap_log;
+use sqyre_next_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_input(
@@ -79,13 +79,13 @@ pub(crate) fn probe_input(
             #[cfg(target_os = "linux")]
             let (open, backend) = (
                 x11.pointer().map(|_| ()).ok_or_else(|| {
-                    sqyre_ports::AutomationError::Message("cannot reach the X server".into())
+                    sqyre_capture::AutomationError::Message("cannot reach the X server".into())
                 }),
                 "xtest",
             );
             // SendInput needs no connection: there is nothing to open.
             #[cfg(target_os = "windows")]
-            let (open, backend) = (Ok::<(), sqyre_ports::AutomationError>(()), "sendinput");
+            let (open, backend) = (Ok::<(), sqyre_capture::AutomationError>(()), "sendinput");
             match open {
                 Ok(_) => {
                     cap_log("INPUT", "ok", &format!("backend={backend}"));

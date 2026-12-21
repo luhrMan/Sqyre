@@ -1,8 +1,42 @@
 //! User-facing permission rows for in-app settings (derived from probe results).
 
 use crate::{CapStatus, Capability, CapabilityResult, SessionReport};
-use sqyre_ports::PermStatus;
 use std::collections::BTreeMap;
+
+/// Where one permission stands on this session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermStatus {
+    Granted,
+    Needed,
+    Checking,
+    NotRequired,
+    Unavailable,
+    /// The state could not be read.
+    Unknown,
+}
+
+impl PermStatus {
+    /// Every status, in panel order.
+    pub const ALL: &'static [PermStatus] = &[
+        PermStatus::Granted,
+        PermStatus::Needed,
+        PermStatus::Checking,
+        PermStatus::NotRequired,
+        PermStatus::Unavailable,
+        PermStatus::Unknown,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Granted => "Granted",
+            Self::Needed => "Needed",
+            Self::Checking => "Checking…",
+            Self::NotRequired => "Not required",
+            Self::Unavailable => "Unavailable",
+            Self::Unknown => "Unknown",
+        }
+    }
+}
 
 /// One row in the User Settings → Permissions panel.
 #[derive(Debug, Clone, PartialEq, Eq)]

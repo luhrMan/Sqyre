@@ -4825,7 +4825,8 @@ dependencies = [
  "serde_json",
  "sqyre-capture",
  "sqyre-hotkeys",
- "sqyre-ports",
+ "sqyre-next-ports",
+ "thiserror 2.0.21",
  "web-time",
 ]
 
