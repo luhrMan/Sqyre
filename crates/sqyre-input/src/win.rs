@@ -9,8 +9,8 @@ use crate::desktop::{self, Leftover};
 use crate::held::{release_held_into, HeldReleaseSink};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
-use sqyre_next_domain::{Key, MouseButton};
-use sqyre_next_ports::InputError;
+use sqyre_domain::{Key, MouseButton};
+use sqyre_ports::InputError;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -103,11 +103,11 @@ fn send_key(key: Key, down: bool) -> Result<(), InputError> {
         MapVirtualKeyW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
     };
-    let vk = sqyre_next_domain::windows_vk(key);
+    let vk = sqyre_domain::windows_vk(key);
     // SAFETY: a pure keyboard-layout lookup.
     let scan = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16;
     let mut flags = KEYBD_EVENT_FLAGS(0);
-    if sqyre_next_domain::windows_is_extended(key) {
+    if sqyre_domain::windows_is_extended(key) {
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
     if !down {

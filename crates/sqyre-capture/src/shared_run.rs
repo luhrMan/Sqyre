@@ -38,7 +38,7 @@ macro_rules! define_shared_run_capturer {
                 // ended) can never produce another frame — drop it and reopen
                 // below instead of serving a permanently failing Arc.
                 if matches!(slot.as_ref(), Some(Ok(c)) if c.is_dead()) {
-                    ::sqyre_next_ports::diag::cap_log(
+                    ::sqyre_ports::diag::cap_log(
                         "PORTAL",
                         "pw",
                         "capturer dead; reopening shared session",
@@ -137,21 +137,21 @@ macro_rules! __impl_capturer_forward {
 
             pub fn capture_rect(
                 &self,
-                rect: ::sqyre_next_ports::DesktopRect,
+                rect: ::sqyre_ports::DesktopRect,
             ) -> Result<::image::RgbaImage, $crate::CaptureError> {
                 self $(.$field)? .capture_rect_ref(rect)
             }
 
             pub fn capture_rect_rgb(
                 &self,
-                rect: ::sqyre_next_ports::DesktopRect,
+                rect: ::sqyre_ports::DesktopRect,
             ) -> Result<$crate::RgbCapture, $crate::CaptureError> {
                 self $(.$field)? .capture_rect_rgb_ref(rect)
             }
 
             pub fn capture_rect_rgb_fresh(
                 &self,
-                rect: ::sqyre_next_ports::DesktopRect,
+                rect: ::sqyre_ports::DesktopRect,
             ) -> Result<$crate::RgbCapture, $crate::CaptureError> {
                 self $(.$field)? .capture_rect_rgb_fresh_ref(rect)
             }
@@ -164,7 +164,7 @@ macro_rules! __impl_capturer_forward {
                 bottom: i32,
                 fresh: bool,
             ) -> Result<
-                ($crate::RgbCapture, ::sqyre_next_ports::DesktopRect, u64),
+                ($crate::RgbCapture, ::sqyre_ports::DesktopRect, u64),
                 $crate::CaptureError,
             > {
                 self $(.$field)?
@@ -173,7 +173,7 @@ macro_rules! __impl_capturer_forward {
 
             pub fn virtual_bounds(
                 &self,
-            ) -> Result<::sqyre_next_ports::DesktopRect, $crate::CaptureError> {
+            ) -> Result<::sqyre_ports::DesktopRect, $crate::CaptureError> {
                 self $(.$field)? .virtual_bounds_ref()
             }
 

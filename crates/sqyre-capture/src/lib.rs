@@ -48,7 +48,7 @@ pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
 pub use session_desktop::{
     cosmic_desktop_session, LinuxSessionKind, APP_DIR_NAME, APP_ID, APP_NAME,
 };
-pub use sqyre_next_ports::{DesktopRect, ProcessIcon, WindowInfo};
+pub use sqyre_ports::{DesktopRect, ProcessIcon, WindowInfo};
 
 /// A window with no icon, for tests.
 #[cfg(test)]
@@ -187,12 +187,12 @@ pub struct SharedRunCapturer(pub std::sync::Arc<OsCapturer>);
 impl SharedRunCapturer {
     pub fn capture_rect(
         &self,
-        _rect: sqyre_next_ports::DesktopRect,
+        _rect: sqyre_ports::DesktopRect,
     ) -> Result<image::RgbaImage, crate::CaptureError> {
         Err(crate::CaptureError::UnsupportedPlatform)
     }
-    pub fn virtual_bounds(&self) -> Result<sqyre_next_ports::DesktopRect, crate::CaptureError> {
-        Ok(sqyre_next_ports::DesktopRect {
+    pub fn virtual_bounds(&self) -> Result<sqyre_ports::DesktopRect, crate::CaptureError> {
+        Ok(sqyre_ports::DesktopRect {
             x: 0,
             y: 0,
             w: 1,
@@ -244,8 +244,8 @@ pub fn process_icon(_process_path: &str, _window_title: &str) -> Option<ProcessI
 /// Xinerama / RandR output rects (physical layout). Independent of how many
 /// ScreenCast streams the portal currently has open.
 #[cfg(target_os = "linux")]
-fn physical_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
-    use sqyre_next_ports::DesktopRect;
+fn physical_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
+    use sqyre_ports::DesktopRect;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
@@ -264,9 +264,9 @@ fn physical_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
 }
 
 fn usable_desktop_rects(
-    rects: impl IntoIterator<Item = sqyre_next_ports::DesktopRect>,
-) -> Vec<sqyre_next_ports::DesktopRect> {
-    let mut usable: Vec<sqyre_next_ports::DesktopRect> =
+    rects: impl IntoIterator<Item = sqyre_ports::DesktopRect>,
+) -> Vec<sqyre_ports::DesktopRect> {
+    let mut usable: Vec<sqyre_ports::DesktopRect> =
         rects.into_iter().filter(|r| r.w > 1 && r.h > 1).collect();
     usable.sort_by_key(|r| (r.x, r.y, r.w, r.h));
     usable.dedup();
@@ -277,9 +277,9 @@ fn usable_desktop_rects(
 /// Move `primary` to index 0; remaining monitors keep their relative order.
 /// Used so Sqyre slot 1 matches the OS "primary" / Monitor 1 display.
 pub(crate) fn with_primary_monitor_first(
-    mut rects: Vec<sqyre_next_ports::DesktopRect>,
-    primary: Option<sqyre_next_ports::DesktopRect>,
-) -> Vec<sqyre_next_ports::DesktopRect> {
+    mut rects: Vec<sqyre_ports::DesktopRect>,
+    primary: Option<sqyre_ports::DesktopRect>,
+) -> Vec<sqyre_ports::DesktopRect> {
     if rects.len() < 2 {
         return rects;
     }
@@ -303,7 +303,7 @@ pub(crate) fn with_primary_monitor_first(
     rects
 }
 
-fn query_os_primary_rect() -> Option<sqyre_next_ports::DesktopRect> {
+fn query_os_primary_rect() -> Option<sqyre_ports::DesktopRect> {
     #[cfg(target_os = "linux")]
     {
         crate::linux::x11::capture::query_x11_primary_rect()
@@ -321,7 +321,7 @@ fn query_os_primary_rect() -> Option<sqyre_next_ports::DesktopRect> {
 /// Live ScreenCast/X11 capturer rects. On Linux, prefer Xinerama/RandR when it
 /// reports **more** outputs than the portal (partial ScreenCast streams must not
 /// shrink the logical slot map and reseed General).
-pub fn preferred_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
+pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
     let capture = shared_capturer_nonblocking()
         .ok()
         .and_then(|c| c.monitor_rects_ref().ok())
@@ -330,7 +330,7 @@ pub fn preferred_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
     #[cfg(target_os = "linux")]
     let x11 = usable_desktop_rects(physical_monitor_rects());
     #[cfg(not(target_os = "linux"))]
-    let x11: Vec<sqyre_next_ports::DesktopRect> = Vec::new();
+    let x11: Vec<sqyre_ports::DesktopRect> = Vec::new();
     // Prefer the richer layout. Incomplete portal (1 of N streams) must not win.
     let use_x11 = x11.len() > capture.len();
     if use_x11 {
@@ -343,7 +343,7 @@ pub fn preferred_monitor_rects() -> Vec<sqyre_next_ports::DesktopRect> {
 }
 
 /// Sorted 1-based monitors from [`preferred_monitor_rects`].
-pub fn monitor_slots() -> Vec<sqyre_next_ports::Monitor> {
+pub fn monitor_slots() -> Vec<sqyre_ports::Monitor> {
     crate::ports::monitors_from_rects(preferred_monitor_rects())
 }
 
@@ -986,7 +986,7 @@ impl crate::WindowFocuser for OsWindowFocuser {
 #[cfg(test)]
 mod tests {
     use crate::window;
-    use sqyre_next_ports::DesktopRect;
+    use sqyre_ports::DesktopRect;
 
     #[test]
     fn focus_target_prefers_path_then_process_name() {

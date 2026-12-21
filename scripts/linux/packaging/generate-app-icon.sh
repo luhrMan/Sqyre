@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Rasterize crates/next/sqyre-next-app/assets/icons/sqyre.svg → sqyre.png for packaging.
+# Rasterize crates/sqyre-app/assets/icons/sqyre.svg → sqyre.png for packaging.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/repo-root.sh
 . "$SCRIPT_DIR/../../lib/repo-root.sh"
 
-SVG="$REPO_ROOT/crates/next/sqyre-next-app/assets/icons/sqyre.svg"
-PNG="$REPO_ROOT/crates/next/sqyre-next-app/assets/icons/sqyre.png"
+SVG="$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.svg"
+PNG="$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.png"
 SIZE="${1:-256}"
 
 if [ ! -f "$SVG" ]; then

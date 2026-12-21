@@ -10,9 +10,9 @@
 use crate::image_util::{flip_image_buf, flip_mask_u8, load_rgb_image, mask_as_u8, resize_mask};
 use crate::VisionError;
 use parking_lot::{Mutex, RwLock};
+use sqyre_domain::PlaneFlip;
 use sqyre_match::MatchMethod;
 use sqyre_match::{blur_image_owned, prepare_template, ImageBuf, PreparedTemplate};
-use sqyre_next_domain::PlaneFlip;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};

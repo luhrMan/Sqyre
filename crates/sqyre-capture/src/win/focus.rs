@@ -528,12 +528,12 @@ pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
         if title.trim() != crate::OVERLAY_WM_TITLE {
             continue;
         }
-        sqyre_next_ports::diag::mark_site(&format!("win:overlay_transparency:apply:{key}"));
+        sqyre_ports::diag::mark_site(&format!("win:overlay_transparency:apply:{key}"));
         enable_dwm_per_pixel_alpha(hwnd)?;
         hinted.insert(key);
         newly += 1;
     }
-    sqyre_next_ports::diag::mark_site(&format!("win:overlay_transparency:done:new={newly}"));
+    sqyre_ports::diag::mark_site(&format!("win:overlay_transparency:done:new={newly}"));
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 //! How a [`Motion`] travels, as the desktop backends' move math reads it.
 
-use sqyre_next_ports::Motion;
+use sqyre_ports::Motion;
 
 /// Mouse move options.
 #[derive(Debug, Clone, Copy, Default)]
@@ -46,15 +46,15 @@ impl MovePlan {
 
 pub(crate) fn cause(
     e: impl std::error::Error + Send + Sync + 'static,
-) -> sqyre_next_ports::BackendCause {
+) -> sqyre_ports::BackendCause {
     std::sync::Arc::new(e)
 }
 
 pub(crate) fn backend(
     op: &'static str,
     e: impl std::error::Error + Send + Sync + 'static,
-) -> sqyre_next_ports::InputError {
-    sqyre_next_ports::InputError::Backend {
+) -> sqyre_ports::InputError {
+    sqyre_ports::InputError::Backend {
         op,
         source: cause(e),
     }

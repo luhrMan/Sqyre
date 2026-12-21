@@ -1,13 +1,15 @@
 //! Declared macro variables and runtime store.
 
+use crate::{kind, EntityName};
 use crate::{
-    ScalarValue, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT,
+    NameKey, ScalarValue, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW,
+    FOREACH_ROW_BUILTIN_ROW_COUNT,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Image Search builtins set inside sub-actions.
-pub const IMAGE_SEARCH_BUILTIN_VARS: &[&str] = &[
+pub const IMAGE_SEARCH_BUILTIN_VARS: [&str; 7] = [
     "StackMax",
     "Cols",
     "Rows",
@@ -44,18 +46,22 @@ const FOREACH_CELL_BUILTIN_DESCS: &[&str] = &[
 /// Name + description for a system-provided runtime variable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuiltinVariableInfo {
-    pub name: String,
+    pub name: EntityName<kind::Variable>,
     pub description: &'static str,
 }
 
 /// Monitor builtin names for `num_monitors` displays (1-based).
 /// When `num_monitors < 1`, returns names for one monitor.
-pub fn monitor_builtin_var_names(num_monitors: usize) -> Vec<String> {
+pub fn monitor_builtin_var_names(num_monitors: usize) -> Vec<EntityName<kind::Variable>> {
     let n = num_monitors.max(1);
     let mut names = Vec::with_capacity(n * 2);
     for i in 1..=n {
-        names.push(format!("monitor{i}Width"));
-        names.push(format!("monitor{i}Height"));
+        names.push(EntityName::<kind::Variable>::new(format!(
+            "monitor{i}Width"
+        )));
+        names.push(EntityName::<kind::Variable>::new(format!(
+            "monitor{i}Height"
+        )));
     }
     names
 }
@@ -68,11 +74,11 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
     );
     for i in 1..=n {
         out.push(BuiltinVariableInfo {
-            name: format!("monitor{i}Width"),
+            name: EntityName::<kind::Variable>::new(format!("monitor{i}Width")),
             description: "Display width in pixels (set at macro start)",
         });
         out.push(BuiltinVariableInfo {
-            name: format!("monitor{i}Height"),
+            name: EntityName::<kind::Variable>::new(format!("monitor{i}Height")),
             description: "Display height in pixels (set at macro start)",
         });
     }
@@ -81,16 +87,16 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
         .zip(IMAGE_SEARCH_BUILTIN_DESCS.iter())
     {
         out.push(BuiltinVariableInfo {
-            name: (*name).to_string(),
+            name: EntityName::<kind::Variable>::new(*name),
             description,
         });
     }
     out.push(BuiltinVariableInfo {
-        name: FOREACH_ROW_BUILTIN_ROW.to_string(),
+        name: EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW),
         description: "Current 1-based row index (ForEachRow)",
     });
     out.push(BuiltinVariableInfo {
-        name: FOREACH_ROW_BUILTIN_ROW_COUNT.to_string(),
+        name: EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW_COUNT),
         description: "Total row count of the driving source (ForEachRow)",
     });
     for (name, description) in FOREACH_CELL_BUILTIN_VARS
@@ -98,108 +104,106 @@ pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo>
         .zip(FOREACH_CELL_BUILTIN_DESCS.iter())
     {
         out.push(BuiltinVariableInfo {
-            name: (*name).to_string(),
+            name: EntityName::<kind::Variable>::new(*name),
             description,
         });
     }
     out
 }
 
-/// Case-insensitive set of known variable names with O(1) lookup.
+/// The set of known variable names, by [`NameKey`], with O(1) lookup.
 ///
-/// Keyed internally by ascii-lowercased name; preserves the first-seen declared/canonical
-/// casing for display (autocomplete, chips) via [`KnownVariableNames::iter`].
+/// Keeps the first-seen spelling of each key for display (autocomplete,
+/// chips) via [`KnownVariableNames::iter`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KnownVariableNames {
-    by_lower: HashMap<String, String>,
+    by_key: HashMap<NameKey, EntityName<kind::Variable>>,
 }
 
 impl KnownVariableNames {
-    /// Insert `name`, keeping the first-seen casing for an already-present (case-insensitive) key.
-    pub(crate) fn insert(&mut self, name: &str) {
-        let n = name.trim();
-        if n.is_empty() {
+    /// Insert `name`, keeping the first-seen spelling of a key already present.
+    pub(crate) fn insert(&mut self, name: EntityName<kind::Variable>) {
+        if name.key().is_empty() {
             return;
         }
-        self.by_lower
-            .entry(n.to_ascii_lowercase())
-            .or_insert_with(|| n.to_string());
+        self.by_key.entry(name.key().clone()).or_insert(name);
     }
 
-    /// True when `name` is in the set (case-insensitive), in O(1).
-    pub fn contains(&self, name: &str) -> bool {
-        let needle = name.trim().to_ascii_lowercase();
-        !needle.is_empty() && self.by_lower.contains_key(&needle)
+    /// True when a name with `key` is in the set, in O(1).
+    pub fn contains(&self, key: &NameKey) -> bool {
+        self.by_key.contains_key(key)
     }
 
-    /// Display-cased names, in arbitrary order.
-    pub fn iter(&self) -> impl Iterator<Item = &str> {
-        self.by_lower.values().map(String::as_str)
+    /// First-seen spellings, in arbitrary order.
+    pub fn iter(&self) -> impl Iterator<Item = &EntityName<kind::Variable>> {
+        self.by_key.values()
     }
 
     pub fn len(&self) -> usize {
-        self.by_lower.len()
+        self.by_key.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.by_lower.is_empty()
+        self.by_key.is_empty()
     }
 }
 
-impl<S: AsRef<str>> FromIterator<S> for KnownVariableNames {
-    fn from_iter<T: IntoIterator<Item = S>>(iter: T) -> Self {
+impl FromIterator<EntityName<kind::Variable>> for KnownVariableNames {
+    fn from_iter<T: IntoIterator<Item = EntityName<kind::Variable>>>(iter: T) -> Self {
         let mut out = Self::default();
         for name in iter {
-            out.insert(name.as_ref());
+            out.insert(name);
         }
         out
     }
 }
 
 /// Known-name set for known/unknown nested variable chips.
-pub fn known_variable_set(names: impl IntoIterator<Item = impl AsRef<str>>) -> KnownVariableNames {
+pub fn known_variable_set(
+    names: impl IntoIterator<Item = EntityName<kind::Variable>>,
+) -> KnownVariableNames {
     names.into_iter().collect()
 }
 
-/// True when `name` is in the known set (case-insensitive), in O(1).
-pub fn is_known_variable(known: &KnownVariableNames, name: &str) -> bool {
-    known.contains(name)
+/// True when a name with `key` is in the known set, in O(1).
+pub fn is_known_variable(known: &KnownVariableNames, key: &NameKey) -> bool {
+    known.contains(key)
 }
 
-/// True when `name` collides with a runtime builtin (Image Search / ForEachRow / monitors).
-pub fn is_reserved_runtime_variable_name(name: &str) -> bool {
-    let name = name.trim();
-    if name.is_empty() {
+/// True when `name` is a runtime builtin's (Image Search / ForEachRow /
+/// ForEachCell / monitors), by [`NameKey`].
+pub fn is_reserved_runtime_variable_name(name: &EntityName<kind::Variable>) -> bool {
+    let key = name.key();
+    if key.is_empty() {
         return false;
     }
-    if IMAGE_SEARCH_BUILTIN_VARS
+    let fixed = IMAGE_SEARCH_BUILTIN_VARS
         .iter()
-        .any(|n| n.eq_ignore_ascii_case(name))
-    {
+        .chain([FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT].iter())
+        .chain(FOREACH_CELL_BUILTIN_VARS.iter());
+    if fixed.into_iter().any(|n| &NameKey::of(n) == key) {
         return true;
     }
-    if name.eq_ignore_ascii_case(FOREACH_ROW_BUILTIN_ROW)
-        || name.eq_ignore_ascii_case(FOREACH_ROW_BUILTIN_ROW_COUNT)
-    {
-        return true;
-    }
-    if FOREACH_CELL_BUILTIN_VARS
-        .iter()
-        .any(|n| n.eq_ignore_ascii_case(name))
-    {
-        return true;
-    }
-    // monitorNWidth / monitorNHeight for any positive N.
-    let lower = name.to_ascii_lowercase();
-    if let Some(rest) = lower.strip_prefix("monitor") {
-        if let Some(num) = rest
-            .strip_suffix("width")
-            .or_else(|| rest.strip_suffix("height"))
-        {
-            return !num.is_empty() && num.chars().all(|c| c.is_ascii_digit());
-        }
-    }
-    false
+    is_monitor_builtin(name.as_str().trim())
+}
+
+/// `monitor{N}Width` / `monitor{N}Height` for any positive `N`: the
+/// prefix and suffix compared by [`NameKey`], `N` ASCII digits.
+fn is_monitor_builtin(name: &str) -> bool {
+    let chars: Vec<char> = name.chars().collect();
+    let part = |range: std::ops::Range<usize>| -> NameKey {
+        NameKey::of(&chars[range].iter().collect::<String>())
+    };
+    const PREFIX: usize = "monitor".len();
+    ["width", "height"].iter().any(|suffix| {
+        let n = suffix.len();
+        chars.len() > PREFIX + n
+            && part(0..PREFIX) == NameKey::of("monitor")
+            && part(chars.len() - n..chars.len()) == NameKey::of(suffix)
+            && chars[PREFIX..chars.len() - n]
+                .iter()
+                .all(char::is_ascii_digit)
+    })
 }
 
 crate::string_enum! {
@@ -207,28 +211,33 @@ crate::string_enum! {
     #[derive(Default)]
     pub enum VariableType {
         #[default]
-        Auto = "auto",
-        Text = "text",
-        Number = "number",
+        Auto = "auto" => "Auto",
+        Text = "text" => "Text",
+        Number = "number" => "Number",
     }
 }
 
-/// User-declared macro variable (persisted).
-#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+/// A variable a macro declares, saved under its name in the macro's
+/// `variables` mapping.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, crate::Fields)]
 pub struct VariableDecl {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
+    /// What kind of value it holds.
     #[serde(rename = "type", default)]
+    #[field(label = "Type")]
     pub type_: VariableType,
+    /// The value it holds when the macro starts.
     #[serde(
         rename = "initialvalue",
         default,
         skip_serializing_if = "String::is_empty"
     )]
     pub initial_value: String,
+    /// What the variable is for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
 }
+
+impl crate::Unused for VariableDecl {}
 
 impl VariableDecl {
     pub fn initial_stored_value(&self) -> ScalarValue {
@@ -255,12 +264,11 @@ impl VariableDecl {
 /// while the executor switches between a caller's and a sub-macro's store.
 static NEXT_STORE_REVISION: AtomicU64 = AtomicU64::new(1);
 
-/// Case-insensitive runtime variable store (not persisted).
-///
-/// Keyed internally by ascii-lowercased name for O(1) get/set/delete.
+/// Runtime variable store (not persisted), keyed by [`NameKey`] for O(1)
+/// get / set / delete. Keeps the spelling of a variable's first set.
 #[derive(Debug, Clone, Default)]
 pub struct VariableStore {
-    entries: HashMap<String, (String, ScalarValue)>,
+    entries: HashMap<NameKey, (EntityName<kind::Variable>, ScalarValue)>,
     /// Bumped whenever the contents actually change; see [`Self::revision`].
     revision: u64,
 }
@@ -289,15 +297,13 @@ impl VariableStore {
         self.revision = NEXT_STORE_REVISION.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn get(&self, name: &str) -> Option<&ScalarValue> {
-        let key = name.trim().to_ascii_lowercase();
-        self.entries.get(&key).map(|(_, v)| v)
+    pub fn get(&self, key: &NameKey) -> Option<&ScalarValue> {
+        self.entries.get(key).map(|(_, v)| v)
     }
 
-    pub fn set(&mut self, name: impl Into<String>, value: ScalarValue) {
+    pub fn set(&mut self, name: impl Into<EntityName<kind::Variable>>, value: ScalarValue) {
         let name = name.into();
-        let key = name.trim().to_ascii_lowercase();
-        match self.entries.get_mut(&key) {
+        match self.entries.get_mut(name.key()) {
             Some((_, v)) => {
                 if *v == value {
                     return;
@@ -305,19 +311,15 @@ impl VariableStore {
                 *v = value;
             }
             None => {
-                self.entries.insert(key, (name, value));
+                self.entries.insert(name.key().clone(), (name, value));
             }
         }
         self.touch();
     }
 
-    /// Remove a variable by name (case-insensitive). No-op when name is empty or missing.
-    pub fn delete(&mut self, name: &str) {
-        let key = name.trim().to_ascii_lowercase();
-        if key.is_empty() {
-            return;
-        }
-        if self.entries.remove(&key).is_some() {
+    /// Remove the variable with `key`. No-op when it is missing.
+    pub fn delete(&mut self, key: &NameKey) {
+        if self.entries.remove(key).is_some() {
             self.touch();
         }
     }
@@ -329,8 +331,8 @@ impl VariableStore {
         }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &ScalarValue)> {
-        self.entries.values().map(|(n, v)| (n.as_str(), v))
+    pub fn iter(&self) -> impl Iterator<Item = (&EntityName<kind::Variable>, &ScalarValue)> {
+        self.entries.values().map(|(n, v)| (n, v))
     }
 }
 
@@ -339,9 +341,51 @@ mod known_tests {
     use super::*;
 
     #[test]
-    fn monitor_builtin_names_scale_with_count() {
+    fn a_variable_is_one_name_per_key() {
+        let mut vars = VariableStore::new();
+        vars.set("Straße", ScalarValue::Int(1));
+        vars.set(" STRASSE ", ScalarValue::Int(2));
+        assert_eq!(vars.iter().count(), 1);
         assert_eq!(
-            monitor_builtin_var_names(2),
+            vars.get(&NameKey::of("strasse")),
+            Some(&ScalarValue::Int(2))
+        );
+        let (name, _) = vars.iter().next().expect("one variable");
+        assert_eq!(name.as_str(), "Straße", "the first spelling stays");
+        vars.delete(&NameKey::of("STRASSE"));
+        assert!(vars.get(&NameKey::of("Straße")).is_none());
+
+        let known = known_variable_set(["Count", "COUNT"].map(EntityName::<kind::Variable>::new));
+        assert_eq!(known.len(), 1);
+        assert!(is_known_variable(&known, &NameKey::of("count")));
+    }
+
+    #[test]
+    fn builtin_names_are_reserved_in_any_case() {
+        for name in ["ROWCOUNT", " stackmax", "Monitor2WIDTH", "monitor10height"] {
+            assert!(
+                is_reserved_runtime_variable_name(&EntityName::<kind::Variable>::new(name)),
+                "{name}"
+            );
+        }
+        for name in ["monitorWidth", "monitor2", "monitorxwidth", "count", ""] {
+            assert!(
+                !is_reserved_runtime_variable_name(&EntityName::<kind::Variable>::new(name)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn monitor_builtin_names_scale_with_count() {
+        let names = |n| -> Vec<String> {
+            monitor_builtin_var_names(n)
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        assert_eq!(
+            names(2),
             vec![
                 "monitor1Width",
                 "monitor1Height",
@@ -349,10 +393,7 @@ mod known_tests {
                 "monitor2Height",
             ]
         );
-        assert_eq!(
-            monitor_builtin_var_names(0),
-            vec!["monitor1Width", "monitor1Height"]
-        );
+        assert_eq!(names(0), vec!["monitor1Width", "monitor1Height"]);
     }
 
     #[test]

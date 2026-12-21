@@ -1,16 +1,20 @@
-//! Action tree navigation, insertion, and drag-and-drop helpers.
+//! Action tree navigation and edits: find, insert, move and nudge actions
+//! in a macro's tree. A list in the tree is a [`TreeNodeRef`]: an action's
+//! own children, or its Else list. Where a drop lands between rows is the
+//! tree view's to say; these edits take the list and a slot in it.
 
-use super::model::{Action, ActionId};
+use super::model::Action;
 use super::ActionType;
+use crate::{kind, EntityId};
 use thiserror::Error;
 
 /// Failure inserting or moving a node in an action tree.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum TreeError {
-    #[error("parent action {0} not found")]
-    ParentNotFound(ActionId),
-    #[error("source action {0} not found")]
-    SourceNotFound(ActionId),
+    #[error("parent action {0:?} not found")]
+    ParentNotFound(EntityId<kind::Action>),
+    #[error("source action {0:?} not found")]
+    SourceNotFound(EntityId<kind::Action>),
     #[error("drop target is not a branch")]
     NotABranch,
     #[error("else drop target has no else branch")]
@@ -45,44 +49,33 @@ pub fn placement_allows(parent: ActionType, child: ActionType) -> bool {
     key_has_select_parent && select_holds_only_keys
 }
 
-/// Tree selection / drop target: a real action, or an Else folder.
+/// A list in an action tree: an action's own children, or its Else list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TreeNodeRef {
-    Action(ActionId),
-    ElseFolder { parent_id: ActionId },
+    Action(EntityId<kind::Action>),
+    ElseFolder { parent_id: EntityId<kind::Action> },
 }
 
-/// Insertion slot relative to a parent directory (mirrors egui_ltreeview DirPosition).
+impl TreeNodeRef {
+    /// The action that holds the list.
+    pub fn owner(self) -> EntityId<kind::Action> {
+        match self {
+            Self::Action(id) | Self::ElseFolder { parent_id: id } => id,
+        }
+    }
+}
+
+/// Where in a list an action goes: an end, or beside a sibling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InsertSlot {
     First,
     Last,
-    Before(ActionId),
-    After(ActionId),
+    Before(EntityId<kind::Action>),
+    After(EntityId<kind::Action>),
 }
 
 impl Action {
-    /// Resolve a tree node id to either a real action or an Else folder.
-    pub fn resolve_tree_id(&self, id: ActionId) -> Option<TreeNodeRef> {
-        if self.id == id {
-            return Some(TreeNodeRef::Action(id));
-        }
-        if self.find_by_id(id).is_some() {
-            return Some(TreeNodeRef::Action(id));
-        }
-        let owner = ActionId::else_folder_owner(id);
-        let owner_has_else = if owner == self.id {
-            self.has_else()
-        } else {
-            self.find_by_id(owner).is_some_and(Action::has_else)
-        };
-        if owner_has_else && ActionId::else_folder(owner) == id {
-            return Some(TreeNodeRef::ElseFolder { parent_id: owner });
-        }
-        None
-    }
-
-    pub fn find_by_id(&self, id: ActionId) -> Option<&Action> {
+    pub fn find_by_id(&self, id: EntityId<kind::Action>) -> Option<&Action> {
         if self.id == id {
             return Some(self);
         }
@@ -101,7 +94,7 @@ impl Action {
         None
     }
 
-    pub fn find_by_id_mut(&mut self, id: ActionId) -> Option<&mut Action> {
+    pub fn find_by_id_mut(&mut self, id: EntityId<kind::Action>) -> Option<&mut Action> {
         if self.id == id {
             return Some(self);
         }
@@ -110,7 +103,7 @@ impl Action {
     }
 
     /// Path of `(in_else_list, index)` steps from this node to a descendant.
-    fn find_child_path(&self, id: ActionId) -> Option<Vec<(bool, usize)>> {
+    fn find_child_path(&self, id: EntityId<kind::Action>) -> Option<Vec<(bool, usize)>> {
         for (i, child) in self.children().iter().enumerate() {
             if child.id == id {
                 return Some(vec![(false, i)]);
@@ -135,8 +128,7 @@ impl Action {
     }
 
     /// Walk `path` from `node`. Returns `None` if a step does not exist, so a
-    /// stale path (undo, clipboard, a tree edited since the path was built)
-    /// misses instead of panicking.
+    /// stale path misses instead of panicking.
     fn follow_child_path_mut<'a>(
         node: &'a mut Action,
         path: &[(bool, usize)],
@@ -154,7 +146,7 @@ impl Action {
     }
 
     /// Remove a descendant by id (not self). Returns the detached node.
-    pub fn remove_by_id(&mut self, id: ActionId) -> Option<Action> {
+    pub fn remove_by_id(&mut self, id: EntityId<kind::Action>) -> Option<Action> {
         let path = self.find_child_path(id)?;
         Self::remove_at_path(self, &path)
     }
@@ -181,122 +173,60 @@ impl Action {
     }
 
     /// True if `id` is this node or any descendant (then or else).
-    pub fn contains_id(&self, id: ActionId) -> bool {
+    pub fn contains_id(&self, id: EntityId<kind::Action>) -> bool {
         self.find_by_id(id).is_some()
     }
 
-    /// Parent id of `id` when it is a descendant of this node (not self).
-    ///
-    /// Else-branch children report the detection action as parent (not the Else folder sentinel).
-    pub fn find_parent_id(&self, id: ActionId) -> Option<ActionId> {
+    /// The list `id` sits in, when it is a descendant of this node.
+    pub fn containing_list(&self, id: EntityId<kind::Action>) -> Option<TreeNodeRef> {
         for child in self.children() {
             if child.id == id {
-                return Some(self.id);
+                return Some(TreeNodeRef::Action(self.id));
             }
-            if let Some(p) = child.find_parent_id(id) {
-                return Some(p);
+            if let Some(list) = child.containing_list(id) {
+                return Some(list);
             }
         }
         if let Some(else_kids) = self.else_children() {
             for child in else_kids {
                 if child.id == id {
-                    return Some(self.id);
+                    return Some(TreeNodeRef::ElseFolder { parent_id: self.id });
                 }
-                if let Some(p) = child.find_parent_id(id) {
-                    return Some(p);
+                if let Some(list) = child.containing_list(id) {
+                    return Some(list);
                 }
             }
         }
         None
     }
 
-    fn child_list_mut_for_insert(
-        &mut self,
-        parent_id: ActionId,
-    ) -> Result<&mut Vec<Action>, TreeError> {
-        match self.resolve_tree_id(parent_id) {
-            Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
-                let parent = if owner == self.id {
-                    self
-                } else {
-                    self.find_by_id_mut(owner)
-                        .ok_or(TreeError::ParentNotFound(owner))?
-                };
-                parent.else_children_mut().ok_or(TreeError::NoElseBranch)
-            }
-            Some(TreeNodeRef::Action(aid)) => {
-                let parent = if aid == self.id {
-                    self
-                } else {
-                    self.find_by_id_mut(aid)
-                        .ok_or(TreeError::ParentNotFound(aid))?
-                };
-                parent.children_mut().ok_or(TreeError::NotABranch)
-            }
-            None => Err(TreeError::ParentNotFound(parent_id)),
+    /// The actions in list `at`.
+    fn list(&self, at: TreeNodeRef) -> Result<&[Action], TreeError> {
+        let owner = self
+            .find_by_id(at.owner())
+            .ok_or(TreeError::ParentNotFound(at.owner()))?;
+        match at {
+            TreeNodeRef::Action(_) if owner.is_branch() => Ok(owner.children()),
+            TreeNodeRef::Action(_) => Err(TreeError::NotABranch),
+            TreeNodeRef::ElseFolder { .. } => owner.else_children().ok_or(TreeError::NoElseBranch),
         }
     }
 
-    /// Map TreeView Before/After an Else folder sentinel onto a real insert target.
-    ///
-    /// Else rows are painted after then-children but are not in that list, so
-    /// egui_ltreeview emits `Before(else)` / `After(else)` with the owner as
-    /// parent. Without this rewrite, insert fails after detach and the node is lost.
-    fn normalize_insert_target(
-        &self,
-        parent_id: ActionId,
-        slot: InsertSlot,
-    ) -> Result<(ActionId, InsertSlot), TreeError> {
-        let sib = match slot {
-            InsertSlot::Before(id) | InsertSlot::After(id) => id,
-            other => return Ok((parent_id, other)),
-        };
-        match self.resolve_tree_id(sib) {
-            Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
-                if matches!(slot, InsertSlot::Before(_)) {
-                    // Just above Else in the UI → last among then-children.
-                    Ok((owner, InsertSlot::Last))
-                } else {
-                    // Just below Else → after the owning branch among its siblings.
-                    let grandparent = self
-                        .find_parent_id(owner)
-                        .ok_or(TreeError::ParentNotFound(owner))?;
-                    Ok((grandparent, InsertSlot::After(owner)))
-                }
+    fn list_mut(&mut self, at: TreeNodeRef) -> Result<&mut Vec<Action>, TreeError> {
+        let owner = self
+            .find_by_id_mut(at.owner())
+            .ok_or(TreeError::ParentNotFound(at.owner()))?;
+        match at {
+            TreeNodeRef::Action(_) => owner.children_mut().ok_or(TreeError::NotABranch),
+            TreeNodeRef::ElseFolder { .. } => {
+                owner.else_children_mut().ok_or(TreeError::NoElseBranch)
             }
-            Some(TreeNodeRef::Action(_)) | None => Ok((parent_id, slot)),
         }
     }
 
-    /// Check that `parent_id` has a list and `slot` names an existing sibling.
-    fn check_insert_location(
-        &self,
-        parent_id: ActionId,
-        slot: InsertSlot,
-    ) -> Result<(), TreeError> {
-        let list = match self.resolve_tree_id(parent_id) {
-            Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
-                let parent = if owner == self.id {
-                    self
-                } else {
-                    self.find_by_id(owner)
-                        .ok_or(TreeError::ParentNotFound(owner))?
-                };
-                parent.else_children().ok_or(TreeError::NoElseBranch)?
-            }
-            Some(TreeNodeRef::Action(aid)) => {
-                let parent = if aid == self.id {
-                    self
-                } else {
-                    self.find_by_id(aid).ok_or(TreeError::ParentNotFound(aid))?
-                };
-                if !parent.is_branch() {
-                    return Err(TreeError::NotABranch);
-                }
-                parent.children()
-            }
-            None => return Err(TreeError::ParentNotFound(parent_id)),
-        };
+    /// Check that list `at` exists and `slot` names a sibling in it.
+    fn check_insert_location(&self, at: TreeNodeRef, slot: InsertSlot) -> Result<(), TreeError> {
+        let list = self.list(at)?;
         match slot {
             InsertSlot::First | InsertSlot::Last => Ok(()),
             InsertSlot::Before(sib) => list
@@ -312,29 +242,12 @@ impl Action {
         }
     }
 
-    /// Check which action types may sit directly under `parent_id`.
-    fn check_placement(&self, parent_id: ActionId, child: ActionType) -> Result<(), TreeError> {
-        let parent = match self.resolve_tree_id(parent_id) {
-            Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
-                if owner == self.id {
-                    self.action_type()
-                } else {
-                    self.find_by_id(owner)
-                        .ok_or(TreeError::ParentNotFound(owner))?
-                        .action_type()
-                }
-            }
-            Some(TreeNodeRef::Action(aid)) => {
-                if aid == self.id {
-                    self.action_type()
-                } else {
-                    self.find_by_id(aid)
-                        .ok_or(TreeError::ParentNotFound(aid))?
-                        .action_type()
-                }
-            }
-            None => return Err(TreeError::ParentNotFound(parent_id)),
-        };
+    /// Check that a `child` may sit directly in list `at`.
+    fn check_placement(&self, at: TreeNodeRef, child: ActionType) -> Result<(), TreeError> {
+        let parent = self
+            .find_by_id(at.owner())
+            .ok_or(TreeError::ParentNotFound(at.owner()))?
+            .action_type();
         if placement_allows(parent, child) {
             Ok(())
         } else {
@@ -342,33 +255,16 @@ impl Action {
         }
     }
 
-    /// Read-only check that `insert_at` would find its parent list, sibling and placement.
-    fn can_insert_at(
-        &self,
-        parent_id: ActionId,
-        slot: InsertSlot,
-        child: ActionType,
-    ) -> Result<(), TreeError> {
-        let (parent_id, slot) = self.normalize_insert_target(parent_id, slot)?;
-        self.check_insert_location(parent_id, slot)?;
-        self.check_placement(parent_id, child)
-    }
-
-    /// Insert `child` into the children of `parent_id` at `slot`.
-    ///
-    /// `parent_id` may be an Else folder sentinel ([`ActionId::else_folder`]).
-    /// Before/After an Else folder sentinel is rewritten (see
-    /// [`Self::normalize_insert_target`]).
+    /// Insert `child` into list `at` at `slot`.
     pub fn insert_at(
         &mut self,
-        parent_id: ActionId,
+        at: TreeNodeRef,
         slot: InsertSlot,
         child: Action,
     ) -> Result<(), TreeError> {
-        let child_type = child.action_type();
-        let (parent_id, slot) = self.normalize_insert_target(parent_id, slot)?;
-        self.can_insert_at(parent_id, slot, child_type)?;
-        let children = self.child_list_mut_for_insert(parent_id)?;
+        self.check_insert_location(at, slot)?;
+        self.check_placement(at, child.action_type())?;
+        let children = self.list_mut(at)?;
         match slot {
             InsertSlot::First => children.insert(0, child),
             InsertSlot::Last => children.push(child),
@@ -390,30 +286,30 @@ impl Action {
         Ok(())
     }
 
-    /// Move `source_id` under `parent_id` at `slot`. Rejects self-drops and
+    /// Move `source_id` into list `at` at `slot`. Rejects self-drops and
     /// dropping a node into its own descendant.
     pub fn move_action(
         &mut self,
-        source_id: ActionId,
-        parent_id: ActionId,
+        source_id: EntityId<kind::Action>,
+        at: TreeNodeRef,
         slot: InsertSlot,
     ) -> Result<(), TreeError> {
-        self.move_actions(&[source_id], parent_id, slot)
+        self.move_actions(&[source_id], at, slot)
     }
 
-    /// Move several nodes under `parent_id` at `slot`, preserving `source_ids` order.
+    /// Move several nodes into list `at` at `slot`, preserving `source_ids` order.
     ///
     /// Removes every source first, then inserts so sequential Before/After slots do not
-    /// reverse relative order. Skips root / Else-folder sentinels and duplicate ids.
+    /// reverse relative order. Skips this node (the tree's root) and duplicate ids.
     /// A refused move leaves the tree unchanged.
     pub fn move_actions(
         &mut self,
-        source_ids: &[ActionId],
-        parent_id: ActionId,
+        source_ids: &[EntityId<kind::Action>],
+        at: TreeNodeRef,
         slot: InsertSlot,
     ) -> Result<(), TreeError> {
         let original = self.clone();
-        let result = self.try_move_actions(source_ids, parent_id, slot);
+        let result = self.try_move_actions(source_ids, at, slot);
         if result.is_err() {
             *self = original;
         }
@@ -422,28 +318,20 @@ impl Action {
 
     fn try_move_actions(
         &mut self,
-        source_ids: &[ActionId],
-        parent_id: ActionId,
+        source_ids: &[EntityId<kind::Action>],
+        at: TreeNodeRef,
         slot: InsertSlot,
     ) -> Result<(), TreeError> {
         let sources = self.movable_sources(source_ids);
         if sources.is_empty() {
             return Ok(());
         }
-
-        // Else-folder sentinels are not real siblings — rewrite before resolve/remove.
-        let (parent_id, slot) = self.normalize_insert_target(parent_id, slot)?;
-
-        let parent_for_check = match self.resolve_tree_id(parent_id) {
-            Some(TreeNodeRef::ElseFolder { parent_id }) => parent_id,
-            _ => parent_id,
-        };
         for &source_id in &sources {
-            if source_id == parent_id {
+            if source_id == at.owner() {
                 return Err(TreeError::DropOntoSelf);
             }
             if let Some(src) = self.find_by_id(source_id) {
-                if src.contains_id(parent_for_check) {
+                if src.contains_id(at.owner()) {
                     return Err(TreeError::DropIntoDescendant);
                 }
             }
@@ -456,19 +344,19 @@ impl Action {
                 if sources.len() == 1 && sources[0] == id {
                     return Ok(());
                 }
-                resolve_slot_around_moving_sources(self, parent_id, slot, &sources)?
+                resolve_slot_around_moving_sources(self, at, slot, &sources)?
             }
             other => other,
         };
 
-        // Validate insert before detaching — a failed insert after remove would
-        // drop the nodes (and the UI used to ignore that Err).
-        self.check_insert_location(parent_id, slot)?;
+        // Validate insert before detaching: a failed insert after remove would
+        // drop the nodes.
+        self.check_insert_location(at, slot)?;
         for &source_id in &sources {
             let source = self
                 .find_by_id(source_id)
                 .ok_or(TreeError::SourceNotFound(source_id))?;
-            self.check_placement(parent_id, source.action_type())?;
+            self.check_placement(at, source.action_type())?;
         }
 
         let mut nodes = Vec::with_capacity(sources.len());
@@ -482,19 +370,19 @@ impl Action {
         match slot {
             InsertSlot::First => {
                 for node in nodes.drain(..).rev() {
-                    self.insert_at(parent_id, InsertSlot::First, node)?;
+                    self.insert_at(at, InsertSlot::First, node)?;
                 }
             }
             InsertSlot::Last => {
                 for node in nodes.drain(..) {
-                    self.insert_at(parent_id, InsertSlot::Last, node)?;
+                    self.insert_at(at, InsertSlot::Last, node)?;
                 }
             }
             InsertSlot::Before(sib) => {
                 let mut anchor = InsertSlot::Before(sib);
                 for node in nodes.drain(..) {
                     let id = node.id;
-                    self.insert_at(parent_id, anchor, node)?;
+                    self.insert_at(at, anchor, node)?;
                     anchor = InsertSlot::After(id);
                 }
             }
@@ -502,7 +390,7 @@ impl Action {
                 let mut anchor = InsertSlot::After(sib);
                 for node in nodes.drain(..) {
                     let id = node.id;
-                    self.insert_at(parent_id, anchor, node)?;
+                    self.insert_at(at, anchor, node)?;
                     anchor = InsertSlot::After(id);
                 }
             }
@@ -510,50 +398,22 @@ impl Action {
         Ok(())
     }
 
-    /// Parent id to pass to [`move_actions`] and the ordered sibling ids of `id`.
-    ///
-    /// Else-branch children use the Else folder sentinel as parent.
-    fn sibling_context(&self, id: ActionId) -> Option<(ActionId, Vec<ActionId>)> {
-        if id.is_root()
-            || matches!(
-                self.resolve_tree_id(id),
-                Some(TreeNodeRef::ElseFolder { .. })
-            )
-        {
-            return None;
-        }
-        let parent_id = self.find_parent_id(id)?;
-        let parent = if parent_id == self.id {
-            self
-        } else {
-            self.find_by_id(parent_id)?
-        };
-        if parent.children().iter().any(|c| c.id == id) {
-            let ids = parent.children().iter().map(|c| c.id).collect();
-            return Some((parent_id, ids));
-        }
-        if let Some(else_kids) = parent.else_children() {
-            if else_kids.iter().any(|c| c.id == id) {
-                let ids = else_kids.iter().map(|c| c.id).collect();
-                return Some((ActionId::else_folder(parent_id), ids));
-            }
-        }
-        None
+    /// The list `id` sits in and the ordered ids of that list.
+    fn sibling_context(
+        &self,
+        id: EntityId<kind::Action>,
+    ) -> Option<(TreeNodeRef, Vec<EntityId<kind::Action>>)> {
+        let at = self.containing_list(id)?;
+        let ids = self.list(at).ok()?.iter().map(|c| c.id).collect();
+        Some((at, ids))
     }
 
-    /// Unique movable sources in order: skips root, Else-folder sentinels, and dupes.
-    fn movable_sources(&self, ids: &[ActionId]) -> Vec<ActionId> {
+    /// Unique movable sources in order: skips this node (the root) and dupes.
+    fn movable_sources(&self, ids: &[EntityId<kind::Action>]) -> Vec<EntityId<kind::Action>> {
         let mut seen = std::collections::HashSet::new();
         ids.iter()
             .copied()
-            .filter(|&id| {
-                !id.is_root()
-                    && !matches!(
-                        self.resolve_tree_id(id),
-                        Some(TreeNodeRef::ElseFolder { .. })
-                    )
-                    && seen.insert(id)
-            })
+            .filter(|&id| id != self.id && seen.insert(id))
             .collect()
     }
 
@@ -562,14 +422,14 @@ impl Action {
     /// All ids must share a sibling list. Sources are returned in sibling order.
     pub fn sibling_nudge_plan(
         &self,
-        ids: &[ActionId],
+        ids: &[EntityId<kind::Action>],
         up: bool,
-    ) -> Option<(Vec<ActionId>, ActionId, InsertSlot)> {
+    ) -> Option<(Vec<EntityId<kind::Action>>, TreeNodeRef, InsertSlot)> {
         let mut sources = self.movable_sources(ids);
         if sources.is_empty() {
             return None;
         }
-        let (parent, siblings) = self.sibling_context(sources[0])?;
+        let (at, siblings) = self.sibling_context(sources[0])?;
         if !sources.iter().all(|id| siblings.contains(id)) {
             return None;
         }
@@ -588,15 +448,15 @@ impl Action {
             }
             InsertSlot::After(siblings[max + 1])
         };
-        Some((sources, parent, slot))
+        Some((sources, at, slot))
     }
 
     /// Shift `ids` one slot among their shared siblings. Returns whether the tree changed.
-    pub fn nudge_siblings(&mut self, ids: &[ActionId], up: bool) -> bool {
-        let Some((sources, parent, slot)) = self.sibling_nudge_plan(ids, up) else {
+    pub fn nudge_siblings(&mut self, ids: &[EntityId<kind::Action>], up: bool) -> bool {
+        let Some((sources, at, slot)) = self.sibling_nudge_plan(ids, up) else {
             return false;
         };
-        self.move_actions(&sources, parent, slot).is_ok()
+        self.move_actions(&sources, at, slot).is_ok()
     }
 
     pub fn walk<F: FnMut(&Action)>(&self, f: &mut F) {
@@ -630,37 +490,11 @@ impl Action {
 /// stable sibling (or First/Last) that will still exist after sources detach.
 fn resolve_slot_around_moving_sources(
     root: &Action,
-    parent_id: ActionId,
+    at: TreeNodeRef,
     slot: InsertSlot,
-    sources: &[ActionId],
+    sources: &[EntityId<kind::Action>],
 ) -> Result<InsertSlot, TreeError> {
-    let children: Vec<ActionId> = {
-        // Read-only walk of the insert list (same resolution as insert_at).
-        let list = match root.resolve_tree_id(parent_id) {
-            Some(TreeNodeRef::ElseFolder { parent_id: owner }) => {
-                let parent = if owner == root.id {
-                    root
-                } else {
-                    root.find_by_id(owner)
-                        .ok_or(TreeError::ParentNotFound(owner))?
-                };
-                parent.else_children().ok_or(TreeError::NoElseBranch)?
-            }
-            Some(TreeNodeRef::Action(aid)) => {
-                let parent = if aid == root.id {
-                    root
-                } else {
-                    root.find_by_id(aid).ok_or(TreeError::ParentNotFound(aid))?
-                };
-                if !parent.is_branch() {
-                    return Err(TreeError::NotABranch);
-                }
-                parent.children()
-            }
-            None => return Err(TreeError::ParentNotFound(parent_id)),
-        };
-        list.iter().map(|c| c.id).collect()
-    };
+    let children: Vec<EntityId<kind::Action>> = root.list(at)?.iter().map(|c| c.id).collect();
     let source_set: std::collections::HashSet<_> = sources.iter().copied().collect();
     let (anchor_id, after) = match slot {
         InsertSlot::Before(id) => (id, false),
@@ -717,18 +551,21 @@ fn resolve_slot_around_moving_sources(
 
 #[cfg(test)]
 mod tests {
+    use crate::ActionFlags;
+    use crate::Conditional;
+    use crate::Loop;
+    use crate::Millis;
     use crate::{
-        root_loop, Action, ActionId, ActionKind, ActionType, ConditionBlock, DetectionBranch,
+        kind, root_loop, Action, ActionKind, ActionType, Condition, DetectionBranch, EntityId,
         InsertSlot, ScalarValue, TreeError, TreeNodeRef,
     };
 
-    fn detect_action(id: ActionId, then_id: ActionId) -> Action {
+    fn detect_action(id: EntityId<kind::Action>, then_id: EntityId<kind::Action>) -> Action {
         Action {
             id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::FindPixel(Box::new(crate::FindPixelData {
-                target_color: "#fff".into(),
+            flags: ActionFlags::default(),
+            kind: ActionKind::FindPixel(Box::new(crate::FindPixel {
+                target_color: crate::Rgb::WHITE.into(),
                 detection: DetectionBranch {
                     subactions: vec![wait(then_id)],
                     ..Default::default()
@@ -738,64 +575,62 @@ mod tests {
         }
     }
 
-    fn wait(id: ActionId) -> Action {
+    fn wait(id: EntityId<kind::Action>) -> Action {
         Action {
             id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::timed_wait(ScalarValue::Int(1)),
+            flags: ActionFlags::default(),
+            kind: ActionKind::timed_wait(Millis(ScalarValue::Int(1))),
         }
     }
 
     #[test]
     fn detection_else_insert_and_walk() {
-        let detection_id = ActionId::new();
-        let then_id = ActionId::new();
-        let else_id = ActionId::new();
+        let detection_id = EntityId::new();
+        let then_id = EntityId::new();
+        let else_id = EntityId::new();
         let mut root = root_loop(vec![detect_action(detection_id, then_id)]);
         root.insert_at(
-            ActionId::else_folder(detection_id),
+            TreeNodeRef::ElseFolder {
+                parent_id: detection_id,
+            },
             InsertSlot::Last,
             wait(else_id),
         )
         .unwrap();
         assert!(root.find_by_id(else_id).is_some());
         assert_eq!(
-            root.find_parent_id(else_id),
-            Some(detection_id),
-            "else children report detection as parent"
+            root.containing_list(else_id),
+            Some(TreeNodeRef::ElseFolder {
+                parent_id: detection_id
+            }),
         );
         let mut seen = Vec::new();
         root.walk(&mut |a| seen.push(a.id));
         assert!(seen.contains(&else_id));
-        assert!(matches!(
-            root.resolve_tree_id(ActionId::else_folder(detection_id)),
-            Some(TreeNodeRef::ElseFolder { parent_id: id }) if id == detection_id
-        ));
     }
 
     #[test]
     fn conditional_else_insert_and_run_path() {
-        let cond_id = ActionId::new();
-        let else_id = ActionId::new();
+        let cond_id = EntityId::new();
+        let else_id = EntityId::new();
         let mut root = root_loop(vec![Action {
             id: cond_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::Conditional {
-                condition: ConditionBlock::default(),
+            flags: ActionFlags::default(),
+            kind: ActionKind::Conditional(Conditional {
+                name: String::new(),
+                condition: Condition::default(),
                 subactions: Vec::new(),
                 else_actions: Vec::new(),
-            },
+            }),
         }]);
         root.insert_at(
-            ActionId::else_folder(cond_id),
+            TreeNodeRef::ElseFolder { parent_id: cond_id },
             InsertSlot::First,
             wait(else_id),
         )
         .unwrap();
         match &root.children()[0].kind {
-            ActionKind::Conditional { else_actions, .. } => {
+            ActionKind::Conditional(Conditional { else_actions, .. }) => {
                 assert_eq!(else_actions.len(), 1);
                 assert_eq!(else_actions[0].id, else_id);
             }
@@ -805,11 +640,11 @@ mod tests {
 
     #[test]
     fn move_action_reorders_siblings() {
-        let a = ActionId::new();
-        let b = ActionId::new();
-        let c = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c)]);
-        root.move_action(c, ActionId::root(), InsertSlot::Before(a))
+        root.move_action(c, TreeNodeRef::Action(root.id), InsertSlot::Before(a))
             .unwrap();
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![c, a, b]);
@@ -817,12 +652,12 @@ mod tests {
 
     #[test]
     fn move_actions_preserves_order_after_sibling() {
-        let a = ActionId::new();
-        let b = ActionId::new();
-        let c = ActionId::new();
-        let d = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
+        let d = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c), wait(d)]);
-        root.move_actions(&[b, c], ActionId::root(), InsertSlot::After(d))
+        root.move_actions(&[b, c], TreeNodeRef::Action(root.id), InsertSlot::After(d))
             .unwrap();
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![a, d, b, c]);
@@ -830,12 +665,12 @@ mod tests {
 
     #[test]
     fn move_actions_preserves_order_before_sibling() {
-        let a = ActionId::new();
-        let b = ActionId::new();
-        let c = ActionId::new();
-        let d = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
+        let d = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c), wait(d)]);
-        root.move_actions(&[c, d], ActionId::root(), InsertSlot::Before(a))
+        root.move_actions(&[c, d], TreeNodeRef::Action(root.id), InsertSlot::Before(a))
             .unwrap();
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![c, d, a, b]);
@@ -843,9 +678,9 @@ mod tests {
 
     #[test]
     fn nudge_siblings_swaps_with_neighbor() {
-        let a = ActionId::new();
-        let b = ActionId::new();
-        let c = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c)]);
         assert!(root.nudge_siblings(&[b], true));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
@@ -857,22 +692,22 @@ mod tests {
 
     #[test]
     fn nudge_siblings_noop_at_ends() {
-        let a = ActionId::new();
-        let b = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b)]);
         assert!(!root.nudge_siblings(&[a], true));
         assert!(!root.nudge_siblings(&[b], false));
-        assert!(!root.nudge_siblings(&[ActionId::root()], false));
+        assert!(!root.nudge_siblings(&[root.id], false));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![a, b]);
     }
 
     #[test]
     fn nudge_siblings_moves_contiguous_block() {
-        let a = ActionId::new();
-        let b = ActionId::new();
-        let c = ActionId::new();
-        let d = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
+        let d = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c), wait(d)]);
         assert!(root.nudge_siblings(&[b, c], false));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
@@ -881,19 +716,23 @@ mod tests {
 
     #[test]
     fn nudge_siblings_else_branch() {
-        let detection_id = ActionId::new();
-        let then_id = ActionId::new();
-        let else_a = ActionId::new();
-        let else_b = ActionId::new();
+        let detection_id = EntityId::new();
+        let then_id = EntityId::new();
+        let else_a = EntityId::new();
+        let else_b = EntityId::new();
         let mut root = root_loop(vec![detect_action(detection_id, then_id)]);
         root.insert_at(
-            ActionId::else_folder(detection_id),
+            TreeNodeRef::ElseFolder {
+                parent_id: detection_id,
+            },
             InsertSlot::Last,
             wait(else_a),
         )
         .unwrap();
         root.insert_at(
-            ActionId::else_folder(detection_id),
+            TreeNodeRef::ElseFolder {
+                parent_id: detection_id,
+            },
             InsertSlot::Last,
             wait(else_b),
         )
@@ -910,53 +749,13 @@ mod tests {
     }
 
     #[test]
-    fn move_before_else_folder_lands_as_last_then_child() {
-        let detection_id = ActionId::new();
-        let then_id = ActionId::new();
-        let mover = ActionId::new();
-        let else_id = ActionId::else_folder(detection_id);
-        let mut root = root_loop(vec![wait(mover), detect_action(detection_id, then_id)]);
-        // Mimic egui_ltreeview: drop Before(Else) with the detection as parent.
-        root.move_action(mover, detection_id, InsertSlot::Before(else_id))
-            .unwrap();
-        assert!(
-            root.find_by_id(mover).is_some(),
-            "mover must not disappear on Else-adjacent drop"
-        );
-        let ids: Vec<_> = root.children().iter().map(|c| c.id).collect();
-        assert_eq!(ids, vec![detection_id]);
-        let then_ids: Vec<_> = root.children()[0].children().iter().map(|c| c.id).collect();
-        assert_eq!(then_ids, vec![then_id, mover]);
-    }
-
-    #[test]
-    fn move_after_else_folder_lands_after_owner() {
-        let detection_id = ActionId::new();
-        let then_id = ActionId::new();
-        let mover = ActionId::new();
-        let after = ActionId::new();
-        let else_id = ActionId::else_folder(detection_id);
-        let mut root = root_loop(vec![
-            wait(mover),
-            detect_action(detection_id, then_id),
-            wait(after),
-        ]);
-        // Mimic egui_ltreeview: drop After(Else) with the detection as parent.
-        root.move_action(mover, detection_id, InsertSlot::After(else_id))
-            .unwrap();
-        assert!(root.find_by_id(mover).is_some());
-        let ids: Vec<_> = root.children().iter().map(|c| c.id).collect();
-        assert_eq!(ids, vec![detection_id, mover, after]);
-    }
-
-    #[test]
     fn move_with_missing_sibling_does_not_lose_source() {
-        let a = ActionId::new();
-        let b = ActionId::new();
-        let ghost = ActionId::new();
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let ghost = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b)]);
         let err = root
-            .move_action(a, ActionId::root(), InsertSlot::Before(ghost))
+            .move_action(a, TreeNodeRef::Action(root.id), InsertSlot::Before(ghost))
             .unwrap_err();
         assert_eq!(err, TreeError::BeforeSiblingNotFound);
         let ids: Vec<_> = root.children().iter().map(|c| c.id).collect();
@@ -965,21 +764,43 @@ mod tests {
 
     #[test]
     fn move_action_rejects_into_self_descendant() {
-        let branch_id = ActionId::new();
-        let child_id = ActionId::new();
+        let branch_id = EntityId::new();
+        let child_id = EntityId::new();
         let mut root = root_loop(vec![Action {
             id: branch_id,
-            disabled: false,
-            else_enabled: None,
-            kind: ActionKind::Loop {
+            flags: ActionFlags::default(),
+            kind: ActionKind::Loop(Loop {
                 name: "inner".into(),
-                count: ScalarValue::Int(1),
+                count: Some(crate::Count::Times(1)),
+                condition: None,
                 subactions: vec![wait(child_id)],
-            },
+            }),
         }]);
         assert!(root
-            .move_action(branch_id, branch_id, InsertSlot::Last)
+            .move_action(branch_id, TreeNodeRef::Action(branch_id), InsertSlot::Last)
             .is_err());
+    }
+
+    /// An Else branch's actions stay until its action is deleted
+    /// (action-tree.md): disabling keeps them, deleting the parent
+    /// takes them with it.
+    #[test]
+    fn deleting_a_parent_takes_its_else_children_with_it() {
+        let mut conditional = Action::blank(ActionType::Conditional);
+        let else_child = Action::blank(ActionType::Wait);
+        let else_id = else_child.id;
+        conditional
+            .else_children_mut()
+            .expect("else list")
+            .push(else_child);
+        let conditional_id = conditional.id;
+        let mut root = root_loop(vec![conditional]);
+        assert!(root.contains_id(else_id), "else child present before");
+
+        let removed = root.remove_by_id(conditional_id).expect("parent removed");
+        assert!(removed.contains_id(else_id), "the else child went with it");
+        assert!(!root.contains_id(conditional_id), "parent gone");
+        assert!(!root.contains_id(else_id), "else child gone with it");
     }
 
     #[test]
@@ -988,7 +809,7 @@ mod tests {
         let root_id = root.id;
         let err = root
             .insert_at(
-                root_id,
+                TreeNodeRef::Action(root_id),
                 InsertSlot::Last,
                 Action::blank(ActionType::NavigateKey),
             )
@@ -1003,9 +824,10 @@ mod tests {
 
         let select = Action::blank(ActionType::NavigateSelect);
         let select_id = select.id;
-        root.insert_at(root_id, InsertSlot::Last, select).unwrap();
+        root.insert_at(TreeNodeRef::Action(root_id), InsertSlot::Last, select)
+            .unwrap();
         root.insert_at(
-            select_id,
+            TreeNodeRef::Action(select_id),
             InsertSlot::First,
             Action::blank(ActionType::NavigateKey),
         )
@@ -1018,9 +840,14 @@ mod tests {
         let root_id = root.id;
         let select = Action::blank(ActionType::NavigateSelect);
         let select_id = select.id;
-        root.insert_at(root_id, InsertSlot::Last, select).unwrap();
+        root.insert_at(TreeNodeRef::Action(root_id), InsertSlot::Last, select)
+            .unwrap();
         let err = root
-            .insert_at(select_id, InsertSlot::First, wait(ActionId::new()))
+            .insert_at(
+                TreeNodeRef::Action(select_id),
+                InsertSlot::First,
+                wait(EntityId::new()),
+            )
             .unwrap_err();
         assert_eq!(
             err,
@@ -1043,7 +870,7 @@ mod tests {
         let before = root.clone();
 
         let err = root
-            .move_action(key_id, root_id, InsertSlot::Last)
+            .move_action(key_id, TreeNodeRef::Action(root_id), InsertSlot::Last)
             .unwrap_err();
         assert_eq!(
             err,
@@ -1064,9 +891,13 @@ mod tests {
     #[test]
     fn tree_error_display_and_reject_missing_parent() {
         let mut root = root_loop(vec![]);
-        let missing = ActionId::new();
+        let missing = EntityId::new();
         let err = root
-            .insert_at(missing, InsertSlot::Last, wait(ActionId::new()))
+            .insert_at(
+                TreeNodeRef::Action(missing),
+                InsertSlot::Last,
+                wait(EntityId::new()),
+            )
             .unwrap_err();
         assert_eq!(err, TreeError::ParentNotFound(missing));
         assert!(err.to_string().contains("not found"));

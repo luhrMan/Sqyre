@@ -16,8 +16,8 @@ default = []
 portal-capture = ["dep:ashpd", "dep:pipewire", "dep:pollster", "dep:reis"]
 
 [dependencies]
-sqyre-next-domain = { path = "../next/sqyre-next-domain" }
-sqyre-next-ports = { path = "../next/sqyre-next-ports" }
+sqyre-domain = { path = "../sqyre-domain" }
+sqyre-ports = { path = "../sqyre-ports" }
 image = { workspace = true }
 pulp = { workspace = true }
 rayon = { workspace = true }

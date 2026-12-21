@@ -8,9 +8,9 @@ use crate::outline_geometry::{
     edge_placements, marker_rect, outline_should_clear, sample_marker_points,
 };
 use crate::CaptureError;
-use sqyre_next_ports::diag::cap_log;
-use sqyre_next_ports::diag::event_log;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::event_log;
+use sqyre_ports::DesktopRect;
 use std::time::Instant;
 
 pub use crate::platform_marks::OsMarkSurface;

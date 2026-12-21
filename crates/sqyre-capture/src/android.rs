@@ -14,7 +14,7 @@ use image::RgbaImage;
 use sqyre_android::{
     bridge, frames, prefer_screenshot, AndroidError, Frame, LaunchableApp, Projection,
 };
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 use std::time::Duration;
 
 /// How long one capture waits for the projection to deliver a frame.
@@ -128,7 +128,7 @@ fn load_frame(fresh: bool) -> Result<(u64, Frame), CaptureError> {
 /// One accessibility screenshot. A recent cached frame satisfies a non-fresh read.
 /// Failure is a real error: it must not look like consent is still pending.
 fn screenshot_frame(fresh: bool) -> Result<(u64, Frame), CaptureError> {
-    sqyre_next_ports::diag::mark_site(if fresh {
+    sqyre_ports::diag::mark_site(if fresh {
         "cap:shot:fresh"
     } else {
         "cap:shot:latest"
@@ -148,18 +148,18 @@ fn shot_error(error: AndroidError) -> CaptureError {
 }
 
 fn latest_frame() -> Result<(u64, Frame), CaptureError> {
-    sqyre_next_ports::diag::mark_site("cap:latest:req");
+    sqyre_ports::diag::mark_site("cap:latest:req");
     let t = std::time::Instant::now();
     let r = frames()
         .latest(FRAME_WAIT)
         .map_err(start_projection_on_error);
-    sqyre_next_ports::diag::mark_site(if r.is_ok() {
+    sqyre_ports::diag::mark_site(if r.is_ok() {
         "cap:latest:ok"
     } else {
         "cap:latest:err"
     });
     if t.elapsed() > Duration::from_millis(400) {
-        sqyre_next_ports::diag::note(&format!(
+        sqyre_ports::diag::note(&format!(
             "cap: latest slow elapsed={}ms ok={}",
             t.elapsed().as_millis(),
             r.is_ok()
@@ -169,18 +169,18 @@ fn latest_frame() -> Result<(u64, Frame), CaptureError> {
 }
 
 fn fresh_frame() -> Result<(u64, Frame), CaptureError> {
-    sqyre_next_ports::diag::mark_site("cap:fresh:req");
+    sqyre_ports::diag::mark_site("cap:fresh:req");
     let t = std::time::Instant::now();
     let r = frames()
         .fresh(FRAME_WAIT)
         .map_err(start_projection_on_error);
-    sqyre_next_ports::diag::mark_site(if r.is_ok() {
+    sqyre_ports::diag::mark_site(if r.is_ok() {
         "cap:fresh:ok"
     } else {
         "cap:fresh:err"
     });
     if t.elapsed() > Duration::from_millis(400) {
-        sqyre_next_ports::diag::note(&format!(
+        sqyre_ports::diag::note(&format!(
             "cap: fresh slow elapsed={}ms ok={}",
             t.elapsed().as_millis(),
             r.is_ok()
@@ -295,7 +295,7 @@ pub fn process_icon(process_path: &str) -> Option<ProcessIcon> {
             rgba: i.rgba,
         }),
         Err(e) => {
-            sqyre_next_ports::diag::note(&format!("app icon {package}: {e}"));
+            sqyre_ports::diag::note(&format!("app icon {package}: {e}"));
             None
         }
     }

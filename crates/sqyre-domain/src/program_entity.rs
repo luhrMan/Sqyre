@@ -1,8 +1,6 @@
 //! The kinds of named entity Sqyre stores, and the facts about each kind.
 
-use crate::{
-    CoordKind, GENERAL_PROGRAM, ORIGINAL_VARIANT, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM,
-};
+use crate::{GENERAL_PROGRAM, ORIGINAL_VARIANT, QUICK_ACCESS_HUB_NAME, TEMPORARY_PROGRAM};
 
 /// How a name of a kind is checked (`sqyre_validate::validate_name`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +11,12 @@ pub enum NameRule {
     /// Any non-empty name: the entity is named after another (an overlay
     /// button after its macro).
     NamedAfterAnother,
+    /// A variable's name: no `$`, `{`, `}` or control characters, and not
+    /// one Sqyre sets while a macro runs.
+    Variable,
+    /// Any name, or none: the entity is known by its place, not its name
+    /// (an action), so two may share one.
+    Optional,
 }
 
 /// A name no user may give an entity of a kind: Sqyre creates the entity
@@ -34,9 +38,6 @@ pub struct FileLayout {
     /// `{name}~….png` files belong to the entity too (an item's icon
     /// variants).
     pub with_suffixes: bool,
-    /// A delete moves the files to the program's screen-cap trash rather
-    /// than removing them.
-    pub trash_on_delete: bool,
     /// What one file is, for warnings ("item icon").
     pub file_label: &'static str,
     /// What the per-program folder holds, for warnings ("icons").
@@ -53,12 +54,17 @@ impl FileLayout {
             folder,
             per_program: true,
             with_suffixes: false,
-            trash_on_delete: false,
             file_label,
             folder_label,
         }
     }
 }
+
+/// An item's icons: the files of every icon variant, and so the item's too.
+const ICONS: FileLayout = FileLayout {
+    with_suffixes: true,
+    ..FileLayout::per_program("icons", "icons", "item icon")
+};
 
 /// What is true of every entity of one kind: how it is named in messages and
 /// headings and how it is stored. [`EntityKind::spec`] is the one place these
@@ -75,8 +81,6 @@ pub struct KindSpec {
     pub title_plural: &'static str,
     /// Stored per screen resolution.
     pub per_resolution: bool,
-    /// The coordinate kind of this entity (points and search areas; what atlases hold).
-    pub coord_kind: Option<CoordKind>,
     /// The kind an entity of this kind belongs to; `None` for top-level kinds.
     pub owner: Option<EntityKind>,
     /// How a name is checked.
@@ -102,7 +106,6 @@ impl KindSpec {
             title,
             title_plural,
             per_resolution: false,
-            coord_kind: None,
             owner: None,
             name_rule: NameRule::FileName,
             reserved: &[],
@@ -113,11 +116,6 @@ impl KindSpec {
 
     const fn fixing(self, fixed: &'static [&'static str]) -> Self {
         Self { fixed, ..self }
-    }
-
-    /// Whether the entity called `name` can't be renamed or deleted.
-    pub fn is_fixed(&self, name: &str) -> bool {
-        self.fixed.contains(&name)
     }
 
     const fn with_files(self, files: FileLayout) -> Self {
@@ -132,15 +130,25 @@ impl KindSpec {
     }
 
     const fn named_after_another(self) -> Self {
-        Self {
-            name_rule: NameRule::NamedAfterAnother,
-            ..self
-        }
+        self.naming(NameRule::NamedAfterAnother)
     }
 
-    /// The reservation holding `name`, if any.
+    const fn naming(self, name_rule: NameRule) -> Self {
+        Self { name_rule, ..self }
+    }
+
+    /// The reservation holding `name`, if any; names compare by key.
     pub fn reservation(&self, name: &str) -> Option<&'static ReservedName> {
-        self.reserved.iter().find(|r| r.name == name)
+        let key = crate::NameKey::of(name);
+        self.reserved
+            .iter()
+            .find(|r| crate::NameKey::of(r.name) == key)
+    }
+
+    /// Whether `name`'s entity is one Sqyre relies on, so it can't be
+    /// renamed or deleted; names compare by key.
+    pub fn is_fixed(&self, name: &crate::NameKey) -> bool {
+        self.fixed.iter().any(|f| crate::NameKey::of(f) == *name)
     }
 
     const fn of(self, owner: EntityKind) -> Self {
@@ -150,10 +158,9 @@ impl KindSpec {
         }
     }
 
-    const fn coordinate(self, kind: CoordKind) -> Self {
+    const fn per_resolution(self) -> Self {
         Self {
             per_resolution: true,
-            coord_kind: Some(kind),
             ..self
         }
     }
@@ -168,6 +175,13 @@ const MACRO: KindSpec =
         name: QUICK_ACCESS_HUB_NAME,
         held_by: "the Quick Access hub",
     }]);
+/// An action is known by its place in its macro's tree; its name is a label.
+const ACTION: KindSpec = KindSpec::named("action", "actions", "Action", "Actions")
+    .of(EntityKind::Macro)
+    .naming(NameRule::Optional);
+const VARIABLE: KindSpec = KindSpec::named("variable", "variables", "Variable", "Variables")
+    .of(EntityKind::Macro)
+    .naming(NameRule::Variable);
 /// A program's own file is the icon of the process it is bound to.
 const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Programs")
     .reserving(&[ReservedName {
@@ -181,18 +195,14 @@ const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Pro
     });
 const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items")
     .of(IN_PROGRAM)
-    .with_files(FileLayout {
-        with_suffixes: true,
-        trash_on_delete: true,
-        ..FileLayout::per_program("icons", "icons", "item icon")
-    });
+    .with_files(ICONS);
 const POINT: KindSpec = KindSpec::named("point", "points", "Point", "Points")
     .of(IN_PROGRAM)
-    .coordinate(CoordKind::Point);
+    .per_resolution();
 const SEARCH_AREA: KindSpec =
     KindSpec::named("search area", "search areas", "Search Area", "Search Areas")
         .of(IN_PROGRAM)
-        .coordinate(CoordKind::SearchArea)
+        .per_resolution()
         .with_files(FileLayout::per_program(
             "SearchAreas",
             "search areas",
@@ -218,7 +228,8 @@ const VARIANT: KindSpec = KindSpec::named(
     "Icon Variants",
 )
 .of(EntityKind::Of(ProgramEntityKind::Item))
-.fixing(&[ORIGINAL_VARIANT]);
+.fixing(&[ORIGINAL_VARIANT])
+.with_files(ICONS);
 
 /// Kind of named entity a program stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -262,11 +273,15 @@ impl std::fmt::Display for ProgramEntityKind {
     }
 }
 
-/// Anything Sqyre stores under a name: a macro, a program, one of a
-/// program's entities, or an item's icon variant.
+/// Anything Sqyre stores: a macro, one of its actions or variables, a
+/// program, one of a program's entities, or an item's icon variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EntityKind {
     Macro,
+    /// One action of a macro's tree.
+    Action,
+    /// One variable a macro declares.
+    Variable,
     Program,
     Of(ProgramEntityKind),
     /// One image of an item; the item's files are its variants.
@@ -275,8 +290,10 @@ pub enum EntityKind {
 
 impl EntityKind {
     /// Every kind, in the order the Example Map's Kinds table lists them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Macro,
+        Self::Action,
+        Self::Variable,
         Self::Program,
         Self::Of(ProgramEntityKind::Item),
         Self::Of(ProgramEntityKind::Point),
@@ -291,9 +308,25 @@ impl EntityKind {
     pub const fn spec(self) -> &'static KindSpec {
         match self {
             Self::Macro => &MACRO,
+            Self::Action => &ACTION,
+            Self::Variable => &VARIABLE,
             Self::Program => &PROGRAM,
             Self::Of(kind) => kind.spec(),
             Self::Variant => &VARIANT,
+        }
+    }
+
+    /// The image files that go with an entity of this kind, if any: a
+    /// variant's are the item's, one image per variant.
+    pub const fn files(self) -> Option<&'static FileLayout> {
+        match self {
+            // An item's files are its variants', so both rows name one
+            // layout and a change to it changes both.
+            Self::Of(ProgramEntityKind::Item) | Self::Variant => Some(&ICONS),
+            _ => match &self.spec().files {
+                Some(files) => Some(files),
+                None => None,
+            },
         }
     }
 }
@@ -322,14 +355,6 @@ mod tests {
                 .filter(|k| **k == EntityKind::Of(kind))
                 .count();
             assert_eq!(n, 1, "{kind}");
-        }
-    }
-
-    #[test]
-    fn coordinate_kinds_are_the_per_resolution_kinds() {
-        for kind in ProgramEntityKind::ALL {
-            let spec = kind.spec();
-            assert_eq!(spec.per_resolution, spec.coord_kind.is_some(), "{kind}");
         }
     }
 }

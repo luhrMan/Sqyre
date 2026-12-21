@@ -5,9 +5,9 @@ use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellCo
 use crate::marks::MarkSurface;
 use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
-use sqyre_next_ports::diag::cap_log;
-use sqyre_next_ports::diag::event_log;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::event_log;
+use sqyre_ports::DesktopRect;
 use wayland_client::protocol::wl_surface;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 

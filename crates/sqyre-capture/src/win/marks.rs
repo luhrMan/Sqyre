@@ -21,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::marks::MarkSurface;
 use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 
 const CLASS_NAME: windows::core::PCWSTR = w!("SqyreMark");
 

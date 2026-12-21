@@ -1,7 +1,7 @@
 use crate::CaptureError;
 use crate::RgbCapture;
 use image::RgbaImage;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 
 /// Capturer that always fails — for headless CI / tests without display.
 #[derive(Debug, Default)]

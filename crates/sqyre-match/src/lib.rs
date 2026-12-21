@@ -24,7 +24,7 @@ pub use template::{
     prepare_template, MatchError, PreparedTemplate, SearchPrep,
 };
 
-pub use sqyre_next_domain::{MatchMap, MatchMethod};
+pub use sqyre_domain::{MatchMap, MatchMethod};
 
 /// Full path used by image search when the search image is already blurred and the
 /// template is not: blur template with `blur`, run matching, extract peaks.

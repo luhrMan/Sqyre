@@ -1,7 +1,7 @@
 //! XDG Desktop Portal probes (ScreenCast, GlobalShortcuts).
 
 use crate::{CapStatus, Capability, CapabilityResult, ProbeOptions, SessionReport};
-use sqyre_next_ports::diag::cap_log;
+use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
 use std::time::Duration;
 

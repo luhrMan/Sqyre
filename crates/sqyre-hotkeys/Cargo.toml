@@ -10,7 +10,7 @@ description = "Global hotkeys (Esc stop / failsafe); stubs for CI"
 [features]
 default = []
 # Enable OS-level hooks (needs display / input permissions).
-hooks = ["dep:sqyre-capture", "dep:evdev-rs", "dep:epoll", "dep:sqyre-next-bridges"]
+hooks = ["dep:sqyre-capture", "dep:evdev-rs", "dep:epoll", "dep:sqyre-bridges"]
 # Wayland: macro chords via the GlobalShortcuts portal (compositor-owned, user-editable).
 portal-shortcuts = ["hooks", "dep:ashpd", "dep:pollster", "dep:futures-util", "dep:async-io"]
 
@@ -19,8 +19,8 @@ workspace = true
 
 [dependencies]
 parking_lot = { workspace = true }
-sqyre-next-domain = { path = "../next/sqyre-next-domain" }
-sqyre-next-bridges = { path = "../next/sqyre-next-bridges", optional = true }
+sqyre-domain = { path = "../sqyre-domain" }
+sqyre-bridges = { path = "../sqyre-bridges", optional = true }
 thiserror = { workspace = true }
 web-time = { workspace = true }
 

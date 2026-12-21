@@ -1,7 +1,7 @@
 //! Outline and grab overlay checks.
 
 use crate::{timed, CapStatus, Capability, CapabilityResult, ProbeOptions};
-use sqyre_next_ports::diag::cap_log;
+use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_outline_grab(

@@ -6,16 +6,14 @@ impl ActionKind {
     pub fn display_name(&self) -> String {
         let label = self.action_type().label();
         match self {
-            Self::Loop { name, .. }
-            | Self::ForEachRow { name, .. }
-            | Self::ForEachCell { name, .. } => named_branch_label(label, name),
+            Self::Loop(Loop { name, .. })
+            | Self::Conditional(Conditional { name, .. })
+            | Self::ForEachRow(ForEachRow { name, .. })
+            | Self::ForEachCell(ForEachCell { name, .. }) => named_branch_label(label, name),
             Self::ImageSearch(d) => named_branch_label(label, &d.name),
             Self::Ocr(d) => named_branch_label(label, &d.name),
             Self::FindPixel(d) => named_branch_label(label, &d.name),
-            Self::While { condition, .. } | Self::Conditional { condition, .. } => {
-                named_branch_label(label, &condition.name)
-            }
-            Self::NavigateKey { name, chord, .. } => {
+            Self::NavigateKey(NavigateKey { name, chord, .. }) => {
                 let chord_s = if chord.is_empty() {
                     "…".to_string()
                 } else {
@@ -27,23 +25,23 @@ impl ActionKind {
                     format!("{label}: {name} [{chord_s}]")
                 }
             }
-            Self::Wait {
+            Self::Wait(Wait {
                 mode: WaitMode::Timed,
                 time,
                 ..
-            } => format!("Wait {}", time.as_display()),
-            Self::Wait {
+            }) => format!("Wait {}", time.0.as_display()),
+            Self::Wait(Wait {
                 mode: WaitMode::ContinueKey,
                 message,
                 ..
-            } => {
+            }) => {
                 if message.trim().is_empty() {
                     "Wait for key".into()
                 } else {
                     format!("Wait: {message}")
                 }
             }
-            Self::Prompt { message, questions } => {
+            Self::Prompt(Prompt { message, questions }) => {
                 let n = questions.len();
                 if message.trim().is_empty() {
                     format!("Prompt ({n})")
@@ -51,15 +49,11 @@ impl ActionKind {
                     format!("Prompt: {message}")
                 }
             }
-            Self::Move { point, .. } => format!("Move {}", point.display_label()),
-            Self::Click { button, state } => {
-                format!("Click {button} {state}")
-            }
-            Self::Key { key, state } => {
-                format!("Key {key} {state}")
-            }
-            Self::Type { text, .. } => format!("Type {text}"),
-            Self::SetVariable { assignments } => {
+            Self::Move(Move { point, .. }) => format!("Move {}", point.display_label()),
+            Self::Press(press) => format!("Press {press}"),
+            Self::Scroll(Scroll { direction }) => format!("Scroll {direction}"),
+            Self::Type(Type { text, .. }) => format!("Type {text}"),
+            Self::SetVariable(SetVariable { assignments }) => {
                 let names: Vec<&str> = assignments
                     .iter()
                     .map(|a| a.variable_name.as_str())
@@ -71,20 +65,20 @@ impl ActionKind {
                     format!("Set {}", names.join(", "))
                 }
             }
-            Self::SaveVariable {
+            Self::SaveVariable(SaveVariable {
                 variable_name,
                 destination,
                 ..
-            } => format!("Save {variable_name} → {destination}"),
-            Self::FocusWindow { previous: true, .. } => "Focus previous window".into(),
-            Self::FocusWindow { window_title, .. } => {
+            }) => format!("Save {variable_name} → {destination}"),
+            Self::FocusWindow(FocusWindow { previous: true, .. }) => "Focus previous window".into(),
+            Self::FocusWindow(FocusWindow { window_title, .. }) => {
                 if window_title.trim().is_empty() {
                     "Focus window".into()
                 } else {
                     format!("Focus {window_title}")
                 }
             }
-            Self::RunMacro { macro_name } => format!("Run {macro_name}"),
+            Self::RunMacro(RunMacro { macro_name }) => format!("Run {macro_name}"),
             Self::NavigateSelect(data) => {
                 if data.program.is_empty() && data.atlas.is_empty() {
                     label.to_string()
@@ -92,7 +86,7 @@ impl ActionKind {
                     format!("{label}: {} · {}", data.program, data.atlas)
                 }
             }
-            Self::LoopJump { mode } => match mode {
+            Self::LoopJump(LoopJump { mode }) => match mode {
                 LoopJumpMode::Break => "Break".into(),
                 LoopJumpMode::Continue => "Continue".into(),
             },
@@ -116,29 +110,29 @@ mod tests {
 
     #[test]
     fn display_name_navigate_key_variants() {
-        let named = ActionKind::NavigateKey {
+        let named = ActionKind::NavigateKey(NavigateKey {
             name: "Inspect".into(),
             chord: vec![crate::Key::Ctrl, crate::Key::I],
             exit: false,
             subactions: Vec::new(),
-        };
+        });
         assert!(named.display_name().contains("Inspect [ctrl+i]"));
 
-        let unnamed = ActionKind::NavigateKey {
+        let unnamed = ActionKind::NavigateKey(NavigateKey {
             name: String::new(),
             chord: vec![crate::Key::F9],
             exit: false,
             subactions: Vec::new(),
-        };
+        });
         assert!(unnamed.display_name().ends_with("[f9]"));
         assert!(!unnamed.display_name().contains(':'));
 
-        let no_chord = ActionKind::NavigateKey {
+        let no_chord = ActionKind::NavigateKey(NavigateKey {
             name: "X".into(),
             chord: Vec::new(),
             exit: false,
             subactions: Vec::new(),
-        };
+        });
         assert!(no_chord.display_name().contains('…'));
     }
 
@@ -151,71 +145,68 @@ mod tests {
                 ScalarValue::Int(DEFAULT_WAIT_TIME_MS).as_display()
             )
         );
-        let click = kind("click").display_name();
-        assert!(click.starts_with("Click "), "{click}");
-        let key = kind("key").display_name();
-        assert!(key.starts_with("Key "), "{key}");
+        assert_eq!(kind("press").display_name(), "Press Left button Tap");
         assert_eq!(
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous: true,
-            }
+            })
             .display_name(),
             "Focus previous window"
         );
         assert_eq!(
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: "Game".into(),
                 previous: false,
-            }
+            })
             .display_name(),
             "Focus Game"
         );
         assert_eq!(
-            ActionKind::FocusWindow {
+            ActionKind::FocusWindow(FocusWindow {
                 process_path: String::new(),
                 window_title: String::new(),
                 previous: false,
-            }
+            })
             .display_name(),
             "Focus window"
         );
         let run = kind("runmacro").display_name();
         assert!(run.starts_with("Run "), "{run}");
         assert_eq!(
-            ActionKind::LoopJump {
+            ActionKind::LoopJump(LoopJump {
                 mode: LoopJumpMode::Break
-            }
+            })
             .display_name(),
             "Break"
         );
         assert_eq!(
-            ActionKind::LoopJump {
+            ActionKind::LoopJump(LoopJump {
                 mode: LoopJumpMode::Continue
-            }
+            })
             .display_name(),
             "Continue"
         );
         // Continue-key wait with/without message.
         assert_eq!(
-            ActionKind::continue_key_wait("", Vec::new(), false).display_name(),
+            ActionKind::continue_key_wait("", Vec::new()).display_name(),
             "Wait for key"
         );
         assert_eq!(
-            ActionKind::continue_key_wait("check map", Vec::new(), false).display_name(),
+            ActionKind::continue_key_wait("check map", Vec::new()).display_name(),
             "Wait: check map"
         );
         // SetVariable lists assigned names, falls back to the bare label.
         assert!(!kind("setvariable").display_name().contains("Set ,"));
         assert_eq!(
-            ActionKind::SetVariable {
+            ActionKind::SetVariable(SetVariable {
                 assignments: vec![VariableAssignment {
                     variable_name: "score".into(),
                     value: ScalarValue::Int(1),
                 }]
-            }
+            })
             .display_name(),
             "Set score"
         );
@@ -226,28 +217,26 @@ mod tests {
         // Empty name → bare label; named → "Label: name".
         let bare = kind("loop").display_name();
         assert!(!bare.contains(':'), "{bare}");
-        let named = ActionKind::Loop {
+        let named = ActionKind::Loop(Loop {
             name: "farm".into(),
-            count: ScalarValue::Int(3),
+            count: Some(crate::Count::Times(3)),
+            condition: None,
             subactions: Vec::new(),
-        }
+        })
         .display_name();
         assert!(named.ends_with(": farm"), "{named}");
 
-        // While/Conditional label from the condition name.
-        let cond = ActionKind::Conditional {
-            condition: ConditionBlock {
-                name: "hp low".into(),
-                ..Default::default()
-            },
+        let cond = ActionKind::Conditional(Conditional {
+            name: "hp low".into(),
+            condition: Condition::default(),
             subactions: Vec::new(),
             else_actions: Vec::new(),
-        }
+        })
         .display_name();
         assert!(cond.ends_with(": hp low"), "{cond}");
 
         // NavigateSelect shows program · atlas when set.
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             program: "Game".into(),
             atlas: "inv".into(),
             ..Default::default()

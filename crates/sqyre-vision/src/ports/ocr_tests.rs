@@ -1,5 +1,5 @@
 use super::*;
-use sqyre_next_domain::OcrMatchMode;
+use sqyre_domain::OcrMatchMode;
 
 fn word(text: &str, x: i32) -> OcrWord {
     OcrWord {

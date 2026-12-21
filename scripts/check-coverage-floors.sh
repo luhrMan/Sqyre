@@ -46,23 +46,21 @@ else
 	trap '[[ "$CLEANUP_REPORT" -eq 1 ]] && rm -f "$REPORT_LCOV"' EXIT
 	echo "Running llvm-cov for pure crates (+ ports/vision/input/capture OS-neutral modules)..."
 	"$CARGO" llvm-cov \
-		-p sqyre-domain \
-		-p sqyre-ports \
 		-p sqyre-vision \
 		-p sqyre-input \
 		-p sqyre-capture \
 		-p sqyre-probe \
-		-p sqyre-next-domain \
-		-p sqyre-next-serialize \
-		-p sqyre-next-validate \
-		-p sqyre-next-persist \
-		-p sqyre-next-ports \
-		-p sqyre-next-bridges \
-		-p sqyre-next-executor \
-		-p sqyre-next-theme \
-		-p sqyre-next-ui \
-		-p sqyre-next-app \
-		-p sqyre-next-overlay \
+		-p sqyre-domain \
+		-p sqyre-serialize \
+		-p sqyre-validate \
+		-p sqyre-persist \
+		-p sqyre-ports \
+		-p sqyre-bridges \
+		-p sqyre-executor \
+		-p sqyre-theme \
+		-p sqyre-ui \
+		-p sqyre-app \
+		-p sqyre-overlay \
 		--lcov --output-path "$REPORT_LCOV" -q
 fi
 

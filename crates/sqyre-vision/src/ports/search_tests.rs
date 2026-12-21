@@ -1,5 +1,5 @@
 use super::*;
-use sqyre_next_domain::{MatchMethod, Percent, PlaneFlip, Rgb};
+use sqyre_domain::{MatchMethod, Percent, PlaneFlip, Rgb};
 use std::path::Path;
 
 /// A 64x48 frame with structure everywhere, and a 12x10 icon cut from it

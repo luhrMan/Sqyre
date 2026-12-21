@@ -1,4 +1,4 @@
-//! The new tree's search and OCR ports, implemented on this crate.
+//! The search and OCR ports, implemented on this crate.
 
 mod ocr;
 mod search;
@@ -8,11 +8,11 @@ pub use search::VisionSearch;
 
 pub(crate) fn cause(
     e: impl std::error::Error + Send + Sync + 'static,
-) -> sqyre_next_ports::BackendCause {
+) -> sqyre_ports::BackendCause {
     std::sync::Arc::new(e)
 }
 
-pub(crate) fn match_image(image: &sqyre_next_ports::ImageBuf) -> crate::ImageBuf {
+pub(crate) fn match_image(image: &sqyre_ports::ImageBuf) -> crate::ImageBuf {
     let size = |n: u32| usize::try_from(n).unwrap_or(0);
     crate::ImageBuf::from_raw(
         size(image.width()),

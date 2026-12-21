@@ -9,9 +9,6 @@
 #   ANDROID_PROFILE   debug | release (default: debug)
 #   ANDROID_ABIS      space-separated ABIs: arm64-v8a, x86_64 (default: both; x86_64 is
 #                     for the emulator)
-#   ANDROID_FLAVOR    next (default). Builds com.sqyre.next over
-#                     libsqyre_next_app.so (sqyre-next-app), output
-#                     bin/sqyre-next-$PROFILE.apk.
 set -euo pipefail
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/repo-root.sh
@@ -20,21 +17,10 @@ _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FEATURES=""
 PROFILE="${ANDROID_PROFILE:-debug}"
 ABIS="${ANDROID_ABIS:-arm64-v8a x86_64}"
-FLAVOR="${ANDROID_FLAVOR:-next}"
 MIN_SDK=29
-
-case "$FLAVOR" in
-next)
-	CARGO_PACKAGE="sqyre-next-app"
-	LIB_NAME="sqyre_next_app"
-	JNI_FLAVOR_DIR="next"
-	OUT_NAME="sqyre-next-$PROFILE.apk"
-	;;
-*)
-	echo "ANDROID_FLAVOR must be next (got $FLAVOR)" >&2
-	exit 1
-	;;
-esac
+CARGO_PACKAGE="sqyre-app"
+LIB_NAME="sqyre_app"
+OUT_NAME="sqyre-$PROFILE.apk"
 
 for tool in cargo-ndk gradle; do
 	command -v "$tool" >/dev/null 2>&1 || {
@@ -66,7 +52,7 @@ model_dir="$REPO_ROOT/assets/ocr-models"
 ASSETS="$REPO_ROOT/android/app/src/main/assets"
 rm -rf "$ASSETS"
 
-JNI_LIBS="$REPO_ROOT/android/app/src/$JNI_FLAVOR_DIR/jniLibs"
+JNI_LIBS="$REPO_ROOT/android/app/src/main/jniLibs"
 rm -rf "$JNI_LIBS"
 (cd "$REPO_ROOT" && cargo ndk "${ndk_targets[@]}" --platform "$MIN_SDK" -o "$JNI_LIBS" "${cargo_args[@]}")
 
@@ -78,21 +64,17 @@ for abi in $ABIS; do
 	}
 done
 
-case "$FLAVOR" in
-default) flavor_cap=Default ;;
-next) flavor_cap=Next ;;
-esac
 if [ "$PROFILE" = release ]; then
-	gradle_task="assemble${flavor_cap}Release"
+	gradle_task="assembleRelease"
 else
-	gradle_task="assemble${flavor_cap}Debug"
+	gradle_task="assembleDebug"
 fi
 (cd "$REPO_ROOT/android" && gradle --no-daemon "$gradle_task")
 
 mkdir -p "$REPO_ROOT/bin"
-apk="$(find "$REPO_ROOT/android/app/build/outputs/apk/$FLAVOR/$PROFILE" -name '*.apk' | head -n 1)"
+apk="$(find "$REPO_ROOT/android/app/build/outputs/apk/$PROFILE" -name '*.apk' | head -n 1)"
 [ -n "$apk" ] || {
-	echo "no APK produced under android/app/build/outputs/apk/$FLAVOR/$PROFILE" >&2
+	echo "no APK produced under android/app/build/outputs/apk/$PROFILE" >&2
 	exit 1
 }
 cp "$apk" "$REPO_ROOT/bin/$OUT_NAME"

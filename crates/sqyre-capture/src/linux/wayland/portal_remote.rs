@@ -6,17 +6,17 @@ use super::{
 };
 use crate::linux::seam::input_error;
 use crate::linux::PortalRemoteInput;
-use sqyre_next_domain::MouseButton;
-use sqyre_next_ports::InputError;
+use sqyre_domain::MouseButton;
+use sqyre_ports::InputError;
 
 /// Process-wide EIS backend used by `OsAutomation` on Wayland.
 pub struct PortalEisInput;
 
-fn old_button(button: MouseButton) -> sqyre_next_domain::MouseButton {
+fn old_button(button: MouseButton) -> sqyre_domain::MouseButton {
     match button {
-        MouseButton::Left => sqyre_next_domain::MouseButton::Left,
-        MouseButton::Right => sqyre_next_domain::MouseButton::Right,
-        MouseButton::Middle => sqyre_next_domain::MouseButton::Middle,
+        MouseButton::Left => sqyre_domain::MouseButton::Left,
+        MouseButton::Right => sqyre_domain::MouseButton::Right,
+        MouseButton::Middle => sqyre_domain::MouseButton::Middle,
     }
 }
 
@@ -61,6 +61,6 @@ impl PortalRemoteInput for PortalEisInput {
     }
 
     fn note(&self, msg: &str) {
-        sqyre_next_ports::diag::note(msg);
+        sqyre_ports::diag::note(msg);
     }
 }

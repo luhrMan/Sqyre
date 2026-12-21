@@ -4526,8 +4526,52 @@ version = "0.1.0"
 dependencies = [
  "jni",
  "parking_lot 0.13.0",
- "sqyre-next-domain",
+ "sqyre-domain",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sqyre-app"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "ksni",
+ "parking_lot 0.13.0",
+ "resvg",
+ "rfd",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqyre-android",
+ "sqyre-bridges",
+ "sqyre-capture",
+ "sqyre-domain",
+ "sqyre-executor",
+ "sqyre-hotkeys",
+ "sqyre-input",
+ "sqyre-overlay",
+ "sqyre-persist",
+ "sqyre-ports",
+ "sqyre-probe",
+ "sqyre-serialize",
+ "sqyre-theme",
+ "sqyre-ui",
+ "sqyre-validate",
+ "sqyre-vision",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tray-icon",
+ "winit",
+ "winresource",
+]
+
+[[package]]
+name = "sqyre-bridges"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "sqyre-domain",
+ "sqyre-ports",
 ]
 
 [[package]]
@@ -4545,8 +4589,8 @@ dependencies = [
  "rayon",
  "reis",
  "sqyre-android",
- "sqyre-next-domain",
- "sqyre-next-ports",
+ "sqyre-domain",
+ "sqyre-ports",
  "thiserror 2.0.21",
  "wayland-client",
  "wayland-protocols",
@@ -4561,11 +4605,37 @@ dependencies = [
 name = "sqyre-domain"
 version = "0.1.0"
 dependencies = [
+ "caseless",
  "proptest",
  "serde",
  "serde_yaml",
+ "sqyre-fields-derive",
  "thiserror 2.0.21",
+ "trybuild",
+ "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "sqyre-executor"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "sqyre-domain",
+ "sqyre-ports",
+ "sqyre-validate",
+ "tempfile",
+ "thiserror 2.0.21",
+ "trybuild",
+]
+
+[[package]]
+name = "sqyre-fields-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -4579,9 +4649,9 @@ dependencies = [
  "futures-util",
  "parking_lot 0.13.0",
  "pollster",
+ "sqyre-bridges",
  "sqyre-capture",
- "sqyre-next-bridges",
- "sqyre-next-domain",
+ "sqyre-domain",
  "thiserror 2.0.21",
  "web-time",
  "windows",
@@ -4595,8 +4665,8 @@ dependencies = [
  "parking_lot 0.13.0",
  "sqyre-android",
  "sqyre-capture",
- "sqyre-next-domain",
- "sqyre-next-ports",
+ "sqyre-domain",
+ "sqyre-ports",
  "windows",
 ]
 
@@ -4610,93 +4680,12 @@ dependencies = [
  "purecv",
  "rayon",
  "rustfft",
- "sqyre-next-domain",
+ "sqyre-domain",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "sqyre-next-app"
-version = "0.1.0"
-dependencies = [
- "image",
- "ksni",
- "parking_lot 0.13.0",
- "resvg",
- "rfd",
- "serde",
- "serde_json",
- "serde_yaml",
- "sqyre-android",
- "sqyre-capture",
- "sqyre-hotkeys",
- "sqyre-input",
- "sqyre-next-bridges",
- "sqyre-next-domain",
- "sqyre-next-executor",
- "sqyre-next-overlay",
- "sqyre-next-persist",
- "sqyre-next-ports",
- "sqyre-next-serialize",
- "sqyre-next-theme",
- "sqyre-next-ui",
- "sqyre-next-validate",
- "sqyre-probe",
- "sqyre-vision",
- "tempfile",
- "thiserror 2.0.21",
- "tray-icon",
- "winit",
- "winresource",
-]
-
-[[package]]
-name = "sqyre-next-bridges"
-version = "0.1.0"
-dependencies = [
- "parking_lot 0.13.0",
- "sqyre-next-domain",
- "sqyre-next-ports",
-]
-
-[[package]]
-name = "sqyre-next-domain"
-version = "0.1.0"
-dependencies = [
- "caseless",
- "proptest",
- "serde",
- "serde_yaml",
- "sqyre-next-fields-derive",
- "thiserror 2.0.21",
- "trybuild",
- "unicode-normalization",
- "uuid",
-]
-
-[[package]]
-name = "sqyre-next-executor"
-version = "0.1.0"
-dependencies = [
- "parking_lot 0.13.0",
- "sqyre-next-domain",
- "sqyre-next-ports",
- "sqyre-next-validate",
- "tempfile",
- "thiserror 2.0.21",
- "trybuild",
-]
-
-[[package]]
-name = "sqyre-next-fields-derive"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "sqyre-next-overlay"
+name = "sqyre-overlay"
 version = "0.1.0"
 dependencies = [
  "egui-phosphor",
@@ -4706,13 +4695,13 @@ dependencies = [
  "parking_lot 0.13.0",
  "resvg",
  "sqyre-android",
+ "sqyre-bridges",
  "sqyre-capture",
+ "sqyre-domain",
  "sqyre-hotkeys",
- "sqyre-next-bridges",
- "sqyre-next-domain",
- "sqyre-next-persist",
- "sqyre-next-ports",
- "sqyre-next-theme",
+ "sqyre-persist",
+ "sqyre-ports",
+ "sqyre-theme",
  "thiserror 2.0.21",
  "wayland-client",
  "wayland-protocols-wlr",
@@ -4721,15 +4710,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqyre-next-persist"
+name = "sqyre-persist"
 version = "0.1.0"
 dependencies = [
  "proptest",
  "serde",
  "serde_yaml",
- "sqyre-next-domain",
- "sqyre-next-serialize",
- "sqyre-next-validate",
+ "sqyre-domain",
+ "sqyre-serialize",
+ "sqyre-validate",
  "tempfile",
  "thiserror 2.0.21",
  "trybuild",
@@ -4737,73 +4726,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqyre-next-ports"
-version = "0.1.0"
-dependencies = [
- "parking_lot 0.13.0",
- "sqyre-next-domain",
- "sqyre-next-validate",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sqyre-next-serialize"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "libyaml-safer",
- "proptest",
- "serde_yaml",
- "sqyre-next-domain",
- "sqyre-next-validate",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "sqyre-next-theme"
-version = "0.1.0"
-
-[[package]]
-name = "sqyre-next-ui"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "egui",
- "egui-phosphor",
- "egui_kittest",
- "egui_ltreeview",
- "image",
- "parking_lot 0.13.0",
- "resvg",
- "sqyre-next-domain",
- "sqyre-next-fields-derive",
- "sqyre-next-ports",
- "sqyre-next-theme",
- "thiserror 2.0.21",
- "trybuild",
- "winit",
-]
-
-[[package]]
-name = "sqyre-next-validate"
-version = "0.1.0"
-dependencies = [
- "sqyre-next-domain",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "sqyre-ports"
 version = "0.1.0"
 dependencies = [
- "image",
  "parking_lot 0.13.0",
- "rayon",
  "sqyre-domain",
+ "sqyre-validate",
  "tempfile",
  "thiserror 2.0.21",
- "web-time",
 ]
 
 [[package]]
@@ -4816,9 +4746,47 @@ dependencies = [
  "serde_json",
  "sqyre-capture",
  "sqyre-hotkeys",
- "sqyre-next-ports",
+ "sqyre-ports",
  "thiserror 2.0.21",
  "web-time",
+]
+
+[[package]]
+name = "sqyre-serialize"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "libyaml-safer",
+ "proptest",
+ "serde_yaml",
+ "sqyre-domain",
+ "sqyre-validate",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sqyre-theme"
+version = "0.1.0"
+
+[[package]]
+name = "sqyre-ui"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui-phosphor",
+ "egui_kittest",
+ "egui_ltreeview",
+ "image",
+ "parking_lot 0.13.0",
+ "resvg",
+ "sqyre-domain",
+ "sqyre-fields-derive",
+ "sqyre-ports",
+ "sqyre-theme",
+ "thiserror 2.0.21",
+ "trybuild",
+ "winit",
 ]
 
 [[package]]
@@ -4836,6 +4804,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-validate"
+version = "0.1.0"
+dependencies = [
+ "sqyre-domain",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sqyre-vision"
 version = "0.1.0"
 dependencies = [
@@ -4846,9 +4822,9 @@ dependencies = [
  "rayon",
  "regex",
  "rten",
+ "sqyre-domain",
  "sqyre-match",
- "sqyre-next-domain",
- "sqyre-next-ports",
+ "sqyre-ports",
  "tempfile",
  "thiserror 2.0.21",
 ]

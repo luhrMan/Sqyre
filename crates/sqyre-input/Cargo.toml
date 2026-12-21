@@ -15,8 +15,8 @@ default = []
 
 [dependencies]
 parking_lot = { workspace = true }
-sqyre-next-domain = { path = "../next/sqyre-next-domain" }
-sqyre-next-ports = { path = "../next/sqyre-next-ports" }
+sqyre-domain = { path = "../sqyre-domain" }
+sqyre-ports = { path = "../sqyre-ports" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 arboard = { workspace = true }

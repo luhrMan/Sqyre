@@ -5,8 +5,8 @@ use crate::error::CaptureError;
 use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
-use sqyre_next_ports::diag::cap_log;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::DesktopRect;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 

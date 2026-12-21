@@ -1,7 +1,7 @@
 //! Input check: the automation backend the app's run would open.
 
 use crate::{timed, CapStatus, Capability, CapabilityResult, SessionReport};
-use sqyre_next_ports::diag::cap_log;
+use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_input(

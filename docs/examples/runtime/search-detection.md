@@ -18,28 +18,28 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 ## Examples
 
 - the one where a Find Pixel colour is "#FFF", "#00ffffff", "{Shade}", "red" or "#{Shade}" → the first two are white, saved as `ffffff`; the third is a variable; the last two are kept as written  
-  `Test: crates/next/sqyre-next-domain/src/color.rs::a_colour_is_a_literal_or_one_variable`  
-  `Test: crates/next/sqyre-next-domain/src/color.rs::colour_wire_round_trip`
+  `Test: crates/sqyre-domain/src/color.rs::a_colour_is_a_literal_or_one_variable`  
+  `Test: crates/sqyre-domain/src/color.rs::colour_wire_round_trip`
 - the one where a Find Pixel colour is "green" or "#{Shade}" → validation reports Target color, saving included; "0f0" and "{Shade}" pass  
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_colour_is_a_literal_or_one_variable`
+  `Test: crates/sqyre-validate/src/lib.rs::a_colour_is_a_literal_or_one_variable`
 - the one where an Image Search, an OCR and a Find Pixel each wait up to half a second, 100 ms apart, for a target that never shows → each sleeps five times and looks six times: once, four times waiting, once after the time out  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::the_three_searches_wait_and_time_out_alike`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::the_three_searches_wait_and_time_out_alike`
 - the one where a Find Pixel's target shows only at the look after its wait timed out → that last look finds it and the branch runs  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_timed_out_wait_looks_once_more`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_timed_out_wait_looks_once_more`
 - the one where a find's Y output is left empty → X is written and no variable without a name is  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::an_empty_output_writes_nothing`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::an_empty_output_writes_nothing`
 - the one where the first two captures fail, or the search area names an unset variable → each is a "Miss" in the log, the wait looks again, and the macro does not stop  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_capture_or_resolve_failure_is_a_logged_miss_and_is_retried`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_capture_or_resolve_failure_is_a_logged_miss_and_is_retried`
 - the one where a blank Find Pixel runs → it captures General's Monitor 1 Center Square  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_blank_detection_searches_the_general_center_square`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_blank_detection_searches_the_general_center_square`
 - the one where General seeds on a 1920x1080 monitor → its Center Square is the centered 720-sided square, a quarter of the monitor
-  `Test: crates/next/sqyre-next-app/src/seed.rs::the_seeded_center_square_covers_a_quarter_of_the_monitor`
+  `Test: crates/sqyre-app/src/seed.rs::the_seeded_center_square_covers_a_quarter_of_the_monitor`
 - the one where a loop runs one Find Pixel twice with no input between, then with a Move between → the second look reuses the first frame's finds, then takes a fresh frame  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
 - the one where a Find Pixel's colour is "{Shade}" and Shade holds "red" → the run fails at that action  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_colour_variable_that_holds_no_colour_is_a_run_error`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_colour_variable_that_holds_no_colour_is_a_run_error`
 - the one where a detection's wait choice leaves its seconds and interval unused → those fields are unchecked until the mode uses them
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
+  `Test: crates/sqyre-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
 
 ## Out of scope
 

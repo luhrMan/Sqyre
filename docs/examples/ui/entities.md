@@ -80,141 +80,141 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Kinds
 
 - the one where each kind's changes are read from the Kinds table → they are the changes the kind allows: an action can be moved and not renamed, an overlay button only made and deleted  
-  `Test: crates/next/sqyre-next-domain/tests/kinds_table.rs::the_kinds_table_lists_the_changes_each_kind_allows`
+  `Test: crates/sqyre-domain/tests/kinds_table.rs::the_kinds_table_lists_the_changes_each_kind_allows`
 - the one where the root loop is deleted, duplicated or moved, and where the seeded Quick Access Hub is deleted → each is refused
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::actions_are_made_duplicated_moved_and_deleted_but_never_the_root`
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::actions_are_made_duplicated_moved_and_deleted_but_never_the_root`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
 
 ### Names
 
 - the one where names that differ only in case, in spaces around them, in how an accent is typed, or as "ß" and "ss" are compared → each pair is one name; "İ" and "i" are two, and so are "my farm" and "myfarm"  
-  `Test: crates/next/sqyre-next-domain/src/names.rs::name_key_table`
+  `Test: crates/sqyre-domain/src/names.rs::name_key_table`
 - the one where a Run Macro naming " inner" follows the macro "Inner" when it is renamed to "Core", then deleted as "CORE" → the reference is renamed, then cleared  
-  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::run_macro_follows_its_macro_spelled_in_another_case`
+  `Test: crates/sqyre-domain/src/entity_refs.rs::run_macro_follows_its_macro_spelled_in_another_case`
 - the one where a Navigate Select names program "game" and atlas "grid", and the atlas "Grid" in "Game" is renamed to "Map" → the atlas reference is renamed  
-  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::navigate_select_follows_its_atlas_spelled_in_another_case`
+  `Test: crates/sqyre-domain/src/entity_refs.rs::navigate_select_follows_its_atlas_spelled_in_another_case`
 - the one where a Run Macro names "STRASSE" and the macro "Straße" reads the screen → the caller needs screen capture too  
-  `Test: crates/next/sqyre-next-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
+  `Test: crates/sqyre-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
 - the one where a macro named "demo" is imported while "DEMO" exists → it is saved as "demo 2"  
-  `Test: crates/next/sqyre-next-serialize/src/macro_yaml.rs::prepare_import_uniquifies`
+  `Test: crates/sqyre-serialize/src/macro_yaml.rs::prepare_import_uniquifies`
 - the one where a program holds items "bag", "Apple" and "Bag" → they load in the order Apple, Bag, bag, and Bag and bag are reported as one name twice; an item written as "Bag" twice does not load  
-  `Test: crates/next/sqyre-next-domain/src/program.rs::entities_keep_name_order_and_report_twins`  
-  `Test: crates/next/sqyre-next-domain/src/program.rs::a_name_is_read_once_and_written_only_as_the_key`
+  `Test: crates/sqyre-domain/src/program.rs::entities_keep_name_order_and_report_twins`  
+  `Test: crates/sqyre-domain/src/program.rs::a_name_is_read_once_and_written_only_as_the_key`
 - the one where db.yaml holds macros "Farm", "farm" and " FARM" → Farm loads; the other two stay in db.yaml as written and do not load, and "farm" finds Farm  
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_second_spelling_of_a_taken_name_does_not_load`  
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::names_are_looked_up_by_key`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_second_spelling_of_a_taken_name_does_not_load`  
+  `Test: crates/sqyre-persist/src/library/tests.rs::names_are_looked_up_by_key`
 - the one where a macro is saved to db.yaml → it is written under its name, with no `name:` inside; an entry that writes one does not load  
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_is_written_under_its_name_only_and_saves_byte_stable`  
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_name_written_inside_a_macro_entry_does_not_load`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_is_written_under_its_name_only_and_saves_byte_stable`  
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_name_written_inside_a_macro_entry_does_not_load`
 - the one where New is given a blank name twice, "FARM" while "Farm" exists, and "quick access hub" → "New Macro", "New Macro 2", "FARM 2" and "quick access hub 2"; the library is unchanged until the change is made
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::new_takes_the_typed_name_or_new_kind_with_a_counter_while_taken_or_reserved`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::new_takes_the_typed_name_or_new_kind_with_a_counter_while_taken_or_reserved`
 - the one where a point and a search area are both made "Bag" in one program → both exist side by side, each under its own kind
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_and_a_search_area_may_share_a_name`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_point_and_a_search_area_may_share_a_name`
 - the one where db.yaml holds a macro that does not load named Bad → New "bad" lands as "bad 2", and renaming Good onto "bad" is refused
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_does_not_load_holds_its_name`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_that_does_not_load_holds_its_name`
 - the one where a variant's row menu Rename is picked, the new name typed and confirmed → the variant is renamed and its file follows
-  `Test: crates/next/sqyre-next-app/src/lib.rs::data_editor_variant_renames_from_its_row_menu`
+  `Test: crates/sqyre-app/src/lib.rs::data_editor_variant_renames_from_its_row_menu`
 - the one where General is renamed, deleted, or another program is renamed onto "general" → each is refused
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
-  `Test: crates/next/sqyre-next-domain/src/names.rs::tag_paths_key_segment_by_segment`
+  `Test: crates/sqyre-domain/src/names.rs::tag_paths_key_segment_by_segment`
 - the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  
-  `Test: crates/next/sqyre-next-domain/src/names.rs::shared_spelling_is_the_first_by_code_point`
+  `Test: crates/sqyre-domain/src/names.rs::shared_spelling_is_the_first_by_code_point`
 - the one where tags " game / Raid", "GAME" and "Gamer" follow program "Game" renamed to "Quest", then deleted as "QUEST" → "Quest/Raid" and "Quest", then both are dropped; "Gamer" stays  
-  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_tag_follows_its_program_spelled_in_another_case`
+  `Test: crates/sqyre-domain/src/entity_refs.rs::a_tag_follows_its_program_spelled_in_another_case`
 - the one where Image Search includes "rare" and excludes "-HOLY" → items tagged "RARE" are searched, and one also tagged "holy" is not  
-  `Test: crates/next/sqyre-next-domain/src/item_sort.rs::tag_filters_match_tags_by_key`
+  `Test: crates/sqyre-domain/src/item_sort.rs::tag_filters_match_tags_by_key`
 
 ### References
 
 - the one where Image Search targets are "Game~Bag", "game~bag~Gold", "{Items}", "Bag", "Game~{x}" and "Game~" → the first three are an item, a variant and a variable; the rest are kept as written and validation reports them, saving included; a variant renamed or deleted under any spelling of its program and item is followed  
-  `Test: crates/next/sqyre-next-domain/src/item_ref.rs::an_item_target_is_an_item_a_variant_or_one_variable`  
-  `Test: crates/next/sqyre-next-domain/src/item_ref.rs::a_target_follows_its_program_item_and_variant_by_key`  
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::tests::a_malformed_item_target_is_reported_on_save`
+  `Test: crates/sqyre-domain/src/item_ref.rs::an_item_target_is_an_item_a_variant_or_one_variable`  
+  `Test: crates/sqyre-domain/src/item_ref.rs::a_target_follows_its_program_item_and_variant_by_key`  
+  `Test: crates/sqyre-validate/src/lib.rs::tests::a_malformed_item_target_is_reported_on_save`
 - the one where a reference is saved as "Spot" (no program) or "Game~{name}" → validation reports the field, saving included; "{Target}" and "Game~Grid@1,1-1,1" pass  
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_reference_must_name_its_program_or_be_one_variable`
+  `Test: crates/sqyre-validate/src/lib.rs::a_reference_must_name_its_program_or_be_one_variable`
 - the one where text that is not a reference ("Spot", "Game~Grid@0,1-1,1") is read → it is kept as written and saved back unchanged  
-  `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::text_that_is_not_a_reference_is_kept_as_written`
+  `Test: crates/sqyre-domain/src/coord_ref.rs::text_that_is_not_a_reference_is_kept_as_written`
 - the one where a new macro is made while db.yaml can't be written → the change says it was not saved and nothing changes; the next change that saves clears the failure  
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::when_the_save_fails_nothing_changes_and_the_failure_is_kept_until_a_save_succeeds`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::when_the_save_fails_nothing_changes_and_the_failure_is_kept_until_a_save_succeeds`
 - the one where New is followed by a rename onto the name it just took → both are refused and nothing changes  
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_refused_op_commits_nothing`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_refused_op_commits_nothing`
 - the one where program Game is renamed "Quest" while the hotkey tag filters hold "game/raid" → the prompt lists the filter, and the filter becomes "Quest/raid"  
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::live_tag_filters_follow_a_program_rename_and_show_in_its_preview`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::live_tag_filters_follow_a_program_rename_and_show_in_its_preview`
 - the one where "game~spot" is followed through a rename of point Spot to Mark, then of program GAME to Farm, then a delete of program farm → "game~Mark", then "Farm~Mark", then cleared; a cell of search area "grid" follows its search area, not a point of that name  
-  `Test: crates/next/sqyre-next-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
+  `Test: crates/sqyre-domain/src/coord_ref.rs::a_reference_follows_its_entity_and_program_by_key`
 - the one where point Close is deleted while Farm's Move names "Game~Close" → the Move's point is cleared and Farm is listed as unrunnable; undo gives Close back and Farm runs again  
-  `Test: crates/next/sqyre-next-persist/src/history/tests.rs::clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone`
+  `Test: crates/sqyre-persist/src/history/tests.rs::clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone`
 - the one where db.yaml holds a macro whose Move has no point → it loads and is listed as unrunnable with "Mouse Move: set Point"  
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::a_macro_that_loads_invalid_is_listed_as_unrunnable`
+  `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_that_loads_invalid_is_listed_as_unrunnable`
 - the one where Farm, with an overlay button in Game and a Caller running it, is deleted → the confirm lists Caller's Run Macro reference and Farm's overlay button among what goes
-  `Test: crates/next/sqyre-next-app/src/lib.rs::deleting_a_macro_lists_its_overlay_buttons`
+  `Test: crates/sqyre-app/src/lib.rs::deleting_a_macro_lists_its_overlay_buttons`
 
 ### Belonging
 
 - the one where macro Inner is renamed "Core" and Farm "Harvest" → Farm's Run Macro names "Core", Farm's overlay button is Harvest's, and the prompt lists "macro “Farm” — Run macro: Macro"
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_rename_follows_every_reference_and_the_overlay_buttons_named_after_it`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_rename_follows_every_reference_and_the_overlay_buttons_named_after_it`
 - the one where Inner, then Farm, is deleted → the Run Macro naming Inner is emptied, and Farm's overlay button goes
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_deleted_macro_clears_its_references_and_takes_its_buttons`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_deleted_macro_clears_its_references_and_takes_its_buttons`
 - the one where an overlay button is made for "INNER", for "Bake" (no such macro) and for "farm" (Game has one) → the first is named "Inner"; the others are refused
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::an_overlay_button_is_named_after_a_macro_once_per_program`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::an_overlay_button_is_named_after_a_macro_once_per_program`
 - the one where point Close, recorded at two resolutions, is renamed "Exit" and then deleted → it is renamed at both and the Move and atlas member follow; then it goes from both, the Move is emptied and the member leaves its atlas; program Other's Close is untouched
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_renamed_and_deleted_at_every_resolution`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_point_is_renamed_and_deleted_at_every_resolution`
 - the one where point "Close", then "close", is made at a resolution Game has not recorded → "Close" joins the point at the other resolutions; the second is "close 2"
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_made_at_one_resolution_beside_its_other_positions`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_point_is_made_at_one_resolution_beside_its_other_positions`
 - the one where point Close, recorded at two resolutions, is duplicated → a "Close 2" copy lands at both resolutions beside the original, and the other program's Close is untouched
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_point_is_duplicated_at_every_resolution`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_point_is_duplicated_at_every_resolution`
 - the one where search area Inv is recorded at a second resolution, renamed Zone, then deleted → it is renamed at both resolutions with its atlas member following, then gone from both
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_search_area_is_renamed_and_deleted_at_every_resolution`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_search_area_is_renamed_and_deleted_at_every_resolution`
 - the one where a program holds an item masked by Round, an atlas of point Close and an overlay button on "Game~Close", and Close, Round and the program are renamed → the member, the button's point, the mask and the tag follow; a deleted point leaves the atlas and empties the button's point
-  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_program_follows_changes_to_its_own_entities_and_its_name`
-  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied`
+  `Test: crates/sqyre-domain/src/entity_refs.rs::a_program_follows_changes_to_its_own_entities_and_its_name`
+  `Test: crates/sqyre-domain/src/entity_refs.rs::a_deleted_atlas_member_leaves_its_atlas_and_a_single_field_is_emptied`
 - the one where an overlay button's gate names item Bag and search area Inv, and both are renamed, then the item is deleted → the gate follows both renames, and its item list empties
-  `Test: crates/next/sqyre-next-domain/src/entity_refs.rs::an_overlay_gate_follows_the_item_and_area_it_names`
+  `Test: crates/sqyre-domain/src/entity_refs.rs::an_overlay_gate_follows_the_item_and_area_it_names`
 
 ### Files
 
 - the one where item Bag's icon files are `Bag~Original.png`, `bag~Gold.png`, `Other.png` and `Sword~Original.png` → Bag holds Gold and Original, Sword holds Original, and Other.png stays on disk
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::loading_reads_each_items_icon_variants`
+  `Test: crates/sqyre-persist/src/library/tests.rs::loading_reads_each_items_icon_variants`
 - the one where item Bag's icon files are `Bag~Gold.png` and `Bag~gold.png` → Bag holds Gold, and `Bag~gold.png` stays on disk
-  `Test: crates/next/sqyre-next-persist/src/library/tests.rs::two_spellings_of_one_variant_load_the_first_in_sorted_order`
+  `Test: crates/sqyre-persist/src/library/tests.rs::two_spellings_of_one_variant_load_the_first_in_sorted_order`
 - the one where a new image is added under an item's existing "Original" with overwrite → Original's image is the new one, the old bytes wait in the trash, and undo restores them
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restores_them`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restores_them`
 - the one where an item loaded from disk holds only "Gold" and it is deleted → it is refused, as Original is: an item keeps its last variant
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::original_is_fixed_and_an_items_last_variant_is_kept`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::original_is_fixed_and_an_items_last_variant_is_kept`
 - the one where a variant is added, renamed, duplicated and deleted, then each undone → every file is back where it was
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_variants_file_is_written_renamed_duplicated_and_deleted_and_undo_restores_it`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_variants_file_is_written_renamed_duplicated_and_deleted_and_undo_restores_it`
 - the one where program Game is renamed Quest → its icon folder and process icon move, and undo moves them back
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back`
 - the one where a program is renamed while its icon folder cannot take the new name → nothing moved, db.yaml and the library are unchanged
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_failed_file_step_moves_every_file_back_and_saves_nothing`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_failed_file_step_moves_every_file_back_and_saves_nothing`
 - the one where db.yaml cannot be saved after the icons moved → the icons move back and the library is unchanged
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_failed_save_after_the_files_moved_puts_them_back`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_failed_save_after_the_files_moved_puts_them_back`
 - the one where item Bag is renamed Sack → its variant files move with it, and undo moves them back
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::renaming_an_item_moves_its_variant_files_and_undo_moves_them_back`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::renaming_an_item_moves_its_variant_files_and_undo_moves_them_back`
 - the one where mask Round is renamed and search area Inv is deleted → the mask image moves with the rename, the area image goes to the trash, and undoing both restores every file
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::mask_and_search_area_images_follow_rename_delete_and_undo`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::mask_and_search_area_images_follow_rename_delete_and_undo`
 - the one where program Game is deleted → its icon folder and process icon go to the trash, and undo brings them back
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::deleting_a_program_trashes_its_files_and_undo_restores_them`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::deleting_a_program_trashes_its_files_and_undo_restores_them`
 - the one where Game's process icon is set, replaced and removed → each step is one undo step, the replaced bytes wait in the trash, and undoing walks every step back
-  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it`
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it`
 - the one where the trash holds an entry older and one younger than thirty days at startup → the old entry is emptied and the recent one stays
-  `Test: crates/next/sqyre-next-app/src/lib.rs::load_prunes_old_trash_and_keeps_recent`
+  `Test: crates/sqyre-app/src/lib.rs::load_prunes_old_trash_and_keeps_recent`
 
 ### Renaming onto a taken name
 
 - the one where Inner is renamed "farm" while Farm exists → it is refused until Overwrite or Clear is chosen; Overwrite keeps Inner's fields under "farm"; Clear also clears every reference to Farm and its overlay buttons
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_rename_onto_a_taken_name_asks_and_then_overwrites_or_clears`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_rename_onto_a_taken_name_asks_and_then_overwrites_or_clears`
 - the one where program Other (with a point Close) overwrites Game (with Close, search area Inv and atlas Grid) → the Move to "Game~Close" is kept, the references to Inv and Grid are cleared, and Game's own entities go
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::overwriting_a_program_keeps_references_the_survivor_can_answer`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::overwriting_a_program_keeps_references_the_survivor_can_answer`
 - the one where variable "count" is renamed "TOTAL" while "total" exists → it is refused until a choice is made, then "total" goes
-  `Test: crates/next/sqyre-next-persist/src/op/apply/tests.rs::a_variable_is_renamed_within_its_macro`
+  `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_variable_is_renamed_within_its_macro`
 - the one where Farm is renamed "bake" while Bake exists and Caller runs Bake, and Enter is pressed at the prompt → the prompt lists Caller's Run Macro reference unmarked, Enter chooses Overwrite, and "bake" is Farm under its taken-over name with the reference kept
-  `Test: crates/next/sqyre-next-app/src/lib.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
+  `Test: crates/sqyre-app/src/lib.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
 - the one where Other is renamed "game" while Game exists, Farm moves to Game~Close and searches Game~Inv, and Other also has Close → the prompt marks the Image Search reference "(Overwrite clears it too)" and leaves the Mouse Move reference unmarked; Cancel changes nothing
-  `Test: crates/next/sqyre-next-app/src/lib.rs::renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears`
+  `Test: crates/sqyre-app/src/lib.rs::renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears`
 - the one where a YAML document for Farm is renamed "barn" while Barn exists and Apply is clicked → the prompt asks first, and Overwrite lands the document under Barn in Farm's place
-  `Test: crates/next/sqyre-next-app/src/lib.rs::yaml_apply_onto_a_taken_name_asks_before_landing`
+  `Test: crates/sqyre-app/src/lib.rs::yaml_apply_onto_a_taken_name_asks_before_landing`
 
 ## Questions
 

@@ -1,7 +1,7 @@
 //! Per-macro chord register / match / fire.
 
 use parking_lot::Mutex;
-use sqyre_next_domain::{HotkeyTrigger, Key};
+use sqyre_domain::{HotkeyTrigger, Key};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,7 +30,7 @@ impl MacroHotkeyBinding {
 
 /// Display `"ctrl + shift + a"`.
 pub fn format_hotkey(chord: &[Key]) -> String {
-    sqyre_next_domain::join_keys(chord, " + ")
+    sqyre_domain::join_keys(chord, " + ")
 }
 
 fn normalize_chord(keys: &[Key]) -> Vec<Key> {
@@ -314,7 +314,7 @@ mod tests {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![MacroHotkeyBinding::new(
             "M",
-            vec![sqyre_next_domain::Key::Ctrl, sqyre_next_domain::Key::A],
+            vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::A],
             HotkeyTrigger::Press,
         )]);
         let fires = AtomicUsize::new(0);
@@ -323,15 +323,15 @@ mod tests {
         };
 
         let mut pressed = HashSet::new();
-        pressed.insert(sqyre_next_domain::Key::Ctrl);
-        pressed.insert(sqyre_next_domain::Key::A);
+        pressed.insert(sqyre_domain::Key::Ctrl);
+        pressed.insert(sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
         bridge.on_pressed_keys(&pressed, &fire); // repeat / latch
         assert_eq!(fires.load(Ordering::SeqCst), 1);
 
-        pressed.remove(&sqyre_next_domain::Key::A);
+        pressed.remove(&sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
-        pressed.insert(sqyre_next_domain::Key::A);
+        pressed.insert(sqyre_domain::Key::A);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 2);
     }
@@ -341,19 +341,19 @@ mod tests {
     #[test]
     fn ctrl_chord_fires_from_either_ctrl_key() {
         for (saved, held) in [
-            (sqyre_next_domain::Key::Ctrl, sqyre_next_domain::Key::RCtrl),
-            (sqyre_next_domain::Key::Ctrl, sqyre_next_domain::Key::Ctrl),
-            (sqyre_next_domain::Key::RCtrl, sqyre_next_domain::Key::RCtrl),
-            (sqyre_next_domain::Key::RCtrl, sqyre_next_domain::Key::Ctrl),
+            (sqyre_domain::Key::Ctrl, sqyre_domain::Key::RCtrl),
+            (sqyre_domain::Key::Ctrl, sqyre_domain::Key::Ctrl),
+            (sqyre_domain::Key::RCtrl, sqyre_domain::Key::RCtrl),
+            (sqyre_domain::Key::RCtrl, sqyre_domain::Key::Ctrl),
         ] {
             let bridge = MacroHotkeyBridge::new();
             bridge.set_bindings(vec![MacroHotkeyBinding::new(
                 "M",
-                vec![saved, sqyre_next_domain::Key::A],
+                vec![saved, sqyre_domain::Key::A],
                 HotkeyTrigger::Press,
             )]);
             let fires = AtomicUsize::new(0);
-            let pressed = HashSet::from([held, sqyre_next_domain::Key::A]);
+            let pressed = HashSet::from([held, sqyre_domain::Key::A]);
             bridge.on_pressed_keys(&pressed, &|_| {
                 fires.fetch_add(1, Ordering::SeqCst);
             });
@@ -370,7 +370,7 @@ mod tests {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![MacroHotkeyBinding::new(
             "M",
-            vec![sqyre_next_domain::Key::Ctrl, sqyre_next_domain::Key::B],
+            vec![sqyre_domain::Key::Ctrl, sqyre_domain::Key::B],
             HotkeyTrigger::Release,
         )]);
         let fires = AtomicUsize::new(0);
@@ -380,16 +380,16 @@ mod tests {
         };
 
         let mut pressed = HashSet::new();
-        pressed.insert(sqyre_next_domain::Key::Ctrl);
-        pressed.insert(sqyre_next_domain::Key::B);
+        pressed.insert(sqyre_domain::Key::Ctrl);
+        pressed.insert(sqyre_domain::Key::B);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 0);
 
-        pressed.remove(&sqyre_next_domain::Key::B);
+        pressed.remove(&sqyre_domain::Key::B);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 0);
 
-        pressed.remove(&sqyre_next_domain::Key::Ctrl);
+        pressed.remove(&sqyre_domain::Key::Ctrl);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 1);
     }
@@ -399,7 +399,7 @@ mod tests {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![MacroHotkeyBinding::new(
             "M",
-            vec![sqyre_next_domain::Key::F9],
+            vec![sqyre_domain::Key::F9],
             HotkeyTrigger::Press,
         )]);
         let fires = AtomicUsize::new(0);
@@ -408,13 +408,13 @@ mod tests {
         };
         bridge.suspend();
         let mut pressed = HashSet::new();
-        pressed.insert(sqyre_next_domain::Key::F9);
+        pressed.insert(sqyre_domain::Key::F9);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 0);
         bridge.resume();
         pressed.clear();
         bridge.on_pressed_keys(&pressed, &fire);
-        pressed.insert(sqyre_next_domain::Key::F9);
+        pressed.insert(sqyre_domain::Key::F9);
         bridge.on_pressed_keys(&pressed, &fire);
         assert_eq!(fires.load(Ordering::SeqCst), 1);
     }
@@ -424,12 +424,8 @@ mod tests {
     fn system_owned_chords_fire_only_from_portal() {
         let bridge = MacroHotkeyBridge::new();
         bridge.set_bindings(vec![
-            MacroHotkeyBinding::new("P", vec![sqyre_next_domain::Key::F8], HotkeyTrigger::Press),
-            MacroHotkeyBinding::new(
-                "R",
-                vec![sqyre_next_domain::Key::F9],
-                HotkeyTrigger::Release,
-            ),
+            MacroHotkeyBinding::new("P", vec![sqyre_domain::Key::F8], HotkeyTrigger::Press),
+            MacroHotkeyBinding::new("R", vec![sqyre_domain::Key::F9], HotkeyTrigger::Release),
         ]);
         bridge.set_system_owned(["P".to_string(), "R".to_string()].into());
         let fired = Mutex::new(Vec::new());
@@ -453,35 +449,26 @@ mod tests {
     #[test]
     fn shift_alias_matches_rshift() {
         let mut pressed = HashSet::new();
-        pressed.insert(sqyre_next_domain::Key::RShift);
-        pressed.insert(sqyre_next_domain::Key::A);
+        pressed.insert(sqyre_domain::Key::RShift);
+        pressed.insert(sqyre_domain::Key::A);
         assert!(chord_all_pressed(
             &pressed,
-            &[sqyre_next_domain::Key::Shift, sqyre_next_domain::Key::A]
+            &[sqyre_domain::Key::Shift, sqyre_domain::Key::A]
         ));
     }
 
     #[test]
     fn backspace_and_delete_are_distinct() {
         let mut pressed = HashSet::new();
-        pressed.insert(sqyre_next_domain::Key::Backspace);
-        assert!(chord_all_pressed(
-            &pressed,
-            &[sqyre_next_domain::Key::Backspace]
-        ));
-        assert!(!chord_all_pressed(
-            &pressed,
-            &[sqyre_next_domain::Key::Delete]
-        ));
+        pressed.insert(sqyre_domain::Key::Backspace);
+        assert!(chord_all_pressed(&pressed, &[sqyre_domain::Key::Backspace]));
+        assert!(!chord_all_pressed(&pressed, &[sqyre_domain::Key::Delete]));
         pressed.clear();
-        pressed.insert(sqyre_next_domain::Key::Delete);
-        assert!(chord_all_pressed(
-            &pressed,
-            &[sqyre_next_domain::Key::Delete]
-        ));
+        pressed.insert(sqyre_domain::Key::Delete);
+        assert!(chord_all_pressed(&pressed, &[sqyre_domain::Key::Delete]));
         assert!(!chord_all_pressed(
             &pressed,
-            &[sqyre_next_domain::Key::Backspace]
+            &[sqyre_domain::Key::Backspace]
         ));
     }
 }

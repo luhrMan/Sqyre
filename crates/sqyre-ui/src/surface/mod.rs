@@ -1,0 +1,271 @@
+#![deny(clippy::wildcard_enum_match_arm)]
+
+//! Surfaces over egui's own containers (I18): every surface is a
+//! [`Surface`] whose kind, derived from what opened it, picks the
+//! egui container that does its opening, closing, keys, layer order
+//! and size — the plain container used as egui ships it, with nothing
+//! beside it. This module is the only one that names raw egui
+//! containers; behaviour egui already gives needs no rule or test of
+//! ours (owner, 2026-12-12). What Sqyre decides is which kind a thing
+//! is (`surfaces.md`).
+
+/// The four surface kinds, by what opened them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SurfaceKind {
+    /// Hovering help, elided text, or an action's view tip.
+    Tooltip,
+    /// A choice, a suggestion list, a row menu.
+    Popup,
+    /// A command that asks first, or a recorder.
+    Prompt,
+    /// A node deeper than the right panel.
+    Window,
+}
+
+/// One surface to show: its kind and what that kind's container
+/// needs. Constructors set only what their kind reads, so a surface
+/// cannot be built with the wrong container's parts.
+pub(crate) struct Surface<'a> {
+    kind: SurfaceKind,
+    id: Option<egui::Id>,
+    title: &'a str,
+    anchor: Option<&'a egui::Response>,
+    /// A tooltip for a disabled widget (egui shows those only while
+    /// disabled, never while enabled, and vice versa).
+    disabled_tip: bool,
+    /// A window's open state, for the close button and Esc: the
+    /// caller owns it (its view state), egui writes it.
+    open: Option<&'a mut bool>,
+    /// A context menu's anchor and whether it opens this frame
+    /// (a secondary click, or Shift+F10 on the focused row). egui's
+    /// Popup state by id keeps it open across frames until a pick
+    /// or an outside press closes it.
+    context: Option<(egui::PopupAnchor, bool)>,
+}
+
+impl<'a> Surface<'a> {
+    /// A hover tip on `anchor`: help, elided text, a view tip.
+    pub(crate) fn tooltip(anchor: &'a egui::Response) -> Self {
+        Self {
+            kind: SurfaceKind::Tooltip,
+            id: None,
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: false,
+            open: None,
+            context: None,
+        }
+    }
+
+    /// The hover tip of a disabled widget: its reason, shown only
+    /// while it is disabled.
+    pub(crate) fn tooltip_disabled(anchor: &'a egui::Response) -> Self {
+        Self {
+            kind: SurfaceKind::Tooltip,
+            id: None,
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: true,
+            open: None,
+            context: None,
+        }
+    }
+
+    /// A menu popup hanging from `anchor`, keyed by `id`: choices,
+    /// suggestions, row menus. Callers pass
+    /// `ui.make_persistent_id(path)`, so the path is the egui `Id`.
+    pub(crate) fn menu(id: egui::Id, anchor: &'a egui::Response) -> Self {
+        Self {
+            kind: SurfaceKind::Popup,
+            id: Some(id),
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: false,
+            open: None,
+            context: None,
+        }
+    }
+
+    /// A context menu at `anchor` (the pointer for a secondary
+    /// click, the row's rect for Shift+F10), opening this frame when
+    /// `open_now`. egui's Popup state by `id` keeps it open until a
+    /// pick or a press outside closes it.
+    pub(crate) fn context_menu(id: egui::Id, anchor: egui::PopupAnchor, open_now: bool) -> Self {
+        Self {
+            kind: SurfaceKind::Popup,
+            id: Some(id),
+            title: "",
+            anchor: None,
+            disabled_tip: false,
+            open: None,
+            context: Some((anchor, open_now)),
+        }
+    }
+
+    /// A prompt: one untitled blocking question whose body ends in
+    /// its buttons (`Modal`; the map's prompts carry no title).
+    /// Opening and closing are the caller's state; `show` renders
+    /// while called.
+    pub(crate) fn prompt(id: egui::Id) -> Self {
+        Self {
+            kind: SurfaceKind::Prompt,
+            id: Some(id),
+            title: "",
+            anchor: None,
+            disabled_tip: false,
+            open: None,
+            context: None,
+        }
+    }
+
+    /// The recorder's prompt: the same `Modal`, opened by recording.
+    /// Every key reaching the UI while it is open is the recorder's
+    /// (the bridges own that routing); the surface is its display.
+    pub(crate) fn recorder(id: egui::Id) -> Self {
+        Self::prompt(id)
+    }
+
+    /// A titled window keyed by `id`, for a node deeper than the
+    /// right panel.
+    pub(crate) fn window(id: egui::Id, title: &'a str) -> Self {
+        Self {
+            kind: SurfaceKind::Window,
+            id: Some(id),
+            title,
+            anchor: None,
+            disabled_tip: false,
+            open: None,
+            context: None,
+        }
+    }
+
+    /// A closable titled window: `open` is the caller's view state,
+    /// written by egui's close button (and Esc while it is top).
+    pub(crate) fn window_open(id: egui::Id, title: &'a str, open: &'a mut bool) -> Self {
+        Self {
+            kind: SurfaceKind::Window,
+            id: Some(id),
+            title,
+            anchor: None,
+            disabled_tip: false,
+            open: Some(open),
+            context: None,
+        }
+    }
+
+    /// Show `contents` in the container this surface's kind picks.
+    /// Returns whether it showed this frame.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "raw egui containers belong to surface/ (a permitted site)"
+    )]
+    pub(crate) fn show<F: FnOnce(&mut egui::Ui)>(
+        &mut self,
+        ui: &mut egui::Ui,
+        contents: F,
+    ) -> bool {
+        match self.kind {
+            SurfaceKind::Tooltip => {
+                let Some(anchor) = self.anchor else {
+                    return false;
+                };
+                let shown = anchor.hovered();
+                // The width guard egui's own hover text sets, so a
+                // long tip never widens past the tooltip width.
+                let contents = |ui: &mut egui::Ui| {
+                    ui.set_max_width(ui.spacing().tooltip_width);
+                    contents(ui);
+                };
+                if self.disabled_tip {
+                    anchor.clone().on_disabled_hover_ui(contents);
+                } else {
+                    anchor.clone().on_hover_ui(contents);
+                }
+                shown
+            }
+            SurfaceKind::Popup => {
+                let Some(id) = self.id else {
+                    return false;
+                };
+                if let Some((anchor, open_now)) = &self.context {
+                    return egui::Popup::new(id, ui.ctx().clone(), *anchor, ui.layer_id())
+                        .kind(egui::PopupKind::Menu)
+                        .open_memory(open_now.then_some(egui::SetOpenCommand::Bool(true)))
+                        .show(contents)
+                        .is_some();
+                }
+                let Some(anchor) = self.anchor else {
+                    return false;
+                };
+                egui::Popup::menu(anchor).id(id).show(contents).is_some()
+            }
+            SurfaceKind::Prompt => {
+                let Some(id) = self.id else {
+                    return false;
+                };
+                // A modal sizes to its content, so content
+                // deriving widths from the container feeds back
+                // frame after frame (`layout.md`). Cap the
+                // content at one form row's width — label
+                // column, widest editor, its icon slots, gaps —
+                // from theme steps, so every allocation inside
+                // is stable whatever the modal does.
+                let cap = ui.spacing().text_edit_width
+                    + sqyre_theme::Size::LabelColumn.points()
+                    + sqyre_theme::Space::Lg.points() * 2.0
+                    + sqyre_theme::Size::Icon.points() * 2.0;
+                egui::Modal::new(id).show(ui.ctx(), |ui| {
+                    ui.set_max_width(cap);
+                    contents(ui);
+                });
+                true
+            }
+            SurfaceKind::Window => {
+                let Some(id) = self.id else {
+                    return false;
+                };
+                let mut window = egui::Window::new(self.title).id(id);
+                if let Some(open) = self.open.as_deref_mut() {
+                    window = window.open(open);
+                }
+                window.show(ui.ctx(), contents).is_some()
+            }
+        }
+    }
+}
+
+/// Close every popup (a pick in a menu closes it, egui's own rule
+/// for the next opener).
+pub(crate) fn close_popups(ctx: &egui::Context) {
+    egui::Popup::close_all(ctx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constructors_set_their_kind() {
+        let ctx = egui::Context::default();
+        let mut captured = None;
+        let mut captured_id = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            captured_id = Some(ui.make_persistent_id("surface-test"));
+            captured = Some(ui.label("x"));
+        })
+        .drop_without_applying_deltas();
+        let response = captured.expect("the label's response");
+        let id = captured_id.expect("the persistent id");
+        assert_eq!(Surface::tooltip(&response).kind, SurfaceKind::Tooltip);
+        assert_eq!(
+            Surface::tooltip_disabled(&response).kind,
+            SurfaceKind::Tooltip
+        );
+        assert_eq!(Surface::menu(id, &response).kind, SurfaceKind::Popup);
+        assert_eq!(Surface::prompt(id).kind, SurfaceKind::Prompt);
+        assert_eq!(Surface::recorder(id).kind, SurfaceKind::Prompt);
+        assert_eq!(Surface::window(id, "Deep").kind, SurfaceKind::Window);
+        assert!(Surface::tooltip_disabled(&response).disabled_tip);
+        assert!(!Surface::tooltip(&response).disabled_tip);
+    }
+}

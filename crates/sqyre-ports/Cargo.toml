@@ -5,22 +5,20 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "OS-facing port traits (capture, automation, focus) and execution telemetry shared by adapters and executor"
+description = "The services a run uses: one OS-neutral surface of traits, values and errors"
 
 [lints]
 workspace = true
 
-[dependencies]
-image = { workspace = true }
-parking_lot = { workspace = true }
-rayon = { workspace = true }
-sqyre-domain = { path = "../sqyre-domain" }
-thiserror = { workspace = true }
-web-time = { workspace = true }
-
 [features]
-# Port value builders for other crates' tests; enable from [dev-dependencies] only.
 test-support = []
+
+[dependencies]
+parking_lot = { workspace = true }
+thiserror = { workspace = true }
+sqyre-domain = { path = "../sqyre-domain" }
+sqyre-validate = { path = "../sqyre-validate" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }

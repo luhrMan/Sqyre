@@ -1,0 +1,26 @@
+[package]
+name = "sqyre-serialize"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "YAML encode/decode for macros and actions"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_yaml = { workspace = true }
+libyaml-safer = { workspace = true }
+thiserror = { workspace = true }
+sqyre-domain = { path = "../sqyre-domain" }
+sqyre-validate = { path = "../sqyre-validate" }
+
+[dev-dependencies]
+proptest = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "macro_codec"
+harness = false

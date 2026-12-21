@@ -145,6 +145,14 @@ fn close_from(
     }
 }
 
+/// The variable `text` is, when it is exactly one `{name}` reference and
+/// nothing else. A field that takes "a value or one variable" (a point, a
+/// colour) reads its variable with this.
+pub fn whole(text: &str) -> Option<&str> {
+    let [m] = find_all_refs(text).try_into().ok()?;
+    (m.start == 0 && m.end == text.len()).then(|| &text[1..text.len() - 1])
+}
+
 /// Reports whether `text` contains a `{name}` reference.
 pub fn contains(text: &str) -> bool {
     if text.is_empty() {

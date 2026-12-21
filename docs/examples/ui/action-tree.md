@@ -36,81 +36,81 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### Action types
 
 - the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::scroll_is_its_own_action_not_a_pressed_button`
+  `Test: crates/sqyre-domain/src/action/model.rs::scroll_is_its_own_action_not_a_pressed_button`
 - the one where Add Action inserts a Press → it taps the left mouse button and has no release paired below it  
-  `Test: crates/next/sqyre-next-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
+  `Test: crates/sqyre-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
 - the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  
-  `Test: crates/next/sqyre-next-domain/src/action/press.rs::a_press_names_one_key_or_one_button`
+  `Test: crates/sqyre-domain/src/action/press.rs::a_press_names_one_key_or_one_button`
 - the one where a Loop, an Image Search and every other action with a name are saved with none → none writes a name, and each loads back as it was saved  
-  `Test: crates/next/sqyre-next-domain/src/action/blank.rs::every_action_with_a_name_saves_and_loads_without_one`
+  `Test: crates/sqyre-domain/src/action/blank.rs::every_action_with_a_name_saves_and_loads_without_one`
 - the one where a Navigate Select's select presses E down → it is saved as a key and a state under Select, and a select left as the left button tapped is not saved at all  
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_navigate_select_saves_its_select_as_a_press`
+  `Test: crates/sqyre-domain/src/action/model.rs::a_navigate_select_saves_its_select_as_a_press`
 
 ### Loop conditions
 
 - the one where a saved Loop writes no clauses or match, writes clauses, or writes only "match: any" → its condition is off; on with those clauses, all of them; on with any clause and none yet; a While does not load  
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_loop_condition_is_on_when_its_clauses_or_match_are_written`
+  `Test: crates/sqyre-domain/src/action/model.rs::a_loop_condition_is_on_when_its_clauses_or_match_are_written`
 - the one where a Loop's condition is off, or on with no clauses → it passes; "Loop: add Clauses"  
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_needs_a_clause_only_while_its_condition_is_on`
+  `Test: crates/sqyre-validate/src/lib.rs::a_loop_needs_a_clause_only_while_its_condition_is_on`
 - the one where a Loop with no count increments M while its condition holds below 3 → it stops at 3, the condition having been checked before each pass
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::an_empty_count_runs_to_the_loop_limit_and_a_condition_ends_it_early`
+  `Test: crates/sqyre-executor/src/run/tests.rs::an_empty_count_runs_to_the_loop_limit_and_a_condition_ends_it_early`
 
 ### Loop counts
 
 - the one where a Loop count is "3", " 0 ", "{n}*2", "-1" or "many" → 3 and 0 passes; an expression; the last two are kept as written  
-  `Test: crates/next/sqyre-next-domain/src/count.rs::a_count_is_a_whole_number_or_an_expression`
+  `Test: crates/sqyre-domain/src/count.rs::a_count_is_a_whole_number_or_an_expression`
 - the one where counts evaluate with n = 4, none = 0 and debt = -2 → "{n}*2" makes 8 passes, "{none}" makes none, "{debt}" is a run error saying the count must be 0 or more  
-  `Test: crates/next/sqyre-next-domain/src/count.rs::evaluating_gives_passes_or_says_why_not`
+  `Test: crates/sqyre-domain/src/count.rs::evaluating_gives_passes_or_says_why_not`
 - the one where a Loop count is empty, 0, 3 or "{n}*2" → it saves; "-1" or "many" → validation reports Count  
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::a_loop_count_is_a_whole_number_from_zero_or_an_expression`
+  `Test: crates/sqyre-validate/src/lib.rs::a_loop_count_is_a_whole_number_from_zero_or_an_expression`
 - the one where a Loop's count is 0, then an expression over a variable its body increments → no pass runs for the zero; the expression is evaluated once at the start, so exactly the starting count's passes run
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_loop_count_of_zero_runs_nothing_and_an_expression_evaluates_at_the_start`
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_loop_count_of_zero_runs_nothing_and_an_expression_evaluates_at_the_start`
 
 ### Where actions go
 
 - the one where a Navigate Key is made outside a Navigate Select, or a non-key action inside one → the placement is refused, and a loaded action out of place is reported on its row
-  `Test: crates/next/sqyre-next-domain/src/action/tree.rs::navigate_key_goes_only_directly_under_navigate_select`  
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::validate_action_tree_rejects_misplaced_navigate_key`
+  `Test: crates/sqyre-domain/src/action/tree.rs::navigate_key_goes_only_directly_under_navigate_select`  
+  `Test: crates/sqyre-validate/src/lib.rs::validate_action_tree_rejects_misplaced_navigate_key`
 - the one where a running macro calls a macro that will not run on its own → the run stops with an error naming it, before any of its actions
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
+  `Test: crates/sqyre-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
 - the one where Second is dropped before Find at the head of the tree → the rows swap and the saved tree swaps with them, and one Undo puts the drag back
-  `Test: crates/next/sqyre-next-app/src/lib.rs::dragging_an_action_before_another_moves_it`
+  `Test: crates/sqyre-app/src/lib.rs::dragging_an_action_before_another_moves_it`
 
 ### Else
 
 - the one where every action type is asked whether it has an Else branch → exactly If, Image Search, OCR and Find Pixel do
-  `Test: crates/next/sqyre-next-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
+  `Test: crates/sqyre-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
 - the one where an Image Search row is right-clicked → its menu offers Edit, Add else, Disable and Delete; Add else shows the Else folder, whose own menu offers Disable but not Delete, and Disable on the row marks the action disabled
-  `Test: crates/next/sqyre-next-app/src/lib.rs::tree_row_menu_adds_else_and_toggles_disabled`
+  `Test: crates/sqyre-app/src/lib.rs::tree_row_menu_adds_else_and_toggles_disabled`
 - the one where a saved conditional's Else already holds an action, and a conditional holding one is deleted → the saved one's Else folder shows enabled; the deleted one's Else actions go with it
-  `Test: crates/next/sqyre-next-domain/src/action/children.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
-  `Test: crates/next/sqyre-next-domain/src/action/tree.rs::deleting_a_parent_takes_its_else_children_with_it`
+  `Test: crates/sqyre-domain/src/action/children.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
+  `Test: crates/sqyre-domain/src/action/tree.rs::deleting_a_parent_takes_its_else_children_with_it`
 
 ### Image Search targets
 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
-  `Test: crates/next/sqyre-next-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
+  `Test: crates/sqyre-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
 - the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → Sword's form row tints excluded, and the tree tooltip lists Gem included and Sword excluded in search order
-  `Test: crates/next/sqyre-next-app/src/lib.rs::image_search_targets_tint_by_filter_inclusion`
+  `Test: crates/sqyre-app/src/lib.rs::image_search_targets_tint_by_filter_inclusion`
 
 ### Unused fields
 
 - the one where a Wait stands in Timed mode, a glide stands still, or a detection searches Once → the fields those modes leave unused (Wait's message and continue keys; smooth high and delay; the wait's seconds) are unchecked until the mode uses them
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
+  `Test: crates/sqyre-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
 - the one where a Mouse Move's smooth low is above its high → while Smooth is on it is reported on the low field and will not save; while Smooth is off neither end is checked
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::smooth_low_above_high_is_rejected_only_while_smooth`
+  `Test: crates/sqyre-validate/src/lib.rs::smooth_low_above_high_is_rejected_only_while_smooth`
 
 ### Program icons
 
 - the one where a macro holds a Move to Game~Spawn, a Navigate Select in Game, an Image Search targeting Game~Bag and a Focus Window bound as Game → each row carries Game's saved icon; the loop, a Wait and a blank search's own Move to unbound General carry none
-  `Test: crates/next/sqyre-next-app/src/lib.rs::tree_rows_carry_the_referenced_programs_icon`
+  `Test: crates/sqyre-app/src/lib.rs::tree_rows_carry_the_referenced_programs_icon`
 - the one where a tree row leads with a program icon → its label still renders in the tree
-  `Test: crates/next/sqyre-next-ui/src/test.rs::a_tree_row_with_a_program_icon_still_renders_its_label`
+  `Test: crates/sqyre-ui/src/test.rs::a_tree_row_with_a_program_icon_still_renders_its_label`
 
 ### Summaries
 
 - the one where a condition holds two clauses, all or any → its row tip is one line joining the clauses with & or |
-  `Test: crates/next/sqyre-next-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
+  `Test: crates/sqyre-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
 
 ## Out of scope
 

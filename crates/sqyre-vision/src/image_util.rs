@@ -2,8 +2,8 @@ use crate::error::VisionError;
 use crate::image_limits::{decode_image_bounded, read_file_capped, MAX_IMAGE_FILE_BYTES};
 use image::RgbaImage;
 use rayon::prelude::*;
+use sqyre_domain::PlaneFlip;
 use sqyre_match::{map_rgb_to_gray_u8, ImageBuf};
-use sqyre_next_domain::PlaneFlip;
 
 /// Convert RGBA capture to 3-channel RGB `ImageBuf` (R, G, B byte order).
 pub fn rgba_to_rgb_buf(img: &RgbaImage) -> ImageBuf {

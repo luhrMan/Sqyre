@@ -9,8 +9,8 @@ pub fn catch_ffi<R>(site: &str, fallback: R, f: impl FnOnce() -> R) -> R {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(v) => v,
         Err(_) => {
-            sqyre_next_ports::diag::mark_site(site);
-            sqyre_next_ports::diag::note(&format!("ffi panic at {site}"));
+            sqyre_ports::diag::mark_site(site);
+            sqyre_ports::diag::note(&format!("ffi panic at {site}"));
             fallback
         }
     }

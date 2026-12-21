@@ -5,7 +5,7 @@
 //! clicks (so ScreenCast Share does nothing).
 
 use crate::router::HookEvent;
-use sqyre_next_domain::MouseButton;
+use sqyre_domain::MouseButton;
 use std::fs::{read_dir, File};
 use std::os::unix::fs::FileTypeExt;
 use std::os::unix::io::AsRawFd;
@@ -126,7 +126,7 @@ fn convert_event(event: &evdev_rs::InputEvent) -> Option<HookEvent> {
                     at: None,
                 });
             }
-            let key = sqyre_next_domain::key_for_evdev_code(*key as u32)?;
+            let key = sqyre_domain::key_for_evdev_code(*key as u32)?;
             Some(HookEvent::Key { key, pressed })
         }
         _ => None,
@@ -148,7 +148,7 @@ mod tests {
     use super::*;
     use evdev_rs::enums::{EventCode, EV_KEY};
     use evdev_rs::{InputEvent, TimeVal};
-    use sqyre_next_domain::Key;
+    use sqyre_domain::Key;
 
     fn convert(code: EV_KEY, value: i32) -> Option<HookEvent> {
         let code = EventCode::EV_KEY(code);

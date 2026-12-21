@@ -55,8 +55,8 @@ macro_rules! define_action_wire_keys {
 
 define_action_wire_keys! {
     Move => "move",
-    Click => "click",
-    Key => "key",
+    Press => "press",
+    Scroll => "scroll",
     Type => "type",
     ImageSearch => "imagesearch",
     Ocr => "ocr",
@@ -64,7 +64,6 @@ define_action_wire_keys! {
     SetVariable => "setvariable",
     SaveVariable => "savevariable",
     Loop => "loop",
-    While => "while",
     LoopJump => "loopjump",
     ForEachRow => "foreachrow",
     ForEachCell => "foreachcell",

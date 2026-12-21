@@ -1,6 +1,6 @@
 # Rust practices
 
-Write code a reviewer can follow in one read. Prefer the plain solution. These rules bind all new and touched code; a frozen-tree bug fix does not reshape the old code around it.
+Write code a reviewer can follow in one read. Prefer the plain solution. These rules bind all new and touched code.
 
 ## Design
 
@@ -13,7 +13,7 @@ Write code a reviewer can follow in one read. Prefer the plain solution. These r
 
 ## Errors
 
-- Library errors are `thiserror` enums: no `anyhow`, `Box<dyn Error>`, `Result<_, String>` or `String` payload variants; a `Message` variant holds `&'static str`. The one exception, until the switch-over: a kept crate's error travels as `Backend { op, source: BackendCause }` ([`structure/README.md`](../structure/README.md), `next-run`).
+- Library errors are `thiserror` enums: no `anyhow`, `Box<dyn Error>`, `Result<_, String>` or `String` payload variants; a `Message` variant holds `&'static str`. A platform crate's error travels as `Backend { op, source: BackendCause }`.
 - Keep causes with `#[from]` / `#[source]`; never flatten one with `.to_string()`. Callers never match on message text.
 - Cancellation and control flow (`Stopped`, `Break`) are not errors.
 - `unwrap` / `expect` only in tests or truly unreachable code, with an `expect` message saying why. Never swallow an error silently; never panic across FFI.

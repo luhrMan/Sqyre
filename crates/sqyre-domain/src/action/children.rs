@@ -22,7 +22,7 @@ impl ActionKind {
 
     pub fn else_actions(&self) -> Option<&[Action]> {
         match self {
-            Self::Conditional { else_actions, .. } => Some(else_actions),
+            Self::Conditional(Conditional { else_actions, .. }) => Some(else_actions),
             Self::ImageSearch(d) => Some(&d.detection.else_actions),
             Self::Ocr(d) => Some(&d.detection.else_actions),
             Self::FindPixel(d) => Some(&d.detection.else_actions),
@@ -32,7 +32,7 @@ impl ActionKind {
 
     pub fn else_actions_mut(&mut self) -> Option<&mut Vec<Action>> {
         match self {
-            Self::Conditional { else_actions, .. } => Some(else_actions),
+            Self::Conditional(Conditional { else_actions, .. }) => Some(else_actions),
             Self::ImageSearch(d) => Some(&mut d.detection.else_actions),
             Self::Ocr(d) => Some(&mut d.detection.else_actions),
             Self::FindPixel(d) => Some(&mut d.detection.else_actions),
@@ -60,12 +60,11 @@ impl ActionKind {
 
     pub fn children(&self) -> &[Action] {
         match self {
-            Self::Loop { subactions, .. }
-            | Self::While { subactions, .. }
-            | Self::Conditional { subactions, .. }
-            | Self::ForEachRow { subactions, .. }
-            | Self::ForEachCell { subactions, .. }
-            | Self::NavigateKey { subactions, .. } => subactions,
+            Self::Loop(Loop { subactions, .. })
+            | Self::Conditional(Conditional { subactions, .. })
+            | Self::ForEachRow(ForEachRow { subactions, .. })
+            | Self::ForEachCell(ForEachCell { subactions, .. })
+            | Self::NavigateKey(NavigateKey { subactions, .. }) => subactions,
             Self::ImageSearch(d) => &d.detection.subactions,
             Self::Ocr(d) => &d.detection.subactions,
             Self::FindPixel(d) => &d.detection.subactions,
@@ -76,12 +75,11 @@ impl ActionKind {
 
     pub fn children_mut(&mut self) -> Option<&mut Vec<Action>> {
         match self {
-            Self::Loop { subactions, .. }
-            | Self::While { subactions, .. }
-            | Self::Conditional { subactions, .. }
-            | Self::ForEachRow { subactions, .. }
-            | Self::ForEachCell { subactions, .. }
-            | Self::NavigateKey { subactions, .. } => Some(subactions),
+            Self::Loop(Loop { subactions, .. })
+            | Self::Conditional(Conditional { subactions, .. })
+            | Self::ForEachRow(ForEachRow { subactions, .. })
+            | Self::ForEachCell(ForEachCell { subactions, .. })
+            | Self::NavigateKey(NavigateKey { subactions, .. }) => Some(subactions),
             Self::ImageSearch(d) => Some(&mut d.detection.subactions),
             Self::Ocr(d) => Some(&mut d.detection.subactions),
             Self::FindPixel(d) => Some(&mut d.detection.subactions),
@@ -99,7 +97,6 @@ mod tests {
 
     const BRANCH_KEYS: &[&str] = &[
         "loop",
-        "while",
         "conditional",
         "imagesearch",
         "ocr",
@@ -114,8 +111,8 @@ mod tests {
         "wait",
         "prompt",
         "move",
-        "click",
-        "key",
+        "press",
+        "scroll",
         "type",
         "setvariable",
         "savevariable",
@@ -145,7 +142,7 @@ mod tests {
             assert!(k.else_actions().is_some(), "{key}");
             assert!(k.else_actions_mut().is_some(), "{key}");
         }
-        for key in ["conditional", "loop", "while", "wait"] {
+        for key in ["conditional", "loop", "wait"] {
             let mut k = kind(key);
             assert!(!k.is_detection(), "{key}");
             assert!(k.detection().is_none(), "{key}");
@@ -162,9 +159,22 @@ mod tests {
     }
 
     #[test]
+    fn only_conditionals_and_detections_have_an_else_branch() {
+        let else_keys: Vec<&str> = crate::ActionType::ALL
+            .iter()
+            .filter(|ty| ty.has_else())
+            .map(|ty| ty.key())
+            .collect();
+        assert_eq!(else_keys.len(), 4, "exactly four types: {else_keys:?}");
+        for key in ["conditional", "imagesearch", "ocr", "findpixel"] {
+            assert!(else_keys.contains(&key), "{key} has an Else branch");
+        }
+    }
+
+    #[test]
     fn else_folder_hidden_until_enabled_and_disable_keeps_children() {
         let mut action = Action::new(kind("conditional"));
-        assert!(!action.disabled);
+        assert!(!action.flags.disabled);
         assert!(!action.else_folder_visible());
         assert!(action.enable_else_folder());
         assert!(action.else_folder_visible());
@@ -183,7 +193,7 @@ mod tests {
             .else_children_mut()
             .unwrap()
             .push(crate::Action::new(kind("wait")));
-        assert!(legacy.else_enabled.is_none());
+        assert!(legacy.flags.else_enabled.is_none());
         assert!(legacy.else_folder_visible());
         assert!(!Action::new(kind("wait")).else_folder_visible());
         assert!(!Action::new(kind("loop")).enable_else_folder());
@@ -210,7 +220,6 @@ mod tests {
         // Subactions containers (blanks may seed children, e.g. ForEachCell).
         for key in [
             "loop",
-            "while",
             "conditional",
             "foreachrow",
             "foreachcell",

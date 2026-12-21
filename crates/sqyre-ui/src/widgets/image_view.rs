@@ -1,0 +1,697 @@
+//! Zoomable image preview: fitted, wheel-zoomed at the cursor and
+//! drag-panned over a transparency checkerboard (today's
+//! `widgets/image_view.rs` core, on the texture store). The view
+//! state (zoom, pan, drag) is caller-owned view state, never egui
+//! temporary memory.
+
+use sqyre_theme::Theme;
+
+use super::drawn::{Pen, Points};
+use super::texture::{TextureKey, TextureStore};
+use crate::shell::to_egui_color;
+
+/// Zoom at fit-out (slightly under full fit).
+pub(super) const IMAGE_ZOOM_DEFAULT: f32 = 0.92;
+const IMAGE_ZOOM_MIN: f32 = 0.5;
+const IMAGE_ZOOM_MAX: f32 = 16.0;
+const IMAGE_ZOOM_WHEEL_STEP: f32 = 0.035;
+const IMAGE_ZOOM_SCROLL_NOTCH: f32 = 50.0;
+const IMAGE_PAN_EDGE_PAD: f32 = 8.0 * 4.0;
+
+/// Screen-space edge of one checkerboard square, in points.
+const TRANSPARENCY_TILE: f32 = 8.0;
+
+/// Per-preview zoom/pan state, owned by the showing view.
+#[derive(Debug, Clone, Copy)]
+pub struct ImageViewState {
+    pub(crate) zoom: f32,
+    pub(crate) pan: egui::Vec2,
+    pan_drag: Option<(egui::Pos2, egui::Vec2)>,
+}
+
+impl Default for ImageViewState {
+    fn default() -> Self {
+        Self {
+            zoom: IMAGE_ZOOM_DEFAULT,
+            pan: egui::Vec2::ZERO,
+            pan_drag: None,
+        }
+    }
+}
+
+impl ImageViewState {
+    pub fn reset(&mut self) {
+        self.zoom = IMAGE_ZOOM_DEFAULT;
+        self.pan = egui::Vec2::ZERO;
+        self.pan_drag = None;
+    }
+
+    pub fn is_zoomed(&self) -> bool {
+        self.zoom > 1.01
+    }
+
+    pub fn needs_reset_button(&self) -> bool {
+        self.zoom != IMAGE_ZOOM_DEFAULT || self.pan != egui::Vec2::ZERO
+    }
+
+    /// Whether a pan drag is in flight (hover probes pause then).
+    pub(crate) fn is_pan_dragging(&self) -> bool {
+        self.pan_drag.is_some()
+    }
+
+    /// Whether to show the zoom percentage (hidden at the default).
+    pub fn shows_zoom_label(&self) -> bool {
+        (self.zoom - IMAGE_ZOOM_DEFAULT).abs() > 0.005
+    }
+}
+
+pub(crate) fn clamp_image_zoom(z: f32) -> f32 {
+    z.clamp(IMAGE_ZOOM_MIN, IMAGE_ZOOM_MAX)
+}
+
+pub(crate) fn scroll_zoom_factor(delta_y: f32) -> f32 {
+    if delta_y == 0.0 {
+        return 1.0;
+    }
+    (1.0 + IMAGE_ZOOM_WHEEL_STEP).powf(delta_y / IMAGE_ZOOM_SCROLL_NOTCH)
+}
+
+/// Aspect-preserving fit scale of `w`×`h` inside a box.
+pub(crate) fn fit_scale(w: f32, h: f32, max_w: f32, max_h: f32) -> f32 {
+    let w = w.max(1.0);
+    let h = h.max(1.0);
+    (max_w / w).min(max_h / h)
+}
+
+/// Image pixels (`image_size`, origin top-left) → screen points in
+/// `display`; `.inverse()` maps pointer positions back.
+pub(crate) fn image_to_screen(
+    image_size: egui::Vec2,
+    display: egui::Rect,
+) -> egui::emath::RectTransform {
+    let image = egui::Rect::from_min_size(egui::Pos2::ZERO, image_size.max(egui::Vec2::splat(1.0)));
+    egui::emath::RectTransform::from_to(image, display)
+}
+
+/// Displayed image rect inside the viewport at `zoom`/`pan`.
+pub(crate) fn image_content_rect(
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    zoom: f32,
+    pan: egui::Vec2,
+) -> egui::Rect {
+    if viewport.width() <= 0.0 || viewport.height() <= 0.0 {
+        return egui::Rect::NOTHING;
+    }
+    if image_size.x <= 0.0 || image_size.y <= 0.0 {
+        return viewport;
+    }
+    let scale = fit_scale(
+        image_size.x,
+        image_size.y,
+        viewport.width(),
+        viewport.height(),
+    ) * zoom;
+    let w = image_size.x * scale;
+    let h = image_size.y * scale;
+    let x = viewport.left() + (viewport.width() - w) * 0.5 + pan.x;
+    let y = viewport.top() + (viewport.height() - h) * 0.5 + pan.y;
+    egui::Rect::from_min_size(egui::pos2(x, y), egui::Vec2::new(w, h))
+}
+
+pub(crate) fn clamp_image_pan(
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    zoom: f32,
+    mut pan: egui::Vec2,
+) -> egui::Vec2 {
+    let content = image_content_rect(viewport, image_size, zoom, pan);
+    let pad = IMAGE_PAN_EDGE_PAD;
+    if content.width() <= viewport.width() {
+        pan.x = 0.0;
+    } else {
+        let min_x = viewport.right() - content.width() - pad;
+        let max_x = viewport.left() + pad;
+        if content.left() < min_x {
+            pan.x += min_x - content.left();
+        }
+        if content.left() > max_x {
+            pan.x += max_x - content.left();
+        }
+    }
+    if content.height() <= viewport.height() {
+        pan.y = 0.0;
+    } else {
+        let min_y = viewport.bottom() - content.height() - pad;
+        let max_y = viewport.top() + pad;
+        if content.top() < min_y {
+            pan.y += min_y - content.top();
+        }
+        if content.top() > max_y {
+            pan.y += max_y - content.top();
+        }
+    }
+    pan
+}
+
+pub(crate) fn zoom_image_at_cursor(
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    zoom: f32,
+    pan: egui::Vec2,
+    cursor: egui::Pos2,
+    factor: f32,
+) -> (f32, egui::Vec2) {
+    if factor <= 0.0 || image_size.x <= 0.0 || image_size.y <= 0.0 {
+        return (zoom, pan);
+    }
+    let content = image_content_rect(viewport, image_size, zoom, pan);
+    if content.width() <= 0.0 || content.height() <= 0.0 {
+        return (zoom, pan);
+    }
+    let u = (cursor.x - content.left()) / content.width();
+    let v = (cursor.y - content.top()) / content.height();
+    let new_zoom = clamp_image_zoom(zoom * factor);
+    if (new_zoom - zoom).abs() < f32::EPSILON {
+        return (zoom, pan);
+    }
+    let mut pan = pan;
+    let after = image_content_rect(viewport, image_size, new_zoom, pan);
+    pan.x += (cursor.x - u * after.width()) - after.left();
+    pan.y += (cursor.y - v * after.height()) - after.top();
+    let pan = clamp_image_pan(viewport, image_size, new_zoom, pan);
+    (new_zoom, pan)
+}
+
+/// UV rect covering a whole texture.
+pub(super) fn full_uv() -> egui::Rect {
+    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE)
+}
+
+fn transparency_texture(
+    ctx: &egui::Context,
+    textures: &mut TextureStore,
+    theme: &Theme,
+) -> egui::TextureHandle {
+    let (light, dark) = (
+        to_egui_color(theme.palette().checker_light),
+        to_egui_color(theme.palette().checker_dark),
+    );
+    textures.get_or_load(
+        ctx,
+        TextureKey::Checkerboard,
+        "sqyre_transparency_grid",
+        egui::TextureOptions {
+            magnification: egui::TextureFilter::Nearest,
+            minification: egui::TextureFilter::Nearest,
+            wrap_mode: egui::TextureWrapMode::Repeat,
+            mipmap_mode: None,
+        },
+        || egui::ColorImage::new([2, 2], vec![light, dark, dark, light]),
+    )
+}
+
+/// Checkerboard painted under image content so transparent pixels
+/// — and the real image edges — are visible. Paint before the image.
+pub(crate) fn paint_checkerboard(
+    pen: &Pen<'_>,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    rect: egui::Rect,
+    radius: Points,
+) {
+    if !rect.is_positive() {
+        return;
+    }
+    let board = rect;
+    let tex = transparency_texture(pen.ctx(), textures, theme);
+    // One texture repeat covers two squares in each axis.
+    let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, board.size() / (2.0 * TRANSPARENCY_TILE));
+    pen.rect_textured(board, radius, egui::Color32::WHITE, tex.id(), uv);
+}
+
+/// `tex` over a square-cornered checkerboard flush with `rect`.
+pub(crate) fn paint_checkered_image(
+    pen: &Pen<'_>,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    rect: egui::Rect,
+    tex: egui::TextureId,
+) {
+    paint_checkerboard(pen, textures, theme, rect, Points::measured(0.0));
+    pen.image(tex, rect, full_uv(), egui::Color32::WHITE);
+}
+
+/// Paint `tex` (or the bare checkerboard when `None`) fitted,
+/// zoomed and panned into `viewport`, clipped to it. Returns the
+/// content rect actually painted (callers overlay above it).
+pub(crate) fn paint_image(
+    painter: &egui::Painter,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    viewport: egui::Rect,
+    tex: Option<&egui::TextureHandle>,
+    state: &ImageViewState,
+) -> egui::Rect {
+    let clipped = painter.with_clip_rect(viewport);
+    let pen = Pen::new(&clipped);
+    match tex {
+        None => {
+            paint_checkerboard(&pen, textures, theme, viewport, Points::measured(0.0));
+            viewport
+        }
+        Some(tex) => {
+            let [w, h] = tex.resolution();
+            let content = image_content_rect(
+                viewport,
+                egui::Vec2::new(w as f32, h as f32),
+                state.zoom,
+                state.pan,
+            );
+            paint_checkered_image(&pen, textures, theme, content, tex.id());
+            content
+        }
+    }
+}
+
+/// Wheel-zoom at the cursor (consumes the scroll delta so parents
+/// do not also scroll). Call while `hovered`.
+pub(crate) fn handle_scroll_zoom(
+    ui: &egui::Ui,
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    view: &mut ImageViewState,
+    hovered: bool,
+) {
+    if !hovered {
+        return;
+    }
+    let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+    if scroll == 0.0 {
+        return;
+    }
+    let cursor = ui
+        .input(|i| i.pointer.hover_pos())
+        .unwrap_or(viewport.center());
+    let factor = scroll_zoom_factor(scroll);
+    let (z, p) = zoom_image_at_cursor(viewport, image_size, view.zoom, view.pan, cursor, factor);
+    view.zoom = z;
+    view.pan = p;
+    ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+}
+
+/// Primary-drag pans when zoomed. Returns true if it consumed the drag.
+pub(crate) fn handle_pan_drag(
+    resp: &egui::Response,
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    view: &mut ImageViewState,
+) -> bool {
+    if !view.is_zoomed() {
+        view.pan_drag = None;
+        return false;
+    }
+    if resp.drag_started() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            view.pan_drag = Some((pos, view.pan));
+        }
+    }
+    if resp.dragged() {
+        if let (Some((start, base)), Some(pos)) = (view.pan_drag, resp.interact_pointer_pos()) {
+            view.pan = clamp_image_pan(viewport, image_size, view.zoom, base + (pos - start));
+        }
+    }
+    if resp.drag_stopped() {
+        view.pan_drag = None;
+    }
+    if resp.hovered() {
+        resp.ctx.set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    true
+}
+
+/// Middle-drag pans when zoomed. Returns true while that pan owns
+/// the pointer, so a selection drag can use primary/secondard.
+pub(crate) fn handle_middle_pan(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    view: &mut ImageViewState,
+) -> bool {
+    if !view.is_zoomed() {
+        view.pan_drag = None;
+        return false;
+    }
+    if resp.drag_started() && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
+        view.pan_drag = None;
+        return false;
+    }
+    let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle))
+        || resp.dragged_by(egui::PointerButton::Middle);
+    if !middle && view.pan_drag.is_none() {
+        return false;
+    }
+    if resp.drag_started() && ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            view.pan_drag = Some((pos, view.pan));
+        }
+    }
+    if view.pan_drag.is_none() {
+        return false;
+    }
+    if resp.dragged() {
+        if let (Some((start, base)), Some(pos)) = (view.pan_drag, resp.interact_pointer_pos()) {
+            view.pan = clamp_image_pan(viewport, image_size, view.zoom, base + (pos - start));
+        }
+    }
+    if resp.drag_stopped() {
+        view.pan_drag = None;
+    }
+    true
+}
+
+/// The zoomable image preview widget: allocates `box_size`, paints
+/// the decoded `bytes` (checkerboard when undecodable) fitted and
+/// zoomed, and takes wheel-zoom and pan-while-zoomed input. `alt`
+/// is its accessible name. Returns the response and the content
+/// rect painted (callers overlay above it, e.g. a mask scrim).
+pub(crate) fn image_view(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    state: &mut ImageViewState,
+    bytes: &[u8],
+    box_size: egui::Vec2,
+    alt: &str,
+    theme: &Theme,
+) -> (egui::Response, egui::Rect) {
+    let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
+    let tex = textures.bytes(ui.ctx(), "image-view", bytes);
+    let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
+    if let Some(tex) = &tex {
+        let [w, h] = tex.resolution();
+        let image_size = egui::Vec2::new(w as f32, h as f32);
+        handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
+        handle_pan_drag(&response, rect, image_size, state);
+        handle_middle_pan(ui, &response, rect, image_size, state);
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, alt));
+    (response, content)
+}
+
+/// Stroke `marks` (rectangles in the image's own pixels) over the
+/// `content` painted for an image of `image_size`, clipped to
+/// `clip`.
+fn stroke_rects(
+    pen: &Pen<'_>,
+    theme: &Theme,
+    image_size: egui::Vec2,
+    content: egui::Rect,
+    clip: egui::Rect,
+    marks: &[sqyre_ports::DesktopRect],
+    line: sqyre_theme::Line,
+) {
+    if marks.is_empty() || !content.is_positive() {
+        return;
+    }
+    let transform = image_to_screen(image_size, content);
+    let accent = crate::shell::to_egui_color(theme.palette().accent);
+    let stroke = pen.stroke(Points::from(line), accent);
+    for mark in marks {
+        let corners = egui::Rect::from_min_max(
+            egui::pos2(mark.x as f32, mark.y as f32),
+            egui::pos2(mark.right() as f32, mark.bottom() as f32),
+        );
+        let shown = transform.transform_rect(corners).intersect(clip);
+        if shown.is_positive() {
+            pen.rect_stroke(
+                shown,
+                Points::from(sqyre_theme::Radius::Xs),
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+}
+
+/// The largest a hover tooltip's image gets: the old logs' hover
+/// box, in points.
+const HOVER_BOX_W: f32 = 360.0;
+const HOVER_BOX_H: f32 = 270.0;
+
+/// A log image fitted to the hover box (never wider than the
+/// tooltip offers), its `rest` marks stroked, then its `hot` marks
+/// (the hovered find) stroked on top in the heavier line: the
+/// shared tooltip preview every log image display shows
+/// (`action-logs.md`). Returns the painted rect.
+pub(crate) fn paint_hover_image(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    image: &sqyre_ports::LogImage,
+    rest: &[sqyre_ports::DesktopRect],
+    hot: &[sqyre_ports::DesktopRect],
+) -> egui::Rect {
+    let Some(tex) = textures.rgba(
+        ui.ctx(),
+        "log-image",
+        image.width,
+        image.height,
+        &image.rgba,
+    ) else {
+        return egui::Rect::NOTHING;
+    };
+    let [w, h] = tex.resolution();
+    let image_size = egui::Vec2::new(w as f32, h as f32);
+    let scale = fit_scale(
+        image_size.x,
+        image_size.y,
+        HOVER_BOX_W.min(ui.available_width()),
+        HOVER_BOX_H,
+    );
+    let size = image_size * scale;
+    let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let pen = Pen::new(ui.painter());
+    paint_checkered_image(&pen, textures, theme, rect, tex.id());
+    stroke_rects(
+        &pen,
+        theme,
+        image_size,
+        rect,
+        rect,
+        rest,
+        sqyre_theme::Line::Mark,
+    );
+    stroke_rects(
+        &pen,
+        theme,
+        image_size,
+        rect,
+        rect,
+        hot,
+        sqyre_theme::Line::Focus,
+    );
+    rect
+}
+
+/// A run log's kept frame (`image`): fitted and zoomable like
+/// [`image_view`], with `marks` (rectangles in the image's own
+/// pixels: its annotations and the finds shown on it) outlined over
+/// the painted content. Returns whether it was clicked (the caller
+/// expands it to its zoom view) and its response (the caller's
+/// hover anchor).
+/// A log image's marks to draw: every find's rect, plus the
+/// hovered or pinned find's own rect stroked on top
+/// (`action-logs.md`).
+pub(crate) struct LogImageMarks<'a> {
+    pub marks: &'a [sqyre_ports::DesktopRect],
+    pub hot: Option<&'a sqyre_ports::DesktopRect>,
+}
+
+pub(crate) fn log_image_view(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    state: &mut ImageViewState,
+    image: &sqyre_ports::LogImage,
+    marks: LogImageMarks<'_>,
+    box_size: egui::Vec2,
+    theme: &Theme,
+) -> (bool, egui::Response) {
+    let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
+    let tex = textures.rgba(
+        ui.ctx(),
+        "log-image",
+        image.width,
+        image.height,
+        &image.rgba,
+    );
+    let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
+    if let Some(tex) = &tex {
+        let [w, h] = tex.resolution();
+        let image_size = egui::Vec2::new(w as f32, h as f32);
+        handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
+        handle_pan_drag(&response, rect, image_size, state);
+        handle_middle_pan(ui, &response, rect, image_size, state);
+        let pen = Pen::new(ui.painter());
+        stroke_rects(
+            &pen,
+            theme,
+            image_size,
+            content,
+            rect,
+            marks.marks,
+            sqyre_theme::Line::Mark,
+        );
+        // The hovered or pinned find strokes on top of its
+        // marks in the heavier line (`action-logs.md`).
+        if let Some(hot) = marks.hot {
+            stroke_rects(
+                &pen,
+                theme,
+                image_size,
+                content,
+                rect,
+                std::slice::from_ref(hot),
+                sqyre_theme::Line::Focus,
+            );
+        }
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &image.label));
+    let clicked = response.clicked();
+    (clicked, response)
+}
+
+/// The zoomable image view as a walk node: the same fitted,
+/// wheel-zoomed, pannable preview `image_view` paints, for callers
+/// (the Data Editor's item image) that show saved bytes under a
+/// path. `alt` is its accessible name.
+pub struct ImageView<'a> {
+    pub bytes: &'a [u8],
+    pub alt: &'a str,
+    pub state: &'a mut ImageViewState,
+}
+
+impl crate::view::View for ImageView<'_> {
+    fn show(&mut self, cx: &mut crate::view::ShowCx<'_>) {
+        let theme: &Theme = cx.theme();
+        let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
+        let available = ui.available_width();
+        let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
+        image_view(
+            ui, textures, self.state, self.bytes, box_size, self.alt, theme,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_clamps_and_scroll_factor_is_symmetric() {
+        assert_eq!(clamp_image_zoom(0.01), IMAGE_ZOOM_MIN);
+        assert_eq!(clamp_image_zoom(100.0), IMAGE_ZOOM_MAX);
+        assert_eq!(scroll_zoom_factor(0.0), 1.0);
+        let step = scroll_zoom_factor(IMAGE_ZOOM_SCROLL_NOTCH);
+        assert!(step > 1.0 && step < 1.1, "one notch {step}");
+        let back = scroll_zoom_factor(-IMAGE_ZOOM_SCROLL_NOTCH);
+        assert!((step * back - 1.0).abs() < 1e-6, "symmetric: {step} {back}");
+    }
+
+    #[test]
+    fn default_zoom_is_fit_out_and_unzoomed() {
+        let state = ImageViewState::default();
+        assert_eq!(state.zoom, IMAGE_ZOOM_DEFAULT);
+        assert!(!state.is_zoomed());
+        assert!(!state.needs_reset_button());
+        assert!(!state.shows_zoom_label());
+    }
+
+    #[test]
+    fn fit_scale_preserves_aspect_and_bounds() {
+        assert_eq!(fit_scale(200.0, 100.0, 100.0, 100.0), 0.5);
+        assert_eq!(fit_scale(100.0, 200.0, 100.0, 100.0), 0.5);
+        assert_eq!(fit_scale(50.0, 50.0, 100.0, 100.0), 2.0);
+        // Degenerate sources count as 1px, never a divide by zero.
+        assert!(fit_scale(0.0, 0.0, 100.0, 100.0).is_finite());
+    }
+
+    #[test]
+    fn content_rect_centers_at_zoom_one() {
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 100.0));
+        let content = image_content_rect(
+            viewport,
+            egui::Vec2::new(100.0, 100.0),
+            1.0,
+            egui::Vec2::ZERO,
+        );
+        assert_eq!(content.width(), 100.0);
+        assert_eq!(content.height(), 100.0);
+        assert_eq!(content.center(), viewport.center());
+    }
+
+    /// Wheel over the preview zooms at the cursor and consumes
+    /// the scroll delta (parents do not also scroll).
+    #[test]
+    fn scroll_wheel_zooms_and_consumes_the_delta() {
+        let ctx = egui::Context::default();
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 200.0));
+        let image = egui::Vec2::new(100.0, 100.0);
+        let mut state = ImageViewState::default();
+        // A wheel gesture spans frames (Start, then Move carrying
+        // the delta; End would clear it in the same batch).
+        let start = egui::RawInput {
+            screen_rect: Some(viewport),
+            events: vec![
+                egui::Event::PointerMoved(egui::pos2(150.0, 150.0)),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::Vec2::ZERO,
+                    modifiers: egui::Modifiers::NONE,
+                    phase: egui::TouchPhase::Start,
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ],
+            ..Default::default()
+        };
+        ctx.run_ui(start, |ui| {
+            handle_scroll_zoom(ui, viewport, image, &mut state, true);
+        })
+        .drop_without_applying_deltas();
+        let movement = egui::RawInput {
+            screen_rect: Some(viewport),
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, 600.0),
+                modifiers: egui::Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+            }],
+            ..Default::default()
+        };
+        ctx.run_ui(movement, |ui| {
+            handle_scroll_zoom(ui, viewport, image, &mut state, true);
+        })
+        .drop_without_applying_deltas();
+        assert!(state.is_zoomed(), "wheel zoomed in (zoom {})", state.zoom);
+        let leftover = ctx.input(|i| i.smooth_scroll_delta);
+        assert_eq!(leftover, egui::Vec2::ZERO, "the delta was consumed");
+    }
+
+    #[test]
+    fn zoom_at_cursor_keeps_the_point_under_it() {
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 200.0));
+        let image = egui::Vec2::new(100.0, 100.0);
+        let cursor = egui::pos2(150.0, 150.0);
+        let (zoom, pan) = zoom_image_at_cursor(viewport, image, 1.0, egui::Vec2::ZERO, cursor, 2.0);
+        assert_eq!(zoom, 2.0);
+        let after = image_content_rect(viewport, image, zoom, pan);
+        // Before: fit scale 2 centred → point (150,150) sat at u=v=0.75.
+        let u = (cursor.x - after.left()) / after.width();
+        let v = (cursor.y - after.top()) / after.height();
+        assert!(
+            (u - 0.75).abs() < 0.01 && (v - 0.75).abs() < 0.01,
+            "u={u} v={v}"
+        );
+    }
+}

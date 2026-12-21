@@ -3,8 +3,8 @@
 //! Hold state is OS-neutral so abort/failsafe paths can be tested without a
 //! display, portal, or `/dev/input`.
 
-use sqyre_next_domain::{Key, MouseButton};
-use sqyre_next_ports::InputError;
+use sqyre_domain::{Key, MouseButton};
+use sqyre_ports::InputError;
 use std::collections::HashSet;
 
 /// Keys/buttons this process still has down (after a successful `key_down` /

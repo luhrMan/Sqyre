@@ -7,8 +7,8 @@ use crate::held::{release_held_into, HeldReleaseSink};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
 use sqyre_capture::{LinuxInput, PortalRemoteInput, X11Input};
-use sqyre_next_domain::{Key, MouseButton};
-use sqyre_next_ports::InputError;
+use sqyre_domain::{Key, MouseButton};
+use sqyre_ports::InputError;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -44,7 +44,7 @@ fn x11_of(input: &LinuxInput) -> &Arc<dyn X11Input> {
 
 /// Press or release `key` by its evdev code, through the portal or XTest.
 fn send_key(input: &LinuxInput, key: Key, down: bool) -> Result<(), InputError> {
-    let evdev = sqyre_next_domain::evdev_code(key);
+    let evdev = sqyre_domain::evdev_code(key);
     match input {
         LinuxInput::Portal { portal, .. } => {
             if down {
@@ -171,8 +171,8 @@ fn move_mouse_portal(
 
 /// Press and release `key` through the portal, inside Shift when `shift`.
 fn portal_type(portal: &dyn PortalRemoteInput, key: Key, shift: bool) -> Result<(), InputError> {
-    let shift_code = sqyre_next_domain::evdev_code(Key::Shift);
-    let code = sqyre_next_domain::evdev_code(key);
+    let shift_code = sqyre_domain::evdev_code(Key::Shift);
+    let code = sqyre_domain::evdev_code(key);
     if shift {
         portal.key(shift_code, true)?;
     }
@@ -435,8 +435,8 @@ mod tests {
             os.type_char(ch).unwrap();
         }
         let (shift, a) = (
-            sqyre_next_domain::evdev_code(Key::Shift),
-            sqyre_next_domain::evdev_code(Key::A),
+            sqyre_domain::evdev_code(Key::Shift),
+            sqyre_domain::evdev_code(Key::A),
         );
         assert_eq!(
             portal.take(),

@@ -41,60 +41,60 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 ### Pressing
 
 - the one where a macro is running and press-to-stop is on → a press on any button stops the run on release; with press-to-stop off the busy button ignores the press while others fire; with nothing running a press fires  
-  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
+  `Test: crates/sqyre-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
 - the one where Farm is running while Idle is selected in the list → Farm stays marked and Idle does not; resyncing with the same selection changes nothing, and only the run session itself moving the mark moves it  
-  `Test: crates/next/sqyre-next-overlay/src/macro_overlay.rs::the_running_mark_follows_the_run_session_not_a_selection`
+  `Test: crates/sqyre-overlay/src/macro_overlay.rs::the_running_mark_follows_the_run_session_not_a_selection`
 - the one where a press lands outside an open fan or menu → it dismisses once, and a press on the menu title does nothing
-  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`  
-  `Test: crates/next/sqyre-next-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`
+  `Test: crates/sqyre-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`
 - the one where hub toggles arrive twice before the queue drains → they coalesce to one entry
-  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::two_hub_toggles_queue_one_entry`  
-  `Test: crates/next/sqyre-next-overlay/src/host_press.rs::hub_click_coalesce_keeps_one`
+  `Test: crates/sqyre-overlay/src/host_core.rs::two_hub_toggles_queue_one_entry`  
+  `Test: crates/sqyre-overlay/src/host_press.rs::hub_click_coalesce_keeps_one`
 - the one where a button's context menu opens → its rows are Open settings then Disable, a pick maps to its action, and Esc or Cancel closes with no pick
-  `Test: crates/next/sqyre-next-overlay/src/context_menu.rs::rows_are_open_then_disable`  
-  `Test: crates/next/sqyre-next-overlay/src/popup_menu.rs::context_picks_map_to_actions_and_esc_cancels`
+  `Test: crates/sqyre-overlay/src/context_menu.rs::rows_are_open_then_disable`  
+  `Test: crates/sqyre-overlay/src/popup_menu.rs::context_picks_map_to_actions_and_esc_cancels`
 
 ### Visibility gate
 
 - the one where a gated button's item is on screen, then gone → it shows at the look that finds it and hides at the next look that misses, with no look inside its interval, no re-search while the frame is unchanged, and no look at a bound button while another window is in front (General's buttons always look)
-  `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::found_applies_immediately_and_the_interval_gates_looks`
-  `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::an_unchanged_frame_token_reuses_the_last_result`
-  `Test: crates/next/sqyre-next-overlay/src/gate_poll.rs::eligibility_follows_the_current_window`
+  `Test: crates/sqyre-overlay/src/gate_poll.rs::found_applies_immediately_and_the_interval_gates_looks`
+  `Test: crates/sqyre-overlay/src/gate_poll.rs::an_unchanged_frame_token_reuses_the_last_result`
+  `Test: crates/sqyre-overlay/src/gate_poll.rs::eligibility_follows_the_current_window`
 
 ### Hub fan
 
 - the one where satellites fan from a right-edge hub, listed before the hub itself → they fan inward without overlap at high DPI, stay on the monitor near a corner, and follow the hub's new position
-  `Test: crates/next/sqyre-next-overlay/src/hub_layout.rs::satellites_fan_inward_from_right_edge`  
-  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::satellites_listed_before_the_hub_follow_its_new_position`
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::satellites_fan_inward_from_right_edge`  
+  `Test: crates/sqyre-overlay/src/host_core.rs::satellites_listed_before_the_hub_follow_its_new_position`
 - the one where the hub is drawn → its buttons are disks, a disabled hub sends nothing, and relocate mode sends only the raw face
-  `Test: crates/next/sqyre-next-overlay/src/hub_layout.rs::hub_buttons_are_disks`  
-  `Test: crates/next/sqyre-next-overlay/src/hub_layout.rs::disabled_hub_emits_nothing`  
-  `Test: crates/next/sqyre-next-overlay/src/hub_layout.rs::relocate_emits_raw_face_only`
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::hub_buttons_are_disks`  
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::disabled_hub_emits_nothing`  
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::relocate_emits_raw_face_only`
 - the one where the fan opens → the satellites animate outward from the hub
-  `Test: crates/next/sqyre-next-overlay/src/hub_layout.rs::fan_animation_travels_out_from_hub`
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::fan_animation_travels_out_from_hub`
 
 ### Placement and paint
 
 - the one where a button is relocate-dragged → the point it was grabbed by stays under the pointer
-  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
+  `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
 - the one where new specs arrive while a button is being dragged → it keeps its live place until removed
-  `Test: crates/next/sqyre-next-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
+  `Test: crates/sqyre-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
 - the one where a button's paint changes, border width or hover tint included → the layered update repaints it
-  `Test: crates/next/sqyre-next-overlay/src/host_common.rs::spec_delta_classifies_changes`  
-  `Test: crates/next/sqyre-next-overlay/src/host_common.rs::layered_update_repaints_every_paint_change`
+  `Test: crates/sqyre-overlay/src/host_common.rs::spec_delta_classifies_changes`  
+  `Test: crates/sqyre-overlay/src/host_common.rs::layered_update_repaints_every_paint_change`
 
 ### Tooltip
 
 - the one where a tooltip shows for a button at a changed UI scale → it sits on the monitor under the button's centre and refreshes with its text and scale
-  `Test: crates/next/sqyre-next-overlay/src/os_popup.rs::a_tip_goes_on_the_monitor_under_the_button_centre`  
-  `Test: crates/next/sqyre-next-overlay/src/host_common.rs::tip_refresh_tracks_text_and_scale`
+  `Test: crates/sqyre-overlay/src/os_popup.rs::a_tip_goes_on_the_monitor_under_the_button_centre`  
+  `Test: crates/sqyre-overlay/src/host_common.rs::tip_refresh_tracks_text_and_scale`
 
 ### Hotkey chooser
 
 - the one where Farm and Mine are both `ctrl+f1` on press, Fish is `ctrl+f1` on release, and Farm is queued twice → one group offers Farm and Mine, Fish is its own group, Farm shows once  
-  `Test: crates/next/sqyre-next-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
+  `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
 - the one where Sell has no hotkey and Gone is not in the library → both start directly, by name, not through the chooser  
-  `Test: crates/next/sqyre-next-bridges/src/pending/tests.rs::macros_without_a_hotkey_start_directly`
+  `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_without_a_hotkey_start_directly`
 
 ## Out of scope
 

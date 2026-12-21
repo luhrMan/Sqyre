@@ -2,8 +2,8 @@
 //! then remap peaks back to full-resolution coordinates.
 
 use crate::image_util::resize_nearest;
+use sqyre_domain::{Bounded, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{ImageBuf, Point};
-use sqyre_next_domain::{Bounded, DEFAULT_MATCH_SCALE_PERCENT};
 
 /// Result of applying [`scale_for_match`] to a search/template pair.
 pub struct ScaledMatchInputs {

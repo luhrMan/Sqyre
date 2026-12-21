@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `make android-check`: cargo check sqyre-next-app for Android, plus platform crates.
+# `make android-check`: cargo check sqyre-app for Android, plus platform crates.
 #
 # Env: ANDROID_ABIS (default: arm64-v8a), CARGO_FLAGS (extra cargo args).
 set -euo pipefail
@@ -22,4 +22,4 @@ cd "$REPO_ROOT"
 [ -f assets/ocr-models/text-detection.onnx ] && [ -f assets/ocr-models/text-recognition.onnx ] ||
 	bash scripts/download-ocr-models.sh
 "${ndk[@]}" -p sqyre-capture -p sqyre-input "${extra[@]}"
-"${ndk[@]}" -p sqyre-next-app "${extra[@]}"
+"${ndk[@]}" -p sqyre-app "${extra[@]}"

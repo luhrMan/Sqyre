@@ -15,7 +15,7 @@ mod window_list;
 
 use serde::Serialize;
 use sqyre_capture::LinuxSessionKind;
-use sqyre_next_ports::diag::event_log;
+use sqyre_ports::diag::event_log;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use web_time::Instant as WebInstant;

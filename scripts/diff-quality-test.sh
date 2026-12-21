@@ -327,7 +327,7 @@ disallowed-methods = [
     { path = "egui::Ui::button", reason = "use widgets::Button::text" },
 ]
 EOF
-write crates/next/clippy.toml <<'EOF'
+write crates/clippy.toml <<'EOF'
 disallowed-methods = [
 ]
 EOF
@@ -340,7 +340,7 @@ disallowed-methods = [
     { path = "egui::Ui::button", reason = "use widgets::Button::text" },
 ]
 EOF
-write crates/next/clippy.toml <<'EOF'
+write crates/clippy.toml <<'EOF'
 disallowed-methods = [
     { path = "egui::Ui::button", reason = "use widgets::Button::text" },
     { path = "egui::Panel::left", reason = "renderer-owned panel placement" },
@@ -352,14 +352,14 @@ pass_range "$ROOT_SHA" HEAD
 # Only the derives name __private support paths; the domain and the
 # ui crate define them in their lib.rs files.
 reset_to "$ROOT_SHA"
-write crates/next/sqyre-next-app/src/lib.rs <<'EOF'
-use sqyre_next_domain::__private::FieldSpec;
+write crates/sqyre-app/src/lib.rs <<'EOF'
+use sqyre_domain::__private::FieldSpec;
 EOF
 commit_all private-outside-derive
 fail_range "$ROOT_SHA" HEAD 'derive support path outside generated code'
 
 reset_to "$ROOT_SHA"
-write crates/next/sqyre-next-ui/src/lib.rs <<'EOF'
+write crates/sqyre-ui/src/lib.rs <<'EOF'
 pub mod __private {
     pub use crate::view::View;
 }
@@ -368,8 +368,8 @@ commit_all private-defining-ui
 pass_range "$ROOT_SHA" HEAD
 
 reset_to "$ROOT_SHA"
-write crates/next/sqyre-next-fields-derive/src/lib.rs <<'EOF'
-let p = quote!(::sqyre_next_domain::__private);
+write crates/sqyre-fields-derive/src/lib.rs <<'EOF'
+let p = quote!(::sqyre_domain::__private);
 EOF
 commit_all private-in-derive
 pass_range "$ROOT_SHA" HEAD

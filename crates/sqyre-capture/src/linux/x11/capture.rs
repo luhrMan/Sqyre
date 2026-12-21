@@ -7,7 +7,7 @@ use crate::pixel_convert::{zpixmap_to_rgb, zpixmap_to_rgba};
 use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::Mutex;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 use std::ffi::CStr;
 use std::os::raw::c_void;
 use x11::xinerama::{XineramaIsActive, XineramaQueryScreens, XineramaScreenInfo};

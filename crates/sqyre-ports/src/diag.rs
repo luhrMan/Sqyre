@@ -1,75 +1,63 @@
-//! Best-effort crash breadcrumbs for native / X11 / Win32 abort diagnosis.
+//! The diag façade: best-effort native diagnostics
+//! (owner, 2026-12-12, `structure/plans/next-run.md` decision 7).
 //!
-//! [`mark_site`] always updates in-memory state and overwrites [`LAST_SITE_FILE`]
-//! (one small line — needed when a hard abort never reaches the Rust panic hook /
-//! `crash.log`). [`note`] prints to stderr; set `SQYRE_DIAG=1` to also append
-//! [`DIAG_LOG_FILE`].
+//! [`note`] writes a line to stderr, and to [`DIAG_LOG_FILE`] when disk
+//! logging is on. [`mark_site`] records the last code site before a hard
+//! abort in [`LAST_SITE_FILE`], so it survives a crash the panic hook never
+//! sees. Nothing is written to disk until the app names the log folder
+//! ([`set_log_dir`]).
+//!
+//! Never log restore tokens, typed text or clipboard contents.
+//!
+//! Its state is plain data in statics: a process has one log folder.
 
+use parking_lot::Mutex;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
-use web_time::{SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Set at the start of process quit so Drop paths can skip blocking joins
-/// (portal session Close, tray D-Bus unregister, kick/overlay thread joins).
-static PROCESS_EXITING: AtomicBool = AtomicBool::new(false);
-
-/// Overwritten single-line file: last code site before a hard abort.
+/// The one-line file holding the last code site marked.
 pub const LAST_SITE_FILE: &str = "last_site.txt";
-/// Append-only diagnostic log (overlay + X11 + panics pointer).
+/// Every site marked, appended.
+pub const SITE_HISTORY_FILE: &str = "site_hist.txt";
+/// The diagnostic log, appended when disk logging is on.
 pub const DIAG_LOG_FILE: &str = "diag.log";
-/// Panic / unwind dump written by the app panic hook.
-pub const CRASH_LOG_FILE: &str = "crash.log";
 
 static LOG_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static LAST_SITE: Mutex<Option<String>> = Mutex::new(None);
-/// `None` = follow `SQYRE_DIAG`; `Some` overrides (tests).
+/// `None` follows `SQYRE_DIAG`; `Some` overrides it.
 static DISK_OVERRIDE: Mutex<Option<bool>> = Mutex::new(None);
+static PROCESS_EXITING: AtomicBool = AtomicBool::new(false);
 
-/// Point diagnostics at the Sqyre data dir (e.g. `~/.sqyre`). Call once at startup.
-pub fn set_log_dir(path: Option<PathBuf>) {
-    *LOG_DIR.lock().unwrap_or_else(|e| e.into_inner()) = path;
+/// The folder diag files go to; `None` writes none. The app calls it once at
+/// startup with its data folder.
+pub fn set_log_dir(dir: Option<PathBuf>) {
+    *LOG_DIR.lock() = dir;
 }
 
-/// Override disk logging (`None` restores `SQYRE_DIAG` / default-off).
+/// The folder diag files go to, when one is set.
+pub fn log_dir() -> Option<PathBuf> {
+    LOG_DIR.lock().clone()
+}
+
+/// Turn disk logging on or off; `None` follows `SQYRE_DIAG` again.
 pub fn set_disk_logging(enabled: Option<bool>) {
-    *DISK_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) = enabled;
+    *DISK_OVERRIDE.lock() = enabled;
 }
 
-/// Whether diag files are written (`SQYRE_DIAG=1`/`true`/`yes`, unless overridden).
+/// Whether [`note`] appends to [`DIAG_LOG_FILE`].
 pub fn disk_logging_enabled() -> bool {
-    if let Some(v) = *DISK_OVERRIDE.lock().unwrap_or_else(|e| e.into_inner()) {
-        return v;
-    }
-    matches!(
-        std::env::var("SQYRE_DIAG").as_deref(),
-        Ok("1") | Ok("true") | Ok("yes")
-    )
+    let forced = *DISK_OVERRIDE.lock();
+    forced.unwrap_or_else(crate::env::diag_files_requested)
 }
 
-/// Resolved log directory (override, else `~/.sqyre`, else temp).
-pub fn log_dir() -> PathBuf {
-    if let Some(p) = LOG_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-        return p;
-    }
-    // Prefer an explicit temp root when the platform has no default.
-
-    {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join(crate::APP_DIR_NAME)
-    }
-}
-
-/// Mark that the process is quitting. Blocking teardown should detach/abandon.
+/// Mark that the process is quitting, so teardown can skip blocking joins.
 pub fn set_process_exiting() {
     PROCESS_EXITING.store(true, Ordering::SeqCst);
 }
 
-/// True after [`set_process_exiting`] (title-bar close, tray Quit, or `SqyreApp` Drop).
 pub fn process_exiting() -> bool {
     PROCESS_EXITING.load(Ordering::SeqCst)
 }
@@ -77,157 +65,75 @@ pub fn process_exiting() -> bool {
 fn stamp() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis())
 }
 
-fn ensure_parent(path: &Path) {
+/// Best effort: a diag file that cannot be written is skipped, since there
+/// is nowhere left to report it.
+fn write_file(path: &Path, line: &str, append: bool) {
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-}
-
-/// Append-only site trail (quit overwrites [`LAST_SITE_FILE`]; this keeps history).
-pub const SITE_HIST_FILE: &str = "site_hist.txt";
-
-/// Record the current code site (memory + [`LAST_SITE_FILE`] always).
-pub fn mark_site(site: &str) {
-    let line = format!("{}\t{site}", stamp());
-    *LAST_SITE.lock().unwrap_or_else(|e| e.into_inner()) = Some(line.clone());
-    let path = log_dir().join(LAST_SITE_FILE);
-    ensure_parent(&path);
-    let file_line = format!("{line}\n");
-    if let Ok(mut f) = OpenOptions::new()
+    let file = OpenOptions::new()
         .create(true)
         .write(true)
-        .truncate(true)
-        .open(&path)
-    {
-        let _ = f.write_all(file_line.as_bytes());
-        let _ = f.flush();
-    }
-    // Always append a short trail so tray/quit cannot erase the freeze breadcrumb.
-    let hist = log_dir().join(SITE_HIST_FILE);
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&hist) {
-        let _ = f.write_all(file_line.as_bytes());
+        .append(append)
+        .truncate(!append)
+        .open(path);
+    if let Ok(mut file) = file {
+        let _ = writeln!(file, "{line}");
     }
 }
 
-/// Print a diagnostic line to stderr; append to [`DIAG_LOG_FILE`] only when disk logging is on.
-pub fn note(msg: &str) {
-    let line = format!("{} {msg}", stamp());
-    eprintln!("sqyre: {line}");
-    append_diag_line(&line);
-}
-
-/// Stable key=value log line for agents (e.g. `SQYRE_CAP=ok backend=x11 size=1920x1080`).
-pub fn event_log(prefix: &str, fields: &[(&str, &str)]) {
-    let kv = fields
-        .iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    note(&format!("{prefix} {kv}"));
-}
-
-/// Category status log (`SQYRE_{category}={status} …`).
-pub fn cap_log(category: &str, status: &str, detail: &str) {
-    let prefix = format!("SQYRE_{category}={status}");
-    if detail.is_empty() {
-        note(&prefix);
-    } else {
-        note(&format!("{prefix} {detail}"));
+/// Record the code site the process is at, in memory and in
+/// [`LAST_SITE_FILE`], and append it to [`SITE_HISTORY_FILE`].
+pub fn mark_site(site: &str) {
+    let line = format!("{}\t{site}", stamp());
+    *LAST_SITE.lock() = Some(line.clone());
+    if let Some(dir) = log_dir() {
+        write_file(&dir.join(LAST_SITE_FILE), &line, false);
+        write_file(&dir.join(SITE_HISTORY_FILE), &line, true);
     }
 }
 
-fn append_diag_line(line: &str) {
-    if !disk_logging_enabled() {
-        return;
-    }
-    let path = log_dir().join(DIAG_LOG_FILE);
-    ensure_parent(&path);
-    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(f, "{line}");
-        let _ = f.flush();
-    }
-}
-
-/// Read the last marked site (memory first, then [`LAST_SITE_FILE`] if present).
+/// The last site marked: in memory, else the first line of
+/// [`LAST_SITE_FILE`] (a site from before a crash).
 pub fn read_last_site() -> Option<String> {
-    if let Some(ref s) = *LAST_SITE.lock().unwrap_or_else(|e| e.into_inner()) {
-        return Some(s.clone());
+    if let Some(line) = LAST_SITE.lock().clone() {
+        return Some(line);
     }
-    let path = log_dir().join(LAST_SITE_FILE);
-    let text = fs::read_to_string(path).ok()?;
+    let text = fs::read_to_string(log_dir()?.join(LAST_SITE_FILE)).ok()?;
     let line = text.lines().next()?.trim();
-    if line.is_empty() {
-        None
+    (!line.is_empty()).then(|| line.to_string())
+}
+
+/// A diagnostic line on stderr, and in [`DIAG_LOG_FILE`] when disk logging
+/// is on.
+pub fn note(message: &str) {
+    let line = format!("{} {message}", stamp());
+    eprintln!("sqyre: {line}");
+    if disk_logging_enabled() {
+        if let Some(dir) = log_dir() {
+            write_file(&dir.join(DIAG_LOG_FILE), &line, true);
+        }
+    }
+}
+
+/// A stable `prefix key=value …` line.
+pub fn event_log(prefix: &str, fields: &[(&str, &str)]) {
+    let pairs: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    note(&format!("{prefix} {}", pairs.join(" ")));
+}
+
+/// A `SQYRE_{category}={status} detail` line.
+pub fn cap_log(category: &str, status: &str, detail: &str) {
+    let head = format!("SQYRE_{category}={status}");
+    if detail.is_empty() {
+        note(&head);
     } else {
-        Some(line.to_string())
+        note(&format!("{head} {detail}"));
     }
 }
 
-/// Shared by [`crate::ffi_guard`] tests so a caught panic's [`mark_site`] cannot
-/// race diag assertions on [`LAST_SITE`].
 #[cfg(test)]
-pub(crate) static DIAG_TEST_LOCK: Mutex<()> = Mutex::new(());
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mark_and_read_site_memory_only() {
-        let _guard = DIAG_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("sqyre-diag-mem-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        set_log_dir(Some(dir.clone()));
-        set_disk_logging(Some(false));
-        mark_site("x11:get_active_window:before_open");
-        let site = read_last_site().unwrap();
-        assert!(site.contains("get_active_window"));
-        set_disk_logging(None);
-        set_log_dir(None);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn mark_site_always_writes_last_site_file() {
-        let _guard = DIAG_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("sqyre-diag-site-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        set_log_dir(Some(dir.clone()));
-        set_disk_logging(Some(false));
-        mark_site("preview:finish_texture:done");
-        let on_disk = fs::read_to_string(dir.join(LAST_SITE_FILE)).unwrap();
-        assert!(on_disk.contains("preview:finish_texture:done"));
-        assert!(
-            !dir.join(DIAG_LOG_FILE).exists(),
-            "diag.log stays off without SQYRE_DIAG"
-        );
-        set_disk_logging(None);
-        set_log_dir(None);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn mark_and_read_site_disk() {
-        let _guard = DIAG_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("sqyre-diag-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        set_log_dir(Some(dir.clone()));
-        set_disk_logging(Some(true));
-        mark_site("x11:get_active_window:before_open");
-        let site = read_last_site().unwrap();
-        assert!(site.contains("get_active_window"));
-        note("overlay: test note");
-        let log = fs::read_to_string(dir.join(DIAG_LOG_FILE)).unwrap();
-        assert!(log.contains("overlay: test note"));
-        set_disk_logging(None);
-        set_log_dir(None);
-        let _ = fs::remove_dir_all(&dir);
-    }
-}
+mod tests;

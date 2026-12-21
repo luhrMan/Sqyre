@@ -137,7 +137,7 @@ modules:
       - install -Dm755 target/dist/sqyre-probe ${FLATPAK_DEST}/bin/sqyre-probe
       - |
         set -euo pipefail
-        ICON="crates/next/sqyre-next-app/assets/icons/sqyre.png"
+        ICON="crates/sqyre-app/assets/icons/sqyre.png"
         if [ ! -f "$ICON" ]; then
           echo "ERROR: missing $ICON (run scripts/linux/packaging/generate-app-icon.sh 256)" >&2
           exit 1

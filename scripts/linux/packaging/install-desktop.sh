@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/repo-root.sh
 . "$SCRIPT_DIR/../../lib/repo-root.sh"
 
-SQYRE_BIN="${1:-$REPO_ROOT/bin/sqyre-next}"
+SQYRE_BIN="${1:-$REPO_ROOT/bin/sqyre}"
 DESKTOP_SRC="$SCRIPT_DIR/appimage/com.sqyre.app.desktop"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 DESKTOP_DIR="$DATA_HOME/applications"
@@ -22,7 +22,7 @@ ICON_DST="$ICON_DIR/com.sqyre.app.png"
 "$SCRIPT_DIR/generate-app-icon.sh" 256
 
 mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
-cp -f "$REPO_ROOT/crates/next/sqyre-next-app/assets/icons/sqyre.png" "$ICON_DST"
+cp -f "$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.png" "$ICON_DST"
 
 # Point Exec at the actual binary (absolute path survives PATH changes).
 SQYRE_BIN="$(readlink -f "$SQYRE_BIN")"

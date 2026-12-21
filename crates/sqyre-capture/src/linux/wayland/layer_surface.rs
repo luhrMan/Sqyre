@@ -2,7 +2,7 @@
 
 use crate::CaptureError;
 
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;

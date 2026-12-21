@@ -16,24 +16,30 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 
 | Crate | Role |
 |-------|------|
-| `sqyre-domain` | Macro + 21 action kinds; `{name}` variable-reference grammar (`varref`) |
-| `sqyre-ui` | Design tokens + egui visuals (`theme`), shell/scroll/focus (`layout`), shared controls (`widgets`), display params / tree pills / action colors + glyphs (`model`) |
+| `sqyre-domain` | Macro + action kinds; `{name}` variable-reference grammar (`varref`) |
+| `sqyre-fields-derive` | `Fields` / `View` derives |
 | `sqyre-serialize` | YAML codecs |
 | `sqyre-validate` | Names / action save checks |
 | `sqyre-persist` | `~/.sqyre/db.yaml` + program catalog + user settings / backups |
-| `sqyre-executor` | Injected automation / capture / match / coords |
+| `sqyre-ports` | OS-neutral service traits, values and errors |
+| `sqyre-bridges` | Pure hook↔UI state |
+| `sqyre-theme` | Look as data (no egui types) |
+| `sqyre-ui` | The renderer: walk, surfaces, widgets, eframe shell |
+| `sqyre-executor` | Runs a validated macro over ports |
 | `sqyre-match` | Normalized OpenCV `TM_*_NORMED` methods + mask + peak/dedup |
 | `sqyre-vision` | RGB load, match façade, find-pixel, OCR preprocess / ocrs |
-| `sqyre-input` | `AutomationBackend`: XTest on X11, portal EIS on Wayland (text the key vocabulary cannot spell over XWayland), SendInput on Windows, arboard |
-| `sqyre-capture` | `ScreenCapturer` / focus / selection outline (`OsCapturer`, `OsWindowFocuser`: Linux X11, Windows GDI, Android MediaProjection) |
+| `sqyre-input` | Input ports: XTest on X11, portal EIS on Wayland, SendInput on Windows, arboard |
+| `sqyre-capture` | Capture / focus / selection outline (Linux X11, Windows GDI, Android MediaProjection) |
 | `sqyre-hotkeys` | Esc stop / failsafe / macro hotkeys (`hooks` feature; stub default) |
 | `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported) |
-| `sqyre-overlay` | Floating macro overlay buttons + icon catalog (sandbox bin for fast iteration) |
-| `sqyre-app` | egui shell; Run/Stop macros |
+| `sqyre-overlay` | Floating macro overlay buttons |
+| `sqyre-android` | JNI boundary for the Kotlin shell |
+| `sqyre-probe` | Desktop session probe |
+| `sqyre-app` | Root value, dispatcher, services; Run/Stop macros |
 
 ## Develop
 
-Requires **Rust ≥ 1.100.0** (egui 0.36 / PureCV). The repo pins `1.100.0` via [`rust-toolchain.toml`](../rust-toolchain.toml); the `.devcontainer` and Windows cross image match that; OCR is pure-Rust ocrs — no Tesseract/leptonica system libs.
+Requires **Rust ≥ 1.100.0** (egui 0.38 / PureCV). The repo pins `1.100.0` via [`rust-toolchain.toml`](../rust-toolchain.toml); the `.devcontainer` and Windows cross image match that; OCR is pure-Rust ocrs — no Tesseract/leptonica system libs.
 
 Linux automation/capture need X11 (`libx11-dev`, `libxtst-dev`, `libxinerama-dev`, `libxfixes-dev`). Windows uses GDI capture plus Win32 focus, selection outline, and low-level hotkey hooks (`windows` crate). Android uses MediaProjection capture and accessibility gestures.
 

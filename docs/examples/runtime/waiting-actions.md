@@ -36,58 +36,58 @@ A run can pause until time passes, until a continue chord, or until the user ans
 ### Every wait
 
 - the one where a run is stopped during a 10-second timed Wait, then at a continue-key Wait → each ends the run at once, without an error, and the actions after it do not run  
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_stop_during_a_timed_wait_ends_the_run_without_an_error`  
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_stop_during_a_continue_key_wait_ends_the_run`
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_stop_during_a_timed_wait_ends_the_run_without_an_error`  
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_stop_during_a_continue_key_wait_ends_the_run`
 - the one where a Prompt is answered, then cancelled → the answer is in its variable (and not in the log), then the run stops  
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_prompt_writes_its_answers_and_cancel_stops_the_run`
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_prompt_writes_its_answers_and_cancel_stops_the_run`
 - the one where a run reaches a Prompt → its questions paint on the prompt surface over the catalog the run launched with, and Confirm hands the typed answers to the waiting run  
-  `Test: crates/next/sqyre-next-app/src/lib.rs::a_prompt_answer_reaches_the_waiting_run`
+  `Test: crates/sqyre-app/src/lib.rs::a_prompt_answer_reaches_the_waiting_run`
 
 ### Detection waits
 
 - the one where a Wait Until Found has no seconds, then 0.5, then 0 → it waits with no time limit, then for half a second, then looks once  
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_wait_without_seconds_has_no_time_limit_and_zero_looks_once`
+  `Test: crates/sqyre-domain/src/action/model.rs::a_wait_without_seconds_has_no_time_limit_and_zero_looks_once`
 - the one where a Repeat Until Found has no max iterations, then 3 → it runs to the run's loop limit of 100,000, then 3 times  
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::a_repeat_without_a_cap_runs_to_the_loop_limit`
+  `Test: crates/sqyre-domain/src/action/model.rs::a_repeat_without_a_cap_runs_to_the_loop_limit`
 - the one where run options name a loop limit, Run Macro depth, close-match distance or log image edge of 0 → they do not load  
-  `Test: crates/next/sqyre-next-domain/src/run_options.rs::zero_is_never_read_as_a_limit`
+  `Test: crates/sqyre-domain/src/run_options.rs::zero_is_never_read_as_a_limit`
 - the one where a Find Pixel waits with no seconds for a target that shows on the 31st look, then waits 0 seconds → it looks past any limit until found, then looks once and never sleeps  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_wait_without_seconds_has_no_limit_and_zero_seconds_looks_once`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_wait_without_seconds_has_no_limit_and_zero_seconds_looks_once`
 - the one where a wait sets a 30 ms interval, then none → it pauses 30 ms between looks, then the platform's own  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::the_pause_between_looks_is_the_actions_else_the_platforms`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::the_pause_between_looks_is_the_actions_else_the_platforms`
 - the one where a detection sets no Interval → it pauses 500 ms on Android, 100 ms elsewhere  
-  `Test: crates/next/sqyre-next-app/src/services.rs::an_unset_detection_interval_uses_the_platforms_own_pause`
+  `Test: crates/sqyre-app/src/services.rs::an_unset_detection_interval_uses_the_platforms_own_pause`
 - the one where a Repeat Until Found never finds, with max iterations 3, then none under a loop limit of 4 → it looks 3 times, then 4  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
 - the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_stop_ends_a_detection_wait_promptly`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_stop_ends_a_detection_wait_promptly`
 - the one where a detection saves an interval or max-iterations of 0 → it does not load; the same keys at 5 do
-  `Test: crates/next/sqyre-next-serialize/src/action/mod.rs::a_saved_zero_interval_or_max_iterations_does_not_load`
+  `Test: crates/sqyre-serialize/src/action/mod.rs::a_saved_zero_interval_or_max_iterations_does_not_load`
 
 ### Wait
 
 - the one where a Continue-key Wait holds no chord → validation requires its continue key, the other mode's fields standing unused
-  `Test: crates/next/sqyre-next-validate/src/lib.rs::validate_action_continue_key_wait_requires_continue_key`
+  `Test: crates/sqyre-validate/src/lib.rs::validate_action_continue_key_wait_requires_continue_key`
 - the one where a blank Wait is made → it seeds as Timed with the default duration
-  `Test: crates/next/sqyre-next-domain/src/action/model.rs::omitted_wait_time_defaults_to_one_second`
+  `Test: crates/sqyre-domain/src/action/model.rs::omitted_wait_time_defaults_to_one_second`
 
 - the one where Android continue is requested while a Continue-key Wait waits → the wait ends at once
-  `Test: crates/next/sqyre-next-app/src/android/mod.rs::continue_reaches_a_waiting_run`
+  `Test: crates/sqyre-app/src/android/mod.rs::continue_reaches_a_waiting_run`
 
 ### Prompt answers
 
 - the one where a consumer's setting holds a variable of item lines → the variable expands first, newline-split, before the search resolves its targets
-  `Test: crates/next/sqyre-next-executor/src/text/tests.rs::item_targets_read_a_variable_line_by_line`
+  `Test: crates/sqyre-executor/src/text/tests.rs::item_targets_read_a_variable_line_by_line`
 - the one where a Move's point is one variable holding Game~Spot → the variable is read as the reference and the point resolves live
-  `Test: crates/next/sqyre-next-executor/src/coords/tests.rs::a_position_that_reads_a_variable_is_already_live`
+  `Test: crates/sqyre-executor/src/coords/tests.rs::a_position_that_reads_a_variable_is_already_live`
 - the one where an OCR target is one variable holding gold → the variable expands before the search looks for it
-  `Test: crates/next/sqyre-next-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
+  `Test: crates/sqyre-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
 - the one where the prompt's variable already holds a value and the prompt is cancelled → it still holds that value
-  `Test: crates/next/sqyre-next-executor/src/run/tests.rs::a_cancelled_prompt_writes_nothing`
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_cancelled_prompt_writes_nothing`
 - the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with Cell 1,1, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
-  `Test: crates/next/sqyre-next-app/src/lib.rs::prompt_pickers_answer_every_kind`
+  `Test: crates/sqyre-app/src/lib.rs::prompt_pickers_answer_every_kind`
 - the one where Confirm is clicked while any answer is still empty → nothing is handed back and the dialog stays; once every question has its pick, Confirm hands the answers over
-  `Test: crates/next/sqyre-next-app/src/lib.rs::prompt_pickers_answer_every_kind`
+  `Test: crates/sqyre-app/src/lib.rs::prompt_pickers_answer_every_kind`
 
 ## Out of scope
 

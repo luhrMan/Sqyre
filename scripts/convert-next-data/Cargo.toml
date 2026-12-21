@@ -2,11 +2,11 @@
 name = "convert-next-data"
 version = "0.1.0"
 edition = "2024"
-description = "One-time converter: rewrites pre-rewrite (old-format) db.yaml entries in the sqyre-next format (parity gate 3)"
+description = "One-time converter: rewrites pre-rewrite (old-format) db.yaml entries into the current format (parity gate 3)"
 publish = false
 
 [workspace]
 
 [dependencies]
 serde_yaml = "0.9"
-sqyre-next-persist = { path = "../../crates/next/sqyre-next-persist" }
+sqyre-persist = { path = "../../crates/sqyre-persist" }

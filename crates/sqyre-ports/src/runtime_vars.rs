@@ -1,17 +1,21 @@
-//! Live runtime-variable snapshot sink.
+//! The live variables a run publishes, for the shell's Live variables view.
 
 use parking_lot::Mutex;
+use sqyre_domain::{kind, EntityName};
 use std::sync::Arc;
 
-/// Optional live runtime-variable publisher (UI “Live variables”).
-pub trait RuntimeVarSink: Send + Sync {
-    fn publish(&self, pairs: &[(String, String)]);
+/// One variable and its value as text.
+pub type LiveVariable = (EntityName<kind::Variable>, String);
+
+/// Receives the run's variables after each change.
+pub trait RuntimeVars: Send + Sync {
+    fn publish(&self, variables: &[LiveVariable]);
 }
 
-/// Shared snapshot of runtime variables for the UI.
-#[derive(Clone, Default)]
+/// The last published variables, shared with the shell.
+#[derive(Debug, Clone, Default)]
 pub struct SharedRuntimeVars {
-    inner: Arc<Mutex<Vec<(String, String)>>>,
+    inner: Arc<Mutex<Vec<LiveVariable>>>,
 }
 
 impl SharedRuntimeVars {
@@ -23,13 +27,16 @@ impl SharedRuntimeVars {
         self.inner.lock().clear();
     }
 
-    pub fn snapshot(&self) -> Vec<(String, String)> {
+    pub fn snapshot(&self) -> Vec<LiveVariable> {
         self.inner.lock().clone()
     }
 }
 
-impl RuntimeVarSink for SharedRuntimeVars {
-    fn publish(&self, pairs: &[(String, String)]) {
-        *self.inner.lock() = pairs.to_vec();
+impl RuntimeVars for SharedRuntimeVars {
+    fn publish(&self, variables: &[LiveVariable]) {
+        *self.inner.lock() = variables.to_vec();
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -18,21 +18,21 @@ A Focus Window action, or a program bound to an app, names a window by its app a
 ## Examples
 
 - the one where a binding is `/OPT/demo/bin/demogame` and the window's app is `/opt/demo/bin/DemoGame` → it matches; `/opt/other/OtherApp` does not  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::a_process_matches_by_its_path_ignoring_case`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::a_process_matches_by_its_path_ignoring_case`
 - the one where a binding is `D:\Copy\Game.exe` and the window's app is `C:\Games\Demo\Game.exe` → it matches by the file name, as `/elsewhere/demogame` matches `/opt/demo/bin/DemoGame`  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::a_process_matches_by_its_executable_name_on_every_os`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::a_process_matches_by_its_executable_name_on_every_os`
 - the one where a sandboxed window has no path, only the process name `DemoGame` → a binding `demogame` or `/opt/demo/bin/DemoGame` matches it  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::a_window_without_a_path_matches_by_its_process_name`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::a_window_without_a_path_matches_by_its_process_name`
 - the one where a game bound under `wine64-preloader` runs as `wine-preloader` → it matches  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::the_wine_preloaders_are_one_process`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::the_wine_preloaders_are_one_process`
 - the one where a Flatpak picker stored `demo game` as the app of the window titled `Demo Game` → it matches  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::a_title_stored_as_the_process_key_matches_the_title`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::a_title_stored_as_the_process_key_matches_the_title`
 - the one where a binding names title `Lobby` and the app's windows are `Lobby` and `Match` → only `Lobby` matches; `lobby` matches neither; no title matches both  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::a_title_must_match_exactly_when_the_binding_has_one`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::a_title_must_match_exactly_when_the_binding_has_one`
 - the one where two windows match → the first listed is focused  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::pick_takes_the_first_window_that_matches`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::pick_takes_the_first_window_that_matches`
 - the one where no open window matches → the focus fails naming `"Menu" of "/opt/game"`, and nothing is activated  
-  `Test: crates/next/sqyre-next-ports/src/window_binding/tests.rs::focus_lists_picks_and_activates`
+  `Test: crates/sqyre-ports/src/window_binding/tests.rs::focus_lists_picks_and_activates`
 
 ## Out of scope
 

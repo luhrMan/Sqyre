@@ -44,7 +44,7 @@ script:
       exit 1
     fi
     "$SOURCE_DIR/../generate-app-icon.sh" 256
-    ICON="$ROOT/crates/next/sqyre-next-app/assets/icons/sqyre.png"
+    ICON="$ROOT/crates/sqyre-app/assets/icons/sqyre.png"
     install -Dm00755 "$TARGET_DIR/dist/__SQYRE_BINARY__" "$TARGET_APPDIR/usr/bin/__SQYRE_BINARY__"
     # Strip only the AppDir copy — leave cargo target/ symbols for local debugging.
     strip --strip-unneeded "$TARGET_APPDIR/usr/bin/__SQYRE_BINARY__"

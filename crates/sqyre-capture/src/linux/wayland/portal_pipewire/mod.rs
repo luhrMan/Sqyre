@@ -9,9 +9,9 @@ use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
 use pipewire as pw;
 use pw::spa::param::video::VideoInfoRaw;
-use sqyre_next_ports::diag::cap_log;
-use sqyre_next_ports::diag::mark_site;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::mark_site;
+use sqyre_ports::DesktopRect;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::Arc;
@@ -810,7 +810,7 @@ impl Drop for PortalCapturer {
             // On process quit, don't block the UI thread on PipeWire / portal
             // Session::Close — the kernel reaps the thread and D-Bus disconnect
             // ends the screencast. Mid-session reset still joins.
-            if sqyre_next_ports::diag::process_exiting() {
+            if sqyre_ports::diag::process_exiting() {
                 cap_log("PORTAL", "drop", "pw_join=abandon");
                 mark_site("portal:drop:abandon_pw");
                 // Detach: dropping JoinHandle without join does not abort the thread.

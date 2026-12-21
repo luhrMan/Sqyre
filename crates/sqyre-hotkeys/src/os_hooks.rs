@@ -1,8 +1,8 @@
-//! The OS hooks feeding the new tree's one router.
+//! The OS hooks feeding the one router.
 
 use crate::{HookEvent, HookTap, OsHotkeys, TapError, TapHandle};
 use parking_lot::Mutex;
-use sqyre_next_bridges::{Bridges, Fired, Router};
+use sqyre_bridges::{Bridges, Fired, Router};
 use std::sync::Arc;
 
 /// Why the OS hooks did not start, or stopped on their own.
@@ -49,8 +49,8 @@ impl OsHooks {
 }
 
 /// The kept hook event, in the bridges' event type. Both speak the new keys.
-fn to_router(event: HookEvent) -> sqyre_next_bridges::HookEvent {
-    use sqyre_next_bridges::HookEvent as New;
+fn to_router(event: HookEvent) -> sqyre_bridges::HookEvent {
+    use sqyre_bridges::HookEvent as New;
     match event {
         HookEvent::Key { key, pressed } => New::Key { key, pressed },
         HookEvent::Button {
@@ -78,8 +78,8 @@ fn deliver(feed: &Feed, event: HookEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_next_bridges::{Chord, ChordBinding, ContinueSource, Stop};
-    use sqyre_next_domain::{EntityName, HotkeyTrigger, Key, MouseButton};
+    use sqyre_bridges::{Chord, ChordBinding, ContinueSource, Stop};
+    use sqyre_domain::{EntityName, HotkeyTrigger, Key, MouseButton};
 
     fn feed(panic_key: Option<Key>) -> (Arc<Feed>, Bridges, Arc<Mutex<Vec<Fired>>>) {
         let bridges = Bridges::new(ContinueSource::Keys);

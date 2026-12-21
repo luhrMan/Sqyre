@@ -13,9 +13,9 @@ use super::layer_surface::{
     attach_transparent, layer_shell_logical, output_desktop_rect, AttachedShm, OutputSlot,
     WaylandGlobals,
 };
-use sqyre_next_ports::diag::cap_log;
-use sqyre_next_ports::diag::mark_site;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::mark_site;
+use sqyre_ports::DesktopRect;
 use std::fs::File;
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -173,7 +173,7 @@ impl Drop for DamageKick {
         if let Some(t) = self.thread.take() {
             // A in-flight compositor round-trip can block join for seconds; on
             // process exit abandon the kick thread (fds reclaimed on exit).
-            if sqyre_next_ports::diag::process_exiting() {
+            if sqyre_ports::diag::process_exiting() {
                 cap_log(
                     "PORTAL",
                     "kick-drop",

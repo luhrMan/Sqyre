@@ -7,7 +7,7 @@ use crate::{
     OcrPreprocessStage, OcrWordBox, OcrsEngine,
 };
 use parking_lot::Mutex;
-use sqyre_next_ports::{
+use sqyre_ports::{
     DesktopRect, ImageBuf, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrPrepare, OcrStep,
     OcrTarget, OcrWord,
 };

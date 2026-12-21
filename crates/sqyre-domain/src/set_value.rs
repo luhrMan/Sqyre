@@ -1,6 +1,8 @@
 //! Set-variable value resolution.
 
-use crate::{evaluate_expression, numeric_to_scalar, ResolveError, ScalarValue, VariableStore};
+use crate::{
+    evaluate_expression, numeric_to_scalar, NameKey, ResolveError, ScalarValue, VariableStore,
+};
 
 type Result<T> = std::result::Result<T, ResolveError>;
 
@@ -61,11 +63,11 @@ pub fn expand_variable_refs(text: &str, vars: &VariableStore) -> Result<String> 
             out.push_str(&crate::varref::unescape_plain(&seg.text));
             continue;
         }
-        let val = vars
-            .get(&seg.name)
-            .ok_or_else(|| ResolveError::UnresolvedVariable {
-                name: seg.name.clone(),
-            })?;
+        let val =
+            vars.get(&NameKey::of(&seg.name))
+                .ok_or_else(|| ResolveError::UnresolvedVariable {
+                    name: seg.name.clone(),
+                })?;
         out.push_str(&val.as_display());
     }
     Ok(out)

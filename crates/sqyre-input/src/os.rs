@@ -1,9 +1,9 @@
-//! The new tree's [`Input`] and [`HeldInputs`] ports, over this crate's OS backend.
+//! The [`Input`] and [`HeldInputs`] ports, over this crate's OS backend.
 
 use crate::plan::MovePlan;
 use parking_lot::Mutex;
-use sqyre_next_domain::{Key, MouseButton, ScrollDirection};
-use sqyre_next_ports::{HeldInputs, Input, InputError, Motion, Stroke};
+use sqyre_domain::{Key, MouseButton, ScrollDirection};
+use sqyre_ports::{HeldInputs, Input, InputError, Motion, Stroke};
 
 /// The OS input backend. The automation takes `&mut self`, so one run's
 /// input goes through one lock.

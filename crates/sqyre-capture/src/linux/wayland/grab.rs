@@ -3,7 +3,7 @@
 use super::layer_surface::{attach_transparent, output_desktop_rect, GrabAccum, LayerShellConn};
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
-use sqyre_next_ports::diag::cap_log;
+use sqyre_ports::diag::cap_log;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_surface};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 

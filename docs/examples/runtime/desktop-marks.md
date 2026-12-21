@@ -12,9 +12,9 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 ## Examples
 
 - the one where a search area is rubber-banded, held, then released too small → four gold edges show once, the same rectangle again sends nothing, and the too-small release clears them  
-  `Test: crates/next/sqyre-next-overlay/src/marks.rs::the_outline_sends_its_four_edges_once`
+  `Test: crates/sqyre-overlay/src/marks.rs::the_outline_sends_its_four_edges_once`
 - the one where points are recorded, a thousand of them and then none → each point draws a gold square centered on it, capped at the marker limit, and clearing sends nothing
-  `Test: crates/next/sqyre-next-overlay/src/marks.rs::markers_are_squares_on_the_points`
+  `Test: crates/sqyre-overlay/src/marks.rs::markers_are_squares_on_the_points`
 
 ## Out of scope
 

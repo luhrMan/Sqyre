@@ -26,19 +26,19 @@ A preference the user changes is saved once it settles and comes back next time,
 ## Examples
 
 - the one where the probe finds one permission needed and one granted → the Permissions nav row warns, both rows show, and "Only needed" hides the granted one  
-  `Test: crates/next/sqyre-next-app/src/lib.rs::permissions_section_rows_and_only_needed`
+  `Test: crates/sqyre-app/src/lib.rs::permissions_section_rows_and_only_needed`
 - the one where the portal grants are revoked → the portal rows are needed again, the rest untouched  
-  `Test: crates/next/sqyre-next-app/src/lib.rs::revoke_marks_portal_rows_needed`
+  `Test: crates/sqyre-app/src/lib.rs::revoke_marks_portal_rows_needed`
 - the one where the settings search is given an everyday word for a setting → only the section holding it stays, with the selection moved there
-  `Test: crates/next/sqyre-next-app/src/lib.rs::settings_search_and_reload`
+  `Test: crates/sqyre-app/src/lib.rs::settings_search_and_reload`
 - the one where the settings file cannot be written and a preference changes → the change reports "Failed to save settings: …" instead of dropping the error
-  `Test: crates/next/sqyre-next-app/src/lib.rs::settings_save_failure_is_reported`
+  `Test: crates/sqyre-app/src/lib.rs::settings_save_failure_is_reported`
 - the one where a pre-rewrite settings file holds flat `loop_limit: 5` and `panic_key: F9` → every preference takes its new default; the old keys are not read
-  `Test: crates/next/sqyre-next-persist/src/settings/mod.rs::pre_rewrite_keys_are_not_read`
+  `Test: crates/sqyre-persist/src/settings/mod.rs::pre_rewrite_keys_are_not_read`
 - the one where `panic_key` holds "nonsensekey" → its row reads 'Unknown key "nonsensekey": record a key or turn it off'
-  `Test: crates/next/sqyre-next-app/src/lib.rs::unknown_panic_key_row_says_so`
+  `Test: crates/sqyre-app/src/lib.rs::unknown_panic_key_row_says_so`
 - the one where Settings → Permissions opens before any probe reports → it says "No permission data yet" and nothing shows granted
-  `Test: crates/next/sqyre-next-app/src/lib.rs::permissions_default_to_nothing_granted_until_probed`
+  `Test: crates/sqyre-app/src/lib.rs::permissions_default_to_nothing_granted_until_probed`
 
 ## Out of scope
 

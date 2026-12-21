@@ -1,7 +1,12 @@
 //! Action builders for tests, here and in other crates (through the
 //! `test-support` feature, enabled from `[dev-dependencies]` only).
 
-use crate::{Action, ActionKind, ActionType, Key, PressState, ScalarValue, VariableAssignment};
+use crate::Millis;
+use crate::SetVariable;
+use crate::{
+    Action, ActionKind, ActionType, Key, Press, PressInput, PressState, ScalarValue,
+    VariableAssignment,
+};
 
 /// The blank kind of the action type whose wire key is `key`.
 pub fn blank_kind(key: &str) -> ActionKind {
@@ -17,17 +22,17 @@ pub fn blank_with(t: ActionType, set: impl FnOnce(&mut ActionKind)) -> Action {
 
 /// A timed Wait of `ms` milliseconds.
 pub fn wait_action(ms: i64) -> Action {
-    Action::new(ActionKind::timed_wait(ScalarValue::Int(ms)))
+    Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(ms))))
 }
 
-/// A Key action pressing (or releasing) `key`.
+/// A Press action pressing (or releasing) `key`.
 pub fn key_action(key: Key, state: PressState) -> Action {
-    Action::new(ActionKind::Key { key, state })
+    Action::new(ActionKind::Press(Press::new(PressInput::Key(key), state)))
 }
 
 /// A Set Variable action assigning `value` to `name`.
 pub fn set_var(name: &str, value: ScalarValue) -> Action {
-    Action::new(ActionKind::SetVariable {
+    Action::new(ActionKind::SetVariable(SetVariable {
         assignments: vec![VariableAssignment::new(name, value)],
-    })
+    }))
 }

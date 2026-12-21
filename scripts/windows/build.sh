@@ -6,7 +6,7 @@
 # Override with SQYRE_CARGO_PROFILE=release for faster local iteration.
 #
 # Env:
-#   SQYRE_PACKAGE                    cargo package to build (default: sqyre-next-app)
+#   SQYRE_PACKAGE                    cargo package to build (default: sqyre-app)
 #   SQYRE_WINDOWS_IMAGE            image tag (default: sqyre-windows-cross:latest)
 #   SQYRE_WINDOWS_REGISTRY_IMAGE   GHCR (or other) image to pull when local tag is missing
 #   SQYRE_WINDOWS_SKIP_PULL=1      never docker pull; build locally if needed
@@ -29,11 +29,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/../lib/docker-host-path.sh"
 
 # The binary name follows the package.
-SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-next-app}"
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
 case "$SQYRE_PACKAGE" in
-  sqyre-next-app) SQYRE_BINARY="sqyre-next" ;;
+  sqyre-app) SQYRE_BINARY="sqyre" ;;
   *)
-    echo "SQYRE_PACKAGE must be sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    echo "SQYRE_PACKAGE must be sqyre-app (got $SQYRE_PACKAGE)" >&2
     exit 1
     ;;
 esac

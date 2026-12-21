@@ -254,9 +254,9 @@ check_pair() {
 		# Only the derives' generated code names support paths; the
 		# domain defines Fields' in its lib.rs and the ui crate defines
 		# View's in its lib.rs.
-		if [[ "$path" == crates/next/* && "$path" != crates/next/sqyre-next-fields-derive/* &&
-			"$path" != crates/next/sqyre-next-domain/src/lib.rs &&
-			"$path" != crates/next/sqyre-next-ui/src/lib.rs ]]; then
+		if [[ "$path" == crates/* && "$path" != crates/sqyre-fields-derive/* &&
+			"$path" != crates/sqyre-domain/src/lib.rs &&
+			"$path" != crates/sqyre-ui/src/lib.rs ]]; then
 			flag_added "$path" "$old" "$new" \
 				'__private' \
 				'derive support path outside generated code'
@@ -294,8 +294,8 @@ check_clippy_config() {
 	local path="$1" new="$2" parent_rel="" parent_tmp required
 	case "$path" in
 	clippy.toml) return ;;
-	crates/next/clippy.toml) parent_rel="clippy.toml" ;;
-	crates/next/*/clippy.toml) parent_rel="crates/next/clippy.toml" ;;
+	crates/clippy.toml) parent_rel="clippy.toml" ;;
+	crates/*/clippy.toml) parent_rel="crates/clippy.toml" ;;
 	crates/*/clippy.toml) parent_rel="clippy.toml" ;;
 	*) return ;;
 	esac

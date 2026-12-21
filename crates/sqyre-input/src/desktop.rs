@@ -7,8 +7,8 @@
 use crate::held::HeldInputs;
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
-use sqyre_next_domain::{Key, MouseButton};
-use sqyre_next_ports::InputError;
+use sqyre_domain::{Key, MouseButton};
+use sqyre_ports::InputError;
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
 

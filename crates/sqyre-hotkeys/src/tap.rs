@@ -1,6 +1,6 @@
 //! A tap: the OS hooks' events handed to a caller instead of the bridges.
 //!
-//! The new tree routes hook events through its own router; a tap gives it
+//! Hook events go through the one router; a tap gives it
 //! the same events [`crate::OsHotkeys`] would route, from the same OS watch.
 
 use crate::{HookEvent, TapError};

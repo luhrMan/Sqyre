@@ -6,11 +6,11 @@ use crate::{
     get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
     scale_for_match,
 };
+use sqyre_domain::{Bounded, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
     match_template_with_prepared, prepare_search, prepare_template, ImageBuf, MatchError, MatchMap,
     MatchMethod, SearchPrep,
 };
-use sqyre_next_domain::{Bounded, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use std::path::Path;
 use std::sync::Arc;
 

@@ -1,9 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/next/*",
-    "crates/sqyre-domain",
-    "crates/sqyre-ports",
+    "crates/*",
     "crates/sqyre-match",
     "crates/sqyre-vision",
     "crates/sqyre-input",
@@ -15,7 +13,7 @@ members = [
 ]
 default-members = [
     "crates/sqyre-match",
-    "crates/next/sqyre-next-app",
+    "crates/sqyre-app",
 ]
 
 [workspace.package]
@@ -115,7 +113,7 @@ serde_yaml = "0.9"
 # Event-level pre-parse guard for untrusted YAML (safe Rust libyaml port).
 libyaml-safer = "0.3"
 uuid = { version = "1", features = ["v4"] }
-# The new tree's derives (sqyre-next-fields-derive) and their compile-fail tests.
+# Field derives (sqyre-fields-derive) and their compile-fail tests.
 proc-macro2 = "1"
 quote = "1"
 syn = "3"

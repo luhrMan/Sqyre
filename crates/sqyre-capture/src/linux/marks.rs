@@ -7,7 +7,7 @@ use crate::linux::wayland::marks::LayerMarkSurface;
 use crate::linux::x11::marks::X11MarkSurface;
 use crate::marks::MarkSurface;
 use crate::CaptureError;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 
 pub enum OsMarkSurface {
     X11(Box<X11MarkSurface>),
@@ -22,7 +22,7 @@ impl OsMarkSurface {
             match LayerMarkSurface::open(count) {
                 Ok(layer) => return Ok(Self::Layer(Box::new(layer))),
                 Err(e) => {
-                    sqyre_next_ports::diag::cap_log(
+                    sqyre_ports::diag::cap_log(
                         "OUTLINE",
                         "layer-fail",
                         &format!("falling back to X11: {e}"),

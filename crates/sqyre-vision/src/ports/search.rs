@@ -6,7 +6,7 @@ use crate::{
     DEFAULT_CLOSE_MATCHES_DISTANCE,
 };
 use parking_lot::Mutex;
-use sqyre_next_ports::{
+use sqyre_ports::{
     Hit, ImageBuf, PixelInput, PixelSearch, SearchError, SearchInput, SearchOutput, TemplateSearch,
 };
 use std::num::NonZeroU32;

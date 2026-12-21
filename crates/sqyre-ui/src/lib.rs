@@ -1,0 +1,67 @@
+#![forbid(unsafe_code)]
+
+//! The renderer (I15–I19): one generic walk over the app's root value,
+//! four egui surfaces, leaf widgets private to `widgets/`, and the
+//! eframe shell glue. With the overlay it is one of only two egui
+//! crates.
+
+// The `View` derive's generated code names `::sqyre_ui`; inside
+// this crate that path needs the self-alias (as in sqyre-domain).
+#[cfg(test)]
+extern crate self as sqyre_ui;
+
+pub(crate) mod assets;
+pub(crate) mod layout;
+pub(crate) mod surface;
+pub(crate) mod widgets;
+
+mod env;
+mod intent;
+mod jobs;
+mod path;
+mod problem;
+mod repaint;
+mod services;
+mod shell;
+mod view;
+mod walk;
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;
+
+pub use intent::{Command, Intent, Place};
+pub use jobs::{JobId, Jobs};
+pub use path::{Path, Segment};
+pub use problem::{Problem, Problems, Severity};
+pub use repaint::Repaint;
+pub use services::{Capability, Services};
+#[cfg(target_os = "android")]
+pub use shell::run_android;
+pub use shell::{run, RunError, ShellOptions};
+pub use view::{
+    App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, ProcessIconView, RefOption,
+    RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel, TargetTint, View, ViewCx,
+    WindowPickerRow, WindowPickerView,
+};
+pub use widgets::coord::{
+    AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,
+};
+pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
+pub use widgets::image_view::{ImageView, ImageViewState};
+pub use widgets::list::{name_matches, GroupedListOutcome, GroupedListRow, GroupedMenu, SortDir};
+pub use widgets::mask::{MaskEditor, MaskScrimState};
+pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};
+pub use widgets::tree::{TreeMenuPick, TreeMove, TreeNode, TreeOutcome, TreeRow};
+pub use widgets::ButtonKind;
+
+/// `#[derive(View)]` for view-state types; see the derive's docs.
+pub use sqyre_fields_derive::View;
+
+/// Support paths for `#[derive(View)]`'s generated code. Only the
+/// derive names them.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::intent::Place;
+    pub use crate::path::Segment;
+    pub use crate::view::{ShowCx, View};
+}

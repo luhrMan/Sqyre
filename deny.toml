@@ -64,12 +64,10 @@ highlight = "all"
 workspace-default-features = "allow"
 external-default-features = "allow"
 
-# Switch-over: kept crates may be named by the app and overlay.
-# No new crate names an old crate. Old crates cannot name new ones;
-# kept crates that have moved onto the new domain and ports may.
+# The app and overlay may name the platform crates.
 # The architecture suite checks the same edges.
 
-# egui is limited to sqyre-next-ui / sqyre-next-overlay.
+# egui is limited to sqyre-ui / sqyre-overlay.
 [[bans.deny]]
 name = "egui"
 wrappers = [
@@ -80,8 +78,8 @@ wrappers = [
   "egui_glow",
   "egui_kittest",
   "egui_ltreeview",
-  "sqyre-next-overlay",
-  "sqyre-next-ui",
+  "sqyre-overlay",
+  "sqyre-ui",
 ]
 
 [[bans.deny]]
@@ -89,8 +87,8 @@ name = "sqyre-android"
 wrappers = [
   "sqyre-capture",
   "sqyre-input",
-  "sqyre-next-app",
-  "sqyre-next-overlay",
+  "sqyre-app",
+  "sqyre-overlay",
 ]
 
 [[bans.deny]]
@@ -98,29 +96,23 @@ name = "sqyre-capture"
 wrappers = [
   "sqyre-hotkeys",
   "sqyre-input",
-  "sqyre-next-app",
-  "sqyre-next-overlay",
+  "sqyre-app",
+  "sqyre-overlay",
   "sqyre-probe",
-]
-
-[[bans.deny]]
-name = "sqyre-domain"
-wrappers = [
-  "sqyre-ports",
 ]
 
 [[bans.deny]]
 name = "sqyre-hotkeys"
 wrappers = [
-  "sqyre-next-app",
-  "sqyre-next-overlay",
+  "sqyre-app",
+  "sqyre-overlay",
   "sqyre-probe",
 ]
 
 [[bans.deny]]
 name = "sqyre-input"
 wrappers = [
-  "sqyre-next-app",
+  "sqyre-app",
 ]
 
 [[bans.deny]]
@@ -129,19 +121,19 @@ wrappers = [
   "sqyre-vision",
 ]
 
-# New-tree layer edges (structure/README.md Target): each new crate names
-# the new crates that may depend on it; a crate created later adds itself.
+# Layer edges (structure/README.md Target): each crate names the crates
+# that may depend on it; a crate created later adds itself.
 # A crate gets its row with its first dependent (an empty list bans it).
 [[bans.deny]]
-name = "sqyre-next-bridges"
+name = "sqyre-bridges"
 wrappers = [
   "sqyre-hotkeys",
-  "sqyre-next-app",
-  "sqyre-next-overlay",
+  "sqyre-app",
+  "sqyre-overlay",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-domain"
+name = "sqyre-domain"
 wrappers = [
   "sqyre-android",
   "sqyre-capture",
@@ -150,92 +142,92 @@ wrappers = [
   "sqyre-match",
   "sqyre-probe",
   "sqyre-vision",
-  "sqyre-next-app",
-  "sqyre-next-bridges",
-  "sqyre-next-executor",
-  "sqyre-next-overlay",
-  "sqyre-next-persist",
-  "sqyre-next-ports",
-  "sqyre-next-serialize",
-  "sqyre-next-ui",
-  "sqyre-next-validate",
+  "sqyre-app",
+  "sqyre-bridges",
+  "sqyre-executor",
+  "sqyre-overlay",
+  "sqyre-persist",
+  "sqyre-ports",
+  "sqyre-serialize",
+  "sqyre-ui",
+  "sqyre-validate",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-executor"
+name = "sqyre-executor"
 wrappers = [
-  "sqyre-next-app",
+  "sqyre-app",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-fields-derive"
+name = "sqyre-fields-derive"
 wrappers = [
-  "sqyre-next-domain",
-  "sqyre-next-ui",
+  "sqyre-domain",
+  "sqyre-ui",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-persist"
+name = "sqyre-persist"
 wrappers = [
-  "sqyre-next-app",
-  "sqyre-next-overlay",
+  "sqyre-app",
+  "sqyre-overlay",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-ports"
+name = "sqyre-ports"
 wrappers = [
   "sqyre-capture",
   "sqyre-input",
   "sqyre-probe",
   "sqyre-vision",
-  "sqyre-next-app",
-  "sqyre-next-bridges",
-  "sqyre-next-executor",
-  "sqyre-next-overlay",
-  "sqyre-next-ui",
+  "sqyre-app",
+  "sqyre-bridges",
+  "sqyre-executor",
+  "sqyre-overlay",
+  "sqyre-ui",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-serialize"
+name = "sqyre-serialize"
 wrappers = [
-  "sqyre-next-app",
-  "sqyre-next-persist",
+  "sqyre-app",
+  "sqyre-persist",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-theme"
+name = "sqyre-theme"
 wrappers = [
-  "sqyre-next-app",
-  "sqyre-next-overlay",
-  "sqyre-next-ui",
+  "sqyre-app",
+  "sqyre-overlay",
+  "sqyre-ui",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-ui"
+name = "sqyre-ui"
 wrappers = [
-  "sqyre-next-app",
+  "sqyre-app",
 ]
 
 [[bans.deny]]
-name = "sqyre-next-validate"
+name = "sqyre-validate"
 wrappers = [
-  "sqyre-next-app",
-  "sqyre-next-executor",
-  "sqyre-next-persist",
-  "sqyre-next-ports",
-  "sqyre-next-serialize",
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-persist",
+  "sqyre-ports",
+  "sqyre-serialize",
 ]
 
 [[bans.deny]]
 name = "sqyre-probe"
 wrappers = [
-  "sqyre-next-app",
+  "sqyre-app",
 ]
 
 [[bans.deny]]
 name = "sqyre-vision"
 wrappers = [
-  "sqyre-next-app",
+  "sqyre-app",
 ]
 
 # Win32 goes through the `windows` crate, never `winapi`. criterion's

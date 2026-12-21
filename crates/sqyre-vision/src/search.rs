@@ -11,12 +11,12 @@ use crate::{
     get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
     remap_point_to_source, scale_for_match,
 };
+use sqyre_domain::{Bounded, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
     blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
     prepare_template, search_blur_kernel, ImageBuf, MatchError, MatchMap, MatchMethod, Point,
     SearchPrep,
 };
-use sqyre_next_domain::{Bounded, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use thiserror::Error;

@@ -17,7 +17,7 @@ pub use macro_record::{MacroRecordBridge, MacroRecordEvent};
 pub use pointer_buttons::{left_button_down, right_button_down};
 pub use popup_escape::{claim_popup_escape, take_popup_escape};
 pub use screen_click::ScreenClickBridge;
-pub use sqyre_next_domain::{
+pub use sqyre_domain::{
     failsafe_modifiers_held, is_failsafe_chord, validate_continue_key, validate_not_failsafe,
     KeyError, FAILSAFE_KEYS, FAILSAFE_LABEL,
 };

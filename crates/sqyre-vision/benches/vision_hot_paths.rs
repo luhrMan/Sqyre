@@ -4,12 +4,12 @@
 //! Run: `cargo bench -p sqyre-vision` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
+use sqyre_domain::PlaneFlip;
 use sqyre_match::MatchMethod;
 use sqyre_match::{
     blur_image_owned, cluster_points, find_peaks_for_method, prepare_search, search_blur_kernel,
     ImageBuf,
 };
-use sqyre_next_domain::PlaneFlip;
 use sqyre_vision::{
     find_pixels, find_pixels_clustered, match_template_file, preprocess_for_ocr, search,
     OcrPreprocessOptions, SearchInput, SearchRegion, TemplateMatchInput,

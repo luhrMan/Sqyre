@@ -1,7 +1,7 @@
 //! Packed RGB capture and the helpers that crop a search area.
 
 use crate::CaptureError;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Packed RGB capture (no alpha) for search / OCR / find-pixel hot paths.

@@ -1,6 +1,6 @@
 //! Linux session / desktop environment detection for backend selection and probes.
 
-use sqyre_next_ports::diag::event_log;
+use sqyre_ports::diag::event_log;
 
 use crate::LinuxSessionKind;
 

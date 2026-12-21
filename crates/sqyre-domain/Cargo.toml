@@ -11,6 +11,9 @@ description = "Sqyre macro / action domain model"
 workspace = true
 
 [dependencies]
+sqyre-fields-derive = { path = "../sqyre-fields-derive" }
+caseless = { workspace = true }
+unicode-normalization = { workspace = true }
 serde = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
@@ -21,4 +24,5 @@ uuid = { workspace = true }
 test-support = []
 
 [dev-dependencies]
+trybuild = { workspace = true }
 proptest = { workspace = true }

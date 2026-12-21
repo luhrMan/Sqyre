@@ -22,7 +22,6 @@ From the repo root:
 make            # ./bin/sqyre (debug)
 make release    # fmt + check, then ./bin/sqyre (release)
 make run        # cargo run -p sqyre-app
-make next       # ./bin/sqyre-next (sideloaded crates/next rewrite)
 make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete + test-support
 make machete    # unused crate deps
 make test       # cargo nextest (falls back to cargo test)
@@ -252,7 +251,7 @@ Audit mode writes scene PNGs, annotated PNGs, and `findings.jsonl` under `target
 
 ## Debugging
 
-Logs live in `~/.sqyre` (`~/.sqyre-next` for `sqyre-next` until the switch-over):
+Logs live in `~/.sqyre`:
 
 | File | Written | Use for |
 |------|---------|---------|

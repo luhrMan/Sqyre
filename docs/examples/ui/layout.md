@@ -36,28 +36,28 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 ## Examples
 
 - the one where theme steps are measured as points → each step of the spacing, size and radius scales converts to its one point value, and steps add and subtract as points
-  `Test: crates/next/sqyre-next-ui/src/widgets/drawn.rs::points_convert_theme_steps_and_arithmetic`
+  `Test: crates/sqyre-ui/src/widgets/drawn.rs::points_convert_theme_steps_and_arithmetic`
 - the one where a pill is drawn → its text renders at the pill's measured size, neither wider nor narrower than the text needs
-  `Test: crates/next/sqyre-next-ui/src/test.rs::pill_renders_its_text_at_a_measured_size`
+  `Test: crates/sqyre-ui/src/test.rs::pill_renders_its_text_at_a_measured_size`
 - the one where a form holds common fields beside a rarely needed one → the common fields show first, the rare one sits collapsed under Advanced below them until Advanced is opened
-  `Test: crates/next/sqyre-next-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
+  `Test: crates/sqyre-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
 - the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row
-  `Test: crates/next/sqyre-next-ui/src/test.rs::section_heading_shows_count_help_and_actions`
+  `Test: crates/sqyre-ui/src/test.rs::section_heading_shows_count_help_and_actions`
 - the one where buttons of every kind and form are drawn → glyph and painted buttons, neutral, danger and create alike, measure one same box
-  `Test: crates/next/sqyre-next-ui/src/widgets/button.rs::every_icon_button_is_the_same_size`
-  `Test: crates/next/sqyre-next-ui/src/widgets/button.rs::kinds_tint_distinctly`
+  `Test: crates/sqyre-ui/src/widgets/button.rs::every_icon_button_is_the_same_size`
+  `Test: crates/sqyre-ui/src/widgets/button.rs::kinds_tint_distinctly`
 - the one where spacing is installed → the style's gaps, control height and scrollbar widths are the theme steps, the scrollbar thin with no outer gap
-  `Test: crates/next/sqyre-next-ui/src/shell.rs::spacing_comes_from_theme_steps`
+  `Test: crates/sqyre-ui/src/shell.rs::spacing_comes_from_theme_steps`
 - the one where a form's editor rows are measured → a short-labelled field's editor row and a longer one's start at the same x, past the one fixed label column
-  `Test: crates/next/sqyre-next-ui/src/test.rs::form_rows_align_on_the_label_column`
+  `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_label_column`
 - the one where every action type, a macro's settings and an Image Search with three items are shown → each field's editor and its trailing remove share one plane, and a keys field's pairs share one top edge
-  `Test: crates/next/sqyre-next-ui/src/test.rs::every_field_kinds_row_controls_share_one_plane`
+  `Test: crates/sqyre-ui/src/test.rs::every_field_kinds_row_controls_share_one_plane`
 - the one where a search field is typed into → the field keeps its width when Clear appears, and Clear stands inside the field at its right edge
-  `Test: crates/next/sqyre-next-ui/src/test.rs::search_field_width_is_stable_and_clear_sits_inside`
+  `Test: crates/sqyre-ui/src/test.rs::search_field_width_is_stable_and_clear_sits_inside`
 - the one where a long list stands in its panel → the panel's view-switch tabs still render at the panel's bottom, pinned in its foot
-  `Test: crates/next/sqyre-next-app/src/lib.rs::panel_foot_tabs_stay_visible_with_a_long_list`
+  `Test: crates/sqyre-app/src/lib.rs::panel_foot_tabs_stay_visible_with_a_long_list`
 - the one where a bounded editor stands in an auto-sized window or modal → its width settles at the theme's widest editor instead of drifting frame after frame
-  `Test: crates/next/sqyre-next-ui/src/widgets/text_edit.rs::bounded_editors_settle_in_auto_sized_containers`
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::bounded_editors_settle_in_auto_sized_containers`
 
 ## Out of scope
 

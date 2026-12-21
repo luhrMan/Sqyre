@@ -1,6 +1,6 @@
 # Example Maps
 
-The behaviour spec for Sqyre, UI and runtime: what Sqyre decides, stated once, each rule where it belongs. The new tree (`crates/next/`) is built to these maps.
+The behaviour spec for Sqyre, UI and runtime: what Sqyre decides, stated once, each rule where it belongs. The crates are built to these maps.
 
 ## Card legend
 
@@ -12,7 +12,7 @@ The behaviour spec for Sqyre, UI and runtime: what Sqyre decides, stated once, e
 | **Questions** | Unresolved decisions (block or batch-ask before coding); omit the section when there are none |
 | **Out of scope** | Explicit non-goals, and neighbouring topics owned by another map |
 
-- Every **Example** cites a real test `fn` in the new tree, `Test: crates/next/<crate>/<path>::<fn>`. A behaviour with no new-tree test yet is a **Rule**; it gets its example when its milestone adds the test. `crates/next/sqyre-next-app/tests/map_citations.rs` checks that every citation resolves under `crates/next/`, that every example carries one, and that a map's **Story** and **Rules** name no code.
+- Every **Example** cites a real test `fn`, `Test: crates/<crate>/<path>::<fn>`. A behaviour with no test yet is a **Rule**; it gets its example when the work adds the test. `crates/sqyre-app/tests/map_citations.rs` checks that every citation resolves under `crates/`, that every example carries one, and that a map's **Story** and **Rules** name no code.
 - **Rules follow from types.** Forms, lists and trees are built from types, so a rule that holds for every field, action type, entity kind or list is written once in its general map and tested once, by a table test over all of them; a screen map adds only what is its own.
 - **egui's behaviour is not restated.** Every surface is an egui container used as egui ships it ([surfaces.md](ui/surfaces.md)). How it opens, closes, stacks, blocks, sizes and scrolls is egui's, so no map rules on it and no test of ours checks it.
 - Maps hold behaviour only. Which helper to call and how a surface is wired live in rustdoc and in skills.

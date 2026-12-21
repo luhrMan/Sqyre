@@ -15,7 +15,22 @@ pub struct Bounded {
 
 /// A number type a [`Bounded`] range applies to.
 pub trait BoundedNum: Copy {
+    /// `v` as this type, saturating: a value past the type's range becomes
+    /// its nearest end, and NaN becomes the type's zero (or its least
+    /// value, when zero is not one).
     fn from_f64(v: f64) -> Self;
+}
+
+impl BoundedNum for u32 {
+    fn from_f64(v: f64) -> Self {
+        v as u32
+    }
+}
+
+impl BoundedNum for std::num::NonZeroU32 {
+    fn from_f64(v: f64) -> Self {
+        Self::new(v as u32).unwrap_or(Self::MIN)
+    }
 }
 
 impl BoundedNum for i32 {
@@ -49,7 +64,11 @@ impl BoundedNum for f64 {
 }
 
 impl Bounded {
+    /// A range from `min` to `max`; a range whose `min` is past its `max`
+    /// fails const evaluation (every range is in [`Bounded::ALL`], which a
+    /// `const` evaluates).
     pub const fn new(label: &'static str, min: f64, max: f64) -> Self {
+        assert!(min <= max, "a range's min is past its max");
         Self { label, min, max }
     }
 
@@ -64,18 +83,36 @@ impl Bounded {
     pub const OCR_RESIZE: Self = Self::new("resize", 0.01, 10.0);
     pub const TYPE_DELAY: Self = Self::new("delay (ms)", 0.0, 10_000.0);
     pub const SMOOTH_DELAY: Self = Self::new("smooth delay (ms)", 0.0, 10_000.0);
-    pub const WAIT_INTERVAL: Self = Self::new("wait interval (ms)", 0.0, 3_600_000.0);
+    pub const WAIT_INTERVAL: Self = Self::new("wait interval (ms)", 1.0, 3_600_000.0);
     /// How long a wait mode polls before giving up.
     pub const WAIT_SECONDS: Self = Self::new("wait seconds", 0.0, 1_000_000.0);
     /// While and detection-repeat iteration cap; `0` uses the run's own limit.
-    pub const MAX_ITERATIONS: Self = Self::new("max iterations", 0.0, 10_000_000.0);
+    pub const MAX_ITERATIONS: Self = Self::new("max iterations", 1.0, 10_000_000.0);
     /// Pause added to macro playback, in milliseconds.
     pub const MACRO_DELAY: Self = Self::new("macro delay (ms)", 0.0, 1_000.0);
     /// Smooth move speed curve ends (fractions of the path per step).
     pub const SMOOTH_LOW: Self = Self::new("smooth low", 0.0, 1.0);
     pub const SMOOTH_HIGH: Self = Self::new("smooth high", 0.0, 1.0);
+    /// The most passes a loop or repeat makes when it sets no limit of its own.
+    pub const LOOP_LIMIT: Self = Self::new("loop limit", 1.0, Self::MAX_ITERATIONS.max);
+    /// How deep Run Macro may nest, the running macro included.
+    pub const RUN_MACRO_DEPTH: Self = Self::new("run macro depth", 1.0, 256.0);
+    /// Matches within this many pixels of each other, in pixels, are one match.
+    pub const CLOSE_MATCH_DISTANCE: Self = Self::new("close match distance (px)", 1.0, 100.0);
+    /// The longest edge of an image kept in the action log, in pixels.
+    pub const LOG_IMAGE_EDGE: Self = Self::new("log image edge (px)", 64.0, 8_192.0);
+    /// An overlay button's glyph size, in points.
+    pub const BUTTON_SIZE: Self = Self::new("button size", 12.0, 128.0);
+    /// An overlay button's corner rounding, in points.
+    pub const CORNER_RADIUS: Self = Self::new("corner radius", 0.0, 64.0);
+    /// An overlay button's border width, in points.
+    pub const BORDER_WIDTH: Self = Self::new("border width", 0.0, 8.0);
+    /// A colour's opacity, 0 (clear) to 255 (opaque).
+    pub const OPACITY: Self = Self::new("opacity", 0.0, 255.0);
+    /// How often an overlay button looks for its items, in milliseconds.
+    pub const GATE_INTERVAL: Self = Self::new("interval (ms)", 100.0, 60_000.0);
 
-    /// Every action field range.
+    /// Every field range.
     pub const ALL: &'static [Self] = &[
         Self::BLUR,
         Self::MATCH_SCALE_PERCENT,
@@ -90,6 +127,16 @@ impl Bounded {
         Self::MAX_ITERATIONS,
         Self::SMOOTH_LOW,
         Self::SMOOTH_HIGH,
+        Self::MACRO_DELAY,
+        Self::OPACITY,
+        Self::GATE_INTERVAL,
+        Self::LOOP_LIMIT,
+        Self::RUN_MACRO_DEPTH,
+        Self::CLOSE_MATCH_DISTANCE,
+        Self::LOG_IMAGE_EDGE,
+        Self::BUTTON_SIZE,
+        Self::CORNER_RADIUS,
+        Self::BORDER_WIDTH,
     ];
 
     /// Whether `v` lies in the range (NaN does not).
@@ -114,6 +161,9 @@ impl Bounded {
         T::from_f64(self.min)..=T::from_f64(self.max)
     }
 }
+
+/// Evaluates every range, so one whose min is past its max fails to build.
+const _: &[Bounded] = Bounded::ALL;
 
 #[cfg(test)]
 mod tests {

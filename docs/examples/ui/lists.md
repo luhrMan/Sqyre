@@ -41,66 +41,66 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Rows
 
 - the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
-  `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
-  `Test: crates/next/sqyre-next-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
+  `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
+  `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 - the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too
-  `Test: crates/next/sqyre-next-app/src/lib.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
+  `Test: crates/sqyre-app/src/lib.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
-  `Test: crates/next/sqyre-next-app/src/lib.rs::the_saved_program_icon_reaches_the_program_list_row`
-  `Test: crates/next/sqyre-next-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`
+  `Test: crates/sqyre-app/src/lib.rs::the_saved_program_icon_reaches_the_program_list_row`
+  `Test: crates/sqyre-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`
 - the one where a row leads with a program icon → it is wider than the same label plain, paints the icon beside the label, and still clicks by its label
-  `Test: crates/next/sqyre-next-ui/src/test.rs::a_row_with_a_program_icon_keeps_its_label_and_click`
-  `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::a_row_with_an_icon_is_wider_than_the_same_label_plain`
+  `Test: crates/sqyre-ui/src/test.rs::a_row_with_a_program_icon_keeps_its_label_and_click`
+  `Test: crates/sqyre-ui/src/widgets/list.rs::a_row_with_an_icon_is_wider_than_the_same_label_plain`
 
 ### Order
 
 - the one where a grouped macro list is reversed with a macro selected → the named groups reverse their order, the trailing Untagged group stays at the end, and the selection stays on the same macro
-  `Test: crates/next/sqyre-next-app/src/lib.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
+  `Test: crates/sqyre-app/src/lib.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
 - the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
-  `Test: crates/next/sqyre-next-app/src/lib.rs::runtime_variables_keep_their_snapshot_order`  
-  `Test: crates/next/sqyre-next-domain/src/action/meta.rs::table_is_every_type_in_order`
+  `Test: crates/sqyre-app/src/lib.rs::runtime_variables_keep_their_snapshot_order`  
+  `Test: crates/sqyre-domain/src/action/meta.rs::table_is_every_type_in_order`
 - the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order with no sort
-  `Test: crates/next/sqyre-next-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
+  `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
 
 ### Filter
 
 - the one where a filter query is typed in another case, spaces around it → rows whose label or keywords hold it as a case-folding subsequence stay; the command palette's matches list A–Z the same way
-  `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
-  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`
+  `Test: crates/sqyre-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
+  `Test: crates/sqyre-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`
 - the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
-  `Test: crates/next/sqyre-next-app/src/lib.rs::empty_and_no_match_states_say_so`
+  `Test: crates/sqyre-app/src/lib.rs::empty_and_no_match_states_say_so`
 - the one where a search row holds a query → its Clear button empties the query
-  `Test: crates/next/sqyre-next-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+  `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
-  `Test: crates/next/sqyre-next-app/src/lib.rs::search_row_expand_and_collapse_all_toggle_every_group`
+  `Test: crates/sqyre-app/src/lib.rs::search_row_expand_and_collapse_all_toggle_every_group`
 - the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
-  `Test: crates/next/sqyre-next-app/src/lib.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
+  `Test: crates/sqyre-app/src/lib.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
 - the one where the settings search is given "advanced" → sections holding advanced settings stay (Sound and Permissions go), General stands selected, and its Worker threads knob shows in the right panel
-  `Test: crates/next/sqyre-next-app/src/lib.rs::settings_search_for_advanced_finds_sections_holding_advanced_knobs`
+  `Test: crates/sqyre-app/src/lib.rs::settings_search_for_advanced_finds_sections_holding_advanced_knobs`
 
 ### Groups
 
 - the one where macros are tagged Farm/Wheat → nested group headers show their counts, and collapsing a group hides its subtree for the session
-  `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
+  `Test: crates/sqyre-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
 - the one where macros have no tag → they gather in a trailing Untagged group at the end of the list
-  `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
+  `Test: crates/sqyre-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
 - the one where a group is collapsed and the app is reopened over the same data → the group is expanded again, its open state never saved
-  `Test: crates/next/sqyre-next-app/src/lib.rs::collapsed_groups_are_not_saved`
+  `Test: crates/sqyre-app/src/lib.rs::collapsed_groups_are_not_saved`
 - the one where Game is bound with a saved icon and tagged Farm, and macros are tagged Game, Game/raid and Farm → the Game and Farm group headers lead with Game's icon, and raid's header carries none
-  `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_group_headers_carry_their_programs_icon`
+  `Test: crates/sqyre-app/src/lib.rs::macro_list_group_headers_carry_their_programs_icon`
 
 ### Selection and keys
 
 - the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
-  `Test: crates/next/sqyre-next-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+  `Test: crates/sqyre-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
-  `Test: crates/next/sqyre-next-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+  `Test: crates/sqyre-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window
-  `Test: crates/next/sqyre-next-app/src/lib.rs::an_outside_selection_scrolls_into_view`
+  `Test: crates/sqyre-app/src/lib.rs::an_outside_selection_scrolls_into_view`
 - the one where the palette stands on its last row and ↓ is pressed, then ↑ → the selection wraps to the first row and back to the last
-  `Test: crates/next/sqyre-next-ui/src/test.rs::palette_arrows_move_and_enter_picks`
+  `Test: crates/sqyre-ui/src/test.rs::palette_arrows_move_and_enter_picks`
 - the one where a `{sco` field offers scone and score, and ↓ ↓ ↑ Enter are pressed → the highlight wraps down to score, back to scone, up to score, and Enter picks it, leaving "plus {score}"
-  `Test: crates/next/sqyre-next-app/src/lib.rs::brace_completion_arrows_wrap_and_enter_picks`
+  `Test: crates/sqyre-app/src/lib.rs::brace_completion_arrows_wrap_and_enter_picks`
 
 ## Out of scope
 

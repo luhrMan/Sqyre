@@ -5,7 +5,7 @@
 # Otherwise re-run inside a privileged Flatpak builder container when Docker
 # is available (typical Devcontainer: tools installed, but userns blocked).
 #
-# Env: SQYRE_PACKAGE=sqyre-next-app builds the sqyre-next binary (default).
+# Env: SQYRE_PACKAGE=sqyre-app builds the sqyre binary (default).
 #
 # Output: bin/com.sqyre.app.flatpak (single-file bundle)
 set -euo pipefail
@@ -36,19 +36,16 @@ flatpak_build_jobs() {
   echo "$half"
 }
 
-# New crates carry no features but test-support/sandbox, so portal
-# capture is enabled on the kept crates selected alongside the app.
-# The app-id stays com.sqyre.app until the crate rename
-# (structure/README.md switch-over step 6).
-SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-next-app}"
+# Portal capture is enabled on the crates selected alongside the app.
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
 case "$SQYRE_PACKAGE" in
-  sqyre-next-app)
-    SQYRE_BINARY="sqyre-next"
-    SQYRE_PACKAGES="-p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
+  sqyre-app)
+    SQYRE_BINARY="sqyre"
+    SQYRE_PACKAGES="-p sqyre-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
     SQYRE_FEATURES="--features portal-capture,portal-shortcuts"
     ;;
   *)
-    echo "SQYRE_PACKAGE must be sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    echo "SQYRE_PACKAGE must be sqyre-app (got $SQYRE_PACKAGE)" >&2
     exit 1
     ;;
 esac
@@ -68,7 +65,7 @@ if [ -z "$APP_VERSION" ] && [ -f "$REPO_ROOT/VERSION" ]; then
 fi
 if [ -z "$APP_VERSION" ]; then
   APP_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
-    "$REPO_ROOT/crates/next/sqyre-next-app/Cargo.toml" | head -1)"
+    "$REPO_ROOT/crates/sqyre-app/Cargo.toml" | head -1)"
 fi
 if [ -z "$APP_VERSION" ]; then
   echo "Could not determine app version (set RELEASE_VERSION or write VERSION)" >&2
@@ -116,7 +113,7 @@ ensure_ocr_models() {
 }
 
 ensure_icon() {
-  ICON="$REPO_ROOT/crates/next/sqyre-next-app/assets/icons/sqyre.png"
+  ICON="$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.png"
   if [ ! -f "$ICON" ]; then
     "$SCRIPT_DIR/../generate-app-icon.sh" 256
   fi

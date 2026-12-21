@@ -6,7 +6,7 @@
 #   lib/           — linked .so deps (walked via ldd)
 #
 # Env overrides:
-#   SQYRE_PACKAGE         — cargo package (default: sqyre-next-app)
+#   SQYRE_PACKAGE         — cargo package (default: sqyre-app)
 #   SQYRE_BUNDLE_NAME     — directory under bin/ (default: sqyre-bundle)
 #   SQYRE_APP_FEATURES    — cargo feature flags (default: --features portal-capture)
 #   CARGO_TARGET_DIR      — where <profile>/<binary> is built
@@ -37,20 +37,19 @@ need_cmd ldd
 need_cmd readlink
 need_cmd file
 
-# New crates carry no features but test-support/sandbox, so portal
-# capture is enabled on the kept crates selected alongside the app:
+# Portal capture is enabled on the crates selected alongside the app:
 # cargo applies each feature name to the selected packages that declare
 # it (sqyre-capture/sqyre-probe: portal-capture, sqyre-hotkeys:
 # portal-shortcuts).
-SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-next-app}"
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
 case "$SQYRE_PACKAGE" in
-  sqyre-next-app)
-    SQYRE_BINARY="sqyre-next"
-    SQYRE_PACKAGES="-p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
+  sqyre-app)
+    SQYRE_BINARY="sqyre"
+    SQYRE_PACKAGES="-p sqyre-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
     DEFAULT_FEATURES="--features portal-capture,portal-shortcuts"
     ;;
   *)
-    echo "SQYRE_PACKAGE must be sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    echo "SQYRE_PACKAGE must be sqyre-app (got $SQYRE_PACKAGE)" >&2
     exit 1
     ;;
 esac

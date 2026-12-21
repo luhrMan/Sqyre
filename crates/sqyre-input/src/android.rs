@@ -6,8 +6,8 @@
 
 use crate::plan::{backend, MovePlan};
 use sqyre_android::{bridge, AndroidError, MouseButton, PointerError, PointerPlanner};
-use sqyre_next_domain::Key;
-use sqyre_next_ports::InputError;
+use sqyre_domain::Key;
+use sqyre_ports::InputError;
 use std::time::Instant;
 
 /// Gestures are dispatched whole, so nothing stays held after a hard exit.

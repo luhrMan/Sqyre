@@ -2,8 +2,8 @@
 //! X connection of its own: capture owns every Sqyre `Display*` and the
 //! portal EIS session.
 
-use sqyre_next_domain::MouseButton;
-use sqyre_next_ports::InputError;
+use sqyre_domain::MouseButton;
+use sqyre_ports::InputError;
 use std::sync::Arc;
 
 /// A kept automation failure, as the input port's error.
@@ -20,7 +20,7 @@ pub(crate) fn input_error(op: &'static str, e: crate::AutomationError) -> InputE
 /// Keys, buttons, the pointer and text over XTest.
 pub trait X11Input: Send + Sync {
     /// Press or release the key with Linux evdev code `evdev`
-    /// ([`sqyre_next_domain::evdev_code`]).
+    /// ([`sqyre_domain::evdev_code`]).
     fn key(&self, evdev: u32, down: bool) -> Result<(), InputError>;
     /// Press or release `button`.
     fn button(&self, button: MouseButton, down: bool) -> Result<(), InputError>;
@@ -48,7 +48,7 @@ pub trait PortalRemoteInput: Send + Sync {
     fn move_pointer(&self, x: i32, y: i32) -> Result<(), InputError>;
     fn click(&self, button: MouseButton, down: bool) -> Result<(), InputError>;
     /// Press or release the key with Linux evdev code `evdev`
-    /// ([`sqyre_next_domain::evdev_code`]).
+    /// ([`sqyre_domain::evdev_code`]).
     fn key(&self, evdev: u32, down: bool) -> Result<(), InputError>;
     fn scroll(&self, up: bool) -> Result<(), InputError>;
     fn note(&self, _msg: &str) {}

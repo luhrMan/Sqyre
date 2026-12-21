@@ -1,28 +1,31 @@
-//! OS-neutral top-level window and process-icon data, plus the
-//! [`WindowDirectory`] port that lists windows and looks up icons.
+//! Top-level windows: what the OS lists, and the port that lists and
+//! activates them. Which window a binding means is decided once, in
+//! [`crate::WindowBinding`], never by the OS code (I7).
 
-use crate::CaptureError;
+use crate::BackendCause;
+use crate::WindowBinding;
+use thiserror::Error;
 
-/// RGBA icon extracted from an OS window or executable.
+/// An icon from an OS window or executable: unmultiplied RGBA, four bytes a
+/// pixel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessIcon {
     pub width: u32,
     pub height: u32,
-    /// Unmultiplied RGBA, `width * height * 4` bytes.
     pub rgba: Vec<u8>,
 }
 
-/// One top-level application window (Focus Window picker, focus gates).
+/// One top-level application window.
 #[derive(Debug, Clone)]
 pub struct WindowInfo {
     pub title: String,
     pub process_name: String,
     pub process_path: String,
-    /// Best-effort OS icon (filled by [`WindowDirectory::open_windows`] when available).
+    /// The OS's icon, when it gave one.
     pub icon: Option<ProcessIcon>,
 }
 
-/// Identity ignores [`WindowInfo::icon`]: the same window with or without an icon is equal.
+/// A window is the same window with or without its icon.
 impl PartialEq for WindowInfo {
     fn eq(&self, other: &Self) -> bool {
         self.title == other.title
@@ -34,7 +37,7 @@ impl PartialEq for WindowInfo {
 impl Eq for WindowInfo {}
 
 impl WindowInfo {
-    /// Human-readable list line: `title  (name — path)`.
+    /// A list line: `title  (name — path)`.
     pub fn label(&self) -> String {
         let title = self.title.trim();
         let title = if title.is_empty() {
@@ -52,69 +55,46 @@ impl WindowInfo {
         }
     }
 
-    /// Program process binding: path, else process name, else title.
-    pub fn process_key(&self) -> String {
-        if !self.process_path.trim().is_empty() {
-            self.process_path.clone()
-        } else if !self.process_name.trim().is_empty() {
-            self.process_name.clone()
-        } else {
-            self.title.clone()
-        }
+    /// What a program binds to: the path, else the process name, else the
+    /// title.
+    pub fn process_key(&self) -> &str {
+        [&self.process_path, &self.process_name, &self.title]
+            .into_iter()
+            .find(|s| !s.trim().is_empty())
+            .map_or("", |s| s.as_str())
     }
 }
 
-/// Lists open top-level windows and resolves process icons (implemented by
-/// `sqyre-capture`; UI takes it as `&dyn WindowDirectory`).
-pub trait WindowDirectory: Send + Sync {
-    /// Open top-level windows with stable executable path and title.
-    fn open_windows(&self) -> Result<Vec<WindowInfo>, CaptureError>;
-    /// Best-effort icon for a bound process (`process_path` + optional `window_title`).
-    fn process_icon(&self, process_path: &str, window_title: &str) -> Option<ProcessIcon>;
+/// Why a window could not be listed or focused.
+#[derive(Debug, Clone, Error)]
+pub enum FocusError {
+    /// No open window matches the binding.
+    #[error("no open window matches {binding}")]
+    NotFound { binding: WindowBinding },
+    /// This platform or build cannot list or focus windows.
+    #[error("focusing windows is not supported here")]
+    Unsupported,
+    /// The window backend failed; `op` names the step.
+    #[error("window focus failed: {op}")]
+    Backend {
+        op: &'static str,
+        #[source]
+        source: BackendCause,
+    },
 }
 
-/// A [`WindowDirectory`] with no windows and no icons (tests, builds without capture).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoWindows;
+/// Lists windows, reports the active one, and activates one it listed. It
+/// matches nothing itself.
+pub trait WindowFocuser: Send + Sync {
+    /// The open top-level windows.
+    fn list(&self) -> Result<Vec<WindowInfo>, FocusError>;
 
-impl WindowDirectory for NoWindows {
-    fn open_windows(&self) -> Result<Vec<WindowInfo>, CaptureError> {
-        Ok(Vec::new())
-    }
+    /// The window that has focus now, when the OS can tell.
+    fn active(&self) -> Result<Option<WindowInfo>, FocusError>;
 
-    fn process_icon(&self, _process_path: &str, _window_title: &str) -> Option<ProcessIcon> {
-        None
-    }
+    /// Bring `window`, one [`Self::list`] gave, to the front.
+    fn activate(&self, window: &WindowInfo) -> Result<(), FocusError>;
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::window;
-
-    #[test]
-    fn label_omits_empty_parts() {
-        assert_eq!(window("T", "n", "/p").label(), "T  (n — /p)");
-        assert_eq!(window("T", "n", "").label(), "T  (n)");
-        assert_eq!(window("", "", "").label(), "(untitled)");
-    }
-
-    #[test]
-    fn process_key_prefers_path_then_name_then_title() {
-        assert_eq!(window("T", "n", "/p").process_key(), "/p");
-        assert_eq!(window("T", "n", " ").process_key(), "n");
-        assert_eq!(window("T", "", "").process_key(), "T");
-    }
-
-    #[test]
-    fn equality_ignores_icon() {
-        let mut a = window("T", "n", "/p");
-        let b = a.clone();
-        a.icon = Some(ProcessIcon {
-            width: 1,
-            height: 1,
-            rgba: vec![0; 4],
-        });
-        assert_eq!(a, b);
-    }
-}
+mod tests;

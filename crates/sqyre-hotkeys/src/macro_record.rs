@@ -1,7 +1,7 @@
 //! Global input capture for macro recording (move / click / key / Esc stop).
 
 use parking_lot::Mutex;
-use sqyre_next_domain::{Key, MouseButton};
+use sqyre_domain::{Key, MouseButton};
 use std::collections::HashSet;
 #[cfg(feature = "hooks")]
 use std::sync::atomic::{AtomicBool, Ordering};

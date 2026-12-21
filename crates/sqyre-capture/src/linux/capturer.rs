@@ -5,7 +5,7 @@ use crate::linux::session::{LinuxCaptureBackend, LinuxSessionInfo};
 use crate::linux::x11::capture::X11Capturer;
 use crate::RgbCapture;
 use image::RgbaImage;
-use sqyre_next_ports::DesktopRect;
+use sqyre_ports::DesktopRect;
 use std::time::Duration;
 
 #[cfg(feature = "portal-capture")]

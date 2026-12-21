@@ -1,9 +1,9 @@
-//! The new tree's capture, session, monitor and window ports, on this crate.
+//! The capture, session, monitor and window ports, on this crate.
 
 use crate::OsCapturer;
 use parking_lot::Mutex;
-use sqyre_next_domain::MonitorSlot;
-use sqyre_next_ports::{
+use sqyre_domain::MonitorSlot;
+use sqyre_ports::{
     BackendCause, Capture, CaptureError, CaptureSession, CaptureStatus, CursorSource, DesktopRect,
     FocusError, FrameToken, Freshness, ImageBuf, Monitor, MonitorLayout, NotReady, ScreenCapturer,
     SessionWarning, WindowBinding, WindowFocuser, WindowInfo,
@@ -228,7 +228,7 @@ pub(crate) fn monitors_from_rects(rects: Vec<DesktopRect>) -> Vec<Monitor> {
 #[cfg(target_os = "linux")]
 mod session {
     use crate::{LinuxCaptureBackend, LinuxSessionInfo, LinuxSessionKind};
-    use sqyre_next_ports::SessionWarning;
+    use sqyre_ports::SessionWarning;
 
     pub(super) fn warning() -> Option<SessionWarning> {
         warning_for(&LinuxSessionInfo::detect())
@@ -249,7 +249,7 @@ mod session {
 
 #[cfg(not(target_os = "linux"))]
 mod session {
-    use sqyre_next_ports::SessionWarning;
+    use sqyre_ports::SessionWarning;
 
     /// Only a Linux session can lack a capture backend.
     pub(super) fn warning() -> Option<SessionWarning> {

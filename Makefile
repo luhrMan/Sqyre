@@ -1,7 +1,7 @@
 # Sqyre build helpers. Default output: ./bin
-# Binary is Rust (sqyre-next-app). Linux AppImage packaging uses the same stack.
+# Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
-.PHONY: all sqyre probe next overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
+.PHONY: all sqyre probe overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
 	coverage coverage-floors check check-fmt check-no-test-support diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
 
@@ -87,11 +87,10 @@ all: sqyre
 
 help:
 	@echo "Targets:"
-	@echo "  all / sqyre  - cargo build (debug) -> $(BIN)/sqyre-next$(BIN_EXT)  [default]"
+	@echo "  all / sqyre  - cargo build (debug) -> $(BIN)/sqyre$(BIN_EXT)  [default]"
 	@echo "  probe        - cargo build (debug) -> $(BIN)/sqyre-probe$(BIN_EXT)"
-	@echo "  next         - cargo build sqyre-next -> $(BIN)/sqyre-next$(BIN_EXT)"
 	@echo "  overlay-hold-check - live Wayland hold regression (ignored test; needs DISPLAY)"
-	@echo "  release      - fmt + check, then cargo build --release (thin LTO) -> $(BIN)/sqyre-next$(BIN_EXT)"
+	@echo "  release      - fmt + check, then cargo build --release (thin LTO) -> $(BIN)/sqyre$(BIN_EXT)"
 	@echo "  release-bundle - Linux: dist profile + OCR embedded -> $(BIN)/sqyre-bundle/ (shipping)"
 	@echo "  dev          - Linux: fast release-bundle prototype -> $(BIN)/sqyre-dev/ (no LTO / no check gate)"
 	@echo "  release-bundle-dhat - same + dhat-heap profiler -> $(BIN)/sqyre-bundle-dhat/ (local leak hunts)"
@@ -99,9 +98,9 @@ help:
 	@echo "                 (Docker MinGW cross on Linux; native on Windows)"
 	@echo "  test         - cargo nextest (fallback: cargo test) + doctest"
 	@echo "  doctest      - cargo test --doc (nextest skips doctests)"
-	@echo "  smoke        - debug build then ./bin/sqyre-next --version"
+	@echo "  smoke        - debug build then ./bin/sqyre --version"
 	@echo "  bench        - criterion benches (match, vision, serialize; not run in CI)"
-	@echo "  android-check - cargo ndk check sqyre-next-app for arm64-v8a (devcontainer)"
+	@echo "  android-check - cargo ndk check sqyre-app for arm64-v8a (devcontainer)"
 	@echo "  check-fmt    - cargo fmt --check"
 	@echo "  fmt          - cargo fmt --all (write)"
 	@echo "  clippy       - cargo clippy --workspace --all-targets (-D warnings; + portal-capture on Linux)"
@@ -114,16 +113,16 @@ help:
 	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
 	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
 	@echo "  clean-sweep  - cargo-sweep target dirs down to SWEEP_MAXSIZE ($(SWEEP_MAXSIZE))"
-	@echo "  run          - cargo run -p sqyre-next-app --bin sqyre-next"
+	@echo "  run          - cargo run -p sqyre-app --bin sqyre"
 	@echo "  ocr-models   - scripts/download-ocr-models.sh"
 	@echo "  docs-media   - regenerate docs/images screenshots"
 	@echo "  appimage     - fmt + check, then AppImage -> $(BIN)/ (Docker fallback if tools missing)"
 	@echo "  flatpak      - fmt + check, then Flatpak bundle -> $(BIN)/com.sqyre.app.flatpak"
 	@echo "                 (RELEASE_VERSION=…; SQYRE_APPIMAGE_FORCE_NATIVE=1)"
 	@echo "  install-desktop - install .desktop + icon for GNOME/Wayland (Linux dev builds)"
-	@echo "  android      - fmt + check, then sideload APK -> $(BIN)/sqyre-next-debug.apk"
+	@echo "  android      - fmt + check, then sideload APK -> $(BIN)/sqyre-debug.apk"
 	@echo "                 (arm64-v8a + x86_64; ANDROID_ABIS=…; ANDROID_PROFILE=release;"
-	@echo "                 ANDROID_FLAVOR=next builds the com.sqyre.next APK; see docs/ANDROID.md)"
+	@echo "                 see docs/ANDROID.md)"
 	@echo "  android-emulator - boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy"
 	@echo "                 (Docker fallback without the SDK)"
 	@echo "  android-emulator-headless - same without a window (scripts/android/emulator.sh screenshot|adb)"
@@ -132,13 +131,12 @@ help:
 $(BIN):
 	mkdir -p $(BIN)
 
-# New crates carry no features but test-support/sandbox. Portal capture
-# is enabled on the kept crates selected alongside the app.
+# Portal capture is enabled on the crates selected alongside the app.
 ifeq ($(HOST_OS),linux)
-  SQYRE_NEXT_PACKAGES := -p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys
+  SQYRE_APP_PACKAGES := -p sqyre-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys
   SQYRE_APP_FEATURES := --features portal-capture,portal-shortcuts
 else
-  SQYRE_NEXT_PACKAGES := -p sqyre-next-app
+  SQYRE_APP_PACKAGES := -p sqyre-app
   SQYRE_APP_FEATURES :=
 endif
 
@@ -146,21 +144,17 @@ sqyre probe release dev release-bundle release-bundle-dhat test doctest coverage
 	windows appimage flatpak clippy: $(OCR_MODELS)
 
 sqyre: $(BIN)
-	$(CARGO) build $(SQYRE_NEXT_PACKAGES) --bin sqyre-next $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
-	cp -f $(TARGET_DIR)/debug/sqyre-next$(BIN_EXT) $(BIN)/sqyre-next$(BIN_EXT)
+	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	cp -f $(TARGET_DIR)/debug/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 probe: $(BIN)
 	$(CARGO) build -p sqyre-probe --features portal-capture $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/debug/sqyre-probe$(BIN_EXT) $(BIN)/sqyre-probe$(BIN_EXT)
 
-next: $(BIN)
-	$(CARGO) build -p sqyre-next-app --bin sqyre-next $(CARGO_FLAGS)
-	cp -f $(TARGET_DIR)/debug/sqyre-next$(BIN_EXT) $(BIN)/sqyre-next$(BIN_EXT)
-
 # Live Mutter/XWayland regression: held Button1 must survive the overlay stall-raise
 # window while click-through is armed. Not run in CI (needs a graphical session).
 overlay-hold-check:
-	$(CARGO) test -p sqyre-next-overlay --lib live_click_through_hold -- --ignored --nocapture $(CARGO_FLAGS)
+	$(CARGO) test -p sqyre-overlay --lib live_click_through_hold -- --ignored --nocapture $(CARGO_FLAGS)
 
 # Sequential fmt → check so release/packaging stays gated under make -j.
 # SQYRE_SKIP_GATE=1 skips it: CI release builds set it because the check job
@@ -174,8 +168,8 @@ else
 endif
 
 release: release-gate $(BIN)
-	$(CARGO) build $(SQYRE_NEXT_PACKAGES) --bin sqyre-next --release $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
-	cp -f $(TARGET_DIR)/release/sqyre-next$(BIN_EXT) $(BIN)/sqyre-next$(BIN_EXT)
+	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --release $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	cp -f $(TARGET_DIR)/release/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 # Portable Linux directory with bundled .so deps (needs patchelf).
 # Skips release-gate (clippy/deny): local packaging only; run `make check` before shipping.
@@ -184,7 +178,7 @@ release-bundle: $(BIN)
 		echo "make release-bundle requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	$(CARGO) build $(SQYRE_NEXT_PACKAGES) --bin sqyre-next --profile dist $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --profile dist $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
 	SQYRE_BUNDLE_SKIP_BUILD=1 SQYRE_CARGO_PROFILE=dist ./scripts/linux/packaging/bundle-release.sh
 
 # Fast prototyping twin of release-bundle: proto profile (release without LTO), separate output dir.
@@ -193,7 +187,7 @@ dev: $(BIN)
 		echo "make dev requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	$(CARGO) build $(SQYRE_NEXT_PACKAGES) --bin sqyre-next --profile proto $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --profile proto $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
 	SQYRE_BUNDLE_SKIP_BUILD=1 \
 		SQYRE_CARGO_PROFILE=proto \
 		SQYRE_BUNDLE_NAME=sqyre-dev \
@@ -207,7 +201,7 @@ release-bundle-dhat: $(BIN)
 		echo "make release-bundle-dhat requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	$(CARGO) build $(SQYRE_NEXT_PACKAGES) --bin sqyre-next --release $(SQYRE_APP_FEATURES) \
+	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --release $(SQYRE_APP_FEATURES) \
 		--target-dir $(TARGET_DIR)-dhat $(CARGO_FLAGS)
 	SQYRE_BUNDLE_SKIP_BUILD=1 \
 		CARGO_TARGET_DIR=$(TARGET_DIR)-dhat \
@@ -249,7 +243,7 @@ doctest:
 	$(CARGO) test --doc --workspace $(CARGO_FLAGS)
 
 smoke: sqyre
-	$(BIN)/sqyre-next$(BIN_EXT) --version
+	$(BIN)/sqyre$(BIN_EXT) --version
 
 # Local-only: do not add to CI. Name each [[bench]] so cargo never runs `--lib`
 # (libtest rejects Criterion CLI flags). Short times are set in the bench sources.
@@ -257,9 +251,9 @@ bench:
 	$(CARGO) bench -p sqyre-match --bench template_match $(CARGO_FLAGS)
 	$(CARGO) bench -p sqyre-capture --bench pixel_swizzle $(CARGO_FLAGS)
 	$(CARGO) bench -p sqyre-vision --bench vision_hot_paths $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-next-serialize --bench macro_codec $(CARGO_FLAGS)
+	$(CARGO) bench -p sqyre-serialize --bench macro_codec $(CARGO_FLAGS)
 
-# Compile-only Android check (devcontainer): sqyre-next-app and platform crates.
+# Compile-only Android check (devcontainer): sqyre-app and platform crates.
 android-check:
 	@CARGO_FLAGS="$(CARGO_FLAGS)" bash scripts/android/check.sh
 
@@ -376,7 +370,7 @@ coverage-floors:
 	./scripts/check-coverage-floors.sh
 
 run:
-	$(CARGO) run -p sqyre-next-app --bin sqyre-next $(CARGO_FLAGS)
+	$(CARGO) run -p sqyre-app --bin sqyre $(CARGO_FLAGS)
 
 ocr-models:
 	./scripts/download-ocr-models.sh
@@ -394,10 +388,10 @@ flatpak: release-gate
 	fi
 	./scripts/linux/packaging/flatpak/build-flatpak.sh
 
-# GNOME/Wayland dock icons need a matching .desktop file (see sqyre-next-app app_id).
+# GNOME/Wayland dock icons need a matching .desktop file (see sqyre-app app_id).
 install-desktop: release $(BIN)
 	@if [ "$(HOST_OS)" != "linux" ]; then \
 		echo "make install-desktop requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	./scripts/linux/packaging/install-desktop.sh $(BIN)/sqyre-next
+	./scripts/linux/packaging/install-desktop.sh $(BIN)/sqyre

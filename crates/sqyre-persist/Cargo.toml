@@ -1,0 +1,25 @@
+[package]
+name = "sqyre-persist"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The Sqyre library: its data folder, db.yaml, and every change to what it stores"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+sqyre-domain = { path = "../sqyre-domain" }
+sqyre-serialize = { path = "../sqyre-serialize" }
+sqyre-validate = { path = "../sqyre-validate" }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tempfile = { workspace = true }
+trybuild = { workspace = true }

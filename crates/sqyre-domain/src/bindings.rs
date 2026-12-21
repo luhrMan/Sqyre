@@ -1,7 +1,8 @@
 //! Produced variable bindings (semantic output/value roles), independent of
 //! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, FieldKind, FieldRef, FieldSpec};
+use crate::{kind, EntityName};
+use crate::{Action, ActionKind, FieldRef, Visit};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +34,7 @@ impl BindingRole {
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VariableBinding {
-    pub name: String,
+    pub name: EntityName<kind::Variable>,
     pub role: BindingRole,
 }
 
@@ -53,24 +54,24 @@ impl ActionKind {
     /// Every named output field (rows included), in wire order.
     pub fn variable_bindings(&self) -> Vec<VariableBinding> {
         let mut out = Vec::new();
-        self.visit(|spec, value| push_outputs(spec, value, &mut out));
+        self.visit(&mut |_, value| push_outputs(value, &mut out));
         out
     }
 }
 
-fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
-    match (spec.kind, value) {
-        (FieldKind::Output(role), FieldRef::Text(name)) if !name.is_empty() => {
-            out.push(VariableBinding {
-                name: name.to_string(),
-                role,
-            })
-        }
-        (FieldKind::Rows(_), FieldRef::Rows(rows)) => {
+fn push_outputs(value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
+    match value {
+        FieldRef::Output(name, role) if !name.is_empty() => out.push(VariableBinding {
+            name: EntityName::<kind::Variable>::new(name),
+            role,
+        }),
+        FieldRef::Rows(rows) => {
             for i in 0..rows.len() {
-                rows.row(i)
-                    .visit(&mut |spec, value| push_outputs(spec, value, out));
+                rows.row(i).visit(&mut |_, value| push_outputs(value, out));
             }
+        }
+        FieldRef::Toggle(Some(fields)) | FieldRef::Nested(fields) => {
+            fields.visit(&mut |_, value| push_outputs(value, out));
         }
         _ => {}
     }
@@ -79,9 +80,11 @@ fn push_outputs(spec: &FieldSpec, value: FieldRef<'_>, out: &mut Vec<VariableBin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ForEachRow;
+    use crate::Millis;
+    use crate::SetVariable;
     use crate::{
-        DetectionBranch, ListColumn, NavOutputs, NavigateSelectData, ScalarValue,
-        VariableAssignment,
+        DetectionBranch, ListColumn, NavOutputs, NavigateSelect, ScalarValue, VariableAssignment,
     };
 
     #[test]
@@ -101,7 +104,7 @@ mod tests {
 
     #[test]
     fn nav_outputs_bind_all_fields_in_wire_order() {
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             outputs: NavOutputs {
                 output_ref: "ref".into(),
                 output_atlas: "a".into(),
@@ -127,7 +130,7 @@ mod tests {
     #[test]
     fn kind_variable_bindings_per_action() {
         // SetVariable skips blank names.
-        let set = ActionKind::SetVariable {
+        let set = ActionKind::SetVariable(SetVariable {
             assignments: vec![
                 VariableAssignment {
                     variable_name: "score".into(),
@@ -135,7 +138,7 @@ mod tests {
                 },
                 VariableAssignment::default(),
             ],
-        };
+        });
         let bindings = set.variable_bindings();
         assert_eq!(bindings.len(), 1);
         assert_eq!(bindings[0].role, BindingRole::Value);
@@ -144,7 +147,7 @@ mod tests {
         let mut detection = DetectionBranch::default();
         detection.coords.output_x_variable = "x".into();
         detection.coords.output_y_variable = "y".into();
-        let search = ActionKind::ImageSearch(Box::new(crate::ImageSearchData {
+        let search = ActionKind::ImageSearch(Box::new(crate::ImageSearch {
             tolerance: 0.95,
             match_method: crate::MatchMethod::CcoeffNormed,
             detection,
@@ -165,7 +168,7 @@ mod tests {
         );
 
         // ForEachRow binds populated output vars only.
-        let fe = ActionKind::ForEachRow {
+        let fe = ActionKind::ForEachRow(ForEachRow {
             name: String::new(),
             sources: vec![
                 ListColumn {
@@ -178,7 +181,7 @@ mod tests {
             start_row: ScalarValue::Int(1),
             end_row: ScalarValue::Int(1),
             subactions: Vec::new(),
-        };
+        });
         assert_eq!(
             fe.variable_bindings(),
             vec![VariableBinding {
@@ -188,7 +191,7 @@ mod tests {
         );
 
         // NavigateSelect delegates to NavOutputs.
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             outputs: NavOutputs {
                 output_row: "r".into(),
                 ..Default::default()
@@ -204,7 +207,7 @@ mod tests {
         );
 
         // Leaf kinds bind nothing.
-        assert!(ActionKind::timed_wait(ScalarValue::Int(0))
+        assert!(ActionKind::timed_wait(Millis(ScalarValue::Int(0)))
             .variable_bindings()
             .is_empty());
     }

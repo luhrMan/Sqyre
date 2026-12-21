@@ -1,5 +1,5 @@
 //! One-time converter for parity gate 3 (`structure/README.md`): rewrites
-//! the pre-rewrite entries still sitting broken in a `sqyre-next` data
+//! the pre-rewrite entries still sitting broken in a `sqyre` data
 //! folder's `db.yaml` into the new wire format, so the owner's copied data
 //! loads with no broken entries left. The deferred converter of the README
 //! ("it could only ship beside the last release before the switch-over"),
@@ -16,10 +16,10 @@
 //!   cargo run --quiet --manifest-path scripts/convert-next-data/Cargo.toml \
 //!       [--dry-run] [--output <file>] [<db.yaml>]
 //!
-//! `<db.yaml>` defaults to `~/.sqyre-next/db.yaml`. Without `--output` the
+//! `<db.yaml>` defaults to `~/.sqyre/db.yaml`. Without `--output` the
 //! file is rewritten in place beside a `db.yaml.bak-<timestamp>` backup.
 //! Nothing is written unless the converted document loads through
-//! `sqyre_next_persist::Library` with zero broken entries; unhandled old
+//! `sqyre_persist::Library` with zero broken entries; unhandled old
 //! shapes abort with a list instead of guessing.
 //!
 //! Transforms (each is identity on already-new entries, so re-running is
@@ -43,7 +43,7 @@
 //!   becomes the nested `select:` press (`click` -> tap, omitted).
 
 use serde_yaml::{Mapping, Value};
-use sqyre_next_persist::{DataDir, EntryError, Library};
+use sqyre_persist::{DataDir, EntryError, Library};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -110,7 +110,7 @@ fn parse_args() -> Result<Args, String> {
         Some(path) => path,
         None => {
             let home = std::env::var_os("HOME").ok_or("HOME is not set; pass the db.yaml path")?;
-            PathBuf::from(home).join(".sqyre-next/db.yaml")
+            PathBuf::from(home).join(".sqyre/db.yaml")
         }
     };
     Ok(Args {
