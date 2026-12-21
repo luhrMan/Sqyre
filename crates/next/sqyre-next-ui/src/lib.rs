@@ -10,11 +10,11 @@
 #[cfg(test)]
 extern crate self as sqyre_next_ui;
 
+pub(crate) mod assets;
 pub(crate) mod layout;
 pub(crate) mod surface;
 pub(crate) mod widgets;
 
-#[cfg(test)]
 mod env;
 mod intent;
 mod jobs;
@@ -48,10 +48,11 @@ pub use widgets::coord::{
 };
 pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
 pub use widgets::image_view::{ImageView, ImageViewState};
-pub use widgets::list::{name_matches, SortDir};
+pub use widgets::list::{name_matches, GroupedListOutcome, GroupedListRow, GroupedMenu, SortDir};
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};
 pub use widgets::tree::{TreeMenuPick, TreeMove, TreeNode, TreeOutcome, TreeRow};
+pub use widgets::ButtonKind;
 
 /// `#[derive(View)]` for view-state types; see the derive's docs.
 pub use sqyre_next_fields_derive::View;

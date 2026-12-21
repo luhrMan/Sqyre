@@ -12,6 +12,26 @@ use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
 
+/// A left-to-right row whose children share one top edge, so a
+/// taller first control cannot pull the next one down
+/// (`layout.md`). Every multi-control row goes through here.
+pub(crate) fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), add)
+        .inner
+}
+
+/// [`row`] that wraps whole children onto the next line when the
+/// row is full (`layout.md`).
+pub(crate) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+        add,
+    )
+    .inner
+}
+
 /// Show `contents` in the container `place` picks.
 #[expect(
     clippy::disallowed_methods,
@@ -56,18 +76,26 @@ pub(crate) fn show_place(
     }
 }
 
+fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut egui::Ui)) {
+    // Sizing is egui's: its default width and persisted panel state
+    // decide, with no range of our own to fight them. Neither side
+    // panel scrolls as a whole: each view owns its scrolling (a
+    // list's virtual rows, a form's scroll area) above its pinned
+    // foot via [`foot`], so navigation and form actions stay
+    // visible (`layout.md`).
+    panel.show(ui, contents);
+}
+
+/// A pinned foot strip at the bottom of the panel `ui` sits in
+/// (`layout.md`): egui's bottom panel reserves its height first,
+/// so shown before the panel's scrolling content it stays
+/// visible while that content scrolls above it.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
-fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut egui::Ui)) {
-    // Sizing is egui's: its default width and persisted panel state
-    // decide, with no range of our own to fight them.
-    panel.show(ui, |ui| {
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, contents);
-    });
+pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut egui::Ui)) {
+    egui::Panel::bottom(*id).show(ui, contents);
 }
 
 /// A window's title from its path's last named segment.

@@ -33,11 +33,11 @@ use sqyre_next_domain::{
 use sqyre_next_executor::{Launch, RunError, RunKit};
 use sqyre_next_persist::{
     DataDir, Draft, InItem, InProgram, Library, LibraryHandle, ListSort, LiveHolders, MaskImage,
-    Op, PersistError, Replace, Retained, Settings, VariantImage,
+    Op, PersistError, ProgramIconImage, Replace, Retained, Settings, VariantImage,
 };
 use sqyre_next_ports::{
     FileFilter, FilePickError, FilePickRequest, FocusError, InputError, PickOutcome, ProcessIcon,
-    RunCatalog, WindowInfo,
+    RunCatalog, Tray, TrayCommand, WindowInfo,
 };
 use sqyre_next_theme::{Palette, Theme};
 use sqyre_next_ui::{
@@ -47,7 +47,9 @@ use sqyre_next_ui::{
 };
 use sqyre_next_validate::{ValidateError, WarningSeg};
 
-use catalog::{build_ref_options, collect_live_filters, LibraryCatalog, LibraryLookup};
+use catalog::{
+    build_ref_options, collect_live_filters, load_program_icons, LibraryCatalog, LibraryLookup,
+};
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
     broken_path, broken_program_path, build_log_rows, chooser_path, palette_path, program_path,
@@ -95,6 +97,9 @@ struct PaletteEntry {
     label: String,
     hint: String,
     icon: ButtonIcon,
+    /// The saved process icon of the program this entry names (or
+    /// reaches into), when it has one.
+    program_icon: Option<Arc<[u8]>>,
     action: PaletteAction,
     jump: bool,
 }
@@ -331,6 +336,27 @@ fn picked_image_as_png(path: &std::path::Path) -> Result<PickedImage, ImagePickE
         .trim()
         .to_string();
     Ok(PickedImage { stem, png })
+}
+
+/// A process icon's RGBA encoded as PNG, the bytes a program
+/// save carries into its icon file; `None` when the pixels do
+/// not fit the size or will not encode.
+fn process_icon_png(icon: &ProcessIcon) -> Option<Arc<[u8]>> {
+    let img = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba.clone())?;
+    let mut out = Vec::new();
+    {
+        let encoder = image::codecs::png::PngEncoder::new(&mut out);
+        use image::ImageEncoder as _;
+        encoder
+            .write_image(
+                img.as_raw(),
+                img.width(),
+                img.height(),
+                image::ExtendedColorType::Rgba8,
+            )
+            .ok()?;
+    }
+    Some(Arc::from(out))
 }
 
 /// A new variant's name from its picked file's stem, with a counter
@@ -851,6 +877,13 @@ pub struct SqyreApp {
     hooks: Option<sqyre_next_adapters::OsHooks>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     hooks_tried: bool,
+    /// The system tray icon, when the platform installed one; its
+    /// picks are drained in `frame` (`poll_tray`).
+    tray: Option<std::rc::Rc<dyn Tray>>,
+    /// Whether the main window hides in the tray. The one copy: the
+    /// tray's check mark mirrors it through `set_hidden`, and every
+    /// hide/show (tray picks today) writes it.
+    tray_hidden: bool,
     /// The Settings section showing now, and the search over them.
     selected_section: SettingsSection,
     settings_query: String,
@@ -1031,9 +1064,10 @@ pub struct SqyreApp {
     /// The OS icon of the last listed or picked window for a
     /// binding, keyed by that binding's (path, title).
     program_window_icon: Option<(String, String, Option<ProcessIcon>)>,
-    /// The selected program's saved process icon bytes, keyed by
-    /// the process path saved with them (derived at refresh).
-    saved_program_icon: Option<(String, Arc<[u8]>)>,
+    /// Every bound program's saved process icon bytes, by name
+    /// key (derived at refresh; the selected program's entry may
+    /// freshen when its file derivation runs).
+    program_icons: std::collections::HashMap<NameKey, Arc<[u8]>>,
     /// The row's effective leading icon for the draft binding.
     program_icon: Option<ProgramIcon>,
 }
@@ -1043,7 +1077,12 @@ impl SqyreApp {
     /// services. A library that did not load still opens (read-only,
     /// its error as a problem); only platform/input failure refuses.
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
-        Self::build(data_dir, AdapterSet::new()?)
+        // The tray's wake closure is the jobs' wake: a menu pick on
+        // the backend's thread repaints the frame that polls it.
+        let jobs = Jobs::new();
+        let wake_jobs = jobs.clone();
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || wake_jobs.wake());
+        Self::build(data_dir, jobs, AdapterSet::new(wake)?)
     }
 
     /// The app this crate's tests run: the same build over the fake
@@ -1051,10 +1090,10 @@ impl SqyreApp {
     /// or sends a keystroke to the developer's desktop.
     #[cfg(test)]
     fn load_headless(data_dir: &DataDir) -> Result<Self, StartupError> {
-        Self::build(data_dir, AdapterSet::fake())
+        Self::build(data_dir, Jobs::new(), AdapterSet::fake())
     }
 
-    fn build(data_dir: &DataDir, adapters: AdapterSet) -> Result<Self, StartupError> {
+    fn build(data_dir: &DataDir, jobs: Jobs, adapters: AdapterSet) -> Result<Self, StartupError> {
         // Startup housekeeping (page-shell): prune the trash
         // older than the keep window. A failure is a problem and
         // a log line, never a refused start.
@@ -1063,7 +1102,6 @@ impl SqyreApp {
         let mut handle = LibraryHandle::load(data_dir);
         let primary_resolution = adapters.monitors.primary_resolution();
         let bridges = Bridges::new(android::continue_source());
-        let jobs = Jobs::new();
         let shared = SharedSinks::default();
         let mut live_filters = collect_live_filters(handle.library());
         let mut seed_error =
@@ -1166,7 +1204,8 @@ impl SqyreApp {
             ListSort::Ascending => SortDir::Ascending,
             ListSort::Descending => SortDir::Descending,
         };
-        let options = Arc::new(build_ref_options(handle.library()));
+        let saved_icons = load_program_icons(handle.library(), data_dir);
+        let options = Arc::new(build_ref_options(handle.library(), &saved_icons));
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.monitors.monitors().len();
@@ -1177,6 +1216,8 @@ impl SqyreApp {
             bridges,
             jobs,
             shell_events,
+            tray: adapters.tray.clone(),
+            tray_hidden: false,
             adapters,
             shared,
             services,
@@ -1328,7 +1369,7 @@ impl SqyreApp {
             image_pick: None,
             window_picker_seen_open: false,
             program_window_icon: None,
-            saved_program_icon: None,
+            program_icons: std::collections::HashMap::new(),
             program_icon: None,
         };
         if let Some(error) = app.handle.load_error() {
@@ -2504,6 +2545,55 @@ impl SqyreApp {
         }
     }
 
+    /// Fill every tree row's program icon from the saved macro
+    /// (`action-tree.md`): the first program the action
+    /// references, or the program a Focus Window's binding
+    /// names; called wherever the tree rows are rebuilt, like
+    /// [`Self::fill_target_tips`].
+    fn fill_program_icons(&mut self) {
+        let library = self.handle.library().clone();
+        let Some(macro_id) = self.selected_macro else {
+            return;
+        };
+        let Some((_, macro_)) = library.macros().by_id(macro_id) else {
+            return;
+        };
+        for row in &mut self.tree_rows {
+            if let TreeNode::Action(id) = row.node {
+                if let Some(action) = macro_.root.find_by_id(id) {
+                    row.program_icon =
+                        Self::action_program_icon(action, &library, &self.program_icons);
+                }
+            }
+        }
+    }
+
+    /// The saved icon of the program `action` leads its row with:
+    /// its first referenced program's, or — for a Focus Window
+    /// not focusing the previous window — the bound program its
+    /// process path (and title, when set) names.
+    fn action_program_icon(
+        action: &Action,
+        library: &Library,
+        icons: &std::collections::HashMap<NameKey, Arc<[u8]>>,
+    ) -> Option<Arc<[u8]>> {
+        let key = match &action.kind {
+            ActionKind::FocusWindow(focus) if !focus.previous => library
+                .programs()
+                .entries()
+                .find(|(_, _, program)| {
+                    let path = program.meta.process_path.trim();
+                    !path.is_empty()
+                        && path == focus.process_path.trim()
+                        && (focus.window_title.trim().is_empty()
+                            || program.meta.window_title.trim() == focus.window_title.trim())
+                })
+                .map(|(_, name, _)| name.key().clone()),
+            _ => view::first_referenced_program(action),
+        }?;
+        icons.get(&key).cloned()
+    }
+
     /// The selected macro's known variable spellings, for
     /// `{variable}`/`@` completion (`fields.md`): declared and
     /// bound names in name order, from the one collection in
@@ -2649,7 +2739,6 @@ impl SqyreApp {
         self.window_picker = None;
         self.window_picker_seen_open = false;
         self.program_window_icon = None;
-        self.saved_program_icon = None;
         self.program_icon = None;
         self.yaml_source = None;
         if let Some(message) = seed_error {
@@ -2700,6 +2789,46 @@ impl SqyreApp {
         self.running_macro = Some(active.name);
         self.sync_overlay_running_mark();
         self.rebuild_palette();
+    }
+
+    /// Apply the tray menu's picks queued since the last frame
+    /// (runs while the window is hidden in the tray, so Focus and
+    /// Quit land there too): Focus shows and focuses, the Hide
+    /// toggle flips, Quit asks the shell to close — never by
+    /// showing the window first.
+    fn poll_tray(&mut self) {
+        let Some(tray) = self.tray.clone() else {
+            return;
+        };
+        for command in tray.poll() {
+            match command {
+                TrayCommand::Focus => self.set_tray_visible(true),
+                TrayCommand::ToggleHidden => self.set_tray_visible(self.tray_hidden),
+                TrayCommand::Quit => {
+                    sqyre_next_ports::diag::set_process_exiting();
+                    sqyre_next_ports::diag::event_log("SQYRE_TRAY", &[("quit", "yes")]);
+                    self.cx.request_quit();
+                }
+            }
+        }
+    }
+
+    /// Show or hide the main window in the tray and record it, so
+    /// the tray's check mark agrees however the window was hidden.
+    /// Showing asks the shell to focus the window it remaps.
+    fn set_tray_visible(&mut self, visible: bool) {
+        self.tray_hidden = !visible;
+        self.cx.set_tray_hidden(self.tray_hidden);
+        if let Some(tray) = &self.tray {
+            tray.set_hidden(self.tray_hidden);
+        }
+        if visible {
+            self.cx.request_focus();
+        }
+        sqyre_next_ports::diag::event_log(
+            "SQYRE_TRAY",
+            &[("visible", if visible { "yes" } else { "no" })],
+        );
     }
 
     fn poll_jobs(&mut self) {
@@ -3008,44 +3137,56 @@ impl SqyreApp {
         let Some(draft) = self.data_draft.take() else {
             return;
         };
-        let (op, scope, edited) = match draft {
+        let (ops, scope, edited) = match draft {
             DataDraft::Program(d) => {
                 let id = d.target().id();
                 let edited = DataBase::Program(d.value.clone());
-                (Op::update(d), program_path(id), edited)
+                let prev_path = match &self.data_base {
+                    Some(DataBase::Program(base)) => base.process_path.clone(),
+                    _ => String::new(),
+                };
+                // The icon the picked window handed over rides
+                // the binding's save in the same commit; a new
+                // binding with no icon drops the stale one.
+                let icon_op = self.program_icon_op(d.target(), &d.value, &prev_path);
+                let mut ops = vec![Op::update(d)];
+                if let Some(icon_op) = icon_op {
+                    ops.push(icon_op);
+                }
+                (ops, program_path(id), edited)
             }
             DataDraft::Item(d) => {
                 let scope = self.data_scope();
                 let edited = DataBase::Item(d.value.clone());
-                (Op::update(d), scope, edited)
+                (vec![Op::update(d)], scope, edited)
             }
             DataDraft::Point(d) => {
                 let scope = self.data_scope();
                 let edited = DataBase::Point(d.value.clone());
-                (Op::update(d), scope, edited)
+                (vec![Op::update(d)], scope, edited)
             }
             DataDraft::SearchArea(d) => {
                 let scope = self.data_scope();
                 let edited = DataBase::SearchArea(d.value.clone());
-                (Op::update(d), scope, edited)
+                (vec![Op::update(d)], scope, edited)
             }
             DataDraft::Mask(d) => {
                 let scope = self.data_scope();
                 let edited = DataBase::Mask(d.value.clone());
-                (Op::update(d), scope, edited)
+                (vec![Op::update(d)], scope, edited)
             }
             DataDraft::Atlas(d) => {
                 let scope = self.data_scope();
                 let edited = DataBase::Atlas(d.value.clone());
-                (Op::update(d), scope, edited)
+                (vec![Op::update(d)], scope, edited)
             }
             DataDraft::OverlayButton(d) => {
                 let scope = self.data_scope();
                 let edited = DataBase::OverlayButton(Box::new(d.value.clone()));
-                (Op::update(*d), scope, edited)
+                (vec![Op::update(*d)], scope, edited)
             }
         };
-        match self.commit_ops(vec![op], &scope) {
+        match self.commit_ops(ops, &scope) {
             true => {
                 self.problems.lock().retain_not_at(&scope);
                 self.data_base = None;
@@ -3067,6 +3208,42 @@ impl SqyreApp {
             (Some(program), None) => program_path(program),
             _ => Path::root(),
         }
+    }
+
+    /// The process-icon change a program save carries beside its
+    /// binding (`data-editor-forms.md`): the icon a listed or
+    /// picked window handed over for exactly this binding, encoded
+    /// as the program's icon file; a binding changed to a path with
+    /// no icon drops the stale file; an unchanged binding, or a
+    /// cleared one, leaves the file alone. An icon that will not
+    /// encode is noted and skipped — the binding still saves.
+    fn program_icon_op(
+        &self,
+        target: sqyre_next_persist::Target<kind::Program>,
+        meta: &ProgramMeta,
+        prev_path: &str,
+    ) -> Option<Op> {
+        let path = meta.process_path.trim();
+        if path.is_empty() {
+            return None;
+        }
+        if let Some((window_path, window_title, Some(icon))) = &self.program_window_icon {
+            if window_path == &meta.process_path && window_title == &meta.window_title {
+                return match process_icon_png(icon) {
+                    Some(png) => Some(Op::set_program_icon(
+                        target,
+                        Some(ProgramIconImage::png(png)),
+                    )),
+                    None => {
+                        sqyre_next_ports::diag::note(
+                            "could not encode a program's process icon; its binding saved without one",
+                        );
+                        None
+                    }
+                };
+            }
+        }
+        (prev_path.trim() != path).then(|| Op::set_program_icon(target, None))
     }
 
     /// Put refused edits back onto a fresh draft over the unchanged
@@ -3619,6 +3796,10 @@ impl SqyreApp {
                 self.rename_text = name.as_str().to_string();
             }
         }
+        // The saved program icons freshen first: the macro rows'
+        // group icons and the tree rows' program icons below read
+        // this refresh's map, not the last one's.
+        self.program_icons = load_program_icons(&library, &self.data_dir);
         self.recompute_macro_rows();
         self.tree_rows = self
             .selected_macro
@@ -3626,6 +3807,7 @@ impl SqyreApp {
             .map(|(_, macro_)| view::build_tree_rows(&macro_.root))
             .unwrap_or_default();
         self.fill_target_tips();
+        self.fill_program_icons();
         if let Some(action_id) = self.selected_action {
             let current = self
                 .selected_macro
@@ -3841,17 +4023,19 @@ impl SqyreApp {
         self.live_filters = collect_live_filters(&library);
         self.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
-        let options = Arc::new(build_ref_options(&library));
+        let program_icons = self.program_icons.clone();
+        let options = Arc::new(build_ref_options(&library, &program_icons));
         let geometries = Arc::new(build_coord_geometries(
             &library,
             &self.data_dir,
             self.primary_resolution,
         ));
-        self.cx = FrameCx::with_geometries(
+        self.cx = FrameCx::with_geometries_and_program_icons(
             self.services.clone(),
             self.problems.clone(),
             options,
             geometries,
+            program_icons,
         );
         self.cx.set_panels(
             self.settings.ui.left_panel_open,
@@ -4122,6 +4306,7 @@ impl SqyreApp {
                 label,
                 hint: hint.to_string(),
                 icon,
+                program_icon: None,
                 action,
                 jump: false,
             });
@@ -4200,6 +4385,7 @@ impl SqyreApp {
                 label: name.as_str().to_string(),
                 hint: "Macro".into(),
                 icon: ButtonIcon::Glyph(glyph::PLAY),
+                program_icon: None,
                 action: PaletteAction::Macro(id),
                 jump: true,
             });
@@ -4208,10 +4394,12 @@ impl SqyreApp {
             if *program_name.key() == temporary {
                 continue;
             }
+            let program_icon = self.program_icons.get(program_name.key()).cloned();
             entries.push(PaletteEntry {
                 label: program_name.as_str().to_string(),
                 hint: "Program".into(),
                 icon: DataTab::Programs.icon(),
+                program_icon: program_icon.clone(),
                 action: PaletteAction::Program(program_id),
                 jump: true,
             });
@@ -4226,6 +4414,7 @@ impl SqyreApp {
                         program_name.as_str()
                     ),
                     icon: tab.icon(),
+                    program_icon: program_icon.clone(),
                     action: PaletteAction::DataEntity(selection.path(program_id)),
                     jump: true,
                 });
@@ -4295,6 +4484,7 @@ impl SqyreApp {
                     label: entry.label.clone(),
                     hint: entry.hint.clone(),
                     icon: entry.icon.clone(),
+                    program_icon: entry.program_icon.clone(),
                 }
             })
             .collect();
@@ -4703,6 +4893,7 @@ impl SqyreApp {
             .map(|(index, window)| WindowPickerRow {
                 label: window.label(),
                 window: index,
+                icon: window.icon.clone(),
                 current: bound
                     && binding
                         .as_ref()
@@ -5009,13 +5200,28 @@ impl SqyreApp {
                 return;
             }
         }
-        if let Some((saved_path, bytes)) = &self.saved_program_icon {
-            if *saved_path == binding.0 {
-                self.program_icon = Some(ProgramIcon::Saved(bytes.clone()));
-                return;
+        // The saved icon while the draft path is the saved path
+        // (the library's meta, read here once per sync).
+        let saved = self.selected_program.and_then(|program_id| {
+            let saved_path = self
+                .handle
+                .library()
+                .programs()
+                .by_id(program_id)
+                .map(|(_, program)| program.meta.process_path.clone());
+            let key = self
+                .program_names
+                .iter()
+                .find(|(id, _)| *id == program_id)
+                .map(|(_, name)| NameKey::of(name));
+            match (key, saved_path) {
+                (Some(key), Some(saved_path)) if saved_path == binding.0 => {
+                    self.program_icons.get(&key).cloned()
+                }
+                _ => None,
             }
-        }
-        self.program_icon = None;
+        });
+        self.program_icon = saved.map(ProgramIcon::Saved);
     }
 
     /// Open a shell surface by its path (the palette, the Add
@@ -5258,6 +5464,7 @@ impl SqyreApp {
                         self.tree_rows = view::build_tree_rows(&macro_.root);
                     }
                     self.fill_target_tips();
+                    self.fill_program_icons();
                 }
             }
             Some(Segment::Action(id)) if self.selected_action != Some(*id) => {
@@ -5288,7 +5495,7 @@ impl SqyreApp {
                 }
                 // A broken macro's list row, by its display-row index:
                 // it has no identity to target, only its name.
-                if let Some(MacroListRow::Broken { name }) = self.macro_rows.get(*index) {
+                if let Some(MacroListRow::Broken { name, .. }) = self.macro_rows.get(*index) {
                     let name = EntityName::<kind::Macro>::new(name.clone());
                     self.selected_broken = Some(name);
                     // Selecting it opens its YAML in the YAML Builder.
@@ -5447,12 +5654,36 @@ impl SqyreApp {
             }
         }
         let descending = self.macro_sort == SortDir::Descending;
+        // Each bound program's name-or-tag paths with its saved
+        // icon: a group header at one of those paths leads with
+        // the icon (`lists.md`). Built owned so the rows borrow
+        // nothing from the library.
+        let program_tag_icons: Vec<(Vec<NameKey>, Arc<[u8]>)> = {
+            let mut out: Vec<(Vec<NameKey>, Arc<[u8]>)> = Vec::new();
+            for (name, program) in self.handle.library().programs().iter() {
+                let Some(icon) = self.program_icons.get(name.key()) else {
+                    continue;
+                };
+                let mut paths: Vec<Vec<NameKey>> = vec![vec![name.key().clone()]];
+                for tag in &program.meta.tags {
+                    let path = tag.key().segments().to_vec();
+                    if !path.is_empty() && !paths.contains(&path) {
+                        paths.push(path);
+                    }
+                }
+                for path in paths {
+                    out.push((path, icon.clone()));
+                }
+            }
+            out
+        };
         fn flatten(
             node: &Node,
             prefix: &mut Vec<NameKey>,
             depth: usize,
             app: &SqyreApp,
             descending: bool,
+            program_tag_icons: &[(Vec<NameKey>, Arc<[u8]>)],
             out: &mut Vec<MacroListRow>,
         ) {
             let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
@@ -5462,6 +5693,9 @@ impl SqyreApp {
                     name: name.clone(),
                     runnable: *runnable,
                     problem: false,
+                    // `depth` is this node's children's level (the
+                    // root's direct macros sit at the top level).
+                    depth,
                 });
             };
             let mut here = node.here.clone();
@@ -5488,21 +5722,44 @@ impl SqyreApp {
                 // when the query clears.
                 let collapsed =
                     app.macro_query.trim().is_empty() && app.collapsed_groups.contains(&group_key);
+                let icons = program_tag_icons
+                    .iter()
+                    .filter(|(path, _)| path == prefix)
+                    .map(|(_, icon)| icon.clone())
+                    .collect();
                 out.push(MacroListRow::Group {
                     key: group_key,
                     label: child.label.clone(),
                     depth,
                     count: child.count(),
                     collapsed,
+                    icons,
                 });
-                if !collapsed {
-                    flatten(child, prefix, depth + 1, app, descending, out);
-                }
+                // Every row is listed, collapsed or not: the tree
+                // view hides a closed group's subtree, and a filter
+                // reopens it by deriving `collapsed: false` above.
+                flatten(
+                    child,
+                    prefix,
+                    depth + 1,
+                    app,
+                    descending,
+                    program_tag_icons,
+                    out,
+                );
                 prefix.pop();
             }
         }
         let mut rows: Vec<MacroListRow> = Vec::new();
-        flatten(&root, &mut Vec::new(), 0, self, descending, &mut rows);
+        flatten(
+            &root,
+            &mut Vec::new(),
+            0,
+            self,
+            descending,
+            &program_tag_icons,
+            &mut rows,
+        );
         // The trailing Untagged group, always last: untagged macros in
         // sort order, then the macros that do not load in name order.
         let mut broken: Vec<String> = self
@@ -5528,20 +5785,20 @@ impl SqyreApp {
                 depth: 0,
                 count: untagged.len() + broken.len(),
                 collapsed: untagged_collapsed,
+                icons: Vec::new(),
             });
-            if !untagged_collapsed {
-                for index in untagged {
-                    let (id, name, runnable, _) = &self.macro_names[index];
-                    rows.push(MacroListRow::Macro {
-                        id: *id,
-                        name: name.clone(),
-                        runnable: *runnable,
-                        problem: false,
-                    });
-                }
-                for name in broken {
-                    rows.push(MacroListRow::Broken { name });
-                }
+            for index in untagged {
+                let (id, name, runnable, _) = &self.macro_names[index];
+                rows.push(MacroListRow::Macro {
+                    id: *id,
+                    name: name.clone(),
+                    runnable: *runnable,
+                    problem: false,
+                    depth: 1,
+                });
+            }
+            for name in broken {
+                rows.push(MacroListRow::Broken { name, depth: 1 });
             }
         }
         self.macro_rows = rows;
@@ -5760,7 +6017,6 @@ impl SqyreApp {
         self.mask_image_bytes = None;
         self.mask_preview_bytes = None;
         self.mask_has_image = false;
-        self.saved_program_icon = None;
         self.atlas_candidates.clear();
         self.atlas_member_paths.clear();
         let Some(program_id) = self.selected_program else {
@@ -5928,14 +6184,18 @@ impl SqyreApp {
                 // No entity selected: the Programs tab's form.
                 // Its saved process icon (when one is on disk)
                 // leads the running-program row while the draft
-                // path is the saved path (`sync_program_icon`).
+                // path is the saved path (`sync_program_icon`);
+                // freshen its entry in the icons map the walk
+                // reads, as at refresh.
                 if self.selected_data.is_none() {
                     if let Some(path) =
                         library.process_icon_file(&self.data_dir, program_name.key())
                     {
                         if let Ok(bytes) = std::fs::read(&path) {
-                            self.saved_program_icon =
-                                Some((program.meta.process_path.clone(), Arc::from(bytes)));
+                            let icon: Arc<[u8]> = Arc::from(bytes);
+                            self.program_icons
+                                .insert(program_name.key().clone(), icon.clone());
+                            self.cx.set_program_icon(program_name.key(), icon);
                         }
                     }
                 }
@@ -8221,6 +8481,7 @@ impl App for SqyreApp {
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
         self.adopt_overlay_run();
         self.poll_jobs();
+        self.poll_tray();
         if let Some((started, events)) = self.bridges.recording.take_finished() {
             self.insert_recorded(started, &events);
         }
@@ -8996,6 +9257,67 @@ mod tests {
             std::fs::read_to_string(&file).unwrap(),
             text,
             "a second unchanged batch rewrites nothing"
+        );
+    }
+
+    /// The tray's Hide toggle hides and shows (each time syncing the
+    /// check mark), and Focus shows a hidden window: the shell's
+    /// tray-hidden state and the focus request follow.
+    #[test]
+    fn tray_hide_toggle_and_focus_drive_the_window_hidden_state() {
+        use sqyre_next_ports::test_support::FakeTray;
+        use sqyre_next_ui::ViewCx as _;
+
+        let (mut app, _dir) = fixture_app();
+        let tray = std::rc::Rc::new(FakeTray::new(true));
+        assert!(tray.is_active());
+        app.tray = Some(tray.clone());
+
+        tray.queue(TrayCommand::ToggleHidden);
+        app.poll_tray();
+        assert!(app.tray_hidden, "the toggle hid the window");
+        assert!(app.cx.tray_hidden(), "the shell was told");
+        assert_eq!(tray.hidden_syncs(), vec![true], "the check mark synced");
+
+        tray.queue(TrayCommand::ToggleHidden);
+        app.poll_tray();
+        assert!(!app.tray_hidden, "the toggle showed it again");
+        assert!(!app.cx.tray_hidden());
+        assert!(app.cx.take_focus_request(), "showing focuses");
+        assert!(
+            !app.cx.take_focus_request(),
+            "the focus request is taken once"
+        );
+
+        tray.queue(TrayCommand::ToggleHidden);
+        app.poll_tray();
+        tray.queue(TrayCommand::Focus);
+        app.poll_tray();
+        assert!(!app.tray_hidden, "Focus showed the hidden window");
+        assert_eq!(tray.hidden_syncs(), vec![true, false, true, false]);
+    }
+
+    /// Quit from the tray asks the shell to close and leaves a
+    /// hidden window hidden (no show-then-teardown flash).
+    #[test]
+    fn tray_quit_requests_close_without_showing_the_window() {
+        use sqyre_next_ports::test_support::FakeTray;
+        use sqyre_next_ui::ViewCx as _;
+
+        let (mut app, _dir) = fixture_app();
+        let tray = std::rc::Rc::new(FakeTray::new(true));
+        app.tray = Some(tray.clone());
+        tray.queue(TrayCommand::ToggleHidden);
+        app.poll_tray();
+        assert!(app.tray_hidden);
+
+        tray.queue(TrayCommand::Quit);
+        app.poll_tray();
+        assert!(app.tray_hidden, "Quit did not show the window");
+        assert!(app.cx.take_quit_request(), "the shell was asked to close");
+        assert!(
+            !app.cx.take_quit_request(),
+            "the quit request is taken once"
         );
     }
 
@@ -11284,6 +11606,28 @@ mod tests {
         app.refresh_derived();
     }
 
+    /// The left panel's view-switch tabs are its pinned foot
+    /// (`layout.md`): with a list far taller than the panel,
+    /// the tabs still stand at the panel's bottom.
+    #[test]
+    fn panel_foot_tabs_stay_visible_with_a_long_list() {
+        let (mut app, _dir) = fixture_app();
+        for index in 0..40 {
+            tagged_macro(&mut app, &format!("Macro{index}"), &[]);
+        }
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let tab = harness
+            .label_rect("Macro tree")
+            .expect("the foot tab renders");
+        let window_bottom = 800.0;
+        assert!(
+            tab[3] > window_bottom - 80.0,
+            "foot tab sits at the panel bottom: {tab:?}"
+        );
+        assert!(tab[1] < tab[3], "foot tab has height: {tab:?}");
+    }
+
     /// The macro list groups by tag path, nested, with counts; a
     /// header click collapses its subtree for the session.
     #[test]
@@ -11309,6 +11653,14 @@ mod tests {
         assert!(
             barley[0][1] < wheat[0][1],
             "direct row above the subgroup's row"
+        );
+        assert!(
+            wheat_header[0][0] > farm[0][0],
+            "the subgroup header indents past its group"
+        );
+        assert!(
+            wheat[0][0] > barley[0][0],
+            "the subgroup's rows indent past the group's direct rows"
         );
         assert!(untagged[0][1] < solo[0][1], "Untagged above its rows");
         assert!(solo[0][1] > wheat[0][1], "Untagged group is trailing");
@@ -11491,7 +11843,10 @@ mod tests {
                 .iter()
                 .any(|r| matches!(r, MacroListRow::Macro { name: n, .. } if n == name))
         };
-        assert!(!row(&harness, "Wheat"), "collapsed group hides its rows");
+        assert!(
+            harness.rects_containing("Wheat").is_empty(),
+            "collapsed group hides its rows"
+        );
 
         harness.type_into_label("Search macros", "wheat");
         harness.run_steps(2);
@@ -11526,7 +11881,7 @@ mod tests {
         harness.state_mut().recompute_macro_rows();
         harness.run_steps(1);
         assert!(
-            !row(&harness, "Wheat"),
+            harness.rects_containing("Wheat").is_empty(),
             "clearing the filter puts the collapse back"
         );
     }
@@ -12843,6 +13198,327 @@ mod tests {
         assert!(
             harness.has_label("/games/farm"),
             "the folder appears, labelled with the path"
+        );
+    }
+
+    #[test]
+    fn saving_a_picked_binding_saves_the_program_icon() {
+        use sqyre_next_ports::test_support::window;
+        use sqyre_next_ui::ViewCx as _;
+        let icon = ProcessIcon {
+            width: 2,
+            height: 2,
+            rgba: [255, 0, 0, 255].repeat(4),
+        };
+        let mut farm = window("Farm Game", "farm", "/games/farm");
+        farm.icon = Some(icon);
+        let (mut app, dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            farm,
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        harness.click_largest_label_containing("Farm Game");
+        harness.run_steps(2);
+        harness.click_label("Save program");
+        harness.run_steps(2);
+        let file = dir.path().join("data/images/process/Game.png");
+        let bytes = std::fs::read(&file).expect("the picked icon saved with the binding");
+        let decoded = image::load_from_memory(&bytes)
+            .expect("the saved icon decodes")
+            .to_rgba8();
+        assert_eq!(decoded.dimensions(), (2, 2));
+        assert_eq!(decoded.get_pixel(0, 0).0, [255, 0, 0, 255]);
+        let state = harness.state();
+        assert!(
+            state.cx.program_icon(&NameKey::of("Game")).is_some(),
+            "the walk now reads the saved icon for Game"
+        );
+        harness.click_label("Undo");
+        harness.run_steps(2);
+        assert!(!file.exists(), "undoing the save takes the icon with it");
+    }
+
+    #[test]
+    fn saving_a_binding_with_no_icon_drops_the_stale_program_icon() {
+        use sqyre_next_ports::test_support::window;
+        let (mut app, dir) = fixture_app();
+        let _game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let icons = dir.path().join("data/images/process");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+        app.refresh_derived();
+        assert!(
+            app.program_icons.contains_key(&NameKey::of("Game")),
+            "the stale icon is loaded before the rebind"
+        );
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        harness.click_largest_label_containing("Zeta Fish");
+        harness.run_steps(2);
+        harness.click_label("Save program");
+        harness.run_steps(2);
+        assert!(
+            !icons.join("Game.png").exists(),
+            "the stale icon went with the new binding"
+        );
+        let state = harness.state();
+        assert_eq!(
+            program_binding(state),
+            ("/games/zeta".to_string(), "Zeta Fish".to_string())
+        );
+        assert!(
+            !state.program_icons.contains_key(&NameKey::of("Game")),
+            "no icon stands for the new binding"
+        );
+    }
+
+    #[test]
+    fn window_picker_rows_carry_the_window_icon() {
+        use sqyre_next_ports::test_support::window;
+        let icon = ProcessIcon {
+            width: 1,
+            height: 1,
+            rgba: vec![0, 255, 0, 255],
+        };
+        let mut farm = window("Farm Game", "farm", "/games/farm");
+        farm.icon = Some(icon.clone());
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_program(&mut app, "Game");
+        select_program(&mut app, _game);
+        app.adapters.windows = Arc::new(sqyre_next_ports::test_support::ListedWindows::new(vec![
+            farm,
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
+        let mut harness = open_data_editor(app);
+        harness.click_label("Pick window");
+        harness.run_steps(6);
+        let picker = harness.state().window_picker.as_ref().expect("picker open");
+        assert_eq!(
+            picker.rows[0].icon,
+            Some(icon),
+            "the farm row carries its icon"
+        );
+        assert!(picker.rows[1].icon.is_none(), "the zeta row carries none");
+    }
+
+    #[test]
+    fn palette_and_ref_options_carry_the_saved_program_icon() {
+        use sqyre_next_ui::ViewCx as _;
+        let (mut app, dir) = fixture_app();
+        let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let _item = commit_item(&mut app, game, "Bag");
+        let icons = dir.path().join("data/images/process");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+        app.refresh_derived();
+        let programs = app.cx.ref_options(EntityKind::Program);
+        let game_option = programs
+            .iter()
+            .find(|option| option.wire == "Game")
+            .expect("Game's program option");
+        assert_eq!(
+            game_option.program_icon.as_deref(),
+            Some(&b"icon-bytes"[..]),
+            "the program option carries Game's icon"
+        );
+        let items = app.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].wire, "Game~Bag");
+        assert_eq!(
+            items[0].program_icon.as_deref(),
+            Some(&b"icon-bytes"[..]),
+            "the item option carries its program's icon"
+        );
+        app.palette_query = "Game".to_string();
+        app.recompute_palette_rows();
+        let row = app
+            .palette_row_views
+            .iter()
+            .find(|row| row.label == "Game")
+            .expect("the program jump row");
+        assert_eq!(
+            row.program_icon.as_deref(),
+            Some(&b"icon-bytes"[..]),
+            "the palette's program row carries the icon"
+        );
+    }
+
+    #[test]
+    fn the_saved_program_icon_reaches_the_program_list_row() {
+        use sqyre_next_ui::ViewCx as _;
+        let (mut app, dir) = fixture_app();
+        let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let icons = dir.path().join("data/images/process");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+        app.refresh_derived();
+        let mut harness = open_data_editor(app);
+        let state = harness.state();
+        assert_eq!(
+            state.cx.program_icon(&NameKey::of("game")).as_deref(),
+            Some(&b"icon-bytes"[..]),
+            "the list row's icon lookup answers by key"
+        );
+        assert!(harness.has_label("Game"), "the row paints beside its icon");
+        harness.click_label("Game");
+        harness.run_steps(2);
+        assert_eq!(harness.state().selected_program, Some(game));
+    }
+
+    #[test]
+    fn tree_rows_carry_the_referenced_programs_icon() {
+        let (mut app, dir) = fixture_app();
+        let _game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let icons = dir.path().join("data/images/process");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+        let created =
+            Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
+        assert!(app.commit_ops(vec![created], &Path::root()));
+        app.refresh_derived();
+        let macro_id = app.macro_names[0].0;
+        let root_id = app
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .expect("macro")
+            .1
+            .root
+            .id;
+        let mut move_action = Action::blank(sqyre_next_domain::ActionType::Move);
+        if let ActionKind::Move(m) = &mut move_action.kind {
+            m.point = sqyre_next_domain::CoordRef::parse("Game~Spawn");
+        }
+        let mut nav_action = Action::blank(sqyre_next_domain::ActionType::NavigateSelect);
+        if let ActionKind::NavigateSelect(d) = &mut nav_action.kind {
+            d.program = EntityName::<kind::Program>::new("Game");
+        }
+        let mut search_action = Action::blank(sqyre_next_domain::ActionType::ImageSearch);
+        if let ActionKind::ImageSearch(s) = &mut search_action.kind {
+            s.targets = vec![ItemRef::parse("Game~Bag")];
+        }
+        let mut focus_action = Action::blank(sqyre_next_domain::ActionType::FocusWindow);
+        if let ActionKind::FocusWindow(f) = &mut focus_action.kind {
+            f.process_path = "/games/farm".to_string();
+            f.window_title = "Farm Game".to_string();
+        }
+        let wait_action = Action::blank(sqyre_next_domain::ActionType::Wait);
+        let insert = |action: Action| {
+            Op::create::<Action>(
+                sqyre_next_persist::InTree {
+                    parent: sqyre_next_domain::TreeNodeRef::Action(root_id),
+                    slot: sqyre_next_domain::InsertSlot::Last,
+                },
+                action,
+            )
+        };
+        assert!(app.commit_ops(
+            vec![
+                insert(move_action),
+                insert(nav_action),
+                insert(search_action),
+                insert(focus_action),
+                insert(wait_action),
+            ],
+            &Path::root()
+        ));
+        app.selected_macro = Some(macro_id);
+        app.refresh_derived();
+        let icon = Some(&b"icon-bytes"[..]);
+        let rows = &app.tree_rows;
+        let by_label = |label: &str| {
+            rows.iter()
+                .find(|row| row.label == label || row.label.starts_with(label))
+                .unwrap_or_else(|| panic!("row {label:?} in {rows:?}"))
+        };
+        assert!(
+            rows[0].program_icon.is_none(),
+            "the root loop names no program"
+        );
+        for (label, what) in [
+            ("Move Game~Spawn", "a Move to Game~Spawn"),
+            ("Navigate Select", "a Navigate Select in Game"),
+            ("Image Search", "an Image Search targeting Game~Bag"),
+            ("Focus Farm Game", "a Focus Window bound as Game"),
+        ] {
+            assert_eq!(
+                by_label(label).program_icon.as_deref(),
+                icon,
+                "{what} leads its row with Game's icon"
+            );
+        }
+        assert!(
+            by_label("Wait").program_icon.is_none(),
+            "a Wait references no program and carries no icon"
+        );
+        assert!(
+            by_label("Move General").program_icon.is_none(),
+            "the blank search's own Move names unbound General, which has no icon"
+        );
+    }
+
+    #[test]
+    fn macro_list_group_headers_carry_their_programs_icon() {
+        let (mut app, dir) = fixture_app();
+        let program = Op::create::<ProgramMeta>(
+            EntityName::<kind::Program>::new("Game"),
+            ProgramMeta {
+                process_path: "/games/farm".to_string(),
+                window_title: "Farm Game".to_string(),
+                tags: vec![TagName::new("Farm")],
+            },
+        );
+        assert!(app.commit_ops(vec![program], &Path::root()));
+        let icons = dir.path().join("data/images/process");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+        let bake = Op::create::<MacroMeta>(
+            EntityName::<kind::Macro>::new("Bake"),
+            MacroMeta {
+                tags: vec![
+                    TagName::new("Game"),
+                    TagName::new("Game/raid"),
+                    TagName::new("Farm"),
+                ],
+                ..MacroMeta::default()
+            },
+        );
+        assert!(app.commit_ops(vec![bake], &Path::root()));
+        app.refresh_derived();
+        let group_icons = |label: &str| {
+            app.macro_rows.iter().find_map(|row| match row {
+                MacroListRow::Group {
+                    label: group,
+                    icons,
+                    ..
+                } if group == label => Some(icons.clone()),
+                _ => None,
+            })
+        };
+        let icon: Vec<Arc<[u8]>> = vec![Arc::from(&b"icon-bytes"[..])];
+        assert_eq!(
+            group_icons("Game"),
+            Some(icon.clone()),
+            "the group named for the program leads with its icon"
+        );
+        assert_eq!(
+            group_icons("Farm"),
+            Some(icon),
+            "the group named by the program's tag leads with its icon too"
+        );
+        assert_eq!(
+            group_icons("raid"),
+            Some(Vec::new()),
+            "a subgroup below the program's path carries none"
         );
     }
 
@@ -15448,6 +16124,66 @@ mod tests {
              not a bottom panel ({status:?} vs toolbar bottom {})",
             macros[3]
         );
+    }
+
+    /// The toolbar opens with the brand shield at its left end,
+    /// on the page tabs' row and in their box; clicking it opens
+    /// the command palette (shell.md).
+    #[test]
+    fn brand_button_opens_the_palette() {
+        let (app, _dir) = fixture_app();
+        let mut harness = sqyre_next_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        let topmost = |label: &str| {
+            harness
+                .label_rects(label)
+                .into_iter()
+                .min_by(|a, b| a[1].total_cmp(&b[1]))
+                .unwrap_or_else(|| panic!("{label} renders"))
+        };
+        let brand = topmost("Sqyre");
+        let macros = topmost("Macros");
+        assert!(
+            brand[0] < macros[0],
+            "the brand stands left of the page tabs ({brand:?} vs {macros:?})"
+        );
+        assert!(
+            (brand[1] - macros[1]).abs() < 2.0,
+            "the brand shares the tabs' row ({brand:?} vs {macros:?})"
+        );
+        assert!(
+            ((brand[3] - brand[1]) - (macros[3] - macros[1])).abs() < 2.0,
+            "the brand fills the one button box ({brand:?} vs {macros:?})"
+        );
+        harness.click_button_label("Sqyre");
+        harness.run_steps(4);
+        assert!(harness.state().palette_open, "the brand opened the palette");
+        assert!(harness.has_label("Search commands"), "its search shows");
+        // While a macro runs, the shield's S animates: frames keep
+        // coming at the spinner's pace instead of the window going idle.
+        harness.press_test_key(sqyre_next_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        assert!(!harness.state().palette_open, "Esc closed the palette");
+        // A run job parked until released below, so the run (and
+        // the brand's animation) survives the frames that follow.
+        let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();
+        let job = harness.state().jobs.spawn(move || {
+            let _ = released_rx.recv();
+        });
+        let state = harness.state_mut();
+        state.running = Some(job);
+        state.running_macro = Some(EntityName::new("Farm"));
+        harness.run_steps(2);
+        assert!(
+            harness.has_label_contains("Running Farm"),
+            "the run cluster names the running macro"
+        );
+        assert!(
+            harness.repaint_delay() < std::time::Duration::from_secs(1),
+            "the brand's S keeps repainting at its pace while running: {:?}",
+            harness.repaint_delay()
+        );
+        drop(released_tx);
     }
 
     /// Leaving a page closes its Logs window first, and settings

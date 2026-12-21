@@ -373,17 +373,6 @@ impl Settings {
             retained_row("ui.data_editor_items_sort", &ui.data_editor_items_sort),
         );
         push_row(&mut rows, retained_row("ui.macro_sort", &ui.macro_sort));
-        for (value, field) in [
-            (ui.window_width, "ui.window_width"),
-            (ui.window_height, "ui.window_height"),
-        ] {
-            if !value.is_finite() || value < 0.0 {
-                rows.push(UnusableRow {
-                    field,
-                    message: "window size cannot be negative".to_string(),
-                });
-            }
-        }
         let overlay = &self.overlay;
         push_row(
             &mut rows,

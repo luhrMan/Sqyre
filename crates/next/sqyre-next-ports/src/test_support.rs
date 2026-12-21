@@ -9,7 +9,8 @@ use crate::{
     Motion, NamedMacro, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrTarget, OcrWord,
     PathRevealer, PickOutcome, PixelInput, PixelSearch, PromptError, PromptOutcome, RevealError,
     RunCatalog, RunPrompt, ScreenCapturer, SearchError, SearchInput, SearchOutput, SessionWarning,
-    StopSignal, Stroke, TemplateSearch, WaitError, WaitOutcome, WindowFocuser, WindowInfo,
+    StopSignal, Stroke, TemplateSearch, Tray, TrayCommand, WaitError, WaitOutcome, WindowFocuser,
+    WindowInfo,
 };
 use parking_lot::Mutex;
 use sqyre_next_domain::{
@@ -530,6 +531,50 @@ impl PathRevealer for RecordingRevealer {
     fn reveal(&self, path: &std::path::Path) -> Result<(), RevealError> {
         self.revealed.lock().push(path.to_path_buf());
         self.answers.lock().pop_front().unwrap_or(Ok(()))
+    }
+}
+
+/// A tray the test drives: commands are queued with [`Self::queue`]
+/// as menu picks, polls drain them in order, and every hidden sync
+/// is recorded.
+#[derive(Debug)]
+pub struct FakeTray {
+    active: bool,
+    queued: Mutex<std::collections::VecDeque<TrayCommand>>,
+    syncs: Mutex<Vec<bool>>,
+}
+
+impl FakeTray {
+    pub fn new(active: bool) -> Self {
+        Self {
+            active,
+            queued: Mutex::default(),
+            syncs: Mutex::default(),
+        }
+    }
+
+    /// Queue one pick, as a menu click would.
+    pub fn queue(&self, command: TrayCommand) {
+        self.queued.lock().push_back(command);
+    }
+
+    /// The hidden states synced so far, in order.
+    pub fn hidden_syncs(&self) -> Vec<bool> {
+        self.syncs.lock().clone()
+    }
+}
+
+impl Tray for FakeTray {
+    fn is_active(&self) -> bool {
+        self.active
+    }
+
+    fn poll(&self) -> Vec<TrayCommand> {
+        self.queued.lock().drain(..).collect()
+    }
+
+    fn set_hidden(&self, hidden: bool) {
+        self.syncs.lock().push(hidden);
     }
 }
 

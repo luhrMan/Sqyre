@@ -10,15 +10,16 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, a field's picker, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - A reference field's picker is the field's selected part: it shows in the right panel, and picking or closing it shows what the right panel showed before.
-- The left and right panels are resizable and can be closed; whether each is open is saved, nothing else about them.
+- The left and right panels are resizable and can be closed; whether each is open is saved, and so are their widths and the window's geometry.
 - The toolbar holds the page tabs (icon buttons in the order Macros, Data Editor, Settings), the page's commands, and the page's status line.
+- The toolbar opens with the Sqyre shield at its left end: it opens the command palette, and while a macro runs the shield's S animates as the loading spinner.
 
 ### Pages
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
-- **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's foot: its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
+- **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot (always visible, [layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
-- **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
+- **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its pinned foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
 - **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings.
 
 ### Builders
@@ -30,7 +31,13 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
 - While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. When a shortcut may act at all is in [surfaces.md](surfaces.md).
-- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z.
+- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one.
+
+### Tray
+
+- The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.
+- Hide application hides the main window in the tray; frames keep flowing while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first.
+- A tray that cannot install is logged and the app runs without one; nothing else changes.
 
 ## Examples
 
@@ -88,6 +95,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line under the toolbar shows the newest problem
   `Test: crates/next/sqyre-next-app/src/lib.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
+- the one where the brand shield at the toolbar's left end is clicked → the palette opens
+  `Test: crates/next/sqyre-next-app/src/lib.rs::brand_button_opens_the_palette`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/next/sqyre-next-app/src/lib.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and the Temporary search area lands in the asking field
@@ -100,8 +109,15 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/next/sqyre-next-app/src/lib.rs::a_declared_variables_form_shows_on_the_right`
 - the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
   `Test: crates/next/sqyre-next-app/src/lib.rs::palette_query_jumps_to_a_program_entity`
+- the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
+- the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown
+  `Test: crates/next/sqyre-next-app/src/lib.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
+- the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
+  `Test: crates/next/sqyre-next-app/src/lib.rs::tray_quit_requests_close_without_showing_the_window`
 
 ## Out of scope
 
+- Closing the window to the tray and starting minimized (the settings exist but are unwired)
 - Runtime Prompt questions (see [waiting-actions.md](../runtime/waiting-actions.md))
 - When preferences are saved (see [settings-preferences.md](settings-preferences.md))

@@ -10,6 +10,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
+- A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
 ### Else and Disable
 
@@ -98,6 +99,13 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/next/sqyre-next-validate/src/lib.rs::ignored_fields_are_unchecked_until_their_mode_uses_them`
 - the one where a Mouse Move's smooth low is above its high → while Smooth is on it is reported on the low field and will not save; while Smooth is off neither end is checked
   `Test: crates/next/sqyre-next-validate/src/lib.rs::smooth_low_above_high_is_rejected_only_while_smooth`
+
+### Program icons
+
+- the one where a macro holds a Move to Game~Spawn, a Navigate Select in Game, an Image Search targeting Game~Bag and a Focus Window bound as Game → each row carries Game's saved icon; the loop, a Wait and a blank search's own Move to unbound General carry none
+  `Test: crates/next/sqyre-next-app/src/lib.rs::tree_rows_carry_the_referenced_programs_icon`
+- the one where a tree row leads with a program icon → its label still renders in the tree
+  `Test: crates/next/sqyre-next-ui/src/test.rs::a_tree_row_with_a_program_icon_still_renders_its_label`
 
 ### Summaries
 

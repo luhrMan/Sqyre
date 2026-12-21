@@ -145,6 +145,16 @@ pub(crate) fn paint(
     }
 }
 
+/// Allocate the one icon square and paint a texture in it (a
+/// program's saved process icon beside its name).
+pub(crate) fn texture_icon(ui: &mut egui::Ui, tex: egui::TextureId) -> egui::Response {
+    let side = sqyre_next_theme::Size::Icon.points();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
+    let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE);
+    Pen::new(ui.painter()).image(tex, rect, uv, egui::Color32::WHITE);
+    response
+}
+
 /// Allocate a square and paint an action icon in it.
 pub(crate) fn action_icon(
     ui: &mut egui::Ui,

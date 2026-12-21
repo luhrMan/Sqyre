@@ -32,6 +32,14 @@ rfd = { workspace = true }
 sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-hotkeys = { path = "../../sqyre-hotkeys", features = ["hooks"] }
 sqyre-probe = { path = "../../sqyre-probe" }
+# The tray icon rasterizes from the brand SVG on the two tray platforms.
+resvg = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tray-icon = { workspace = true }
 
 [dev-dependencies]
 image = { workspace = true }

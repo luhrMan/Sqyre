@@ -6,8 +6,7 @@
 # is available (same path CI uses).
 #
 #   SQYRE_APPIMAGE_SKIP_BUILD=1 — skip cargo; package existing $CARGO_TARGET_DIR/dist/<binary>
-#   SQYRE_PACKAGE=sqyre-next-app — build the new tree's sqyre-next binary
-#                                  (default: sqyre-app / sqyre)
+#   SQYRE_PACKAGE=sqyre-next-app — build the sqyre-next binary (default)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,7 +26,7 @@ if [ -z "$APP_VERSION" ] && [ -f "$REPO_ROOT/VERSION" ]; then
 fi
 if [ -z "$APP_VERSION" ]; then
   APP_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
-    "$REPO_ROOT/crates/sqyre-app/Cargo.toml" | head -1)"
+    "$REPO_ROOT/crates/next/sqyre-next-app/Cargo.toml" | head -1)"
 fi
 if [ -z "$APP_VERSION" ]; then
   echo "Could not determine app version (set RELEASE_VERSION or write VERSION)" >&2
@@ -35,27 +34,17 @@ if [ -z "$APP_VERSION" ]; then
 fi
 export RELEASE_VERSION="$APP_VERSION"
 
-# Package to build (Gate 4, structure/README.md): default is the shipped
-# app, byte-for-byte the old behaviour; sqyre-next-app is the sideloaded
-# new tree. New crates carry no features but test-support/sandbox (the
-# next-skeleton lock), so for the new tree portal capture is enabled on
-# the kept crates selected alongside it: cargo applies each feature name
-# to the selected packages that declare it (sqyre-capture/sqyre-probe:
-# portal-capture, sqyre-hotkeys: portal-shortcuts).
-SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
+# New crates carry no features but test-support/sandbox, so portal
+# capture is enabled on the kept crates selected alongside the app.
+SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-next-app}"
 case "$SQYRE_PACKAGE" in
-  sqyre-app)
-    SQYRE_BINARY="sqyre"
-    SQYRE_PACKAGES="-p sqyre-app"
-    SQYRE_FEATURES="--features portal-capture"
-    ;;
   sqyre-next-app)
     SQYRE_BINARY="sqyre-next"
     SQYRE_PACKAGES="-p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
     SQYRE_FEATURES="--features portal-capture,portal-shortcuts"
     ;;
   *)
-    echo "SQYRE_PACKAGE must be sqyre-app or sqyre-next-app (got $SQYRE_PACKAGE)" >&2
+    echo "SQYRE_PACKAGE must be sqyre-next-app (got $SQYRE_PACKAGE)" >&2
     exit 1
     ;;
 esac

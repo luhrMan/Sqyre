@@ -3,26 +3,19 @@ resolver = "2"
 members = [
     "crates/next/*",
     "crates/sqyre-domain",
-    "crates/sqyre-ui",
-    "crates/sqyre-serialize",
-    "crates/sqyre-validate",
-    "crates/sqyre-persist",
     "crates/sqyre-ports",
-    "crates/sqyre-executor",
     "crates/sqyre-match",
     "crates/sqyre-vision",
     "crates/sqyre-input",
     "crates/sqyre-capture",
     "crates/sqyre-hotkeys",
     "crates/sqyre-update",
-    "crates/sqyre-overlay",
-    "crates/sqyre-app",
     "crates/sqyre-android",
     "crates/sqyre-probe",
 ]
 default-members = [
     "crates/sqyre-match",
-    "crates/sqyre-app",
+    "crates/next/sqyre-next-app",
 ]
 
 [workspace.package]
@@ -114,11 +107,6 @@ opt-level = 3
 
 [workspace.dependencies]
 purecv = { version = "0.12.0", default-features = false, features = ["std", "parallel", "simd"] }
-eframe = "0.36"
-egui = "0.36"
-egui-phosphor = { version = "0.14", default-features = false, features = ["regular", "fill"] }
-egui_ltreeview = "0.9"
-egui_kittest = "0.36"
 pulp = "0.22"
 rayon = "1.12"
 thiserror = "2"

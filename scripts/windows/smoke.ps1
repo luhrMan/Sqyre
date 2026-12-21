@@ -5,7 +5,7 @@
 # running, and a second launch exits via the single-instance lock.
 # Uses the real user profile (%APPDATA%\sqyre, ~\.sqyre): run on CI / VMs only.
 param(
-    [string]$Exe = "target\debug\sqyre.exe",
+    [string]$Exe = "target\debug\sqyre-next.exe",
     [int]$StartupSeconds = 90,
     [int]$AliveSeconds = 15
 )
@@ -25,7 +25,7 @@ $version = (& $Exe --version | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+') { Fail "--version printed '$version' (exit $LASTEXITCODE)" }
 Write-Host "version: $version"
 $help = (& $Exe --help | Out-String)
-if ($LASTEXITCODE -ne 0 -or $help -notmatch 'Usage: sqyre') { Fail "--help output unexpected: $help" }
+if ($LASTEXITCODE -ne 0 -or $help -notmatch 'Usage: sqyre-next') { Fail "--help output unexpected: $help" }
 
 # Fresh profile: skip the first-start permissions popup, which holds the
 # capture/input/hotkey probes back until confirmed.

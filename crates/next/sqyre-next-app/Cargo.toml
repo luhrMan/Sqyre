@@ -42,6 +42,9 @@ sqyre-next-validate = { path = "../sqyre-next-validate" }
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30", features = ["android-native-activity"] }
 
+[build-dependencies]
+winresource = "0.1"
+
 [dev-dependencies]
 serde_json = { workspace = true }
 tempfile = { workspace = true }

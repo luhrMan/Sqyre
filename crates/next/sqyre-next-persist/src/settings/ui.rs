@@ -75,21 +75,6 @@ pub struct UiSettings {
     /// Whether the shell's right panel is open.
     #[field(skip)]
     pub right_panel_open: bool,
-    /// Last main-window width in points (0 = startup default).
-    #[field(skip)]
-    pub window_width: f64,
-    /// Last main-window height in points (0 = startup default).
-    #[field(skip)]
-    pub window_height: f64,
-    /// Last main-window x position in points.
-    #[field(skip)]
-    pub window_pos_x: Option<f64>,
-    /// Last main-window y position in points.
-    #[field(skip)]
-    pub window_pos_y: Option<f64>,
-    /// Whether the window was maximized when Sqyre closed.
-    #[field(skip)]
-    pub window_maximized: bool,
 }
 
 impl Default for UiSettings {
@@ -113,11 +98,6 @@ impl Default for UiSettings {
             macro_sort: Retained::Known(ListSort::Ascending),
             left_panel_open: true,
             right_panel_open: true,
-            window_width: 0.0,
-            window_height: 0.0,
-            window_pos_x: None,
-            window_pos_y: None,
-            window_maximized: false,
         }
     }
 }

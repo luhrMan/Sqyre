@@ -25,6 +25,7 @@ mod run_log;
 mod runtime_vars;
 mod search;
 mod stop;
+mod tray;
 mod wait;
 mod window;
 mod window_binding;
@@ -59,6 +60,7 @@ pub use search::{
     Hit, PixelInput, PixelSearch, SearchError, SearchInput, SearchOutput, TemplateSearch,
 };
 pub use stop::StopSignal;
+pub use tray::{Tray, TrayCommand, TrayError, TRAY_MENU};
 pub use wait::{
     ChordWait, ContinueWaiter, PromptError, PromptOutcome, RunPrompt, WaitError, WaitOutcome,
 };

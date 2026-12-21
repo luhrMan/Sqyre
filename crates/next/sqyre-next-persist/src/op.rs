@@ -153,6 +153,31 @@ impl MaskImage {
     }
 }
 
+/// The PNG bytes of one program's process icon. A program's binding is
+/// its draft; its icon is a file beside the program ops, set or removed
+/// by [`Op::set_program_icon`] in the same commit that saves the binding.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgramIconImage {
+    png: Arc<[u8]>,
+}
+
+impl ProgramIconImage {
+    /// The bytes of an encoded PNG.
+    pub fn png(bytes: impl Into<Arc<[u8]>>) -> Self {
+        Self { png: bytes.into() }
+    }
+
+    /// The encoded PNG.
+    pub fn bytes(&self) -> &[u8] {
+        &self.png
+    }
+
+    /// The bytes, shared with a commit's file step.
+    pub(crate) fn shared(&self) -> Arc<[u8]> {
+        self.png.clone()
+    }
+}
+
 /// How a rename onto a taken name treats the entity holding that name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Replace {
@@ -282,6 +307,20 @@ impl Op {
         }
     }
 
+    /// The program `target`'s process icon set from `image`, replacing
+    /// the one it had, or removed when `image` is `None`. The program's
+    /// binding stays its draft's; this only keeps its icon file in step
+    /// with it. One undo step: the replaced or removed file waits in
+    /// the trash.
+    pub fn set_program_icon(target: Target<kind::Program>, image: Option<ProgramIconImage>) -> Op {
+        Op {
+            change: Change::SetProgramIcon {
+                target: target.id,
+                image,
+            },
+        }
+    }
+
     /// The action moved into list `to` of a tree, at `slot`.
     pub fn move_action(target: Target<kind::Action>, to: TreeNodeRef, slot: InsertSlot) -> Op {
         Op {
@@ -318,6 +357,11 @@ pub(crate) enum Change {
     SetMaskImage {
         target: EntityId<kind::Mask>,
         image: Option<MaskImage>,
+    },
+    /// A program's process icon set from `image`, or removed when `None`.
+    SetProgramIcon {
+        target: EntityId<kind::Program>,
+        image: Option<ProgramIconImage>,
     },
     /// A whole macro document replaces the macro it names (or joins
     /// the library when `replaces` is `None`).

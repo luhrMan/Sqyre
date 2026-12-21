@@ -203,7 +203,21 @@ impl<'a> Surface<'a> {
                 let Some(id) = self.id else {
                     return false;
                 };
-                egui::Modal::new(id).show(ui.ctx(), contents);
+                // A modal sizes to its content, so content
+                // deriving widths from the container feeds back
+                // frame after frame (`layout.md`). Cap the
+                // content at one form row's width — label
+                // column, widest editor, its icon slots, gaps —
+                // from theme steps, so every allocation inside
+                // is stable whatever the modal does.
+                let cap = ui.spacing().text_edit_width
+                    + sqyre_next_theme::Size::LabelColumn.points()
+                    + sqyre_next_theme::Space::Lg.points() * 2.0
+                    + sqyre_next_theme::Size::Icon.points() * 2.0;
+                egui::Modal::new(id).show(ui.ctx(), |ui| {
+                    ui.set_max_width(cap);
+                    contents(ui);
+                });
                 true
             }
             SurfaceKind::Window => {

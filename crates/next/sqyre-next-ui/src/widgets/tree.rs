@@ -3,10 +3,12 @@
 //! A drop becomes a domain `TreeNodeRef` list plus an `InsertSlot`;
 //! the Else folder is a tree-view row, never a domain id.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use egui_ltreeview::{
-    Action as TreeAction, DirPosition, NodeBuilder, TreeView, TreeViewBuilder, TreeViewState,
+    Action as TreeAction, DirPosition, IndentHintStyle, NodeBuilder, TreeView, TreeViewBuilder,
+    TreeViewState,
 };
 use sqyre_next_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
 use sqyre_next_theme::{ActionPastels, Color, Line, Radius};
@@ -73,6 +75,10 @@ pub struct TreeRow {
     /// Image Search only: its resolved targets tinted by filter
     /// inclusion, shown under the tip lines (`action-tree.md`).
     pub targets_tip: Vec<(String, crate::TargetTint)>,
+    /// The saved process icon of the first program this action
+    /// references, when the app stamped one: painted between
+    /// the label and its pills (`lists.md`, `action-tree.md`).
+    pub program_icon: Option<std::sync::Arc<[u8]>>,
 }
 
 /// A completed drag move, ready to commit as one `Op::move_action`.
@@ -126,13 +132,14 @@ struct PreparedPill {
     band_pad_y: f32,
 }
 
-struct Rows<'a> {
-    rows: &'a [TreeRow],
+struct Rows {
     icon_side: Points,
     pastels: ActionPastels,
     weak_color: egui::Color32,
     text_color: egui::Color32,
     danger_color: egui::Color32,
+    /// The palette's success green, for a menu's add entry.
+    success_color: egui::Color32,
     /// The pill fill (the palette's accent wash).
     pill_fill: Color,
     /// The theme warning colour: an unknown variable reference's
@@ -147,6 +154,12 @@ struct Rows<'a> {
     selected: Option<EntityId<kind::Action>>,
     /// A context-menu pick made inside a row's `label_ui`.
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
+    /// A painted row held the keyboard this frame (the shell's
+    /// arrow-key gate, shared with grouped lists).
+    focused: std::rc::Rc<Cell<bool>>,
+    /// Rows' stamped program icons resolved to textures for this
+    /// frame, by node.
+    program_icons: HashMap<TreeNode, egui::TextureId>,
 }
 
 /// The pastel fill of `category` (exhaustive: a new category is a
@@ -162,8 +175,8 @@ fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color {
     }
 }
 
-impl Rows<'_> {
-    fn label_ui(&self, row: &TreeRow) -> impl FnMut(&mut egui::Ui) {
+impl Rows {
+    fn label_ui(&self, row: &TreeRow, tree_focused: bool) -> impl FnMut(&mut egui::Ui) {
         let icon = row.icon.clone();
         let label = row.label.clone();
         let category = row.category;
@@ -172,6 +185,7 @@ impl Rows<'_> {
         let weak = self.weak_color;
         let text = self.text_color;
         let danger = self.danger_color;
+        let success = self.success_color;
         let disabled = row.disabled;
         let problem = row.problem;
         let node = row.node;
@@ -179,9 +193,11 @@ impl Rows<'_> {
         let else_visible = row.else_visible;
         let is_selected = self.selected == Some(node.owner());
         let menu_pick = self.menu_pick.clone();
+        let focused = self.focused.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
         let targets_tip = row.targets_tip.clone();
+        let program_tex = self.program_icons.get(&row.node).copied();
         let pill_fill = self.pill_fill;
         let warning = self.warning;
         let known = self.known.clone();
@@ -261,7 +277,7 @@ impl Rows<'_> {
             } else {
                 ui.spacing().item_spacing.x * prepared.len() as f32
             };
-            ui.horizontal(|ui| {
+            crate::layout::row(ui, |ui| {
                 match category {
                     Some(category) => {
                         paint_badge(ui, &icon, side, pastel(category, &pastels));
@@ -273,7 +289,12 @@ impl Rows<'_> {
                 // A long row label is cut short in its row, with
                 // its whole text as its accessible name and on
                 // hover (`surfaces.md`).
-                let label_max = (ui.available_width() - pills_width - gap).max(0.0);
+                let icon_w = if program_tex.is_some() {
+                    side.get() + ui.spacing().item_spacing.x
+                } else {
+                    0.0
+                };
+                let label_max = (ui.available_width() - pills_width - gap - icon_w).max(0.0);
                 let shown = super::elide::elided_shown(ui, &label, label_max);
                 let response = if disabled {
                     ui.label(egui::RichText::new(&shown).color(weak))
@@ -283,6 +304,11 @@ impl Rows<'_> {
                 super::labeled(&response, egui::Role::Label, true, &label);
                 if shown != label {
                     super::elide::hover_shows_full(ui, &response, &label);
+                }
+                // The referenced program's icon stands between
+                // the label and its pills (`action-tree.md`).
+                if let Some(tex) = program_tex {
+                    icon::texture_icon(ui, tex);
                 }
                 for pill in &prepared {
                     if ui.available_width() < pill.size.x {
@@ -335,9 +361,12 @@ impl Rows<'_> {
                 ui.make_persistent_id(("tree-row-sense", node)),
                 egui::Sense::click(),
             );
+            if sense.has_focus() {
+                focused.set(true);
+            }
             let secondary = sense.secondary_clicked();
             let keyed = is_selected
-                && sense.has_focus()
+                && (tree_focused || sense.has_focus())
                 && ui.input(|i| {
                     i.events.iter().any(|event| {
                         matches!(
@@ -361,50 +390,57 @@ impl Rows<'_> {
                 ui,
                 |ui| {
                     let owner = node.owner();
-                    let items: Vec<(super::icon::ButtonIcon, &str, TreeMenuPick)> = match node {
-                        TreeNode::Action(_) => {
-                            let mut items = vec![(
-                                super::icon::ButtonIcon::Glyph(super::icon::glyph::PENCIL),
-                                "Edit",
-                                TreeMenuPick::Edit(owner),
-                            )];
-                            if has_else && !else_visible {
+                    let items: Vec<(super::icon::ButtonIcon, &str, TreeMenuPick, egui::Color32)> =
+                        match node {
+                            TreeNode::Action(_) => {
+                                let mut items = vec![(
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::PENCIL),
+                                    "Edit",
+                                    TreeMenuPick::Edit(owner),
+                                    text,
+                                )];
+                                if has_else && !else_visible {
+                                    items.push((
+                                        super::icon::ButtonIcon::Glyph(super::icon::glyph::PLUS),
+                                        "Add else",
+                                        TreeMenuPick::AddElse(owner),
+                                        success,
+                                    ));
+                                }
+                                items.push(if disabled {
+                                    (
+                                        super::icon::ButtonIcon::Glyph(super::icon::glyph::PLAY),
+                                        "Enable",
+                                        TreeMenuPick::ToggleDisabled(owner),
+                                        text,
+                                    )
+                                } else {
+                                    (
+                                        super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
+                                        "Disable",
+                                        TreeMenuPick::ToggleDisabled(owner),
+                                        text,
+                                    )
+                                });
                                 items.push((
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::PLUS),
-                                    "Add else",
-                                    TreeMenuPick::AddElse(owner),
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::TRASH),
+                                    "Delete",
+                                    TreeMenuPick::Delete(owner),
+                                    danger,
                                 ));
+                                items
                             }
-                            items.push(if disabled {
-                                (
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::PLAY),
-                                    "Enable",
-                                    TreeMenuPick::ToggleDisabled(owner),
-                                )
-                            } else {
-                                (
+                            TreeNode::Else(_) => {
+                                vec![(
                                     super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
                                     "Disable",
-                                    TreeMenuPick::ToggleDisabled(owner),
-                                )
-                            });
-                            items.push((
-                                super::icon::ButtonIcon::Glyph(super::icon::glyph::TRASH),
-                                "Delete",
-                                TreeMenuPick::Delete(owner),
-                            ));
-                            items
-                        }
-                        TreeNode::Else(_) => {
-                            vec![(
-                                super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
-                                "Disable",
-                                TreeMenuPick::HideElse(owner),
-                            )]
-                        }
-                    };
-                    for (icon, label, pick) in items {
-                        if super::button(ui, &icon, label) {
+                                    TreeMenuPick::HideElse(owner),
+                                    text,
+                                )]
+                            }
+                        };
+                    for (icon, label, pick, tint) in items {
+                        if super::icon_button_tinted(ui, &icon, label, tint, true, "") {
                             *menu_pick.borrow_mut() = Some(pick);
                             crate::surface::close_popups(ui.ctx());
                         }
@@ -456,8 +492,12 @@ fn paint_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, side: Points, fill: Col
 /// The theme-derived colours the tree paints with, handed over
 /// by the shell in one value.
 pub(crate) struct TreeChrome {
+    /// The one icon side every row paints its badge at.
+    pub(crate) icon_side: Points,
     pub(crate) pastels: ActionPastels,
     pub(crate) danger: egui::Color32,
+    /// The palette's success green, for a menu's add entry.
+    pub(crate) success: Color,
     /// The pill fill (the palette's accent wash).
     pub(crate) pill_fill: Color,
     /// The theme warning colour (unknown variable chips).
@@ -468,42 +508,364 @@ pub(crate) struct TreeChrome {
     pub(crate) exclude_tint: Color,
 }
 
-/// Show the tree in a vertical scroll area. `selected` syncs the tree
-/// view's selection to the app's; the outcome reports changes.
+/// One row of the shared tree shell (`lists.md`: the one tree view),
+/// in pre-order, built by the caller from its cached rows.
+pub(crate) struct ShellRow<Id> {
+    pub id: Id,
+    pub depth: usize,
+    pub is_dir: bool,
+    /// A non-selectable dir is a group header: selecting it reports
+    /// nothing (its painter reports clicks as toggles) and the
+    /// arrow keys skip it.
+    pub selectable: bool,
+    /// Dirs only: `Some(open)` syncs openness from the caller every
+    /// frame (a grouped list's session collapse, which a filter can
+    /// override by deriving `open`); `None` leaves openness to the
+    /// view's own state (the action tree).
+    pub open: Option<bool>,
+}
+
+/// What one shell frame produced: the selected selectable row, the
+/// dirs opened or closed, and the raw drag actions for the caller
+/// that allows drag-and-drop to map.
+pub(crate) struct ShellOutcome<Id> {
+    pub selected: Option<Id>,
+    pub toggled: Vec<Id>,
+    pub actions: Vec<TreeAction<Id>>,
+}
+
+/// How the shared shell is shown: drag-and-drop or not, and the
+/// row height every row is built at.
+pub(crate) struct ShellConfig {
+    pub allow_drag_and_drop: bool,
+    pub row_height: f32,
+}
+
+/// The shared tree shell over `egui_ltreeview` (composition: Rust
+/// has no inheritance, and the shell adds what the view lacks —
+/// wrapping arrow keys that skip non-selectable dirs, presented
+/// selection from the caller, openness synced from the caller, and
+/// scroll-to-the-selected-row). `paint(index, tree_focused, ui)`
+/// paints one row's label content; `focused` is set by painters
+/// whose row widget held the keyboard, so the next frame's arrows
+/// are this tree's even before the view itself holds focus.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
+pub(crate) fn tree_shell<Id, F>(
+    ui: &mut egui::Ui,
+    path: &Path,
+    rows: &[ShellRow<Id>],
+    selected: Option<&Id>,
+    config: ShellConfig,
+    focused: &Cell<bool>,
+    paint: F,
+) -> ShellOutcome<Id>
+where
+    Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
+    F: FnMut(usize, bool, &mut egui::Ui),
+{
+    let id = ui.make_persistent_id(path);
+    let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
+    for row in rows {
+        if let Some(open) = row.open {
+            state.set_openness(row.id.clone(), open);
+        }
+    }
+    let by_id: HashMap<Id, usize> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| (row.id.clone(), index))
+        .collect();
+    let selectable = |node: &Id| by_id.get(node).is_some_and(|&index| rows[index].selectable);
+    let open_of = |state: &TreeViewState<Id>, row: &ShellRow<Id>| {
+        row.open
+            .unwrap_or_else(|| state.is_open(&row.id).unwrap_or(true))
+    };
+    let mut outcome = ShellOutcome {
+        selected: None,
+        toggled: Vec::new(),
+        actions: Vec::new(),
+    };
+    // An outside selection syncs in and scrolls into view once
+    // (`lists.md`); a selection the caller already holds does not.
+    let mut reveal: Option<Id> = None;
+    if let Some(selected) = selected {
+        if state.selected().first() != Some(selected) {
+            state.set_one_selected(selected.clone());
+            reveal = Some(selected.clone());
+        }
+    }
+    let tree_focused = ui.memory(|m| m.has_focus(id))
+        || super::coord::temp_state::<bool>(ui.ctx(), id.with("row-focused"));
+    // Plain ↑/↓ while this tree holds the keys: step over the
+    // selectable rows, wrapping (`lists.md`) — the view's own
+    // stepping neither wraps nor skips group headers, and it must
+    // not also step, so the presses are taken before it sees them.
+    // Modified arrows (Alt+Arrow's move, Shift's range) are not
+    // plain and keep their meanings.
+    if tree_focused {
+        if let Some(step) = plain_arrow(ui.ctx()) {
+            ui.input_mut(|i| {
+                crate::view::take_key(&mut i.events, egui::Key::ArrowDown);
+                crate::view::take_key(&mut i.events, egui::Key::ArrowUp);
+            });
+            let visible = visible_selectable(rows, &|row| open_of(&state, row));
+            if !visible.is_empty() {
+                let current = selected
+                    .and_then(|sel| visible.iter().position(|node| node == sel))
+                    .or_else(|| {
+                        state
+                            .selected()
+                            .first()
+                            .and_then(|sel| visible.iter().position(|node| node == sel))
+                    });
+                let target = match current {
+                    Some(index) => visible
+                        [(index as i32 + step).rem_euclid(visible.len() as i32) as usize]
+                        .clone(),
+                    None if step > 0 => visible[0].clone(),
+                    None => visible
+                        .last()
+                        .expect("visible selectable rows are nonempty")
+                        .clone(),
+                };
+                state.set_one_selected(target.clone());
+                outcome.selected = Some(target.clone());
+                reveal = Some(target);
+            }
+        }
+    }
+    // The reveal scroll, in the scroll area's own offset terms: the
+    // target's row top against last frame's offset (kept in temp
+    // state), moved only as far as showing it needs.
+    let stride = config.row_height + ui.spacing().item_spacing.y;
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(id)
+        .auto_shrink([false, false]);
+    if let Some(target) = &reveal {
+        let visible_index = visible_rows(rows, &|row| open_of(&state, row))
+            .iter()
+            .position(|&index| &rows[index].id == target);
+        if let Some(visible_index) = visible_index {
+            let viewport = ui.available_height();
+            let last_offset: f32 = super::coord::temp_state(ui.ctx(), id.with("scroll-offset"));
+            let top = visible_index as f32 * stride;
+            let offset = if top < last_offset {
+                top
+            } else if top + stride > last_offset + viewport {
+                top + stride - viewport
+            } else {
+                last_offset
+            };
+            area = area.vertical_scroll_offset(offset.max(0.0));
+        }
+    }
+    // The view stores each row's label closure in its builder, so
+    // the painter is shared behind a cell and borrowed per row.
+    let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
+    let output = area.show(ui, |ui| {
+        // A finite max width (the scroll width) so row labels are
+        // laid out — and cut short — against the panel, not an
+        // infinite one (`surfaces.md` elision).
+        let width = ui.available_width();
+        let (_response, actions) = TreeView::new(id)
+            .allow_multi_selection(false)
+            .allow_drag_and_drop(config.allow_drag_and_drop)
+            .indent_hint_style(IndentHintStyle::Line)
+            .max_width(width)
+            .show_state(ui, &mut state, |builder| {
+                let mut pos = 0;
+                let level = BuildLevel {
+                    rows,
+                    paint: &paint,
+                    row_height: config.row_height,
+                    allow_drag_and_drop: config.allow_drag_and_drop,
+                    tree_focused,
+                };
+                build_level(builder, &level, &mut pos, 0);
+            });
+        actions
+    });
+    for action in &output.inner {
+        match action {
+            TreeAction::SetSelected(nodes) => {
+                if let Some(node) = nodes.first() {
+                    if selectable(node) {
+                        outcome.selected = Some(node.clone());
+                    }
+                }
+            }
+            TreeAction::Activate(activate) => {
+                if let Some(node) = activate.selected.first() {
+                    if selectable(node) {
+                        outcome.selected = Some(node.clone());
+                    }
+                }
+            }
+            TreeAction::Move(_) | TreeAction::Drag(_) => {
+                outcome.actions.push(action.clone());
+            }
+            TreeAction::DragExternal(_) | TreeAction::MoveExternal(_) => {
+                outcome.actions.push(action.clone());
+            }
+            TreeAction::DirOpened(node) | TreeAction::DirClosed(node) => {
+                outcome.toggled.push(node.clone());
+            }
+        }
+    }
+    super::coord::set_temp_state(ui.ctx(), id.with("row-focused"), focused.get());
+    super::coord::set_temp_state(
+        ui.ctx(),
+        id.with("scroll-offset"),
+        output.state.clamped_offset().y,
+    );
+    state.store(ui, id);
+    outcome
+}
+
+/// The step of a plain (unmodified) ↑/↓ press this frame, if any.
+fn plain_arrow(ctx: &egui::Context) -> Option<i32> {
+    ctx.input(|i| {
+        i.events.iter().find_map(|event| match event {
+            egui::Event::Key {
+                key: egui::Key::ArrowDown,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.is_none() => Some(1),
+            egui::Event::Key {
+                key: egui::Key::ArrowUp,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.is_none() => Some(-1),
+            _ => None,
+        })
+    })
+}
+
+/// The rows the view builds: every row not under a closed dir, in
+/// pre-order (indices into `rows`).
+fn visible_rows<Id>(rows: &[ShellRow<Id>], open_of: &impl Fn(&ShellRow<Id>) -> bool) -> Vec<usize> {
+    let mut visible = Vec::new();
+    let mut enclosing: Vec<bool> = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        enclosing.truncate(row.depth);
+        if enclosing.iter().all(|open| *open) {
+            visible.push(index);
+        }
+        if row.is_dir {
+            enclosing.push(open_of(row));
+        }
+    }
+    visible
+}
+
+/// The visible selectable rows' ids, in shown order.
+fn visible_selectable<Id: Clone>(
+    rows: &[ShellRow<Id>],
+    open_of: &impl Fn(&ShellRow<Id>) -> bool,
+) -> Vec<Id> {
+    visible_rows(rows, open_of)
+        .into_iter()
+        .filter(|&index| rows[index].selectable)
+        .map(|index| rows[index].id.clone())
+        .collect()
+}
+
+/// What building one level needs beside the builder itself.
+struct BuildLevel<'a, Id, F> {
+    rows: &'a [ShellRow<Id>],
+    paint: &'a std::rc::Rc<std::cell::RefCell<F>>,
+    row_height: f32,
+    allow_drag_and_drop: bool,
+    tree_focused: bool,
+}
+
+fn build_level<Id, F>(
+    builder: &mut TreeViewBuilder<'_, Id>,
+    level: &BuildLevel<'_, Id, F>,
+    pos: &mut usize,
+    depth: usize,
+) where
+    Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
+    F: FnMut(usize, bool, &mut egui::Ui),
+{
+    let rows = level.rows;
+    while *pos < rows.len() && rows[*pos].depth == depth {
+        let index = *pos;
+        *pos += 1;
+        let row = &rows[index];
+        let paint_node = std::rc::Rc::clone(level.paint);
+        let tree_focused = level.tree_focused;
+        let label = move |ui: &mut egui::Ui| {
+            paint_node.borrow_mut()(index, tree_focused, ui);
+        };
+        if row.is_dir {
+            let is_open = builder.node(
+                NodeBuilder::dir(row.id.clone())
+                    .height(level.row_height)
+                    .drop_allowed(level.allow_drag_and_drop)
+                    .label_ui(label),
+            );
+            if is_open {
+                build_level(builder, level, pos, depth + 1);
+            } else {
+                // A closed dir's subtree is not built; skip past it
+                // so the siblings below it still are.
+                while *pos < rows.len() && rows[*pos].depth > depth {
+                    *pos += 1;
+                }
+            }
+            builder.close_dir();
+        } else {
+            builder.node(
+                NodeBuilder::leaf(row.id.clone())
+                    .height(level.row_height)
+                    .label_ui(label),
+            );
+        }
+    }
+}
+
+/// Show the action tree in a vertical scroll area. `selected` syncs
+/// the tree view's selection to the app's; the outcome reports
+/// changes.
 pub(crate) fn tree_view(
     ui: &mut egui::Ui,
+    textures: &mut super::texture::TextureStore,
     path: &Path,
     rows: &[TreeRow],
     selected: Option<EntityId<kind::Action>>,
-    icon_side: Points,
     chrome: &TreeChrome,
     known: &sqyre_next_domain::KnownVariableNames,
 ) -> TreeOutcome {
-    let id = ui.make_persistent_id(path);
-    let mut state = TreeViewState::<TreeNode>::load(ui, id).unwrap_or_default();
-    if let Some(selected) = selected {
-        let node = TreeNode::Action(selected);
-        if state.selected() != &[node] {
-            state.set_one_selected(node);
-        }
-    }
+    let icon_side = chrome.icon_side;
     let row_height = ui.spacing().interact_size.y.max(icon_side.get());
     let by_node: HashMap<TreeNode, usize> = rows
         .iter()
         .enumerate()
         .map(|(index, row)| (row.node, index))
         .collect();
+    let focused = std::rc::Rc::new(Cell::new(false));
+    let program_icons: HashMap<TreeNode, egui::TextureId> = rows
+        .iter()
+        .filter_map(|row| {
+            let bytes = row.program_icon.as_deref()?;
+            textures
+                .bytes(ui.ctx(), "program-icon", bytes)
+                .map(|tex| (row.node, tex.id()))
+        })
+        .collect();
     let view = Rows {
-        rows,
         icon_side,
         pastels: chrome.pastels,
         weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
         danger_color: chrome.danger,
+        success_color: to_egui_color(chrome.success),
         pill_fill: chrome.pill_fill,
         warning: chrome.warning,
         known: known.clone(),
@@ -511,46 +873,59 @@ pub(crate) fn tree_view(
         exclude_color: to_egui_color(chrome.exclude_tint),
         selected,
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
+        focused: focused.clone(),
+        program_icons,
     };
+    let shell_rows: Vec<ShellRow<TreeNode>> = rows
+        .iter()
+        .map(|row| ShellRow {
+            id: row.node,
+            depth: row.depth,
+            is_dir: row.is_dir,
+            selectable: true,
+            open: None,
+        })
+        .collect();
+    let selected_node = selected.map(TreeNode::Action);
+    let shell = tree_shell(
+        ui,
+        path,
+        &shell_rows,
+        selected_node.as_ref(),
+        ShellConfig {
+            allow_drag_and_drop: true,
+            row_height,
+        },
+        &focused,
+        |index, tree_focused, ui| {
+            let mut label = view.label_ui(&rows[index], tree_focused);
+            label(ui);
+        },
+    );
     let mut outcome = TreeOutcome::default();
-    egui::ScrollArea::vertical()
-        .id_salt(id)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let (_response, actions) = TreeView::new(id)
-                .allow_multi_selection(false)
-                .allow_drag_and_drop(true)
-                .show_state(ui, &mut state, |builder| {
-                    let mut pos = 0;
-                    build_level(builder, &view, &mut pos, 0, row_height);
-                });
-            for action in &actions {
-                match action {
-                    TreeAction::SetSelected(nodes) => {
-                        if let Some(node) = nodes.first() {
-                            outcome.selected = Some(node.owner());
-                        }
-                    }
-                    TreeAction::Activate(activate) => {
-                        if let Some(node) = activate.selected.first() {
-                            outcome.selected = Some(node.owner());
-                        }
-                    }
-                    TreeAction::Move(dnd) => {
-                        if let Some(mv) = map_move(dnd, rows, &by_node) {
-                            outcome.moved = Some(mv);
-                        }
-                    }
-                    TreeAction::Drag(dnd) => {
-                        if is_invalid_drop(dnd, rows, &by_node) {
-                            dnd.remove_drop_marker(ui);
-                        }
-                    }
-                    TreeAction::DragExternal(_) | TreeAction::MoveExternal(_) => {}
-                    TreeAction::DirOpened(_) | TreeAction::DirClosed(_) => {}
+    if let Some(node) = shell.selected {
+        outcome.selected = Some(node.owner());
+    }
+    for action in &shell.actions {
+        match action {
+            TreeAction::Move(dnd) => {
+                if let Some(mv) = map_move(dnd, rows, &by_node) {
+                    outcome.moved = Some(mv);
                 }
             }
-        });
+            TreeAction::Drag(dnd) => {
+                if is_invalid_drop(dnd, rows, &by_node) {
+                    dnd.remove_drop_marker(ui);
+                }
+            }
+            TreeAction::SetSelected(_)
+            | TreeAction::Activate(_)
+            | TreeAction::DragExternal(_)
+            | TreeAction::MoveExternal(_)
+            | TreeAction::DirOpened(_)
+            | TreeAction::DirClosed(_) => {}
+        }
+    }
     outcome.menu = view.menu_pick.borrow_mut().take();
     // Alt+Arrow moves the selected action beside its sibling, the
     // keyboard twin of a drag drop.
@@ -580,7 +955,6 @@ pub(crate) fn tree_view(
     if let (Some(source), Some(down)) = (selected, move_down) {
         outcome.kbd_move = adjacent_move(rows, source, down);
     }
-    state.store(ui, id);
     outcome
 }
 
@@ -618,37 +992,6 @@ fn adjacent_move(rows: &[TreeRow], source: EntityId<kind::Action>, down: bool) -
         to: list,
         slot,
     })
-}
-
-fn build_level(
-    builder: &mut TreeViewBuilder<'_, TreeNode>,
-    view: &Rows<'_>,
-    pos: &mut usize,
-    depth: usize,
-    row_height: f32,
-) {
-    while *pos < view.rows.len() && view.rows[*pos].depth == depth {
-        let row = &view.rows[*pos];
-        *pos += 1;
-        if row.is_dir {
-            let is_open = builder.node(
-                NodeBuilder::dir(row.node)
-                    .height(row_height)
-                    .drop_allowed(true)
-                    .label_ui(view.label_ui(row)),
-            );
-            if is_open {
-                build_level(builder, view, pos, depth + 1, row_height);
-            }
-            builder.close_dir();
-        } else {
-            builder.node(
-                NodeBuilder::leaf(row.node)
-                    .height(row_height)
-                    .label_ui(view.label_ui(row)),
-            );
-        }
-    }
 }
 
 fn containing_list(
@@ -759,6 +1102,7 @@ mod tests {
             pills: Vec::new(),
             tip: Vec::new(),
             targets_tip: Vec::new(),
+            program_icon: None,
         }
     }
 

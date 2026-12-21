@@ -37,6 +37,8 @@ pub trait CoordEntity: Kind + sealed::Sealed {
     /// `target` under `change`: [`Follow::Clear`] when the change deletes
     /// what it names.
     fn follow_target(target: &mut Self::Target, change: &EntityChange) -> Follow;
+    /// The program `target` is in.
+    fn target_program(target: &Self::Target) -> &EntityName<kind::Program>;
 }
 
 /// What a change did to one reference.
@@ -176,6 +178,13 @@ impl CoordEntity for kind::Point {
             PointTarget::Cell { area, .. } => area.follow(change),
         }
     }
+
+    fn target_program(target: &PointTarget) -> &EntityName<kind::Program> {
+        match target {
+            PointTarget::Point(point) => &point.program,
+            PointTarget::Cell { area, .. } => &area.program,
+        }
+    }
 }
 
 impl CoordEntity for kind::SearchArea {
@@ -202,6 +211,10 @@ impl CoordEntity for kind::SearchArea {
 
     fn follow_target(target: &mut AreaTarget, change: &EntityChange) -> Follow {
         target.area.follow(change)
+    }
+
+    fn target_program(target: &AreaTarget) -> &EntityName<kind::Program> {
+        &target.area.program
     }
 }
 
@@ -246,6 +259,15 @@ impl<K: CoordEntity> CoordRef<K> {
 
     pub fn is_unset(&self) -> bool {
         matches!(self, Self::Unset)
+    }
+
+    /// The program this reference reaches into, when it names an
+    /// entity; a variable or malformed text names none.
+    pub fn program(&self) -> Option<&EntityName<kind::Program>> {
+        match self {
+            Self::Entity(target) => Some(K::target_program(target)),
+            Self::Unset | Self::Var(_) | Self::Malformed(_) => None,
+        }
     }
 
     /// The wire text; empty when unset.
@@ -373,6 +395,18 @@ mod tests {
             Area::cells("Game", "Grid", cells)
         );
         assert_eq!(Area::parse("Game~Grid"), Area::area("Game", "Grid"));
+    }
+
+    #[test]
+    fn only_an_entity_reference_names_its_program() {
+        let game = Some(EntityName::<kind::Program>::new("Game"));
+        assert_eq!(Point::parse("Game~Spot").program(), game.as_ref());
+        assert_eq!(Point::parse("Game~Grid@1,1-2,2").program(), game.as_ref());
+        assert_eq!(Area::parse("Game~Grid@1,1-2,2").program(), game.as_ref());
+        assert_eq!(Area::parse("Game~Grid").program(), game.as_ref());
+        assert_eq!(Point::parse("{Target}").program(), None);
+        assert_eq!(Point::parse("Spot").program(), None);
+        assert_eq!(Point::Unset.program(), None);
     }
 
     #[test]

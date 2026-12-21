@@ -3,8 +3,13 @@
 //! `New` in the search row, a row's commands in its row menu — the
 //! app hands over state and its kind, never a menu of its own.
 
-use sqyre_next_domain::{EntityKind, OpKind};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
+use sqyre_next_domain::{EntityKind, OpKind};
+use sqyre_next_theme::Theme;
+
+use super::button::ButtonKind;
 use super::drawn::Points;
 use super::icon::{glyph, ButtonIcon};
 use crate::intent::Command;
@@ -40,6 +45,36 @@ pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) 
     // text as its accessible name and on hover (`surfaces.md`).
     let shown = super::elide::elided_shown(ui, label, ui.available_width());
     let response = ui.selectable_label(selected, &shown);
+    if shown != label {
+        super::selected(&response, egui::Role::Button, true, selected, label);
+        super::elide::hover_shows_full(ui, &response, label);
+    }
+    response
+}
+
+/// [`list_row_response`] leading with an icon at the one icon size
+/// (`lists.md`: a program's saved process icon beside its name):
+/// one selectable button carrying image and label, so the whole
+/// row clicks. Without an icon it is [`list_row_response`].
+pub(crate) fn list_row_icon_response(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    icon: Option<egui::TextureId>,
+) -> egui::Response {
+    let Some(tex) = icon else {
+        return list_row_response(ui, label, selected);
+    };
+    let side = sqyre_next_theme::Size::Icon.points();
+    let budget = (ui.available_width() - side - ui.spacing().item_spacing.x).max(0.0);
+    let shown = super::elide::elided_shown(ui, label, budget);
+    let image = egui::Image::new((tex, egui::Vec2::splat(side)))
+        .fit_to_exact_size(egui::Vec2::splat(side))
+        .maintain_aspect_ratio(true);
+    let response = ui.add(egui::Button::selectable(
+        selected,
+        (image, egui::RichText::new(&shown)),
+    ));
     if shown != label {
         super::selected(&response, egui::Role::Button, true, selected, label);
         super::elide::hover_shows_full(ui, &response, label);
@@ -179,15 +214,62 @@ pub(crate) struct SearchRowOutcome {
     pub expand_clicked: bool,
 }
 
-/// The search row at a list's top (lists.md): magnifier, field,
-/// clear, then the list's actions — the sort toggle when the list
-/// is name-sorted (`sort` given), expand/collapse all when it is
-/// grouped (`any_collapsed`: whether any group is closed), `New`
-/// when `show_new`. The row is always there, even over an empty
-/// list. The field's hint (`Search {list}`) shows while it is
-/// empty and is its accessible name (`surfaces.md`).
+/// The one search field (`lists.md`, `layout.md`): a bordered
+/// pair with the magnifier inside at the left and the clear
+/// button inside at the right. The clear slot is always
+/// reserved, so appearing or clearing never resizes the field.
+/// Returns the editor's response and whether Clear emptied
+/// the query this frame.
+pub(crate) fn search_field(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    query: &mut String,
+) -> (egui::Response, bool) {
+    let mut cleared = false;
+    let mut response = None;
+    super::pair_frame(ui, theme, |ui| {
+        crate::layout::row(ui, |ui| {
+            super::icon::action_icon(
+                ui,
+                &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
+                Points::from(sqyre_next_theme::Size::Icon),
+                ui.visuals().weak_text_color(),
+            );
+            let editor = super::singleline_frameless_hinted_response(
+                ui,
+                label,
+                query,
+                super::bare_icon_width(ui),
+            );
+            if query.is_empty() {
+                ui.allocate_space(egui::vec2(
+                    super::bare_icon_width(ui) - ui.spacing().item_spacing.x,
+                    ui.spacing().interact_size.y,
+                ));
+            } else if super::icon_button(ui, &ButtonIcon::Glyph(glyph::X), "Clear search") {
+                query.clear();
+                cleared = true;
+            }
+            response = Some(editor);
+        });
+    });
+    (
+        response.expect("the search field paints its editor"),
+        cleared,
+    )
+}
+
+/// The search row at a list's top (lists.md): the bordered
+/// search field, then the list's actions — the sort toggle
+/// when the list is name-sorted (`sort` given), expand or
+/// collapse all when it is grouped (`any_collapsed`), `New`
+/// when `show_new`. The row is always there, even over an
+/// empty list. The field's hint (`Search {list}`) shows while
+/// it is empty and is its accessible name (`surfaces.md`).
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
+    theme: &Theme,
     list: &str,
     query: &mut String,
     sort: Option<&mut SortDir>,
@@ -195,35 +277,40 @@ pub(crate) fn search_row(
     any_collapsed: Option<bool>,
 ) -> SearchRowOutcome {
     let mut outcome = SearchRowOutcome::default();
-    ui.horizontal(|ui| {
-        // Decorative magnifier: the field itself carries the name.
-        super::icon::action_icon(
-            ui,
-            &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
-            Points::from(sqyre_next_theme::Size::Icon),
-            ui.visuals().weak_text_color(),
-        );
-        let label = format!("Search {list}");
-        // Bound the editor by the buttons actually shown beside it,
-        // so the row can never grow the panel past its edge (the
-        // slice's clipping lesson).
-        let buttons = 1
-            + usize::from(!query.is_empty())
-            + usize::from(sort.is_some())
+    crate::layout::row(ui, |ui| {
+        // The search field is one bordered pair (`layout.md`):
+        // magnifier inside at the left, clear slot inside at the
+        // right (always reserved, so typing never shifts the
+        // field), hint as the accessible name. Sort / expand /
+        // new stay outside the pair, after it.
+        let trailing = usize::from(sort.is_some())
             + usize::from(any_collapsed.is_some())
             + usize::from(show_new);
+        // Bound the pair by the trailing buttons actually shown
+        // beside it, so the row can never grow the panel past
+        // its edge (the slice's clipping lesson).
+        // Capped like every editor (`layout.md`): the pair's
+        // width never derives from its container alone, or an
+        // auto-sized window or popup feeds it back each frame.
+        let pair_cap = ui.spacing().text_edit_width + super::bare_icon_width(ui) * 2.0;
+        let pair_width = (ui.available_width() - super::bare_icon_width(ui) * trailing as f32)
+            .min(pair_cap)
+            .max(sqyre_next_theme::Size::ScrollMin.points());
+        let label = format!("Search {list}");
         // Last frame's focus, kept in egui memory: egui surrenders
         // a focused field's focus on Esc before the frame paints,
         // so only the previous frame still knows this field held
         // the keyboard when the Esc press lands.
         let focus_key = ui.make_persistent_id(("search-row-focus", list));
         let was_focused: Option<egui::Id> = super::coord::temp_state(ui.ctx(), focus_key);
-        let response = super::singleline_bounded_hinted_response(
-            ui,
-            &label,
-            query,
-            super::bare_icon_width(ui) * buttons as f32,
-        );
+        let mut field = None;
+        ui.allocate_ui(egui::vec2(pair_width, 0.0), |ui| {
+            field = Some(search_field(ui, theme, &label, query));
+        });
+        let (response, cleared) = field.expect("the search field paints its editor");
+        if cleared {
+            outcome.changed = true;
+        }
         // `/` focuses this search unless another field has focus
         // (surfaces.md).
         let slash = !ui.ctx().egui_wants_keyboard_input()
@@ -262,11 +349,6 @@ pub(crate) fn search_row(
             focus_key,
             response.has_focus().then_some(response.id),
         );
-        if !query.is_empty() && super::icon_button(ui, &ButtonIcon::Glyph(glyph::X), "Clear search")
-        {
-            query.clear();
-            outcome.changed = true;
-        }
         if let Some(sort) = sort {
             let name = sort.name_for(list);
             if super::icon_button(ui, &ButtonIcon::Glyph(sort.glyph()), &name) {
@@ -288,7 +370,15 @@ pub(crate) fn search_row(
             }
         }
         if show_new
-            && super::icon_button(ui, &ButtonIcon::Glyph(glyph::PLUS), &format!("New {list}"))
+            && super::icon_button_kind(
+                ui,
+                &ButtonIcon::Glyph(glyph::PLUS),
+                &format!("New {list}"),
+                ButtonKind::Create,
+                theme,
+                true,
+                "",
+            )
         {
             outcome.new_clicked = true;
         }
@@ -303,35 +393,53 @@ pub(crate) struct MenuItem {
     pub command: Command,
     pub label: &'static str,
     pub icon: ButtonIcon,
+    pub kind: ButtonKind,
 }
 
 /// The row-menu entries `kind` allows, in menu order: `New` lives
 /// in the search row and `Move` is drag-and-drop, never menu rows.
 pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
     fn item(op: OpKind) -> Option<MenuItem> {
-        let (command, label, icon) = match op {
-            OpKind::Duplicate => (Command::Duplicate, "Duplicate", glyph::COPY),
-            OpKind::Rename => (Command::Rename, "Rename", glyph::PENCIL),
-            OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH),
+        let (command, label, icon, kind) = match op {
+            OpKind::Duplicate => (
+                Command::Duplicate,
+                "Duplicate",
+                glyph::COPY,
+                ButtonKind::Neutral,
+            ),
+            OpKind::Rename => (
+                Command::Rename,
+                "Rename",
+                glyph::PENCIL,
+                ButtonKind::Neutral,
+            ),
+            OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH, ButtonKind::Danger),
             OpKind::New | OpKind::Move => return None,
         };
         Some(MenuItem {
             command,
             label,
             icon: ButtonIcon::Glyph(icon),
+            kind,
         })
     }
     kind.ops().iter().filter_map(|&op| item(op)).collect()
 }
 
-/// Open on a secondary click on the row, or Shift+F10 while the row
-/// holds focus (surfaces.md). The anchor is the pointer for a
-/// click, the row's rect for the keyboard.
-fn row_menu_open(ui: &egui::Ui, row: &egui::Response) -> (bool, egui::PopupAnchor) {
+/// Open on a secondary click on the row, or Shift+F10 while the
+/// row holds the keys (`keyed_focus`: the row widget's own focus,
+/// or the tree view's focus with this row selected — a tree row's
+/// keys live on the view, not the row). The anchor is the pointer
+/// for a click, the row's rect for the keyboard.
+fn row_menu_open(
+    ui: &egui::Ui,
+    row: &egui::Response,
+    keyed_focus: bool,
+) -> (bool, egui::PopupAnchor) {
     let secondary = row.secondary_clicked();
     // The event itself, not the modifiers snapshot: a pressed
     // Shift+F10 key event is the chord, wherever it is seen.
-    let keyed = row.has_focus()
+    let keyed = keyed_focus
         && ui.input(|i| {
             i.events.iter().any(|e| {
                 matches!(
@@ -360,25 +468,168 @@ fn row_menu_open(ui: &egui::Ui, row: &egui::Response) -> (bool, egui::PopupAncho
 /// menu state keys by it).
 pub(crate) fn menu_row(
     ui: &mut egui::Ui,
+    theme: &Theme,
     path: &Path,
     label: &str,
     selected: bool,
     items: &[MenuItem],
 ) -> (bool, Option<Command>, bool) {
-    let response = list_row_response(ui, label, selected);
+    menu_row_with_icon(ui, theme, path, label, selected, items, None)
+}
+
+/// [`menu_row`] leading with an icon at the one icon size
+/// (`lists.md`): a program row's saved process icon beside its
+/// name, one selectable button for the whole row.
+pub(crate) fn menu_row_with_icon(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    path: &Path,
+    label: &str,
+    selected: bool,
+    items: &[MenuItem],
+    icon: Option<egui::TextureId>,
+) -> (bool, Option<Command>, bool) {
+    let response = list_row_icon_response(ui, label, selected, icon);
     let clicked = response.clicked();
-    let (open_now, anchor) = row_menu_open(ui, &response);
+    let (open_now, anchor) = row_menu_open(ui, &response, response.has_focus());
     let id = ui.make_persistent_id(path);
+    let picked = menu_pick(ui, theme, id, anchor, open_now, items);
+    (clicked, picked, response.has_focus())
+}
+
+/// The row menu itself, anchored and opened as [`row_menu_open`]
+/// decided: a pick is the chosen command.
+fn menu_pick(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    id: egui::Id,
+    anchor: egui::PopupAnchor,
+    open_now: bool,
+    items: &[MenuItem],
+) -> Option<Command> {
     let mut picked = None;
     surface::Surface::context_menu(id, anchor, open_now).show(ui, |ui| {
         for item in items {
-            if super::button(ui, &item.icon, item.label) {
+            if super::icon_button_kind(ui, &item.icon, item.label, item.kind, theme, true, "") {
                 picked = Some(item.command);
                 surface::close_popups(ui.ctx());
             }
         }
     });
-    (clicked, picked, response.has_focus())
+    picked
+}
+
+/// One row of a grouped tree list (`lists.md`): a group header
+/// (`group`, non-selectable, its `open` synced from the caller's
+/// session collapse) or a leaf. `menu` is a leaf's row-menu
+/// target; a menu-less leaf (a broken entry) has none.
+#[derive(Clone, Debug)]
+pub struct GroupedListRow<Id> {
+    pub id: Id,
+    pub depth: usize,
+    pub label: String,
+    pub group: bool,
+    pub open: bool,
+    pub problem: bool,
+    pub menu: Option<GroupedMenu>,
+    /// Programs' saved process icons leading this row (`lists.md`):
+    /// a tag group's programs' icons, in the app's order; empty
+    /// for a row with none.
+    pub icons: Vec<std::sync::Arc<[u8]>>,
+}
+
+/// A grouped leaf's row-menu target: its path (a pick runs there)
+/// and its kind (the menu its ops allow).
+#[derive(Clone, Debug)]
+pub struct GroupedMenu {
+    pub path: Path,
+    pub kind: EntityKind,
+}
+
+/// What one grouped-list frame produced: the leaf clicked,
+/// arrowed to or activated, and the groups opened or closed
+/// (closer, double-click, or a click on the header itself).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupedListOutcome<Id> {
+    pub selected: Option<Id>,
+    pub toggled: Vec<Id>,
+}
+
+/// The grouped list's row painter for the tree shell: group
+/// headers are plain rows whose click toggles (the view's closer
+/// toggles too, reported by the shell); leaves are the one list's
+/// rows — a problem appends its mark to the label, a menu leaf
+/// carries its kind's row menu. Outcomes land in cells the shell's
+/// caller reads after the frame.
+pub(crate) struct GroupedRows<'a, Id> {
+    pub rows: &'a [GroupedListRow<Id>],
+    /// Rows' leading program icons resolved for this frame,
+    /// aligned by index with `rows`.
+    pub(crate) icons: &'a [Vec<egui::TextureId>],
+    pub theme: &'a Theme,
+    pub selected: Option<&'a Id>,
+    pub clicked: Rc<RefCell<Option<Id>>>,
+    pub toggled: Rc<RefCell<Vec<Id>>>,
+    pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
+    pub focused: Rc<Cell<bool>>,
+}
+
+impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
+    pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
+        let row = &self.rows[index];
+        let label = if row.problem {
+            format!("{} ⚠", row.label)
+        } else {
+            row.label.clone()
+        };
+        if row.group {
+            // Programs' icons lead their group's header
+            // (`lists.md`); the header's label still toggles.
+            let response = if self.icons[index].is_empty() {
+                list_row_response(ui, &label, false)
+            } else {
+                crate::layout::row(ui, |ui| {
+                    for tex in &self.icons[index] {
+                        super::icon::texture_icon(ui, *tex);
+                    }
+                    list_row_icon_response(ui, &label, false, None)
+                })
+            };
+            if response.has_focus() {
+                self.focused.set(true);
+            }
+            if response.clicked() {
+                self.toggled.borrow_mut().push(row.id.clone());
+            }
+            return;
+        }
+        let is_selected = self.selected == Some(&row.id);
+        let leaf_icon = self.icons[index].first().copied();
+        let (clicked, command, focused) = match &row.menu {
+            Some(menu) => {
+                let response = list_row_icon_response(ui, &label, is_selected, leaf_icon);
+                let items = row_menu_items(menu.kind);
+                let (open_now, anchor) =
+                    row_menu_open(ui, &response, response.has_focus() || tree_focused);
+                let id = ui.make_persistent_id(&menu.path);
+                let command = menu_pick(ui, self.theme, id, anchor, open_now, &items);
+                (response.clicked(), command, response.has_focus())
+            }
+            None => {
+                let response = list_row_icon_response(ui, &label, is_selected, leaf_icon);
+                (response.clicked(), None, response.has_focus())
+            }
+        };
+        if focused {
+            self.focused.set(true);
+        }
+        if clicked {
+            *self.clicked.borrow_mut() = Some(row.id.clone());
+        }
+        if let (Some(command), Some(menu)) = (command, &row.menu) {
+            *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -410,6 +661,31 @@ mod tests {
                 "query {query:?} against {label:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_row_with_an_icon_is_wider_than_the_same_label_plain() {
+        let ctx = egui::Context::default();
+        let tex = ctx.load_texture(
+            "program-icon-test",
+            egui::ColorImage::filled([2, 2], egui::Color32::RED),
+            egui::TextureOptions::LINEAR,
+        );
+        let mut with_icon = None;
+        let mut without_icon = None;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            with_icon = Some(list_row_icon_response(ui, "Game", true, Some(tex.id())).rect);
+            without_icon = Some(list_row_icon_response(ui, "Game", false, None).rect);
+        });
+        let icon_rect = with_icon.expect("icon row");
+        let plain_rect = without_icon.expect("plain row");
+        assert!(
+            icon_rect.width() > plain_rect.width() + sqyre_next_theme::Size::Icon.points() - 1.0,
+            "the icon row is wider than the same label plain: {} vs {}",
+            icon_rect.width(),
+            plain_rect.width()
+        );
+        out.drop_without_applying_deltas();
     }
 
     #[test]

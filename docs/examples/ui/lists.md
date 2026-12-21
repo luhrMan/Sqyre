@@ -9,6 +9,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Rows
 
 - A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem badge and a tooltip. A label that does not fit is cut short ([surfaces.md](surfaces.md)).
+- A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. The label stays the row's name and its click.
 - A row may have a row menu of its commands ([shell.md](shell.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, actions), Disable keeps it in place, shows it disabled, and skips it wherever it would be used; its menu entry becomes **Enable**, which puts it back.
 - A row may be tinted by what it is (Image Search targets: included items in the run-start tint, excluded in the run-stop tint).
@@ -20,14 +21,14 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Filter
 
-- A list that can grow past a screenful has one search row at its top: magnifier, field, clear, and the list's actions (sort, expand or collapse all, refresh) after it. The row is always there.
+- A list that can grow past a screenful has one search row at its top: one bordered search field — magnifier inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (sort, expand or collapse all, refresh) after it. The row is always there.
 - A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and lists its matches A–Z.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
 
 ### Groups
 
-- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count. Open and closed groups last for the session; they are not saved.
+- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them.
 - A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
 
 ### Selection and keys
@@ -44,6 +45,12 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/next/sqyre-next-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 - the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too
   `Test: crates/next/sqyre-next-app/src/lib.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
+- the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
+  `Test: crates/next/sqyre-next-app/src/lib.rs::the_saved_program_icon_reaches_the_program_list_row`
+  `Test: crates/next/sqyre-next-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`
+- the one where a row leads with a program icon → it is wider than the same label plain, paints the icon beside the label, and still clicks by its label
+  `Test: crates/next/sqyre-next-ui/src/test.rs::a_row_with_a_program_icon_keeps_its_label_and_click`
+  `Test: crates/next/sqyre-next-ui/src/widgets/list.rs::a_row_with_an_icon_is_wider_than_the_same_label_plain`
 
 ### Order
 
@@ -79,6 +86,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
 - the one where a group is collapsed and the app is reopened over the same data → the group is expanded again, its open state never saved
   `Test: crates/next/sqyre-next-app/src/lib.rs::collapsed_groups_are_not_saved`
+- the one where Game is bound with a saved icon and tagged Farm, and macros are tagged Game, Game/raid and Farm → the Game and Farm group headers lead with Game's icon, and raid's header carries none
+  `Test: crates/next/sqyre-next-app/src/lib.rs::macro_list_group_headers_carry_their_programs_icon`
 
 ### Selection and keys
 

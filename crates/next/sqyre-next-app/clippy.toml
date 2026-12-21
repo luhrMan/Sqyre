@@ -5,7 +5,7 @@
 # Buttons, fields, checkboxes, numbers, dropdowns, and raw egui builders are
 # available only to the renderer's shared `widgets/`, `layout/`, and `surface/`
 # layers. A reasoned `#[expect(clippy::disallowed_methods)]` is permitted only
-# in those layers, `Jobs`, and each crate's env module.
+# in those layers, `Jobs`, each crate's env module, and the build script.
 disallowed-methods = [
     # Workspace bans carried forward.
     { path = "egui::Ui::button", reason = "use widgets::Button::text" },
@@ -43,6 +43,8 @@ disallowed-methods = [
     { path = "egui::ScrollArea::vertical", reason = "use renderer-owned list/scroll components" },
     { path = "egui::ScrollArea::both", reason = "use renderer-owned list/scroll components" },
     { path = "egui::Grid::new", reason = "use renderer-owned table/list components" },
+    { path = "egui::Ui::horizontal", reason = "use layout::row so controls on one row share one plane" },
+    { path = "egui::Ui::horizontal_wrapped", reason = "use layout::wrapped_row so wrapped controls share one plane" },
 
     # No app state in egui temporary memory.
     { path = "egui::Context::data", reason = "no app state in egui temporary memory" },

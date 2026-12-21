@@ -25,6 +25,9 @@ notes.md
 # Standalone sqyre-lite crate: own target dir + own lockfile (not a workspace member)
 crates/sqyre-lite/target/
 crates/sqyre-lite/Cargo.lock
+# Standalone gate-3 converter script: own target dir + own lockfile (not a workspace member)
+scripts/convert-next-data/target/
+scripts/convert-next-data/Cargo.lock
 **/*.rs.bk
 
 # Linux packaging build artifacts

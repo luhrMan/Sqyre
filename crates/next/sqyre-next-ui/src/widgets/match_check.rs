@@ -773,7 +773,7 @@ fn paint_legend(
 ) {
     let summary = &built.summary;
     let palette = theme.palette();
-    ui.horizontal(|ui| {
+    crate::layout::row(ui, |ui| {
         let (bar, _) = ui.allocate_exact_size(egui::vec2(120.0, 10.0), egui::Sense::hover());
         if ui.is_rect_visible(bar) {
             let n = 24usize;
@@ -791,7 +791,7 @@ fn paint_legend(
         }
         ui.weak("weak → strong");
     });
-    ui.horizontal_wrapped(|ui| {
+    crate::layout::wrapped_row(ui, |ui| {
         if summary.best_score.is_finite() {
             let label = if summary.best_passes { "pass" } else { "fail" };
             let best_pct = closeness_percent(summary.best_score, scoring.method);

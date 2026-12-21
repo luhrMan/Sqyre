@@ -9,6 +9,13 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Editing
 
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
+- A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one ([lists.md](lists.md)).
+
+### Alignment
+
+- Every field's label sits in the one fixed label column and its editor starts at the same x in every row, problem mark inside the column ([layout.md](layout.md)). An editor with trailing icon buttons forms one bordered pair with them: one frame, one uniform right edge.
+- A keys field shows each key as its own pair with that key's remove, then the field's add picker and record. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one top edge ([layout.md](layout.md)).
+- An items field stacks each item as its own full-width pair with that item's remove, then the field's add picker; each pair shares one plane with its remove ([layout.md](layout.md)).
 
 ### Checks
 
@@ -59,8 +66,14 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/next/sqyre-next-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/next/sqyre-next-app/src/lib.rs::tree_rows_carry_field_pills_and_tips`
+- the one where a form's fields are measured across label lengths → each editor row starts past the one fixed label column, at the same x
+  `Test: crates/next/sqyre-next-ui/src/test.rs::form_rows_align_on_the_label_column`
+- the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one top edge
+  `Test: crates/next/sqyre-next-ui/src/test.rs::hotkey_keys_share_one_plane`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/next/sqyre-next-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
+- the one where Game has a saved icon → the program option and the item option reaching into Game carry that icon, and Game's palette jump carries it too
+  `Test: crates/next/sqyre-next-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
   `Test: crates/next/sqyre-next-app/src/lib.rs::brace_completion_replaces_just_the_token`
   `Test: crates/next/sqyre-next-app/src/lib.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`

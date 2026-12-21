@@ -3,8 +3,9 @@
 //! walk's pickers offer. The snapshot is replaced wholesale after
 //! each commit; a running macro keeps the snapshot it launched with.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use sqyre_next_domain::{kind, EntityKind, NameKey, ProgramEntityKind, PROGRAM_DELIMITER};
 use sqyre_next_persist::{DataDir, Library};
@@ -82,20 +83,40 @@ impl RunCatalog for LibraryCatalog {
     }
 }
 
+/// Every bound program's saved process icon bytes, by name key:
+/// the file beside its binding, when it is on disk and reads.
+/// The app's derived data for rows and fields that name a program
+/// (rebuilt at commit, never per frame).
+pub fn load_program_icons(library: &Library, data: &DataDir) -> HashMap<NameKey, Arc<[u8]>> {
+    let mut icons: HashMap<NameKey, Arc<[u8]>> = HashMap::new();
+    for (program_name, program) in library.programs().iter() {
+        if program.meta.process_path.trim().is_empty() {
+            continue;
+        }
+        if let Some(path) = library.process_icon_file(data, program_name.key()) {
+            if let Ok(bytes) = std::fs::read(&path) {
+                icons.insert(program_name.key().clone(), Arc::from(bytes));
+            }
+        }
+    }
+    icons
+}
+
 /// The pickers' options, precomputed from the snapshot: points and
 /// search areas by program, items by program, and macros by name.
 /// Wire text is `Program~Name` (a whole search area, no cells).
-pub fn build_ref_options(library: &Library) -> RefOptions {
+/// An option naming (or reaching into) a program carries that
+/// program's saved icon from `icons`, for the picker to paint.
+pub fn build_ref_options(library: &Library, icons: &HashMap<NameKey, Arc<[u8]>>) -> RefOptions {
     let mut points: Vec<RefOption> = Vec::new();
     let mut areas: Vec<RefOption> = Vec::new();
     let mut items: Vec<RefOption> = Vec::new();
     for (program_name, program) in library.programs().iter() {
         let program_str = program_name.as_str();
+        let icon = || icons.get(program_name.key()).cloned();
         for (item_name, _item) in program.items.iter() {
-            items.push(RefOption::new(
-                format!("{program_str}{PROGRAM_DELIMITER}{}", item_name.as_str()),
-                format!("{program_str}{PROGRAM_DELIMITER}{}", item_name.as_str()),
-            ));
+            let wire = format!("{program_str}{PROGRAM_DELIMITER}{}", item_name.as_str());
+            items.push(stamped(wire.clone(), wire, icon()));
         }
         let mut point_names: BTreeMap<NameKey, String> = BTreeMap::new();
         let mut area_names: BTreeMap<NameKey, String> = BTreeMap::new();
@@ -116,12 +137,12 @@ pub fn build_ref_options(library: &Library) -> RefOptions {
         points.extend(
             point_names
                 .into_values()
-                .map(|wire| RefOption::new(wire.clone(), wire)),
+                .map(|wire| stamped(wire.clone(), wire, icon())),
         );
         areas.extend(
             area_names
                 .into_values()
-                .map(|wire| RefOption::new(wire.clone(), wire)),
+                .map(|wire| stamped(wire.clone(), wire, icon())),
         );
     }
     let macros: Vec<RefOption> = library
@@ -138,13 +159,17 @@ pub fn build_ref_options(library: &Library) -> RefOptions {
             .map(|name| RefOption::new(name.clone(), name))
             .collect()
     };
-    let programs: Vec<RefOption> = bare(
-        library
-            .programs()
-            .iter()
-            .map(|(name, _)| name.as_str().to_string())
-            .collect(),
-    );
+    let programs: Vec<RefOption> = library
+        .programs()
+        .iter()
+        .map(|(name, _)| {
+            stamped(
+                name.as_str().to_string(),
+                name.as_str().to_string(),
+                icons.get(name.key()).cloned(),
+            )
+        })
+        .collect();
     let mut masks: Vec<String> = Vec::new();
     let mut atlases: Vec<String> = Vec::new();
     for (_program_name, program) in library.programs().iter() {
@@ -164,6 +189,16 @@ pub fn build_ref_options(library: &Library) -> RefOptions {
         (EntityKind::Of(ProgramEntityKind::Mask), bare(masks)),
         (EntityKind::Of(ProgramEntityKind::Atlas), bare(atlases)),
     ])
+}
+
+/// One reference option with its program's saved icon stamped,
+/// when it has one.
+fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
+    let option = RefOption::new(label, wire);
+    match icon {
+        Some(icon) => option.with_program_icon(icon),
+        None => option,
+    }
 }
 
 /// The live hotkey tag filters: every macro's tags, for the commits
@@ -196,7 +231,7 @@ mod tests {
 
     #[test]
     fn ref_options_include_macros_by_name() {
-        let options = build_ref_options(&Library::default());
+        let options = build_ref_options(&Library::default(), &HashMap::new());
         assert!(options.for_kind(EntityKind::Macro).is_empty());
         let _ = EntityName::<kind::Macro>::new("Farm");
     }

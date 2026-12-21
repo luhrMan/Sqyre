@@ -13,46 +13,10 @@
       "note": "domain variable-ref grammar"
     },
     {
-      "name": "path_confine",
-      "path": "path_confine.rs",
-      "floor": 90.0,
-      "note": "sqyre-executor path confinement helper"
-    },
-    {
-      "name": "sqyre-serialize",
-      "path": "/sqyre-serialize/",
-      "floor": 93.0,
-      "note": "whole crate (YAML codecs)"
-    },
-    {
-      "name": "sqyre-validate",
-      "path": "/sqyre-validate/",
-      "floor": 84.0,
-      "note": "whole crate (name/action validation)"
-    },
-    {
-      "name": "sqyre-persist",
-      "path": "/sqyre-persist/",
-      "floor": 77.0,
-      "note": "whole crate (db.yaml load/save)"
-    },
-    {
-      "name": "sqyre-executor",
-      "path": "/sqyre-executor/",
-      "floor": 85.0,
-      "note": "whole crate (mocked execution)"
-    },
-    {
       "name": "capture_status",
       "path": "capture_status.rs",
       "floor": 65.0,
       "note": "ports capture-status façade (hooks + idle defaults)"
-    },
-    {
-      "name": "settings_paths",
-      "path": "settings/paths.rs",
-      "floor": 18.0,
-      "note": "persist settings FS helpers (open-folder OS paths stay lightly covered)"
     },
     {
       "name": "host_press",
@@ -83,12 +47,6 @@
       "path": "search_cache.rs",
       "floor": 56.7,
       "note": "vision search cache (OS-neutral); measured−2pp 2026-11-20"
-    },
-    {
-      "name": "icon_fs_cache",
-      "path": "icon_fs_cache.rs",
-      "floor": 93.5,
-      "note": "persist icon FS cache (OS-neutral); measured−2pp 2026-11-20"
     },
     {
       "name": "held",

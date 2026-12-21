@@ -5,15 +5,16 @@
 
 use sqyre_next_domain::{
     kind, Action, ActionKind, Atlas, AtlasTarget, ColorSource, Condition, Count, EntityId,
-    EntityKind, FieldRef, FieldSpec, Item, LoopJumpMode, MacroMeta, MatchMode, OverlayButton,
-    PressInput, PressState, ProgramEntityKind, ProgramMeta, RepeatMode, ScalarValue, Show, TagName,
-    TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
+    EntityKind, FieldRef, FieldSpec, Item, LoopJumpMode, MacroMeta, MatchMode, NameKey,
+    OverlayButton, PressInput, PressState, ProgramEntityKind, ProgramMeta, RepeatMode, ScalarValue,
+    Show, TagName, TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 use sqyre_next_persist::{Draft, UndoState};
+use sqyre_next_theme::Space;
 use sqyre_next_ui::{
-    glyph, name_matches, ActionIconSpec, ButtonIcon, Command, ImageView, ImageViewState, Intent,
-    MaskEditor, Path, PointEditor, ProcessIconView, RefOption, SearchAreaEditor, Segment, ShowCx,
-    SortDir, TreeNode, TreeRow, View, WindowPickerView,
+    glyph, name_matches, ActionIconSpec, ButtonIcon, Command, GroupedListRow, GroupedMenu,
+    ImageView, ImageViewState, Intent, MaskEditor, Path, PointEditor, ProcessIconView, RefOption,
+    SearchAreaEditor, Segment, ShowCx, SortDir, TreeNode, TreeRow, View, WindowPickerView,
 };
 
 /// The root value: toolbar, status line, and the current page.
@@ -365,15 +366,23 @@ impl View for PermissionsView<'_> {
             let base = cx.path().child(Segment::Index(index));
             cx.horizontal(|cx| {
                 if let Some(label) = view.share_label {
-                    if cx.button(ButtonIcon::Glyph(glyph::PLAY), label) {
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::PLAY), label) {
                         cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
                     }
                 }
-                if view.show_revoke && cx.button(ButtonIcon::Glyph(glyph::TRASH), "Revoke") {
+                if view.show_revoke
+                    && cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::TRASH),
+                        "Revoke",
+                        sqyre_next_ui::ButtonKind::Danger,
+                        true,
+                        "",
+                    )
+                {
                     cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
                 }
                 if let Some(label) = view.shortcuts_label {
-                    if cx.button(ButtonIcon::Glyph(glyph::GEAR), label) {
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {
                         cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
                     }
                 }
@@ -393,13 +402,14 @@ pub struct SettingsSectionFormView<'a> {
 impl View for SettingsSectionFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         if self.advanced {
-            cx.form_advanced(self.group);
+            cx.scroll_vertical(|cx| cx.form_advanced(self.group));
         } else {
             cx.form_basic(self.group);
             if let Some(panic) = self.panic.as_mut() {
                 panic.show(cx);
             }
-            if self.reload && cx.button(ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE), "Reload library")
+            if self.reload
+                && cx.icon_button(ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE), "Reload library")
             {
                 let path = cx.child_path(Segment::Field("settings-reload"));
                 cx.intent(Intent::Edited(path));
@@ -453,7 +463,7 @@ impl View for PanicKeyRowView<'_> {
             }
         } else {
             cx.horizontal(|cx| {
-                if cx.button(ButtonIcon::Glyph(glyph::RECORD), "Record key") {
+                if cx.icon_button(ButtonIcon::Glyph(glyph::RECORD), "Record key") {
                     *self.capturing = true;
                 }
                 if self.setting.is_some() && cx.icon_button(ButtonIcon::Glyph(glyph::X), "Turn off")
@@ -538,10 +548,9 @@ pub struct ToolbarView<'a> {
 impl View for ToolbarView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
-            if cx.icon_button(
-                ButtonIcon::Glyph(glyph::MAGNIFYING_GLASS),
-                "Command palette",
-            ) {
+            // The brand shield opens the command palette: the
+            // toolbar's first button, top-left (`shell.md`).
+            if cx.brand_button(self.running_macro.is_some()) {
                 cx.intent(Intent::Open(palette_path()));
             }
             for page in self.pages {
@@ -549,12 +558,15 @@ impl View for ToolbarView<'_> {
                     cx.intent(Intent::Select(page.path()));
                 }
             }
+            // Button areas (`layout.md`): navigation, then the
+            // run cluster, then panel/undo chrome — spaced
+            // clusters, never one undifferentiated row.
+            cx.space(Space::Lg);
             if let Some(name) = &self.running_macro {
                 let path = self.selected_macro.clone().unwrap_or_else(Path::root);
                 if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop") {
                     cx.intent(Intent::Run(path, Command::StopRun));
                 }
-                cx.spinner();
                 cx.text(&format!("Running {name}"));
             } else {
                 let tip = "Select a runnable macro";
@@ -581,6 +593,7 @@ impl View for ToolbarView<'_> {
                     ));
                 }
             }
+            cx.space(Space::Lg);
             let left_label = if self.left_open {
                 "Hide left panel"
             } else {
@@ -759,6 +772,12 @@ pub struct RefPickerView {
 
 impl View for RefPickerView {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let path = self.path.clone();
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Close picker") {
+                cx.intent(Intent::Close(path));
+            }
+        });
         cx.group_heading(self.label);
         let current = &self.current;
         let mut picked: Option<usize> = None;
@@ -772,7 +791,11 @@ impl View for RefPickerView {
             options.iter().position(|option| option.wire == *current),
             |cx, index| {
                 let option = &options[index];
-                let outcome = cx.selectable_row_outcome(&option.label, option.wire == *current);
+                let outcome = cx.selectable_row_with_icon_outcome(
+                    &option.label,
+                    option.wire == *current,
+                    option.program_icon.as_deref(),
+                );
                 if outcome.clicked {
                     picked = Some(index);
                 }
@@ -784,15 +807,15 @@ impl View for RefPickerView {
             cx.intent(Intent::Edited(path));
             cx.intent(Intent::Close(self.path.clone()));
         }
-        if cx.button(ButtonIcon::Glyph(glyph::X), "Close picker") {
-            cx.intent(Intent::Close(self.path.clone()));
-        }
     }
 }
 
 /// One display row of the macro list, grouped by tag path
 /// (`lists.md`): a group header, a loaded macro, or a macro that
-/// does not load (in the trailing Untagged group).
+/// does not load (in the trailing Untagged group). Every row of a
+/// group is listed, collapsed or not — the tree view hides a
+/// closed group's subtree — and leaves carry their depth, so the
+/// nesting shows on the rows themselves.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MacroListRow {
     Group {
@@ -804,16 +827,31 @@ pub enum MacroListRow {
         /// Macros in this group, subgroups included.
         count: usize,
         collapsed: bool,
+        /// Saved icons of the programs whose name-or-tag path is
+        /// this group, leading its header (`lists.md`).
+        icons: Vec<std::sync::Arc<[u8]>>,
     },
     Macro {
         id: EntityId<kind::Macro>,
         name: String,
         runnable: bool,
         problem: bool,
+        depth: usize,
     },
     Broken {
         name: String,
+        depth: usize,
     },
+}
+
+/// One macro-list node's identity for the grouped tree view: a
+/// tag-path group by its joined key, a loaded macro by id, a
+/// macro that does not load by name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum MacroListNode {
+    Group(String),
+    Macro(EntityId<kind::Macro>),
+    Broken(String),
 }
 
 pub struct MacroListView<'a> {
@@ -832,6 +870,9 @@ pub struct MacroListView<'a> {
 
 impl View for MacroListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // The view-switch tabs are this panel's pinned foot
+        // (`layout.md`): reserved before the list scrolls.
+        self.show_view_tabs(cx);
         // The grouped list's expand/collapse-all toggle
         // (lists.md): shown only when a group row stands, labelled
         // by whether any group is closed in the rows as derived.
@@ -878,118 +919,118 @@ impl View for MacroListView<'_> {
             } else {
                 cx.text(&format!("No match for \"{}\"", self.query.trim()));
             }
-            self.show_view_tabs(cx);
             return;
         }
-        let total = macros.len();
-        let selected_index = macros.iter().position(|row| match row {
-            MacroListRow::Macro { id, .. } => Some(*id) == selected,
-            MacroListRow::Broken { name } => selected_broken == Some(name.as_str()),
-            MacroListRow::Group { .. } => false,
-        });
-        let step = cx.virtual_rows(total, selected_index, |cx, index| match &macros[index] {
-            MacroListRow::Group {
-                key,
-                label,
-                depth,
-                count,
-                collapsed,
-            } => {
-                let icon = if *collapsed {
-                    ButtonIcon::Glyph(glyph::CARET_RIGHT)
-                } else {
-                    ButtonIcon::Glyph(glyph::CARET_DOWN)
-                };
-                let text = format!("{}{label} ({count})", "  ".repeat(*depth));
-                let key = key.clone();
-                let outcome = cx.button_outcome(icon, &text);
-                if outcome.clicked {
-                    if !self.collapsed.remove(&key) {
-                        self.collapsed.insert(key);
-                    }
-                    let path = cx.child_path(Segment::Field("group"));
-                    cx.intent(Intent::Edited(path));
+        // The grouped tree view (`lists.md`, the one tree view):
+        // tag groups are its dirs, macros its leaves, each leaf at
+        // its group's depth. An unrunnable macro carries the
+        // problem mark beside a macro with a problem (I17).
+        let grouped: Vec<GroupedListRow<MacroListNode>> = macros
+            .iter()
+            .map(|row| match row {
+                MacroListRow::Group {
+                    key,
+                    label,
+                    depth,
+                    count,
+                    collapsed,
+                    icons,
+                } => GroupedListRow {
+                    id: MacroListNode::Group(key.clone()),
+                    depth: *depth,
+                    label: format!("{label} ({count})"),
+                    group: true,
+                    open: !collapsed,
+                    problem: false,
+                    menu: None,
+                    icons: icons.clone(),
+                },
+                MacroListRow::Macro {
+                    id,
+                    name,
+                    runnable,
+                    problem,
+                    depth,
+                } => GroupedListRow {
+                    id: MacroListNode::Macro(*id),
+                    depth: *depth,
+                    label: name.clone(),
+                    group: false,
+                    open: true,
+                    problem: *problem || !*runnable,
+                    menu: Some(GroupedMenu {
+                        path: Path::macro_(*id),
+                        kind: EntityKind::Macro,
+                    }),
+                    icons: Vec::new(),
+                },
+                MacroListRow::Broken { name, depth } => GroupedListRow {
+                    id: MacroListNode::Broken(name.clone()),
+                    depth: *depth,
+                    label: name.clone(),
+                    group: false,
+                    open: true,
+                    problem: true,
+                    menu: None,
+                    icons: Vec::new(),
+                },
+            })
+            .collect();
+        let selected_node = match (selected, selected_broken) {
+            (Some(id), _) => Some(MacroListNode::Macro(id)),
+            (None, Some(name)) => Some(MacroListNode::Broken(name.to_string())),
+            (None, None) => None,
+        };
+        let outcome = cx.grouped_rows(&grouped, selected_node);
+        // A group toggled (its closer, or a click on the header):
+        // the session collapse flips and the rows it derives from
+        // are recomputed (the `group` edit).
+        let mut toggled_any = false;
+        for node in &outcome.toggled {
+            if let MacroListNode::Group(key) = node {
+                if !self.collapsed.remove(key) {
+                    self.collapsed.insert(key.clone());
                 }
-                outcome.focused
-            }
-            MacroListRow::Macro {
-                id,
-                name,
-                runnable,
-                problem,
-            } => {
-                let label = if *runnable && !*problem {
-                    name.clone()
-                } else {
-                    format!("{name} ⚠")
-                };
-                let path = Path::macro_(*id);
-                let outcome = cx.menu_row(&path, &label, Some(*id) == selected, EntityKind::Macro);
-                if outcome.clicked {
-                    cx.intent(Intent::Select(path));
-                }
-                outcome.focused
-            }
-            MacroListRow::Broken { name } => {
-                let label = format!("{name} ⚠");
-                let is_selected = selected_broken == Some(name.as_str());
-                let outcome = cx.selectable_row_outcome(&label, is_selected);
-                if outcome.clicked {
-                    let path = cx.child_path(Segment::Index(index));
-                    cx.intent(Intent::Select(path));
-                }
-                outcome.focused
-            }
-        });
-        // ↑/↓ from a focused row (lists.md): step over the
-        // selectable rows, wrapping, skipping group headers.
-        if step != 0 {
-            let selectable: Vec<usize> = macros
-                .iter()
-                .enumerate()
-                .filter_map(|(index, row)| match row {
-                    MacroListRow::Group { .. } => None,
-                    MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => Some(index),
-                })
-                .collect();
-            if !selectable.is_empty() {
-                let next = match selected_index {
-                    Some(current) => {
-                        let pos = selectable
-                            .iter()
-                            .position(|&index| index == current)
-                            .unwrap_or(0);
-                        selectable[(pos as i32 + step).rem_euclid(selectable.len() as i32) as usize]
-                    }
-                    None if step > 0 => selectable[0],
-                    None => *selectable.last().expect("nonempty selectable"),
-                };
-                match &macros[next] {
-                    MacroListRow::Macro { id, .. } => {
-                        cx.intent(Intent::Select(Path::macro_(*id)));
-                    }
-                    MacroListRow::Broken { .. } => {
-                        let path = cx.child_path(Segment::Index(next));
-                        cx.intent(Intent::Select(path));
-                    }
-                    MacroListRow::Group { .. } => {}
-                }
+                toggled_any = true;
             }
         }
-        self.show_view_tabs(cx);
+        if toggled_any {
+            let path = cx.child_path(Segment::Field("group"));
+            cx.intent(Intent::Edited(path));
+        }
+        if let Some(node) = outcome.selected {
+            match node {
+                MacroListNode::Macro(id) => {
+                    cx.intent(Intent::Select(Path::macro_(id)));
+                }
+                MacroListNode::Broken(name) => {
+                    let index = macros.iter().position(
+                        |row| matches!(row, MacroListRow::Broken { name: n, .. } if *n == name),
+                    );
+                    if let Some(index) = index {
+                        let path = cx.child_path(Segment::Index(index));
+                        cx.intent(Intent::Select(path));
+                    }
+                }
+                MacroListNode::Group(_) => {}
+            }
+        }
     }
 }
 
 impl MacroListView<'_> {
-    /// The centre-view tabs at the left panel's foot (`shell.md`):
-    /// icon buttons in landed order, the showing one selected.
+    /// The centre-view tabs at the left panel's pinned foot
+    /// (`shell.md`): icon buttons in landed order, the showing
+    /// one selected, always visible (`layout.md`).
     fn show_view_tabs(&mut self, cx: &mut ShowCx<'_>) {
-        cx.horizontal(|cx| {
-            for kind in MacroCenterKind::LANDED {
-                if cx.tab_button(kind.icon(), kind.label(), *kind == self.macro_view) {
-                    cx.intent(Intent::Select(kind.path()));
+        cx.panel_foot(Segment::Field("foot"), |cx| {
+            cx.horizontal(|cx| {
+                for kind in MacroCenterKind::LANDED {
+                    if cx.tab_button(kind.icon(), kind.label(), *kind == self.macro_view) {
+                        cx.intent(Intent::Select(kind.path()));
+                    }
                 }
-            }
+            });
         });
     }
 }
@@ -1064,9 +1105,10 @@ impl View for AiBuilderView<'_> {
             let path = cx.child_path(Segment::Field("ai-import-text"));
             cx.intent(Intent::Edited(path));
         }
-        if cx.icon_button_enabled(
+        if cx.icon_button_kind(
             ButtonIcon::Glyph(glyph::PLUS),
             "Import",
+            sqyre_next_ui::ButtonKind::Create,
             !self.import.trim().is_empty(),
             "",
         ) {
@@ -1176,8 +1218,12 @@ impl View for VariableFormView<'_> {
             cx.text("Select a variable");
             return;
         };
-        cx.form(&mut draft.value);
-        cx.update_strip(&variable_path(id), "variable", self.dirty);
+        let path = variable_path(id);
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&path, "variable", dirty);
+        });
+        cx.scroll_vertical(|cx| cx.form(&mut draft.value));
     }
 }
 
@@ -1217,16 +1263,23 @@ impl View for MacroCenterView<'_> {
         if let Some((name, error)) = &self.broken {
             cx.text(&format!("{name} does not load"));
             cx.text(error);
-            if cx.icon_button_enabled(
+            if cx.icon_button_kind(
                 ButtonIcon::Glyph(glyph::TRASH),
                 "Delete",
+                sqyre_next_ui::ButtonKind::Danger,
                 self.broken_delete_enabled,
                 "A macro is running, or the library is read-only",
             ) {
                 cx.intent(Intent::Run(broken_path(), Command::Delete));
             }
             if let Some((path, message)) = &self.confirm_delete {
-                cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+                cx.confirm_prompt(
+                    path,
+                    message,
+                    "Delete",
+                    ButtonIcon::Glyph(glyph::TRASH),
+                    sqyre_next_ui::ButtonKind::Danger,
+                );
             }
             return;
         }
@@ -1246,7 +1299,13 @@ impl View for MacroCenterView<'_> {
             }
         });
         if let Some((path, message)) = &self.confirm_delete {
-            cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+            cx.confirm_prompt(
+                path,
+                message,
+                "Delete",
+                ButtonIcon::Glyph(glyph::TRASH),
+                sqyre_next_ui::ButtonKind::Danger,
+            );
         }
         if self.view == MacroCenterKind::Variables {
             self.variables.show(cx);
@@ -1254,6 +1313,43 @@ impl View for MacroCenterView<'_> {
         }
         if let Some(meta) = self.meta.as_mut() {
             meta.show(cx);
+        }
+        // The tree's own button area (`layout.md`): pinned at
+        // the centre's foot, shown before the tree's scroll
+        // area fills the panel, so Add/Record are always
+        // visible. The picker list stands above the tree.
+        if !macro_path.is_root() {
+            cx.panel_foot(Segment::Field("tree-actions"), |cx| {
+                cx.horizontal(|cx| {
+                    if cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::PLUS),
+                        "Add action",
+                        sqyre_next_ui::ButtonKind::Create,
+                        true,
+                        "",
+                    ) {
+                        *self.add_open = !*self.add_open;
+                    }
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::RECORD), "Record") {
+                        let path = cx.child_path(Segment::Field("record-start"));
+                        cx.intent(Intent::Edited(path));
+                    }
+                });
+            });
+            if *self.add_open {
+                let base = match self.selected_action {
+                    Some(id) => Path::action(id),
+                    None => macro_path.clone(),
+                };
+                for meta in sqyre_next_domain::action_type_table() {
+                    let icon = ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
+                    if cx.icon_button(icon, meta.label) {
+                        let path = base.child(Segment::Named(meta.label));
+                        cx.intent(Intent::Run(path, Command::New));
+                        *self.add_open = false;
+                    }
+                }
+            }
         }
         let rows = self.rows;
         let selected = self.selected_action;
@@ -1298,33 +1394,8 @@ impl View for MacroCenterView<'_> {
                 }
             }
         }
-        // The Add Action picker (own-order list, lists.md): a type pick
-        // inserts a blank of that type at the selected place.
-        if !macro_path.is_root() {
-            cx.horizontal(|cx| {
-                if cx.button(ButtonIcon::Glyph(glyph::PLUS), "Add action") {
-                    *self.add_open = !*self.add_open;
-                }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::RECORD), "Record") {
-                    let path = cx.child_path(Segment::Field("record-start"));
-                    cx.intent(Intent::Edited(path));
-                }
-            });
-            if *self.add_open {
-                let base = match self.selected_action {
-                    Some(id) => Path::action(id),
-                    None => macro_path.clone(),
-                };
-                for meta in sqyre_next_domain::action_type_table() {
-                    let icon = ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
-                    if cx.button(icon, meta.label) {
-                        let path = base.child(Segment::Named(meta.label));
-                        cx.intent(Intent::Run(path, Command::New));
-                        *self.add_open = false;
-                    }
-                }
-            }
-        }
+        // The Add Action picker and its foot buttons moved to
+        // the pinned foot above the tree (`layout.md`).
     }
 }
 
@@ -1346,12 +1417,17 @@ impl View for ActionFormView<'_> {
             cx.text("Select an action");
             return;
         };
-        cx.action_form(&mut draft.value);
         let path = Path::action(id);
-        cx.update_strip(&path, "action", self.dirty);
-        if cx.button(ButtonIcon::Glyph(glyph::LIST_BULLETS), "Logs") {
-            cx.intent(Intent::Open(path.child(Segment::Named("logs"))));
-        }
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.horizontal(|cx| {
+                cx.update_strip(&path, "action", dirty);
+                if cx.icon_button(ButtonIcon::Glyph(glyph::LIST_BULLETS), "Logs") {
+                    cx.intent(Intent::Open(path.child(Segment::Named("logs"))));
+                }
+            });
+        });
+        cx.scroll_vertical(|cx| cx.action_form(&mut draft.value));
     }
 }
 
@@ -1797,7 +1873,13 @@ impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
             cx.search_row("logs", None, self.query, None, None);
-            if cx.icon_button(ButtonIcon::Glyph(glyph::ERASER), "Clear log") {
+            if cx.icon_button_kind(
+                ButtonIcon::Glyph(glyph::ERASER),
+                "Clear log",
+                sqyre_next_ui::ButtonKind::Danger,
+                true,
+                "",
+            ) {
                 let path = self.path.child(Segment::Field("log-clear"));
                 cx.intent(Intent::Edited(path));
             }
@@ -1824,7 +1906,12 @@ impl View for LogsWindowView<'_> {
                         } else {
                             ButtonIcon::Glyph(glyph::CARET_DOWN)
                         };
-                        if cx.button(icon, &format!("{label} ({count})")) {
+                        let header_clicked = cx.horizontal(|cx| {
+                            let clicked = cx.icon_button(icon, &format!("{label} ({count})"));
+                            cx.painted_text(&format!("{label} ({count})"));
+                            clicked
+                        });
+                        if header_clicked {
                             let path = self
                                 .path
                                 .child(Segment::Field("log-section"))
@@ -2060,7 +2147,10 @@ impl View for ShellOverlaysView<'_> {
                             cx.text(label);
                         }
                         ChooserRow::Macro(name) => {
-                            if cx.button(ButtonIcon::Glyph(glyph::PLAY), name) {
+                            // A macro's name is the choice's
+                            // content, not a button's words: the
+                            // row itself is the pick.
+                            if cx.selectable_row(name, false) {
                                 let path = chooser_path().child(Segment::Index(index));
                                 cx.intent(Intent::Edited(path));
                             }
@@ -2079,11 +2169,16 @@ impl View for ShellOverlaysView<'_> {
                 } else {
                     cx.text(&record.chord_text);
                 }
-                if cx.button_enabled(ButtonIcon::Glyph(glyph::CHECK), "Save", record.can_save, "") {
+                if cx.icon_button_enabled(
+                    ButtonIcon::Glyph(glyph::CHECK),
+                    "Save",
+                    record.can_save,
+                    "",
+                ) {
                     let path = cx.child_path(Segment::Field("key-record-save"));
                     cx.intent(Intent::Edited(path));
                 }
-                if cx.button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
                     let path = cx.child_path(Segment::Field("key-record-cancel"));
                     cx.intent(Intent::Edited(path));
                 }
@@ -2110,12 +2205,24 @@ impl View for ShellOverlaysView<'_> {
                     ));
                 }
                 cx.horizontal(|cx| {
-                    if cx.danger_button(ButtonIcon::Glyph(glyph::WARNING), "Overwrite") {
+                    if cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::WARNING),
+                        "Overwrite",
+                        sqyre_next_ui::ButtonKind::Danger,
+                        true,
+                        "",
+                    ) {
                         cx.intent(Intent::Edited(
                             replace_path().child(Segment::Field("replace-overwrite")),
                         ));
                     }
-                    if cx.danger_button(ButtonIcon::Glyph(glyph::ERASER), "Clear") {
+                    if cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::ERASER),
+                        "Clear",
+                        sqyre_next_ui::ButtonKind::Danger,
+                        true,
+                        "",
+                    ) {
                         cx.intent(Intent::Edited(
                             replace_path().child(Segment::Field("replace-clear")),
                         ));
@@ -2184,6 +2291,7 @@ fn push_action(
         pills,
         tip,
         targets_tip: Vec::new(),
+        program_icon: None,
     });
     if action.is_branch() {
         for child in action.children() {
@@ -2213,6 +2321,7 @@ fn push_action(
             pills: Vec::new(),
             tip: Vec::new(),
             targets_tip: Vec::new(),
+            program_icon: None,
         });
         for child in kids {
             push_action(
@@ -2226,6 +2335,66 @@ fn push_action(
             );
         }
     }
+}
+
+/// The first program `action` references in form order, by name
+/// key: a program reference, a point or search-area reference,
+/// or an item target. A Focus Window names a process, not a
+/// program — the app matches its binding to a program itself.
+pub(crate) fn first_referenced_program(action: &Action) -> Option<NameKey> {
+    fn walk(value: FieldRef<'_>, found: &mut Option<NameKey>) {
+        if found.is_some() {
+            return;
+        }
+        match value {
+            FieldRef::Ref(name, EntityKind::Program) => {
+                let key = NameKey::of(name);
+                if !key.is_empty() {
+                    *found = Some(key);
+                }
+            }
+            FieldRef::Point(point) => {
+                *found = point.program().map(|program| program.key().clone());
+            }
+            FieldRef::Area(area) => {
+                *found = area.program().map(|program| program.key().clone());
+            }
+            FieldRef::ItemRefs(targets) => {
+                for target in targets {
+                    if let Some(program) = target.program() {
+                        *found = Some(program.key().clone());
+                        break;
+                    }
+                }
+            }
+            FieldRef::Rows(rows) => {
+                for index in 0..rows.len() {
+                    rows.row(index).visit(&mut |_, value| walk(value, found));
+                    if found.is_some() {
+                        break;
+                    }
+                }
+            }
+            FieldRef::Keyed(rows) => {
+                for index in 0..rows.len() {
+                    rows.row(index).visit(&mut |_, value| walk(value, found));
+                    if found.is_some() {
+                        break;
+                    }
+                }
+            }
+            FieldRef::Nested(inner) => {
+                inner.visit(&mut |_, value| walk(value, found));
+            }
+            FieldRef::Toggle(Some(inner)) => {
+                inner.visit(&mut |_, value| walk(value, found));
+            }
+            _ => {}
+        }
+    }
+    let mut found = None;
+    action.kind.visit(&mut |_, value| walk(value, &mut found));
+    found
 }
 
 /// One shown field for a tree row's pills and tooltip
@@ -2853,6 +3022,9 @@ pub struct ProgramListView<'a> {
 
 impl View for ProgramListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // The editor tabs are this panel's pinned foot
+        // (`layout.md`): reserved before the list scrolls.
+        self.show_tabs(cx);
         cx.search_row(
             "programs",
             Some(Command::New),
@@ -2869,7 +3041,6 @@ impl View for ProgramListView<'_> {
             } else {
                 cx.text(&format!("No match for \"{}\"", self.query.trim()));
             }
-            self.show_tabs(cx);
             return;
         }
         let total = programs.len();
@@ -2885,8 +3056,16 @@ impl View for ProgramListView<'_> {
                     name.clone()
                 };
                 let path = program_path(*id);
-                let outcome =
-                    cx.menu_row(&path, &label, Some(*id) == selected, EntityKind::Program);
+                // The program's saved icon leads its row when it
+                // has one (`lists.md`).
+                let icon = cx.program_icon(&NameKey::of(name));
+                let outcome = cx.menu_row_with_icon(
+                    &path,
+                    &label,
+                    Some(*id) == selected,
+                    EntityKind::Program,
+                    icon.as_deref(),
+                );
                 if outcome.clicked {
                     cx.intent(Intent::Select(path));
                 }
@@ -2920,20 +3099,22 @@ impl View for ProgramListView<'_> {
                 }
             }
         }
-        self.show_tabs(cx);
     }
 }
 
 impl ProgramListView<'_> {
-    /// The editor tabs at the left panel's foot (`shell.md`): icon
-    /// buttons in tab order, the showing one selected.
+    /// The editor tabs at the left panel's pinned foot
+    /// (`shell.md`): icon buttons in tab order, the showing one
+    /// selected, always visible (`layout.md`).
     fn show_tabs(&mut self, cx: &mut ShowCx<'_>) {
-        cx.horizontal(|cx| {
-            for tab in DataTab::ALL {
-                if cx.tab_button(tab.icon(), tab.label(), *tab == self.tab) {
-                    cx.intent(Intent::Select(tab.path()));
+        cx.panel_foot(Segment::Field("foot"), |cx| {
+            cx.horizontal(|cx| {
+                for tab in DataTab::ALL {
+                    if cx.tab_button(tab.icon(), tab.label(), *tab == self.tab) {
+                        cx.intent(Intent::Select(tab.path()));
+                    }
                 }
-            }
+            });
         });
     }
 }
@@ -2966,9 +3147,10 @@ impl View for DataCenterView<'_> {
         if let Some((name, error)) = &self.broken {
             cx.text(&format!("{name} does not load"));
             cx.text(error);
-            if cx.icon_button_enabled(
+            if cx.icon_button_kind(
                 ButtonIcon::Glyph(glyph::TRASH),
                 "Delete",
+                sqyre_next_ui::ButtonKind::Danger,
                 self.broken_delete_enabled,
                 "A macro is running, or the library is read-only",
             ) {
@@ -2976,7 +3158,13 @@ impl View for DataCenterView<'_> {
             }
             if let Some((path, message)) = &self.confirm_delete {
                 if *path == broken_program_path() {
-                    cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+                    cx.confirm_prompt(
+                        path,
+                        message,
+                        "Delete",
+                        ButtonIcon::Glyph(glyph::TRASH),
+                        sqyre_next_ui::ButtonKind::Danger,
+                    );
                 }
             }
             return;
@@ -2990,7 +3178,13 @@ impl View for DataCenterView<'_> {
             }
             if let Some((path, message)) = &self.confirm_delete {
                 if matches!(path.segments().last(), Some(Segment::Program(_))) {
-                    cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+                    cx.confirm_prompt(
+                        path,
+                        message,
+                        "Delete",
+                        ButtonIcon::Glyph(glyph::TRASH),
+                        sqyre_next_ui::ButtonKind::Danger,
+                    );
                 }
             }
             return;
@@ -3054,7 +3248,13 @@ impl View for DataCenterView<'_> {
                 .iter()
                 .any(|segment| matches!(segment, Segment::Program(_)))
             {
-                cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+                cx.confirm_prompt(
+                    path,
+                    message,
+                    "Delete",
+                    ButtonIcon::Glyph(glyph::TRASH),
+                    sqyre_next_ui::ButtonKind::Danger,
+                );
             }
         }
     }
@@ -3259,65 +3459,76 @@ impl View for ItemFormView<'_> {
             cx.text("Select an item");
             return;
         };
-        cx.form(&mut draft.value);
-        if let Some(bytes) = &self.image_bytes {
-            let mut image = ImageView {
-                bytes,
-                alt: "Item image",
-                state: self.zoom,
-            };
-            image.show(cx);
-        }
-        cx.text("Icon variants");
-        if self.variants.is_empty() {
-            cx.text("No icon variants");
-        }
-        for row in self.variants {
-            if *self.renaming == Some(row.id) {
-                cx.horizontal(|cx| {
-                    if cx.text_edit("Variant name", &mut *self.rename_text) {
-                        let path = cx.child_path(Segment::Field("variant-name"));
-                        cx.intent(Intent::Edited(path));
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&self.item_path.clone(), "item", self.dirty);
+        });
+        cx.scroll_vertical(|cx| {
+            cx.form(&mut draft.value);
+            if let Some(bytes) = &self.image_bytes {
+                let mut image = ImageView {
+                    bytes,
+                    alt: "Item image",
+                    state: self.zoom,
+                };
+                image.show(cx);
+            }
+            cx.text("Icon variants");
+            if self.variants.is_empty() {
+                cx.text("No icon variants");
+            }
+            for row in self.variants {
+                if *self.renaming == Some(row.id) {
+                    cx.horizontal(|cx| {
+                        if cx.text_edit("Variant name", &mut *self.rename_text) {
+                            let path = cx.child_path(Segment::Field("variant-name"));
+                            cx.intent(Intent::Edited(path));
+                        }
+                        if cx.icon_button_enabled(
+                            ButtonIcon::Glyph(glyph::PENCIL),
+                            "Rename",
+                            self.variant_rename_enabled,
+                            "A macro is running, or the library is read-only",
+                        ) {
+                            cx.intent(Intent::Run(row.path.clone(), Command::Rename));
+                        }
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel rename") {
+                            *self.renaming = None;
+                        }
+                    });
+                } else {
+                    let outcome = cx.menu_row(
+                        &row.path,
+                        &row.name,
+                        Some(row.id) == self.selected_variant,
+                        EntityKind::Variant,
+                    );
+                    if outcome.clicked {
+                        cx.intent(Intent::Select(row.path.clone()));
                     }
-                    if cx.icon_button_enabled(
-                        ButtonIcon::Glyph(glyph::PENCIL),
-                        "Rename",
-                        self.variant_rename_enabled,
-                        "A macro is running, or the library is read-only",
-                    ) {
-                        cx.intent(Intent::Run(row.path.clone(), Command::Rename));
-                    }
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel rename") {
-                        *self.renaming = None;
-                    }
-                });
-            } else {
-                let outcome = cx.menu_row(
-                    &row.path,
-                    &row.name,
-                    Some(row.id) == self.selected_variant,
-                    EntityKind::Variant,
-                );
-                if outcome.clicked {
-                    cx.intent(Intent::Select(row.path.clone()));
                 }
             }
-        }
-        if cx.icon_button_enabled(
-            ButtonIcon::Glyph(glyph::PLUS),
-            "Pick variant image",
-            self.pick_enabled,
-            "A macro is running, or the library is read-only",
-        ) {
-            let path = cx.child_path(Segment::Field("variant-pick"));
-            cx.intent(Intent::Edited(path));
-        }
-        if let Some((path, message)) = &self.confirm_delete {
-            if matches!(path.segments().last(), Some(Segment::Variant(_))) {
-                cx.confirm_prompt(path, message, "Delete", ButtonIcon::Glyph(glyph::TRASH));
+            if cx.icon_button_kind(
+                ButtonIcon::Glyph(glyph::PLUS),
+                "Pick variant image",
+                sqyre_next_ui::ButtonKind::Create,
+                self.pick_enabled,
+                "A macro is running, or the library is read-only",
+            ) {
+                let path = cx.child_path(Segment::Field("variant-pick"));
+                cx.intent(Intent::Edited(path));
             }
-        }
-        cx.update_strip(&self.item_path.clone(), "item", self.dirty);
+            if let Some((path, message)) = &self.confirm_delete {
+                if matches!(path.segments().last(), Some(Segment::Variant(_))) {
+                    cx.confirm_prompt(
+                        path,
+                        message,
+                        "Delete",
+                        ButtonIcon::Glyph(glyph::TRASH),
+                        sqyre_next_ui::ButtonKind::Danger,
+                    );
+                }
+            }
+        });
     }
 }
 
@@ -3333,13 +3544,17 @@ pub struct PointFormView<'a> {
 impl View for PointFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        match self.editor.as_mut() {
+        let path = self.path.clone();
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&path, "point", dirty);
+        });
+        cx.scroll_vertical(|cx| match self.editor.as_mut() {
             Some(editor) => editor.show(cx),
             None => {
                 cx.text("Select a point");
             }
-        }
-        cx.update_strip(&self.path.clone(), "point", self.dirty);
+        });
     }
 }
 
@@ -3355,13 +3570,17 @@ pub struct SearchAreaFormView<'a> {
 impl View for SearchAreaFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        match self.editor.as_mut() {
+        let path = self.path.clone();
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&path, "search area", dirty);
+        });
+        cx.scroll_vertical(|cx| match self.editor.as_mut() {
             Some(editor) => editor.show(cx),
             None => {
                 cx.text("Select a search area");
             }
-        }
-        cx.update_strip(&self.path.clone(), "search area", self.dirty);
+        });
     }
 }
 
@@ -3386,40 +3605,53 @@ pub struct MaskFormView<'a> {
 impl View for MaskFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        match self.editor.as_mut() {
-            Some(editor) => {
-                cx.horizontal(|cx| {
-                    if cx.icon_button_enabled(
-                        ButtonIcon::Glyph(glyph::IMAGE),
-                        "Pick mask image",
-                        self.image_actions_enabled,
-                        "A macro is running, or the library is read-only",
-                    ) {
-                        let path = cx.child_path(Segment::Field("mask-pick"));
-                        cx.intent(Intent::Edited(path));
-                    }
-                    if self.has_image
-                        && cx.icon_button_enabled(
-                            ButtonIcon::Glyph(glyph::ERASER),
-                            "Remove mask image",
+        let path = self.path.clone();
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&path, "mask", dirty);
+        });
+        cx.scroll_vertical(|cx| {
+            match self.editor.as_mut() {
+                Some(editor) => {
+                    cx.horizontal(|cx| {
+                        if cx.icon_button_enabled(
+                            ButtonIcon::Glyph(glyph::IMAGE),
+                            "Pick mask image",
                             self.image_actions_enabled,
                             "A macro is running, or the library is read-only",
-                        )
-                    {
-                        let path = cx.child_path(Segment::Field("mask-image-remove"));
-                        cx.intent(Intent::Edited(path));
-                    }
-                });
-                editor.show(cx);
+                        ) {
+                            let path = cx.child_path(Segment::Field("mask-pick"));
+                            cx.intent(Intent::Edited(path));
+                        }
+                        if self.has_image
+                            && cx.icon_button_kind(
+                                ButtonIcon::Glyph(glyph::ERASER),
+                                "Remove mask image",
+                                sqyre_next_ui::ButtonKind::Danger,
+                                self.image_actions_enabled,
+                                "A macro is running, or the library is read-only",
+                            )
+                        {
+                            let path = cx.child_path(Segment::Field("mask-image-remove"));
+                            cx.intent(Intent::Edited(path));
+                        }
+                    });
+                    editor.show(cx);
+                }
+                None => {
+                    cx.text("Select a mask");
+                }
             }
-            None => {
-                cx.text("Select a mask");
+            if let Some((path, message)) = &self.confirm_remove {
+                cx.confirm_prompt(
+                    path,
+                    message,
+                    "Remove",
+                    ButtonIcon::Glyph(glyph::ERASER),
+                    sqyre_next_ui::ButtonKind::Danger,
+                );
             }
-        }
-        if let Some((path, message)) = &self.confirm_remove {
-            cx.confirm_prompt(path, message, "Remove", ButtonIcon::Glyph(glyph::ERASER));
-        }
-        cx.update_strip(&self.path.clone(), "mask", self.dirty);
+        });
     }
 }
 
@@ -3454,69 +3686,86 @@ impl View for AtlasFormView<'_> {
             cx.text("Select an atlas");
             return;
         };
-        cx.text("Members");
-        if draft.value.members.is_empty() {
-            cx.text("No members");
-        }
-        let mut remove_at = None;
-        for (index, member) in draft.value.members.iter_mut().enumerate() {
-            let state = if member.enabled { "" } else { " (off)" };
-            let label = format!("{}{state}", member.target);
-            let edit_path = self.member_paths.get(index).cloned().flatten();
-            cx.horizontal(|cx| {
-                cx.text(&label);
-                let toggle = if member.enabled { "Disable" } else { "Enable" };
-                if cx.icon_button(ButtonIcon::Glyph(glyph::CHECK), toggle) {
-                    member.enabled = !member.enabled;
-                    let path = cx.child_path(Segment::Field("atlas-toggle"));
-                    cx.intent(Intent::Edited(path));
-                }
-                if let Some(path) = &edit_path {
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::PENCIL), &format!("Edit {label}")) {
-                        cx.intent(Intent::Select(path.clone()));
+        let path = self.path.clone();
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&path, "atlas", dirty);
+        });
+        cx.scroll_vertical(|cx| {
+            cx.text("Members");
+            if draft.value.members.is_empty() {
+                cx.text("No members");
+            }
+            let mut remove_at = None;
+            for (index, member) in draft.value.members.iter_mut().enumerate() {
+                let state = if member.enabled { "" } else { " (off)" };
+                let label = format!("{}{state}", member.target);
+                let edit_path = self.member_paths.get(index).cloned().flatten();
+                cx.horizontal(|cx| {
+                    cx.text(&label);
+                    let toggle = if member.enabled { "Disable" } else { "Enable" };
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::CHECK), toggle) {
+                        member.enabled = !member.enabled;
+                        let path = cx.child_path(Segment::Field("atlas-toggle"));
+                        cx.intent(Intent::Edited(path));
                     }
-                }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::TRASH), &format!("Remove {label}")) {
-                    remove_at = Some(index);
-                }
-            });
-        }
-        if let Some(index) = remove_at {
-            draft.value.members.remove(index);
-            let path = cx.child_path(Segment::Field("atlas-remove"));
-            cx.intent(Intent::Edited(path));
-        }
-        cx.text("Add from this program");
-        if self.candidates.is_empty() {
-            cx.text("Every point and search area here is already a member");
-        }
-        let mut added: Option<AtlasTarget> = None;
-        for candidate in self.candidates {
-            cx.horizontal(|cx| {
-                cx.text(&candidate.label);
-                if cx.icon_button(
-                    ButtonIcon::Glyph(glyph::PLUS),
-                    &format!("Add {}", candidate.label),
-                ) {
-                    added = Some(candidate.target.clone());
-                }
-                if cx.icon_button(
-                    ButtonIcon::Glyph(glyph::PENCIL),
-                    &format!("Edit {}", candidate.label),
-                ) {
-                    cx.intent(Intent::Select(candidate.entity_path.clone()));
-                }
-            });
-        }
-        if let Some(target) = added {
-            draft.value.members.push(sqyre_next_domain::AtlasMember {
-                target,
-                enabled: true,
-            });
-            let path = cx.child_path(Segment::Field("atlas-add"));
-            cx.intent(Intent::Edited(path));
-        }
-        cx.update_strip(&self.path.clone(), "atlas", self.dirty);
+                    if let Some(path) = &edit_path {
+                        if cx
+                            .icon_button(ButtonIcon::Glyph(glyph::PENCIL), &format!("Edit {label}"))
+                        {
+                            cx.intent(Intent::Select(path.clone()));
+                        }
+                    }
+                    if cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::TRASH),
+                        &format!("Remove {label}"),
+                        sqyre_next_ui::ButtonKind::Danger,
+                        true,
+                        "",
+                    ) {
+                        remove_at = Some(index);
+                    }
+                });
+            }
+            if let Some(index) = remove_at {
+                draft.value.members.remove(index);
+                let path = cx.child_path(Segment::Field("atlas-remove"));
+                cx.intent(Intent::Edited(path));
+            }
+            cx.text("Add from this program");
+            if self.candidates.is_empty() {
+                cx.text("Every point and search area here is already a member");
+            }
+            let mut added: Option<AtlasTarget> = None;
+            for candidate in self.candidates {
+                cx.horizontal(|cx| {
+                    cx.text(&candidate.label);
+                    if cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::PLUS),
+                        &format!("Add {}", candidate.label),
+                        sqyre_next_ui::ButtonKind::Create,
+                        true,
+                        "",
+                    ) {
+                        added = Some(candidate.target.clone());
+                    }
+                    if cx.icon_button(
+                        ButtonIcon::Glyph(glyph::PENCIL),
+                        &format!("Edit {}", candidate.label),
+                    ) {
+                        cx.intent(Intent::Select(candidate.entity_path.clone()));
+                    }
+                });
+            }
+            if let Some(target) = added {
+                draft.value.members.push(sqyre_next_domain::AtlasMember {
+                    target,
+                    enabled: true,
+                });
+                let path = cx.child_path(Segment::Field("atlas-add"));
+                cx.intent(Intent::Edited(path));
+            }
+        });
     }
 }
 
@@ -3539,13 +3788,19 @@ impl View for OverlayButtonFormView<'_> {
             cx.text("Select an overlay button");
             return;
         };
-        if let Some(wire) = cx.ref_choice("Macro", self.current_macro, EntityKind::Macro) {
-            *self.macro_pick = Some(wire);
-            let path = cx.child_path(Segment::Field("overlay-macro"));
-            cx.intent(Intent::Edited(path));
-        }
-        cx.form(&mut draft.value);
-        cx.update_strip(&self.path.clone(), "overlay button", self.dirty);
+        let path = self.path.clone();
+        let dirty = self.dirty;
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&path, "overlay button", dirty);
+        });
+        cx.scroll_vertical(|cx| {
+            if let Some(wire) = cx.ref_choice("Macro", self.current_macro, EntityKind::Macro) {
+                *self.macro_pick = Some(wire);
+                let path = cx.child_path(Segment::Field("overlay-macro"));
+                cx.intent(Intent::Edited(path));
+            }
+            cx.form(&mut draft.value);
+        });
     }
 }
 

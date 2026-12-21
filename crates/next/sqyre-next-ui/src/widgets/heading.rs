@@ -15,7 +15,7 @@ pub(crate) fn section_heading(
     help: &str,
     actions: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.horizontal(|ui| {
+    crate::layout::row(ui, |ui| {
         let title = ui.label(
             egui::RichText::new(title)
                 .text_style(egui::TextStyle::Body)

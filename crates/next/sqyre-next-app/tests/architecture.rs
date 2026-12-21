@@ -7,17 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-const OLD_CRATES: &[&str] = &[
-    "sqyre-domain",
-    "sqyre-serialize",
-    "sqyre-validate",
-    "sqyre-persist",
-    "sqyre-ports",
-    "sqyre-executor",
-    "sqyre-ui",
-    "sqyre-app",
-    "sqyre-overlay",
-];
+const OLD_CRATES: &[&str] = &["sqyre-domain", "sqyre-ports"];
 
 const KEPT_CRATES: &[&str] = &[
     "sqyre-capture",
@@ -313,8 +303,10 @@ fn permitted_disallowed_methods(rel: &str) -> bool {
         || rel.ends_with("/src/env/mod.rs")
         || rel.contains("/src/env/")
         || file_name == "env.rs";
+    // The build script cannot call the crate env module.
+    let in_build = file_name == "build.rs";
 
-    in_widgets || in_layout || in_surface || in_jobs || in_env
+    in_widgets || in_layout || in_surface || in_jobs || in_env || in_build
 }
 
 #[test]
@@ -473,7 +465,7 @@ fn disallowed_methods_overrides_are_only_in_permitted_sites() {
             }
             assert!(
                 permitted_disallowed_methods(&rel),
-                "{rel}: disallowed-methods override outside widgets/, layout/, surface/, Jobs, or env"
+                "{rel}: disallowed-methods override outside widgets/, layout/, surface/, Jobs, env, or build.rs"
             );
         }
     }

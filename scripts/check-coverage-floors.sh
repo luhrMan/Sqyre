@@ -47,12 +47,7 @@ else
 	echo "Running llvm-cov for pure crates (+ ports/vision/input/capture OS-neutral modules)..."
 	"$CARGO" llvm-cov \
 		-p sqyre-domain \
-		-p sqyre-persist \
-		-p sqyre-serialize \
-		-p sqyre-validate \
-		-p sqyre-executor \
 		-p sqyre-ports \
-		-p sqyre-overlay \
 		-p sqyre-vision \
 		-p sqyre-input \
 		-p sqyre-capture \

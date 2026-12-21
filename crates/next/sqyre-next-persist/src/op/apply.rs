@@ -5,8 +5,8 @@
 //! follows through every reference in the copy's macros and programs.
 
 use super::{
-    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, MaskImage, OfProgram, Replace,
-    Updated, VariantImage,
+    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, MaskImage, OfProgram,
+    ProgramIconImage, Replace, Updated, VariantImage,
 };
 use crate::files::{self, FileStep};
 use crate::Library;
@@ -316,6 +316,7 @@ impl Preview {
             Change::SeedTemporaryProgram => self.seed_temporary_program(),
             Change::SeedQuickAccessHub => self.seed_quick_access_hub(),
             Change::SetMaskImage { target, image } => self.set_mask_image(*target, image),
+            Change::SetProgramIcon { target, image } => self.set_program_icon(*target, image),
             Change::ReplaceMacroDocument {
                 replaces,
                 name,
@@ -445,6 +446,35 @@ impl Preview {
         )
         // A mask's file is its one image, so it always has a layout.
         .expect("a mask has a file layout");
+        let mut steps = vec![FileStep::Trash {
+            path: path.clone(),
+            required: false,
+        }];
+        if let Some(image) = image {
+            steps.push(FileStep::Write {
+                to: path,
+                png: image.shared(),
+            });
+        }
+        self.files.extend(steps);
+        Ok(())
+    }
+
+    /// A program's process icon set or removed: the file it had goes
+    /// to the trash (undo brings it back), then the new bytes are
+    /// written when `image` says so. The program itself does not
+    /// change.
+    fn set_program_icon(
+        &mut self,
+        target: EntityId<kind::Program>,
+        image: &Option<ProgramIconImage>,
+    ) -> Result<()> {
+        let (name, _) = self
+            .library
+            .programs
+            .by_id(target)
+            .ok_or(CommitError::NotFound(EntityKind::Program))?;
+        let path = files::process_icon(name);
         let mut steps = vec![FileStep::Trash {
             path: path.clone(),
             required: false,

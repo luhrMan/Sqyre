@@ -33,7 +33,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - Every blocking question is one untitled prompt: its body says what it asks and ends in its buttons.
 - Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
-- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm". The destructive one is styled as dangerous. Enter picks the default; Esc and **Cancel** cancel.
+- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel.
 
 ### Text that does not fit
 

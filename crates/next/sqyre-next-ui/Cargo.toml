@@ -17,7 +17,7 @@ test-support = ["dep:egui_kittest", "sqyre-next-ports/test-support"]
 # The next tree rides egui 0.38 while the frozen tree stays on the
 # workspace pin (0.36); the two majors coexist until the switch-over
 # deletes the old consumers and the pin consolidates.
-eframe = "0.38"
+eframe = { version = "0.38", features = ["persistence"] }
 # default_fonts + monochrome_emoji_fonts: egui 0.37 stopped bundling
 # fallback fonts by default, and epaint panics on a missing glyph
 # (the ⚠ problem marks live in Noto Emoji).
@@ -27,6 +27,7 @@ egui_ltreeview = "0.11"
 image = { workspace = true }
 egui_kittest = { version = "0.38", optional = true, features = ["snapshot", "wgpu"] }
 parking_lot = { workspace = true }
+resvg = { workspace = true }
 thiserror = { workspace = true }
 sqyre-next-fields-derive = { path = "../sqyre-next-fields-derive" }
 sqyre-next-theme = { path = "../sqyre-next-theme" }

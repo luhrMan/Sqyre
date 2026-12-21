@@ -1108,10 +1108,20 @@ window's OS icon, else the saved icon while bound as saved — or
 the window glyph) opening a Popup window picker over
 `WindowFocuser::list` fetched on Jobs (own order, case-folding
 subsequence filter, Esc closes; a pick writes the `ProgramMeta`
-draft's path and title and Save commits it as before), an eraser
-clearing that draft, and a folder glyph only with a path (the
-package on Android) revealing through `PathRevealer`, success or
-a problem at the row's path and never silence.
+draft's path and title and Save commits it as before, with the
+picked window's icon saved as the program's process icon in the
+same step), an eraser clearing that draft, and a folder glyph
+only with a path (the package on Android) revealing through
+`PathRevealer`, success or a problem at the row's path and never
+silence. The saved icon is derived data (`FrameCx::program_icon`,
+every bound program by name key, rebuilt at commit) and leads
+the program wherever it is named: its list row, palette jumps,
+the window picker's rows (each window's own OS icon), reference
+pickers, the fields that name a program or reach into one, the
+action tree's rows (the first program an action references, or
+a Focus Window's bound program, before its pills) and the macro
+list's tag group headers (the programs whose name or tags are
+that group).
 The macro list groups by tag path (one row per tag, nested
 headers, trailing Untagged with the macros that do not load,
 whose only command is Delete through the door by name), the

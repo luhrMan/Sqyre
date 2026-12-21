@@ -6,7 +6,10 @@
 //! computes it. Intents emitted during a frame are applied by the app
 //! after the frame.
 
-use sqyre_next_domain::{kind, CoordRef, EntityKind};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use sqyre_next_domain::{kind, CoordRef, EntityKind, NameKey};
 use sqyre_next_theme::Theme;
 
 use crate::intent::{Command, Intent, Place};
@@ -87,6 +90,27 @@ pub trait ViewCx: Send + Sync {
         false
     }
 
+    /// Whether the main window hides in the system tray (the tray
+    /// menu's Hide item): like [`Self::hidden_for_recording`] the
+    /// shell unmaps the window and keeps polling the app, so the
+    /// tray's Focus can bring it back while hidden. Default: shown.
+    fn tray_hidden(&self) -> bool {
+        false
+    }
+
+    /// Take a pending request to focus the main window (a tray
+    /// Focus while shown): `true` once, then cleared. Default: none.
+    fn take_focus_request(&self) -> bool {
+        false
+    }
+
+    /// Take a pending request to quit (the tray's Quit): `true`
+    /// once, then cleared. The shell closes without showing the
+    /// window first. Default: none.
+    fn take_quit_request(&self) -> bool {
+        false
+    }
+
     /// Snapshot the layer holding keyboard focus at this
     /// frame's start (the root `ShowCx` creation, before
     /// anything paints): a focused field surrenders its focus
@@ -126,13 +150,25 @@ pub trait ViewCx: Send + Sync {
         let _ = coord;
         None
     }
+
+    /// The saved process icon of the program `program` names, when
+    /// the app derived one: rows and fields naming that program (or
+    /// a reference into it) paint it beside the name. Default: no
+    /// program has an icon.
+    fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
+        let _ = program;
+        None
+    }
 }
 
-/// One pickable reference: its label and its wire text.
+/// One pickable reference: its label and its wire text, and the
+/// saved process icon of the program it names or reaches into,
+/// when the app stamped one (pickers paint it beside the label).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefOption {
     pub label: String,
     pub wire: String,
+    pub program_icon: Option<std::sync::Arc<[u8]>>,
 }
 
 impl RefOption {
@@ -140,7 +176,15 @@ impl RefOption {
         Self {
             label: label.into(),
             wire: wire.into(),
+            program_icon: None,
         }
+    }
+
+    /// This option names (or reaches into) a program whose saved
+    /// process icon is `icon`.
+    pub fn with_program_icon(mut self, icon: std::sync::Arc<[u8]>) -> Self {
+        self.program_icon = Some(icon);
+        self
     }
 }
 
@@ -161,6 +205,9 @@ pub struct WindowPickerRow {
     pub label: String,
     pub window: usize,
     pub current: bool,
+    /// The window's OS icon, when it carried one: painted beside
+    /// its label like a program's saved icon beside its name.
+    pub icon: Option<sqyre_next_ports::ProcessIcon>,
 }
 
 /// The window picker's content while it shows: the filter query
@@ -230,6 +277,13 @@ pub struct FrameCx {
     /// Whether the window hides for an armed capture; the app
     /// sets it from its settings and bridge states each batch.
     hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// Whether the window hides in the system tray; the app sets it
+    /// from the tray menu's picks, the shell unmaps and remaps.
+    tray_hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// A focus request waiting for the shell to take it.
+    focus_request: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// A quit request waiting for the shell to take it.
+    quit_request: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// The selected Image Search action's picked targets'
     /// tints, aligned by index; the app refreshes it with its
     /// derived data.
@@ -237,6 +291,13 @@ pub struct FrameCx {
     /// The layer that held keyboard focus at this frame's
     /// start, snapshotted by the root `ShowCx` (`snapshot_focus`).
     focus_layer: std::sync::Arc<parking_lot::Mutex<Option<egui::LayerId>>>,
+    /// Every bound program's saved process icon by name key (the
+    /// app's derived data, rebuilt at commit; the selected
+    /// program's entry may freshen between commits when its file
+    /// derivation runs, like the variables above).
+    program_icons: std::sync::Arc<
+        parking_lot::Mutex<std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>>,
+    >,
 }
 
 impl FrameCx {
@@ -261,6 +322,24 @@ impl FrameCx {
         options: std::sync::Arc<RefOptions>,
         geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
     ) -> Self {
+        Self::with_geometries_and_program_icons(
+            services,
+            problems,
+            options,
+            geometries,
+            std::collections::HashMap::new(),
+        )
+    }
+
+    /// As [`FrameCx::with_geometries`], with the app's derived
+    /// saved program icons (rebuilt at commit).
+    pub fn with_geometries_and_program_icons(
+        services: std::sync::Arc<Services>,
+        problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
+        options: std::sync::Arc<RefOptions>,
+        geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
+        program_icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
+    ) -> Self {
         Self {
             services,
             problems,
@@ -269,9 +348,27 @@ impl FrameCx {
             panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
             variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            tray_hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            focus_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            quit_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             tints: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
+            program_icons: std::sync::Arc::new(parking_lot::Mutex::new(program_icons)),
         }
+    }
+
+    /// Replace every saved program icon (the app's derived data,
+    /// rebuilt at commit).
+    pub fn set_program_icons(
+        &self,
+        icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
+    ) {
+        *self.program_icons.lock() = icons;
+    }
+
+    /// Set (or freshen) one program's saved icon.
+    pub fn set_program_icon(&self, program: &NameKey, icon: std::sync::Arc<[u8]>) {
+        self.program_icons.lock().insert(program.clone(), icon);
     }
 
     /// Set whether the left and right panels show (the app's
@@ -289,6 +386,22 @@ impl FrameCx {
     /// Set whether the window hides for an armed capture.
     pub fn set_hidden_for_recording(&self, hidden: bool) {
         *self.hidden.lock() = hidden;
+    }
+
+    /// Set whether the window hides in the system tray.
+    pub fn set_tray_hidden(&self, hidden: bool) {
+        *self.tray_hidden.lock() = hidden;
+    }
+
+    /// Ask the shell to focus the main window on its next frame.
+    pub fn request_focus(&self) {
+        *self.focus_request.lock() = true;
+    }
+
+    /// Ask the shell to quit on its next frame, without showing
+    /// the window first.
+    pub fn request_quit(&self) {
+        *self.quit_request.lock() = true;
     }
 
     /// Set the selected Image Search action's picked targets'
@@ -325,6 +438,18 @@ impl ViewCx for FrameCx {
 
     fn hidden_for_recording(&self) -> bool {
         *self.hidden.lock()
+    }
+
+    fn tray_hidden(&self) -> bool {
+        *self.tray_hidden.lock()
+    }
+
+    fn take_focus_request(&self) -> bool {
+        std::mem::take(&mut *self.focus_request.lock())
+    }
+
+    fn take_quit_request(&self) -> bool {
+        std::mem::take(&mut *self.quit_request.lock())
     }
 
     fn snapshot_focus(&self, ctx: &egui::Context) {
@@ -366,6 +491,10 @@ impl ViewCx for FrameCx {
                 .copied(),
             _ => None,
         }
+    }
+
+    fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
+        self.program_icons.lock().get(program).cloned()
     }
 }
 
@@ -472,11 +601,10 @@ impl<'a> ShowCx<'a> {
     pub fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
         let (ui, cx, intents, theme, place, textures) = self.parts();
-        ui.horizontal(|ui| {
+        crate::layout::row(ui, |ui| {
             let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
             f(&mut inner)
         })
-        .inner
     }
 
     /// Run `f` on a context wrapping a vertical stack's child `Ui`.
@@ -516,6 +644,12 @@ impl<'a> ShowCx<'a> {
     /// Reference options of `kind` for a picker.
     pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
         self.cx.ref_options(kind)
+    }
+
+    /// The saved process icon of the program `program` names,
+    /// when the app derived one.
+    pub fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
+        self.cx.program_icon(program)
     }
 
     /// The recorded geometry of the search area `coord` names.
@@ -587,6 +721,13 @@ impl<'a> ShowCx<'a> {
         self.ui.label(text);
     }
 
+    /// Text painted with no accessible node of its own, beside
+    /// the button that already names the row (a group header's
+    /// caret): the header is heard once, from its button.
+    pub fn painted_text(&mut self, text: &str) {
+        widgets::painted_text(self.ui, text);
+    }
+
     /// Pop a new problem's tooltip once (I17): when `newest_since`
     /// passes the `seen_since` watermark, show `message` as a forced
     /// tooltip and raise the mark. egui 0.38 popups run an invisible
@@ -619,23 +760,26 @@ impl<'a> ShowCx<'a> {
         );
     }
 
-    /// An icon-first button; `true` when clicked this frame. The
-    /// icon is required, so a button cannot be built text-only here.
-    pub fn button(&mut self, icon: ButtonIcon, label: &str) -> bool {
-        widgets::button(self.ui, &icon, label)
+    /// The brand button at the toolbar's left end: the Sqyre
+    /// shield, opening the command palette (its accessible name
+    /// is the app's). While `running` a macro runs, the shield's
+    /// S animates as the trace spinner. `true` when clicked.
+    pub fn brand_button(&mut self, running: bool) -> bool {
+        widgets::brand_button(self.ui, self.textures, self.theme, running)
     }
 
-    /// A destructive button (`surfaces.md`): danger-styled, for
-    /// the choice that destroys saved data beside its Cancel.
-    pub fn danger_button(&mut self, icon: ButtonIcon, label: &str) -> bool {
-        widgets::button_danger(self.ui, &icon, label)
+    /// The one button (`layout.md`): icon-only, so `label` is
+    /// required as its accessible name and hover tip — never
+    /// unnamed, and never drawn. `true` when clicked.
+    pub fn icon_button(&mut self, icon: ButtonIcon, label: &str) -> bool {
+        widgets::icon_button(self.ui, &icon, label)
     }
 
-    /// [`Self::button`] with its focus outcome (a list row's
-    /// header button reports whether it holds the keyboard,
+    /// An icon-only button with its focus outcome (a list's group
+    /// header caret reports whether it holds the keyboard,
     /// `lists.md`).
-    pub fn button_outcome(&mut self, icon: ButtonIcon, label: &str) -> RowOutcome {
-        let response = widgets::button_response(self.ui, &icon, label);
+    pub fn icon_button_outcome(&mut self, icon: ButtonIcon, label: &str) -> RowOutcome {
+        let response = widgets::icon_only_response(self.ui, &icon, label, true);
         RowOutcome {
             clicked: response.clicked(),
             command: None,
@@ -643,26 +787,17 @@ impl<'a> ShowCx<'a> {
         }
     }
 
-    /// An icon-first button that emits `Intent::Run(path, command)`
-    /// when clicked.
-    pub fn command_button(
+    /// An icon-only button tinted by what it does
+    /// ([`ButtonKind`]: red deletes/clears, green adds/creates).
+    pub fn icon_button_kind(
         &mut self,
-        path: &Path,
-        command: Command,
         icon: ButtonIcon,
         label: &str,
+        kind: crate::widgets::ButtonKind,
+        enabled: bool,
+        tip: &str,
     ) -> bool {
-        let clicked = widgets::button(self.ui, &icon, label);
-        if clicked {
-            self.intent(Intent::Run(path.clone(), command));
-        }
-        clicked
-    }
-
-    /// An icon-only button: no text is drawn, so `label` is required
-    /// as its accessible name and hover tip — never unnamed.
-    pub fn icon_button(&mut self, icon: ButtonIcon, label: &str) -> bool {
-        widgets::icon_button(self.ui, &icon, label)
+        widgets::icon_button_kind(self.ui, &icon, label, kind, self.theme, enabled, tip)
     }
 
     /// An icon-only toggle tab (a page tab): keeps its frame while
@@ -683,15 +818,25 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button_enabled(self.ui, &icon, label, enabled, tip)
     }
 
-    /// An icon-first button, possibly disabled with its reason as a tip.
-    pub fn button_enabled(
-        &mut self,
-        icon: ButtonIcon,
-        label: &str,
-        enabled: bool,
-        tip: &str,
-    ) -> bool {
-        widgets::button_enabled(self.ui, &icon, label, enabled, tip)
+    /// Horizontal space between button clusters (a toolbar's
+    /// groups, `layout.md`): one theme step, never a raw number.
+    pub fn space(&mut self, step: sqyre_next_theme::Space) {
+        self.ui.add_space(step.points());
+    }
+
+    /// Pinned foot space for this panel (`layout.md`): a button
+    /// area (view switches, the tree's add/record) that stays
+    /// visible while the panel's content scrolls above it. Show
+    /// it before the scrolling content; egui's bottom panel
+    /// reserves its height first.
+    pub fn panel_foot(&mut self, segment: Segment, contents: impl FnOnce(&mut ShowCx<'_>)) {
+        let path = self.child_path(segment);
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        layout::foot(ui, &ui.make_persistent_id(path.clone()), |ui| {
+            let mut inner =
+                ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+            contents(&mut inner);
+        });
     }
 
     /// Run `f` inside a vertical scroll area in this node's scope.
@@ -775,6 +920,28 @@ impl<'a> ShowCx<'a> {
         }
     }
 
+    /// [`Self::selectable_row_outcome`] leading with a program's
+    /// saved process icon (`lists.md`): the icon is decoded from
+    /// `icon`'s bytes beside the label, or the row is the plain
+    /// one while `icon` is `None` or does not decode.
+    pub fn selectable_row_with_icon_outcome(
+        &mut self,
+        label: &str,
+        selected: bool,
+        icon: Option<&[u8]>,
+    ) -> RowOutcome {
+        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
+        let tex = icon
+            .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+            .map(|tex| tex.id());
+        let response = widgets::list::list_row_icon_response(ui, label, selected, tex);
+        RowOutcome {
+            clicked: response.clicked(),
+            command: None,
+            focused: response.has_focus(),
+        }
+    }
+
     /// A section's title row (`layout.md`): bold body-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
@@ -816,8 +983,15 @@ impl<'a> ShowCx<'a> {
         sort: Option<&mut SortDir>,
         any_collapsed: Option<bool>,
     ) -> SearchOutcome {
-        let outcome =
-            widgets::list::search_row(self.ui, list, query, sort, new.is_some(), any_collapsed);
+        let outcome = widgets::list::search_row(
+            self.ui,
+            self.theme,
+            list,
+            query,
+            sort,
+            new.is_some(),
+            any_collapsed,
+        );
         if outcome.changed {
             let path = self.child_path(Segment::Field("search"));
             self.intent(Intent::Edited(path));
@@ -847,9 +1021,38 @@ impl<'a> ShowCx<'a> {
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
         let (clicked, command, focused) =
-            widgets::list::menu_row(self.ui, path, label, selected, &items);
+            widgets::list::menu_row(self.ui, self.theme, path, label, selected, &items);
         if let Some(command) = command {
             self.intent(Intent::Run(path.clone(), command));
+        }
+        RowOutcome {
+            clicked,
+            command,
+            focused,
+        }
+    }
+
+    /// [`Self::menu_row`] leading with a program's saved process
+    /// icon (`lists.md`): the icon is decoded from `icon`'s bytes
+    /// beside the label, or the row is the plain one while `icon`
+    /// is `None` or does not decode.
+    pub fn menu_row_with_icon(
+        &mut self,
+        path: &Path,
+        label: &str,
+        selected: bool,
+        kind: EntityKind,
+        icon: Option<&[u8]>,
+    ) -> RowOutcome {
+        let items = widgets::list::row_menu_items(kind);
+        let (ui, _cx, intents, theme, _place, textures) = self.parts();
+        let tex = icon
+            .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+            .map(|tex| tex.id());
+        let (clicked, command, focused) =
+            widgets::list::menu_row_with_icon(ui, theme, path, label, selected, &items, tex);
+        if let Some(command) = command {
+            intents.push(Intent::Run(path.clone(), command));
         }
         RowOutcome {
             clicked,
@@ -894,6 +1097,87 @@ impl<'a> ShowCx<'a> {
                 render(&mut inner, index)
             },
         )
+    }
+
+    /// A grouped tree list (`lists.md`: the one tree view, shared
+    /// with the action tree): rows in pre-order, groups as
+    /// non-selectable dirs whose openness the caller syncs, leaves
+    /// as the one list's selectable rows. A leaf's row-menu pick
+    /// emits `Run(row path, command)`; the outcome reports the
+    /// selected leaf and the groups toggled this frame.
+    pub fn grouped_rows<Id>(
+        &mut self,
+        rows: &[widgets::list::GroupedListRow<Id>],
+        selected: Option<Id>,
+    ) -> widgets::list::GroupedListOutcome<Id>
+    where
+        Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
+    {
+        let path = self.path.clone();
+        let (ui, _cx, _intents, theme, _place, textures) = self.parts();
+        let row_height = ui.spacing().interact_size.y;
+        let shell_rows: Vec<widgets::tree::ShellRow<Id>> = rows
+            .iter()
+            .map(|row| widgets::tree::ShellRow {
+                id: row.id.clone(),
+                depth: row.depth,
+                is_dir: row.group,
+                selectable: !row.group,
+                open: row.group.then_some(row.open),
+            })
+            .collect();
+        // Rows' stamped program icons, decoded once for the
+        // painter (aligned by index with `rows`).
+        let icons: Vec<Vec<egui::TextureId>> = rows
+            .iter()
+            .map(|row| {
+                row.icons
+                    .iter()
+                    .filter_map(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+                    .map(|tex| tex.id())
+                    .collect()
+            })
+            .collect();
+        let clicked = Rc::new(RefCell::new(None));
+        let toggled = Rc::new(RefCell::new(Vec::new()));
+        let menu_pick = Rc::new(RefCell::new(None));
+        let focused = Rc::new(Cell::new(false));
+        let painter = widgets::list::GroupedRows {
+            rows,
+            icons: &icons,
+            theme,
+            selected: selected.as_ref(),
+            clicked: clicked.clone(),
+            toggled: toggled.clone(),
+            menu_pick: menu_pick.clone(),
+            focused: focused.clone(),
+        };
+        let shell = ui
+            .push_id(path.clone(), |ui| {
+                widgets::tree::tree_shell(
+                    ui,
+                    &path,
+                    &shell_rows,
+                    selected.as_ref(),
+                    widgets::tree::ShellConfig {
+                        allow_drag_and_drop: false,
+                        row_height,
+                    },
+                    &focused,
+                    |index, tree_focused, ui| painter.paint(index, tree_focused, ui),
+                )
+            })
+            .inner;
+        if let Some((menu_path, command)) = menu_pick.borrow_mut().take() {
+            self.intent(Intent::Run(menu_path, command));
+        }
+        let mut all_toggled = shell.toggled;
+        all_toggled.extend(toggled.borrow_mut().iter().cloned());
+        let clicked_selected = clicked.borrow_mut().take();
+        widgets::list::GroupedListOutcome {
+            selected: clicked_selected.or(shell.selected),
+            toggled: all_toggled,
+        }
     }
 
     /// The Update strip of what a draft shows (shell.md): Save and
@@ -971,6 +1255,7 @@ impl<'a> ShowCx<'a> {
         message: &str,
         confirm_label: &str,
         icon: ButtonIcon,
+        kind: crate::widgets::ButtonKind,
     ) {
         let (ui, view_cx, intents, theme, place, textures) = self.parts();
         let path = path.clone();
@@ -987,7 +1272,7 @@ impl<'a> ShowCx<'a> {
                 cx.intent(Intent::Confirm(path.clone()));
             }
             cx.horizontal(|cx| {
-                if cx.icon_button(icon, &confirm_label) {
+                if cx.icon_button_kind(icon, &confirm_label, kind, true, "") {
                     cx.intent(Intent::Confirm(path.clone()));
                 }
                 if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
@@ -1151,11 +1436,12 @@ impl<'a> ShowCx<'a> {
         .show(ui, |ui| {
             let mut cx =
                 ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
-            let response = widgets::singleline_hinted_response(cx.ui(), "Search commands", query);
+            let (response, cleared) =
+                widgets::list::search_field(cx.ui(), theme, "Search commands", query);
             if open_now {
                 response.request_focus();
             }
-            changed = response.changed();
+            changed = response.changed() || cleared;
             if rows.is_empty() {
                 if query.trim().is_empty() {
                     cx.text("No commands");
@@ -1163,7 +1449,7 @@ impl<'a> ShowCx<'a> {
                     cx.text(&format!("No match for \"{}\"", query.trim()));
                 }
             } else {
-                picked = widgets::palette::palette_rows(ui, rows, *selected);
+                picked = widgets::palette::palette_rows(ui, rows, *selected, textures);
             }
         });
         if let Some(index) = picked {
@@ -1236,74 +1522,74 @@ impl<'a> ShowCx<'a> {
         let danger = crate::shell::to_egui_color(theme.palette().danger);
         let accent = crate::shell::to_egui_color(theme.palette().accent);
         let mut outcome = RunningProgramOutcome::default();
-        let anchor = ui
-            .horizontal(|ui| {
-                let enabled = pick_reason.is_none();
-                let anchor = match tex {
-                    Some(tex) => widgets::icon_image_response(ui, tex.id(), "Pick window", enabled),
-                    None => widgets::icon_only_response(
-                        ui,
-                        &ButtonIcon::Glyph(glyph::APP_WINDOW),
-                        "Pick window",
-                        enabled,
-                    ),
-                };
+        let anchor = crate::layout::row(ui, |ui| {
+            let enabled = pick_reason.is_none();
+            let anchor = match tex {
+                Some(tex) => widgets::icon_image_response(ui, tex.id(), "Pick window", enabled),
+                None => widgets::icon_only_response(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::APP_WINDOW),
+                    "Pick window",
+                    enabled,
+                ),
+            };
+            if !enabled {
+                if let Some(reason) = pick_reason {
+                    crate::surface::Surface::tooltip_disabled(&anchor).show(ui, |ui| {
+                        ui.label(reason);
+                    });
+                }
+            }
+            if anchor.clicked() {
+                outcome.pick_clicked = true;
+            }
+            // Clear sits next to the picker it empties.
+            let has_binding = !path.is_empty() || !title.is_empty();
+            if widgets::icon_button_kind(
+                ui,
+                &ButtonIcon::Glyph(glyph::ERASER),
+                "Clear",
+                widgets::ButtonKind::Danger,
+                theme,
+                has_binding,
+                "",
+            ) {
+                outcome.clear_clicked = true;
+            }
+            let name_response = ui.monospace(&name);
+            crate::surface::Surface::tooltip(&name_response).show(ui, |ui| {
+                ui.label(
+                    "Process and window title that must own focus for this \
+                         program's overlay buttons to show.",
+                );
+            });
+            if let Some(note) = &problem_note {
+                let mark = ui.colored_label(danger, "⚠");
+                crate::surface::Surface::tooltip(&mark).show(ui, |ui| {
+                    ui.label(note);
+                });
+            }
+            if !path.is_empty() {
+                let enabled = reveal_reason.is_none();
+                let folder = widgets::icon_only_response(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::FOLDER),
+                    path,
+                    enabled,
+                );
                 if !enabled {
-                    if let Some(reason) = pick_reason {
-                        crate::surface::Surface::tooltip_disabled(&anchor).show(ui, |ui| {
+                    if let Some(reason) = reveal_reason {
+                        crate::surface::Surface::tooltip_disabled(&folder).show(ui, |ui| {
                             ui.label(reason);
                         });
                     }
                 }
-                if anchor.clicked() {
-                    outcome.pick_clicked = true;
+                if folder.clicked() {
+                    outcome.reveal_clicked = true;
                 }
-                // Clear sits next to the picker it empties.
-                let has_binding = !path.is_empty() || !title.is_empty();
-                if widgets::icon_button_enabled(
-                    ui,
-                    &ButtonIcon::Glyph(glyph::ERASER),
-                    "Clear",
-                    has_binding,
-                    "",
-                ) {
-                    outcome.clear_clicked = true;
-                }
-                let name_response = ui.monospace(&name);
-                crate::surface::Surface::tooltip(&name_response).show(ui, |ui| {
-                    ui.label(
-                        "Process and window title that must own focus for this \
-                         program's overlay buttons to show.",
-                    );
-                });
-                if let Some(note) = &problem_note {
-                    let mark = ui.colored_label(danger, "⚠");
-                    crate::surface::Surface::tooltip(&mark).show(ui, |ui| {
-                        ui.label(note);
-                    });
-                }
-                if !path.is_empty() {
-                    let enabled = reveal_reason.is_none();
-                    let folder = widgets::icon_only_response(
-                        ui,
-                        &ButtonIcon::Glyph(glyph::FOLDER),
-                        path,
-                        enabled,
-                    );
-                    if !enabled {
-                        if let Some(reason) = reveal_reason {
-                            crate::surface::Surface::tooltip_disabled(&folder).show(ui, |ui| {
-                                ui.label(reason);
-                            });
-                        }
-                    }
-                    if folder.clicked() {
-                        outcome.reveal_clicked = true;
-                    }
-                }
-                anchor
-            })
-            .inner;
+            }
+            anchor
+        });
         if let Some(picker) = picker {
             // Esc closes the picker (taken here, before the popup
             // and any other surface sees it).
@@ -1319,14 +1605,14 @@ impl<'a> ShowCx<'a> {
                     true,
                 )
                 .show(ui, |ui| {
-                    let response =
-                        widgets::singleline_hinted_response(ui, "Search windows", picker.query);
+                    let (response, cleared) =
+                        widgets::list::search_field(ui, theme, "Search windows", picker.query);
                     if picker.fresh {
                         response.request_focus();
                     }
-                    query_changed = response.changed();
+                    query_changed = response.changed() || cleared;
                     if picker.loading {
-                        ui.horizontal(|ui| {
+                        crate::layout::row(ui, |ui| {
                             widgets::spinner::spinner(
                                 ui,
                                 textures,
@@ -1347,8 +1633,21 @@ impl<'a> ShowCx<'a> {
                         }
                     }
                     for row in picker.rows {
+                        let tex = row
+                            .icon
+                            .as_ref()
+                            .and_then(|icon| {
+                                textures.rgba(
+                                    ui.ctx(),
+                                    "process-icon",
+                                    icon.width,
+                                    icon.height,
+                                    &icon.rgba,
+                                )
+                            })
+                            .map(|tex| tex.id());
                         let response =
-                            widgets::list::list_row_response(ui, &row.label, row.current);
+                            widgets::list::list_row_icon_response(ui, &row.label, row.current, tex);
                         if response.clicked() {
                             picked = Some(row.window);
                             crate::surface::close_popups(ui.ctx());
@@ -1461,26 +1760,33 @@ impl<'a> ShowCx<'a> {
                 .into_iter()
                 .map(sqyre_next_domain::EntityName::<sqyre_next_domain::kind::Variable>::new),
         );
-        self.ui
-            .push_id(path.clone(), |ui| {
-                widgets::tree_view(
-                    ui,
-                    &path,
-                    rows,
-                    selected,
-                    widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
-                    &widgets::tree::TreeChrome {
-                        pastels,
-                        danger,
-                        pill_fill: self.theme.palette().accent_wash,
-                        warning: self.theme.palette().warning,
-                        include_tint: self.theme.palette().run_start,
-                        exclude_tint: self.theme.palette().run_stop,
-                    },
-                    &known,
-                )
-            })
-            .inner
+        let success = self.theme.palette().success;
+        let pill_fill = self.theme.palette().accent_wash;
+        let warning = self.theme.palette().warning;
+        let include_tint = self.theme.palette().run_start;
+        let exclude_tint = self.theme.palette().run_stop;
+        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
+        ui.push_id(path.clone(), |ui| {
+            widgets::tree_view(
+                ui,
+                textures,
+                &path,
+                rows,
+                selected,
+                &widgets::tree::TreeChrome {
+                    icon_side: widgets::drawn::Points::from(sqyre_next_theme::Size::Icon),
+                    pastels,
+                    danger,
+                    success,
+                    pill_fill,
+                    warning,
+                    include_tint,
+                    exclude_tint,
+                },
+                &known,
+            )
+        })
+        .inner
     }
 }
 
@@ -1576,6 +1882,10 @@ pub struct PaletteRowView {
     pub label: String,
     pub hint: String,
     pub icon: ButtonIcon,
+    /// The saved process icon of the program this jump names (or
+    /// reaches into), when it has one: painted in place of the
+    /// glyph icon.
+    pub program_icon: Option<std::sync::Arc<[u8]>>,
 }
 
 /// What the palette did this frame.
@@ -1665,5 +1975,32 @@ mod tests {
         )]);
         assert_eq!(options.for_kind(EntityKind::Macro).len(), 1);
         assert!(options.for_kind(EntityKind::Program).is_empty());
+    }
+
+    #[test]
+    fn program_icons_answer_by_name_key_and_freshen() {
+        let mut icons = std::collections::HashMap::new();
+        icons.insert(NameKey::of("Game"), std::sync::Arc::from(&b"icon"[..]));
+        let cx = FrameCx::with_geometries_and_program_icons(
+            std::sync::Arc::new(crate::Services::unavailable()),
+            std::sync::Arc::new(parking_lot::Mutex::new(crate::problem::Problems::new())),
+            std::sync::Arc::new(RefOptions::default()),
+            std::sync::Arc::new(crate::widgets::coord::CoordGeometries::new()),
+            icons,
+        );
+        assert_eq!(
+            cx.program_icon(&NameKey::of("game")).as_deref(),
+            Some(&b"icon"[..]),
+            "spelled any case, the same program answers"
+        );
+        assert!(cx.program_icon(&NameKey::of("Other")).is_none());
+        cx.set_program_icon(&NameKey::of("Game"), std::sync::Arc::from(&b"new"[..]));
+        assert_eq!(
+            cx.program_icon(&NameKey::of("Game")).as_deref(),
+            Some(&b"new"[..]),
+            "a freshened entry replaces the old bytes"
+        );
+        cx.set_program_icons(std::collections::HashMap::new());
+        assert!(cx.program_icon(&NameKey::of("Game")).is_none());
     }
 }

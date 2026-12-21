@@ -6,7 +6,7 @@
 /// tech; the visible label is drawn by the caller. Returns whether
 /// the text changed.
 pub(crate) fn singleline(ui: &mut egui::Ui, label: &str, value: &mut String) -> bool {
-    singleline_sized(ui, label, value, None, None, None).changed()
+    singleline_sized(ui, label, value, None, None, None, true).changed()
 }
 
 /// [`singleline`] returning its response: completion anchors its
@@ -16,45 +16,69 @@ pub(crate) fn singleline_response(
     label: &str,
     value: &mut String,
 ) -> egui::Response {
-    singleline_sized(ui, label, value, None, None, None)
+    singleline_sized(ui, label, value, None, None, None, true)
 }
 
-/// [`singleline`] bounded so a trailing widget of `reserve` width
-/// still fits in the row: the editor takes the available width minus
-/// the reserve (floored at the theme's smallest editor pane), never
-/// the whole row over the widget that follows it.
-pub(crate) fn singleline_bounded(
+/// A bounded frameless editor, for an editor inside a bordered
+/// pair ([`super::pair_frame`]): it takes its allocation minus
+/// the `reserve` for its trailing icons (floored at the theme's
+/// smallest editor pane), and the pair's frame owns the fill
+/// and stroke, so the editor paints none of its own.
+pub(crate) fn singleline_bounded_frameless(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
     reserve: f32,
 ) -> bool {
-    singleline_sized(ui, label, value, Some(reserve), None, None).changed()
+    singleline_sized(ui, label, value, Some(reserve), None, None, false).changed()
 }
 
-/// [`singleline_bounded`] returning its response and carrying a
-/// visible hint: `hint` is the placeholder shown while the field
-/// is empty and its accessible name (`surfaces.md`), for the
-/// search row's `/`-focuses-search.
-pub(crate) fn singleline_bounded_hinted_response(
+/// [`singleline_bounded_frameless`] with `{variable}`
+/// completion, for a colour field inside its pair.
+pub(crate) fn singleline_bounded_frameless_with_var_completion(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    reserve: f32,
+    known: &[String],
+) -> bool {
+    let response = singleline_sized(ui, label, value, Some(reserve), None, None, false);
+    let completed = super::var_completion_menu(ui, &response, value, known);
+    response.changed() || completed
+}
+
+/// [`singleline_bounded_frameless`] with its text tinted (an
+/// Image Search target row's include/exclude tint inside its
+/// pair).
+pub(crate) fn singleline_bounded_frameless_tinted(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    reserve: f32,
+    text_color: egui::Color32,
+) -> bool {
+    singleline_sized(
+        ui,
+        label,
+        value,
+        Some(reserve),
+        None,
+        Some(text_color),
+        false,
+    )
+    .changed()
+}
+
+/// A frameless single-line editor returning its response, for a
+/// search field inside its bordered pair: `hint` shows while
+/// empty and stays the accessible name (`surfaces.md`).
+pub(crate) fn singleline_frameless_hinted_response(
     ui: &mut egui::Ui,
     hint: &str,
     value: &mut String,
     reserve: f32,
 ) -> egui::Response {
-    singleline_sized(ui, hint, value, Some(reserve), Some(hint), None)
-}
-
-/// A single-line field returning its response (the palette's
-/// search takes focus when it appears, which needs the response),
-/// with a visible hint: `hint` is the placeholder shown while the
-/// field is empty and its accessible name (`surfaces.md`).
-pub(crate) fn singleline_hinted_response(
-    ui: &mut egui::Ui,
-    hint: &str,
-    value: &mut String,
-) -> egui::Response {
-    singleline_sized(ui, hint, value, None, Some(hint), None)
+    singleline_sized(ui, hint, value, Some(reserve), Some(hint), None, false)
 }
 
 #[expect(
@@ -68,9 +92,17 @@ fn singleline_sized(
     reserve: Option<f32>,
     hint: Option<&str>,
     text_color: Option<egui::Color32>,
+    framed: bool,
 ) -> egui::Response {
     let mut edit = egui::TextEdit::singleline(value);
+    if !framed {
+        edit = edit.frame(egui::Frame::NONE);
+    }
     if let Some(reserve) = reserve {
+        // The width derives from this editor's allocation —
+        // a pair's capped allocation ([`super::pair_frame`]) or
+        // a panel's width, both stable — never from an
+        // auto-sized container alone (`layout.md`).
         let desired =
             (ui.available_width() - reserve).max(sqyre_next_theme::Size::ScrollMin.points());
         edit = edit.desired_width(desired);
@@ -111,35 +143,6 @@ pub(crate) fn multiline_response(
     );
     super::labeled(&response, egui::Role::TextInput, true, label);
     response
-}
-
-/// [`singleline_bounded`] with `{variable}` completion
-/// (`fields.md`): bounded for a trailing widget, completing as
-/// [`singleline_with_var_completion`]. Returns whether the text
-/// changed (typed or picked).
-pub(crate) fn singleline_bounded_with_var_completion(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    reserve: f32,
-    known: &[String],
-) -> bool {
-    let response = singleline_sized(ui, label, value, Some(reserve), None, None);
-    let completed = super::var_completion_menu(ui, &response, value, known);
-    response.changed() || completed
-}
-
-/// [`singleline_bounded`] with its text tinted (an Image Search
-/// target row's include/exclude tint, `action-tree.md`).
-/// Returns whether the text changed.
-pub(crate) fn singleline_bounded_tinted(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    reserve: f32,
-    text_color: egui::Color32,
-) -> bool {
-    singleline_sized(ui, label, value, Some(reserve), None, Some(text_color)).changed()
 }
 
 /// [`singleline_response`] with `{variable}` completion
@@ -188,4 +191,79 @@ pub(crate) fn multiline_view(ui: &mut egui::Ui, label: &str, value: &str, rows: 
             .font(egui::TextStyle::Monospace),
     );
     super::labeled(&response, egui::Role::TextInput, false, label);
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the regression probe measures a raw auto-sized window (widgets/ is a permitted site)"
+    )]
+    fn window_widths(mut paint: impl FnMut(&mut egui::Ui, &mut String)) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        let mut widths = Vec::new();
+        for _ in 0..15 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                if let Some(resp) = egui::Window::new("probe").show(ui.ctx(), |ui| {
+                    paint(ui, &mut value);
+                }) {
+                    widths.push(resp.response.rect.width());
+                }
+            })
+            .drop_without_applying_deltas();
+        }
+        widths
+    }
+
+    /// An editor whose width derives from its container alone
+    /// feeds back frame after frame inside auto-sized windows
+    /// and modals — growing or shrinking without end
+    /// (`layout.md`). Bounded and paired editors cap at the
+    /// theme's widest editor, so their containers settle.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the regression probe measures a raw auto-sized modal (widgets/ is a permitted site)"
+    )]
+    #[test]
+    fn bounded_editors_settle_in_auto_sized_containers() {
+        let theme = sqyre_next_theme::Theme::brand();
+        let paired = window_widths(|ui, v| {
+            super::super::pair_frame(ui, &theme, |ui| {
+                crate::layout::row(ui, |ui| {
+                    super::super::singleline_bounded_frameless(ui, "paired", v, 30.0);
+                });
+            });
+        });
+        assert!(
+            paired.windows(2).all(|w| w[0] == w[1]),
+            "paired editor width settled: {paired:?}"
+        );
+
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        let mut modal_widths = Vec::new();
+        for _ in 0..15 {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let resp =
+                    egui::Modal::new(ui.make_persistent_id("probe-modal")).show(ui.ctx(), |ui| {
+                        super::super::pair_frame(ui, &theme, |ui| {
+                            crate::layout::row(ui, |ui| {
+                                super::super::singleline_bounded_frameless(
+                                    ui, "paired", &mut value, 30.0,
+                                );
+                            });
+                        });
+                    });
+                modal_widths.push(resp.response.rect.width());
+            })
+            .drop_without_applying_deltas();
+        }
+        let settled = &modal_widths[modal_widths.len() - 5..];
+        assert!(
+            settled.windows(2).all(|w| w[0] == w[1]),
+            "modal width settled: {modal_widths:?}"
+        );
+    }
 }

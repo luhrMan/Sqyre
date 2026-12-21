@@ -29,20 +29,26 @@ impl Space {
 /// (today's `layout/metrics.rs` values).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Size {
+    /// Scrollbar width: a thin bar hard against the panel edge.
+    ScrollBar,
     /// List / chrome / process icon side.
     Icon,
     /// Soft floor for scrollable list / body panes.
     ScrollMin,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
+    /// The fixed label column every form row's editor aligns to.
+    LabelColumn,
 }
 
 impl Size {
     pub const fn points(self) -> f32 {
         match self {
+            Self::ScrollBar => 8.0,
             Self::Icon => 18.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
+            Self::LabelColumn => 112.0,
         }
     }
 }
@@ -99,8 +105,10 @@ const _: () = assert!(Space::Xs.points() < Space::Sm.points());
 const _: () = assert!(Space::Sm.points() < Space::Md.points());
 const _: () = assert!(Space::Md.points() < Space::Lg.points());
 const _: () = assert!(Space::Lg.points() < Space::Xl.points());
+const _: () = assert!(Size::ScrollBar.points() < Size::Icon.points());
 const _: () = assert!(Size::Icon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
+const _: () = assert!(Size::EditorMin.points() < Size::LabelColumn.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
 const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
@@ -126,7 +134,13 @@ mod tests {
         assert!(radii.windows(2).all(|w| w[0].points() < w[1].points()));
         assert!(Line::Hairline.width() < Line::Mark.width());
         assert!(Line::Mark.width() < Line::Focus.width());
-        assert!(Size::Icon.points() < Size::ScrollMin.points());
-        assert!(Size::ScrollMin.points() < Size::EditorMin.points());
+        let sizes = [
+            Size::ScrollBar,
+            Size::Icon,
+            Size::ScrollMin,
+            Size::EditorMin,
+            Size::LabelColumn,
+        ];
+        assert!(sizes.windows(2).all(|w| w[0].points() < w[1].points()));
     }
 }

@@ -5,6 +5,8 @@
 
 use crate::surface;
 use crate::view::RefOption;
+use crate::widgets::icon::texture_icon;
+use crate::widgets::texture::TextureStore;
 
 /// One choice in a combo/picker menu.
 #[derive(Clone, Copy, Debug)]
@@ -52,11 +54,12 @@ pub(crate) fn combo(
 /// a magnifier button (named `label`, its hover tip) opening the
 /// options menu — the value itself stays in the editor. Returns the
 /// picked wire text.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn picker_slot(ui: &mut egui::Ui, label: &str, options: &[RefOption]) -> Option<String> {
+pub(crate) fn picker_slot(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    label: &str,
+    options: &[RefOption],
+) -> Option<String> {
     let anchor = super::icon_only_response(
         ui,
         &super::icon::ButtonIcon::Glyph(super::icon::glyph::MAGNIFYING_GLASS),
@@ -67,14 +70,39 @@ pub(crate) fn picker_slot(ui: &mut egui::Ui, label: &str, options: &[RefOption])
     let mut picked = None;
     surface::Surface::menu(id, &anchor).show(ui, |ui| {
         for option in options {
-            let row = ui.add(egui::Button::new(option.label.clone()));
-            if row.clicked() {
-                picked = Some(option.wire.clone());
-                surface::close_popups(ui.ctx());
-            }
+            option_row(ui, textures, option, &mut picked);
         }
     });
     picked
+}
+
+/// One picker-menu row: the program's saved icon beside the
+/// option's label when the option carries one, then the choice
+/// button itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+fn option_row(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    option: &RefOption,
+    picked: &mut Option<String>,
+) {
+    crate::layout::row(ui, |ui| {
+        if let Some(tex) = option
+            .program_icon
+            .as_deref()
+            .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+        {
+            texture_icon(ui, tex.id());
+        }
+        let row = ui.add(egui::Button::new(option.label.clone()));
+        if row.clicked() {
+            *picked = Some(option.wire.clone());
+            surface::close_popups(ui.ctx());
+        }
+    });
 }
 
 /// The text the picker button shows for `current`.
@@ -88,27 +116,48 @@ pub(crate) fn picker_button_text(current: &str) -> String {
 
 /// A reference picker entry: a button naming the current reference
 /// (or "Not set") opening its options. Returns the picked wire text.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
 pub(crate) fn picker(
     ui: &mut egui::Ui,
+    textures: &mut TextureStore,
     label: &str,
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    let response = ui.add(egui::Button::new(picker_button_text(current)));
+    picker_sized(ui, textures, label, current, options, true)
+}
+
+/// [`picker`] frameless, for a picker inside a bordered pair
+/// (a key field's record pair): the pair's frame owns the
+/// stroke, so the button paints none of its own.
+pub(crate) fn picker_frameless(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+) -> Option<String> {
+    picker_sized(ui, textures, label, current, options, false)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+fn picker_sized(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+    framed: bool,
+) -> Option<String> {
+    let response = ui.add(egui::Button::new(picker_button_text(current)).frame(framed));
     super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-next-picker", label));
     let mut picked = None;
     surface::Surface::menu(id, &response).show(ui, |ui| {
         for option in options {
-            let row = ui.add(egui::Button::new(option.label.clone()));
-            if row.clicked() {
-                picked = Some(option.wire.clone());
-                surface::close_popups(ui.ctx());
-            }
+            option_row(ui, textures, option, &mut picked);
         }
     });
     picked

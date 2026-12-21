@@ -39,7 +39,7 @@ pub(crate) fn spinner(
 
 /// Draw the S from `ui`'s clock into `rect` (letterboxed to keep
 /// the S's aspect — callers control the margin).
-fn paint_trace_spinner(
+pub(crate) fn paint_trace_spinner(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     rect: egui::Rect,

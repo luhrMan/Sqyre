@@ -1,5 +1,5 @@
 use super::*;
-use crate::op::{InItem, InProgram, MaskImage, Replace, VariantImage};
+use crate::op::{InItem, InProgram, MaskImage, ProgramIconImage, Replace, VariantImage};
 use crate::Target;
 use sqyre_next_domain::{kind, EntityName, MacroMeta, Mask, NameKey};
 
@@ -465,6 +465,65 @@ fn a_masks_image_is_set_replaced_and_removed_and_undo_restores_it() {
     );
 
     commit(writer, &mut filters, vec![Op::set_mask_image(mask, None)]);
+    assert!(content(&data, file).is_none(), "removing takes the file");
+    assert!(trashed(&data, file, b"two"));
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(
+        content(&data, file).as_deref(),
+        Some(&b"two"[..]),
+        "undo removal"
+    );
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(
+        content(&data, file).as_deref(),
+        Some(&b"one"[..]),
+        "undo replace"
+    );
+    writer.undo(live(&mut filters)).unwrap();
+    assert!(content(&data, file).is_none(), "undo set");
+}
+
+/// A program's process icon is set, replaced and removed through the
+/// door beside its binding: the old bytes wait in the trash, undo
+/// walks each step back, and a rename afterwards moves what is left.
+#[test]
+fn a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let writer = handle.writer().unwrap();
+    let game = writer.library().programs().id(&key("Game")).unwrap();
+    let target = writer.library().target(game).unwrap();
+    let file = "images/process/Game.png";
+    assert!(content(&data, file).is_none(), "no icon yet");
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::set_program_icon(
+            target,
+            Some(ProgramIconImage::png(b"one".to_vec())),
+        )],
+    );
+    assert_eq!(content(&data, file).as_deref(), Some(&b"one"[..]));
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::set_program_icon(
+            target,
+            Some(ProgramIconImage::png(b"two".to_vec())),
+        )],
+    );
+    assert_eq!(content(&data, file).as_deref(), Some(&b"two"[..]));
+    assert!(trashed(&data, file, b"one"), "the replaced bytes wait");
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::set_program_icon(target, None)],
+    );
     assert!(content(&data, file).is_none(), "removing takes the file");
     assert!(trashed(&data, file, b"two"));
 

@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod capture;
+mod env;
 mod files;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod hooks;
@@ -28,6 +29,7 @@ pub mod overlay_windows;
 mod probe;
 mod search;
 mod shell;
+mod tray;
 mod window;
 
 pub use capture::OsCapture;
@@ -42,4 +44,5 @@ pub use probe::{
 };
 pub use search::VisionSearch;
 pub use shell::{install_shell_handlers, DocumentPicks};
+pub use tray::OsTray;
 pub use window::OsWindows;

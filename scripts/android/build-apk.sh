@@ -6,42 +6,32 @@
 # include_bytes! (assets/ocr-models/, see scripts/download-ocr-models.sh).
 #
 # Env:
-#   ANDROID_FEATURES  sqyre-app features (default: native-runtime,overlay-buttons;
-#                     empty = editor only, `--no-default-features`)
 #   ANDROID_PROFILE   debug | release (default: debug)
 #   ANDROID_ABIS      space-separated ABIs: arm64-v8a, x86_64 (default: both; x86_64 is
 #                     for the emulator)
-#   ANDROID_FLAVOR    default | next (default: default). `next` sideloads
-#                     beside the shipped app: com.sqyre.next over the new
-#                     tree's libsqyre_next_app.so (sqyre-next-app), output
-#                     bin/sqyre-next-$PROFILE.apk instead of bin/sqyre-$PROFILE.apk.
+#   ANDROID_FLAVOR    next (default). Builds com.sqyre.next over
+#                     libsqyre_next_app.so (sqyre-next-app), output
+#                     bin/sqyre-next-$PROFILE.apk.
 set -euo pipefail
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/repo-root.sh
 . "$_here/../lib/repo-root.sh"
 
-FEATURES="${ANDROID_FEATURES-native-runtime,overlay-buttons}"
+FEATURES=""
 PROFILE="${ANDROID_PROFILE:-debug}"
 ABIS="${ANDROID_ABIS:-arm64-v8a x86_64}"
-FLAVOR="${ANDROID_FLAVOR:-default}"
+FLAVOR="${ANDROID_FLAVOR:-next}"
 MIN_SDK=29
 
 case "$FLAVOR" in
-default)
-	CARGO_PACKAGE="sqyre-app"
-	LIB_NAME="sqyre_app"
-	JNI_FLAVOR_DIR="default"
-	OUT_NAME="sqyre-$PROFILE.apk"
-	;;
 next)
 	CARGO_PACKAGE="sqyre-next-app"
 	LIB_NAME="sqyre_next_app"
 	JNI_FLAVOR_DIR="next"
 	OUT_NAME="sqyre-next-$PROFILE.apk"
-	FEATURES=""
 	;;
 *)
-	echo "ANDROID_FLAVOR must be default or next (got $FLAVOR)" >&2
+	echo "ANDROID_FLAVOR must be next (got $FLAVOR)" >&2
 	exit 1
 	;;
 esac

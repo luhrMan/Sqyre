@@ -18,6 +18,7 @@ struct Fixture<A: App> {
     frames: u32,
     textures: crate::widgets::texture::TextureStore,
     window_hidden: bool,
+    tray_hidden: bool,
 }
 
 /// A key a consumer-crate test presses, without naming egui
@@ -73,6 +74,7 @@ impl<A: App> Harness<A> {
                         &mut fixture.frames,
                         &mut fixture.textures,
                         &mut fixture.window_hidden,
+                        &mut fixture.tray_hidden,
                     );
                 },
                 Fixture {
@@ -81,6 +83,7 @@ impl<A: App> Harness<A> {
                     frames: 0,
                     textures: crate::widgets::texture::TextureStore::new(),
                     window_hidden: false,
+                    tray_hidden: false,
                 },
             );
         Self { inner }
@@ -441,13 +444,13 @@ mod tests {
 
     impl View for ButtonRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            if cx.button(
+            if cx.icon_button(
                 crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLAY),
                 "Press me",
             ) {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
-            if cx.button(
+            if cx.icon_button(
                 crate::widgets::icon::ButtonIcon::Painted(
                     crate::widgets::icon::ActionIconSpec::MouseDrag,
                 ),
@@ -515,6 +518,185 @@ mod tests {
         fn jobs(&self) -> &Jobs {
             &self.jobs
         }
+    }
+
+    /// A 1x1 red RGBA PNG, a program's saved icon bytes.
+    const ONE_PIXEL_PNG: [u8; 70] = [
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
+        0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
+        31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+
+    struct IconRowRoot;
+
+    impl View for IconRowRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let icon = cx.program_icon(&sqyre_next_domain::NameKey::of("Game"));
+            let game = cx.selectable_row_with_icon_outcome("Game", false, icon.as_deref());
+            if game.clicked {
+                cx.intent(Intent::Run(Path::root(), Command::RunMacro));
+            }
+            let plain = cx.selectable_row_outcome("Plain", false);
+            if plain.clicked {
+                cx.intent(Intent::Run(Path::root(), Command::RunMacro));
+            }
+        }
+    }
+
+    struct IconRowApp {
+        clicks: u32,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl IconRowApp {
+        fn new() -> Self {
+            let mut icons = std::collections::HashMap::new();
+            icons.insert(
+                sqyre_next_domain::NameKey::of("Game"),
+                std::sync::Arc::from(&ONE_PIXEL_PNG[..]),
+            );
+            Self {
+                clicks: 0,
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::with_geometries_and_program_icons(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                    std::sync::Arc::new(crate::widgets::coord::CoordGeometries::new()),
+                    icons,
+                ),
+            }
+        }
+    }
+
+    impl App for IconRowApp {
+        type Root<'a> = IconRowRoot;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: IconRowRoot,
+                jobs: self.jobs.clone(),
+                theme: Theme::brand(),
+                cx: &self.cx,
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            for intent in intents {
+                if matches!(intent, Intent::Run(_, Command::RunMacro)) {
+                    self.clicks += 1;
+                }
+            }
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    struct TreeRoot<'a> {
+        rows: &'a [crate::widgets::tree::TreeRow],
+    }
+
+    impl View for TreeRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let _ = cx.tree_view(self.rows, None);
+        }
+    }
+
+    struct TreeApp {
+        rows: Vec<crate::widgets::tree::TreeRow>,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl TreeApp {
+        fn new() -> Self {
+            use sqyre_next_domain::{kind, EntityId, TreeNodeRef};
+            let root = EntityId::<kind::Action>::new();
+            let row = |id: EntityId<kind::Action>,
+                       label: &str,
+                       icon: Option<std::sync::Arc<[u8]>>|
+             -> crate::widgets::tree::TreeRow {
+                crate::widgets::tree::TreeRow {
+                    node: crate::widgets::tree::TreeNode::Action(id),
+                    label: label.to_string(),
+                    icon: crate::widgets::icon::ActionIconSpec::Glyph(""),
+                    category: None,
+                    containing_list: TreeNodeRef::Action(root),
+                    depth: 0,
+                    disabled: false,
+                    is_dir: false,
+                    problem: false,
+                    has_else: false,
+                    else_visible: false,
+                    pills: Vec::new(),
+                    tip: Vec::new(),
+                    targets_tip: Vec::new(),
+                    program_icon: icon,
+                }
+            };
+            Self {
+                rows: vec![
+                    row(root, "Loop", Some(std::sync::Arc::from(&ONE_PIXEL_PNG[..]))),
+                    row(EntityId::new(), "Wait", None),
+                ],
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            }
+        }
+    }
+
+    impl App for TreeApp {
+        type Root<'a> = TreeRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: TreeRoot { rows: &self.rows },
+                jobs: self.jobs.clone(),
+                theme: Theme::brand(),
+                cx: &self.cx,
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    #[test]
+    fn a_tree_row_with_a_program_icon_still_renders_its_label() {
+        let mut harness = Harness::new(TreeApp::new());
+        harness.run();
+        assert!(
+            harness.has_label("Loop"),
+            "the row leading with a program icon keeps its label"
+        );
+        assert!(
+            harness.has_label("Wait"),
+            "the row without one stands beside it"
+        );
+    }
+
+    #[test]
+    fn a_row_with_a_program_icon_keeps_its_label_and_click() {
+        let mut harness = Harness::new(IconRowApp::new());
+        harness.run();
+        assert!(harness.has_label("Game"), "the icon row keeps its label");
+        assert!(harness.has_label("Plain"), "the plain row stands beside it");
+        harness.click_label("Game");
+        harness.run_steps(2);
+        assert_eq!(harness.state().clicks, 1, "the icon row still clicks");
+        harness.click_label("Plain");
+        harness.run_steps(2);
+        assert_eq!(harness.state().clicks, 2, "and so does the row without one");
     }
 
     struct WindowRoot;
@@ -595,16 +777,19 @@ mod tests {
                     label: "Farm".into(),
                     hint: "Macro".into(),
                     icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                    program_icon: None,
                 },
                 crate::PaletteRowView {
                     label: "Fish".into(),
                     hint: "Macro".into(),
                     icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                    program_icon: None,
                 },
                 crate::PaletteRowView {
                     label: "Feed".into(),
                     hint: "Macro".into(),
                     icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                    program_icon: None,
                 },
             ];
             let outcome = cx.palette(
@@ -1044,6 +1229,7 @@ mod tests {
                 "Delete Farm?",
                 "Delete",
                 crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::TRASH),
+                crate::widgets::ButtonKind::Danger,
             );
         }
     }
@@ -1171,7 +1357,7 @@ mod tests {
             );
             let id = cx.ui().make_persistent_id("choice-menu");
             crate::surface::Surface::menu(id, &anchor).show(cx.ui(), |ui| {
-                if crate::widgets::button(
+                if crate::widgets::icon_button(
                     ui,
                     &crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::CHECK),
                     "Choice A",
@@ -1735,6 +1921,80 @@ mod tests {
         assert!(
             restarted.has_label("Sorted things Z to A"),
             "the choice survived"
+        );
+    }
+
+    /// The search field is one bordered pair (`layout.md`): its
+    /// width never changes when Clear appears, and Clear sits
+    /// inside the field's row at its right edge.
+    #[test]
+    fn search_field_width_is_stable_and_clear_sits_inside() {
+        let mut harness = Harness::new(SearchApp::new(None));
+        harness.run_steps(2);
+        let before = harness
+            .label_rect("Search things")
+            .expect("the search field renders");
+        harness.type_into_label("Search things", "ab");
+        harness.run_steps(2);
+        let after = harness
+            .label_rect("Search things")
+            .expect("the search field renders");
+        assert_eq!(
+            before, after,
+            "typing (and Clear appearing) never resizes the field"
+        );
+        let clear = harness
+            .label_rect("Clear search")
+            .expect("clear shows with a query");
+        assert!(
+            clear[0] >= after[2] - 1.0,
+            "clear sits after the editor, inside the pair: {clear:?} vs {after:?}"
+        );
+        assert!(
+            clear[1] >= after[1] - 4.0 && clear[3] <= after[3] + 4.0,
+            "clear shares the field's row band: {clear:?} vs {after:?}"
+        );
+    }
+
+    /// Form rows align on the one label column (`layout.md`):
+    /// a short-labelled field's editor row and a longer one's
+    /// start at the same x, past the fixed column.
+    #[test]
+    fn form_rows_align_on_the_label_column() {
+        use sqyre_next_domain::{ActionKind, ActionType};
+
+        let blank = ActionKind::blank(ActionType::ImageSearch);
+        let mut harness = Harness::new(FormApp::new(blank));
+        harness.run_steps(2);
+        if harness.has_label("Advanced") {
+            harness.click_label("Advanced");
+            harness.run_steps(2);
+        }
+        let by_role = |role: egui::accesskit::Role, label: &str| {
+            let node = harness
+                .inner
+                .query_all_by_role_and_label(role, label)
+                .next()
+                .unwrap_or_else(|| panic!("{label} renders"));
+            let r = node.rect();
+            [r.min.x, r.min.y, r.max.x, r.max.y]
+        };
+        let combo = by_role(egui::accesskit::Role::ComboBox, "Sort by");
+        let stepper = harness
+            .label_rect("Decrease Blur")
+            .expect("the blur stepper renders");
+        let blur_label = by_role(egui::accesskit::Role::Label, "Blur");
+        assert!(
+            (stepper[0] - combo[0]).abs() < 1.0,
+            "editor rows start at one x: stepper {stepper:?} vs combo {combo:?}"
+        );
+        assert!(
+            stepper[0] > blur_label[2],
+            "editors start past the label column: {stepper:?} vs label {blur_label:?}"
+        );
+        assert!(
+            stepper[0] - blur_label[0] > sqyre_next_theme::Size::LabelColumn.points() - 1.0,
+            "the column is the theme's fixed width: {stepper:?} vs {blur_label:?}"
         );
     }
 
@@ -3044,7 +3304,7 @@ mod tests {
     impl View for HeadingRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.section_heading("Attempts", Some(3), "Every try, in order", |cx| {
-                if cx.button(
+                if cx.icon_button(
                     crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLUS),
                     "New attempt",
                 ) {
@@ -3135,11 +3395,8 @@ mod tests {
 
     impl View for HintRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            crate::widgets::text_edit::singleline_hinted_response(
-                cx.ui(),
-                "Search things",
-                self.query,
-            );
+            let (ui, _cx, _intents, theme, _place, _textures) = cx.parts();
+            crate::widgets::list::search_field(ui, theme, "Search things", self.query);
         }
     }
 
@@ -3338,5 +3595,195 @@ mod tests {
             Some(egui::accesskit::Toggled::False),
             "the other row says it is not"
         );
+    }
+
+    /// A keys field's pairs, add picker and record share one
+    /// row plane (`fields.md`).
+    #[test]
+    fn hotkey_keys_share_one_plane() {
+        let meta = sqyre_next_domain::MacroMeta {
+            hotkey: vec![
+                sqyre_next_domain::Key::Ctrl,
+                sqyre_next_domain::Key::Shift,
+                sqyre_next_domain::Key::A,
+            ],
+            ..Default::default()
+        };
+        let mut harness = Harness::with_size(FormApp::new(meta), [900.0, 500.0]);
+        harness.run_steps(3);
+        let top = |label: &str| {
+            harness
+                .label_rect(label)
+                .unwrap_or_else(|| panic!("{label} renders"))[1]
+        };
+        let first = top("Remove Hotkey 1");
+        for label in [
+            "Remove Hotkey 2",
+            "Remove Hotkey 3",
+            "Hotkey 1",
+            "Hotkey 2",
+            "Hotkey 3",
+        ] {
+            let y = top(label);
+            assert!(
+                (y - first).abs() < 1.0,
+                "{label} stepped off the hotkey row: {y} vs {first}"
+            );
+        }
+        let pair = harness
+            .label_rect("Remove Hotkey 1")
+            .expect("first key pair renders");
+        let on_plane = |rect: [f32; 4], what: &str| {
+            let overlap = rect[3].min(pair[3]) - rect[1].max(pair[1]);
+            assert!(
+                overlap > (pair[3] - pair[1]) * 0.5,
+                "{what} left the hotkey row plane: {rect:?} vs {pair:?}"
+            );
+        };
+        on_plane(
+            harness
+                .label_rect("Record Hotkey")
+                .expect("Record Hotkey renders"),
+            "Record Hotkey",
+        );
+        let picker = harness
+            .inner
+            .query_all_by_role_and_label(egui::accesskit::Role::ComboBox, "Hotkey")
+            .next()
+            .expect("the add picker renders")
+            .rect();
+        on_plane(
+            [picker.min.x, picker.min.y, picker.max.x, picker.max.y],
+            "the add picker",
+        );
+    }
+
+    /// Every field kind's row controls share one plane
+    /// (`layout.md`): a trailing remove sits with its editor,
+    /// and a keys field's pairs share one top edge.
+    #[test]
+    fn every_field_kinds_row_controls_share_one_plane() {
+        use sqyre_next_domain::{ActionKind, ActionType, ItemRef, Key, MacroMeta, WaitMode};
+
+        let chord = vec![Key::Ctrl, Key::Shift, Key::A];
+        let mut kinds = Vec::new();
+        for ty in ActionType::ALL {
+            let mut kind = ActionKind::blank(*ty);
+            match &mut kind {
+                ActionKind::ImageSearch(search) => {
+                    search.targets = vec![
+                        ItemRef::parse("Game~Alpha"),
+                        ItemRef::parse("Game~Beta"),
+                        ItemRef::parse("Game~Gamma"),
+                    ];
+                }
+                ActionKind::Wait(wait) => {
+                    wait.mode = WaitMode::ContinueKey;
+                    wait.continue_key = chord.clone();
+                }
+                ActionKind::NavigateSelect(nav) => {
+                    nav.chords.up = chord.clone();
+                    nav.chords.down = chord.clone();
+                    nav.chords.left = chord.clone();
+                    nav.chords.right = chord.clone();
+                    nav.chords.select = chord.clone();
+                    nav.chords.back = chord.clone();
+                }
+                _ => {}
+            }
+            kinds.push(kind);
+        }
+        for kind in kinds {
+            assert_row_controls_share_a_plane(FormApp::new(kind));
+        }
+        let meta = MacroMeta {
+            hotkey: chord,
+            ..Default::default()
+        };
+        assert_row_controls_share_a_plane(FormApp::new(meta));
+    }
+
+    fn share_a_plane(a: [f32; 4], b: [f32; 4]) -> bool {
+        let overlap = a[3].min(b[3]) - a[1].max(b[1]);
+        let shorter = (a[3] - a[1]).min(b[3] - b[1]);
+        overlap > shorter * 0.5
+    }
+
+    fn first_rect(
+        harness: &Harness<FormApp<impl sqyre_next_domain::Visit + 'static>>,
+        label: &str,
+    ) -> Option<[f32; 4]> {
+        harness.label_rects(label).into_iter().next()
+    }
+
+    fn assert_row_controls_share_a_plane<T: sqyre_next_domain::Visit + 'static>(app: FormApp<T>) {
+        let mut harness = Harness::with_size(app, [1100.0, 900.0]);
+        harness.run_steps(3);
+        if harness.has_label("Advanced") {
+            harness.click_label("Advanced");
+            harness.run_steps(2);
+        }
+        use egui_kittest::kittest::NodeT as _;
+        let removes: Vec<(String, [f32; 4])> = harness
+            .inner
+            .query_all_by_role(egui::accesskit::Role::Button)
+            .filter_map(|node| {
+                let label = node.accesskit_node().label()?.to_string();
+                if !label.starts_with("Remove ") {
+                    return None;
+                }
+                let r = node.rect();
+                Some((label, [r.min.x, r.min.y, r.max.x, r.max.y]))
+            })
+            .collect();
+        for (label, remove) in &removes {
+            let editor = label
+                .strip_prefix("Remove ")
+                .expect("remove labels start with Remove");
+            // A list row's remove has no editor of the same name;
+            // a pair's remove sits beside the editor it names.
+            let Some(field) = first_rect(&harness, editor) else {
+                continue;
+            };
+            assert!(
+                share_a_plane(*remove, field),
+                "{label} left its editor's plane: {remove:?} vs {field:?}"
+            );
+        }
+        let mut by_field: std::collections::BTreeMap<String, Vec<[f32; 4]>> =
+            std::collections::BTreeMap::new();
+        for (label, rect) in &removes {
+            let editor = label.strip_prefix("Remove ").unwrap_or(label);
+            if first_rect(&harness, editor).is_none() {
+                continue;
+            }
+            let field = editor
+                .rsplit_once(' ')
+                .map(|(name, _)| name.to_string())
+                .unwrap_or_else(|| editor.to_string());
+            by_field.entry(field).or_default().push(*rect);
+        }
+        for (field, rects) in &by_field {
+            if rects.len() < 2 {
+                continue;
+            }
+            if field == "Items" {
+                for pair in rects.windows(2) {
+                    assert!(
+                        pair[1][1] > pair[0][3] - 1.0,
+                        "Items pairs did not stack: {rects:?}"
+                    );
+                }
+                continue;
+            }
+            for pair in rects.windows(2) {
+                let same_top = (pair[1][1] - pair[0][1]).abs() < 1.0;
+                let wrapped = pair[1][1] >= pair[0][3] - 1.0;
+                assert!(
+                    same_top || wrapped,
+                    "{field} pair stepped off the row: {rects:?}"
+                );
+            }
+        }
     }
 }

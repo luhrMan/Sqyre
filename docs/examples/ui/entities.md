@@ -69,6 +69,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Files
 
 - An entity's files follow it: item icons and icon variants, mask and search-area images, and a program's image folders are renamed with it and removed with it. A deleted entity's files go to the trash, and undo brings them back.
+- A program's process icon is one of its files: setting it, replacing it and removing it are each one change, and undo restores the file it replaced.
 - Every file an Overwrite replaces goes to the trash too. Startup empties trash older than 30 days.
 - A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
 - An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk.
@@ -195,6 +196,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::mask_and_search_area_images_follow_rename_delete_and_undo`
 - the one where program Game is deleted → its icon folder and process icon go to the trash, and undo brings them back
   `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::deleting_a_program_trashes_its_files_and_undo_restores_them`
+- the one where Game's process icon is set, replaced and removed → each step is one undo step, the replaced bytes wait in the trash, and undoing walks every step back
+  `Test: crates/next/sqyre-next-persist/src/handle/tests.rs::a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it`
 - the one where the trash holds an entry older and one younger than thirty days at startup → the old entry is emptied and the recent one stays
   `Test: crates/next/sqyre-next-app/src/lib.rs::load_prunes_old_trash_and_keeps_recent`
 

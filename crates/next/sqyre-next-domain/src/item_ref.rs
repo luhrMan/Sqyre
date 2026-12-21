@@ -65,6 +65,15 @@ impl ItemRef {
         })
     }
 
+    /// The program this reference reaches into, when it names an
+    /// item; a variable or malformed text names none.
+    pub fn program(&self) -> Option<&EntityName<kind::Program>> {
+        match self {
+            Self::Item(target) => Some(&target.item.program),
+            Self::Var(_) | Self::Malformed(_) => None,
+        }
+    }
+
     /// The wire text.
     pub fn to_wire(&self) -> String {
         match self {
@@ -162,6 +171,16 @@ mod tests {
             assert_eq!(format!("{parsed:?}"), read, "{text:?}");
             assert_eq!(parsed.to_wire(), text, "{text:?} writes as read");
         }
+    }
+
+    #[test]
+    fn only_an_item_reference_names_its_program() {
+        let game = Some(EntityName::<kind::Program>::new("Game"));
+        assert_eq!(ItemRef::parse("Game~Bag").program(), game.as_ref());
+        assert_eq!(ItemRef::parse("Game~Bag~Gold").program(), game.as_ref());
+        assert_eq!(ItemRef::parse("{Items}").program(), None);
+        assert_eq!(ItemRef::parse("Bag").program(), None);
+        assert_eq!(ItemRef::parse("").program(), None);
     }
 
     #[test]

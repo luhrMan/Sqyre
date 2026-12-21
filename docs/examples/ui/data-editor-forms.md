@@ -15,6 +15,7 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 ### Running program
 
 - The running-program row has one leading icon. A loaded process icon is that icon; otherwise it is the window glyph. Clicking it opens the window picker.
+- Saving a binding saves the picked window's icon as the program's icon in the same step, so one Undo takes both back; saving a new binding that has no icon drops the stale one. The picker's rows lead with each window's OS icon when it has one.
 - The folder glyph is shown only when a process path is set. Its tooltip is that path.
 - Clicking the folder opens the file manager at the tooltip path. A directory opens itself. A file opens the folder that contains it; Windows Explorer selects the file.
 - On Android the tooltip path is the app package. The folder opens that package's system App info screen.
@@ -69,6 +70,12 @@ An overlay button belongs to a program and starts one macro; how it is named aft
   `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_escape_closes_without_picking`
 - the one where bound Game's Clear is clicked → the draft's path and title are empty and dirty, the leading icon is the window glyph again, and the folder is gone
   `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_clear_empties_the_binding`
+- the one where Farm Game is picked carrying its OS icon and the program is saved → the program's icon file holds that icon, the walk reads it for Game, and one Undo takes binding and icon back together
+  `Test: crates/next/sqyre-next-app/src/lib.rs::saving_a_picked_binding_saves_the_program_icon`
+- the one where Game, bound with a saved icon, is rebound by picking Zeta Fish, which has no icon, and saved → the stale icon file is gone and no icon stands for the new binding
+  `Test: crates/next/sqyre-next-app/src/lib.rs::saving_a_binding_with_no_icon_drops_the_stale_program_icon`
+- the one where the picker lists Farm Game carrying an icon above Zeta Fish with none → Farm's row carries its icon and Zeta's does not
+  `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_rows_carry_the_window_icon`
 - the one where bound Game's folder, whose tooltip is /games/farm, is clicked → the revealer receives /games/farm and no problem stands at the row
   `Test: crates/next/sqyre-next-app/src/lib.rs::running_program_folder_reveals_the_bound_path`
 - the one where revealing /games/farm fails → the attempting path is recorded and the failure is a problem at the row, with Game's list row marked too

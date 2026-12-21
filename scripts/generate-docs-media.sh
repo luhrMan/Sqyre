@@ -11,6 +11,6 @@ export UPDATE_SNAPSHOTS=force
 
 mkdir -p docs/images
 
-cargo test -p sqyre-app --test docs_screenshots -- --nocapture
+SQYRE_NEXT_AUDIT=1 cargo test -p sqyre-next-ui -p sqyre-next-app -- --nocapture
 
 echo "Done. Commit docs/images/ if the goldens changed."

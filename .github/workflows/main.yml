@@ -450,15 +450,12 @@ jobs:
       - name: Test workspace
         run: cargo nextest run --workspace --no-fail-fast
 
-      - name: Build sqyre.exe
-        run: cargo build -p sqyre-app --bin sqyre
+      - name: Build sqyre-next.exe
+        run: cargo build -p sqyre-next-app --bin sqyre-next
 
       - name: Launch smoke test
         shell: pwsh
-        run: ./scripts/windows/smoke.ps1 -Exe target/debug/sqyre.exe
-
-      - name: Desktop action parity test
-        run: cargo nextest run -p sqyre-app --test windows_actions --run-ignored only
+        run: ./scripts/windows/smoke.ps1 -Exe target/debug/sqyre-next.exe
 
   # Dist binary + AppImage + the update-signer helper in one job: the AppImage
   # packages the same stripped binary (already on disk at target/dist), and
@@ -518,12 +515,12 @@ jobs:
           extra-env: |
             RELEASE_VERSION=${{ needs.gate.outputs.version }}
           script: |
-            cargo build -p sqyre-app --profile dist --features portal-capture
+            cargo build -p sqyre-next-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys --bin sqyre-next --profile dist --features portal-capture,portal-shortcuts
             out="/workspace/sqyre-v${RELEASE_VERSION}-linux-amd64"
-            cp "${CARGO_TARGET_DIR}/dist/sqyre" "$out"
+            cp "${CARGO_TARGET_DIR}/dist/sqyre-next" "$out"
             strip --strip-unneeded "$out"
             # Stage the stripped binary so the AppImage ships it too.
-            cp "$out" "${CARGO_TARGET_DIR}/dist/sqyre"
+            cp "$out" "${CARGO_TARGET_DIR}/dist/sqyre-next"
             mkdir -p /workspace/bin
             cargo build -p sqyre-update --release --bin sign_update_sums
             cp "${CARGO_TARGET_DIR}/release/sign_update_sums" /workspace/bin/
@@ -629,7 +626,7 @@ jobs:
 
       - name: Ensure app icon PNG
         run: |
-          if [ ! -f crates/sqyre-app/assets/icons/sqyre.png ]; then
+          if [ ! -f crates/next/sqyre-next-app/assets/icons/sqyre.png ]; then
             scripts/linux/packaging/generate-app-icon.sh 256
           fi
 
@@ -726,7 +723,7 @@ jobs:
       - name: Zip Windows binary
         run: |
           VERSION="${{ needs.gate.outputs.version }}"
-          cp -f bin/sqyre.exe "sqyre-v${VERSION}-windows-amd64.exe"
+          cp -f bin/sqyre-next.exe "sqyre-v${VERSION}-windows-amd64.exe"
           zip -0 "sqyre-v${VERSION}-windows-amd64.zip" \
             "sqyre-v${VERSION}-windows-amd64.exe"
 

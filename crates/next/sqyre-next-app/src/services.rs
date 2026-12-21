@@ -6,6 +6,7 @@
 
 use std::num::NonZeroU32;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,7 +24,7 @@ use sqyre_next_ports::CaptureSession;
 use sqyre_next_ports::{
     FilePicker, HeldInputs, Input, MonitorLayout, Ocr, PathRevealer, PixelSearch, PromptError,
     PromptOutcome, RunPrompt, ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter,
-    SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch, WindowFocuser,
+    SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch, Tray, WindowFocuser,
 };
 use sqyre_next_ui::Services;
 
@@ -45,14 +46,34 @@ pub struct AdapterSet {
     pub templates: Arc<dyn TemplateSearch>,
     pub pixels: Arc<dyn PixelSearch>,
     pub ocr: Arc<dyn Ocr>,
+    /// The system tray icon, when the platform installed one
+    /// (desktop only; a failed install logs and leaves this `None`).
+    pub tray: Option<Rc<dyn Tray>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub host: Option<sqyre_next_overlay::HostServices>,
 }
 
 impl AdapterSet {
-    pub fn new() -> Result<Self, sqyre_next_ports::InputError> {
+    pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Result<Self, sqyre_next_ports::InputError> {
         let capture = Arc::new(OsCapture::new());
         let search = Arc::new(VisionSearch::new());
+        // The tray icon installs here, at startup, on the platforms
+        // that have one; a failure is a diag line, never a refused
+        // start (the window simply has no icon to hide behind).
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        let tray: Option<Rc<dyn Tray>> =
+            match sqyre_next_adapters::OsTray::install("com.sqyre.next", "Sqyre", wake) {
+                Ok(tray) => Some(Rc::new(tray)),
+                Err(error) => {
+                    sqyre_next_ports::diag::note(&format!("system tray unavailable: {error}"));
+                    None
+                }
+            };
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+        let tray: Option<Rc<dyn Tray>> = {
+            let _ = wake;
+            None
+        };
         Ok(Self {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             host: Some(sqyre_next_overlay::HostServices {
@@ -72,6 +93,7 @@ impl AdapterSet {
             templates: search.clone(),
             pixels: search,
             ocr: Arc::new(VisionOcr::new()),
+            tray,
         })
     }
 
@@ -104,6 +126,7 @@ impl AdapterSet {
             templates: Arc::new(ScriptedSearch::new(vec![])),
             pixels: Arc::new(ScriptedPixels::new(vec![])),
             ocr: Arc::new(ScriptedOcr::new(vec![])),
+            tray: None,
         }
     }
 }

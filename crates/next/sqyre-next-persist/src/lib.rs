@@ -33,7 +33,7 @@ pub use history::{UndoState, UNDO_LIMIT};
 pub use library::{Library, MacroCheck};
 pub use op::{
     ChangeReport, CommitError, Draft, Entity, Held, InItem, InMacro, InProgram, InTree, Made,
-    MaskImage, OfProgram, Op, Replace, Target, VariantImage,
+    MaskImage, OfProgram, Op, ProgramIconImage, Replace, Target, VariantImage,
 };
 pub use settings::{
     default_quick_access_hub_button, repair_quick_access_hub, ActionColorPrefs, DataSettings,

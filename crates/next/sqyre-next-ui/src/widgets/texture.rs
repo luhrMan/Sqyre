@@ -13,6 +13,10 @@ use std::hash::{Hash, Hasher};
 pub(crate) enum TextureKey {
     /// The spinner's current sweep frame (rebuilt per frame).
     SpinnerFrame,
+    /// The brand shield (the toolbar's brand button at rest).
+    BrandShield,
+    /// The brand shield with the S knocked out (behind the spinner).
+    BrandShell,
     /// The transparency checkerboard tile.
     Checkerboard,
     /// A decoded image, keyed by its bytes' hash.
