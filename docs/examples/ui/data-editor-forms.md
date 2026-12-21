@@ -85,8 +85,8 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - the one where listing windows fails → the picker shows why, and the failure is also a problem at the row
   `Test: crates/next/sqyre-next-app/src/lib.rs::window_picker_list_failure_is_reported_at_the_row`
 - the one where the bound path is a directory, then a file → the directory reveals itself and the file its parent folder; on Windows the file is selected instead
-  `Test: crates/next/sqyre-next-adapters/src/files.rs::a_directory_reveals_itself_and_a_file_its_parent`
-  `Test: crates/next/sqyre-next-adapters/src/files.rs::explorer_selects_a_file_and_opens_a_directory`
+  `Test: crates/next/sqyre-next-app/src/files.rs::a_directory_reveals_itself_and_a_file_its_parent`
+  `Test: crates/next/sqyre-next-app/src/files.rs::explorer_selects_a_file_and_opens_a_directory`
 
 ### Atlas members
 

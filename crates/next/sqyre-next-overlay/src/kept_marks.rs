@@ -13,7 +13,7 @@ use sqyre_next_ports::{CaptureError, DesktopRect};
 fn backend_error(op: &'static str, e: sqyre_capture::CaptureError) -> CaptureError {
     CaptureError::Backend {
         op,
-        source: crate::map::cause(e),
+        source: std::sync::Arc::new(e),
     }
 }
 

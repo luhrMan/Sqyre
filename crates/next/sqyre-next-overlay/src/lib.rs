@@ -65,6 +65,8 @@ pub mod focus_gate;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod fps_diag;
 pub mod gate_poll;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) mod host;
 pub mod host_common;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod host_core;
@@ -81,6 +83,8 @@ pub mod host_press;
 pub mod hub_dismiss;
 pub mod hub_fan;
 pub mod hub_layout;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) mod kept_marks;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
@@ -90,6 +94,8 @@ pub mod marks;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod os_popup;
 pub mod outline_geometry;
+#[cfg(target_os = "android")]
+pub mod overlay_windows;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod pending_wake;
 #[cfg(any(target_os = "linux", target_os = "windows"))]

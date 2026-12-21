@@ -46,7 +46,7 @@ pub(super) fn host_loop(
     // false-negatives on e.g. COSMIC and sends hit covers down the InputOnly
     // path that swallows presses over native Wayland windows.
     // SAFETY: `display` is the host-thread open Display; `cm` is nul-terminated.
-    let composited = sqyre_next_adapters::host::has_wayland()
+    let composited = crate::host::has_wayland()
         || unsafe {
             let cm = std::ffi::CString::new(format!("_NET_WM_CM_S{screen}")).unwrap_or_default();
             let atom = XInternAtom(display, cm.as_ptr(), True);
@@ -77,7 +77,7 @@ pub(super) fn host_loop(
     // cursor. A hit window with ShapeInput is a different surface, so the cursor
     // stops at the button edge. `passthrough_hits` arms focus-scoped click-through
     // while a foreign X11 client is focused.
-    let passthrough_hits = sqyre_next_adapters::host::has_wayland() && xfixes_supported(display);
+    let passthrough_hits = crate::host::has_wayland() && xfixes_supported(display);
 
     let ptr_conn = if ptr_display.is_some() {
         "separate"
@@ -247,7 +247,7 @@ pub(super) fn host_loop(
                 last_btn3 = b3;
             } else if let Some((_, _, btn1)) = ptr {
                 last_btn1 = btn1;
-                last_btn3 = sqyre_next_adapters::host::right_button_down();
+                last_btn3 = crate::host::right_button_down();
             }
             if state.chooser.as_ref().is_some_and(|c| c.mapped) {
                 poll_chooser_outside_dismiss(&mut state, ptr);

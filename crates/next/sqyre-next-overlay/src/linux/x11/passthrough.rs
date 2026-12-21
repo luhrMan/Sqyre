@@ -194,8 +194,8 @@ pub(super) fn poll_click_through(
             portal_moved,
             state.portal_aligned,
         );
-        let btn1 = p.button1 || sqyre_next_adapters::host::left_button_down();
-        let btn3 = p.button3 || sqyre_next_adapters::host::right_button_down();
+        let btn1 = p.button1 || crate::host::left_button_down();
+        let btn3 = p.button3 || crate::host::right_button_down();
         if state.click_through {
             poll_passthrough_pointer(state, hx, hy, btn1, last_btn1, btn3, last_btn3);
         }

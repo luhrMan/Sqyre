@@ -110,11 +110,9 @@ impl Tray for OsTray {
     }
 }
 
-/// The brand shield SVG, rasterized for the tray icon. The overlay's
-/// tracked copy is the one source until the switch-over (this crate
-/// is deleted there); the ui tree holds its own for the window icon.
+/// The brand shield SVG, rasterized for the tray icon.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-const APP_ICON_SVG: &[u8] = include_bytes!("../../../sqyre-next-overlay/assets/sqyre.svg");
+const APP_ICON_SVG: &[u8] = include_bytes!("../../assets/icons/sqyre.svg");
 
 /// Rasterize the brand icon to unpremultiplied RGBA at `size`×`size`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]

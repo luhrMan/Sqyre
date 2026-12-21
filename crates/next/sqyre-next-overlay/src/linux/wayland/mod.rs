@@ -1,12 +1,10 @@
 //! Native Wayland layer-shell overlay buttons on a dedicated event thread.
 
+use crate::host::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
 use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec};
 use crate::host_core::{HostCore, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, ButtonPaint};
-use sqyre_next_adapters::host::{
-    attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom,
-};
 use sqyre_next_ports::{CaptureSession, MonitorLayout};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};

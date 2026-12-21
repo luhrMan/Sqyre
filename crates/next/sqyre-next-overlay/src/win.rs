@@ -737,7 +737,7 @@ fn poll_context_menu_outside_dismiss(state: &mut HostState) {
 
 /// Global left button and cursor position for outside-press polling.
 fn pointer_sample() -> (bool, Option<(i32, i32)>) {
-    let btn1 = sqyre_next_adapters::host::left_button_down();
+    let btn1 = crate::host::left_button_down();
     let mut pt = POINT::default();
     // SAFETY: `pt` is a valid out-param for the cursor position.
     let pos = unsafe { GetCursorPos(&mut pt) }

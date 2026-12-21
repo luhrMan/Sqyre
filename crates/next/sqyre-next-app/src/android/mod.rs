@@ -7,11 +7,12 @@
 //! are `next-overlay`'s; this module only launches.
 
 mod kit;
+mod shell;
 
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use sqyre_next_adapters::DocumentPicks;
+pub use shell::{install_shell_handlers, DocumentPicks};
 use sqyre_next_bridges::{Bridges, ContinueSource, ContinueWait, StopFlag};
 use sqyre_next_domain::{kind, EntityName};
 use sqyre_next_executor::{Launch, RunKit};
@@ -96,7 +97,7 @@ impl ShellEvents {
         let stop_events = self.clone();
         let continue_events = self.clone();
         let run_events = self.clone();
-        sqyre_next_adapters::install_shell_handlers(
+        install_shell_handlers(
             Arc::new(move || stop_events.request_stop()),
             Arc::new(move || continue_events.request_continue()),
             Arc::new(move |name| run_events.request_overlay_run(name)),

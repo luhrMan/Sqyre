@@ -64,14 +64,10 @@ highlight = "all"
 workspace-default-features = "allow"
 external-default-features = "allow"
 
-# next-skeleton / I24. Old and kept crates cannot name new crates; new
-# crates cannot name old or kept crates. Conditional source restrictions (only
-# sqyre-next-adapters for kept, no old sources for any new crate, no new
-# sources for old/kept) are also checked in crates/next/.../architecture.rs.
-# Existing `wrappers` preserve every currently allowed old/kept edge; only
-# sqyre-next-adapters is added for kept crates, and (next-run decision 11,
-# until the switch-over) for the old `sqyre-domain` and `sqyre-ports` types
-# the kept crates' API speaks. No other new crate is added for an old one.
+# Switch-over: kept crates may be named by the app and overlay.
+# No new crate names an old crate. Old crates cannot name new ones;
+# kept crates that have moved onto the new domain and ports may.
+# The architecture suite checks the same edges.
 
 # egui is limited to sqyre-next-ui / sqyre-next-overlay.
 [[bans.deny]]
@@ -93,7 +89,8 @@ name = "sqyre-android"
 wrappers = [
   "sqyre-capture",
   "sqyre-input",
-  "sqyre-next-adapters",
+  "sqyre-next-app",
+  "sqyre-next-overlay",
 ]
 
 [[bans.deny]]
@@ -101,7 +98,8 @@ name = "sqyre-capture"
 wrappers = [
   "sqyre-hotkeys",
   "sqyre-input",
-  "sqyre-next-adapters",
+  "sqyre-next-app",
+  "sqyre-next-overlay",
   "sqyre-probe",
 ]
 
@@ -114,14 +112,15 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-hotkeys"
 wrappers = [
-  "sqyre-next-adapters",
+  "sqyre-next-app",
+  "sqyre-next-overlay",
   "sqyre-probe",
 ]
 
 [[bans.deny]]
 name = "sqyre-input"
 wrappers = [
-  "sqyre-next-adapters",
+  "sqyre-next-app",
 ]
 
 [[bans.deny]]
@@ -134,17 +133,9 @@ wrappers = [
 # the new crates that may depend on it; a crate created later adds itself.
 # A crate gets its row with its first dependent (an empty list bans it).
 [[bans.deny]]
-name = "sqyre-next-adapters"
-wrappers = [
-  "sqyre-next-app",
-  "sqyre-next-overlay",
-]
-
-[[bans.deny]]
 name = "sqyre-next-bridges"
 wrappers = [
   "sqyre-hotkeys",
-  "sqyre-next-adapters",
   "sqyre-next-app",
   "sqyre-next-overlay",
 ]
@@ -159,7 +150,6 @@ wrappers = [
   "sqyre-match",
   "sqyre-probe",
   "sqyre-vision",
-  "sqyre-next-adapters",
   "sqyre-next-app",
   "sqyre-next-bridges",
   "sqyre-next-executor",
@@ -198,7 +188,6 @@ wrappers = [
   "sqyre-input",
   "sqyre-probe",
   "sqyre-vision",
-  "sqyre-next-adapters",
   "sqyre-next-app",
   "sqyre-next-bridges",
   "sqyre-next-executor",
@@ -238,27 +227,15 @@ wrappers = [
 ]
 
 [[bans.deny]]
-name = "sqyre-ports"
-wrappers = [
-  "sqyre-next-adapters",
-]
-
-[[bans.deny]]
 name = "sqyre-probe"
 wrappers = [
-  "sqyre-next-adapters",
-]
-
-[[bans.deny]]
-name = "sqyre-update"
-wrappers = [
-  "sqyre-next-adapters",
+  "sqyre-next-app",
 ]
 
 [[bans.deny]]
 name = "sqyre-vision"
 wrappers = [
-  "sqyre-next-adapters",
+  "sqyre-next-app",
 ]
 
 # Win32 goes through the `windows` crate, never `winapi`. criterion's

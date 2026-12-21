@@ -175,12 +175,6 @@
       "note": "search: the one template search (blur, scale, cache, match, peaks); measured−2pp 2026-12-12"
     },
     {
-      "name": "next-adapters-map",
-      "path": "sqyre-next-adapters/src/map.rs",
-      "floor": 98.0,
-      "note": "every kept/old type mapped to its new one, errors as typed sources; measured−2pp 2026-12-13"
-    },
-    {
       "name": "next-adapters-search",
       "path": "sqyre-vision/src/ports/search.rs",
       "floor": 91.3,
@@ -224,7 +218,7 @@
     },
     {
       "name": "next-adapters-shell",
-      "path": "sqyre-next-adapters/src/shell.rs",
+      "path": "sqyre-next-app/src/android/shell.rs",
       "floor": 87.7,
       "note": "shell handler install and document picks over sqyre-android; measured−2pp 2026-12-14"
     },
@@ -440,7 +434,7 @@
     },
     {
       "name": "next-adapters-host",
-      "path": "sqyre-next-adapters/src/host.rs",
+      "path": "sqyre-next-overlay/src/host.rs",
       "floor": 56.3,
       "note": "overlay host primitives over kept crates (omit hook, button polls, cursors, monitors); measured-2pp 2026-12-14 (commit 2)"
     },
@@ -464,7 +458,7 @@
     },
     {
       "name": "next-adapters-marks",
-      "path": "sqyre-next-adapters/src/marks.rs",
+      "path": "sqyre-next-overlay/src/kept_marks.rs",
       "floor": 7.5,
       "note": "marks pool + selection grab + input cover over kept capture; windows live-only, grab mapping tested; measured-2pp 2026-12-14 (commit 6)"
     }

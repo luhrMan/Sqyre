@@ -110,7 +110,7 @@ pub struct OverlayServices {
 #[cfg(target_os = "android")]
 pub struct AndroidServices {
     /// Overlay window calls (adapters over the kept bridge).
-    pub windows: Arc<sqyre_next_adapters::overlay_windows::OverlayWindows>,
+    pub windows: Arc<crate::overlay_windows::OverlayWindows>,
     /// A tap that fires: launch this macro (by name).
     pub on_tap_run: Arc<dyn Fn(&str) + Send + Sync>,
     /// A relocate drag settled: queue the move for one commit.

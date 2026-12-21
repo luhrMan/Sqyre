@@ -15,8 +15,7 @@ fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'sta
     }
 }
 
-/// Menu items are `!Send` (Rc): they stay on the UI thread here, and only
-/// their [`MenuId`]s move into the listener.
+/// Menu items are `!Send` (Rc): they stay on the UI thread here.
 pub(super) struct Backend {
     _icon: TrayIcon,
     _items: Vec<MenuItem>,
@@ -60,17 +59,15 @@ impl Backend {
             .build()
             .map_err(|e| backend("create the tray icon", e))?;
 
-        std::thread::Builder::new()
-            .name("sqyre-next-tray-menu".into())
-            .spawn(move || {
-                let rx = MenuEvent::receiver();
-                while let Ok(event) = rx.recv() {
-                    if let Some((_, command)) = ids.iter().find(|(id, _)| *id == event.id) {
-                        link.send(*command);
-                    }
-                }
-            })
-            .map_err(|e| backend("start the tray menu listener", e))?;
+        // tray-icon delivers menu picks on its own thread; the handler
+        // queues the command and wakes the UI, so an idle window still
+        // sees Focus / Hide / Quit. No thread is started here: the app
+        // owns background work through Jobs.
+        MenuEvent::set_event_handler(Some(move |event: tray_icon::menu::MenuEvent| {
+            if let Some((_, command)) = ids.iter().find(|(id, _)| *id == event.id) {
+                link.send(*command);
+            }
+        }));
 
         Ok(Self {
             _icon: tray_icon,

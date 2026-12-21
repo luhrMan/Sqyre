@@ -10,11 +10,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::files::{OsFilePicker, OsPathRevealer};
 use parking_lot::{Condvar, Mutex};
-use sqyre_next_adapters::{
-    OsCapture, OsFilePicker, OsHeldInputs, OsInput, OsPathRevealer, OsWindows, VisionOcr,
-    VisionSearch,
-};
+use sqyre_capture::{OsCapture, OsWindows};
+use sqyre_input::{OsHeldInputs, OsInput};
 use sqyre_next_bridges::Bridges;
 use sqyre_next_domain::PromptQuestion;
 use sqyre_next_executor::{RunServices, SystemClock};
@@ -27,6 +26,7 @@ use sqyre_next_ports::{
     SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch, Tray, WindowFocuser,
 };
 use sqyre_next_ui::Services;
+use sqyre_vision::{VisionOcr, VisionSearch};
 
 /// The platform services, built once at startup and shared by every
 /// run: one trait object per port, over the OS adapters in production
@@ -62,7 +62,7 @@ impl AdapterSet {
         // start (the window simply has no icon to hide behind).
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let tray: Option<Rc<dyn Tray>> =
-            match sqyre_next_adapters::OsTray::install("com.sqyre.next", "Sqyre", wake) {
+            match crate::tray::OsTray::install("com.sqyre.next", "Sqyre", wake) {
                 Ok(tray) => Some(Rc::new(tray)),
                 Err(error) => {
                     sqyre_next_ports::diag::note(&format!("system tray unavailable: {error}"));

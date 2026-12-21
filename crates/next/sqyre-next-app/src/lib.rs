@@ -10,12 +10,13 @@
 
 mod android;
 mod catalog;
-#[cfg(test)]
 mod env;
+mod files;
 mod overlay;
 mod recorder;
 mod seed;
 mod services;
+mod tray;
 mod view;
 
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
@@ -874,7 +875,7 @@ pub struct SqyreApp {
     /// is their first caller; dropping stops them). Platforms
     /// without global hooks (Android) have no hooks to hold.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    hooks: Option<sqyre_next_adapters::OsHooks>,
+    hooks: Option<sqyre_hotkeys::OsHooks>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     hooks_tried: bool,
     /// The system tray icon, when the platform installed one; its
@@ -1046,7 +1047,7 @@ pub struct SqyreApp {
     /// its desktop outline (`action-logs.md`).
     logs_hovered: Option<(usize, usize)>,
     /// The Permissions probe's rows and refresh job.
-    permission_rows: Vec<sqyre_next_adapters::PermissionRow>,
+    permission_rows: Vec<sqyre_probe::PermissionRow>,
     permissions_probing: bool,
     permissions_job: Option<JobId>,
     permissions_error: Option<String>,
@@ -1133,7 +1134,7 @@ impl SqyreApp {
             let move_events = shell_events.clone();
             let context_events = shell_events.clone();
             Some(sqyre_next_overlay::AndroidServices {
-                windows: Arc::new(sqyre_next_adapters::overlay_windows::OverlayWindows::new()),
+                windows: Arc::new(sqyre_next_overlay::overlay_windows::OverlayWindows::new()),
                 on_tap_run: Arc::new(move |name: &str| run_events.request_overlay_run(name)),
                 on_move: Arc::new(move |id: &str, x: i32, y: i32| {
                     move_events.request_overlay_move(id, x, y)
@@ -3463,7 +3464,7 @@ impl SqyreApp {
         // Fired macro chords queue here for the frame to drain
         // (direct fires launch, shared chords open the chooser).
         let fired_queue = self.fired_queue.clone();
-        match sqyre_next_adapters::OsHooks::start(
+        match sqyre_hotkeys::OsHooks::start(
             self.bridges.clone(),
             Arc::new(move |fired| {
                 fired_queue.lock().extend(fired.macros);
@@ -4718,7 +4719,10 @@ impl SqyreApp {
         }
         self.permissions_job = None;
         self.permissions_probing = false;
-        match self.jobs.drain::<Result<Vec<sqyre_next_adapters::PermissionRow>, sqyre_next_adapters::ProbeError>>(id) {
+        match self
+            .jobs
+            .drain::<Result<Vec<sqyre_probe::PermissionRow>, sqyre_probe::ProbeError>>(id)
+        {
             Some(Ok(rows)) => {
                 self.permission_rows = rows;
                 self.permissions_error = None;
@@ -4742,7 +4746,7 @@ impl SqyreApp {
         self.permissions_tried = true;
         self.permissions_probing = true;
         self.permissions_error = None;
-        let job = self.jobs.spawn(sqyre_next_adapters::probe_permissions);
+        let job = self.jobs.spawn(sqyre_probe::probe_permissions);
         self.permissions_job = Some(job);
     }
 
@@ -6446,14 +6450,14 @@ impl SqyreApp {
                 self.maybe_start_permissions_probe();
             } else if has("perm-share") || has("perm-revoke") || has("perm-shortcuts") {
                 if has("perm-share") {
-                    sqyre_next_adapters::request_share_screen();
+                    sqyre_probe::request_share_screen();
                 } else if has("perm-revoke") {
-                    if sqyre_next_adapters::revoke_portal_grants() {
+                    if sqyre_probe::revoke_portal_grants() {
                         mark_portal_revoked(&mut self.permission_rows);
                         self.maybe_start_permissions_probe();
                     }
                 } else {
-                    sqyre_next_adapters::open_system_shortcuts();
+                    sqyre_probe::open_system_shortcuts();
                 }
             } else if has("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
@@ -8304,10 +8308,10 @@ fn log_section_count(entries: &[sqyre_next_ports::LogEntry]) -> usize {
 
 /// Revoking the portal grants marks the portal rows needed
 /// again (settings-preferences.md), before the re-probe lands.
-fn mark_portal_revoked(rows: &mut [sqyre_next_adapters::PermissionRow]) {
+fn mark_portal_revoked(rows: &mut [sqyre_probe::PermissionRow]) {
     for row in rows.iter_mut() {
         if row.revoked_to_needed() {
-            row.status = sqyre_next_adapters::PermStatus::Needed;
+            row.status = sqyre_probe::PermStatus::Needed;
             row.detail = Some("Portal grant revoked.".into());
             row.setup_steps.clear();
         }
@@ -8872,14 +8876,14 @@ impl App for SqyreApp {
         let permission_views: Vec<PermissionRowView<'_>> = if self.page == PageKind::Settings
             && self.selected_section == SettingsSection::Permissions
         {
-            let portal = sqyre_next_adapters::portal_session();
-            let shortcuts = sqyre_next_adapters::system_shortcuts_button();
+            let portal = sqyre_probe::portal_session();
+            let shortcuts = sqyre_probe::system_shortcuts_button();
             self.permission_rows
                 .iter()
                 .map(|row| PermissionRowView {
                     row,
                     share_label: (portal && row.id == "screen_recording").then_some(
-                        if row.status == sqyre_next_adapters::PermStatus::Granted {
+                        if row.status == sqyre_probe::PermStatus::Granted {
                             "Change shared screen"
                         } else {
                             "Share screen"
@@ -9053,7 +9057,7 @@ impl App for SqyreApp {
                             permissions_missing: self
                                 .permission_rows
                                 .iter()
-                                .any(|row| row.status == sqyre_next_adapters::PermStatus::Needed),
+                                .any(|row| row.status == sqyre_probe::PermStatus::Needed),
                         }),
                     },
                 },
@@ -17113,30 +17117,30 @@ mod tests {
     #[test]
     fn revoke_marks_portal_rows_needed() {
         let mut rows = vec![
-            sqyre_next_adapters::PermissionRow {
+            sqyre_probe::PermissionRow {
                 id: "screen_recording".into(),
                 title: "Screen recording".into(),
                 summary: String::new(),
-                status: sqyre_next_adapters::PermStatus::Granted,
+                status: sqyre_probe::PermStatus::Granted,
                 detail: None,
                 setup_steps: vec!["step".into()],
                 copy_command: None,
             },
-            sqyre_next_adapters::PermissionRow {
+            sqyre_probe::PermissionRow {
                 id: "global_hotkeys".into(),
                 title: "Global hotkeys".into(),
                 summary: String::new(),
-                status: sqyre_next_adapters::PermStatus::Granted,
+                status: sqyre_probe::PermStatus::Granted,
                 detail: None,
                 setup_steps: Vec::new(),
                 copy_command: None,
             },
         ];
         mark_portal_revoked(&mut rows);
-        assert_eq!(rows[0].status, sqyre_next_adapters::PermStatus::Needed);
+        assert_eq!(rows[0].status, sqyre_probe::PermStatus::Needed);
         assert_eq!(
             rows[1].status,
-            sqyre_next_adapters::PermStatus::Granted,
+            sqyre_probe::PermStatus::Granted,
             "non-portal rows are untouched"
         );
     }
@@ -17156,20 +17160,20 @@ mod tests {
         app.permissions_job = None;
         app.permissions_probing = false;
         app.permission_rows = vec![
-            sqyre_next_adapters::PermissionRow {
+            sqyre_probe::PermissionRow {
                 id: "screen_recording".into(),
                 title: "Screen recording".into(),
                 summary: "Capture the desktop.".into(),
-                status: sqyre_next_adapters::PermStatus::Granted,
+                status: sqyre_probe::PermStatus::Granted,
                 detail: None,
                 setup_steps: Vec::new(),
                 copy_command: None,
             },
-            sqyre_next_adapters::PermissionRow {
+            sqyre_probe::PermissionRow {
                 id: "automation_input".into(),
                 title: "Desktop automation".into(),
                 summary: "Move the mouse.".into(),
-                status: sqyre_next_adapters::PermStatus::Needed,
+                status: sqyre_probe::PermStatus::Needed,
                 detail: Some("Allow Remote Interaction.".into()),
                 setup_steps: Vec::new(),
                 copy_command: None,

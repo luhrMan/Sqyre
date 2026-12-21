@@ -282,7 +282,7 @@ impl View for TextView {
 /// One Permissions row as the page paints it: the probe row plus
 /// the actions this session offers on it.
 pub struct PermissionRowView<'a> {
-    pub row: &'a sqyre_next_adapters::PermissionRow,
+    pub row: &'a sqyre_probe::PermissionRow,
     /// "Share screen" / "Change shared screen", in a portal session.
     pub share_label: Option<&'static str>,
     /// The Revoke button shows (portal session, revocable row).
@@ -344,7 +344,7 @@ impl View for PermissionsView<'_> {
         let only_needed = *self.only_needed;
         for (index, view) in self.rows.iter().enumerate() {
             let row = view.row;
-            if only_needed && row.status != sqyre_next_adapters::PermStatus::Needed {
+            if only_needed && row.status != sqyre_probe::PermStatus::Needed {
                 continue;
             }
             cx.text(&format!("{} — {}", row.title, row.status.label()));

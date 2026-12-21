@@ -4615,35 +4615,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqyre-next-adapters"
-version = "0.1.0"
-dependencies = [
- "ksni",
- "resvg",
- "rfd",
- "sqyre-android",
- "sqyre-capture",
- "sqyre-hotkeys",
- "sqyre-input",
- "sqyre-next-domain",
- "sqyre-next-ports",
- "sqyre-ports",
- "sqyre-probe",
- "sqyre-vision",
- "thiserror 2.0.21",
- "tray-icon",
-]
-
-[[package]]
 name = "sqyre-next-app"
 version = "0.1.0"
 dependencies = [
  "image",
+ "ksni",
  "parking_lot 0.13.0",
+ "resvg",
+ "rfd",
  "serde",
  "serde_json",
  "serde_yaml",
- "sqyre-next-adapters",
+ "sqyre-android",
+ "sqyre-capture",
+ "sqyre-hotkeys",
+ "sqyre-input",
  "sqyre-next-bridges",
  "sqyre-next-domain",
  "sqyre-next-executor",
@@ -4654,8 +4640,11 @@ dependencies = [
  "sqyre-next-theme",
  "sqyre-next-ui",
  "sqyre-next-validate",
+ "sqyre-probe",
+ "sqyre-vision",
  "tempfile",
  "thiserror 2.0.21",
+ "tray-icon",
  "winit",
  "winresource",
 ]
@@ -4716,7 +4705,9 @@ dependencies = [
  "libc",
  "parking_lot 0.13.0",
  "resvg",
- "sqyre-next-adapters",
+ "sqyre-android",
+ "sqyre-capture",
+ "sqyre-hotkeys",
  "sqyre-next-bridges",
  "sqyre-next-domain",
  "sqyre-next-persist",

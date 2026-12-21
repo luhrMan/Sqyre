@@ -27,7 +27,6 @@ parking_lot = { workspace = true }
 serde = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
-sqyre-next-adapters = { path = "../sqyre-next-adapters" }
 sqyre-next-bridges = { path = "../sqyre-next-bridges" }
 sqyre-next-domain = { path = "../sqyre-next-domain" }
 sqyre-next-executor = { path = "../sqyre-next-executor" }
@@ -38,6 +37,24 @@ sqyre-next-ports = { path = "../sqyre-next-ports" }
 sqyre-next-theme = { path = "../sqyre-next-theme" }
 sqyre-next-ui = { path = "../sqyre-next-ui" }
 sqyre-next-validate = { path = "../sqyre-next-validate" }
+sqyre-capture = { path = "../../sqyre-capture" }
+sqyre-input = { path = "../../sqyre-input" }
+sqyre-vision = { path = "../../sqyre-vision" }
+sqyre-android = { path = "../../sqyre-android" }
+sqyre-probe = { path = "../../sqyre-probe" }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = { workspace = true }
+
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+sqyre-hotkeys = { path = "../../sqyre-hotkeys", features = ["hooks"] }
+resvg = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tray-icon = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30", features = ["android-native-activity"] }

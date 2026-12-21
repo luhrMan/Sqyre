@@ -125,13 +125,13 @@ impl<S: MarkSurface> PointMarkerOverlay<S> {
 
 /// The kept capture crate's marks pool, as this crate's [`MarkSurface`].
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub struct PoolSurface(pub sqyre_next_adapters::marks::MarkPool);
+pub struct PoolSurface(pub crate::kept_marks::MarkPool);
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 impl PoolSurface {
     /// Open the session pool with `count` rectangles created up front.
     pub fn open(count: usize) -> Result<Self, sqyre_next_ports::CaptureError> {
-        sqyre_next_adapters::marks::MarkPool::open(count).map(Self)
+        crate::kept_marks::MarkPool::open(count).map(Self)
     }
 }
 

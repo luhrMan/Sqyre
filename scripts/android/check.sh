@@ -23,4 +23,3 @@ cd "$REPO_ROOT"
 	bash scripts/download-ocr-models.sh
 "${ndk[@]}" -p sqyre-capture -p sqyre-input "${extra[@]}"
 "${ndk[@]}" -p sqyre-next-app "${extra[@]}"
-"${ndk[@]}" -p sqyre-next-adapters "${extra[@]}"

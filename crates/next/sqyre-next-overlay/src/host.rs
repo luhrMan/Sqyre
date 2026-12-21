@@ -13,6 +13,7 @@
 //! crates' reads mapped here and nowhere else, until the switch-over
 //! reshapes the kept crates onto the new ports.
 
+#[cfg(test)]
 use sqyre_next_ports::DesktopRect;
 
 #[cfg(target_os = "linux")]
@@ -34,16 +35,19 @@ pub fn left_button_down() -> bool {
 }
 
 /// True while the physical right mouse button is held (any focused surface).
+#[cfg(target_os = "linux")]
 pub fn right_button_down() -> bool {
     sqyre_hotkeys::right_button_down()
 }
 
 /// The compositor pointer from ScreenCast cursor metadata, when known.
+#[cfg(test)]
 pub fn portal_cursor_position() -> Option<(i32, i32)> {
     sqyre_capture::portal_cursor_position()
 }
 
 /// The absolute desktop cursor in physical pixels, when known.
+#[cfg(test)]
 pub fn desktop_cursor_position() -> Option<(i32, i32)> {
     sqyre_capture::desktop_cursor_position()
 }
@@ -56,6 +60,7 @@ pub fn portal_stream_frames() -> u64 {
 
 /// Every monitor rectangle the kept capture status knows, mapped to
 /// ports rects.
+#[cfg(test)]
 pub fn preferred_monitor_rects() -> Vec<DesktopRect> {
     sqyre_capture::preferred_monitor_rects()
 }
@@ -86,6 +91,7 @@ mod tests {
     fn button_polls_read_the_hook_atomics() {
         // No hook thread feeds these in tests: both read not-pressed.
         assert!(!left_button_down());
+        #[cfg(target_os = "linux")]
         assert!(!right_button_down());
     }
 

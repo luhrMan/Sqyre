@@ -37,7 +37,7 @@ fn reveal_backend(
 #[derive(Debug, Default, Clone)]
 pub struct OsFilePicker {
     #[cfg(target_os = "android")]
-    picks: crate::shell::DocumentPicks,
+    picks: crate::android::DocumentPicks,
 }
 
 impl OsFilePicker {

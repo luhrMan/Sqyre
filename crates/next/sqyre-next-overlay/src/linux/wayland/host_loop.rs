@@ -1,6 +1,7 @@
 //! Wayland layer-shell overlay host thread.
 
 use super::*;
+use crate::host::LayerShellConn;
 use crate::host_common::{button_should_show, SpecDelta, TipRefreshInput};
 use crate::host_core::{
     apply_hosted_visibility, apply_hub_fan_cmd, button_at, deliver_menu_result, hub_fan_press_at,
@@ -9,7 +10,6 @@ use crate::host_core::{
 };
 use crate::hub_fan::HUB_FAN_TICK_MS;
 use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
-use sqyre_next_adapters::host::LayerShellConn;
 use sqyre_next_ports::diag::{event_log, note};
 use std::time::Instant;
 
@@ -281,7 +281,7 @@ fn create_button(
     } else {
         let _ = state.conn.set_input_empty(&surface);
     }
-    let rect = sqyre_next_adapters::host::KeptDesktopRect {
+    let rect = crate::host::KeptDesktopRect {
         x: spec.face.x,
         y: spec.face.y,
         w: spec.face.w.max(1) as i32,
@@ -350,7 +350,7 @@ fn reposition_button(state: &mut HostState, id: &str) {
     } else {
         let _ = state.conn.set_input_empty(&btn.surface);
     }
-    let rect = sqyre_next_adapters::host::KeptDesktopRect { x, y, w, h };
+    let rect = crate::host::KeptDesktopRect { x, y, w, h };
     let (lw, lh) = LayerShellConn::position_layer(&btn.layer, rect, &geom);
     state.conn.state.configure_serial = None;
     btn.surface.commit();
@@ -399,8 +399,8 @@ fn pick_output(
     x: i32,
     y: i32,
 ) -> Result<OutputGeom, crate::linux::wayland::OverlayError> {
-    let cosmic = sqyre_next_adapters::host::cosmic_desktop_session();
-    let pt = sqyre_next_adapters::host::KeptDesktopRect { x, y, w: 1, h: 1 };
+    let cosmic = crate::host::cosmic_desktop_session();
+    let pt = crate::host::KeptDesktopRect { x, y, w: 1, h: 1 };
     for o in &state.outputs {
         let dest = output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic);
         if dest.overlaps(pt) {
@@ -485,7 +485,7 @@ fn drain_pointer(state: &mut HostState) {
         hub_fan_press_at(state, px, py);
     }
     // Clear accum
-    state.conn.state.grab = sqyre_next_adapters::host::GrabAccum {
+    state.conn.state.grab = crate::host::GrabAccum {
         x: px,
         y: py,
         ..Default::default()
@@ -582,7 +582,7 @@ fn show_tip_for(state: &mut HostState, id: &str) {
         return;
     };
     let _ = state.conn.set_input_empty(&surface);
-    let rect = sqyre_next_adapters::host::KeptDesktopRect {
+    let rect = crate::host::KeptDesktopRect {
         x: tx,
         y: ty,
         w: tw as i32,
@@ -647,7 +647,7 @@ fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec) {
         return;
     };
     let _ = state.conn.set_input_full(&surface);
-    let rect = sqyre_next_adapters::host::KeptDesktopRect {
+    let rect = crate::host::KeptDesktopRect {
         x: menu.x,
         y: menu.y,
         w: menu.w as i32,

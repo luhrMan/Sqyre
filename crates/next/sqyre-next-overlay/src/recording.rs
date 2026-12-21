@@ -19,10 +19,10 @@
 //! The HUD itself is painted by the app; this host owns its
 //! placement (opposite edge from the cursor, sticky with hysteresis).
 
-use crate::marks::{PointMarkerOverlay, PoolSurface, SelectionOutline};
 #[cfg(target_os = "linux")]
-use sqyre_next_adapters::marks::CoverOpenError;
-use sqyre_next_adapters::marks::GrabSample;
+use crate::kept_marks::CoverOpenError;
+use crate::kept_marks::GrabSample;
+use crate::marks::{PointMarkerOverlay, PoolSurface, SelectionOutline};
 use sqyre_next_bridges::{Recording, ScreenClick};
 use sqyre_next_ports::diag::{event_log, mark_site, note};
 #[cfg(target_os = "linux")]
@@ -36,7 +36,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 #[cfg(target_os = "linux")]
-use sqyre_next_adapters::marks::InputCover;
+use crate::kept_marks::InputCover;
 
 const POLL_MS: u64 = 16;
 /// Desktop-cursor sample floor on Linux (the portal sample is cheap
@@ -85,7 +85,7 @@ fn no_host(op: &'static str) -> CaptureError {
     }
 }
 
-struct ProdGrab(sqyre_next_adapters::marks::SelectionGrab);
+struct ProdGrab(crate::kept_marks::SelectionGrab);
 
 impl GrabLike for ProdGrab {
     fn arm(&mut self) -> Result<(), CaptureError> {
@@ -109,7 +109,7 @@ trait FrozenLike: Send {
 }
 
 #[cfg(target_os = "linux")]
-struct ProdFrozen(sqyre_next_adapters::marks::FrozenFrame);
+struct ProdFrozen(crate::kept_marks::FrozenFrame);
 
 #[cfg(target_os = "linux")]
 impl FrozenLike for ProdFrozen {
@@ -215,7 +215,7 @@ impl RecordingOverlay {
             monitors,
             wake,
             Arc::new(|| {
-                sqyre_next_adapters::marks::SelectionGrab::open()
+                crate::kept_marks::SelectionGrab::open()
                     .map(|g| Box::new(ProdGrab(g)) as Box<dyn GrabLike>)
             }),
             #[cfg(target_os = "linux")]
@@ -224,7 +224,7 @@ impl RecordingOverlay {
             }),
             Arc::new(PoolSurface::open),
             #[cfg(target_os = "linux")]
-            sqyre_next_adapters::host::has_wayland(),
+            crate::host::has_wayland(),
         )
     }
 
@@ -245,7 +245,7 @@ impl RecordingOverlay {
             Arc::new(|| Err(no_host("open the grab"))),
             #[cfg(target_os = "linux")]
             Arc::new(|| {
-                Err(sqyre_next_adapters::marks::CoverOpenError::Failed(no_host(
+                Err(crate::kept_marks::CoverOpenError::Failed(no_host(
                     "open the input cover",
                 )))
             }),

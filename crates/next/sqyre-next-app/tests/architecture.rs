@@ -42,19 +42,10 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
             "sqyre-next-bridges",
             "sqyre-next-overlay",
             "sqyre-next-executor",
-            "sqyre-next-adapters",
             "sqyre-next-domain",
             "sqyre-next-ports",
             "sqyre-next-validate",
             "sqyre-next-serialize",
-        ],
-    ),
-    (
-        "sqyre-next-adapters",
-        &[
-            "sqyre-next-bridges",
-            "sqyre-next-domain",
-            "sqyre-next-ports",
         ],
     ),
     (
@@ -77,7 +68,6 @@ const NEXT_CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
             "sqyre-next-persist",
             "sqyre-next-ports",
             "sqyre-next-domain",
-            "sqyre-next-adapters",
             "sqyre-next-bridges",
         ],
     ),
@@ -323,23 +313,23 @@ fn permitted_disallowed_methods(rel: &str) -> bool {
 
 #[test]
 fn i24_no_new_crate_depends_on_old_or_kept_and_no_old_or_kept_depends_on_new() {
+    // The switch-over ends I24's adapters seam: the app builds
+    // services from the kept crates, and the overlay hosts reach
+    // capture, hotkeys and android directly. No new crate names an
+    // old one.
+    const KEPT_DEPENDENTS: &[&str] = &["sqyre-next-app", "sqyre-next-overlay"];
+
     for package in next_packages() {
         let source = package_name(&package);
-        let source_is_adapters = source == "sqyre-next-adapters";
 
         for dep in package_dependencies(&package) {
-            // Decision 11 (`structure/plans/next-run.md`): until the
-            // switch-over the adapters alone name the old domain and
-            // ports types the kept crates' API speaks.
-            let old_exception =
-                source_is_adapters && matches!(dep.as_str(), "sqyre-domain" | "sqyre-ports");
             assert!(
-                !OLD_CRATES.contains(&dep.as_str()) || old_exception,
+                !OLD_CRATES.contains(&dep.as_str()),
                 "I24: new crate `{source}` depends on old crate `{dep}`"
             );
             assert!(
-                !KEPT_CRATES.contains(&dep.as_str()) || source_is_adapters,
-                "I24: `{source}` depends on kept crate `{dep}`; only sqyre-next-adapters may"
+                !KEPT_CRATES.contains(&dep.as_str()) || KEPT_DEPENDENTS.contains(&source),
+                "I24: `{source}` depends on kept crate `{dep}`; only the app and overlay may"
             );
         }
     }

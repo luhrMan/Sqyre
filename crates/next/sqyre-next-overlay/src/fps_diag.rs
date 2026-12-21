@@ -60,7 +60,7 @@ pub fn host_tick(snap: OverlayFpsSnapshot) {
         return;
     }
     let ticks = HOST_TICKS.fetch_add(1, Ordering::Relaxed) + 1;
-    let portal_now = sqyre_next_adapters::host::portal_stream_frames();
+    let portal_now = crate::host::portal_stream_frames();
     let mut g = STATE.lock();
     let Some(start) = g.window_start else {
         g.window_start = Some(Instant::now());
