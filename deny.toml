@@ -241,7 +241,6 @@ wrappers = [
   "sqyre-hotkeys",
   "sqyre-next-adapters",
   "sqyre-probe",
-  "sqyre-update",
 ]
 
 [[bans.deny]]

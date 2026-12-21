@@ -26,6 +26,8 @@ use thiserror::Error;
 use version::{is_dev_sentinel, parse_release_version, version_newer};
 
 const USER_AGENT: &str = "Sqyre-Updater";
+/// Lowercase process/app-id name used for staged update payloads.
+const APP_ID: &str = "sqyre";
 const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Squire/releases/latest";
 const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Squire/releases?per_page=10";
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
@@ -528,7 +530,7 @@ pub fn cleanup_stale_update() {
                         let Some(s) = name.to_str() else {
                             continue;
                         };
-                        if s.starts_with(sqyre_ports::APP_ID) && s.ends_with(".old") {
+                        if s.starts_with(APP_ID) && s.ends_with(".old") {
                             let _ = fs::remove_file(entry.path());
                         }
                     }
@@ -690,7 +692,7 @@ fn apply_unix(staged: &Path, target: &Path) -> Result<(), UpdateError> {
         target
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or(sqyre_ports::APP_ID)
+            .unwrap_or(APP_ID)
     ));
     fs::copy(staged, &new_path)?;
     let mut perms = fs::metadata(&new_path)?.permissions();
@@ -837,12 +839,12 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn apply_rejects_staged_payload_swapped_after_download() {
         let staging = tempfile::tempdir().unwrap();
-        let payload = staging.path().join(sqyre_ports::APP_ID);
+        let payload = staging.path().join(APP_ID);
         fs::write(&payload, b"good").unwrap();
         let staged_sha256 = sha256_hex_file(&payload).unwrap();
 
         let target_dir = tempfile::tempdir().unwrap();
-        let target = target_dir.path().join(sqyre_ports::APP_ID);
+        let target = target_dir.path().join(APP_ID);
         fs::write(&target, b"original").unwrap();
 
         // Attacker replaces the staged file between staging and apply.
@@ -867,12 +869,12 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn apply_installs_untampered_payload() {
         let staging = tempfile::tempdir().unwrap();
-        let payload = staging.path().join(sqyre_ports::APP_ID);
+        let payload = staging.path().join(APP_ID);
         fs::write(&payload, b"new-build").unwrap();
         let staged_sha256 = sha256_hex_file(&payload).unwrap();
 
         let target_dir = tempfile::tempdir().unwrap();
-        let target = target_dir.path().join(sqyre_ports::APP_ID);
+        let target = target_dir.path().join(APP_ID);
         fs::write(&target, b"original").unwrap();
 
         apply(StagedUpdate {

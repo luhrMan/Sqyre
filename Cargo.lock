@@ -4840,7 +4840,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "sqyre-ports",
  "tempfile",
  "thiserror 2.0.21",
  "ureq",
