@@ -1,5 +1,4 @@
-//! The run kit: everything a run reads, given as values (`structure/README.md`,
-//! `next-run` step 4).
+//! The run kit: everything a run reads, given as values (`structure/README.md`).
 
 use crate::{run, Clock, RunError};
 use sqyre_domain::{kind, EntityName, RunOptions};

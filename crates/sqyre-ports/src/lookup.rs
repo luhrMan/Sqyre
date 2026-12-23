@@ -1,9 +1,8 @@
 //! What a run reads from the library: macros by name, and the programs their
 //! actions refer to.
 //!
-//! The executor never depends on persist: `next-app` implements these over a
-//! library snapshot (owner, 2026-12-12, `structure/plans/next-run.md`
-//! decision 4).
+//! The executor never depends on persist: the app implements these over a
+//! library snapshot.
 
 use sqyre_domain::{kind, Entities, EntityName, NameKey, Program};
 use sqyre_validate::{RunnableMacro, ValidateError};

@@ -47,10 +47,6 @@ From the repo root:
 
 ```bash
 make                 # debug sqyre
-make overlay-sandbox # floating-button harness only (fast)
-cargo run -p sqyre-overlay --features sandbox --bin overlay_sandbox
-# Re-enable overlays in the full app when ready:
-cargo build -p sqyre-app --features portal-capture,overlay-buttons
 ```
 
 ```bash

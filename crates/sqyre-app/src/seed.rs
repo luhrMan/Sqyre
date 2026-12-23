@@ -10,8 +10,7 @@
 //! through persist's one narrow seam (`Writer::ensure_quick_access_hub`):
 //! created with General, its locked face repaired when present. No
 //! macro may hold the hub's reserved name, so ordinary
-//! `Op::create::<OverlayButton>` still refuses it (`next-overlay`
-//! commit 7).
+//! `Op::create::<OverlayButton>` still refuses it.
 
 use std::num::NonZeroU32;
 

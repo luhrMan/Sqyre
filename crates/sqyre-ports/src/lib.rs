@@ -1,5 +1,5 @@
 //! The services a run uses: one OS-neutral surface of traits, values and
-//! errors (`structure/README.md`, `next-run` step 1).
+//! errors (`structure/README.md`).
 //!
 //! Services arrive as values. There are no registries: nothing here installs
 //! into a global another crate reads (I9). Platform crates implement these

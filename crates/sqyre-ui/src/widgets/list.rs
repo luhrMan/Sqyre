@@ -146,9 +146,8 @@ pub(crate) fn virtual_list(
 }
 
 /// Name order in a named list's search row (lists.md): A–Z by
-/// default, Z–A when chosen. Saved per list (in settings, once
-/// `next-app`'s settings types land; the choice itself lives in
-/// the app's view state either way).
+/// default, Z–A when chosen. Saved per list in settings; the
+/// choice itself lives in the app's view state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SortDir {
     #[default]

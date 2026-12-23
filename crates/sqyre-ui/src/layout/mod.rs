@@ -45,24 +45,24 @@ pub(crate) fn show_place(
 ) {
     match place {
         Place::Toolbar => {
-            egui::Panel::top(ui.make_persistent_id("sqyre-next-toolbar")).show(ui, contents);
+            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
         }
         Place::Status => {
             // The status line is part of the toolbar (`shell.md`): a
             // second top strip, shown after the toolbar panel, so it
             // stacks directly under it rather than at the window foot.
-            egui::Panel::top(ui.make_persistent_id("sqyre-next-status"))
+            egui::Panel::top(ui.make_persistent_id("sqyre-status"))
                 .resizable(false)
                 .show(ui, contents);
         }
         Place::Left => side_panel(
             ui,
-            egui::Panel::left(ui.make_persistent_id("sqyre-next-left")),
+            egui::Panel::left(ui.make_persistent_id("sqyre-left")),
             contents,
         ),
         Place::Right => side_panel(
             ui,
-            egui::Panel::right(ui.make_persistent_id("sqyre-next-right")),
+            egui::Panel::right(ui.make_persistent_id("sqyre-right")),
             contents,
         ),
         Place::Center => {

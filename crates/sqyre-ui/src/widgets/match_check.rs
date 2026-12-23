@@ -5,7 +5,7 @@
 //! math and paint, rebuilt on the texture store and theme tokens
 //! (`viz_*` colours below are visualization-only, never chrome).
 //! The live tool that runs searches (debounce, recapture) is
-//! `next-app`'s Data Editor page; this view only presents a result.
+//! the Data Editor page; this view only presents a result.
 
 use sqyre_domain::{MatchMap, MatchMethod};
 use sqyre_ports::Hit;

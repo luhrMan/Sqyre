@@ -7,5 +7,5 @@ use std::sync::Arc;
 ///
 /// The ports cannot name a platform crate's types, so the cause is a trait
 /// object. This is the one named exception to the ban on `dyn Error` in an
-/// API (owner, 2026-12-12, `structure/plans/next-run.md` decision 9).
+/// API.
 pub type BackendCause = Arc<dyn std::error::Error + Send + Sync>;

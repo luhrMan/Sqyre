@@ -152,7 +152,7 @@ impl Default for SharedSinks {
 }
 
 /// How often a waiting Prompt looks at the stop flag, which
-/// cannot wake it (the continue wait's own poll, `next-run`).
+/// cannot wake it (the continue wait's own poll).
 const STOP_POLL: Duration = Duration::from_millis(50);
 
 /// The pause between a detection's looks when it sets no Interval:

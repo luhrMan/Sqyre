@@ -1,8 +1,7 @@
-//! Architecture locks for this crate: it never names the renderer
-//! (`next-overlay` decision 1) — neither in its manifest (the dependency
-//! half, commit 1) nor in its sources (the source half, commit 3). The
-//! app architecture suite carries the layer-edge row and the
-//! unsafe/feature locks for every new crate.
+//! Architecture locks for this crate: it never names the renderer,
+//! neither in its manifest nor in its sources. The app architecture
+//! suite carries the layer-edge row and the unsafe/feature locks for
+//! every core crate.
 
 #[test]
 fn manifest_names_no_sqyre_ui() {

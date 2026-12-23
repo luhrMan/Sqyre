@@ -12,8 +12,7 @@ use crate::view::{App, ShowCx, View};
 use std::path::{Path as FsPath, PathBuf};
 
 /// What `run` needs from the app binary: window title/id/size. The
-/// look is the app's, carried per frame ([`Frame::theme`]); these
-/// fill in `next-app`.
+/// look is the app's, carried per frame ([`Frame::theme`]).
 pub struct ShellOptions {
     pub title: String,
     pub app_id: &'static str,

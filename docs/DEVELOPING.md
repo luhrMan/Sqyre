@@ -93,8 +93,8 @@ Build caches (all gitignored):
 | `dev` | `bin/sqyre-dev/` (same layout; `--release` / no LTO; fast prototyping) |
 | `release-bundle-dhat` | `bin/sqyre-bundle-dhat/` (same + `dhat-heap`; local leak hunts only) |
 | `windows` | `bin/sqyre.exe` (Docker MinGW cross on Linux; native on Windows) |
-| `android-check` | `cargo ndk check` of `sqyre-app` (editor and `native-runtime,overlay-buttons`) and the Android backends for `arm64-v8a` |
-| `android` | Sideload APK → `bin/sqyre-debug.apk` (`ANDROID_FEATURES` default `native-runtime,overlay-buttons`, empty = editor only; `ANDROID_PROFILE`, `ANDROID_ABIS`; [ANDROID.md](./ANDROID.md)) |
+| `android-check` | `cargo ndk check` of `sqyre-app` and the Android backends for `arm64-v8a` |
+| `android` | Sideload APK → `bin/sqyre-debug.apk` (`ANDROID_PROFILE`, `ANDROID_ABIS`; [ANDROID.md](./ANDROID.md)) |
 | `android-emulator` / `android-emulator-headless` / `android-emulator-stop` | x86_64 API 35 emulator (window or headless) that installs and launches `bin/sqyre-debug.apk`; needs `/dev/kvm` and an APK that includes x86_64, which `make android` builds by default ([ANDROID.md](./ANDROID.md#emulator)) |
 | `ocr-models` | ocrs detection/recognition ONNX models via `scripts/download-ocr-models.sh` |
 

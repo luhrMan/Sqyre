@@ -36,7 +36,7 @@ pub(crate) fn combo(
     };
     let response = ui.add(egui::Button::new(button_text));
     super::labeled(&response, egui::Role::ComboBox, true, label);
-    let id = ui.make_persistent_id(("sqyre-next-combo", label));
+    let id = ui.make_persistent_id(("sqyre-combo", label));
     let mut picked = None;
     surface::Surface::menu(id, &response).show(ui, |ui| {
         for choice in choices {
@@ -66,7 +66,7 @@ pub(crate) fn picker_slot(
         label,
         true,
     );
-    let id = ui.make_persistent_id(("sqyre-next-picker-slot", label));
+    let id = ui.make_persistent_id(("sqyre-picker-slot", label));
     let mut picked = None;
     surface::Surface::menu(id, &anchor).show(ui, |ui| {
         for option in options {
@@ -153,7 +153,7 @@ fn picker_sized(
 ) -> Option<String> {
     let response = ui.add(egui::Button::new(picker_button_text(current)).frame(framed));
     super::labeled(&response, egui::Role::ComboBox, true, label);
-    let id = ui.make_persistent_id(("sqyre-next-picker", label));
+    let id = ui.make_persistent_id(("sqyre-picker", label));
     let mut picked = None;
     surface::Surface::menu(id, &response).show(ui, |ui| {
         for option in options {

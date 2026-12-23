@@ -1582,15 +1582,15 @@ mod tests {
     }
 
     /// Keep this fixture's screenshot as an audit scene when asked
-    /// (`SQYRE_NEXT_AUDIT=1`; rendering needs a GPU adapter, so it
+    /// (`SQYRE_AUDIT=1`; rendering needs a GPU adapter, so it
     /// is opt-in like the old layout audit). The scene list is the
-    /// fixtures named for the maps: macros-page (next-app),
+    /// fixtures named for the maps: macros-page,
     /// prompt/popup/window/tooltip surfaces, pill, spinner,
     /// search-row, form-image-search.
     fn audit_shot<A: App>(harness: &mut Harness<A>, name: &str) {
         if crate::env::audit_requested() {
-            let kept = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../target/next-audit");
+            let kept =
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/audit");
             std::fs::create_dir_all(&kept).expect("audit dir");
             harness
                 .screenshot(&kept.join(format!("{name}.png")))
@@ -1740,7 +1740,7 @@ mod tests {
 
     /// The other saved kinds the walk already renders: a macro's
     /// meta and a program point, each label once, ignored never.
-    /// Settings groups arrive with next-app's settings types.
+    /// Settings groups use the persist settings types.
     #[test]
     fn macro_meta_and_point_forms_render_each_visible_label_once() {
         use sqyre_domain::{MacroMeta, Point};
@@ -3035,8 +3035,8 @@ mod tests {
         harness.run();
         assert!(harness.has_label("Form field"));
         if crate::env::audit_requested() {
-            let kept = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../target/next-audit");
+            let kept =
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/audit");
             std::fs::create_dir_all(&kept).expect("audit dir");
             harness
                 .screenshot(&kept.join("right-panel.png"))

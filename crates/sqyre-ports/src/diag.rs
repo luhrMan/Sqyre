@@ -1,5 +1,4 @@
-//! The diag façade: best-effort native diagnostics
-//! (owner, 2026-12-12, `structure/plans/next-run.md` decision 7).
+//! The diag façade: best-effort native diagnostics.
 //!
 //! [`note`] writes a line to stderr, and to [`DIAG_LOG_FILE`] when disk
 //! logging is on. [`mark_site`] records the last code site before a hard

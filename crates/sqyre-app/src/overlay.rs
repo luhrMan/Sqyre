@@ -1,4 +1,4 @@
-//! Wiring the overlay façade into the app (`next-overlay` commit 9):
+//! Wiring the overlay façade into the app:
 //! the snapshot rebuilt on commit/settings settle only, synced per
 //! frame; clicks launch through the one launch path; drags commit as
 //! one undo step; context picks disable or open Settings → Overlay.

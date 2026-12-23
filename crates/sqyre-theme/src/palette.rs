@@ -104,8 +104,7 @@ pub struct Palette {
     /// Nested `{var}` chip fill.
     pub var_ref: Color,
     /// Action-category fills for tree pills and picker columns
-    /// (today's built-in dark pastels; Settings → Appearance
-    /// overrides land with `next-app`'s page-settings).
+    /// (the built-in dark pastels).
     pub action_pastels: ActionPastels,
 }
 

@@ -1,10 +1,10 @@
 //! The Android shell's Rust half: [`ShellEvents`], one slot per
-//! FFI boundary the kept `sqyre-android` bridge exposes —
+//! FFI boundary the `sqyre-android` bridge exposes —
 //! notification Stop and Continue, overlay-button runs, and
 //! document picks. The app owns every slot value and hands them
-//! over once ([`ShellEvents::install`]); no static in this tree
+//! over once ([`ShellEvents::install`]); no static
 //! holds a kit or a handler (I9). The overlay hosts themselves
-//! are `next-overlay`'s; this module only launches.
+//! live in `sqyre-overlay`; this module only launches.
 
 mod kit;
 mod shell;

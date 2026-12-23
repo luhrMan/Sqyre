@@ -94,7 +94,7 @@ pub mod glyph {
     pub const TRASH: &str = regular::TRASH;
     pub const WARNING: &str = regular::WARNING;
     pub const X: &str = regular::X;
-    // The Data Editor's tabs (next-app): a database for the page,
+    // The Data Editor's tabs: a database for the page,
     // then one glyph per entity kind.
     pub const DATABASE: &str = regular::DATABASE;
     pub const APP_WINDOW: &str = regular::APP_WINDOW;

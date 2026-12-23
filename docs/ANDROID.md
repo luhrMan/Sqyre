@@ -1,14 +1,14 @@
 # Android port
 
-A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, executor and detection as desktop. Android provides new backends for the existing `sqyre-ports` traits. When the OS cannot do something, the call fails with `AutomationError::Unsupported`, so a desktop macro never silently does something else.
+A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, executor and detection as desktop. Android provides backends for the `sqyre-ports` traits. When the OS cannot do something, the call fails with `InputError::Unsupported`, so a desktop macro never silently does something else.
 
-**Status:** `make android` builds a runtime APK (`native-runtime,overlay-buttons`, ocrs ONNX models bundled) and `make android-check` compiles both the editor and runtime surfaces. Capture, input, focus, OCR, the app picker, the notification Stop/Continue actions, document picks, and overlay buttons are in the tree. None of it has been exercised on a device yet; the phases below say what each one still has to prove.
+**Status:** `make android` builds a runtime APK (ocrs ONNX models bundled) and `make android-check` compiles `sqyre-app` plus the Android capture and input backends. Capture, input, focus, OCR, the app picker, the notification Stop/Continue actions, document picks, and overlay buttons are in the tree. None of it has been exercised on a device yet; the phases below say what each one still has to prove.
 
 ## Parity contract
 
 | Surface | On Android |
 |---------|------------|
-| Macro YAML, variables, flow (loop, while, if, for-each, run macro, wait) | Same executor |
+| Macro YAML, variables, flow (loop, if, for-each, run macro, wait) | Same executor |
 | Image search, find pixel | Same `sqyre-match` / `sqyre-vision`, once a frame exists |
 | OCR | Same ocrs engine as the desktop; the ONNX models are embedded into `libsqyre_app.so` at compile time |
 | Capture | Accessibility screenshots for detections whose gap is at least 333 ms (the unset poll interval is 500 ms). A faster loop uses `MediaProjection` frames at the real display size. That frame is the whole virtual desktop: one monitor at (0, 0). API 29 always uses `MediaProjection` |
@@ -37,11 +37,11 @@ Multi-monitor desktops, global hooks (X11 RECORD, evdev, Win32 low-level hooks),
 ## Shape
 
 ```
-executor (unchanged)
-  AutomationBackend  → sqyre_input::OsAutomation      (crates/sqyre-input/src/android.rs)
-  ScreenCapturer     → sqyre_capture::OsCapturer      (crates/sqyre-capture/src/android.rs)
-  WindowFocuser      → sqyre_capture::OsWindowFocuser (same file)
-  OcrEngine          → existing OcrsEngine
+executor
+  Input              → sqyre_input::OsInput           (over OsAutomation in crates/sqyre-input/src/android.rs)
+  ScreenCapturer     → sqyre_capture::OsCapture       (over OsCapturer in crates/sqyre-capture/src/android.rs)
+  WindowFocuser      → sqyre_capture::OsWindows       (crates/sqyre-capture/src/ports.rs)
+  Ocr                → sqyre_vision::VisionOcr
 
 crates/sqyre-android (the only JNI boundary)
   FrameStore         latest projection frame + projection state (pure, host-tested)
@@ -56,7 +56,7 @@ android/ (Kotlin shell; these APIs are not reachable from Rust)
   SqyreBridge               static methods Rust calls; status codes
 ```
 
-Platform code lives in `#[cfg(target_os = "android")]` modules behind the same OS-neutral names desktop uses (`OsCapturer`, `OsWindowFocuser`, `OsAutomation`). Android is not `target_os = "linux"`, so Linux-only modules stay out without extra gating.
+Platform code lives in `#[cfg(target_os = "android")]` modules behind the same OS-neutral names desktop uses (`OsCapturer`, `OsWindowFocuser`, `OsAutomation`). The ports implementations sit on those types (`OsCapture`, `OsWindows`, `OsInput`). Android is not `target_os = "linux"`, so Linux-only modules stay out without extra gating.
 
 ### Lifecycle
 
@@ -100,17 +100,17 @@ Each phase keeps `make fmt && make check && make test` green on the desktop host
 
 ### 1. Editor APK
 
-`ANDROID_FEATURES= make android` (empty) builds `sqyre-app` with `--no-default-features` (editor-only; no native runtime features) for `arm64-v8a` and `x86_64`, then the Gradle shell, and copies `bin/sqyre-debug.apk`. `android_main` in `crates/sqyre-app/src/lib.rs` sets the home dir before any persist call.
+`make android` builds `sqyre-app` for `arm64-v8a` and `x86_64`, then the Gradle shell, and copies `bin/sqyre-debug.apk`. `android_main` in `crates/sqyre-app/src/lib.rs` sets the home dir before any persist call.
 
 Exit: the APK installs on an emulator, opens the editor, and persists `db.yaml` across restarts.
 
 ### 2. Capture
 
-Exit: with `ANDROID_FEATURES=native-runtime,overlay-buttons`, ScreenCap saves a PNG of another app's screen after the user accepts the system dialog, and MatchCheck reads a pixel from that frame. Rotation produces frames at the new size.
+Exit: ScreenCap saves a PNG of another app's screen after the user accepts the system dialog, and MatchCheck reads a pixel from that frame. Rotation produces frames at the new size.
 
 ### 3. Detection
 
-Done in the build: see [OCR](#ocr). `native-runtime,overlay-buttons` is the default `ANDROID_FEATURES`.
+Done in the build: see [OCR](#ocr).
 
 Exit: an image-search step and an OCR step run against the live projection.
 
@@ -143,7 +143,6 @@ Exit: create a macro, add an image search, run it, and stop it on a phone-sized 
 - **SDK levels:** min SDK 29, target and compile SDK 35.
 - **Activity:** one `singleTask` `NativeActivity` subclass.
 - **Toolchain:** the Android devcontainer (`.devcontainer/android/`) carries JDK 17, the SDK, NDK r28c, Gradle 9 and `cargo-ndk` (OCR is pure-Rust ocrs — no C/C++ deps to build). The Desktop devcontainer does not.
-- **Features:** `ANDROID_FEATURES` defaults to `native-runtime,overlay-buttons`; set it empty for an editor-only APK without the runtime build.
 - **Package:** `com.sqyre.app` over `libsqyre_app.so`. `make android` writes `bin/sqyre-debug.apk`.
 - **Stripping:** Gradle reads `ANDROID_NDK_HOME` and its `source.properties` so AGP strips `libsqyre_app.so` with the NDK `cargo-ndk` linked against.
 - **Releases:** CI builds and signs `sqyre-v<version>-android-arm64.apk` on each release (`build-android` in `.github/workflows/main.yml`, arm64-v8a only). It needs the `SQYRE_ANDROID_KEYSTORE` (base64 `.jks` — encode with `base64 -w0 release.keystore`), `SQYRE_ANDROID_KEYSTORE_PASSWORD`, `SQYRE_ANDROID_KEY_ALIAS` and `SQYRE_ANDROID_KEY_PASSWORD` secrets — the release fails without them, like `SQYRE_UPDATE_SIGNING_KEY`. Locally `ANDROID_PROFILE=release make android` signs when `ANDROID_KEYSTORE_FILE` (+ `ANDROID_KEYSTORE_PASSWORD`/`_ALIAS`/`_KEY_PASSWORD`) is set and stays unsigned otherwise. A store listing is out of scope.
@@ -173,7 +172,7 @@ Build the APK first with `make android`; it includes the x86_64 library by defau
 ## Tests
 
 - **Desktop:** `make fmt`, `make check` and `make test`. The pure `sqyre-android` modules (frame packing, frame store, gesture planning, status codes, app-list parsing, document picks, notification handlers) and the crop kernels in `sqyre-capture` run here.
-- **Android compile:** `make android-check` — in the Android devcontainer and the CI `test` job — checks the editor and runtime `sqyre-app` plus `sqyre-capture` and `sqyre-input`. `sqyre-probe` checks desktop sessions and is not built for Android. It fetches the embedded OCR models on first run.
+- **Android compile:** `make android-check` — in the Android devcontainer and the CI `test` job — checks `sqyre-app` plus `sqyre-capture` and `sqyre-input`. `sqyre-probe` checks desktop sessions and is not built for Android. It fetches the embedded OCR models on first run.
 - **Device or emulator:** by hand, at each phase's exit criteria, with `make android-emulator` or `make android-emulator-headless` plus `scripts/android/emulator.sh screenshot`. Emulators are not in CI yet.
 
 ## Out of scope

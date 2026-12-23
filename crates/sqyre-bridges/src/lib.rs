@@ -1,5 +1,5 @@
 //! Pure bridges between a global input hook and the UI and run
-//! (`structure/README.md`, `next-run` step 2).
+//! (`structure/README.md`).
 //!
 //! A hook backend only turns its native events into [`HookEvent`]s; the
 //! [`Router`] decides what each one does, once for every OS

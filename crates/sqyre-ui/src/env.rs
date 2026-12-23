@@ -1,14 +1,14 @@
 //! Environment reads for this crate: the one place that reads the
 //! environment (the clippy ban sends every other site here).
 
-/// Whether audit-scene screenshots are kept (`SQYRE_NEXT_AUDIT`).
+/// Whether audit-scene screenshots are kept (`SQYRE_AUDIT`).
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
     reason = "the crate env module is the one place that reads the environment"
 )]
 pub(crate) fn audit_requested() -> bool {
-    std::env::var_os("SQYRE_NEXT_AUDIT").is_some()
+    std::env::var_os("SQYRE_AUDIT").is_some()
 }
 
 /// The value of environment variable `name`, when set (the

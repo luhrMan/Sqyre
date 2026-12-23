@@ -12,14 +12,14 @@ pub(crate) fn var_os(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(name)
 }
 
-/// Whether audit-scene screenshots are kept (`SQYRE_NEXT_AUDIT`).
+/// Whether audit-scene screenshots are kept (`SQYRE_AUDIT`).
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
     reason = "the crate env module is the one place that reads the environment"
 )]
 pub(crate) fn audit_requested() -> bool {
-    std::env::var_os("SQYRE_NEXT_AUDIT").is_some()
+    std::env::var_os("SQYRE_AUDIT").is_some()
 }
 
 /// The copied owner data dir for the live-gate broken-count test

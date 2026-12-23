@@ -1,19 +1,11 @@
-//! Floating macro overlay buttons: the copy of today's overlay host
-//! logic, reshaped onto the new ports (`structure/plans/next-overlay.md`).
+//! Floating macro overlay buttons, marks, and the recording grab.
 //!
 //! This crate is the second egui crate (I19) and names no
-//! `sqyre-ui` type: services arrive as ports values. Commit 1
-//! copied the OS-neutral host logic headless from `sqyre-overlay` at
-//! `f40e66e1` (mechanical substitutions only, listed in that commit);
-//! commit 2 copies the platform hosts (X11, Wayland layer-shell,
-//! Win32) from the same commit; commit 3 reshapes the façade onto
-//! constructor services ([`MacroOverlay`]), ahead of the app wiring in
-//! commit 9.
+//! `sqyre-ui` type: services arrive as ports values.
 
-// The FFI exception (`next-overlay` commit 2): this crate's platform
-// hosts are X11 / layer-shell / Win32 FFI, so the root carries no
-// `forbid(unsafe_code)`. The architecture suite names the crate in
-// its FFI set with that reason, and clippy's
+// This crate's platform hosts are X11 / layer-shell / Win32 FFI, so the
+// root carries no `forbid(unsafe_code)`. The architecture suite names the
+// crate in its FFI set with that reason, and clippy's
 // `undocumented_unsafe_blocks` (workspace warn, denied by
 // `make clippy`) requires a `// SAFETY:` comment on every block.
 

@@ -1,5 +1,4 @@
-//! Runs a checked macro over the run's ports (`structure/README.md`,
-//! `next-run` steps 3 and 4).
+//! Runs a checked macro over the run's ports (`structure/README.md`).
 //!
 //! The executor runs only a [`RunnableMacro`](sqyre_validate::RunnableMacro),
 //! the one the library checked. A run's state (its variables, the Run Macro

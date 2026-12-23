@@ -11,7 +11,6 @@ description = "Sqyre overlay: floating macro buttons, marks and the recording gr
 workspace = true
 
 [features]
-sandbox = []
 test-support = ["sqyre-ports/test-support"]
 
 [dependencies]
