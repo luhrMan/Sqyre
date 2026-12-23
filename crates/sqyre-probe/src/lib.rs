@@ -23,7 +23,9 @@ use web_time::Instant as WebInstant;
 pub use capability::Capability;
 pub use checksum::fnv1a_hex;
 pub use permissions::user_can_open_evdev;
-pub use permissions_panel::{build_permission_items, PermStatus, PermissionItem};
+pub use permissions_panel::{
+    build_permission_items, PermStatus, PermissionItem, PermissionSection,
+};
 pub use settings::{
     open_system_shortcuts, portal_session, probe_permissions, request_share_screen,
     revoke_portal_grants, system_shortcuts_button, PermissionRow, ProbeError,

@@ -38,10 +38,39 @@ impl PermStatus {
     }
 }
 
+/// What a permission lets Sqyre do: the group its row shows under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermissionSection {
+    Screen,
+    Control,
+    Hotkeys,
+    RunControls,
+}
+
+impl PermissionSection {
+    /// Every section, in page order.
+    pub const ALL: &'static [PermissionSection] = &[
+        PermissionSection::Screen,
+        PermissionSection::Control,
+        PermissionSection::Hotkeys,
+        PermissionSection::RunControls,
+    ];
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Screen => "See the screen",
+            Self::Control => "Control the device",
+            Self::Hotkeys => "Hotkeys and recording",
+            Self::RunControls => "Run controls",
+        }
+    }
+}
+
 /// One row in the User Settings → Permissions panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionItem {
     pub id: &'static str,
+    pub section: PermissionSection,
     pub title: &'static str,
     pub summary: &'static str,
     pub status: PermStatus,
@@ -129,6 +158,7 @@ fn screen_recording_item(
 
     PermissionItem {
         id: "screen_recording",
+        section: PermissionSection::Screen,
         title: "Screen recording",
         summary: "Capture the desktop for image search, OCR, and previews.",
         status,
@@ -173,6 +203,7 @@ fn input_device_group_item(
 
     PermissionItem {
         id: "input_device_group",
+        section: PermissionSection::Hotkeys,
         title: "Input device access",
         summary: "Record global mouse clicks and keys on Wayland (evdev).",
         status,
@@ -211,6 +242,7 @@ fn global_shortcuts_item(
 
     PermissionItem {
         id: "global_shortcuts",
+        section: PermissionSection::Hotkeys,
         title: "Global shortcuts",
         summary: "Run macros from system-wide hotkey chords on Wayland.",
         status,
@@ -249,6 +281,7 @@ fn automation_input_item(
 
     PermissionItem {
         id: "automation_input",
+        section: PermissionSection::Control,
         title: "Desktop automation",
         summary: "Move the mouse and type keys while running macros.",
         status,
@@ -285,6 +318,7 @@ fn global_hotkeys_item(
 
     PermissionItem {
         id: "global_hotkeys",
+        section: PermissionSection::Hotkeys,
         title: "Global hotkeys",
         summary: "Esc to stop macros, record actions, and the failsafe chord.",
         status,
@@ -371,6 +405,25 @@ mod tests {
             );
             assert!(input.tooltip.is_some());
         }
+    }
+
+    #[test]
+    fn desktop_rows_sit_in_the_section_for_what_they_allow() {
+        let items = build_permission_items(&session_wayland(), &BTreeMap::new());
+        let of = |section| {
+            items
+                .iter()
+                .filter(|item| item.section == section)
+                .map(|item| item.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of(PermissionSection::Screen), ["screen_recording"]);
+        assert_eq!(of(PermissionSection::Control), ["automation_input"]);
+        assert_eq!(
+            of(PermissionSection::Hotkeys),
+            ["input_device_group", "global_shortcuts", "global_hotkeys"]
+        );
+        assert!(of(PermissionSection::RunControls).is_empty());
     }
 
     fn pending_cap() -> CapabilityResult {

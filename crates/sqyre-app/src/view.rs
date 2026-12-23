@@ -301,7 +301,7 @@ pub struct PermissionsView<'a> {
 
 impl View for PermissionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.section_heading("Desktop permissions", None, "", |_| {});
+        cx.section_heading("Permissions", None, "", |_| {});
         cx.text(
             "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
         );
@@ -340,51 +340,64 @@ impl View for PermissionsView<'_> {
             return;
         }
         let only_needed = *self.only_needed;
-        for (index, view) in self.rows.iter().enumerate() {
-            let row = view.row;
-            if only_needed && row.status != sqyre_probe::PermStatus::Needed {
+        let shown = |row: &sqyre_probe::PermissionRow| {
+            !only_needed || row.status == sqyre_probe::PermStatus::Needed
+        };
+        for &section in sqyre_probe::PermissionSection::ALL {
+            if !self
+                .rows
+                .iter()
+                .any(|view| view.row.section == section && shown(view.row))
+            {
                 continue;
             }
-            cx.text(&format!("{} — {}", row.title, row.status.label()));
-            cx.text(&row.summary);
-            if let Some(detail) = &row.detail {
-                cx.text(detail);
-            }
-            for step in &row.setup_steps {
-                cx.text(&format!("• {step}"));
-            }
-            if let Some(command) = &row.copy_command {
+            cx.group_heading(section.title());
+            for (index, view) in self.rows.iter().enumerate() {
+                let row = view.row;
+                if row.section != section || !shown(row) {
+                    continue;
+                }
+                cx.text(&format!("{} — {}", row.title, row.status.label()));
+                cx.text(&row.summary);
+                if let Some(detail) = &row.detail {
+                    cx.text(detail);
+                }
+                for step in &row.setup_steps {
+                    cx.text(&format!("• {step}"));
+                }
+                if let Some(command) = &row.copy_command {
+                    cx.horizontal(|cx| {
+                        cx.text(command);
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
+                            cx.copy_text(command);
+                        }
+                    });
+                }
+                let base = cx.path().child(Segment::Index(index));
                 cx.horizontal(|cx| {
-                    cx.text(command);
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
-                        cx.copy_text(command);
+                    if let Some(label) = view.share_label {
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::PLAY), label) {
+                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
+                        }
+                    }
+                    if view.show_revoke
+                        && cx.icon_button_kind(
+                            ButtonIcon::Glyph(glyph::TRASH),
+                            "Revoke",
+                            sqyre_ui::ButtonKind::Danger,
+                            true,
+                            "",
+                        )
+                    {
+                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
+                    }
+                    if let Some(label) = view.shortcuts_label {
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {
+                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
+                        }
                     }
                 });
             }
-            let base = cx.path().child(Segment::Index(index));
-            cx.horizontal(|cx| {
-                if let Some(label) = view.share_label {
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::PLAY), label) {
-                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
-                    }
-                }
-                if view.show_revoke
-                    && cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::TRASH),
-                        "Revoke",
-                        sqyre_ui::ButtonKind::Danger,
-                        true,
-                        "",
-                    )
-                {
-                    cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
-                }
-                if let Some(label) = view.shortcuts_label {
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {
-                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
-                    }
-                }
-            });
         }
     }
 }

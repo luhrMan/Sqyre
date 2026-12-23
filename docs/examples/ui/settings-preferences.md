@@ -21,6 +21,7 @@ A preference the user changes is saved once it settles and comes back next time,
 ### Permissions
 
 - Default state is not-running / not-all-granted until probes say otherwise.
+- Permissions are grouped by what they let Sqyre do, in this order: see the screen, control the device, hotkeys and recording, run controls. A group with nothing to show has no title, whether the platform has no such permission or "Only needed" hides them all.
 - "Only needed" filtering counts rows that still require action.
 - Revoking portal permission marks related rows as needed again.
 
@@ -28,6 +29,8 @@ A preference the user changes is saved once it settles and comes back next time,
 
 - the one where the probe finds one permission needed and one granted → the Permissions nav row warns, both rows show, and "Only needed" hides the granted one  
   `Test: crates/sqyre-app/src/lib.rs::permissions_section_rows_and_only_needed`
+- the one where a screen permission is granted and an input one is needed → each sits under its own group title, no title shows for the empty groups, and "Only needed" drops the screen group with its row  
+  `Test: crates/sqyre-app/src/lib.rs::permissions_group_by_purpose`
 - the one where the portal grants are revoked → the portal rows are needed again, the rest untouched  
   `Test: crates/sqyre-app/src/lib.rs::revoke_marks_portal_rows_needed`
 - the one where the settings search is given an everyday word for a setting → only the section holding it stays, with the selection moved there

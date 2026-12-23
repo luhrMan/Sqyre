@@ -7,6 +7,7 @@ use crate::PermissionItem;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRow {
     pub id: String,
+    pub section: crate::PermissionSection,
     pub title: String,
     pub summary: String,
     pub status: crate::PermStatus,
@@ -39,6 +40,7 @@ impl From<&PermissionItem> for PermissionRow {
     fn from(item: &PermissionItem) -> Self {
         Self {
             id: item.id.to_string(),
+            section: item.section,
             title: item.title.to_string(),
             summary: item.summary.to_string(),
             status: item.status,
@@ -182,6 +184,7 @@ mod tests {
     fn portal_revocable_only_for_granted_portal_rows() {
         let row = |id: &str, status: PermStatus| PermissionRow {
             id: id.into(),
+            section: crate::PermissionSection::Screen,
             title: id.into(),
             summary: String::new(),
             status,
