@@ -57,13 +57,14 @@ pub fn repair_quick_access_hub(btn: &mut OverlayButton) -> bool {
 #[serde(default)]
 pub struct OverlaySettings {
     /// Pressing an overlay button while a macro runs stops the run.
+    #[field(section = "Buttons")]
     pub press_stops_run: bool,
     /// Include overlay buttons in search captures.
     pub buttons_in_detection: bool,
     /// Keep overlay buttons on screen while the Sqyre window is in front.
     pub buttons_over_sqyre: bool,
     /// Button size in points seeded into newly created buttons.
-    #[field(kind = Bounded(Bounded::BUTTON_SIZE))]
+    #[field(kind = Bounded(Bounded::BUTTON_SIZE), section = "New buttons")]
     pub default_button_size: f64,
     /// Corner rounding in points seeded into newly created buttons.
     #[field(kind = Bounded(Bounded::CORNER_RADIUS))]

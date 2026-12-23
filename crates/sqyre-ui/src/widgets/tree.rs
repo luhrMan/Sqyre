@@ -83,6 +83,14 @@ pub struct TreeRow {
     pub program_icon: Option<std::sync::Arc<[u8]>>,
 }
 
+impl TreeRow {
+    /// Whether this is the macro's root loop, which holds the tree
+    /// but is not a row of it (`action-tree.md`).
+    fn is_root(&self) -> bool {
+        self.depth == 0
+    }
+}
+
 /// A completed drag move, ready to commit as one `Op::move_action`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreeMove {
@@ -137,15 +145,16 @@ struct PreparedPill {
 struct Rows {
     icon_side: Points,
     pastels: ActionPastels,
-    weak_color: egui::Color32,
     text_color: egui::Color32,
     danger_color: egui::Color32,
     /// The palette's success green, for a menu's add entry.
     success_color: egui::Color32,
-    /// The pill fill (the palette's accent wash).
+    /// The pill fill (the palette's accent).
     pill_fill: Color,
-    /// The theme warning colour: an unknown variable reference's
-    /// chip fill (`fields.md`).
+    /// A known variable reference's chip fill (`fields.md`).
+    var_ref: Color,
+    /// An unknown variable reference's chip fill: the warning that
+    /// reads on the pill's own fill.
     warning: Color,
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
@@ -183,7 +192,6 @@ impl Rows {
         let category = row.category;
         let side = self.icon_side;
         let pastels = self.pastels;
-        let weak = self.weak_color;
         let text = self.text_color;
         let danger = self.danger_color;
         let success = self.success_color;
@@ -199,6 +207,7 @@ impl Rows {
         let targets_tip = row.targets_tip.clone();
         let program_tex = self.program_icons.get(&row.node).copied();
         let pill_fill = self.pill_fill;
+        let var_ref = self.var_ref;
         let warning = self.warning;
         let known = self.known.clone();
         move |ui: &mut egui::Ui, textures: &mut TextureStore, theme: &Theme| {
@@ -214,8 +223,8 @@ impl Rows {
             // is unknown. A pill with no reference paints exactly
             // as before (one plain run, no band pad).
             let pill_fill_egui = to_egui_color(pill_fill);
-            let warning_fill = to_egui_color(warning);
-            let warning_fg = to_egui_color(warning.readable_on());
+            let chip_colors =
+                |fill: Color| (to_egui_color(fill), to_egui_color(fill.readable_on()));
             let gap = ui.spacing().item_spacing.x;
             let prepared: Vec<PreparedPill> = {
                 let pen = Pen::new(ui.painter());
@@ -235,11 +244,7 @@ impl Rows {
                                 super::pill::PillRun::Text(text) => (text.clone(), None),
                                 super::pill::PillRun::Reference { name, known } => (
                                     name.clone(),
-                                    Some(if *known {
-                                        (pill_fg, pill_fill_egui)
-                                    } else {
-                                        (warning_fill, warning_fg)
-                                    }),
+                                    Some(chip_colors(if *known { var_ref } else { warning })),
                                 ),
                             };
                             let fg = chip.map_or(pill_fg, |(_, fg)| fg);
@@ -264,18 +269,17 @@ impl Rows {
                     .collect()
             };
             let pills_width: f32 = prepared.iter().map(|pill| pill.size.x).sum();
-            let gap = if prepared.is_empty() {
-                0.0
-            } else {
-                ui.spacing().item_spacing.x * prepared.len() as f32
-            };
-            crate::layout::row(ui, |ui| {
+            let gaps = gap * prepared.len() as f32;
+            crate::layout::centred_row(ui, |ui| {
+                if disabled {
+                    ui.multiply_opacity(ui.visuals().disabled_alpha());
+                }
                 match category {
                     Some(category) => {
                         paint_badge(ui, &icon, side, pastel(category, &pastels));
                     }
                     None => {
-                        icon::action_icon(ui, &icon, side, if disabled { weak } else { text });
+                        icon::action_icon(ui, &icon, side, text);
                     }
                 }
                 // A long row label is cut short in its row, with
@@ -286,11 +290,11 @@ impl Rows {
                 } else {
                     0.0
                 };
-                let label_max = (ui.available_width() - pills_width - gap - icon_w).max(0.0);
+                let label_max = (ui.available_width() - pills_width - gaps - icon_w).max(0.0);
                 let shown = super::elide::elided_shown(ui, &label, label_max);
                 let mut name = egui::RichText::new(&shown);
                 if disabled {
-                    name = name.color(weak);
+                    name = name.strikethrough();
                 }
                 // Not selectable: selecting its text would keep the
                 // row's own clicks and drags from the tree.
@@ -493,6 +497,9 @@ pub(crate) struct ShellRow<Id> {
     /// override by deriving `open`); `None` leaves openness to the
     /// view's own state (the action tree).
     pub open: Option<bool>,
+    /// Dirs only: the row itself is not shown, its children stand in
+    /// its place (a macro's root loop).
+    pub hidden: bool,
 }
 
 /// What one shell frame produced: the selected selectable row, the
@@ -723,7 +730,7 @@ fn visible_rows<Id>(rows: &[ShellRow<Id>], open_of: &impl Fn(&ShellRow<Id>) -> b
     let mut enclosing: Vec<bool> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         enclosing.truncate(row.depth);
-        if enclosing.iter().all(|open| *open) {
+        if !row.hidden && enclosing.iter().all(|open| *open) {
             visible.push(index);
         }
         if row.is_dir {
@@ -776,6 +783,7 @@ fn build_level<Id, F>(
         if row.is_dir {
             let is_open = builder.node(
                 NodeBuilder::dir(row.id.clone())
+                    .flatten(row.hidden)
                     .height(level.row_height)
                     .drop_allowed(level.allow_drag_and_drop)
                     .label_ui(label),
@@ -832,12 +840,12 @@ pub(crate) fn tree_view(
     let view = Rows {
         icon_side,
         pastels: palette.action_pastels,
-        weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
         danger_color: to_egui_color(palette.danger),
         success_color: to_egui_color(palette.success),
-        pill_fill: palette.accent_wash,
-        warning: palette.warning,
+        pill_fill: palette.accent,
+        var_ref: palette.var_ref,
+        warning: palette.action_pastels.warning,
         known: known.clone(),
         selected,
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
@@ -849,8 +857,9 @@ pub(crate) fn tree_view(
             id: row.node,
             depth: row.depth,
             is_dir: row.is_dir,
-            selectable: true,
-            open: None,
+            selectable: !row.is_root(),
+            open: row.is_root().then_some(true),
+            hidden: row.is_root(),
         })
         .collect();
     let selected_node = selected.map(TreeNode::Action);

@@ -604,7 +604,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
             let response = if self.icons[index].is_empty() {
                 list_row_response(ui, &label, false)
             } else {
-                crate::layout::row(ui, |ui| {
+                crate::layout::centred_row(ui, |ui| {
                     for tex in &self.icons[index] {
                         super::icon::texture_icon(ui, *tex);
                     }

@@ -12,15 +12,8 @@ use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
 
-/// A left-to-right row whose children share one top edge inside a
-/// fixed-height tree or list band (`lists.md`, `egui_ltreeview`).
-pub(crate) fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), add)
-        .inner
-}
-
 /// A left-to-right row whose children share one vertical centre
-/// (`layout.md`). Form rows, search rows, pairs and their helpers
+/// (`layout.md`). Tree, list and form rows, pairs and their helpers
 /// go through here. The row takes its children's height, so a
 /// centred row cannot eat the panel below it.
 pub(crate) fn centred_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
@@ -44,7 +37,11 @@ fn allocate_centred_row<R>(
     wrap: bool,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let height = ui.spacing().interact_size.y;
+    let mut height = ui.spacing().interact_size.y;
+    if ui.layout().is_horizontal() {
+        // A row inside a taller row shares that row's centre.
+        height = height.max(ui.available_height());
+    }
     let width = ui.available_width();
     let mut layout = egui::Layout::left_to_right(egui::Align::Center);
     if wrap {
@@ -115,7 +112,12 @@ fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut 
     // list's virtual rows, a form's scroll area) above its pinned
     // foot via [`foot`], so navigation and form actions stay
     // visible (`layout.md`).
-    panel.show(ui, contents);
+    panel.show(ui, |ui| {
+        // egui remembers a panel at its content's width, so content
+        // narrower than the panel would shrink it.
+        ui.take_available_width();
+        contents(ui);
+    });
 }
 
 /// A pinned foot strip at the bottom of the panel `ui` sits in

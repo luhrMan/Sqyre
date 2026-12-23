@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct SoundSettings {
     /// Play a cue when a top-level macro run finishes.
+    #[field(section = "Cues")]
     pub play_finish_sound: bool,
     /// Play a cue when macros, actions or catalog entities are added.
     pub play_add_sound: bool,

@@ -317,6 +317,18 @@ mod tests {
         }
     }
 
+    /// The text of a pill, and of the variable chips inside it,
+    /// reads on its fill (layout.md).
+    #[test]
+    fn pills_and_their_chips_read() {
+        let p = Palette::brand();
+        for fill in [p.accent, p.var_ref, p.action_pastels.warning] {
+            let text = fill.readable_on();
+            assert!(fill.contrast_ratio(&text) >= 4.5, "{fill:?} under {text:?}");
+        }
+        assert!(p.accent.contrast_ratio(&p.surface) >= 4.5);
+    }
+
     #[test]
     fn status_and_viz_stay_distinct() {
         let p = Palette::brand();

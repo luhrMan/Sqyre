@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use std::num::NonZeroU32;
 
 use sqyre_domain::{
-    kind, Action, Bounded, ColorSource, CoordRef, Count, EntityKind, FieldMut, FieldSpec, Key,
-    KeyedRows, NameKey, NumberMut, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter,
-    TagName, Visit,
+    kind, Action, Bounded, ColorSource, CoordRef, Count, EntityKind, FieldKind, FieldMut,
+    FieldSpec, Key, KeyedRows, NameKey, NumberMut, ProgramEntityKind, Rgb, RowList, ScalarValue,
+    TagFilter, TagName, Visit,
 };
 
 use crate::intent::Intent;
@@ -89,76 +89,103 @@ fn ignored_keys(value: &dyn Visit) -> HashSet<&'static str> {
     ignored
 }
 
+/// Whether a form shows `spec`'s field on its basic or `advanced`
+/// side. A list of actions is the action tree's (`action-tree.md`).
+fn is_shown(spec: &FieldSpec, ignored: &HashSet<&'static str>, advanced: bool) -> bool {
+    spec.advanced == advanced
+        && !ignored.contains(spec.key)
+        && !matches!(spec.kind, FieldKind::Actions)
+}
+
 fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
+    show_form_filtered(cx, value, false);
     let ignored = ignored_keys(value);
     let mut has_advanced = false;
-    value.visit(&mut |spec, _| {
-        if spec.advanced && !ignored.contains(spec.key) {
-            has_advanced = true;
-        }
-    });
-    value.visit_mut(&mut |spec, field| {
-        if !ignored.contains(spec.key) && !spec.advanced {
-            edit_field(cx, spec, field);
-        }
-    });
+    value.visit(&mut |spec, _| has_advanced |= is_shown(spec, &ignored, true));
     if has_advanced {
         let path = cx.path().clone();
         let (ui, view_cx, intents, theme, place, textures) = cx.parts();
         ui.collapsing("Advanced", |ui| {
             let mut inner =
                 ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-            value.visit_mut(&mut |spec, field| {
-                if !ignored.contains(spec.key) && spec.advanced {
-                    edit_field(&mut inner, spec, field);
-                }
-            });
+            show_form_filtered(&mut inner, value, true);
         });
     }
 }
 
-/// One side of the basic/advanced split (the Settings page): the
-/// fields whose `advanced` flag matches, in place, no wrapper.
+/// One side of the basic/advanced split: its fields, each section
+/// (`layout.md`) in one card under its title, in the order the
+/// sections first appear.
 fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool) {
     let ignored = ignored_keys(value);
-    value.visit_mut(&mut |spec, field| {
-        if !ignored.contains(spec.key) && spec.advanced == advanced {
-            edit_field(cx, spec, field);
+    let mut sections: Vec<&'static str> = Vec::new();
+    value.visit(&mut |spec, _| {
+        if is_shown(spec, &ignored, advanced) && !sections.contains(&spec.section) {
+            sections.push(spec.section);
         }
+    });
+    for section in sections {
+        let mut fields = |cx: &mut ShowCx<'_>| {
+            value.visit_mut(&mut |spec, field| {
+                if spec.section == section && is_shown(spec, &ignored, advanced) {
+                    edit_field(cx, spec, field);
+                }
+            });
+        };
+        if section.is_empty() {
+            fields(cx);
+        } else {
+            cx.group_heading(section);
+            card(cx, fields);
+        }
+    }
+}
+
+/// Run `f` inside one card (`layout.md`).
+fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
+    let path = cx.path().clone();
+    let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+    widgets::card::card(ui, theme, |ui| {
+        ui.take_available_width();
+        f(&mut ShowCx::new_for_walk(
+            ui, path, view_cx, intents, theme, place, textures,
+        ));
     });
 }
 
 /// One action's form: Disabled, the Else toggle when the kind has an
-/// Else branch, then the kind's own fields. Returns whether a flag
-/// changed (field edits emit their own `Edited` intents).
-fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
-    let mut changed = false;
-    changed |= scoped(cx, Segment::Field("disabled"), |cx| {
-        form_pair(cx, "Disabled", "", &[], |row| {
-            widgets::checkbox(row.ui(), "", &mut action.flags.disabled, "Disabled")
-        })
-    });
+/// Else branch, then the kind's own fields.
+fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
+    flag_edit(cx, "disabled", "Disabled", &mut action.flags.disabled);
     if action.has_else() {
-        changed |= scoped(cx, Segment::Field("elseenabled"), |cx| {
-            // Enabling the branch reads "Add else" while it is
-            // hidden (`action-tree.md`).
-            let mut on = action.else_folder_visible();
-            let label = if on { "Else" } else { "Add else" };
-            form_pair(cx, label, "", &[], |row| {
-                let toggled = widgets::checkbox(row.ui(), "", &mut on, label);
-                if toggled {
-                    if on {
-                        action.enable_else_folder();
-                    } else {
-                        action.disable_else_folder();
-                    }
-                }
-                toggled
-            })
-        });
+        // Enabling the branch reads "Add else" while it is
+        // hidden (`action-tree.md`).
+        let mut on = action.else_folder_visible();
+        let label = if on { "Else" } else { "Add else" };
+        if flag_edit(cx, "elseenabled", label, &mut on) {
+            if on {
+                action.enable_else_folder();
+            } else {
+                action.disable_else_folder();
+            }
+        }
     }
     show_form_dyn(cx, &mut action.kind);
-    changed
+}
+
+/// One of an action's flags as a checkbox in a field's pair. Emits
+/// `Edited` at the flag, as [`edit_field`] does at a field, and
+/// returns whether it was toggled.
+fn flag_edit(cx: &mut ShowCx<'_>, key: &'static str, label: &str, on: &mut bool) -> bool {
+    let toggled = scoped(cx, Segment::Field(key), |cx| {
+        form_pair(cx, label, "", &[], |row| {
+            widgets::checkbox(row.ui(), "", on, label)
+        })
+    });
+    if toggled {
+        cx.intent(Intent::Edited(cx.child_path(Segment::Field(key))));
+    }
+    toggled
 }
 
 /// The field's icon (`layout.md`): the field name is its
@@ -271,15 +298,68 @@ fn generic_edit(
         | FieldMut::ItemRefs(_)
         | FieldMut::Rows(_)
         | FieldMut::Keyed(_)
-        | FieldMut::Action(_)
-        | FieldMut::Actions(_)) => cx.horizontal(|row| {
-            field_mark(row, spec.label, spec.help, problems);
+        | FieldMut::Action(_)) => cx.horizontal(|row| {
+            // The field's icon stands beside its first pair.
+            let path = row.path().clone();
+            let (ui, view_cx, intents, theme, place, textures) = row.parts();
+            let height = widgets::pair_height(ui, theme);
+            ui.allocate_ui(egui::vec2(0.0, height), |ui| {
+                let mut lead =
+                    ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+                field_mark(&mut lead, spec.label, spec.help, problems);
+            });
             edit_value(row, spec, field)
         }),
+        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, problems, value),
+        FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, problems, value),
         field => form_pair(cx, spec.label, spec.help, problems, |row| {
             edit_value(row, spec, field)
         }),
     })
+}
+
+/// A list shown as pills (`fields.md`): its entry box in the
+/// field's pair, then its pills, wrapping.
+fn pill_list_edit<T: PartialEq>(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    problems: &[crate::Problem],
+    value: &mut Vec<T>,
+    parse: impl Fn(&str) -> Option<T>,
+    spell: impl Fn(&T) -> &str,
+) -> bool {
+    cx.horizontal_wrapped(|row| {
+        let theme = row.theme();
+        let added = form_pair(row, label, help, problems, |row| {
+            widgets::list_entry(row.ui(), label, value, parse)
+        });
+        widgets::pill::removable_pills(row.ui(), theme, value, spell) || added
+    })
+}
+
+/// A field that holds tags.
+pub(crate) fn tags_edit(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    problems: &[crate::Problem],
+    value: &mut Vec<TagName>,
+) -> bool {
+    let parse = |part: &str| Some(TagName::new(part)).filter(|tag| !tag.key().is_empty());
+    pill_list_edit(cx, label, help, problems, value, parse, TagName::as_str)
+}
+
+/// A field that holds `+tag` / `-tag` filters.
+fn tag_filters_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    problems: &[crate::Problem],
+    value: &mut Vec<TagFilter>,
+) -> bool {
+    let parse = |part: &str| Some(TagFilter::new(part)).filter(|filter| !filter.is_blank());
+    let spell = TagFilter::as_str;
+    pill_list_edit(cx, spec.label, spec.help, problems, value, parse, spell)
 }
 
 /// One form field's bordered pair: the field icon, the pair's
@@ -559,40 +639,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             changed
         }
         FieldMut::ItemRefs(value) => item_refs_edit(cx, spec, value),
-        FieldMut::Tags(value) => {
-            let mut text = value
-                .iter()
-                .map(|t| t.as_str())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let changed =
-                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
-            if changed {
-                *value = text
-                    .split(',')
-                    .map(|part| TagName::new(part.trim()))
-                    .filter(|t| !t.is_empty())
-                    .collect();
-            }
-            changed
-        }
-        FieldMut::TagFilters(value) => {
-            let mut text = value
-                .iter()
-                .map(|t| t.as_str())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let changed =
-                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
-            if changed {
-                *value = text
-                    .split(',')
-                    .map(|part| TagFilter::new(part.trim()))
-                    .filter(|t| !t.is_blank())
-                    .collect();
-            }
-            changed
-        }
+        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, &[], value),
+        FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, &[], value),
         FieldMut::Enum(value) => {
             let choices: Vec<Choice> = value
                 .choices()
@@ -621,11 +669,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                         changed = true;
                     }
                 }
-                record = widgets::icon_button(
-                    ui,
-                    &ButtonIcon::Glyph(glyph::RECORD),
-                    &format!("Record {}", spec.label),
-                );
+                record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
             }
             if record {
                 cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
@@ -650,11 +694,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                     };
                     changed = true;
                 }
-                record = widgets::icon_button(
-                    ui,
-                    &ButtonIcon::Glyph(glyph::RECORD),
-                    &format!("Record {}", spec.label),
-                );
+                record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
             }
             if record {
                 cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
@@ -673,13 +713,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             // A nested struct is a group: its fields sit in one
             // card under its label, which `generic_edit` titles as
             // the group heading (`layout.md`).
-            let path = cx.path().clone();
-            let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-            crate::widgets::card::card(ui, theme, |ui| {
-                let mut inner =
-                    ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-                show_form_dyn(&mut inner, value);
-            });
+            card(cx, |cx| show_form_dyn(cx, value));
             false
         }
         FieldMut::Toggle(value) => {
@@ -690,13 +724,13 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             toggled
         }
-        FieldMut::Action(value) => show_action_form(cx, value),
-        FieldMut::Actions(_) => {
-            // The action tree owns subactions (centre panel); a form
-            // never duplicates the tree as fields.
-            cx.text("(shown in the action tree)");
+        FieldMut::Action(value) => {
+            // Its flags and fields each emit their own `Edited`.
+            show_action_form(cx, value);
             false
         }
+        // The action tree's, never a form's (`is_shown`).
+        FieldMut::Actions(_) => false,
     }
 }
 
@@ -831,33 +865,11 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
     {
         let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
         widgets::keys_row(ui, |ui| {
-            for (index, key) in value.iter_mut().enumerate() {
+            for (index, key) in value.iter().enumerate() {
                 let row_label = format!("{} {}", spec.label, index + 1);
-                let mut text = key.as_str().to_string();
-                let shown = text.clone();
-                widgets::pair_frame_for_key(ui, theme, &shown, |ui| {
-                    crate::layout::centred_row(ui, |ui| {
-                        let reserve = widgets::bare_icon_width(ui);
-                        if widgets::singleline_bounded_frameless(ui, &row_label, &mut text, reserve)
-                        {
-                            if let Some(parsed) = Key::try_parse(&text) {
-                                *key = parsed;
-                                changed = true;
-                            }
-                        }
-                        if widgets::icon_button_kind(
-                            ui,
-                            &ButtonIcon::Glyph(glyph::TRASH),
-                            &format!("Remove {row_label}"),
-                            widgets::ButtonKind::Danger,
-                            theme,
-                            true,
-                            "",
-                        ) {
-                            remove_at = Some(index);
-                        }
-                    });
-                });
+                if widgets::key_pair(ui, theme, &row_label, key.as_str()) {
+                    remove_at = Some(index);
+                }
             }
             let options = key_options();
             if let Some(wire) = widgets::picker(ui, textures, spec.label, "", &options) {
@@ -866,11 +878,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                     changed = true;
                 }
             }
-            record = widgets::icon_button(
-                ui,
-                &ButtonIcon::Glyph(glyph::RECORD),
-                &format!("Record {}", spec.label),
-            );
+            record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
         });
     }
     if let Some(index) = remove_at {

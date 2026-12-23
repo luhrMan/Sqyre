@@ -71,26 +71,12 @@ pub(crate) fn paint_pill_galley(
 }
 
 /// A one-line text pill in `fill`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "exercised by the Pill fixture until its page consumers (tag editors, row summaries) land"
-    )
-)]
 #[must_use = "a pill that is not shown does nothing"]
 pub(crate) struct Pill<'a> {
     text: &'a str,
     fill: Color,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "exercised by the Pill fixture until its page consumers (tag editors, row summaries) land"
-    )
-)]
 impl<'a> Pill<'a> {
     pub(crate) fn new(text: &'a str, fill: Color) -> Self {
         Self { text, fill }
@@ -114,6 +100,30 @@ impl<'a> Pill<'a> {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, self.text));
         response
     }
+}
+
+/// One pill for each entry of `value`, removing it when clicked.
+/// Returns whether one was removed.
+pub(crate) fn removable_pills<T>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    value: &mut Vec<T>,
+    spell: impl Fn(&T) -> &str,
+) -> bool {
+    let mut removed = None;
+    for (index, entry) in value.iter().enumerate() {
+        let text = format!("{}  \u{d7}", spell(entry));
+        let remove = format!("Remove {}", spell(entry));
+        let pill = Pill::new(&text, theme.palette().accent)
+            .show(ui, theme)
+            .interact(egui::Sense::click())
+            .on_hover_text(&remove);
+        super::labeled(&pill, egui::Role::Button, true, &remove);
+        if pill.clicked() {
+            removed = Some(index);
+        }
+    }
+    removed.map(|index| value.remove(index)).is_some()
 }
 
 #[cfg(test)]

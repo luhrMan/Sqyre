@@ -9964,6 +9964,51 @@ mod tests {
         );
     }
 
+    /// The form's Disabled and Else checkboxes are edits like any
+    /// other field's: each makes the draft dirty, and Save commits it
+    /// (fields.md).
+    #[test]
+    fn an_actions_flags_make_its_form_dirty_and_save() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Select(Path::action(action_id))]);
+        harness.run_steps(2);
+        let saved = |h: &sqyre_ui::test::Harness<SqyreApp>| {
+            let state = h.state();
+            state
+                .handle
+                .library()
+                .macros()
+                .by_id(state.selected_macro.expect("macro"))
+                .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
+                .expect("saved action")
+        };
+        assert!(!harness.state().draft_dirty, "a fresh form is clean");
+
+        harness.click_checkbox_label("Disabled");
+        harness.run_steps(2);
+        assert!(harness.state().draft_dirty, "Disabled is an edit");
+        harness.click_checkbox_label("Disabled");
+        harness.run_steps(2);
+        assert!(!harness.state().draft_dirty, "and undoing it is clean");
+        harness.click_checkbox_label("Disabled");
+        harness.run_steps(2);
+        harness.click_button_label("Save action");
+        harness.run_steps(2);
+        assert!(saved(&harness).flags.disabled, "Save commits Disabled");
+        assert!(!harness.state().draft_dirty, "a saved form is clean");
+
+        harness.click_checkbox_label("Add else");
+        harness.run_steps(2);
+        assert!(harness.state().draft_dirty, "Add else is an edit");
+        harness.click_button_label("Save action");
+        harness.run_steps(2);
+        assert!(saved(&harness).else_folder_visible(), "Save commits Else");
+    }
+
     /// Right-clicking an action row offers Edit, Add else (while
     /// its branch is hidden), Disable and Delete; the Else
     /// folder's menu offers Disable but not Delete
@@ -12187,6 +12232,8 @@ mod tests {
         harness.run_steps(6);
         assert_eq!(harness.state().selected_action, Some(action_id));
         assert!(harness.has_label("Save action"), "its form shows");
+        let root = harness.state().tree_rows[0].label.clone();
+        assert!(!harness.has_label(&root), "the root is not a row");
     }
 
     /// Alt+ArrowDown in the tree moves the selected action beside its
@@ -13794,6 +13841,23 @@ mod tests {
         assert!(state.window_picker.is_none(), "Esc closed the picker");
         assert_eq!(program_binding(state), (String::new(), String::new()));
         assert!(!state.data_dirty, "nothing was picked");
+    }
+
+    #[test]
+    fn enter_adds_each_of_a_programs_tags() {
+        let (mut app, _dir) = fixture_app();
+        let _game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let mut harness = open_data_editor(app);
+        for tag in ["Big Farm", "raid"] {
+            harness.type_into_text_box("Tags", tag);
+            harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+            harness.run_steps(2);
+        }
+        let Some(DataDraft::Program(draft)) = &harness.state().data_draft else {
+            panic!("the program draft stays open");
+        };
+        let tags: Vec<&str> = draft.value.tags.iter().map(TagName::as_str).collect();
+        assert_eq!(tags, ["Big Farm", "raid"]);
     }
 
     #[test]

@@ -30,22 +30,25 @@ impl sqyre_domain::Unused for ActionColorPrefs {}
 #[serde(default)]
 pub struct UiSettings {
     /// Outline the desktop image a hovered preview shows.
-    #[field(advanced)]
+    #[field(advanced, section = "Recording")]
     pub preview_desktop_outline: bool,
     /// In program lists, show only the icon and child count for programs that have an icon.
+    #[field(section = "Lists")]
     pub compact_program_headers: bool,
     /// Keep program headers with no entries for the current tab.
     pub show_empty_program_headers: bool,
     /// Gold border just inside the main window.
+    #[field(section = "Window")]
     pub window_border: bool,
     /// The window's OS title bar and resize borders.
     pub window_decorations: bool,
     /// Halo behind the Run button while a macro can run.
     pub run_button_glow: bool,
     /// Hide the main window while recording.
+    #[field(section = "Recording")]
     pub hide_app_during_recording: bool,
     /// UI text size in points.
-    #[field(kind = Bounded(bounds::UI_FONT_SIZE))]
+    #[field(kind = Bounded(bounds::UI_FONT_SIZE), section = "Size and text")]
     pub ui_font_size: i32,
     /// Multiplier on the display's own scale.
     #[field(kind = Bounded(bounds::UI_SCALE))]
@@ -59,12 +62,13 @@ pub struct UiSettings {
     /// The UI text font family.
     pub ui_font_family: Retained<super::UiFontFamily>,
     /// UI accent colour as `#rrggbb` (empty = Sqyre gold).
+    #[field(section = "Colors")]
     pub accent_color: String,
     /// Per-category action colour overrides.
     #[field(advanced)]
     pub action_colors: ActionColorPrefs,
     /// Data Editor item order.
-    #[field(advanced)]
+    #[field(advanced, section = "Lists")]
     pub data_editor_items_sort: Retained<CatalogItemSort>,
     /// Tag priority when the item order sorts by tags.
     #[field(skip)]

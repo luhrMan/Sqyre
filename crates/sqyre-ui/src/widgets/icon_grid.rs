@@ -188,7 +188,7 @@ pub(crate) fn target_group(
     );
     let shown = total.min(cols * TIP_ROWS);
     for row in group.cells[..shown].chunks(cols) {
-        crate::layout::row(ui, |ui| {
+        crate::layout::centred_row(ui, |ui| {
             for cell in row {
                 let (_, response) =
                     ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());

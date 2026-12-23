@@ -48,7 +48,7 @@ pub struct Macro {
 pub struct MacroMeta {
     /// The pause after every action, in milliseconds.
     #[serde(rename = "globaldelay", default)]
-    #[field(kind = Bounded(Bounded::MACRO_DELAY))]
+    #[field(kind = Bounded(Bounded::MACRO_DELAY), section = "Delays")]
     pub global_delay: i32,
     /// The pause after each key press or typed text, in milliseconds.
     #[serde(
@@ -68,12 +68,14 @@ pub struct MacroMeta {
     pub mouse_delay: i32,
     /// The keys that start the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(section = "Trigger")]
     pub hotkey: Vec<Key>,
     /// Whether the hotkey fires when pressed or when released.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub hotkey_trigger: HotkeyTrigger,
     /// Tags that group the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(section = "Grouping")]
     pub tags: Vec<TagName>,
 }
 

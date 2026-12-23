@@ -35,13 +35,19 @@ pub(crate) struct TextureStore {
 /// frame): today's bounded-decode cap, in bytes.
 const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 
-/// Decode `bytes` to unmultiplied RGBA `(width, height, pixels)`,
-/// or `None` when it is not a decodable image (or is over the cap).
-pub(crate) fn decode_rgba(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+/// Decode `bytes`, or `None` when they are not a decodable image (or
+/// are over the cap).
+fn decode(bytes: &[u8]) -> Option<image::DynamicImage> {
     if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
         return None;
     }
-    let img = image::load_from_memory(bytes).ok()?.into_rgba8();
+    image::load_from_memory(bytes).ok()
+}
+
+/// Decode `bytes` to unmultiplied RGBA `(width, height, pixels)`, as
+/// [`decode`] does.
+pub(crate) fn decode_rgba(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+    let img = decode(bytes)?.into_rgba8();
     let (w, h) = (img.width() as usize, img.height() as usize);
     Some((w, h, img.into_raw()))
 }
@@ -140,8 +146,15 @@ impl TextureStore {
         if let Some(texture) = self.textures.get(&key) {
             return Some(texture.clone());
         }
-        let (w, h, rgba) = decode_rgba(bytes)?;
-        let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+        let mut image = decode(bytes)?;
+        // A capture of a whole monitor can be larger than the GPU takes.
+        let side = ctx.input(|i| i.max_texture_side) as u32;
+        if image.width().max(image.height()) > side {
+            image = image.thumbnail(side, side);
+        }
+        let rgba = image.into_rgba8();
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        let image = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
         Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
 }
@@ -204,6 +217,10 @@ mod tests {
         let blue = png_bytes(1, 1, &[0, 0, 255, 255]);
         let other = store.bytes(&ctx, "img", &blue).expect("other png");
         assert_ne!(first.id(), other.id());
+        let side = ctx.input(|i| i.max_texture_side) as u32;
+        let wide = png_bytes(side * 2, 2, &vec![255; side as usize * 2 * 2 * 4]);
+        let wide = store.bytes(&ctx, "img", &wide).expect("oversized png");
+        assert_eq!(wide.resolution(), [side as usize, 1], "scaled to fit");
         assert!(store.bytes(&ctx, "img", b"not an image").is_none());
         let oversized = vec![0u8; MAX_IMAGE_BYTES + 1];
         assert!(store.bytes(&ctx, "img", &oversized).is_none());

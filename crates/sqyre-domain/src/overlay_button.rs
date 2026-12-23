@@ -42,6 +42,7 @@ pub struct OverlayButton {
     /// A point the button sits on, followed each frame; x and y are used
     /// when it is unset or cannot be found.
     #[serde(default, skip_serializing_if = "CoordRef::is_unset")]
+    #[field(section = "Position")]
     pub point: CoordRef<kind::Point>,
     /// The button's left edge on the desktop, in points.
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -51,7 +52,7 @@ pub struct OverlayButton {
     pub y: f64,
     /// The glyph's size, in points.
     #[serde(default = "ButtonSize::value", skip_serializing_if = "ButtonSize::is")]
-    #[field(kind = Bounded(Bounded::BUTTON_SIZE))]
+    #[field(kind = Bounded(Bounded::BUTTON_SIZE), section = "Shape")]
     pub size: f64,
     /// The corners' rounding, in points; 0 for square.
     #[serde(
@@ -67,7 +68,7 @@ pub struct OverlayButton {
         default = "BorderWidth::value",
         skip_serializing_if = "BorderWidth::is"
     )]
-    #[field(kind = Bounded(Bounded::BORDER_WIDTH))]
+    #[field(kind = Bounded(Bounded::BORDER_WIDTH), section = "Border")]
     pub border_width: f64,
     /// The border's colour; unset for Sqyre gold.
     #[serde(
@@ -86,7 +87,7 @@ pub struct OverlayButton {
     pub border_alpha: u8,
     /// The background's colour; unset for black.
     #[serde(rename = "bgcolor", default, skip_serializing_if = "Option::is_none")]
-    #[field(label = "Background color")]
+    #[field(label = "Background color", section = "Background")]
     pub bg_color: Option<Rgb>,
     /// The background's opacity, 0 to 255; 0 for no background.
     #[serde(rename = "bgalpha", default, skip_serializing_if = "crate::is_default")]
@@ -94,6 +95,7 @@ pub struct OverlayButton {
     pub bg_alpha: u8,
     /// The icon's colour; unset for cream.
     #[serde(rename = "iconcolor", default, skip_serializing_if = "Option::is_none")]
+    #[field(section = "Icon tint")]
     pub icon_color: Option<Rgb>,
     /// The icon's opacity, 0 to 255.
     #[serde(
@@ -113,7 +115,7 @@ pub struct OverlayButton {
     pub icon_hover_color: Option<Rgb>,
     /// Show the button only while one of these items is on screen.
     #[serde(flatten, default, with = "show_when_found")]
-    #[field(label = "Show when found")]
+    #[field(label = "Show when found", section = "Visibility")]
     pub show_when_found: Option<ShowWhenFound>,
 }
 

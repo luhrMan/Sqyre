@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct DataSettings {
     /// Zip the data directory on a schedule.
-    #[field(advanced)]
+    #[field(advanced, section = "Backups")]
     pub backup_enabled: bool,
     /// Hours between automatic backups.
     #[field(kind = Bounded(bounds::BACKUP_INTERVAL_HOURS))]
@@ -23,11 +23,13 @@ pub struct DataSettings {
     #[field(skip)]
     pub last_backup_unix: i64,
     /// Check for a newer Sqyre on startup.
+    #[field(section = "Updates")]
     pub auto_update_check: bool,
     /// When the last update check ran, in Unix seconds (0 = never).
     #[field(skip)]
     pub last_update_check_unix: i64,
     /// Hide to the system tray instead of quitting on window close.
+    #[field(section = "Startup")]
     pub close_to_tray: bool,
     /// Start Sqyre automatically on login.
     pub launch_on_login: bool,
@@ -37,7 +39,7 @@ pub struct DataSettings {
     #[field(skip)]
     pub backup_dir: String,
     /// Hours between update checks (0 = every launch).
-    #[field(kind = Bounded(bounds::UPDATE_CHECK_INTERVAL_HOURS))]
+    #[field(kind = Bounded(bounds::UPDATE_CHECK_INTERVAL_HOURS), section = "Updates")]
     pub update_check_interval_hours: i32,
     /// Include prerelease builds in update checks.
     #[field(advanced)]

@@ -13,7 +13,8 @@
 //!
 //! The `#[field(...)]` attributes are a closed set: `kind = <FieldKind>`,
 //! `output = <BindingRole variant>`, `label = "…"`, `advanced`,
-//! `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
+//! `section = "…"` (the form section this field and the struct's own fields
+//! after it are in), `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
 //! not a wire field and is skipped too.
 //!
 //! Each saved field also gets an id, a `FieldId<Self>` constant named after
@@ -296,7 +297,7 @@ fn view_place(f: &syn::Field) -> syn::Result<Option<(ViewPlace, Ident)>> {
     Ok(place)
 }
 
-const FIELD_ATTRIBUTES: &str = "kind, output, label, advanced, summary, needed, skip";
+const FIELD_ATTRIBUTES: &str = "kind, output, label, advanced, section, summary, needed, skip";
 
 /// Where a field shows outside the editor.
 enum Summary {
@@ -328,6 +329,7 @@ struct Field {
     required: bool,
     needed: bool,
     advanced: bool,
+    section: Option<String>,
     summary: Summary,
 }
 
@@ -360,11 +362,17 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         ));
     };
     let container = container(&input.attrs)?;
-    let fields = named
+    let mut fields = named
         .named
         .iter()
         .map(|f| field(f, &container))
         .collect::<syn::Result<Vec<_>>>()?;
+    // A section runs until the next one.
+    let mut section = None;
+    for f in &mut fields {
+        section = f.section.take().or(section);
+        f.section.clone_from(&section);
+    }
 
     let name = &input.ident;
     let p = quote!(::sqyre_domain::__private);
@@ -501,6 +509,7 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
             required: false,
             needed: false,
             advanced: false,
+            section: None,
             summary: Summary::Never,
         };
         for attr in &variant.attrs {
@@ -581,6 +590,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         required,
         needed,
         advanced,
+        section,
         ..
     } = f;
     let kind = match (&f.kind, &f.output) {
@@ -600,6 +610,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         Summary::Tree => quote!(#p::Show::Tree),
         Summary::Tip => quote!(#p::Show::Tip),
     };
+    let section = section.as_deref().unwrap_or_default();
     let unit = unit(f, p);
     let kind = if f.unwritten_key {
         quote_spanned!(*span=> #p::FieldKind::written_under_other_keys(#kind))
@@ -615,6 +626,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
             required: #required,
             needed: #needed,
             advanced: #advanced,
+            section: #section,
             show: #show,
             unit: #unit,
         }
@@ -760,6 +772,7 @@ fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
         required: !container.default,
         needed: false,
         advanced: false,
+        section: None,
         summary: Summary::Never,
     };
     for attr in &f.attrs {
@@ -823,6 +836,7 @@ fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
             "output" => out.output = Some(meta.value()?.parse()?),
             "label" => out.label = meta.value()?.parse::<LitStr>()?.value(),
             "advanced" => out.advanced = true,
+            "section" => out.section = Some(meta.value()?.parse::<LitStr>()?.value()),
             "place" => {
                 return Err(meta.error(
                     "`place` is #[derive(View)]'s; a saved field shows by its type, not by place",

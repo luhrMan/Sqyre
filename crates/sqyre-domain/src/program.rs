@@ -609,7 +609,7 @@ pub struct SearchArea {
     pub monitor: MonitorSlot,
     /// Pixels from the monitor's left edge to the area's.
     #[serde(rename = "leftx")]
-    #[field(label = "Left", kind = NumberExpr)]
+    #[field(label = "Left", kind = NumberExpr, section = "Edges")]
     pub left_x: ScalarValue,
     /// Pixels from the monitor's top edge to the area's.
     #[serde(rename = "topy")]
@@ -625,6 +625,7 @@ pub struct SearchArea {
     pub bottom_y: ScalarValue,
     /// The grid's rows.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
+    #[field(section = "Grid")]
     pub rows: GridSize,
     /// The grid's columns.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
@@ -660,6 +661,7 @@ pub struct Item {
         default,
         skip_serializing_if = "StackSize::is_one"
     )]
+    #[field(section = "Size")]
     pub stack_max: StackSize,
     /// The grid rows the item covers.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
@@ -669,6 +671,7 @@ pub struct Item {
     pub cols: GridSize,
     /// Tags Image Search can find the item by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(section = "Grouping")]
     pub tags: Vec<TagName>,
 }
 
@@ -688,7 +691,7 @@ pub struct Mask {
         default = "MaskCenter::value",
         skip_serializing_if = "MaskCenter::is"
     )]
-    #[field(label = "Centre x", kind = NumberExpr)]
+    #[field(label = "Centre x", kind = NumberExpr, section = "Geometry")]
     pub center_x: Percent<ScalarValue>,
     /// The centre's distance from the image's top edge, in percent of its
     /// height.

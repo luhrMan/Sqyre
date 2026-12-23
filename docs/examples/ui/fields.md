@@ -11,12 +11,13 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
 - A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item reference with the item's own icon, or the named variant's ([lists.md](lists.md)).
 - A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
+- A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
 
 ### Alignment
 
 - Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark sits on the icon ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
-- A keys field leads its row with that field's icon, then shows each key as its own pair with that key's remove, then the field's add picker and record. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
-- An items field leads its stack with that field's icon, then stacks each item as its own full-width pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)).
+- A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
+- An items field leads its stack with that field's icon, then stacks each item as its own pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)).
 
 ### Checks
 
@@ -25,6 +26,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Saving
 
+- A form's Save and Revert are available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
 - A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
 - An output variable left empty writes nothing when its action runs.
 
@@ -45,6 +47,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 - the one where an Image Search's Blur is stepped → the S's upper stroke stands right above its lower one, the upper adds 1 and the lower takes it back
   `Test: crates/sqyre-ui/src/test.rs::a_number_entry_steps_by_the_split_s`
+- the one where "+Big Farm" is typed into a tags field twice, each ended by a comma, then "-raid night" and the field is left → it shows two pills, and clicking the first leaves only "-raid night"; macro and item tags, tag priority and tag filters all do so
+  `Test: crates/sqyre-ui/src/test.rs::every_tags_field_takes_several_tags_as_pills`
+- the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
+  `Test: crates/sqyre-app/src/lib.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
   `Test: crates/sqyre-domain/src/variables.rs::a_variable_is_one_name_per_key`
 - the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved name; "monitorxwidth" is not  
@@ -62,6 +68,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
 - the one where a field is emptied after holding a value → only the default writes nothing; the emptied value saves as it is and reloads the same
   `Test: crates/sqyre-domain/tests/wire_defaults.rs::every_default_writes_only_the_keys_without_one`
+- the one where an action's Disabled is checked, unchecked, then checked and saved, and Add else is checked and saved → the form is dirty, clean, then dirty until Save; each save lands
+  `Test: crates/sqyre-app/src/lib.rs::an_actions_flags_make_its_form_dirty_and_save`
 - the one where an action's output variable is left empty → running the action writes no variable
   `Test: crates/sqyre-executor/src/text/tests.rs::an_empty_output_writes_nothing`
 - the one where a field references a variable the macro does not know → the field warns and shows its mark, saving still lands, and fixing the text clears the warning
@@ -73,6 +81,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
   `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
+- the one where a macro hotkey holds Ctrl, Shift and A → each key is plain text with no entry box, its remove stands right after it, and A's pair is narrower than Shift's
+  `Test: crates/sqyre-ui/src/test.rs::a_hotkeys_keys_are_text_as_wide_as_their_names`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where Bag has Gold and Original icons → Bag's option, palette jump and Image Search row lead with Original, and a row naming `Game~Bag~Gold` leads with Gold

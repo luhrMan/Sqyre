@@ -388,7 +388,7 @@ pub const ANDROID_POLL_INTERVAL_MS: NonZeroU32 = NonZeroU32::new(500).unwrap();
 pub struct WaitTilFoundConfig {
     /// Look once, wait until a match is found, or repeat while one is.
     #[serde(rename = "repeatmode", default)]
-    #[field(label = "Wait mode", summary = tip)]
+    #[field(label = "Wait mode", summary = tip, section = "Wait")]
     pub repeat_mode: RepeatMode,
     /// How long to keep looking; unset for no time limit, 0 to look once.
     #[serde(
@@ -538,7 +538,7 @@ pub struct CoordinateOutputs {
         default = "FoundX::value",
         skip_serializing_if = "FoundX::is"
     )]
-    #[field(label = "Output X", output = OutputX)]
+    #[field(label = "Output X", output = OutputX, section = "Outputs")]
     pub output_x_variable: EntityName<kind::Variable>,
     /// The variable each match's Y position is written to.
     #[serde(
@@ -586,6 +586,7 @@ crate::string_enum! {
 pub struct MatchOrder {
     /// Whether matches are taken in rows or in columns.
     #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(section = "Match order")]
     pub grouping: MatchGrouping,
     /// Which way matches in one band are taken across.
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -608,7 +609,8 @@ pub struct ImageSearch {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[field(
         label = "Items",
-        summary = tree
+        summary = tree,
+        section = "Targets"
     )]
     pub targets: Vec<crate::ItemRef>,
     /// Catalog item tags: every item with any of these tags is searched
@@ -618,7 +620,7 @@ pub struct ImageSearch {
     pub target_tags: Vec<TagFilter>,
     /// How closely the screen must match an item to count.
     #[serde(default)]
-    #[field(kind = Bounded(Bounded::MATCH_TOLERANCE), summary = tip)]
+    #[field(kind = Bounded(Bounded::MATCH_TOLERANCE), summary = tip, section = "Matching")]
     pub tolerance: f64,
     /// How much the screen and items are blurred before matching.
     #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
@@ -649,6 +651,7 @@ pub struct ImageSearch {
     pub plane_flip: crate::PlaneFlip,
     /// The order matching items are taken in, and shown in the Items grid.
     #[serde(rename = "sortby", default, skip_serializing_if = "crate::is_default")]
+    #[field(section = "Search order")]
     pub sort_by: ItemSortBy,
     /// The order within a group after Sort by; unused when sorting by hand.
     #[serde(
@@ -707,7 +710,7 @@ pub struct Ocr {
     pub name: String,
     /// The text looked for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    #[field(summary = tree)]
+    #[field(summary = tree, section = "Text")]
     pub target: String,
     /// The variable the recognized text is written to.
     #[serde(
@@ -734,7 +737,7 @@ pub struct Ocr {
     pub case_sensitive: bool,
     /// How much the screen is blurred before reading.
     #[serde(default = "OcrBlur::value", skip_serializing_if = "OcrBlur::is")]
-    #[field(kind = Bounded(Bounded::BLUR))]
+    #[field(kind = Bounded(Bounded::BLUR), section = "Image cleanup")]
     pub blur: i32,
     /// The brightness below which a pixel reads as dark.
     #[serde(
@@ -805,7 +808,7 @@ pub struct FindPixel {
         default = "TargetColor::value",
         skip_serializing_if = "TargetColor::is"
     )]
-    #[field(needed, summary = tree)]
+    #[field(needed, summary = tree, section = "Color")]
     pub target_color: ColorSource,
     /// How far a pixel's colour may be from the target and still match.
     #[serde(
@@ -838,7 +841,7 @@ impl Default for FindPixel {
 pub struct DetectionBranch {
     /// Where on screen the action looks.
     #[serde(rename = "searcharea", default)]
-    #[field(needed, summary = tip)]
+    #[field(needed, summary = tip, section = "Area")]
     pub search_area: CoordRef<kind::SearchArea>,
     #[serde(flatten)]
     pub wait: WaitTilFoundConfig,
@@ -1001,7 +1004,7 @@ impl Unused for PromptQuestion {}
 pub struct NavChords {
     /// The keys that move up a cell.
     #[serde(rename = "chordup", default, skip_serializing_if = "Vec::is_empty")]
-    #[field(label = "Chord up", needed)]
+    #[field(label = "Chord up", needed, section = "Chords")]
     pub up: Vec<Key>,
     /// The keys that move down a cell.
     #[serde(rename = "chorddown", default, skip_serializing_if = "Vec::is_empty")]
@@ -1049,6 +1052,7 @@ pub struct NavOptions {
         default = "On::value",
         skip_serializing_if = "On::is"
     )]
+    #[field(section = "Options")]
     pub wrap_edges: bool,
     /// The mouse follows the current cell.
     #[serde(
@@ -1102,7 +1106,7 @@ pub struct NavInputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(label = "In atlas", kind = Text)]
+    #[field(label = "In atlas", kind = Text, section = "Inputs")]
     pub atlas: EntityName<kind::Variable>,
     /// The variable holding the row to start on.
     #[serde(
@@ -1153,7 +1157,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(output = Ref)]
+    #[field(output = Ref, section = "Outputs")]
     pub output_ref: EntityName<kind::Variable>,
     /// The variable the current atlas is written to.
     #[serde(
@@ -1407,7 +1411,7 @@ pub struct Move {
     pub point: CoordRef<kind::Point>,
     /// Glide to the point along a curve rather than jumping.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(summary = tip)]
+    #[field(summary = tip, section = "Smoothing")]
     pub smooth: bool,
     /// The slowest a glide's step may be.
     #[serde(

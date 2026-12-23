@@ -30,7 +30,7 @@ pub mod tree;
 pub use button::ButtonKind;
 pub(crate) use button::{
     brand_button, icon_button, icon_button_enabled, icon_button_kind, icon_button_tinted,
-    icon_image_response, icon_only_response, tab_button,
+    icon_image_response, icon_only_response, record_button, tab_button,
 };
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
@@ -39,7 +39,7 @@ pub(crate) use combo::{
 };
 pub(crate) use num_entry::{number, optional};
 pub(crate) use text_edit::{
-    multiline, multiline_view, multiline_with_at_completion, singleline,
+    list_entry, multiline, multiline_view, multiline_with_at_completion, singleline,
     singleline_bounded_frameless, singleline_bounded_frameless_tinted,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
     singleline_response,
@@ -75,13 +75,12 @@ pub(crate) fn painted_text(ui: &mut egui::Ui, text: &str) -> egui::Response {
 /// ([`text_edit::singleline_bounded_frameless`]); the frame owns
 /// the fill, stroke and padding.
 ///
-/// The pair allocates its own width — the container's available
-/// width capped at the theme's widest editor plus its icon
-/// slots — so the editor's width derives from this stable
-/// allocation, never from the container alone. Inside an
-/// auto-sized window, popup or modal there is no frame-after-
-/// frame feedback: the pair is the same size every frame,
-/// whatever the container does.
+/// The pair is as wide as its contents, within an allocation of
+/// its own: the container's available width capped at the theme's
+/// widest editor plus its icon slots. An editor inside is bounded
+/// by that stable allocation, never by the container alone, so an
+/// auto-sized window, popup or modal feeds nothing back frame
+/// after frame.
 pub(crate) fn pair_frame<R>(
     ui: &mut egui::Ui,
     theme: &sqyre_theme::Theme,
@@ -111,24 +110,47 @@ fn pair_frame_slots<R>(
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 
-/// A pair sized to one short value so several can share a row
-/// (each key of a keys field). Width is the measured text plus
-/// the pair's pad and one icon slot, floored at the theme's
-/// smallest editor plus that slot.
-pub(crate) fn pair_frame_for_key<R>(
+/// One key of a keys field (`fields.md`): its name as plain text
+/// and its remove button in one bordered pair, only as wide as
+/// they are, so several share a row. `label` names the key's place
+/// in the field. Returns whether its remove was clicked.
+pub(crate) fn key_pair(
     ui: &mut egui::Ui,
     theme: &sqyre_theme::Theme,
-    value: &str,
-    contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<R> {
+    label: &str,
+    key: &str,
+) -> bool {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let text_w = drawn::Measured::text(ui, value, font, ui.visuals().text_color())
-        .width()
-        .get();
-    let pad = theme.space(sqyre_theme::Space::Sm) * 2.0;
-    let slot = bare_icon_width(ui);
-    let width = (text_w + pad + slot).max(sqyre_theme::Size::EditorMin.points() + slot);
-    allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
+    let text = drawn::Measured::text(ui, key, font, ui.visuals().text_color());
+    let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
+    let width = text.width().get() + bare_icon_width(ui) + edge * 2.0;
+    allocate_pair(ui, width, |ui| {
+        pair_frame_inner(ui, theme, |ui| {
+            crate::layout::centred_row(ui, |ui| {
+                // As bright as any other field's value.
+                let value = ui.visuals().widgets.inactive.text_color();
+                ui.visuals_mut().override_text_color = Some(value);
+                let name = painted_text(ui, key);
+                labeled(&name, egui::Role::Label, true, &format!("{label}: {key}"));
+                icon_button_kind(
+                    ui,
+                    &icon::ButtonIcon::Glyph(icon::glyph::TRASH),
+                    &format!("Remove {label}"),
+                    ButtonKind::Danger,
+                    theme,
+                    true,
+                    "",
+                )
+            })
+        })
+    })
+    .inner
+}
+
+/// How tall a pair is: a control inside the pair's frame.
+pub(crate) fn pair_height(ui: &egui::Ui, theme: &sqyre_theme::Theme) -> f32 {
+    let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
+    ui.spacing().interact_size.y + edge * 2.0
 }
 
 /// Allocate a pair at last frame's height so a row of pairs

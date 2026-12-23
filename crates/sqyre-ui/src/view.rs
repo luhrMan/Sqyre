@@ -614,6 +614,17 @@ impl<'a> ShowCx<'a> {
         })
     }
 
+    /// [`Self::horizontal`] that wraps onto the next line when the
+    /// row is full.
+    pub fn horizontal_wrapped<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, cx, intents, theme, place, textures) = self.parts();
+        crate::layout::centred_wrapped_row(ui, |ui| {
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
+            f(&mut inner)
+        })
+    }
+
     /// Run `f` on a context wrapping a vertical stack's child `Ui`.
     pub fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
@@ -825,6 +836,11 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button_enabled(self.ui, &icon, label, enabled, tip)
     }
 
+    /// The one record button (`layout.md`): a filled red circle.
+    pub fn record_button(&mut self, label: &str, enabled: bool, tip: &str) -> bool {
+        widgets::record_button(self.ui, label, enabled, tip)
+    }
+
     /// Horizontal space between button clusters (a toolbar's
     /// groups, `layout.md`): one theme step, never a raw number.
     pub fn space(&mut self, step: sqyre_theme::Space) {
@@ -856,10 +872,17 @@ impl<'a> ShowCx<'a> {
         })
     }
 
-    /// One-line text entry bound to `value`, named by `label`.
-    /// Returns whether the text changed (callers emit `Edited`).
-    pub fn text_edit(&mut self, label: &str, value: &mut String) -> bool {
-        widgets::singleline(self.ui, label, value)
+    /// One-line text entry bound to `value`, named by `label`, that
+    /// leaves room for the `trailing` icon buttons after it on its
+    /// row. Returns whether the text changed (callers emit `Edited`).
+    pub fn text_edit(&mut self, label: &str, value: &mut String, trailing: usize) -> bool {
+        widgets::singleline(self.ui, label, value, trailing)
+    }
+
+    /// A tags field led by its icon, named by `label` (`fields.md`).
+    /// Returns whether the tags changed (callers emit `Edited`).
+    pub fn tags_edit(&mut self, label: &str, tags: &mut Vec<sqyre_domain::TagName>) -> bool {
+        crate::walk::tags_edit(self, label, "", &[], tags)
     }
 
     /// [`Self::text_edit`] that takes the keyboard focus when
@@ -1133,7 +1156,7 @@ impl<'a> ShowCx<'a> {
             selected.map(|index| index / cols),
             |ui, row| {
                 let mut row_focused = false;
-                crate::layout::row(ui, |ui| {
+                crate::layout::centred_row(ui, |ui| {
                     for index in row * cols..((row + 1) * cols).min(len) {
                         let (path, cell) = cell(index);
                         let (_, rect) = ui.allocate_space(egui::Vec2::splat(side));
@@ -1199,6 +1222,7 @@ impl<'a> ShowCx<'a> {
                 is_dir: row.group,
                 selectable: !row.group,
                 open: row.group.then_some(row.open),
+                hidden: false,
             })
             .collect();
         // Rows' stamped program icons, decoded once for the

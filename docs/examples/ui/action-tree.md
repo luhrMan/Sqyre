@@ -9,11 +9,14 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### The tree
 
 - The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel, and with none selected the panel shows the macro's settings ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
+- The tree shows a macro's actions, not the root that holds them: the root is no row, and cannot be selected, dragged or disabled.
+- An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
 ### Else and Disable
 
+- A disabled action's row is dimmed and its name struck through.
 - Else is a branch that starts disabled. If, Image Search, OCR and Find Pixel have one; other actions do not. Its Enable reads **Add else**, and while disabled it is hidden rather than shown disabled. Its menu offers Disable but not Delete; its actions stay until its action is deleted, and a saved action whose Else already has actions stays enabled.
 
 ### Where actions go
@@ -34,8 +37,11 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ## Examples
 
-- the one where an action's name is clicked in the tree → the action is selected and its form shows  
+- the one where an action's name is clicked in the tree → the action is selected and its form shows, and no row stands for the root  
   `Test: crates/sqyre-app/src/lib.rs::clicking_an_actions_name_selects_it`
+- the one where an action that holds others is selected → its form names neither its actions nor its Else actions
+  `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
+
 ### Action types
 
 - the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  

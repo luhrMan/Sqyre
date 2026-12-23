@@ -365,6 +365,17 @@ impl<A: App> Harness<A> {
         self.with_node(label, |node| node.type_text(text));
     }
 
+    /// [`Self::type_into_label`] for a field whose icon carries the
+    /// same name: the text box labelled `label`.
+    pub fn type_into_text_box(&mut self, label: &str, text: &str) {
+        let role = egui::accesskit::Role::TextInput;
+        self.inner.get_by_role_and_label(role, label).focus();
+        self.inner.step();
+        self.inner
+            .get_by_role_and_label(role, label)
+            .type_text(text);
+    }
+
     /// Give the node labelled `label` the keyboard focus, as a
     /// Tab or click into it would.
     pub fn focus_label(&mut self, label: &str) {
@@ -1167,11 +1178,11 @@ mod tests {
 
     impl View for PromptRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Behind", self.behind);
+            cx.text_edit("Behind", self.behind, 0);
             if self.open {
                 let id = cx.ui().make_persistent_id("recorder-prompt");
                 crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
-                    crate::widgets::singleline(ui, "Prompt keys", self.prompt_text);
+                    crate::widgets::singleline(ui, "Prompt keys", self.prompt_text, 0);
                 });
             }
         }
@@ -1690,11 +1701,18 @@ mod tests {
             value: &dyn sqyre_domain::Visit,
             out: &mut std::collections::HashMap<String, usize>,
         ) {
+            let mut sections = std::collections::HashSet::new();
             value.visit(&mut |spec, field| {
                 if value.ignores(spec) {
                     return;
                 }
-                *out.entry(spec.label.to_string()).or_default() += 1;
+                // A list of actions is the action tree's; a section
+                // shows once per value that has it.
+                let shown = !matches!(field, FieldRef::Actions(_));
+                *out.entry(spec.label.to_string()).or_default() += usize::from(shown);
+                if shown && !spec.section.is_empty() {
+                    sections.insert((spec.section, spec.advanced));
+                }
                 match field {
                     FieldRef::Nested(inner) => collect(inner, out),
                     FieldRef::Toggle(Some(inner)) => collect(inner, out),
@@ -1718,6 +1736,9 @@ mod tests {
                     _ => {}
                 }
             });
+            for (section, _) in sections {
+                *out.entry(section.to_string()).or_default() += 1;
+            }
         }
         let mut counts = std::collections::HashMap::new();
         collect(value, &mut counts);
@@ -1752,8 +1773,9 @@ mod tests {
     }
 
     /// Every blank action type: the walk shows each visible field's
-    /// label exactly as many times as the type has such fields, and
-    /// an ignored field's label never (I21; 5a's table test).
+    /// label exactly as many times as the type has such fields, each
+    /// section's title once, and an ignored field's or a list of
+    /// actions' label never (I21; 5a's table test).
     #[test]
     fn every_blank_action_type_renders_each_visible_label_once() {
         use sqyre_domain::{ActionKind, ActionType};
@@ -3191,7 +3213,7 @@ mod tests {
             cx.horizontal(|cx| {
                 cx.text("Label:");
                 let mut text = String::from("value");
-                cx.text_edit(self.0, &mut text);
+                cx.text_edit(self.0, &mut text, 0);
             });
         }
     }
@@ -3353,7 +3375,7 @@ mod tests {
 
     impl View for SlashRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Name", self.name);
+            cx.text_edit("Name", self.name, 0);
             cx.search_row("things", None, self.query, Some(self.sort), None);
         }
     }
@@ -3801,6 +3823,72 @@ mod tests {
         );
     }
 
+    /// Type two tags into `value`'s tags field `label` a key at a
+    /// time, the first ended by a comma and typed twice, then leave
+    /// the field; the value as `spell` reads it, then again once
+    /// the first tag's pill is clicked.
+    fn typed_tags<T: sqyre_domain::Visit + 'static>(
+        value: T,
+        label: &str,
+        spell: impl Fn(&T) -> Vec<String>,
+    ) -> [Vec<String>; 2] {
+        let mut harness = Harness::with_size(FormApp::new(value), [900.0, 1600.0]);
+        harness.run_steps(3);
+        for key in "+Big Farm,+Big Farm, -raid night".chars() {
+            harness.type_into_text_box(label, &key.to_string());
+            harness.run_steps(2);
+        }
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(3);
+        audit_shot(&mut harness, &format!("tags-{label}"));
+        let typed = spell(&harness.state().value);
+        harness.click_label("Remove +Big Farm");
+        harness.run_steps(2);
+        [typed, spell(&harness.state().value)]
+    }
+
+    /// Every field that holds tags takes several, with spaces in
+    /// them, and shows each as a pill that removes it (`fields.md`).
+    #[test]
+    fn every_tags_field_takes_several_tags_as_pills() {
+        use sqyre_domain::{ImageSearch, Item, ItemSortBy, MacroMeta, TagFilter, TagName};
+
+        let tags = |tags: &[TagName]| -> Vec<String> {
+            tags.iter().map(|tag| tag.as_str().to_string()).collect()
+        };
+        let want = [
+            vec!["+Big Farm".to_string(), "-raid night".to_string()],
+            vec!["-raid night".to_string()],
+        ];
+        let by_tags = ImageSearch {
+            sort_by: ItemSortBy::Tags,
+            ..Default::default()
+        };
+        assert_eq!(
+            typed_tags(MacroMeta::default(), "Tags", |meta| tags(&meta.tags)),
+            want,
+            "macro tags"
+        );
+        assert_eq!(
+            typed_tags(Item::default(), "Tags", |item| tags(&item.tags)),
+            want,
+            "item tags"
+        );
+        assert_eq!(
+            typed_tags(by_tags, "Tag priority", |search| tags(&search.tag_priority)),
+            want,
+            "tag priority"
+        );
+        assert_eq!(
+            typed_tags(ImageSearch::default(), "Tags", |search| {
+                let filters = search.target_tags.iter();
+                filters.map(TagFilter::as_str).map(String::from).collect()
+            }),
+            want,
+            "tag filters"
+        );
+    }
+
     /// A keys field's pairs, add picker and record share one
     /// vertical centre (`fields.md`).
     #[test]
@@ -3825,9 +3913,9 @@ mod tests {
         for label in [
             "Remove Hotkey 2",
             "Remove Hotkey 3",
-            "Hotkey 1",
-            "Hotkey 2",
-            "Hotkey 3",
+            "Hotkey 1: ctrl",
+            "Hotkey 2: shift",
+            "Hotkey 3: a",
         ] {
             let y = centre(label);
             assert!(
@@ -3861,6 +3949,50 @@ mod tests {
         on_centre(
             [picker.min.x, picker.min.y, picker.max.x, picker.max.y],
             "the add picker",
+        );
+    }
+
+    /// A key is plain text in a pair only as wide as its name and
+    /// its remove (`fields.md`).
+    #[test]
+    fn a_hotkeys_keys_are_text_as_wide_as_their_names() {
+        use sqyre_domain::Key;
+
+        let meta = sqyre_domain::MacroMeta {
+            hotkey: vec![Key::Ctrl, Key::Shift, Key::A],
+            ..Default::default()
+        };
+        let mut harness = Harness::with_size(FormApp::new(meta), [900.0, 500.0]);
+        harness.run_steps(3);
+        audit_shot(&mut harness, "hotkey-keys");
+        let entries = harness
+            .inner
+            .query_all_by_role(egui::accesskit::Role::TextInput)
+            .filter_map(|node| {
+                use egui_kittest::kittest::NodeT as _;
+                node.accesskit_node().label()
+            })
+            .filter(|label| label.starts_with("Hotkey"))
+            .count();
+        assert_eq!(entries, 0, "a key has no entry box");
+        let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
+        let widths = [("ctrl", 1), ("shift", 2), ("a", 3)].map(|(key, place)| {
+            let rect = |label: String| {
+                harness
+                    .label_rect(&label)
+                    .unwrap_or_else(|| panic!("{label} renders"))
+            };
+            let name = rect(format!("Hotkey {place}: {key}"));
+            let remove = rect(format!("Remove Hotkey {place}"));
+            assert!(
+                (remove[0] - name[2] - gap).abs() < 1.0,
+                "{key}'s remove stands right after it: {name:?} vs {remove:?}"
+            );
+            remove[2] - name[0]
+        });
+        assert!(
+            widths[2] < widths[1],
+            "a shorter key takes less room: {widths:?}"
         );
     }
 
@@ -3922,6 +4054,18 @@ mod tests {
         harness.label_rects(label).into_iter().next()
     }
 
+    /// What a remove removes: the editor named `label`, or the
+    /// key's text, whose name goes on with the key.
+    fn named_rect(
+        harness: &Harness<FormApp<impl sqyre_domain::Visit + 'static>>,
+        label: &str,
+    ) -> Option<[f32; 4]> {
+        first_rect(harness, label).or_else(|| {
+            let keys = harness.rects_containing(&format!("{label}: "));
+            keys.into_iter().next()
+        })
+    }
+
     fn assert_row_controls_share_a_centre<T: sqyre_domain::Visit + 'static>(app: FormApp<T>) {
         let mut harness = Harness::with_size(app, [1100.0, 900.0]);
         harness.run_steps(3);
@@ -3948,7 +4092,7 @@ mod tests {
                 .expect("remove labels start with Remove");
             // A list row's remove has no editor of the same name;
             // a pair's remove sits beside the editor it names.
-            let Some(field) = first_rect(&harness, editor) else {
+            let Some(field) = named_rect(&harness, editor) else {
                 continue;
             };
             assert!(
@@ -3960,7 +4104,7 @@ mod tests {
             std::collections::BTreeMap::new();
         for (label, rect) in &removes {
             let editor = label.strip_prefix("Remove ").unwrap_or(label);
-            if first_rect(&harness, editor).is_none() {
+            if named_rect(&harness, editor).is_none() {
                 continue;
             }
             let field = editor
@@ -3973,6 +4117,11 @@ mod tests {
             if rects.len() < 2 {
                 continue;
             }
+            let icon = first_rect(&harness, field).expect("the field's icon");
+            assert!(
+                share_a_centre(icon, rects[0]),
+                "{field}'s icon left its first pair: {icon:?} vs {rects:?}"
+            );
             if field == "Items" {
                 for pair in rects.windows(2) {
                     assert!(

@@ -20,6 +20,8 @@ pub enum ActionIconSpec {
         label: String,
         pressed: bool,
     },
+    /// A filled circle: every record button.
+    Record,
     /// A window outline with its left strip filled: the left
     /// panel toggle.
     PanelLeft,
@@ -83,7 +85,6 @@ pub mod glyph {
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;
     pub const PLAY: &str = regular::PLAY;
-    pub const RECORD: &str = regular::RECORD;
     pub const PLUS: &str = regular::PLUS;
     pub const SORT_ASCENDING: &str = regular::SORT_ASCENDING;
     pub const SORT_DESCENDING: &str = regular::SORT_DESCENDING;
@@ -140,6 +141,10 @@ pub(crate) fn paint(
         ActionIconSpec::Grid => paint_grid(&pen, rect, color),
         ActionIconSpec::Mouse(button) => paint_mouse_button(&pen, rect, color, *button),
         ActionIconSpec::Key { label, pressed } => paint_keycap(&pen, rect, color, label, *pressed),
+        ActionIconSpec::Record => {
+            let radius = Points::measured(rect.width().min(rect.height()) * 0.35);
+            pen.circle_filled(rect.center(), radius, color);
+        }
         ActionIconSpec::PanelLeft => paint_panel(&pen, rect, color, true),
         ActionIconSpec::PanelRight => paint_panel(&pen, rect, color, false),
     }

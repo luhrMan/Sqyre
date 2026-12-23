@@ -197,7 +197,17 @@ impl<'a> Surface<'a> {
                 let Some(anchor) = self.anchor else {
                     return false;
                 };
-                egui::Popup::menu(anchor).id(id).show(contents).is_some()
+                // egui's popup does not scroll, so a menu taller than
+                // half the window does.
+                let height = ui.ctx().content_rect().height() / 2.0;
+                egui::Popup::menu(anchor)
+                    .id(id)
+                    .show(|ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(height)
+                            .show(ui, contents)
+                    })
+                    .is_some()
             }
             SurfaceKind::Prompt => {
                 let Some(id) = self.id else {

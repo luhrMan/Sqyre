@@ -67,6 +67,8 @@ pub struct FieldSpec {
     pub show: Show,
     /// Shown in the Advanced block rather than with the other fields.
     pub advanced: bool,
+    /// The titled section of the form this field is in, or empty for none.
+    pub section: &'static str,
     /// Unit a number's value is shown with outside the editor (`ms`, `%`).
     pub unit: Option<&'static str>,
 }
@@ -811,6 +813,7 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
         needed: false,
         show: Show::Never,
         advanced: false,
+        section: "",
         unit: None,
     };
     let mut out = [PLACEHOLDER; N];

@@ -31,11 +31,13 @@ fn default_panic_key() -> Option<PanicKey> {
 #[serde(default)]
 pub struct RuntimeSettings {
     /// Keep a screenshot with each action-log entry.
+    #[field(section = "Logs")]
     pub save_meta_images: bool,
     /// Log entries kept in the action log; the oldest are dropped past this.
     #[field(kind = Bounded(bounds::ACTION_LOG_MAX_ENTRIES))]
     pub action_log_max_entries: i32,
     /// Outline the desktop action being played.
+    #[field(section = "Feedback")]
     pub highlight_active_action: bool,
     /// Flash a marker on the desktop where each automated mouse press lands.
     pub click_effect: bool,
@@ -44,7 +46,7 @@ pub struct RuntimeSettings {
     pub click_flash_ms: i32,
     /// The most passes a loop or repeating detection makes when it sets no limit.
     #[serde(default = "default_loop_limit")]
-    #[field(kind = Bounded(Bounded::LOOP_LIMIT))]
+    #[field(kind = Bounded(Bounded::LOOP_LIMIT), section = "Runs")]
     pub loop_limit: i32,
     /// How deep Run Macro may nest, the running macro included.
     #[serde(default = "default_run_macro_depth")]
@@ -59,44 +61,44 @@ pub struct RuntimeSettings {
     pub release_held_inputs: bool,
     /// The longest edge of an image kept in the action log, in pixels.
     #[serde(default = "default_log_image_edge")]
-    #[field(kind = Bounded(Bounded::LOG_IMAGE_EDGE))]
+    #[field(kind = Bounded(Bounded::LOG_IMAGE_EDGE), section = "Logs")]
     pub log_image_edge: i32,
     /// Active macro hotkey tag filters (empty entry means untagged).
     #[field(skip)]
     pub hotkey_tag_filters: Vec<String>,
     /// Follow the focused program's tags as the hotkey filters.
-    #[field(advanced)]
+    #[field(advanced, section = "Hotkeys")]
     pub hotkey_tags_while_focused: bool,
     /// The macro selected when Sqyre last ran.
     #[field(skip)]
     pub last_selected_macro: String,
     /// Worker threads for image search and capture conversion; applied at startup.
-    #[field(advanced)]
+    #[field(advanced, section = "Performance")]
     pub worker_threads: i32,
     /// The first-start permissions intro was confirmed.
     #[field(skip)]
     pub permissions_intro_done: bool,
     /// Write diagnostics to the data directory's log.
-    #[field(advanced)]
+    #[field(advanced, section = "Diagnostics")]
     pub diagnostic_logging: bool,
     /// Suspend idle Wayland screen sharing until the next capture wakes it.
-    #[field(advanced)]
+    #[field(advanced, section = "Performance")]
     pub suspend_screen_capture_when_idle: bool,
     /// Sample memory use into a log.
-    #[field(advanced)]
+    #[field(advanced, section = "Diagnostics")]
     pub memory_logging: bool,
     /// Milliseconds between memory samples when memory logging is on.
     #[field(kind = Bounded(bounds::MEMORY_SAMPLE_INTERVAL_MS))]
     #[field(advanced)]
     pub memory_logging_interval_ms: i32,
     /// Reselect the macro that was selected last time.
-    #[field(advanced)]
+    #[field(advanced, section = "Restore")]
     pub restore_last_macro: bool,
     /// Move the cursor back to where it was before a run.
     #[field(advanced)]
     pub restore_cursor_on_end: bool,
     /// Keyboard delay seeded into newly created macros, in milliseconds.
-    #[field(kind = Bounded(bounds::DEFAULT_DELAY_MS))]
+    #[field(kind = Bounded(bounds::DEFAULT_DELAY_MS), section = "New macros")]
     pub default_keyboard_delay_ms: i32,
     /// Mouse delay seeded into newly created macros, in milliseconds.
     #[field(kind = Bounded(bounds::DEFAULT_DELAY_MS))]
@@ -105,12 +107,13 @@ pub struct RuntimeSettings {
     #[field(skip)]
     pub panic_key: Option<PanicKey>,
     /// What a running macro's hotkey does when pressed again.
+    #[field(section = "Hotkeys")]
     pub hotkey_while_running: Retained<super::HotkeyWhileRunning>,
     /// The hotkey trigger seeded into newly created macros.
     pub default_hotkey_trigger: Retained<HotkeyTrigger>,
     /// Idle gap in milliseconds that becomes a Wait action while recording.
     #[field(kind = Bounded(bounds::RECORD_WAIT_THRESHOLD_MS))]
-    #[field(advanced)]
+    #[field(advanced, section = "Recording")]
     pub record_wait_threshold_ms: i32,
     /// Minimum mouse travel in pixels recorded as a point while recording.
     #[field(kind = Bounded(bounds::RECORD_MOVE_MIN_DISTANCE))]

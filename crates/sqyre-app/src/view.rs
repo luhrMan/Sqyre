@@ -7,7 +7,7 @@ use sqyre_domain::{
     kind, Action, ActionKind, Atlas, AtlasTarget, ColorSource, Condition, Count, EntityId,
     EntityKind, FieldRef, FieldSpec, Item, LoopJumpMode, MacroMeta, MatchMode, NameKey,
     OverlayButton, PressInput, PressState, ProgramEntityKind, ProgramMeta, RepeatMode, ScalarValue,
-    Show, TagName, TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
+    Show, TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
 use sqyre_persist::{Draft, UndoState};
 use sqyre_theme::Space;
@@ -340,52 +340,54 @@ impl View for PermissionsView<'_> {
             return;
         }
         let only_needed = *self.only_needed;
-        for (index, view) in self.rows.iter().enumerate() {
-            let row = view.row;
-            if only_needed && row.status != sqyre_probe::PermStatus::Needed {
-                continue;
-            }
-            cx.text(&format!("{} — {}", row.title, row.status.label()));
-            cx.text(&row.summary);
-            if let Some(detail) = &row.detail {
-                cx.text(detail);
-            }
-            for step in &row.setup_steps {
-                cx.text(&format!("• {step}"));
-            }
-            if let Some(command) = &row.copy_command {
+        cx.scroll_vertical(|cx| {
+            for (index, view) in self.rows.iter().enumerate() {
+                let row = view.row;
+                if only_needed && row.status != sqyre_probe::PermStatus::Needed {
+                    continue;
+                }
+                cx.text(&format!("{} — {}", row.title, row.status.label()));
+                cx.text(&row.summary);
+                if let Some(detail) = &row.detail {
+                    cx.text(detail);
+                }
+                for step in &row.setup_steps {
+                    cx.text(&format!("• {step}"));
+                }
+                if let Some(command) = &row.copy_command {
+                    cx.horizontal(|cx| {
+                        cx.text(command);
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
+                            cx.copy_text(command);
+                        }
+                    });
+                }
+                let base = cx.path().child(Segment::Index(index));
                 cx.horizontal(|cx| {
-                    cx.text(command);
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
-                        cx.copy_text(command);
+                    if let Some(label) = view.share_label {
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::PLAY), label) {
+                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
+                        }
+                    }
+                    if view.show_revoke
+                        && cx.icon_button_kind(
+                            ButtonIcon::Glyph(glyph::TRASH),
+                            "Revoke",
+                            sqyre_ui::ButtonKind::Danger,
+                            true,
+                            "",
+                        )
+                    {
+                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
+                    }
+                    if let Some(label) = view.shortcuts_label {
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {
+                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
+                        }
                     }
                 });
             }
-            let base = cx.path().child(Segment::Index(index));
-            cx.horizontal(|cx| {
-                if let Some(label) = view.share_label {
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::PLAY), label) {
-                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
-                    }
-                }
-                if view.show_revoke
-                    && cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::TRASH),
-                        "Revoke",
-                        sqyre_ui::ButtonKind::Danger,
-                        true,
-                        "",
-                    )
-                {
-                    cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
-                }
-                if let Some(label) = view.shortcuts_label {
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {
-                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
-                    }
-                }
-            });
-        }
+        });
     }
 }
 
@@ -399,9 +401,11 @@ pub struct SettingsSectionFormView<'a> {
 
 impl View for SettingsSectionFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        if self.advanced {
-            cx.scroll_vertical(|cx| cx.form_advanced(self.group));
-        } else {
+        cx.scroll_vertical(|cx| {
+            if self.advanced {
+                cx.form_advanced(self.group);
+                return;
+            }
             cx.form_basic(self.group);
             if let Some(panic) = self.panic.as_mut() {
                 panic.show(cx);
@@ -412,7 +416,7 @@ impl View for SettingsSectionFormView<'_> {
                 let path = cx.child_path(Segment::Field("settings-reload"));
                 cx.intent(Intent::Edited(path));
             }
-        }
+        });
     }
 }
 
@@ -461,7 +465,7 @@ impl View for PanicKeyRowView<'_> {
             }
         } else {
             cx.horizontal(|cx| {
-                if cx.icon_button(ButtonIcon::Glyph(glyph::RECORD), "Record key") {
+                if cx.record_button("Record key", true, "") {
                     *self.capturing = true;
                 }
                 if self.setting.is_some() && cx.icon_button(ButtonIcon::Glyph(glyph::X), "Turn off")
@@ -580,8 +584,7 @@ impl View for ToolbarView<'_> {
             // selected macro, while no macro runs.
             if self.current == PageKind::Macros && self.selected_macro.is_some() {
                 let running = self.running_macro.is_some();
-                if cx.icon_button_enabled(
-                    ButtonIcon::Glyph(glyph::RECORD),
+                if cx.record_button(
                     "Record macro hotkey",
                     !running,
                     "Stop the run to record a hotkey",
@@ -1256,11 +1259,11 @@ impl View for MacroCenterView<'_> {
             return;
         }
         if self.view == MacroCenterKind::YamlBuilder {
-            self.yaml.show(cx);
+            cx.scroll_vertical(|cx| self.yaml.show(cx));
             return;
         }
         if self.view == MacroCenterKind::AiBuilder {
-            self.ai.show(cx);
+            cx.scroll_vertical(|cx| self.ai.show(cx));
             return;
         }
         if let Some((name, error)) = &self.broken {
@@ -1289,7 +1292,7 @@ impl View for MacroCenterView<'_> {
         let macro_path = self.macro_path.clone();
         cx.horizontal(|cx| {
             cx.text("Name:");
-            if cx.text_edit("Macro name", &mut *self.rename_text) {
+            if cx.text_edit("Macro name", &mut *self.rename_text, 2) {
                 cx.intent(Intent::Edited(macro_path.clone()));
             }
             if cx.icon_button_enabled(
@@ -1323,7 +1326,7 @@ impl View for MacroCenterView<'_> {
             );
         }
         if self.view == MacroCenterKind::Variables {
-            self.variables.show(cx);
+            cx.scroll_vertical(|cx| self.variables.show(cx));
             return;
         }
         // The tree's own button area (`layout.md`): pinned at
@@ -1342,7 +1345,7 @@ impl View for MacroCenterView<'_> {
                     ) {
                         *self.add_open = !*self.add_open;
                     }
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::RECORD), "Record") {
+                    if cx.record_button("Record", true, "") {
                         let path = cx.child_path(Segment::Field("record-start"));
                         cx.intent(Intent::Edited(path));
                     }
@@ -1353,14 +1356,16 @@ impl View for MacroCenterView<'_> {
                     Some(id) => Path::action(id),
                     None => macro_path.clone(),
                 };
-                for meta in sqyre_domain::action_type_table() {
-                    let icon = ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
-                    if cx.icon_button(icon, meta.label) {
-                        let path = base.child(Segment::Named(meta.label));
-                        cx.intent(Intent::Run(path, Command::New));
-                        *self.add_open = false;
+                cx.horizontal_wrapped(|cx| {
+                    for meta in sqyre_domain::action_type_table() {
+                        let icon = ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
+                        if cx.icon_button(icon, meta.label) {
+                            let path = base.child(Segment::Named(meta.label));
+                            cx.intent(Intent::Run(path, Command::New));
+                            *self.add_open = false;
+                        }
                     }
-                }
+                });
             }
         }
         let rows = self.rows;
@@ -3325,7 +3330,7 @@ impl View for NameRowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
             cx.text("Name:");
-            if cx.text_edit("Name", &mut *self.text) {
+            if cx.text_edit("Name", &mut *self.text, 1) {
                 let path = cx.child_path(Segment::Field("entity-name"));
                 cx.intent(Intent::Edited(path));
             }
@@ -3358,6 +3363,11 @@ pub struct ProgramFormView<'a> {
 
 impl View for ProgramFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if self.draft.is_some() {
+            cx.panel_foot(Segment::Field("actions"), |cx| {
+                cx.update_strip(&self.name.path, "program", self.dirty);
+            });
+        }
         self.name.show(cx);
         match self.draft.as_deref_mut() {
             Some(draft) => {
@@ -3397,25 +3407,9 @@ impl View for ProgramFormView<'_> {
                 if outcome.picker_closed {
                     cx.intent(Intent::Close(picker_path));
                 }
-                cx.horizontal(|cx| {
-                    cx.text("Tags:");
-                    let mut text = draft
-                        .value
-                        .tags
-                        .iter()
-                        .map(|tag| tag.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    if cx.text_edit("Tags", &mut text) {
-                        draft.value.tags = text
-                            .split(',')
-                            .map(|part| TagName::new(part.trim()))
-                            .filter(|tag| !tag.is_empty())
-                            .collect();
-                        cx.intent(Intent::Edited(cx.child_path(Segment::Field("tags"))));
-                    }
-                });
-                cx.update_strip(&self.name.path.clone(), "program", self.dirty);
+                if cx.tags_edit("Tags", &mut draft.value.tags) {
+                    cx.intent(Intent::Edited(cx.child_path(Segment::Field("tags"))));
+                }
             }
             None => {
                 cx.text("Select a program");
@@ -3518,7 +3512,7 @@ impl View for ItemFormView<'_> {
             for row in self.variants {
                 if *self.renaming == Some(row.id) {
                     cx.horizontal(|cx| {
-                        if cx.text_edit("Variant name", &mut *self.rename_text) {
+                        if cx.text_edit("Variant name", &mut *self.rename_text, 2) {
                             let path = cx.child_path(Segment::Field("variant-name"));
                             cx.intent(Intent::Edited(path));
                         }
