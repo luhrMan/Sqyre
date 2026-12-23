@@ -69,25 +69,28 @@ pub(crate) fn probe_input(
     caps.insert(
         Capability::InputOpen,
         timed(|| {
+            // The backend a run would open, and whether it opened; `None` where
+            // there is no desktop session to probe.
             // XTest opens its connection on first use: query the pointer to
             // reach the X server the way a run would.
             #[cfg(target_os = "linux")]
-            let x11 = match &input {
-                sqyre_capture::LinuxInput::X11(x11) => x11,
-                sqyre_capture::LinuxInput::Portal { xwayland, .. } => xwayland,
-            };
-            #[cfg(target_os = "linux")]
-            let (open, backend) = (
-                x11.pointer().map(|_| ()).ok_or_else(|| {
+            let opened = {
+                let x11 = match &input {
+                    sqyre_capture::LinuxInput::X11(x11) => x11,
+                    sqyre_capture::LinuxInput::Portal { xwayland, .. } => xwayland,
+                };
+                Some(x11.pointer().map(|_| "xtest").ok_or_else(|| {
                     sqyre_capture::AutomationError::Message("cannot reach the X server".into())
-                }),
-                "xtest",
-            );
+                }))
+            };
             // SendInput needs no connection: there is nothing to open.
             #[cfg(target_os = "windows")]
-            let (open, backend) = (Ok::<(), sqyre_capture::AutomationError>(()), "sendinput");
-            match open {
-                Ok(_) => {
+            let opened = Some(Ok::<_, sqyre_capture::AutomationError>("sendinput"));
+            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+            let opened = None::<Result<&str, sqyre_capture::AutomationError>>;
+            match opened {
+                None => CapabilityResult::skip("desktop sessions only"),
+                Some(Ok(backend)) => {
                     cap_log("INPUT", "ok", &format!("backend={backend}"));
                     CapabilityResult {
                         status: CapStatus::Ok,
@@ -95,7 +98,7 @@ pub(crate) fn probe_input(
                         ..CapabilityResult::default()
                     }
                 }
-                Err(e) => {
+                Some(Err(e)) => {
                     cap_log("INPUT", "fail", &format!("error={e}"));
                     CapabilityResult::fail(e.to_string())
                 }
