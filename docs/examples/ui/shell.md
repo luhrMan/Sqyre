@@ -8,7 +8,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ### Panels
 
-- A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, a field's picker, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
+- A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, a macro's settings, a field's picker, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - A reference field's picker is the field's selected part: it shows in the right panel, and picking or closing it shows what the right panel showed before.
 - The left and right panels are resizable and can be closed; whether each is open is saved, and so are their widths and the window's geometry.
 - The toolbar holds the page tabs (icon buttons in the order Macros, Data Editor, Settings), the page's commands, and the page's status line.
@@ -18,6 +18,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot (always visible, [layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
+- **Macro settings:** a macro's delays, hotkey and tags show in the right panel, with their own Save and Revert, while none of its actions is selected. With an action selected, the Macro settings button beside the macro's name shows them in place of the action's form; pressing it again or selecting an action shows the form, its unsaved edits kept. Showing them opens a closed right panel.
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its pinned foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
 - **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings.
@@ -31,7 +32,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
 - While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. When a shortcut may act at all is in [surfaces.md](surfaces.md).
-- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one.
+- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
 
 ### Tray
 
@@ -41,6 +42,10 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ## Examples
 
+- the one where Farm is selected with none of its actions → the right panel shows Farm's settings, and Save macro saves an edited delay  
+  `Test: crates/sqyre-app/src/lib.rs::macro_settings_show_on_the_right_with_no_action_selected`
+- the one where an action with unsaved edits is selected, the right panel is closed and Macro settings is pressed → the panel opens on the macro's settings, and pressing it again or clicking the action shows its form with the edits kept  
+  `Test: crates/sqyre-app/src/lib.rs::the_macro_settings_button_swaps_the_right_panel_and_keeps_the_action_draft`
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/sqyre-app/src/lib.rs::command_enablement_table`
 - the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  

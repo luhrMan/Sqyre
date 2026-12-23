@@ -47,13 +47,17 @@ pub(crate) fn paint_trace_spinner(
 ) {
     let phase = ui.input(|i| i.time) as f32 * brand_s::SWEEP_PER_SEC;
     let tex = trace_frame_texture(ui, textures, phase);
+    ui.painter()
+        .image(tex.id(), s_rect(rect), super::image_view::full_uv(), color);
+}
+
+/// The largest rect of the S's own aspect centred in `rect`.
+pub(super) fn s_rect(rect: egui::Rect) -> egui::Rect {
     let scale = (rect.width() / brand_s::GLYPH_W).min(rect.height() / brand_s::GLYPH_H);
-    let glyph = egui::Rect::from_center_size(
+    egui::Rect::from_center_size(
         rect.center(),
         egui::vec2(brand_s::GLYPH_W * scale, brand_s::GLYPH_H * scale),
-    );
-    ui.painter()
-        .image(tex.id(), glyph, super::image_view::full_uv(), color);
+    )
 }
 
 /// This frame's S with the sweep window applied per-pixel — rebuilt

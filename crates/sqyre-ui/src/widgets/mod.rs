@@ -14,6 +14,7 @@ pub mod elide;
 pub mod field_glyph;
 pub mod heading;
 pub mod icon;
+pub mod icon_grid;
 pub mod image_view;
 pub mod list;
 pub mod mask;
@@ -36,10 +37,7 @@ pub use combo::Choice;
 pub(crate) use combo::{
     at_completion_menu, combo, picker, picker_frameless, picker_slot, var_completion_menu,
 };
-pub(crate) use num_entry::{
-    bounded_f64, bounded_i64, bounded_optional_f64, bounded_optional_u32, unbounded_f64,
-    unbounded_i64,
-};
+pub(crate) use num_entry::{number, optional};
 pub(crate) use text_edit::{
     multiline, multiline_view, multiline_with_at_completion, singleline,
     singleline_bounded_frameless, singleline_bounded_frameless_tinted,
@@ -177,6 +175,21 @@ fn pair_frame_inner<R>(
         ))
         .inner_margin(egui::Margin::same(theme.space(sqyre_theme::Space::Sm) as i8))
         .show(ui, contents)
+}
+
+/// The line between a pair's leading icon and its editor
+/// (`layout.md`), drawn like the pair's own frame at the control
+/// height, with the row's gap on each side.
+pub(crate) fn pair_separator(ui: &mut egui::Ui, theme: &sqyre_theme::Theme) {
+    let width = sqyre_theme::Line::Hairline.width();
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let pen = drawn::Pen::new(ui.painter());
+    let stroke = pen.stroke(
+        sqyre_theme::Line::Hairline.into(),
+        crate::shell::to_egui_color(theme.palette().accent_line),
+    );
+    pen.segment([rect.center_top(), rect.center_bottom()], stroke);
 }
 
 /// Name a widget for assistive tech (its AccessKit label).

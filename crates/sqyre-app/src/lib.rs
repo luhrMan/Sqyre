@@ -44,12 +44,14 @@ use sqyre_theme::{Palette, Theme};
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
     Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, ProcessIconView, Segment,
-    Severity, SortDir, TargetTint, TreeNode, WindowPickerRow, WindowPickerView,
+    Severity, SortDir, TargetCell, TargetGroup, TargetLook, TargetTint, TreeNode, WindowPickerRow,
+    WindowPickerView,
 };
 use sqyre_validate::{ValidateError, WarningSeg};
 
 use catalog::{
-    build_ref_options, collect_live_filters, load_program_icons, LibraryCatalog, LibraryLookup,
+    build_ref_options, collect_live_filters, item_icon, load_item_icons, load_program_icons,
+    variant_icon, ItemIcons, LibraryCatalog, LibraryLookup,
 };
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
@@ -98,9 +100,9 @@ struct PaletteEntry {
     label: String,
     hint: String,
     icon: ButtonIcon,
-    /// The saved process icon of the program this entry names (or
-    /// reaches into), when it has one.
-    program_icon: Option<Arc<[u8]>>,
+    /// The saved icon of the item this entry names, or else of the
+    /// program it names or reaches into.
+    saved_icon: Option<Arc<[u8]>>,
     action: PaletteAction,
     jump: bool,
 }
@@ -1008,6 +1010,10 @@ pub struct SqyreApp {
     /// The reference field whose picker shows in the right panel
     /// (`shell.md`); `None` shows the form.
     ref_picker: Option<RefPicker>,
+    /// The selected action whose form the macro's settings stand in
+    /// for in the right panel (`shell.md`). Selecting another action
+    /// leaves it stale, so that action's form shows.
+    settings_over: Option<EntityId<kind::Action>>,
     /// An open key/hotkey record (`recording-input.md`); while
     /// open (and until a saved chord is released) macro hotkeys
     /// stay suspended.
@@ -1062,6 +1068,9 @@ pub struct SqyreApp {
     /// key (derived at refresh; the selected program's entry may
     /// freshen when its file derivation runs).
     program_icons: std::collections::HashMap<NameKey, Arc<[u8]>>,
+    /// Every item's icon variants, for the icon grids (rebuilt at
+    /// commit).
+    item_icons: ItemIcons,
     /// The row's effective leading icon for the draft binding.
     program_icon: Option<ProgramIcon>,
 }
@@ -1198,7 +1207,11 @@ impl SqyreApp {
             ListSort::Descending => SortDir::Descending,
         };
         let saved_icons = load_program_icons(handle.library(), data_dir);
-        let options = Arc::new(build_ref_options(handle.library(), &saved_icons));
+        let options = Arc::new(build_ref_options(
+            handle.library(),
+            &saved_icons,
+            &load_item_icons(handle.library(), data_dir),
+        ));
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.monitors.monitors().len();
@@ -1331,6 +1344,7 @@ impl SqyreApp {
             chooser_rows: Vec::new(),
             palette_open: false,
             ref_picker: None,
+            settings_over: None,
             key_record: None,
             record_release: None,
             screen_pick: None,
@@ -1363,6 +1377,7 @@ impl SqyreApp {
             window_picker_seen_open: false,
             program_window_icon: None,
             program_icons: std::collections::HashMap::new(),
+            item_icons: ItemIcons::new(),
             program_icon: None,
         };
         if let Some(error) = app.handle.load_error() {
@@ -1753,25 +1768,20 @@ impl SqyreApp {
             return;
         };
         let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
-        let resolved = if field_path.starts_with(form_prefix) {
-            let rest = field_path[form_prefix.len()..].to_vec();
-            let single = self
-                .draft
+        if !field_path.starts_with(form_prefix) {
+            return;
+        }
+        let rest = field_path[form_prefix.len()..].to_vec();
+        let resolved = if self.settings_shown() {
+            self.meta_draft
                 .as_ref()
-                .and_then(|draft| Self::key_field_at(&draft.value.kind, &rest));
-            single.map(|single| (KeyRecordOrigin::Action(rest), single))
-        } else if let Some(center) = field_path
-            .iter()
-            .position(|segment| matches!(segment, Segment::Named("center")))
-        {
-            let rest = field_path[center + 1..].to_vec();
-            let single = self
-                .meta_draft
-                .as_ref()
-                .and_then(|draft| Self::key_field_at(&draft.value, &rest));
-            single.map(|single| (KeyRecordOrigin::Meta(rest), single))
+                .and_then(|draft| Self::key_field_at(&draft.value, &rest))
+                .map(|single| (KeyRecordOrigin::Meta(rest), single))
         } else {
-            None
+            self.draft
+                .as_ref()
+                .and_then(|draft| Self::key_field_at(&draft.value.kind, &rest))
+                .map(|single| (KeyRecordOrigin::Action(rest), single))
         };
         let Some((origin, single)) = resolved else {
             return;
@@ -1782,10 +1792,12 @@ impl SqyreApp {
     /// Open the key recorder for the selected macro's hotkey,
     /// started from no editor (the toolbar's record entry,
     /// `recording-input.md`): it goes to the macro meta form's
-    /// hotkey, never into an open action draft. Macro hotkeys
-    /// suspend while it is open.
+    /// hotkey, never into an open action draft, and that form
+    /// shows so the chord can be saved. Macro hotkeys suspend
+    /// while it is open.
     fn open_meta_key_record(&mut self) {
         self.ensure_meta_draft();
+        self.show_settings();
         let Some(single) = self
             .meta_draft
             .as_ref()
@@ -2414,60 +2426,106 @@ impl SqyreApp {
             .collect()
     }
 
-    /// One Image Search's resolved targets in search order,
-    /// each named and tinted (`action-tree.md`).
+    /// One Image Search's tooltip grids (`action-tree.md`): each
+    /// tag filter's items, then the set it will search, all in
+    /// search order.
     fn image_search_targets(
         search: &sqyre_domain::ImageSearch,
         library: &sqyre_persist::Library,
-    ) -> Vec<(String, TargetTint)> {
+        icons: &ItemIcons,
+    ) -> Arc<[TargetGroup]> {
         let catalog = Self::catalog_item_refs(library);
-        let expanded = sqyre_domain::expand_image_search_targets(
+        let item_of = |target: &sqyre_domain::ItemTarget| {
+            let items = &library.program(target.item.program.key())?.items;
+            let id = items.id(target.item.name.key())?;
+            items.by_id(id).map(|(_, item)| (id, item))
+        };
+        let cell = |target: ItemRef| {
+            let ItemRef::Item(target) = target else {
+                return None;
+            };
+            let found = item_of(&target);
+            let variants = found.and_then(|(id, _)| match &target.variant {
+                // A target naming one variant searches only that one.
+                Some(only) => Some(Arc::from([variant_icon(library, icons, id, only)?])),
+                None => icons.get(&id).cloned(),
+            });
+            Some(TargetCell {
+                name: target.item.name.as_str().to_string(),
+                tint: Self::tint_for_tags(
+                    found.map_or(&[], |(_, item)| item.tags.as_slice()),
+                    &search.target_tags,
+                ),
+                variants: variants.unwrap_or_default(),
+            })
+        };
+        let cells = |targets: Vec<ItemRef>| -> Vec<TargetCell> {
+            let infos: Vec<sqyre_domain::ItemSortInfo> = targets
+                .into_iter()
+                .map(|target| {
+                    let item = match &target {
+                        ItemRef::Item(found) => item_of(found).map(|(_, item)| item),
+                        _ => None,
+                    };
+                    sqyre_domain::ItemSortInfo::new(target, item)
+                })
+                .collect();
+            sqyre_domain::ordered_item_targets(
+                &infos,
+                search.sort_by,
+                search.sort_then,
+                &search.tag_priority,
+            )
+            .into_iter()
+            .filter_map(cell)
+            .collect()
+        };
+        let filters = search.target_tags.iter().filter(|f| !f.is_blank());
+        let mut groups: Vec<TargetGroup> = filters
+            .map(|filter| {
+                let members = catalog.iter().filter(|item| {
+                    item.tags.contains(filter.tag())
+                        && (!filter.is_include()
+                            || sqyre_domain::item_matches_tag_filters(
+                                &item.tags,
+                                &search.target_tags,
+                            ))
+                });
+                TargetGroup {
+                    title: filter.tag().as_str().to_string(),
+                    tint: if filter.is_include() {
+                        TargetTint::Include
+                    } else {
+                        TargetTint::Exclude
+                    },
+                    cells: cells(
+                        members
+                            .map(|item| ItemRef::Item(item.target.clone()))
+                            .collect(),
+                    ),
+                }
+            })
+            .collect();
+        let searched = cells(sqyre_domain::expand_image_search_targets(
             &search.targets,
             &search.target_tags,
             &catalog,
-        );
-        let item_of = |target: &sqyre_domain::ItemTarget| {
-            library
-                .program(target.item.program.key())
-                .and_then(|program| program.items.get(target.item.name.key()))
-        };
-        let infos: Vec<sqyre_domain::ItemSortInfo> = expanded
-            .iter()
-            .map(|target| {
-                let item = match target {
-                    ItemRef::Item(found) => item_of(found),
-                    _ => None,
-                };
-                sqyre_domain::ItemSortInfo::new(target.clone(), item)
-            })
-            .collect();
-        sqyre_domain::ordered_item_targets(
-            &infos,
-            search.sort_by,
-            search.sort_then,
-            &search.tag_priority,
-        )
-        .into_iter()
-        .filter_map(|target| match target {
-            ItemRef::Item(found) => {
-                let tags: &[sqyre_domain::TagName] = item_of(&found)
-                    .map(|item| item.tags.as_slice())
-                    .unwrap_or(&[]);
-                Some((
-                    found.item.name.as_str().to_string(),
-                    Self::tint_for_tags(tags, &search.target_tags),
-                ))
-            }
-            _ => None,
-        })
-        .collect()
+        ));
+        if !searched.is_empty() {
+            groups.push(TargetGroup {
+                title: "Items".to_string(),
+                tint: TargetTint::None,
+                cells: searched,
+            });
+        }
+        groups.into()
     }
 
     /// The selected Image Search action's picked targets'
-    /// tints, aligned by index for the form's rows
+    /// looks, aligned by index for the form's rows
     /// (`action-tree.md`): from its draft where it has one, else
     /// the saved action. Runs at commits and intent batches.
-    fn sync_target_tints(&mut self) {
+    fn sync_target_looks(&mut self) {
         let picked: Option<(Vec<sqyre_domain::ItemRef>, Vec<sqyre_domain::TagFilter>)> = {
             let from_action = |action: &Action| match &action.kind {
                 ActionKind::ImageSearch(search) => {
@@ -2493,27 +2551,37 @@ impl SqyreApp {
                 }
             }
         };
-        let tints = match picked {
+        let looks = match picked {
             Some((targets, filters)) => {
                 let library = self.handle.library();
                 targets
                     .iter()
                     .map(|target| match target {
                         ItemRef::Item(found) => {
-                            let tags: &[sqyre_domain::TagName] = library
-                                .program(found.item.program.key())
-                                .and_then(|program| program.items.get(found.item.name.key()))
-                                .map(|item| item.tags.as_slice())
-                                .unwrap_or(&[]);
-                            Self::tint_for_tags(tags, &filters)
+                            let program = found.item.program.key();
+                            let items = library.program(program).map(|program| &program.items);
+                            let id = items.and_then(|items| items.id(found.item.name.key()));
+                            let item = id.and_then(|id| items?.by_id(id));
+                            let icon = id.and_then(|id| match &found.variant {
+                                Some(only) => variant_icon(library, &self.item_icons, id, only),
+                                None => item_icon(library, &self.item_icons, id),
+                            });
+                            TargetLook {
+                                tint: Self::tint_for_tags(
+                                    item.map_or(&[], |(_, item)| item.tags.as_slice()),
+                                    &filters,
+                                ),
+                                saved_icon: icon
+                                    .or_else(|| self.program_icons.get(program).cloned()),
+                            }
                         }
-                        _ => TargetTint::None,
+                        _ => TargetLook::default(),
                     })
                     .collect()
             }
             None => Vec::new(),
         };
-        self.cx.set_target_tints(tints);
+        self.cx.set_target_looks(looks);
     }
 
     /// Fill every Image Search tree row's tinted target lines
@@ -2532,7 +2600,8 @@ impl SqyreApp {
                 if let Some(ActionKind::ImageSearch(search)) =
                     macro_.root.find_by_id(id).map(|action| &action.kind)
                 {
-                    row.targets_tip = Self::image_search_targets(search, &library);
+                    row.targets_tip =
+                        Self::image_search_targets(search, &library, &self.item_icons);
                 }
             }
         }
@@ -2894,6 +2963,25 @@ impl SqyreApp {
             (Some(draft), Some(base)) => wire_bytes(&draft.value) != wire_bytes(base),
             _ => false,
         };
+    }
+
+    /// Whether the right panel shows the selected macro's settings
+    /// (`shell.md`): no action is selected, or they stand in for the
+    /// selected one's form.
+    fn settings_shown(&self) -> bool {
+        self.macro_view == MacroCenterKind::Tree
+            && self.meta_draft.is_some()
+            && (self.selected_action.is_none() || self.settings_over == self.selected_action)
+    }
+
+    /// Show the macro's settings in the right panel, opening it when
+    /// closed; the selected action and its draft stay.
+    fn show_settings(&mut self) {
+        self.macro_view = MacroCenterKind::Tree;
+        self.settings_over = self.selected_action;
+        self.ref_picker = None;
+        self.settings.ui.right_panel_open = true;
+        self.cx.set_panels(self.settings.ui.left_panel_open, true);
     }
 
     fn ensure_meta_draft(&mut self) {
@@ -3784,6 +3872,7 @@ impl SqyreApp {
         // group icons and the tree rows' program icons below read
         // this refresh's map, not the last one's.
         self.program_icons = load_program_icons(&library, &self.data_dir);
+        self.item_icons = load_item_icons(&library, &self.data_dir);
         self.recompute_macro_rows();
         self.tree_rows = self
             .selected_macro
@@ -4008,7 +4097,11 @@ impl SqyreApp {
         self.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
         let program_icons = self.program_icons.clone();
-        let options = Arc::new(build_ref_options(&library, &program_icons));
+        let options = Arc::new(build_ref_options(
+            &library,
+            &program_icons,
+            &self.item_icons,
+        ));
         let geometries = Arc::new(build_coord_geometries(
             &library,
             &self.data_dir,
@@ -4026,7 +4119,7 @@ impl SqyreApp {
             self.settings.ui.right_panel_open,
         );
         self.sync_variable_names();
-        self.sync_target_tints();
+        self.sync_target_looks();
         // The hotkey chords follow the macros' hotkeys (the
         // chooser's groups are formed from them), and the palette
         // rebuilds from the committed library.
@@ -4290,7 +4383,7 @@ impl SqyreApp {
                 label,
                 hint: hint.to_string(),
                 icon,
-                program_icon: None,
+                saved_icon: None,
                 action,
                 jump: false,
             });
@@ -4369,7 +4462,7 @@ impl SqyreApp {
                 label: name.as_str().to_string(),
                 hint: "Macro".into(),
                 icon: ButtonIcon::Glyph(glyph::PLAY),
-                program_icon: None,
+                saved_icon: None,
                 action: PaletteAction::Macro(id),
                 jump: true,
             });
@@ -4383,11 +4476,15 @@ impl SqyreApp {
                 label: program_name.as_str().to_string(),
                 hint: "Program".into(),
                 icon: DataTab::Programs.icon(),
-                program_icon: program_icon.clone(),
+                saved_icon: program_icon.clone(),
                 action: PaletteAction::Program(program_id),
                 jump: true,
             });
             let mut entity = |tab: DataTab, selection: DataSelection| {
+                let icon = match selection {
+                    DataSelection::Item(id) => item_icon(&library, &self.item_icons, id),
+                    _ => None,
+                };
                 entries.push(PaletteEntry {
                     label: selection_name(&library, selection).unwrap_or_default(),
                     hint: format!(
@@ -4398,7 +4495,7 @@ impl SqyreApp {
                         program_name.as_str()
                     ),
                     icon: tab.icon(),
-                    program_icon: program_icon.clone(),
+                    saved_icon: icon.or_else(|| program_icon.clone()),
                     action: PaletteAction::DataEntity(selection.path(program_id)),
                     jump: true,
                 });
@@ -4468,7 +4565,7 @@ impl SqyreApp {
                     label: entry.label.clone(),
                     hint: entry.hint.clone(),
                     icon: entry.icon.clone(),
-                    program_icon: entry.program_icon.clone(),
+                    saved_icon: entry.saved_icon.clone(),
                 }
             })
             .collect();
@@ -5454,11 +5551,14 @@ impl SqyreApp {
                     self.fill_program_icons();
                 }
             }
-            Some(Segment::Action(id)) if self.selected_action != Some(*id) => {
-                self.selected_action = Some(*id);
-                self.draft = None;
-                self.draft_base = None;
-                self.draft_dirty = false;
+            Some(Segment::Action(id)) => {
+                self.settings_over = None;
+                if self.selected_action != Some(*id) {
+                    self.selected_action = Some(*id);
+                    self.draft = None;
+                    self.draft_base = None;
+                    self.draft_dirty = false;
+                }
             }
             Some(Segment::Index(index)) => {
                 // A broken program's list row (Data page), likewise
@@ -6343,6 +6443,16 @@ impl SqyreApp {
             );
             return;
         }
+        // The Macro settings button (`shell.md`): show them, or go
+        // back to the form they stand in for. A closed panel opens.
+        if field("macro-settings") {
+            if self.settings_shown() && self.settings.ui.right_panel_open {
+                self.settings_over = None;
+            } else {
+                self.show_settings();
+            }
+            return;
+        }
         // The toolbar's macro-hotkey record entry
         // (`recording-input.md`): no editor started it, so it
         // goes to the selected macro's hotkey form.
@@ -6603,47 +6713,23 @@ impl SqyreApp {
             }
             return;
         }
-        // The meta form's fields (no action segment, deeper than the
-        // macro node itself): dirty measure and validation. Only in
-        // the tree view — the builders' edits are their own.
-        if self.macro_view == MacroCenterKind::Tree
-            && path.segments().len() > 1
-            && !path
-                .segments()
-                .iter()
-                .any(|segment| matches!(segment, Segment::Action(_)))
-            && self.meta_draft.is_some()
-        {
+        // The right panel's form fields: the macro's settings or the
+        // selected action's form, whichever shows (`shell.md`).
+        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
+        if !path.segments().starts_with(form_prefix) {
+            return;
+        }
+        if self.settings_shown() {
             self.recompute_meta_dirty();
             return;
         }
-        let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
-            Segment::Action(id) => Some(*id),
-            _ => None,
-        }) else {
+        let Some(draft) = &self.draft else {
             return;
         };
-        // The rename field's Edited needs no recomputation; an
-        // action draft's validation does.
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("rename")))
-        {
-            return;
-        }
-        {
-            let Some(draft) = &self.draft else {
-                return;
-            };
-            if draft.target().id() != action_id {
-                return;
-            }
-            let scope = Path::action(action_id);
-            self.problems.lock().retain_not_at(&scope);
-            if let Err(error) = self.validate_draft_value(&draft.value) {
-                self.problems.lock().error(scope, error.to_string());
-            }
+        let scope = Path::action(draft.target().id());
+        self.problems.lock().retain_not_at(&scope);
+        if let Err(error) = self.validate_draft_value(&draft.value) {
+            self.problems.lock().error(scope, error.to_string());
         }
         self.recompute_draft_dirty();
     }
@@ -8523,6 +8609,7 @@ impl App for SqyreApp {
                 .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
         let dirty = self.draft_dirty;
+        let settings_shown = self.settings_shown();
         let (errors, warnings, first, newest_since) = {
             let problems = self.problems.lock();
             let errors = problems
@@ -8823,6 +8910,7 @@ impl App for SqyreApp {
                     center: DataCenterView {
                         tab: self.data_tab,
                         rows: &self.data_rows,
+                        item_icons: &self.item_icons,
                         selected_path: self
                             .selected_data
                             .zip(self.selected_program)
@@ -8961,11 +9049,7 @@ impl App for SqyreApp {
                                 rename_text: &mut self.rename_text,
                                 rename_enabled,
                                 confirm_delete,
-                                meta: self.meta_draft.as_mut().map(|draft| MetaFormView {
-                                    draft,
-                                    path: macro_path.clone().unwrap_or_default(),
-                                    dirty: self.meta_dirty,
-                                }),
+                                settings_shown,
                                 broken,
                                 broken_delete_enabled,
                                 add_open: &mut self.add_action_open,
@@ -8998,6 +9082,14 @@ impl App for SqyreApp {
                                     draft: self.var_draft.as_mut(),
                                     variable_id: self.selected_variable,
                                     dirty: self.var_dirty,
+                                })
+                            } else if let Some(draft) =
+                                self.meta_draft.as_mut().filter(|_| settings_shown)
+                            {
+                                RightFormView::Settings(MetaFormView {
+                                    draft,
+                                    path: macro_path.clone().unwrap_or_default(),
+                                    dirty: self.meta_dirty,
                                 })
                             } else if let Some(picker) = ref_picker {
                                 RightFormView::RefPicker(picker)
@@ -9112,7 +9204,7 @@ impl App for SqyreApp {
         });
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
-        self.sync_target_tints();
+        self.sync_target_looks();
         self.poll_key_record();
         self.poll_screen_pick();
         // Hide the window while a capture is armed
@@ -9563,7 +9655,7 @@ mod tests {
         assert!(harness.has_label_contains("Farm"), "macro list renders");
         assert!(harness.has_label_contains("Image Search"), "tree renders");
         assert!(harness.has_label("Save action"), "form renders");
-        // The walk's number steppers are icon buttons named by field.
+        // The walk's number steppers are named by field.
         assert!(harness.has_label("Decrease Tolerance"), "stepper renders");
         assert!(harness.has_label("Increase Tolerance"), "stepper renders");
         harness.click_label("Save action");
@@ -10369,6 +10461,8 @@ mod tests {
         let (app, _dir, _macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
+        harness.click_button_label("Macro settings");
+        harness.run_steps(2);
         harness.click_button_label("Record Hotkey");
         harness.run_steps(2);
         assert!(harness.state().key_record.is_some(), "the recorder opened");
@@ -10464,6 +10558,8 @@ mod tests {
     fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
         let (app, _dir, _macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_button_label("Macro settings");
         harness.run_steps(2);
         harness.click_button_label("Record Hotkey");
         harness.run_steps(2);
@@ -10576,7 +10672,7 @@ mod tests {
     #[test]
     fn a_later_key_recorder_takes_the_chord_from_the_first() {
         use sqyre_domain::Key;
-        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let (mut app, _dir, _macro_id, action_id) = app_with_macro();
         app.ensure_meta_draft();
         {
             let draft = app.draft.as_mut().expect("action draft");
@@ -10588,9 +10684,10 @@ mod tests {
                 .on_pressed_keys(&keys.iter().copied().collect());
             app.poll_key_record();
         };
+        app.show_settings();
         let meta_record = Path::root()
             .child(Segment::Named("page"))
-            .child(Segment::Named("center"))
+            .child(Segment::Named("form"))
             .child(Segment::Field("hotkey"))
             .child(Segment::Field("record"));
         app.open_key_record(&meta_record);
@@ -10605,6 +10702,7 @@ mod tests {
             "the first recorder holds its chord"
         );
 
+        app.select(&Path::action(action_id));
         let action_record = Path::root()
             .child(Segment::Named("page"))
             .child(Segment::Named("form"))
@@ -10672,6 +10770,10 @@ mod tests {
         assert!(
             harness.state().bridges.chords.is_suspended(),
             "hotkeys suspend while it waits"
+        );
+        assert!(
+            harness.has_label("Save macro"),
+            "the macro's settings show, so the chord can be saved"
         );
         {
             let state = harness.state_mut();
@@ -10972,8 +11074,11 @@ mod tests {
             .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
         harness.run_steps(2);
         assert_eq!(
-            harness.state().cx.target_tints(),
-            [TargetTint::Exclude],
+            harness.state().cx.target_looks(),
+            [TargetLook {
+                tint: TargetTint::Exclude,
+                saved_icon: None,
+            }],
             "the picked Sword tints excluded by its filter"
         );
         {
@@ -10983,20 +11088,36 @@ mod tests {
                 .iter()
                 .find(|row| row.node == TreeNode::Action(action_id))
                 .expect("image search row");
+            let shown: Vec<(&str, TargetTint)> = row
+                .targets_tip
+                .iter()
+                .flat_map(|group| {
+                    let cells = group.cells.iter();
+                    std::iter::once((group.title.as_str(), group.tint))
+                        .chain(cells.map(|cell| (cell.name.as_str(), cell.tint)))
+                })
+                .collect();
+            let gem = ("Gem", TargetTint::Include);
+            let sword = ("Sword", TargetTint::Exclude);
             assert_eq!(
-                row.targets_tip,
+                shown,
                 [
-                    ("Gem".to_string(), TargetTint::Include),
-                    ("Sword".to_string(), TargetTint::Exclude),
+                    ("holy", TargetTint::Exclude),
+                    sword,
+                    ("rare", TargetTint::Include),
+                    gem,
+                    ("Items", TargetTint::None),
+                    gem,
+                    sword,
                 ],
-                "the tooltip's resolved set (in search order) is tinted by inclusion"
+                "a grid per filter, then the set it will search"
             );
         }
         harness.hover_largest_label_containing("Find");
         harness.run();
         assert!(
-            harness.has_label("Gem +"),
-            "hovering the row shows the included target tinted"
+            harness.has_label("+rare (1)") && harness.has_label("Items (2)"),
+            "hovering the row shows the grids"
         );
     }
 
@@ -11988,6 +12109,84 @@ mod tests {
             .expect("macro");
         assert_eq!(macro_.meta.global_delay, 42);
         assert!(!app.meta_dirty, "clean after save");
+    }
+
+    /// With no action selected the right panel is the macro's
+    /// settings, and editing one there saves it (`shell.md`).
+    #[test]
+    fn macro_settings_show_on_the_right_with_no_action_selected() {
+        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+        app.selected_action = None;
+        app.draft = None;
+        let before = MacroMeta::default().global_delay;
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(!harness.has_label("Save action"), "no action form shows");
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("macro-settings.png"))
+                .expect("page renders to a screenshot");
+        }
+        harness.click_label("Increase Global delay");
+        harness.run_steps(2);
+        assert!(harness.state().meta_dirty, "the edit marks the settings");
+        harness.click_label("Save macro");
+        harness.run_steps(2);
+        let library = harness.state().handle.library();
+        let (_, macro_) = library.macros().by_id(macro_id).expect("macro");
+        assert!(macro_.meta.global_delay > before, "the edited delay saved");
+    }
+
+    /// Macro settings opens a closed right panel on the settings;
+    /// pressing it again, or clicking the still-selected action,
+    /// shows the action's form with its unsaved edits (`shell.md`).
+    #[test]
+    fn the_macro_settings_button_swaps_the_right_panel_and_keeps_the_action_draft() {
+        let (app, _dir, _macro_id, action_id) = app_with_macro();
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_label("Increase Tolerance");
+        harness.run_steps(2);
+        assert!(harness.state().draft_dirty, "the edit marks the action");
+        harness.click_label("Hide right panel");
+        harness.run_steps(2);
+
+        harness.click_label_after_steps("Macro settings", 2);
+        harness.run_steps(2);
+        assert!(harness.state().settings.ui.right_panel_open);
+        assert!(harness.has_label("Save macro"), "the settings show");
+        assert!(!harness.has_label("Save action"), "in the form's place");
+
+        harness.click_button_label("Macro settings");
+        harness.run_steps(2);
+        assert!(harness.has_label("Save action"), "the form is back");
+        assert!(!harness.has_label("Save macro"));
+
+        harness.click_button_label("Macro settings");
+        harness.run_steps(2);
+        assert!(harness.has_label("Save macro"));
+        harness.pointer_click_largest_label_containing("Find");
+        harness.run_steps(6);
+        assert!(harness.has_label("Save action"), "the click shows its form");
+        assert_eq!(harness.state().selected_action, Some(action_id));
+        assert!(harness.state().draft_dirty, "the unsaved edit is kept");
+    }
+
+    /// A left click on an action's name selects it, like one beside
+    /// it (`action-tree.md`).
+    #[test]
+    fn clicking_an_actions_name_selects_it() {
+        let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+        app.selected_action = None;
+        app.draft = None;
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.pointer_click_largest_label_containing("Find");
+        harness.run_steps(6);
+        assert_eq!(harness.state().selected_action, Some(action_id));
+        assert!(harness.has_label("Save action"), "its form shows");
     }
 
     /// Alt+ArrowDown in the tree moves the selected action beside its
@@ -13296,7 +13495,7 @@ mod tests {
             .find(|option| option.wire == "Game")
             .expect("Game's program option");
         assert_eq!(
-            game_option.program_icon.as_deref(),
+            game_option.saved_icon.as_deref(),
             Some(&b"icon-bytes"[..]),
             "the program option carries Game's icon"
         );
@@ -13304,7 +13503,7 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].wire, "Game~Bag");
         assert_eq!(
-            items[0].program_icon.as_deref(),
+            items[0].saved_icon.as_deref(),
             Some(&b"icon-bytes"[..]),
             "the item option carries its program's icon"
         );
@@ -13316,10 +13515,93 @@ mod tests {
             .find(|row| row.label == "Game")
             .expect("the program jump row");
         assert_eq!(
-            row.program_icon.as_deref(),
+            row.saved_icon.as_deref(),
             Some(&b"icon-bytes"[..]),
             "the palette's program row carries the icon"
         );
+    }
+
+    /// An item's own icon stands for it in its picker option, its
+    /// palette jump and its Image Search row (`fields.md`): the
+    /// Original, not the first by name; a target naming a variant
+    /// shows that one.
+    #[test]
+    fn an_items_own_icon_leads_its_option_jump_and_target_row() {
+        use sqyre_ui::ViewCx as _;
+        let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+        let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let bag = commit_item(&mut app, game, "Bag");
+        commit_variant(&mut app, bag, "Original", b"original");
+        commit_variant(&mut app, bag, "Gold", b"gold");
+        let original = Some(&b"original"[..]);
+
+        let items = app.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+        assert_eq!(items[0].saved_icon.as_deref(), original);
+
+        app.palette_query = "Bag".to_string();
+        app.recompute_palette_rows();
+        let mut rows = app.palette_row_views.iter();
+        let row = rows.find(|row| row.label == "Bag").expect("Bag's jump");
+        assert_eq!(row.saved_icon.as_deref(), original);
+
+        app.apply(vec![Intent::Select(Path::action(action_id))]);
+        app.ensure_draft();
+        match &mut app.draft.as_mut().expect("draft").value.kind {
+            ActionKind::ImageSearch(search) => {
+                search.targets = ["Game~Bag", "Game~Bag~Gold"].map(ItemRef::parse).to_vec();
+            }
+            other => panic!("expected Image Search, got {other:?}"),
+        }
+        app.sync_target_looks();
+        let looks = app.cx.target_looks();
+        assert_eq!(looks[0].saved_icon.as_deref(), original);
+        assert_eq!(looks[1].saved_icon.as_deref(), Some(&b"gold"[..]));
+    }
+
+    /// The item grid (`lists.md`): a cell per item, whether or not
+    /// it has icons, and a click selects it.
+    #[test]
+    fn the_item_grid_shows_every_item_and_selects_by_click() {
+        let (mut app, dir) = fixture_app();
+        let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+        let icons = dir.path().join("data/images/icons/Game");
+        std::fs::create_dir_all(&icons).expect("icons folder");
+        for variant in ["Gold", "Original"] {
+            std::fs::write(icons.join(format!("Bag~{variant}.png")), variant).expect("icon");
+        }
+        commit_item(&mut app, game, "Bag");
+        commit_item(&mut app, game, "Rope");
+        drop(app);
+        let data = DataDir::at(dir.path().join("data"));
+        let mut app = SqyreApp::load_headless(&data).expect("reloads");
+        app.refresh_derived();
+        let variants: Vec<Vec<&[u8]>> = app
+            .item_icons
+            .values()
+            .filter(|variants| !variants.is_empty())
+            .map(|variants| variants.iter().map(|bytes| &bytes[..]).collect())
+            .collect();
+        assert_eq!(variants, [[&b"Gold"[..], &b"Original"[..]]]);
+        let game = app
+            .program_names
+            .iter()
+            .find(|(_, name)| name == "Game")
+            .expect("Game")
+            .0;
+        select_program(&mut app, game);
+        app.data_tab = DataTab::Items;
+        app.refresh_derived();
+        let mut harness = open_data_editor(app);
+        assert!(harness.has_label("Bag"));
+        harness.click_label("Rope");
+        harness.run_steps(2);
+        let state = harness.state();
+        let Some(DataSelection::Item(id)) = state.selected_data else {
+            panic!("an item is selected");
+        };
+        let library = state.handle.library();
+        let (_, program) = library.programs().by_id(game).expect("Game");
+        assert_eq!(program.items.by_id(id).expect("item").0.as_str(), "Rope");
     }
 
     #[test]

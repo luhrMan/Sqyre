@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityKind, NameKey, ProgramEntityKind, PROGRAM_DELIMITER};
+use sqyre_domain::{
+    kind, EntityId, EntityKind, EntityName, NameKey, ProgramEntityKind, PROGRAM_DELIMITER,
+};
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
 use sqyre_ui::{RefOption, RefOptions};
@@ -83,6 +85,9 @@ impl RunCatalog for LibraryCatalog {
     }
 }
 
+/// Every item's icon variants, by the item's identity.
+pub type ItemIcons = HashMap<EntityId<kind::Item>, sqyre_ui::ItemVariants>;
+
 /// Every bound program's saved process icon bytes, by name key:
 /// the file beside its binding, when it is on disk and reads.
 /// The app's derived data for rows and fields that name a program
@@ -102,21 +107,73 @@ pub fn load_program_icons(library: &Library, data: &DataDir) -> HashMap<NameKey,
     icons
 }
 
+/// Every item's icon variants, by item, in the library's variant
+/// order. A file that does not read keeps its place as empty bytes,
+/// which show as no icon. Derived like [`load_program_icons`].
+pub fn load_item_icons(library: &Library, data: &DataDir) -> ItemIcons {
+    library
+        .programs()
+        .iter()
+        .flat_map(|(_, program)| program.items.entries())
+        .map(|(id, _, _)| {
+            let variants = library
+                .variant_files(data, id)
+                .iter()
+                .map(|path| Arc::from(std::fs::read(path).unwrap_or_default()))
+                .collect();
+            (id, variants)
+        })
+        .collect()
+}
+
+/// The icon of item `id`'s variant `variant`, when it reads.
+pub fn variant_icon(
+    library: &Library,
+    icons: &ItemIcons,
+    id: EntityId<kind::Item>,
+    variant: &EntityName<kind::Variant>,
+) -> Option<Arc<[u8]>> {
+    let mut names = library.variants(id)?.iter();
+    let at = names.position(|(name, _)| name.key() == variant.key())?;
+    let bytes = icons.get(&id)?.get(at)?;
+    (!bytes.is_empty()).then(|| bytes.clone())
+}
+
+/// The one icon that stands for item `id` beside its name: its
+/// Original variant, or its first that reads.
+pub fn item_icon(
+    library: &Library,
+    icons: &ItemIcons,
+    id: EntityId<kind::Item>,
+) -> Option<Arc<[u8]>> {
+    let original = EntityName::new(sqyre_domain::ORIGINAL_VARIANT);
+    variant_icon(library, icons, id, &original).or_else(|| {
+        let mut variants = icons.get(&id)?.iter();
+        variants.find(|bytes| !bytes.is_empty()).cloned()
+    })
+}
+
 /// The pickers' options, precomputed from the snapshot: points and
 /// search areas by program, items by program, and macros by name.
 /// Wire text is `Program~Name` (a whole search area, no cells).
-/// An option naming (or reaching into) a program carries that
-/// program's saved icon from `icons`, for the picker to paint.
-pub fn build_ref_options(library: &Library, icons: &HashMap<NameKey, Arc<[u8]>>) -> RefOptions {
+/// An item's option carries its icon from `item_icons`; one without,
+/// and any other option naming (or reaching into) a program, carries
+/// that program's from `icons`, for the picker to paint.
+pub fn build_ref_options(
+    library: &Library,
+    icons: &HashMap<NameKey, Arc<[u8]>>,
+    item_icons: &ItemIcons,
+) -> RefOptions {
     let mut points: Vec<RefOption> = Vec::new();
     let mut areas: Vec<RefOption> = Vec::new();
     let mut items: Vec<RefOption> = Vec::new();
     for (program_name, program) in library.programs().iter() {
         let program_str = program_name.as_str();
         let icon = || icons.get(program_name.key()).cloned();
-        for (item_name, _item) in program.items.iter() {
+        for (id, item_name, _item) in program.items.entries() {
             let wire = format!("{program_str}{PROGRAM_DELIMITER}{}", item_name.as_str());
-            items.push(stamped(wire.clone(), wire, icon()));
+            let icon = item_icon(library, item_icons, id).or_else(icon);
+            items.push(stamped(wire.clone(), wire, icon));
         }
         let mut point_names: BTreeMap<NameKey, String> = BTreeMap::new();
         let mut area_names: BTreeMap<NameKey, String> = BTreeMap::new();
@@ -191,12 +248,12 @@ pub fn build_ref_options(library: &Library, icons: &HashMap<NameKey, Arc<[u8]>>)
     ])
 }
 
-/// One reference option with its program's saved icon stamped,
-/// when it has one.
+/// One reference option with its saved icon stamped, when it has
+/// one.
 fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
     let option = RefOption::new(label, wire);
     match icon {
-        Some(icon) => option.with_program_icon(icon),
+        Some(icon) => option.with_saved_icon(icon),
         None => option,
     }
 }
@@ -218,7 +275,6 @@ pub fn collect_live_filters(library: &Library) -> Vec<sqyre_domain::TagName> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::EntityName;
 
     #[test]
     fn lookup_distinguishes_missing() {
@@ -231,7 +287,7 @@ mod tests {
 
     #[test]
     fn ref_options_include_macros_by_name() {
-        let options = build_ref_options(&Library::default(), &HashMap::new());
+        let options = build_ref_options(&Library::default(), &HashMap::new(), &HashMap::new());
         assert!(options.for_kind(EntityKind::Macro).is_empty());
         let _ = EntityName::<kind::Macro>::new("Farm");
     }

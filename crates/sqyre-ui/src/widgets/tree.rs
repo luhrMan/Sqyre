@@ -11,9 +11,10 @@ use egui_ltreeview::{
     TreeViewState,
 };
 use sqyre_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
-use sqyre_theme::{ActionPastels, Color, Line, Radius};
+use sqyre_theme::{ActionPastels, Color, Line, Radius, Theme};
 
 use super::drawn::{Pen, Points};
+use super::texture::TextureStore;
 use crate::path::Path;
 use crate::shell::to_egui_color;
 use crate::widgets::icon::{self, ActionIconSpec};
@@ -72,9 +73,10 @@ pub struct TreeRow {
     pub pills: Vec<String>,
     /// The row tooltip's `(label, value)` lines, in form order.
     pub tip: Vec<(String, String)>,
-    /// Image Search only: its resolved targets tinted by filter
-    /// inclusion, shown under the tip lines (`action-tree.md`).
-    pub targets_tip: Vec<(String, crate::TargetTint)>,
+    /// Image Search only: its tag filters' items, then the set it
+    /// will search, as icon grids under the tip lines
+    /// (`action-tree.md`).
+    pub targets_tip: std::sync::Arc<[crate::TargetGroup]>,
     /// The saved process icon of the first program this action
     /// references, when the app stamped one: painted between
     /// the label and its pills (`lists.md`, `action-tree.md`).
@@ -148,15 +150,10 @@ struct Rows {
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
     known: sqyre_domain::KnownVariableNames,
-    include_color: egui::Color32,
-    exclude_color: egui::Color32,
     /// The selected action, for Shift+F10 on its row.
     selected: Option<EntityId<kind::Action>>,
     /// A context-menu pick made inside a row's `label_ui`.
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
-    /// A painted row held the keyboard this frame (the shell's
-    /// arrow-key gate, shared with grouped lists).
-    focused: std::rc::Rc<Cell<bool>>,
     /// Rows' stamped program icons resolved to textures for this
     /// frame, by node.
     program_icons: HashMap<TreeNode, egui::TextureId>,
@@ -176,7 +173,11 @@ fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color {
 }
 
 impl Rows {
-    fn label_ui(&self, row: &TreeRow, tree_focused: bool) -> impl FnMut(&mut egui::Ui) {
+    fn label_ui(
+        &self,
+        row: &TreeRow,
+        tree_focused: bool,
+    ) -> impl FnMut(&mut egui::Ui, &mut TextureStore, &Theme) {
         let icon = row.icon.clone();
         let label = row.label.clone();
         let category = row.category;
@@ -193,7 +194,6 @@ impl Rows {
         let else_visible = row.else_visible;
         let is_selected = self.selected == Some(node.owner());
         let menu_pick = self.menu_pick.clone();
-        let focused = self.focused.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
         let targets_tip = row.targets_tip.clone();
@@ -201,9 +201,7 @@ impl Rows {
         let pill_fill = self.pill_fill;
         let warning = self.warning;
         let known = self.known.clone();
-        let include_color = self.include_color;
-        let exclude_color = self.exclude_color;
-        move |ui: &mut egui::Ui| {
+        move |ui: &mut egui::Ui, textures: &mut TextureStore, theme: &Theme| {
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
             // Pills are measured first so the label elides to what
@@ -290,11 +288,13 @@ impl Rows {
                 };
                 let label_max = (ui.available_width() - pills_width - gap - icon_w).max(0.0);
                 let shown = super::elide::elided_shown(ui, &label, label_max);
-                let response = if disabled {
-                    ui.label(egui::RichText::new(&shown).color(weak))
-                } else {
-                    ui.label(&shown)
-                };
+                let mut name = egui::RichText::new(&shown);
+                if disabled {
+                    name = name.color(weak);
+                }
+                // Not selectable: selecting its text would keep the
+                // row's own clicks and drags from the tree.
+                let response = ui.add(egui::Label::new(name).selectable(false));
                 super::labeled(&response, egui::Role::Label, true, &label);
                 if shown != label {
                     super::elide::hover_shows_full(ui, &response, &label);
@@ -341,7 +341,8 @@ impl Rows {
                     }
                 }
                 if problem {
-                    ui.label(egui::RichText::new("⚠").color(danger));
+                    let mark = egui::RichText::new("⚠").color(danger);
+                    ui.add(egui::Label::new(mark).selectable(false));
                 }
             });
             // The row's context menu (`action-tree.md`): a
@@ -350,14 +351,13 @@ impl Rows {
             let sense = ui.interact(
                 rect,
                 ui.make_persistent_id(("tree-row-sense", node)),
-                egui::Sense::click(),
+                egui::Sense::hover(),
             );
-            if sense.has_focus() {
-                focused.set(true);
-            }
-            let secondary = sense.secondary_clicked();
+            // Read, not sensed: a click area over the row would keep
+            // its left clicks from the tree.
+            let secondary = sense.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked());
             let keyed = is_selected
-                && (tree_focused || sense.has_focus())
+                && tree_focused
                 && ui.input(|i| {
                     i.events.iter().any(|event| {
                         matches!(
@@ -440,20 +440,18 @@ impl Rows {
             );
             // Hovering the row shows its fields in a tooltip
             // (`fields.md` pills and tips), anchored on the row;
-            // an Image Search row's resolved targets follow,
-            // tinted by filter inclusion (`action-tree.md`).
+            // an Image Search row's item grids follow
+            // (`action-tree.md`).
             if !tip.is_empty() || !targets_tip.is_empty() {
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     for (label, value) in &tip {
                         ui.label(format!("{label}: {value}"));
                     }
-                    for (name, tint) in &targets_tip {
-                        let (glyph, color) = match tint {
-                            crate::TargetTint::Include => ("+", include_color),
-                            crate::TargetTint::Exclude => ("−", exclude_color),
-                            crate::TargetTint::None => continue,
-                        };
-                        ui.label(egui::RichText::new(format!("{name} {glyph}")).color(color));
+                    // One cell size for every grid, by the longest.
+                    let longest = targets_tip.iter().map(|group| group.cells.len()).max();
+                    let side = super::icon_grid::tip_cell_side(ui, longest.unwrap_or(0));
+                    for group in targets_tip.iter() {
+                        super::icon_grid::target_group(ui, textures, theme, group, side);
                     }
                 });
             }
@@ -478,25 +476,6 @@ fn paint_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, side: Points, fill: Col
     );
     let fg = to_egui_color(fill.readable_on());
     icon::paint(ui.painter(), rect.expand(-1.0), spec, fg);
-}
-
-/// The theme-derived colours the tree paints with, handed over
-/// by the shell in one value.
-pub(crate) struct TreeChrome {
-    /// The one icon side every row paints its badge at.
-    pub(crate) icon_side: Points,
-    pub(crate) pastels: ActionPastels,
-    pub(crate) danger: egui::Color32,
-    /// The palette's success green, for a menu's add entry.
-    pub(crate) success: Color,
-    /// The pill fill (the palette's accent wash).
-    pub(crate) pill_fill: Color,
-    /// The theme warning colour (unknown variable chips).
-    pub(crate) warning: Color,
-    /// Target tint colours: included (run-start) and excluded
-    /// (run-stop) (`action-tree.md`).
-    pub(crate) include_tint: Color,
-    pub(crate) exclude_tint: Color,
 }
 
 /// One row of the shared tree shell (`lists.md`: the one tree view),
@@ -826,21 +805,21 @@ fn build_level<Id, F>(
 /// changes.
 pub(crate) fn tree_view(
     ui: &mut egui::Ui,
-    textures: &mut super::texture::TextureStore,
+    textures: &mut TextureStore,
+    theme: &Theme,
     path: &Path,
     rows: &[TreeRow],
     selected: Option<EntityId<kind::Action>>,
-    chrome: &TreeChrome,
     known: &sqyre_domain::KnownVariableNames,
 ) -> TreeOutcome {
-    let icon_side = chrome.icon_side;
+    let icon_side = Points::from(sqyre_theme::Size::Icon);
+    let palette = theme.palette();
     let row_height = ui.spacing().interact_size.y.max(icon_side.get());
     let by_node: HashMap<TreeNode, usize> = rows
         .iter()
         .enumerate()
         .map(|(index, row)| (row.node, index))
         .collect();
-    let focused = std::rc::Rc::new(Cell::new(false));
     let program_icons: HashMap<TreeNode, egui::TextureId> = rows
         .iter()
         .filter_map(|row| {
@@ -852,19 +831,16 @@ pub(crate) fn tree_view(
         .collect();
     let view = Rows {
         icon_side,
-        pastels: chrome.pastels,
+        pastels: palette.action_pastels,
         weak_color: ui.visuals().weak_text_color(),
         text_color: ui.visuals().text_color(),
-        danger_color: chrome.danger,
-        success_color: to_egui_color(chrome.success),
-        pill_fill: chrome.pill_fill,
-        warning: chrome.warning,
+        danger_color: to_egui_color(palette.danger),
+        success_color: to_egui_color(palette.success),
+        pill_fill: palette.accent_wash,
+        warning: palette.warning,
         known: known.clone(),
-        include_color: to_egui_color(chrome.include_tint),
-        exclude_color: to_egui_color(chrome.exclude_tint),
         selected,
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
-        focused: focused.clone(),
         program_icons,
     };
     let shell_rows: Vec<ShellRow<TreeNode>> = rows
@@ -887,10 +863,11 @@ pub(crate) fn tree_view(
             allow_drag_and_drop: true,
             row_height,
         },
-        &focused,
+        // These rows take no focus of their own; the tree has it.
+        &Cell::new(false),
         |index, tree_focused, ui| {
             let mut label = view.label_ui(&rows[index], tree_focused);
-            label(ui);
+            label(ui, textures, theme);
         },
     );
     let mut outcome = TreeOutcome::default();
@@ -1092,7 +1069,7 @@ mod tests {
             else_visible: false,
             pills: Vec::new(),
             tip: Vec::new(),
-            targets_tip: Vec::new(),
+            targets_tip: Vec::new().into(),
             program_icon: None,
         }
     }

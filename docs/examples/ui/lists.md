@@ -9,7 +9,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Rows
 
 - A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem badge and a tooltip. A label that does not fit is cut short ([surfaces.md](surfaces.md)).
-- A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. The label stays the row's name and its click.
+- A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
+- The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows each icon variant with its size in pixels. A cell selects, and opens its row menu, as a row does.
+- A cell of any icon grid shows only its item's icon, at its own proportions, or the Sqyre shield when the item has none; it never draws the item's name, which is its accessible name.
+- An item with several icon variants shows each in turn, one a second, wherever its icon shows in a grid; the cell never changes size.
 - A row may have a row menu of its commands ([shell.md](shell.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, actions), Disable keeps it in place, shows it disabled, and skips it wherever it would be used; its menu entry becomes **Enable**, which puts it back.
 - A row may be tinted by what it is (Image Search targets: included items in the run-start tint, excluded in the run-stop tint).
@@ -34,7 +37,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Selection and keys
 
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
-- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; Enter opens the selected row. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
+- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
 
 ## Examples
 
@@ -51,6 +54,13 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a row leads with a program icon → it is wider than the same label plain, paints the icon beside the label, and still clicks by its label
   `Test: crates/sqyre-ui/src/test.rs::a_row_with_a_program_icon_keeps_its_label_and_click`
   `Test: crates/sqyre-ui/src/widgets/list.rs::a_row_with_an_icon_is_wider_than_the_same_label_plain`
+
+- the one where Bag has icon variants and Rope has none → the item grid holds a cell named for each, and clicking a cell selects its item
+  `Test: crates/sqyre-app/src/lib.rs::the_item_grid_shows_every_item_and_selects_by_click`
+- the one where an item has no icon → its cell draws an image and no text
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::a_cell_without_an_icon_draws_the_shield_and_no_text`
+- the one where an item has three icon variants → its cell shows each in turn, one a second, then the first again; an item with one keeps it
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::variants_take_turns_each_second`
 
 ### Order
 
@@ -95,6 +105,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
   `Test: crates/sqyre-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+- the one where seven items stand three to a grid row and ↓, ↑, → and ← are pressed → ↓ and ↑ stay in the column and wrap within it, → from the last item reaches the first, and ← goes back
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_and_wrap`
 - the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window
   `Test: crates/sqyre-app/src/lib.rs::an_outside_selection_scrolls_into_view`
 - the one where the palette stands on its last row and ↓ is pressed, then ↑ → the selection wraps to the first row and back to the last

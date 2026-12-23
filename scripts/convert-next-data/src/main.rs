@@ -31,6 +31,9 @@
 //!   omitted, as the new `StackSize` defaults to 1 with no sentinel.
 //! - atlases: a member `{name, kind: point|search_area}` becomes
 //!   `{point: name}` / `{searcharea: name}`.
+//! - collections: folded into search areas. A collection's `rows`/`cols`
+//!   move onto the search area it names, in every resolution that has it;
+//!   an atlas's `collections`/`disabled` names become `searcharea` members.
 //! - overlay buttons: snake_case keys (`corner_radius`, `icon_color`, ...)
 //!   take their new wire names (`cornerradius`, `iconcolor`, ...).
 //! - macro `variables`: a list of `{name, ...}` becomes a mapping keyed by
@@ -351,8 +354,9 @@ fn convert_variables(macro_map: &mut Mapping, macro_name: &str, report: &mut Rep
 fn convert_program(entry: &mut Mapping, program: &str, report: &mut Report) {
     convert_items(entry, program, report);
     convert_coordinates(entry, program, report);
+    let areas = convert_collections(entry, program, report);
     convert_named_section(entry, "masks", program, report);
-    convert_atlases(entry, program, report);
+    convert_atlases(entry, program, &areas, report);
     convert_overlay_buttons(entry, program, report);
 }
 
@@ -464,7 +468,132 @@ fn convert_coordinates(entry: &mut Mapping, program: &str, report: &mut Report) 
     }
 }
 
-fn convert_atlases(entry: &mut Mapping, program: &str, report: &mut Report) {
+/// Old collections were a grid over a search area; the grid is now the
+/// search area's own `rows`/`cols`. Moves each grid onto its search area
+/// and returns collection name -> search area name for the atlases.
+fn convert_collections(
+    entry: &mut Mapping,
+    program: &str,
+    report: &mut Report,
+) -> BTreeMap<String, String> {
+    let mut areas = BTreeMap::new();
+    let Some(collections) = entry.remove("collections") else {
+        return areas;
+    };
+    let Value::Mapping(collections) = collections else {
+        report.error(format!("programs/{program}/collections: not a mapping"));
+        return areas;
+    };
+    for (key, value) in collections {
+        let name = key.as_str().unwrap_or_default().to_owned();
+        let path = format!("programs/{program}/collections/{name}");
+        let Value::Mapping(mut collection) = value else {
+            report.error(format!("{path}: entry is not a mapping"));
+            continue;
+        };
+        drop_name(&mut collection, &name, &path, report);
+        let Some(area) = collection
+            .remove("searcharea")
+            .and_then(|v| v.as_str().map(str::to_owned))
+        else {
+            report.error(format!("{path}: names no search area"));
+            continue;
+        };
+        let grid: Vec<(&str, Value)> = ["rows", "cols"]
+            .into_iter()
+            .filter_map(|side| collection.remove(side).map(|size| (side, size)))
+            .collect();
+        if !collection.is_empty() {
+            report.error(format!("{path}: unhandled keys in {collection:?}"));
+            continue;
+        }
+        let mut found = false;
+        let buckets = entry.get_mut("coordinates").and_then(Value::as_mapping_mut);
+        for (_, bucket) in buckets.into_iter().flat_map(|b| b.iter_mut()) {
+            let Some(target) = bucket
+                .get_mut("searchareas")
+                .and_then(|areas| areas.get_mut(area.as_str()))
+                .and_then(Value::as_mapping_mut)
+            else {
+                continue;
+            };
+            found = true;
+            for (side, size) in &grid {
+                match target.get(*side) {
+                    Some(old) if old != size => report.error(format!(
+                        "{path}: search area {area:?} already has {side} {old:?}, not {size:?}"
+                    )),
+                    _ => {
+                        target.insert(Value::String((*side).into()), size.clone());
+                    }
+                }
+            }
+        }
+        if !found {
+            report.error(format!("{path}: search area {area:?} does not exist"));
+            continue;
+        }
+        report.bump("collections: grid moved onto its search area");
+        areas.insert(name, area);
+    }
+    areas
+}
+
+/// An atlas's old `collections` (and `disabled`) name lists become members.
+fn convert_atlas_collections(
+    atlas: &mut Mapping,
+    areas: &BTreeMap<String, String>,
+    path: &str,
+    report: &mut Report,
+) {
+    let mut names = |key: &str| -> Vec<String> {
+        match atlas.remove(key) {
+            None => Vec::new(),
+            Some(Value::Sequence(list)) if list.iter().all(|v| v.as_str().is_some()) => list
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect(),
+            Some(other) => {
+                report.error(format!(
+                    "{path}/{key}: unexpected shape {}",
+                    kind_of(&other)
+                ));
+                Vec::new()
+            }
+        }
+    };
+    let collections = names("collections");
+    let disabled = names("disabled");
+    if collections.is_empty() {
+        return;
+    }
+    if atlas.contains_key("members") {
+        report.error(format!("{path}: has both collections and members"));
+        return;
+    }
+    let mut members = Vec::new();
+    for name in collections {
+        let Some(area) = areas.get(&name) else {
+            report.error(format!("{path}: collection {name:?} does not exist"));
+            continue;
+        };
+        let mut member = Mapping::new();
+        member.insert("searcharea".into(), area.as_str().into());
+        if disabled.contains(&name) {
+            member.insert("enabled".into(), false.into());
+        }
+        members.push(Value::Mapping(member));
+        report.bump("atlases: collection rewritten as a search area member");
+    }
+    atlas.insert("members".into(), Value::Sequence(members));
+}
+
+fn convert_atlases(
+    entry: &mut Mapping,
+    program: &str,
+    areas: &BTreeMap<String, String>,
+    report: &mut Report,
+) {
     let Some(atlases) = entry.get_mut("atlases").and_then(Value::as_mapping_mut) else {
         return;
     };
@@ -476,6 +605,7 @@ fn convert_atlases(entry: &mut Mapping, program: &str, report: &mut Report) {
             continue;
         };
         drop_name(atlas, atlas_name, &path, report);
+        convert_atlas_collections(atlas, areas, &path, report);
         let Some(members) = atlas.get_mut("members").and_then(Value::as_sequence_mut) else {
             continue;
         };

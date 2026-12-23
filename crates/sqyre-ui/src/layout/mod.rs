@@ -94,7 +94,11 @@ pub(crate) fn show_place(
             contents,
         ),
         Place::Center => {
-            egui::CentralPanel::default().show(ui, contents);
+            // The side panels' frame, so the three panels' heads and
+            // feet stand on the same lines (`layout.md`).
+            egui::CentralPanel::default()
+                .frame(egui::Frame::side_top_panel(ui.style()))
+                .show(ui, contents);
         }
         Place::Window => {
             let title = place_title(path);
@@ -117,13 +121,36 @@ fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut 
 /// A pinned foot strip at the bottom of the panel `ui` sits in
 /// (`layout.md`): egui's bottom panel reserves its height first,
 /// so shown before the panel's scrolling content it stays
-/// visible while that content scrolls above it.
+/// visible while that content scrolls above it. Its buttons start
+/// at the panel's content edge, and its separator crosses the
+/// panel's padding to both of the panel's edges.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
 pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut egui::Ui)) {
-    egui::Panel::bottom(*id).show(ui, contents);
+    // egui's own line stops at the padding of the panel the foot
+    // sits in, so the foot draws its line itself.
+    let mut frame = egui::Frame::side_top_panel(ui.style());
+    frame.inner_margin.left = 0;
+    frame.inner_margin.right = 0;
+    let strip = egui::Panel::bottom(*id)
+        .frame(frame)
+        .show_separator_line(false)
+        .show(ui, contents)
+        .response
+        .rect;
+    let padding = ui
+        .stack()
+        .iter()
+        .find(|level| level.kind() == Some(egui::UiKind::Frame))
+        .map_or(egui::Margin::ZERO, |level| level.frame().inner_margin);
+    let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+    ui.painter().hline(
+        (strip.left() - padding.leftf())..=(strip.right() + padding.rightf()),
+        strip.top() + stroke.width / 2.0,
+        stroke,
+    );
 }
 
 /// A window's title from its path's last named segment.
@@ -137,6 +164,62 @@ fn place_title(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The feet of the left, centre and right panels are one band
+    /// (`layout.md`): one separator height, each line reaching the
+    /// panel edges, so together they cross the whole window.
+    #[test]
+    fn panel_feet_share_one_line_across_the_window() {
+        let ctx = egui::Context::default();
+        let mut output = egui::FullOutput::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 600.0));
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            output = ctx.run_ui(input, |ui| {
+                for (place, name) in [
+                    (Place::Left, "left"),
+                    (Place::Right, "right"),
+                    (Place::Center, "centre"),
+                ] {
+                    show_place(ui, place, &Path::root(), |ui| {
+                        // A view's node nests its own `Ui` in the panel's.
+                        ui.push_id("node", |ui| {
+                            foot(ui, &ui.make_persistent_id(name), |ui| {
+                                centred_row(ui, |ui| ui.label(name));
+                            });
+                        });
+                    });
+                }
+            });
+            output.textures_delta.clear();
+        }
+        let mut lines: Vec<(egui::Rangef, f32)> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| {
+                let egui::Shape::LineSegment { points: [a, b], .. } = &clipped.shape else {
+                    return None;
+                };
+                let visible = egui::Rangef::new(a.x, b.x).intersection(clipped.clip_rect.x_range());
+                (a.y == b.y).then_some((visible, a.y))
+            })
+            .collect();
+        lines.sort_by(|a, b| a.0.min.total_cmp(&b.0.min));
+        let [left, centre, right] = lines[..] else {
+            panic!("one separator per foot: {lines:?}");
+        };
+        assert_eq!(left.1, centre.1, "left and centre feet: {lines:?}");
+        assert_eq!(right.1, centre.1, "right and centre feet: {lines:?}");
+        // A side panel keeps its own vertical separator's width free.
+        let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
+        assert!(close(left.0.min, screen.left()), "{lines:?}");
+        assert!(close(left.0.max, centre.0.min), "{lines:?}");
+        assert!(close(centre.0.max, right.0.min), "{lines:?}");
+        assert!(close(right.0.max, screen.right()), "{lines:?}");
+    }
 
     #[test]
     fn place_title_uses_last_named_segment() {

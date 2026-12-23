@@ -76,7 +76,7 @@ pub(crate) fn picker_slot(
     picked
 }
 
-/// One picker-menu row: the program's saved icon beside the
+/// One picker-menu row: the saved icon beside the
 /// option's label when the option carries one, then the choice
 /// button itself.
 #[expect(
@@ -91,9 +91,9 @@ fn option_row(
 ) {
     crate::layout::centred_row(ui, |ui| {
         if let Some(tex) = option
-            .program_icon
+            .saved_icon
             .as_deref()
-            .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+            .and_then(|bytes| textures.bytes(ui.ctx(), "saved-icon", bytes))
         {
             texture_icon(ui, tex.id());
         }

@@ -294,7 +294,11 @@ const BRAND_PX: u32 = 128;
 
 /// The shield texture for the brand button: the full shield, or
 /// with the S knocked out while it animates.
-fn brand_texture(ui: &egui::Ui, textures: &mut TextureStore, shell: bool) -> egui::TextureHandle {
+pub(super) fn brand_texture(
+    ui: &egui::Ui,
+    textures: &mut TextureStore,
+    shell: bool,
+) -> egui::TextureHandle {
     let (key, name) = if shell {
         (TextureKey::BrandShell, "sqyre-brand-shell")
     } else {

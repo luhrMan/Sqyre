@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use std::num::NonZeroU32;
 
 use sqyre_domain::{
-    kind, Action, Bounded, ColorSource, CoordRef, Count, EntityKind, FieldMut, FieldSpec, ItemRef,
-    Key, KeyedRows, NameKey, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName,
-    Visit,
+    kind, Action, Bounded, ColorSource, CoordRef, Count, EntityKind, FieldMut, FieldSpec, Key,
+    KeyedRows, NameKey, NumberMut, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter,
+    TagName, Visit,
 };
 
 use crate::intent::Intent;
@@ -134,43 +134,27 @@ fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool
 fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
     let mut changed = false;
     changed |= scoped(cx, Segment::Field("disabled"), |cx| {
-        let path = cx.path().clone();
-        let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-        widgets::form_pair_frame(ui, theme, |ui| {
-            crate::layout::centred_row(ui, |ui| {
-                let mut row =
-                    ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-                field_mark(&mut row, "Disabled", "", &[]);
-                widgets::checkbox(row.ui(), "", &mut action.flags.disabled, "Disabled")
-            })
+        form_pair(cx, "Disabled", "", &[], |row| {
+            widgets::checkbox(row.ui(), "", &mut action.flags.disabled, "Disabled")
         })
-        .inner
     });
     if action.has_else() {
         changed |= scoped(cx, Segment::Field("elseenabled"), |cx| {
-            let path = cx.path().clone();
-            let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-            widgets::form_pair_frame(ui, theme, |ui| {
-                crate::layout::centred_row(ui, |ui| {
-                    let mut row =
-                        ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-                    // Enabling the branch reads "Add else" while it is
-                    // hidden (`action-tree.md`).
-                    let mut on = action.else_folder_visible();
-                    let label = if on { "Else" } else { "Add else" };
-                    field_mark(&mut row, label, "", &[]);
-                    let toggled = widgets::checkbox(row.ui(), "", &mut on, label);
-                    if toggled {
-                        if on {
-                            action.enable_else_folder();
-                        } else {
-                            action.disable_else_folder();
-                        }
+            // Enabling the branch reads "Add else" while it is
+            // hidden (`action-tree.md`).
+            let mut on = action.else_folder_visible();
+            let label = if on { "Else" } else { "Add else" };
+            form_pair(cx, label, "", &[], |row| {
+                let toggled = widgets::checkbox(row.ui(), "", &mut on, label);
+                if toggled {
+                    if on {
+                        action.enable_else_folder();
+                    } else {
+                        action.disable_else_folder();
                     }
-                    toggled
-                })
+                }
+                toggled
             })
-            .inner
         });
     }
     show_form_dyn(cx, &mut action.kind);
@@ -268,7 +252,7 @@ fn generic_edit(
             edit_value(cx, spec, FieldMut::Nested(value))
         }
         FieldMut::Toggle(value) => {
-            let changed = form_pair(cx, spec, problems, |row| {
+            let changed = form_pair(cx, spec.label, spec.help, problems, |row| {
                 let mut on = value.on().is_some();
                 let toggled = widgets::checkbox(row.ui(), "", &mut on, spec.label);
                 if toggled {
@@ -292,14 +276,18 @@ fn generic_edit(
             field_mark(row, spec.label, spec.help, problems);
             edit_value(row, spec, field)
         }),
-        field => form_pair(cx, spec, problems, |row| edit_value(row, spec, field)),
+        field => form_pair(cx, spec.label, spec.help, problems, |row| {
+            edit_value(row, spec, field)
+        }),
     })
 }
 
-/// One form field's bordered pair: the field icon, then `edit`.
+/// One form field's bordered pair: the field icon, the pair's
+/// separator, then `edit`.
 fn form_pair(
     cx: &mut ShowCx<'_>,
-    spec: &'static FieldSpec,
+    label: &str,
+    help: &str,
     problems: &[crate::Problem],
     edit: impl FnOnce(&mut ShowCx<'_>) -> bool,
 ) -> bool {
@@ -308,7 +296,8 @@ fn form_pair(
     widgets::form_pair_frame(ui, theme, |ui| {
         crate::layout::centred_row(ui, |ui| {
             let mut row = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-            field_mark(&mut row, spec.label, spec.help, problems);
+            field_mark(&mut row, label, help, problems);
+            widgets::pair_separator(row.ui(), theme);
             edit(&mut row)
         })
     })
@@ -338,20 +327,11 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         (FieldMut::Area(value), Some(geometry)) => {
             let program = area_program(value);
             let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
-                let path = cx.path().clone();
-                let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-                widgets::form_pair_frame(ui, theme, |ui| {
-                    crate::layout::centred_row(ui, |ui| {
-                        let mut row = ShowCx::new_for_walk(
-                            ui, path, view_cx, intents, theme, place, textures,
-                        );
-                        field_mark(&mut row, spec.label, spec.help, &problems);
-                        coord_edit(&mut row, spec, &value.to_wire(), program, |wire| {
-                            *value = CoordRef::parse(wire);
-                        })
+                form_pair(cx, spec.label, spec.help, &problems, |row| {
+                    coord_edit(row, spec, &value.to_wire(), program, |wire| {
+                        *value = CoordRef::parse(wire);
                     })
                 })
-                .inner
             });
             if let CoordRef::Entity(target) = &mut *value {
                 changed |= scoped(cx, Segment::Field(spec.key), |cx| {
@@ -497,60 +477,11 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             changed
         }),
-        FieldMut::Number(number) => match number {
-            sqyre_domain::NumberMut::Int(value) => {
-                widgets::unbounded_i64(cx.ui(), spec.label, value)
-            }
-            sqyre_domain::NumberMut::Float(value) => {
-                widgets::unbounded_f64(cx.ui(), spec.label, value)
-            }
-            sqyre_domain::NumberMut::Byte(value) => stepper_u8(cx.ui(), spec.label, value),
-            sqyre_domain::NumberMut::Positive(value) => stepper_nonzero(cx.ui(), spec.label, value),
-            sqyre_domain::NumberMut::OptionalPositive(value) => {
-                let range = Bounded::new(spec.label, 1.0, 1_000_000.0);
-                widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
-            }
-            sqyre_domain::NumberMut::OptionalFloat(value) => {
-                let range = Bounded::new(spec.label, 0.0, 1_000_000.0);
-                widgets::bounded_optional_f64(cx.ui(), spec.label, value, &range, spec.unit)
-            }
-        },
-        FieldMut::Bounded(number, range) => match number {
-            sqyre_domain::NumberMut::Int(value) => {
-                widgets::bounded_i64(cx.ui(), spec.label, value, &range, spec.unit)
-            }
-            sqyre_domain::NumberMut::Float(value) => {
-                widgets::bounded_f64(cx.ui(), spec.label, value, &range, spec.unit)
-            }
-            sqyre_domain::NumberMut::Byte(value) => {
-                let mut tmp = i32::from(*value);
-                let changed =
-                    widgets::bounded_i64(cx.ui(), spec.label, &mut tmp, &range, spec.unit);
-                if changed {
-                    *value = tmp.clamp(0, 255) as u8;
-                }
-                changed
-            }
-            sqyre_domain::NumberMut::Positive(value) => {
-                let mut tmp = value.get() as i32;
-                let changed =
-                    widgets::bounded_i64(cx.ui(), spec.label, &mut tmp, &range, spec.unit);
-                if changed {
-                    *value = NonZeroU32::new(tmp.max(1) as u32).expect("clamped positive");
-                }
-                changed
-            }
-            sqyre_domain::NumberMut::OptionalPositive(value) => {
-                widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
-            }
-            sqyre_domain::NumberMut::OptionalFloat(value) => {
-                widgets::bounded_optional_f64(cx.ui(), spec.label, value, &range, spec.unit)
-            }
-        },
-        FieldMut::Positive(value) => stepper_nonzero(cx.ui(), spec.label, value),
+        FieldMut::Number(value) => number_edit(cx, spec, value, None),
+        FieldMut::Bounded(value, range) => number_edit(cx, spec, value, Some(&range)),
+        FieldMut::Positive(value) => number_edit(cx, spec, NumberMut::Positive(value), None),
         FieldMut::OptionalPositive(value) => {
-            let range = Bounded::new(spec.label, 1.0, 1_000_000.0);
-            widgets::bounded_optional_u32(cx.ui(), spec.label, value, &range, spec.unit)
+            number_edit(cx, spec, NumberMut::OptionalPositive(value), None)
         }
         FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
             let mut text = value.as_display();
@@ -827,7 +758,7 @@ fn item_refs_edit(
 ) -> bool {
     let mut changed = false;
     let mut remove_at = None;
-    let tints = cx.target_tints();
+    let looks = cx.target_looks();
     let include_tint = to_egui_color(cx.theme().palette().run_start);
     let exclude_tint = to_egui_color(cx.theme().palette().run_stop);
     cx.vertical(|cx| {
@@ -836,20 +767,20 @@ fn item_refs_edit(
             let mut text = item.to_wire();
             // Each picked row tinted by whether a filter includes
             // or excludes its item (`action-tree.md`).
-            let tint = match tints.get(index) {
-                Some(crate::TargetTint::Include) => Some(include_tint),
-                Some(crate::TargetTint::Exclude) => Some(exclude_tint),
-                _ => None,
+            let look = looks.get(index).cloned().unwrap_or_default();
+            let tint = match look.tint {
+                crate::TargetTint::Include => Some(include_tint),
+                crate::TargetTint::Exclude => Some(exclude_tint),
+                crate::TargetTint::None => None,
             };
-            let program = item_program(item);
             {
-                let (ui, view_cx, _intents, theme, _place, textures) = cx.parts();
+                let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
                 widgets::pair_frame(ui, theme, |ui| {
                     crate::layout::centred_row(ui, |ui| {
                         // An item reference leads its editor with
-                        // that program's saved icon (`fields.md`).
-                        if let Some(program) = &program {
-                            paint_program_icon(ui, textures, view_cx, program);
+                        // the item's saved icon (`fields.md`).
+                        if let Some(bytes) = &look.saved_icon {
+                            paint_saved_icon(ui, textures, bytes);
                         }
                         let reserve = widgets::bare_icon_width(ui);
                         let edited = match tint {
@@ -1013,53 +944,45 @@ fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn Ke
     false
 }
 
-fn stepper_u8(ui: &mut egui::Ui, label: &str, value: &mut u8) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        if widgets::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            *value = value.saturating_sub(1);
-            changed = true;
+/// The one number editor, over each shape a number is stored in.
+fn number_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    value: NumberMut<'_>,
+    range: Option<&Bounded>,
+) -> bool {
+    let optional_range = Bounded::new(spec.label, 0.0, 1_000_000.0);
+    match value {
+        NumberMut::Int(value) => widgets::number(cx, spec, value, range),
+        NumberMut::Float(value) => widgets::number(cx, spec, value, range),
+        NumberMut::Byte(value) => widgets::number(cx, spec, value, range),
+        NumberMut::Positive(value) => positive_edit(cx, spec, value, range),
+        NumberMut::OptionalPositive(value) => {
+            let range = range.unwrap_or(&optional_range);
+            let first = NonZeroU32::new(range.min as u32).unwrap_or(NonZeroU32::MIN);
+            widgets::optional(cx, spec.label, value, first, |cx, value| {
+                positive_edit(cx, spec, value, Some(range))
+            })
         }
-        ui.label(value.to_string());
-        if widgets::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value = value.saturating_add(1);
-            changed = true;
+        NumberMut::OptionalFloat(value) => {
+            let range = range.unwrap_or(&optional_range);
+            widgets::optional(cx, spec.label, value, range.min, |cx, value| {
+                widgets::number(cx, spec, value, Some(range))
+            })
         }
-    });
-    changed
+    }
 }
 
-fn stepper_nonzero(ui: &mut egui::Ui, label: &str, value: &mut NonZeroU32) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        if widgets::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            if let Some(next) = NonZeroU32::new(value.get().saturating_sub(1)) {
-                *value = next;
-            }
-            changed = true;
-        }
-        ui.label(value.to_string());
-        if widgets::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value = NonZeroU32::new(value.get().saturating_add(1)).expect("positive + 1");
-            changed = true;
-        }
-    });
+/// A positive number: an entry of 0 lands on 1.
+fn positive_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    value: &mut NonZeroU32,
+    range: Option<&Bounded>,
+) -> bool {
+    let mut number = value.get();
+    let changed = widgets::number(cx, spec, &mut number, range);
+    *value = NonZeroU32::new(number).unwrap_or(NonZeroU32::MIN);
     changed
 }
 
@@ -1079,9 +1002,19 @@ fn paint_program_icon(
     program: &NameKey,
 ) {
     if let Some(bytes) = cx.program_icon(program) {
-        if let Some(tex) = textures.bytes(ui.ctx(), "program-icon", &bytes) {
-            widgets::icon::texture_icon(ui, tex.id());
-        }
+        paint_saved_icon(ui, textures, &bytes);
+    }
+}
+
+/// Paint a saved icon's bytes at the one icon size, when they
+/// decode.
+fn paint_saved_icon(
+    ui: &mut egui::Ui,
+    textures: &mut crate::widgets::texture::TextureStore,
+    bytes: &[u8],
+) {
+    if let Some(tex) = textures.bytes(ui.ctx(), "saved-icon", bytes) {
+        widgets::icon::texture_icon(ui, tex.id());
     }
 }
 
@@ -1094,12 +1027,6 @@ fn point_program(value: &CoordRef<kind::Point>) -> Option<NameKey> {
 /// The program an area reference reaches into, when it names an
 /// entity.
 fn area_program(value: &CoordRef<kind::SearchArea>) -> Option<NameKey> {
-    value.program().map(|program| program.key().clone())
-}
-
-/// The program an item reference reaches into, when it names an
-/// item.
-fn item_program(value: &ItemRef) -> Option<NameKey> {
     value.program().map(|program| program.key().clone())
 }
 

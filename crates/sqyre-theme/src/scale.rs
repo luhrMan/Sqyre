@@ -52,8 +52,17 @@ impl Space {
 pub enum Size {
     /// Scrollbar width: a thin bar hard against the panel edge.
     ScrollBar,
+    /// The mark inside an icon square: a checkbox's check, a group's
+    /// open/closed arrow.
+    IconMark,
     /// List / chrome / process icon side.
     Icon,
+    /// The smallest item cell in a tooltip's icon grid.
+    TipCell,
+    /// The largest: a few items fill the tooltip's width.
+    TipCellMax,
+    /// An item cell in a list's icon grid.
+    GridCell,
     /// Soft floor for scrollable list / body panes.
     ScrollMin,
     /// Soft floor for editor panes needing more than a short scroll strip.
@@ -64,7 +73,11 @@ impl Size {
     pub const fn points(self) -> f32 {
         match self {
             Self::ScrollBar => 8.0,
+            Self::IconMark => 12.0,
             Self::Icon => 18.0,
+            Self::TipCell => 40.0,
+            Self::TipCellMax => 112.0,
+            Self::GridCell => 64.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
         }
@@ -123,7 +136,8 @@ const _: () = assert!(Space::Sm.points(Density::Compact) == 2.0);
 const _: () = assert!(Space::Sm.points(Density::Normal) == 4.0);
 const _: () = assert!(Space::Sm.points(Density::Spacious) == 6.0);
 const _: () = assert!(Space::Xl.points(Density::Normal) == Space::Xs.points(Density::Normal));
-const _: () = assert!(Size::ScrollBar.points() < Size::Icon.points());
+const _: () = assert!(Size::ScrollBar.points() < Size::IconMark.points());
+const _: () = assert!(Size::IconMark.points() < Size::Icon.points());
 const _: () = assert!(Size::Icon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
@@ -149,6 +163,7 @@ mod tests {
         assert!(Line::Mark.width() < Line::Focus.width());
         let sizes = [
             Size::ScrollBar,
+            Size::IconMark,
             Size::Icon,
             Size::ScrollMin,
             Size::EditorMin,

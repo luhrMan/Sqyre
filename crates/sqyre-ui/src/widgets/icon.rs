@@ -145,13 +145,29 @@ pub(crate) fn paint(
     }
 }
 
+/// `tex`'s size fitted into the one icon square, at its own
+/// proportions.
+pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId) -> egui::Vec2 {
+    let side = sqyre_theme::Size::Icon.points();
+    let size = ctx
+        .tex_manager()
+        .read()
+        .meta(tex)
+        .map(|meta| meta.resolution);
+    size.map_or(egui::Vec2::splat(side), |[w, h]| {
+        let (w, h) = (w as f32, h as f32);
+        egui::vec2(w, h) * super::image_view::fit_scale(w, h, side, side)
+    })
+}
+
 /// Allocate the one icon square and paint a texture in it (a
-/// program's saved process icon beside its name).
+/// program's or an item's saved icon beside its name).
 pub(crate) fn texture_icon(ui: &mut egui::Ui, tex: egui::TextureId) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
     let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE);
-    Pen::new(ui.painter()).image(tex, rect, uv, egui::Color32::WHITE);
+    let image = egui::Rect::from_center_size(rect.center(), fitted_size(ui.ctx(), tex));
+    Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
     response
 }
 

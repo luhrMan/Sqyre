@@ -188,6 +188,36 @@ impl<A: App> Harness<A> {
             .click_accesskit();
     }
 
+    /// Click the largest node whose label contains `needle` with the
+    /// pointer, for tree rows: they take presses, not AccessKit
+    /// clicks. Panics when absent.
+    pub fn pointer_click_largest_label_containing(&mut self, needle: &str) {
+        let pos = self
+            .inner
+            .query_all_by_label_contains(needle)
+            .map(|node| node.rect())
+            .max_by(|a, b| (a.width() * a.height()).total_cmp(&(b.width() * b.height())))
+            .unwrap_or_else(|| panic!("no node labelled containing {needle:?}"))
+            .center();
+        self.inner
+            .input_mut()
+            .events
+            .push(egui::Event::PointerMoved(pos));
+        self.run_steps(1);
+        for pressed in [true, false] {
+            self.inner
+                .input_mut()
+                .events
+                .push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            self.run_steps(1);
+        }
+    }
+
     /// Click the node labelled `label` after a bounded number of
     /// frames, for surfaces that never settle (several scroll
     /// areas repainting): scrolls into view, runs `steps` frames,
@@ -633,7 +663,7 @@ mod tests {
                     else_visible: false,
                     pills: Vec::new(),
                     tip: Vec::new(),
-                    targets_tip: Vec::new(),
+                    targets_tip: Vec::new().into(),
                     program_icon: icon,
                 }
             };
@@ -777,19 +807,19 @@ mod tests {
                     label: "Farm".into(),
                     hint: "Macro".into(),
                     icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
-                    program_icon: None,
+                    saved_icon: None,
                 },
                 crate::PaletteRowView {
                     label: "Fish".into(),
                     hint: "Macro".into(),
                     icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
-                    program_icon: None,
+                    saved_icon: None,
                 },
                 crate::PaletteRowView {
                     label: "Feed".into(),
                     hint: "Macro".into(),
                     icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
-                    program_icon: None,
+                    saved_icon: None,
                 },
             ];
             let outcome = cx.palette(
@@ -2056,9 +2086,7 @@ mod tests {
             let r = node.rect();
             [r.min.x, r.min.y, r.max.x, r.max.y]
         };
-        let stepper = harness
-            .label_rect("Decrease Blur")
-            .expect("the blur stepper renders");
+        let stepper = by_role(egui::accesskit::Role::SpinButton, "Blur");
         let blur_icon = by_role(egui::accesskit::Role::Label, "Blur");
         let sort_icon = by_role(egui::accesskit::Role::Label, "Sort by");
         assert!(
@@ -2075,6 +2103,106 @@ mod tests {
             (icon_centre - editor_centre).abs() < 1.0,
             "the field icon shares its editor's vertical centre: {blur_icon:?} vs {stepper:?}"
         );
+    }
+
+    /// A separator stands between a pair's leading icon and its
+    /// editor, one density gap from each, in a form field's pair
+    /// and in the search field alike (`layout.md`).
+    #[test]
+    fn a_separator_stands_between_a_pairs_icon_and_its_editor() {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        /// The x of each vertical line crossing `row`'s centre.
+        fn lines_across(output: &egui::FullOutput, row: [f32; 4]) -> Vec<f32> {
+            let centre = (row[1] + row[3]) / 2.0;
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::LineSegment { points: [a, b], .. }
+                        if a.x == b.x && a.y < centre && centre < b.y =>
+                    {
+                        Some(a.x)
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+        let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
+
+        let blank = ActionKind::blank(ActionType::ImageSearch);
+        let mut form = Harness::new(FormApp::new(blank));
+        form.run_steps(2);
+        if form.has_label("Advanced") {
+            form.click_label("Advanced");
+            form.run_steps(2);
+        }
+        let icon = form
+            .inner
+            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Blur")
+            .next()
+            .expect("the blur icon renders")
+            .rect();
+        let stepper = form
+            .inner
+            .query_all_by_role_and_label(egui::accesskit::Role::SpinButton, "Blur")
+            .next()
+            .expect("the blur stepper renders")
+            .rect();
+        let stepper = [stepper.min.x, stepper.min.y, stepper.max.x, stepper.max.y];
+        let lines = lines_across(form.inner.output(), stepper);
+        let between: Vec<f32> = lines
+            .into_iter()
+            .filter(|x| (icon.max.x..stepper[0]).contains(x))
+            .collect();
+        let [line] = between[..] else {
+            panic!("one separator between icon and editor: {between:?}");
+        };
+        assert!(
+            (line - icon.max.x - gap).abs() <= 1.0 && (stepper[0] - line - gap).abs() <= 1.0,
+            "one gap each side: {icon:?} | {line} | {stepper:?}"
+        );
+
+        let mut search = Harness::new(SearchApp::new(None));
+        search.run_steps(2);
+        let editor = search
+            .label_rect("Search things")
+            .expect("the search field renders");
+        let lines = lines_across(search.inner.output(), editor);
+        assert!(
+            lines.iter().any(|x| (editor[0] - x - gap).abs() <= 1.0),
+            "a separator leads the search editor: {lines:?} vs {editor:?}"
+        );
+    }
+
+    /// A number entry ends in the split S (`fields.md`): the upper
+    /// stroke increases, the lower one right below it decreases.
+    #[test]
+    fn a_number_entry_steps_by_the_split_s() {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        let blank = ActionKind::blank(ActionType::ImageSearch);
+        let mut harness = Harness::new(FormApp::new(blank));
+        harness.run_steps(2);
+        if harness.has_label("Advanced") {
+            harness.click_label("Advanced");
+            harness.run_steps(2);
+        }
+        let blur = |harness: &Harness<FormApp<ActionKind>>| match &harness.state().value {
+            ActionKind::ImageSearch(search) => search.blur,
+            other => panic!("unexpected {other:?}"),
+        };
+        let before = blur(&harness);
+        let up = harness.label_rect("Increase Blur").expect("upper stroke");
+        let down = harness.label_rect("Decrease Blur").expect("lower stroke");
+        assert_eq!((up[0], up[2]), (down[0], down[2]), "one column");
+        assert!((up[3] - down[1]).abs() < 0.5, "stacked: {up:?} {down:?}");
+        harness.click_label("Increase Blur");
+        harness.run_steps(2);
+        assert_eq!(blur(&harness), before + 1);
+        harness.click_label("Decrease Blur");
+        harness.run_steps(2);
+        assert_eq!(blur(&harness), before);
     }
 
     struct MenuRoot {

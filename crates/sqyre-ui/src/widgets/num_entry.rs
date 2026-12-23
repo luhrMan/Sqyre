@@ -1,246 +1,128 @@
-//! Number entry: a slider bounded by the field's one range, with
-//! steppers. The range bounds new entry; a stored out-of-range value
+//! Number entry: a value to type or drag, then the brand S split
+//! into its two strokes, the upper to increase and the lower to
+//! decrease. The range bounds new entry; a stored out-of-range value
 //! is kept as written and reported by validation (I20), so the entry
-//! shows its true value and the slider clamps only on interaction.
+//! shows its true value and clamps only on interaction.
 
-use sqyre_domain::Bounded;
-use std::num::NonZeroU32;
+use egui::emath::Numeric;
+use sqyre_domain::{Bounded, FieldSpec};
+use sqyre_theme::{brand_s, Radius, Size};
 
-use super::icon::{glyph, ButtonIcon};
+use super::drawn::{Pen, Points};
+use super::texture::{TextureKey, TextureStore};
+use crate::view::ShowCx;
 
-fn step(range: &Bounded) -> f64 {
-    let step = (range.max - range.min) / 100.0;
-    if step > 0.0 {
+/// One click's move: a hundredth of the range, in whole units for a
+/// whole number.
+fn step<N: Numeric>(range: Option<&Bounded>) -> f64 {
+    let step = range.map_or(0.1, |range| (range.max - range.min) / 100.0);
+    if N::INTEGRAL {
+        step.floor().max(1.0)
+    } else if step > 0.0 {
         step
     } else {
         1.0
     }
 }
 
-fn value_suffix(unit: Option<&str>) -> String {
-    unit.map_or_else(String::new, |u| format!(" {u}"))
-}
-
-/// Bounded `f64` entry. Returns whether the value changed.
-pub(crate) fn bounded_f64(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut f64,
-    range: &Bounded,
-    unit: Option<&str>,
+/// The one number entry. Returns whether the value changed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the number entry primitive wraps the raw egui DragValue"
+)]
+pub(crate) fn number<N: Numeric>(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    value: &mut N,
+    range: Option<&Bounded>,
 ) -> bool {
-    let mut changed = false;
+    let step = step::<N>(range);
+    let bounds = range.map_or(N::MIN.to_f64()..=N::MAX.to_f64(), |r| r.min..=r.max);
+    let suffix = spec.unit.map_or_else(String::new, |u| format!(" {u}"));
+    let (ui, _, _, theme, _, textures) = cx.parts();
     crate::layout::centred_row(ui, |ui| {
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            // A stepper move is explicit entry, so it lands in range.
-            *value = (*value - step(range)).clamp(range.min, range.max);
-            changed = true;
-        }
-        let slider = ui.add(
-            egui::Slider::new(value, range.min..=range.max)
-                .show_value(false)
-                .text(""),
+        // The field's pair is the box, so the value rests bare in it.
+        let rest = &mut ui.visuals_mut().widgets.inactive;
+        rest.weak_bg_fill = egui::Color32::TRANSPARENT;
+        rest.bg_stroke = egui::Stroke::NONE;
+        let entry = ui.add(
+            egui::DragValue::new(value)
+                .speed(step)
+                .range(bounds.clone())
+                .clamp_existing_to_range(false)
+                .max_decimals(2)
+                .suffix(suffix),
         );
-        super::labeled(&slider, egui::Role::Slider, true, label);
-        changed |= slider.changed();
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value = (*value + step(range)).clamp(range.min, range.max);
-            changed = true;
+        super::labeled(&entry, egui::Role::SpinButton, true, spec.label);
+        let accent = crate::shell::to_egui_color(theme.palette().accent);
+        let delta = split_s(ui, textures, spec.label, entry.rect.height(), accent);
+        if delta != 0.0 {
+            let next = value.to_f64() + delta * step;
+            *value = N::from_f64(next.clamp(*bounds.start(), *bounds.end()));
         }
-        ui.label(format!("{value:.2}{}", value_suffix(unit)));
-    });
-    changed
+        entry.changed() || delta != 0.0
+    })
 }
 
-/// Bounded `i32` entry.
-pub(crate) fn bounded_i64(
+/// The split S: `1.0` when its upper stroke is clicked, `-1.0` for
+/// its lower, else `0.0`.
+fn split_s(
     ui: &mut egui::Ui,
+    textures: &mut TextureStore,
     label: &str,
-    value: &mut i32,
-    range: &Bounded,
-    unit: Option<&str>,
-) -> bool {
-    let min = range.min.ceil() as i32;
-    let max = range.max.floor() as i32;
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        let one = step(range).max(1.0) as i32;
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            *value = (*value - one).clamp(min, max);
-            changed = true;
+    height: f32,
+    color: egui::Color32,
+) -> f64 {
+    let size = egui::vec2(Size::IconMark.points(), height);
+    let (rect, column) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let glyph = super::spinner::s_rect(rect.scale_from_center(brand_s::FACE_FILL));
+    let (upper, lower) = rect.split_top_bottom_at_fraction(0.5);
+    let mut delta = 0.0;
+    for (up, half, name) in [(true, upper, "Increase"), (false, lower, "Decrease")] {
+        let response = ui.interact(half, column.id.with(name), egui::Sense::click());
+        let name = format!("{name} {label}");
+        super::labeled(&response, egui::Role::Button, true, &name);
+        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
+            ui.label(&name);
+        });
+        let pen = Pen::new(ui.painter());
+        if response.hovered() || response.has_focus() {
+            let wash = ui.visuals().selection.bg_fill;
+            pen.rect_filled(half, Points::from(Radius::Xs), wash);
         }
-        let slider = ui.add(
-            egui::Slider::new(value, min..=max)
-                .show_value(false)
-                .text(""),
-        );
-        super::labeled(&slider, egui::Role::Slider, true, label);
-        changed |= slider.changed();
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value = (*value + one).clamp(min, max);
-            changed = true;
+        let key = TextureKey::StepperHalf { up };
+        let options = egui::TextureOptions::LINEAR;
+        let tex = textures.get_or_load(ui.ctx(), key, "sqyre-stepper", options, || {
+            let mask = brand_s::half_mask(up);
+            let ink = mask.alpha.iter().copied();
+            let pixels = ink.map(egui::Color32::from_white_alpha).collect();
+            egui::ColorImage::new([mask.w as usize, mask.h as usize], pixels)
+        });
+        pen.image(tex.id(), glyph, super::image_view::full_uv(), color);
+        if response.clicked() {
+            delta = if up { 1.0 } else { -1.0 };
         }
-        ui.label(format!("{value}{}", value_suffix(unit)));
-    });
-    changed
+    }
+    delta
 }
 
-/// Bounded optional `u32` entry: a set-toggle plus the bounded entry.
-pub(crate) fn bounded_optional_u32(
-    ui: &mut egui::Ui,
+/// An optional number: a set-toggle (starting at `first`), then
+/// `edit` while it is set.
+pub(crate) fn optional<T>(
+    cx: &mut ShowCx<'_>,
     label: &str,
-    value: &mut Option<NonZeroU32>,
-    range: &Bounded,
-    unit: Option<&str>,
+    value: &mut Option<T>,
+    first: T,
+    edit: impl FnOnce(&mut ShowCx<'_>, &mut T) -> bool,
 ) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
+    cx.horizontal(|row| {
         let mut on = value.is_some();
-        if super::checkbox::checkbox(ui, "", &mut on, label) {
-            changed = true;
-            *value = on.then(|| {
-                NonZeroU32::new(range.min.ceil().max(1.0) as u32)
-                    .expect("range min is positive here")
-            });
+        let toggled = super::checkbox::checkbox(row.ui(), "", &mut on, label);
+        if toggled {
+            *value = on.then_some(first);
         }
-        if let Some(inner) = value.as_mut() {
-            let min = range.min.ceil().max(1.0) as u32;
-            let max = range.max.floor() as u32;
-            let mut v = inner.get();
-            changed |= bounded_u32(ui, label, &mut v, min..=max, unit, range);
-            *inner = NonZeroU32::new(v).expect("bounded entry stays positive");
-        }
-    });
-    changed
-}
-
-fn bounded_u32(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut u32,
-    range: std::ops::RangeInclusive<u32>,
-    unit: Option<&str>,
-    bounded: &Bounded,
-) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        let one = step(bounded).max(1.0) as u32;
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            *value = (*value)
-                .saturating_sub(one)
-                .clamp(*range.start(), *range.end());
-            changed = true;
-        }
-        let slider = ui.add(
-            egui::Slider::new(value, range.clone())
-                .show_value(false)
-                .text(""),
-        );
-        super::labeled(&slider, egui::Role::Slider, true, label);
-        changed |= slider.changed();
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value = (*value + one).clamp(*range.start(), *range.end());
-            changed = true;
-        }
-        ui.label(format!("{value}{}", value_suffix(unit)));
-    });
-    changed
-}
-
-/// Bounded optional `f64` entry: a set-toggle plus the bounded entry.
-pub(crate) fn bounded_optional_f64(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut Option<f64>,
-    range: &Bounded,
-    unit: Option<&str>,
-) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        let mut on = value.is_some();
-        if super::checkbox::checkbox(ui, "", &mut on, label) {
-            changed = true;
-            *value = on.then_some(range.min);
-        }
-        if let Some(inner) = value.as_mut() {
-            changed |= bounded_f64(ui, label, inner, range, unit);
-        }
-    });
-    changed
-}
-
-/// Unbounded `i32` entry: steppers around the value.
-pub(crate) fn unbounded_i64(ui: &mut egui::Ui, label: &str, value: &mut i32) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            *value = value.saturating_sub(1);
-            changed = true;
-        }
-        ui.label(value.to_string());
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value = value.saturating_add(1);
-            changed = true;
-        }
-    });
-    changed
-}
-
-/// Unbounded `f64` entry: steppers around the value.
-pub(crate) fn unbounded_f64(ui: &mut egui::Ui, label: &str, value: &mut f64) -> bool {
-    let mut changed = false;
-    crate::layout::centred_row(ui, |ui| {
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::MINUS),
-            &format!("Decrease {label}"),
-        ) {
-            *value -= 0.1;
-            changed = true;
-        }
-        ui.label(format!("{value:.2}"));
-        if super::button::icon_button(
-            ui,
-            &ButtonIcon::Glyph(glyph::PLUS),
-            &format!("Increase {label}"),
-        ) {
-            *value += 0.1;
-            changed = true;
-        }
-    });
-    changed
+        value.as_mut().is_some_and(|value| edit(row, value)) || toggled
+    })
 }
 
 #[cfg(test)]
@@ -250,6 +132,7 @@ mod tests {
     #[test]
     fn step_is_a_hundredth_of_the_range() {
         let range = Bounded::new("blur", 0.0, 99.0);
-        assert!((step(&range) - 0.99).abs() < 1e-9);
+        assert!((step::<f64>(Some(&range)) - 0.99).abs() < 1e-9);
+        assert_eq!(step::<i32>(Some(&range)), 1.0, "a whole number steps whole");
     }
 }

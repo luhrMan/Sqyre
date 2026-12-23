@@ -105,7 +105,7 @@ fn build_style(theme: &Theme) -> egui::Style {
     spacing.window_margin = egui::Margin::same(gap as i8);
     spacing.menu_margin = egui::Margin::same(gap as i8);
     spacing.icon_width = Size::Icon.points();
-    spacing.icon_width_inner = gap;
+    spacing.icon_width_inner = Size::IconMark.points();
     spacing.icon_spacing = gap;
     spacing.slider_width = Size::EditorMin.points() + gap;
     // The widest an editor ever asks to be (`layout.md`): every
@@ -465,6 +465,7 @@ fn write_if_changed(path: &FsPath, contents: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_theme::{Density, Palette};
 
     #[test]
     fn window_icon_rasterizes() {
@@ -504,6 +505,7 @@ mod tests {
         assert_eq!(spacing.button_padding.x, gap);
         assert_eq!(spacing.button_padding.y, gap);
         assert_eq!(spacing.interact_size.y, Size::Icon.points() + gap * 2.0);
+        assert_eq!(spacing.icon_width, Size::Icon.points());
         assert_eq!(spacing.scroll.bar_width, Size::ScrollBar.points());
         assert_eq!(spacing.scroll.bar_inner_margin, gap);
         assert_eq!(spacing.scroll.bar_outer_margin, theme.space(Space::None));
@@ -512,6 +514,17 @@ mod tests {
             spacing.text_edit_width,
             Size::EditorMin.points() * 3.0 + gap
         );
+    }
+
+    /// egui draws the check and the open/closed arrow at the inner
+    /// icon size: a mark, never a gap (`layout.md`).
+    #[test]
+    fn icon_marks_keep_their_size_at_every_density() {
+        for density in [Density::Compact, Density::Normal, Density::Spacious] {
+            let theme = Theme::new(Palette::brand(), 14.0, 0.0, density);
+            let spacing = build_style(&theme).spacing;
+            assert_eq!(spacing.icon_width_inner, Size::IconMark.points());
+        }
     }
 
     #[test]

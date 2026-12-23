@@ -744,11 +744,14 @@ pub struct MacroPageView<'a> {
     pub form: RightFormView<'a>,
 }
 
-/// Right: the selected action's form, or — in the Variables view —
-/// the selected declared variable's form.
+/// Right: the selected action's form, the macro's settings, or — in
+/// the Variables view — the selected declared variable's form.
 #[derive(View)]
 pub enum RightFormView<'a> {
     Action(ActionFormView<'a>),
+    /// The macro's settings (`shell.md`): with no action selected,
+    /// or shown over the selected one.
+    Settings(MetaFormView<'a>),
     Variable(VariableFormView<'a>),
     /// A reference field's picker, its selected part (`shell.md`):
     /// shown in place of the form while it is open; picking or
@@ -792,7 +795,7 @@ impl View for RefPickerView {
                 let outcome = cx.selectable_row_with_icon_outcome(
                     &option.label,
                     option.wire == *current,
-                    option.program_icon.as_deref(),
+                    option.saved_icon.as_deref(),
                 );
                 if outcome.clicked {
                     picked = Some(index);
@@ -1038,7 +1041,7 @@ pub fn broken_path() -> Path {
     Path::root().child(Segment::Field("broken"))
 }
 
-/// Centre: the selected macro's name row, its meta form, then its
+/// Centre: the selected macro's name row, then its
 /// action tree — or, for a macro that does not load, why not and
 /// its one command.
 pub struct MacroCenterView<'a> {
@@ -1050,8 +1053,8 @@ pub struct MacroCenterView<'a> {
     pub rename_enabled: bool,
     /// A delete awaiting confirmation: its path and prompt message.
     pub confirm_delete: Option<(Path, String)>,
-    /// The selected macro's meta form over its draft, if any.
-    pub meta: Option<MetaFormView<'a>>,
+    /// Whether the right panel shows the macro's settings.
+    pub settings_shown: bool,
     /// A selected macro that does not load: its name and load error.
     pub broken: Option<(String, String)>,
     /// Whether deleting the broken macro may run.
@@ -1235,8 +1238,10 @@ pub struct MetaFormView<'a> {
 
 impl View for MetaFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.form(&mut self.draft.value);
-        cx.update_strip(&self.path.clone(), "macro", self.dirty);
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.update_strip(&self.path, "macro", self.dirty);
+        });
+        cx.scroll_vertical(|cx| cx.form(&mut self.draft.value));
     }
 }
 
@@ -1295,6 +1300,18 @@ impl View for MacroCenterView<'_> {
             ) {
                 cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
             }
+            if self.view == MacroCenterKind::Tree
+                && !macro_path.is_root()
+                && cx.tab_button(
+                    ButtonIcon::Glyph(glyph::GEAR),
+                    "Macro settings",
+                    self.settings_shown,
+                )
+            {
+                cx.intent(Intent::Edited(
+                    macro_path.child(Segment::Field("macro-settings")),
+                ));
+            }
         });
         if let Some((path, message)) = &self.confirm_delete {
             cx.confirm_prompt(
@@ -1308,9 +1325,6 @@ impl View for MacroCenterView<'_> {
         if self.view == MacroCenterKind::Variables {
             self.variables.show(cx);
             return;
-        }
-        if let Some(meta) = self.meta.as_mut() {
-            meta.show(cx);
         }
         // The tree's own button area (`layout.md`): pinned at
         // the centre's foot, shown before the tree's scroll
@@ -1353,9 +1367,9 @@ impl View for MacroCenterView<'_> {
         let selected = self.selected_action;
         let outcome = cx.tree_view(rows, selected);
         if let Some(id) = outcome.selected {
-            if outcome.selected != selected {
-                cx.intent(Intent::Select(Path::action(id)));
-            }
+            // The selected one too: its form may stand behind the
+            // macro's settings (`shell.md`).
+            cx.intent(Intent::Select(Path::action(id)));
         }
         if let Some(moved) = outcome.moved {
             cx.intent(Intent::MoveAction(moved));
@@ -2286,7 +2300,7 @@ fn push_action(
         else_visible: action.else_folder_visible(),
         pills,
         tip,
-        targets_tip: Vec::new(),
+        targets_tip: Vec::new().into(),
         program_icon: None,
     });
     if action.is_branch() {
@@ -2316,7 +2330,7 @@ fn push_action(
             else_visible: false,
             pills: Vec::new(),
             tip: Vec::new(),
-            targets_tip: Vec::new(),
+            targets_tip: Vec::new().into(),
             program_icon: None,
         });
         for child in kids {
@@ -3122,6 +3136,8 @@ pub struct DataCenterView<'a> {
     pub tab: DataTab,
     /// Entity rows for the active tab (empty on Programs).
     pub rows: &'a [DataEntityRow],
+    /// Every item's icon variants, for the Items tab's grid.
+    pub item_icons: &'a crate::catalog::ItemIcons,
     pub selected_path: Option<Path>,
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
@@ -3211,6 +3227,26 @@ impl View for DataCenterView<'_> {
         let selected_index = rows
             .iter()
             .position(|row| selected.as_ref() == Some(&row.path));
+        if self.tab == DataTab::Items {
+            let picked = cx.item_grid(total, selected_index, |index| {
+                let row = &rows[index];
+                let variants = match row.path.segments().last() {
+                    Some(Segment::Item(id)) => self.item_icons.get(id).cloned(),
+                    _ => None,
+                };
+                let cell = sqyre_ui::TargetCell {
+                    name: row.label.clone(),
+                    tint: sqyre_ui::TargetTint::None,
+                    variants: variants.unwrap_or_default(),
+                };
+                (&row.path, cell)
+            });
+            if let Some(index) = picked {
+                cx.intent(Intent::Select(rows[index].path.clone()));
+            }
+            self.show_confirm_delete(cx);
+            return;
+        }
         let step = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &rows[index];
             let label = if row.problem {
@@ -3238,6 +3274,13 @@ impl View for DataCenterView<'_> {
             };
             cx.intent(Intent::Select(rows[next].path.clone()));
         }
+        self.show_confirm_delete(cx);
+    }
+}
+
+impl DataCenterView<'_> {
+    /// An entity's delete prompt, under its list.
+    fn show_confirm_delete(&self, cx: &mut ShowCx<'_>) {
         if let Some((path, message)) = &self.confirm_delete {
             if path
                 .segments()

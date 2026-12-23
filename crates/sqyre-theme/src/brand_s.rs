@@ -13,8 +13,8 @@
 //! compose the S at the origin.
 //!
 //! This module is the one owner of the S geometry (Decision 7): the
-//! egui spinner in `sqyre-ui` and the CPU rasterizer in
-//! `sqyre-overlay` are its two painters.
+//! egui spinner and number entry in `sqyre-ui` and the CPU rasterizer
+//! in `sqyre-overlay` are its painters.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;

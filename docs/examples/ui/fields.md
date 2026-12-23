@@ -9,7 +9,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Editing
 
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
-- A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one ([lists.md](lists.md)).
+- A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item reference with the item's own icon, or the named variant's ([lists.md](lists.md)).
+- A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
 
 ### Alignment
 
@@ -42,6 +43,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ## Examples
 
+- the one where an Image Search's Blur is stepped → the S's upper stroke stands right above its lower one, the upper adds 1 and the lower takes it back
+  `Test: crates/sqyre-ui/src/test.rs::a_number_entry_steps_by_the_split_s`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
   `Test: crates/sqyre-domain/src/variables.rs::a_variable_is_one_name_per_key`
 - the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved name; "monitorxwidth" is not  
@@ -72,7 +75,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
-- the one where Game has a saved icon → the program option and the item option reaching into Game carry that icon, and Game's palette jump carries it too
+- the one where Bag has Gold and Original icons → Bag's option, palette jump and Image Search row lead with Original, and a row naming `Game~Bag~Gold` leads with Gold
+  `Test: crates/sqyre-app/src/lib.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
+- the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
   `Test: crates/sqyre-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
   `Test: crates/sqyre-app/src/lib.rs::brace_completion_replaces_just_the_token`

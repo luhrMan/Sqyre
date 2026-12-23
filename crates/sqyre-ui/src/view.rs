@@ -44,6 +44,14 @@ pub enum TargetTint {
     Exclude,
 }
 
+/// How one picked Image Search target's form row looks: its tint
+/// (`action-tree.md`) and its saved icon (`fields.md`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TargetLook {
+    pub tint: TargetTint,
+    pub saved_icon: Option<std::sync::Arc<[u8]>>,
+}
+
 /// Which side panel a `panel_open` question asks about
 /// (`shell.md`: the side panels can be closed; whether each is
 /// open is saved, nothing else about them).
@@ -125,10 +133,9 @@ pub trait ViewCx: Send + Sync {
         None
     }
 
-    /// The selected Image Search action's picked targets' tints,
-    /// aligned by index with its targets list (`action-tree.md`).
-    /// Default: untinted.
-    fn target_tints(&self) -> Vec<TargetTint> {
+    /// How the selected Image Search action's picked targets look,
+    /// aligned by index with its targets list. Default: plain.
+    fn target_looks(&self) -> Vec<TargetLook> {
         Vec::new()
     }
 
@@ -162,13 +169,14 @@ pub trait ViewCx: Send + Sync {
 }
 
 /// One pickable reference: its label and its wire text, and the
-/// saved process icon of the program it names or reaches into,
-/// when the app stamped one (pickers paint it beside the label).
+/// saved icon of the item it names, or else of the program it names
+/// or reaches into, when the app stamped one (pickers paint it
+/// beside the label).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefOption {
     pub label: String,
     pub wire: String,
-    pub program_icon: Option<std::sync::Arc<[u8]>>,
+    pub saved_icon: Option<std::sync::Arc<[u8]>>,
 }
 
 impl RefOption {
@@ -176,14 +184,13 @@ impl RefOption {
         Self {
             label: label.into(),
             wire: wire.into(),
-            program_icon: None,
+            saved_icon: None,
         }
     }
 
-    /// This option names (or reaches into) a program whose saved
-    /// process icon is `icon`.
-    pub fn with_program_icon(mut self, icon: std::sync::Arc<[u8]>) -> Self {
-        self.program_icon = Some(icon);
+    /// This option's saved icon is `icon`.
+    pub fn with_saved_icon(mut self, icon: std::sync::Arc<[u8]>) -> Self {
+        self.saved_icon = Some(icon);
         self
     }
 }
@@ -285,9 +292,9 @@ pub struct FrameCx {
     /// A quit request waiting for the shell to take it.
     quit_request: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// The selected Image Search action's picked targets'
-    /// tints, aligned by index; the app refreshes it with its
+    /// looks, aligned by index; the app refreshes it with its
     /// derived data.
-    tints: std::sync::Arc<parking_lot::Mutex<Vec<TargetTint>>>,
+    looks: std::sync::Arc<parking_lot::Mutex<Vec<TargetLook>>>,
     /// The layer that held keyboard focus at this frame's
     /// start, snapshotted by the root `ShowCx` (`snapshot_focus`).
     focus_layer: std::sync::Arc<parking_lot::Mutex<Option<egui::LayerId>>>,
@@ -351,7 +358,7 @@ impl FrameCx {
             tray_hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             focus_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             quit_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
-            tints: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
+            looks: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
             program_icons: std::sync::Arc::new(parking_lot::Mutex::new(program_icons)),
         }
@@ -405,9 +412,9 @@ impl FrameCx {
     }
 
     /// Set the selected Image Search action's picked targets'
-    /// tints, aligned by index (the app's derived data).
-    pub fn set_target_tints(&self, tints: Vec<TargetTint>) {
-        *self.tints.lock() = tints;
+    /// looks, aligned by index (the app's derived data).
+    pub fn set_target_looks(&self, looks: Vec<TargetLook>) {
+        *self.looks.lock() = looks;
     }
 }
 
@@ -463,8 +470,8 @@ impl ViewCx for FrameCx {
         *self.focus_layer.lock()
     }
 
-    fn target_tints(&self) -> Vec<TargetTint> {
-        self.tints.lock().clone()
+    fn target_looks(&self) -> Vec<TargetLook> {
+        self.looks.lock().clone()
     }
 
     fn area_geometry(
@@ -879,9 +886,9 @@ impl<'a> ShowCx<'a> {
     }
 
     /// The selected Image Search action's picked targets'
-    /// tints, aligned by index (`action-tree.md`).
-    pub fn target_tints(&self) -> Vec<TargetTint> {
-        self.cx.target_tints()
+    /// looks, aligned by index (`action-tree.md`).
+    pub fn target_looks(&self) -> Vec<TargetLook> {
+        self.cx.target_looks()
     }
 
     /// A multi-line builder editor with `@` completion
@@ -1097,6 +1104,74 @@ impl<'a> ShowCx<'a> {
                 render(&mut inner, index)
             },
         )
+    }
+
+    /// A long grid of `len` item cells (`lists.md`), each with its
+    /// path and what it shows: only the visible rows are laid out.
+    /// A menu pick emits `Run(path, command)`; a click or an arrow
+    /// key returns the cell to select.
+    pub fn item_grid<'p>(
+        &mut self,
+        len: usize,
+        selected: Option<usize>,
+        cell: impl Fn(usize) -> (&'p Path, widgets::icon_grid::TargetCell),
+    ) -> Option<usize> {
+        use widgets::icon_grid;
+        let items =
+            widgets::list::row_menu_items(EntityKind::Of(sqyre_domain::ProgramEntityKind::Item));
+        let (ui, _cx, intents, theme, _place, textures) = self.parts();
+        let side = sqyre_theme::Size::GridCell.points();
+        let scroll = &ui.spacing().scroll;
+        let width = ui.available_width() - scroll.bar_width - scroll.bar_inner_margin;
+        let cols = icon_grid::columns(width, side, ui.spacing().item_spacing.x);
+        let mut picked = None;
+        let mut focused = false;
+        let rows = widgets::list::virtual_list(
+            ui,
+            len.div_ceil(cols),
+            widgets::drawn::Points::measured(side),
+            selected.map(|index| index / cols),
+            |ui, row| {
+                let mut row_focused = false;
+                crate::layout::row(ui, |ui| {
+                    for index in row * cols..((row + 1) * cols).min(len) {
+                        let (path, cell) = cell(index);
+                        let (_, rect) = ui.allocate_space(egui::Vec2::splat(side));
+                        let response = ui.interact(
+                            rect,
+                            ui.make_persistent_id((path, "cell")),
+                            egui::Sense::click(),
+                        );
+                        let is_selected = selected == Some(index);
+                        icon_grid::paint_cell(ui, textures, theme, &response, &cell, is_selected);
+                        icon_grid::cell_tip(ui, textures, &response, &cell);
+                        let (clicked, command, has_focus) =
+                            widgets::list::with_row_menu(ui, theme, path, &response, &items);
+                        if clicked {
+                            picked = Some(index);
+                        }
+                        if let Some(command) = command {
+                            intents.push(Intent::Run(path.clone(), command));
+                        }
+                        row_focused |= has_focus;
+                    }
+                });
+                focused |= row_focused;
+                row_focused
+            },
+        );
+        if picked.is_some() || !focused {
+            return picked;
+        }
+        let pressed = |key| ui.input_mut(|i| take_key(&mut i.events, key));
+        let step =
+            i32::from(pressed(egui::Key::ArrowRight)) - i32::from(pressed(egui::Key::ArrowLeft));
+        match (selected, rows, step) {
+            (_, 0, 0) => None,
+            (None, _, _) => Some(0),
+            (Some(current), 0, step) => Some(icon_grid::cell_step(current, len, step)),
+            (Some(current), rows, _) => Some(icon_grid::row_step(current, len, cols, rows)),
+        }
     }
 
     /// A grouped tree list (`lists.md`: the one tree view, shared
@@ -1750,8 +1825,6 @@ impl<'a> ShowCx<'a> {
         selected: Option<sqyre_domain::EntityId<sqyre_domain::kind::Action>>,
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
-        let pastels = self.theme.palette().action_pastels;
-        let danger = crate::shell::to_egui_color(self.theme.palette().danger);
         // The selected macro's known variables, for pill chips
         // (`fields.md`): derived by the app, read here.
         let known = sqyre_domain::known_variable_set(
@@ -1759,31 +1832,9 @@ impl<'a> ShowCx<'a> {
                 .into_iter()
                 .map(sqyre_domain::EntityName::<sqyre_domain::kind::Variable>::new),
         );
-        let success = self.theme.palette().success;
-        let pill_fill = self.theme.palette().accent_wash;
-        let warning = self.theme.palette().warning;
-        let include_tint = self.theme.palette().run_start;
-        let exclude_tint = self.theme.palette().run_stop;
-        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
+        let (ui, _cx, _intents, theme, _place, textures) = self.parts();
         ui.push_id(path.clone(), |ui| {
-            widgets::tree_view(
-                ui,
-                textures,
-                &path,
-                rows,
-                selected,
-                &widgets::tree::TreeChrome {
-                    icon_side: widgets::drawn::Points::from(sqyre_theme::Size::Icon),
-                    pastels,
-                    danger,
-                    success,
-                    pill_fill,
-                    warning,
-                    include_tint,
-                    exclude_tint,
-                },
-                &known,
-            )
+            widgets::tree_view(ui, textures, theme, &path, rows, selected, &known)
         })
         .inner
     }
@@ -1881,10 +1932,10 @@ pub struct PaletteRowView {
     pub label: String,
     pub hint: String,
     pub icon: ButtonIcon,
-    /// The saved process icon of the program this jump names (or
-    /// reaches into), when it has one: painted in place of the
+    /// The saved icon of the item this jump names, or else of the
+    /// program it names or reaches into: painted in place of the
     /// glyph icon.
-    pub program_icon: Option<std::sync::Arc<[u8]>>,
+    pub saved_icon: Option<std::sync::Arc<[u8]>>,
 }
 
 /// What the palette did this frame.

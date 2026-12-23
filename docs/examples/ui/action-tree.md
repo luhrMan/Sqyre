@@ -8,7 +8,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### The tree
 
-- The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
+- The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel, and with none selected the panel shows the macro's settings ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
@@ -28,11 +28,14 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error. There is no separate While.
 - A name is optional on every action that has one.
 - Image Search's targets list, in the form and its tooltip, is the set it will search: its picked items and the items its tag filters bring in, in the action's search order, each row tinted by whether a filter includes or excludes it ([lists.md](lists.md)). An exclude filter never drops a picked item.
+- An Image Search's tooltip shows its items as icon grids ([lists.md](lists.md)): one for each tag filter, in the filters' order and tinted by whether it includes or excludes, then the whole set it will search. An include filter's grid holds the items that filter brings in once every filter is applied; an exclude filter's holds every item with its tag. The grids share one cell size, larger when they hold few items. A grid too long for the tooltip ends with how many more there are.
 - An action's unused fields ([fields.md](fields.md)): Wait's time in Continue Key mode, and its message and continue keys in Timed mode; Focus Window's app and title when it focuses the previous window; Mouse Move's smooth low, high and delay while Smooth is off; a detection's wait seconds and interval when it searches Once, and its max iterations unless it repeats as a loop; Image Search's then-order when sorted manually, and its tag priority unless sorted by tags; a clause's right side for "is set" and "is empty".
 - While Smooth is on, Mouse Move's smooth low is at most its smooth high; a glide with low above high is reported on the low field and the macro does not run until it is fixed. While Smooth is off, neither is checked.
 
 ## Examples
 
+- the one where an action's name is clicked in the tree → the action is selected and its form shows  
+  `Test: crates/sqyre-app/src/lib.rs::clicking_an_actions_name_selects_it`
 ### Action types
 
 - the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  
@@ -90,7 +93,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
   `Test: crates/sqyre-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
-- the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → Sword's form row tints excluded, and the tree tooltip lists Gem included and Sword excluded in search order
+- the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → Sword's form row tints excluded, and the tree tooltip shows a `-holy` grid of Sword, a `+rare` grid of Gem, then both in search order, Gem included and Sword excluded
   `Test: crates/sqyre-app/src/lib.rs::image_search_targets_tint_by_filter_inclusion`
 
 ### Unused fields

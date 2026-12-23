@@ -40,13 +40,13 @@ pub(crate) fn palette_rows(
             format!("{} — {}", row.label, row.hint)
         };
         crate::layout::centred_row(ui, |ui| {
-            // A jump to a program (or into one) leads with that
-            // program's saved icon when it has one, in place of
-            // the entry's glyph (shell.md).
+            // A jump leads with its item's or program's saved icon
+            // when it has one, in place of the entry's glyph
+            // (shell.md).
             let tex = row
-                .program_icon
+                .saved_icon
                 .as_deref()
-                .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes));
+                .and_then(|bytes| textures.bytes(ui.ctx(), "saved-icon", bytes));
             match tex {
                 Some(tex) => {
                     texture_icon(ui, tex.id());

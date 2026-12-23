@@ -17,6 +17,8 @@ pub(crate) enum TextureKey {
     BrandShield,
     /// The brand shield with the S knocked out (behind the spinner).
     BrandShell,
+    /// One stroke of the split S on a number entry.
+    StepperHalf { up: bool },
     /// The transparency checkerboard tile.
     Checkerboard,
     /// A decoded image, keyed by its bytes' hash.

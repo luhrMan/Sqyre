@@ -3,6 +3,7 @@
 //! `New` in the search row, a row's commands in its row menu — the
 //! app hands over state and its kind, never a menu of its own.
 
+use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -53,7 +54,7 @@ pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) 
 }
 
 /// [`list_row_response`] leading with an icon at the one icon size
-/// (`lists.md`: a program's saved process icon beside its name):
+/// (`lists.md`: a program's or an item's saved icon beside its name):
 /// one selectable button carrying image and label, so the whole
 /// row clicks. Without an icon it is [`list_row_response`].
 pub(crate) fn list_row_icon_response(
@@ -68,9 +69,11 @@ pub(crate) fn list_row_icon_response(
     let side = sqyre_theme::Size::Icon.points();
     let budget = (ui.available_width() - side - ui.spacing().item_spacing.x).max(0.0);
     let shown = super::elide::elided_shown(ui, label, budget);
-    let image = egui::Image::new((tex, egui::Vec2::splat(side)))
-        .fit_to_exact_size(egui::Vec2::splat(side))
-        .maintain_aspect_ratio(true);
+    let size = super::icon::fitted_size(ui.ctx(), tex);
+    // The square stays whatever the image's shape, so labels align.
+    let image = egui::Image::new((tex, size))
+        .fit_to_exact_size(size)
+        .atom_size(egui::Vec2::splat(side));
     let response = ui.add(egui::Button::selectable(
         selected,
         (image, egui::RichText::new(&shown)),
@@ -115,8 +118,9 @@ pub(crate) fn virtual_list(
         .auto_shrink([false, false]);
     if selected != prev_selected {
         if let Some(index) = selected {
-            let offset =
-                (index as f32 * row_height.get() - (viewport - row_height.get()) / 2.0).max(0.0);
+            // `show_rows` puts the item gap after every row.
+            let stride = row_height.get() + ui.spacing().item_spacing.y;
+            let offset = (index as f32 * stride - (viewport - row_height.get()) / 2.0).max(0.0);
             area = area.vertical_scroll_offset(offset);
         }
         super::coord::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
@@ -235,6 +239,7 @@ pub(crate) fn search_field(
                 Points::from(sqyre_theme::Size::Icon),
                 ui.visuals().weak_text_color(),
             );
+            super::pair_separator(ui, theme);
             let editor = super::singleline_frameless_hinted_response(
                 ui,
                 label,
@@ -489,8 +494,20 @@ pub(crate) fn menu_row_with_icon(
     icon: Option<egui::TextureId>,
 ) -> (bool, Option<Command>, bool) {
     let response = list_row_icon_response(ui, label, selected, icon);
+    with_row_menu(ui, theme, path, &response, items)
+}
+
+/// `response` (a list row or a grid cell) with its row menu: what
+/// [`menu_row`] returns.
+pub(crate) fn with_row_menu(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    path: &Path,
+    response: &egui::Response,
+    items: &[MenuItem],
+) -> (bool, Option<Command>, bool) {
     let clicked = response.clicked();
-    let (open_now, anchor) = row_menu_open(ui, &response, response.has_focus());
+    let (open_now, anchor) = row_menu_open(ui, response, response.has_focus());
     let id = ui.make_persistent_id(path);
     let picked = menu_pick(ui, theme, id, anchor, open_now, items);
     (clicked, picked, response.has_focus())
