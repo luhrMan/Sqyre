@@ -1467,7 +1467,9 @@ mod tests {
 
     impl View for PillRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            crate::widgets::pill::Pill::new("Sample pill", sqyre_theme::BRAND_GOLD).show(cx.ui());
+            let theme = *cx.theme();
+            crate::widgets::pill::Pill::new("Sample pill", sqyre_theme::BRAND_GOLD)
+                .show(cx.ui(), &theme);
         }
     }
 
@@ -1714,7 +1716,7 @@ mod tests {
             assert_eq!(
                 label_node_count(harness, label),
                 *count,
-                "{what}: label {label:?} must render {count} time(s)"
+                "{what}: field {label:?} must be named {count} time(s)"
             );
         }
     }
@@ -1939,8 +1941,9 @@ mod tests {
             .label_rect("Search things")
             .expect("the search field renders");
         assert_eq!(
-            before, after,
-            "typing (and Clear appearing) never resizes the field"
+            (before[0], before[2] - before[0]),
+            (after[0], after[2] - after[0]),
+            "typing (and Clear appearing) never resizes the field: {before:?} vs {after:?}"
         );
         let clear = harness
             .label_rect("Clear search")
@@ -1955,11 +1958,86 @@ mod tests {
         );
     }
 
-    /// Form rows align on the one label column (`layout.md`):
-    /// a short-labelled field's editor row and a longer one's
-    /// start at the same x, past the fixed column.
+    /// A search field's editor and Clear share one vertical
+    /// centre, and the gap between them is the theme's small
+    /// space step (`layout.md`).
     #[test]
-    fn form_rows_align_on_the_label_column() {
+    fn search_field_centres_its_row_and_uses_the_small_gap() {
+        let mut harness = Harness::new(HintApp {
+            query: String::new(),
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        harness.run_steps(2);
+        harness.type_into_label("Search things", "some text");
+        harness.run_steps(2);
+        let editor = harness
+            .label_rect("Search things")
+            .expect("the search field renders");
+        let clear = harness
+            .label_rect("Clear search")
+            .expect("clear shows with a query");
+        let editor_centre = (editor[1] + editor[3]) / 2.0;
+        let clear_centre = (clear[1] + clear[3]) / 2.0;
+        assert!(
+            (editor_centre - clear_centre).abs() < 1.0,
+            "the editor and Clear share one vertical centre: {editor:?} vs {clear:?}"
+        );
+        let gap = clear[0] - editor[2];
+        let small = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
+        assert!(
+            (gap - small).abs() < 1.0,
+            "the gap inside the pair is the density gap: {gap} vs {small}"
+        );
+    }
+
+    /// The search row is only as tall as its pair, and that
+    /// height stays put (`layout.md`).
+    #[test]
+    fn search_row_stays_as_tall_as_its_pair() {
+        let mut harness = Harness::new(SearchApp::new(None));
+        harness.run_steps(2);
+        let early = harness
+            .label_rect("Search things")
+            .expect("the search field renders");
+        let sort = harness
+            .label_rect("Sorted things A to Z")
+            .expect("the sort button renders");
+        harness.run_steps(8);
+        let later = harness
+            .label_rect("Search things")
+            .expect("the search field still renders");
+        let sort_later = harness
+            .label_rect("Sorted things A to Z")
+            .expect("the sort button still renders");
+        assert_eq!(
+            (early[1], early[3] - early[1]),
+            (later[1], later[3] - later[1]),
+            "the search field stays where it settled: {early:?} vs {later:?}"
+        );
+        let row_top = early[1].min(sort[1]);
+        let row_bottom = early[3].max(sort[3]);
+        let later_top = later[1].min(sort_later[1]);
+        let later_bottom = later[3].max(sort_later[3]);
+        assert!(
+            (row_bottom - row_top - (later_bottom - later_top)).abs() < 1.0,
+            "the search row stays as tall as its pair: {row_top}..{row_bottom} vs {later_top}..{later_bottom}"
+        );
+        assert!(
+            later[1] < 24.0,
+            "the search row sits at the panel top: {later:?}"
+        );
+    }
+
+    /// Form rows align on the field pair (`layout.md`):
+    /// a short-named field's pair and a longer one's start at
+    /// the same x, and the field icon shares its editor's centre.
+    #[test]
+    fn form_rows_align_on_the_field_icon() {
         use sqyre_domain::{ActionKind, ActionType};
 
         let blank = ActionKind::blank(ActionType::ImageSearch);
@@ -1978,22 +2056,24 @@ mod tests {
             let r = node.rect();
             [r.min.x, r.min.y, r.max.x, r.max.y]
         };
-        let combo = by_role(egui::accesskit::Role::ComboBox, "Sort by");
         let stepper = harness
             .label_rect("Decrease Blur")
             .expect("the blur stepper renders");
-        let blur_label = by_role(egui::accesskit::Role::Label, "Blur");
+        let blur_icon = by_role(egui::accesskit::Role::Label, "Blur");
+        let sort_icon = by_role(egui::accesskit::Role::Label, "Sort by");
         assert!(
-            (stepper[0] - combo[0]).abs() < 1.0,
-            "editor rows start at one x: stepper {stepper:?} vs combo {combo:?}"
+            (blur_icon[0] - sort_icon[0]).abs() < 1.0,
+            "field pairs start at one x: {blur_icon:?} vs {sort_icon:?}"
         );
         assert!(
-            stepper[0] > blur_label[2],
-            "editors start past the label column: {stepper:?} vs label {blur_label:?}"
+            stepper[0] > blur_icon[2],
+            "the editor sits after its field icon: {stepper:?} vs {blur_icon:?}"
         );
+        let icon_centre = (blur_icon[1] + blur_icon[3]) / 2.0;
+        let editor_centre = (stepper[1] + stepper[3]) / 2.0;
         assert!(
-            stepper[0] - blur_label[0] > sqyre_theme::Size::LabelColumn.points() - 1.0,
-            "the column is the theme's fixed width: {stepper:?} vs {blur_label:?}"
+            (icon_centre - editor_centre).abs() < 1.0,
+            "the field icon shares its editor's vertical centre: {blur_icon:?} vs {stepper:?}"
         );
     }
 
@@ -3594,9 +3674,9 @@ mod tests {
     }
 
     /// A keys field's pairs, add picker and record share one
-    /// row plane (`fields.md`).
+    /// vertical centre (`fields.md`).
     #[test]
-    fn hotkey_keys_share_one_plane() {
+    fn hotkey_keys_share_one_centre() {
         let meta = sqyre_domain::MacroMeta {
             hotkey: vec![
                 sqyre_domain::Key::Ctrl,
@@ -3607,12 +3687,13 @@ mod tests {
         };
         let mut harness = Harness::with_size(FormApp::new(meta), [900.0, 500.0]);
         harness.run_steps(3);
-        let top = |label: &str| {
-            harness
+        let centre = |label: &str| {
+            let rect = harness
                 .label_rect(label)
-                .unwrap_or_else(|| panic!("{label} renders"))[1]
+                .unwrap_or_else(|| panic!("{label} renders"));
+            (rect[1] + rect[3]) / 2.0
         };
-        let first = top("Remove Hotkey 1");
+        let first = centre("Remove Hotkey 1");
         for label in [
             "Remove Hotkey 2",
             "Remove Hotkey 3",
@@ -3620,7 +3701,7 @@ mod tests {
             "Hotkey 2",
             "Hotkey 3",
         ] {
-            let y = top(label);
+            let y = centre(label);
             assert!(
                 (y - first).abs() < 1.0,
                 "{label} stepped off the hotkey row: {y} vs {first}"
@@ -3629,14 +3710,15 @@ mod tests {
         let pair = harness
             .label_rect("Remove Hotkey 1")
             .expect("first key pair renders");
-        let on_plane = |rect: [f32; 4], what: &str| {
-            let overlap = rect[3].min(pair[3]) - rect[1].max(pair[1]);
+        let pair_centre = (pair[1] + pair[3]) / 2.0;
+        let on_centre = |rect: [f32; 4], what: &str| {
+            let centre = (rect[1] + rect[3]) / 2.0;
             assert!(
-                overlap > (pair[3] - pair[1]) * 0.5,
-                "{what} left the hotkey row plane: {rect:?} vs {pair:?}"
+                (centre - pair_centre).abs() < 1.0,
+                "{what} left the hotkey row centre: {rect:?} vs {pair:?}"
             );
         };
-        on_plane(
+        on_centre(
             harness
                 .label_rect("Record Hotkey")
                 .expect("Record Hotkey renders"),
@@ -3648,17 +3730,17 @@ mod tests {
             .next()
             .expect("the add picker renders")
             .rect();
-        on_plane(
+        on_centre(
             [picker.min.x, picker.min.y, picker.max.x, picker.max.y],
             "the add picker",
         );
     }
 
-    /// Every field kind's row controls share one plane
+    /// Every field kind's row controls share one vertical centre
     /// (`layout.md`): a trailing remove sits with its editor,
-    /// and a keys field's pairs share one top edge.
+    /// and a keys field's pairs share that centre.
     #[test]
-    fn every_field_kinds_row_controls_share_one_plane() {
+    fn every_field_kinds_row_controls_share_one_centre() {
         use sqyre_domain::{ActionKind, ActionType, ItemRef, Key, MacroMeta, WaitMode};
 
         let chord = vec![Key::Ctrl, Key::Shift, Key::A];
@@ -3690,19 +3772,19 @@ mod tests {
             kinds.push(kind);
         }
         for kind in kinds {
-            assert_row_controls_share_a_plane(FormApp::new(kind));
+            assert_row_controls_share_a_centre(FormApp::new(kind));
         }
         let meta = MacroMeta {
             hotkey: chord,
             ..Default::default()
         };
-        assert_row_controls_share_a_plane(FormApp::new(meta));
+        assert_row_controls_share_a_centre(FormApp::new(meta));
     }
 
-    fn share_a_plane(a: [f32; 4], b: [f32; 4]) -> bool {
-        let overlap = a[3].min(b[3]) - a[1].max(b[1]);
-        let shorter = (a[3] - a[1]).min(b[3] - b[1]);
-        overlap > shorter * 0.5
+    fn share_a_centre(a: [f32; 4], b: [f32; 4]) -> bool {
+        let a_centre = (a[1] + a[3]) / 2.0;
+        let b_centre = (b[1] + b[3]) / 2.0;
+        (a_centre - b_centre).abs() < 1.0
     }
 
     fn first_rect(
@@ -3712,7 +3794,7 @@ mod tests {
         harness.label_rects(label).into_iter().next()
     }
 
-    fn assert_row_controls_share_a_plane<T: sqyre_domain::Visit + 'static>(app: FormApp<T>) {
+    fn assert_row_controls_share_a_centre<T: sqyre_domain::Visit + 'static>(app: FormApp<T>) {
         let mut harness = Harness::with_size(app, [1100.0, 900.0]);
         harness.run_steps(3);
         if harness.has_label("Advanced") {
@@ -3742,8 +3824,8 @@ mod tests {
                 continue;
             };
             assert!(
-                share_a_plane(*remove, field),
-                "{label} left its editor's plane: {remove:?} vs {field:?}"
+                share_a_centre(*remove, field),
+                "{label} left its editor's centre: {remove:?} vs {field:?}"
             );
         }
         let mut by_field: std::collections::BTreeMap<String, Vec<[f32; 4]>> =
@@ -3773,10 +3855,10 @@ mod tests {
                 continue;
             }
             for pair in rects.windows(2) {
-                let same_top = (pair[1][1] - pair[0][1]).abs() < 1.0;
+                let same_centre = share_a_centre(pair[0], pair[1]);
                 let wrapped = pair[1][1] >= pair[0][3] - 1.0;
                 assert!(
-                    same_top || wrapped,
+                    same_centre || wrapped,
                     "{field} pair stepped off the row: {rects:?}"
                 );
             }

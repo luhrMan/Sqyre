@@ -228,7 +228,7 @@ pub(crate) fn search_field(
     let mut cleared = false;
     let mut response = None;
     super::pair_frame(ui, theme, |ui| {
-        crate::layout::row(ui, |ui| {
+        crate::layout::centred_row(ui, |ui| {
             super::icon::action_icon(
                 ui,
                 &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
@@ -276,7 +276,7 @@ pub(crate) fn search_row(
     any_collapsed: Option<bool>,
 ) -> SearchRowOutcome {
     let mut outcome = SearchRowOutcome::default();
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         // The search field is one bordered pair (`layout.md`):
         // magnifier inside at the left, clear slot inside at the
         // right (always reserved, so typing never shifts the
@@ -303,7 +303,7 @@ pub(crate) fn search_row(
         let focus_key = ui.make_persistent_id(("search-row-focus", list));
         let was_focused: Option<egui::Id> = super::coord::temp_state(ui.ctx(), focus_key);
         let mut field = None;
-        ui.allocate_ui(egui::vec2(pair_width, 0.0), |ui| {
+        ui.allocate_ui(egui::vec2(pair_width, ui.spacing().interact_size.y), |ui| {
             field = Some(search_field(ui, theme, &label, query));
         });
         let (response, cleared) = field.expect("the search field paints its editor");

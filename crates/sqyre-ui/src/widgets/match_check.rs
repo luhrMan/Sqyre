@@ -741,7 +741,7 @@ fn paint_match_box_caption(
 ) {
     let font = egui::TextStyle::Small.resolve(&pen.ctx().global_style());
     let galley = pen.layout_no_wrap(text.to_owned(), font, color);
-    let size = super::pill::pill_size(Measured::from_size(galley.size()));
+    let size = super::pill::pill_size(Measured::from_size(galley.size()), theme);
     let mut origin = egui::pos2(
         box_rect.center().x - size.x * 0.5,
         box_rect.min.y - size.y - 4.0,
@@ -759,6 +759,7 @@ fn paint_match_box_caption(
         to_egui_color(theme.palette().scrim),
         galley,
         color,
+        theme,
     );
 }
 
@@ -773,7 +774,7 @@ fn paint_legend(
 ) {
     let summary = &built.summary;
     let palette = theme.palette();
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         let (bar, _) = ui.allocate_exact_size(egui::vec2(120.0, 10.0), egui::Sense::hover());
         if ui.is_rect_visible(bar) {
             let n = 24usize;

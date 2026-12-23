@@ -43,8 +43,8 @@ disallowed-methods = [
     { path = "egui::ScrollArea::vertical", reason = "use renderer-owned list/scroll components" },
     { path = "egui::ScrollArea::both", reason = "use renderer-owned list/scroll components" },
     { path = "egui::Grid::new", reason = "use renderer-owned table/list components" },
-    { path = "egui::Ui::horizontal", reason = "use layout::row so controls on one row share one plane" },
-    { path = "egui::Ui::horizontal_wrapped", reason = "use layout::wrapped_row so wrapped controls share one plane" },
+    { path = "egui::Ui::horizontal", reason = "use layout::centred_row so controls on one row share one vertical centre" },
+    { path = "egui::Ui::horizontal_wrapped", reason = "use layout::centred_wrapped_row so wrapped controls share one vertical centre" },
 
     # No app state in egui temporary memory.
     { path = "egui::Context::data", reason = "no app state in egui temporary memory" },

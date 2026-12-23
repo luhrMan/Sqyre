@@ -34,9 +34,10 @@ impl From<Size> for Points {
     }
 }
 
-impl From<Space> for Points {
-    fn from(step: Space) -> Self {
-        Self::measured(step.points())
+impl Points {
+    /// A space step at `density`.
+    pub(crate) fn space(step: Space, density: sqyre_theme::Density) -> Self {
+        Self::measured(step.points(density))
     }
 }
 
@@ -246,16 +247,17 @@ mod tests {
     fn points_convert_theme_steps_and_arithmetic() {
         assert_eq!(Points::from(Size::Icon).get(), 18.0);
         assert_eq!(Points::from(Size::ScrollMin).get(), 40.0);
-        assert_eq!(Points::from(Space::None).get(), 0.0);
-        assert_eq!(Points::from(Space::Sm).get(), 4.0);
+        let density = sqyre_theme::Density::Normal;
+        assert_eq!(Points::space(Space::None, density).get(), 0.0);
+        assert_eq!(Points::space(Space::Sm, density).get(), 4.0);
         assert_eq!(Points::from(Radius::Md).get(), 6.0);
         assert_eq!(
-            (Points::from(Space::Sm) + Points::from(Space::Lg)).get(),
-            16.0
+            (Points::space(Space::Sm, density) + Points::space(Space::Lg, density)).get(),
+            8.0
         );
         assert_eq!(
-            (Points::from(Size::Icon) - Points::from(Space::Xs)).get(),
-            16.0
+            (Points::from(Size::Icon) - Points::space(Space::Xs, density)).get(),
+            14.0
         );
         assert_eq!((Points::from(Size::Icon) * 0.5).get(), 9.0);
         assert_eq!(Points::measured(2.5).get(), 2.5);

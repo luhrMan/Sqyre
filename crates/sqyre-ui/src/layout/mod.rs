@@ -12,24 +12,52 @@ use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
 
-/// A left-to-right row whose children share one top edge, so a
-/// taller first control cannot pull the next one down
-/// (`layout.md`). Every multi-control row goes through here.
+/// A left-to-right row whose children share one top edge inside a
+/// fixed-height tree or list band (`lists.md`, `egui_ltreeview`).
 pub(crate) fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), add)
         .inner
 }
 
-/// [`row`] that wraps whole children onto the next line when the
-/// row is full (`layout.md`).
-pub(crate) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+/// A left-to-right row whose children share one vertical centre
+/// (`layout.md`). Form rows, search rows, pairs and their helpers
+/// go through here. The row takes its children's height, so a
+/// centred row cannot eat the panel below it.
+pub(crate) fn centred_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    allocate_centred_row(ui, false, add)
+}
+
+/// [`centred_row`] that wraps whole children onto the next line when
+/// the row is full (`layout.md`).
+pub(crate) fn centred_wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    allocate_centred_row(ui, true, add)
+}
+
+/// Allocate a centred row at the control height so children share
+/// one centre on the frame they are measured (`layout.md`). A row
+/// that starts at height 0 grows as children arrive, and egui
+/// centres each child in the height so far, which steps them down.
+/// The seed stays the control height every frame: feeding last
+/// frame's used height back in lets a tall row keep its slack.
+fn allocate_centred_row<R>(
+    ui: &mut egui::Ui,
+    wrap: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let height = ui.spacing().interact_size.y;
     let width = ui.available_width();
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, 0.0),
-        egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
-        add,
-    )
-    .inner
+    let mut layout = egui::Layout::left_to_right(egui::Align::Center);
+    if wrap {
+        layout = layout.with_main_wrap(true);
+    }
+    ui.allocate_ui_with_layout(egui::vec2(width, height), layout, add)
+        .inner
+}
+
+/// Like [`centred_wrapped_row`] for match-check controls that wrap
+/// in a toolbar band.
+pub(crate) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    centred_wrapped_row(ui, add)
 }
 
 /// Show `contents` in the container `place` picks.

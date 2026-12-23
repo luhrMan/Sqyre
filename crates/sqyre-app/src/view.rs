@@ -73,7 +73,9 @@ impl SettingsSection {
     pub fn keywords(self) -> &'static [&'static str] {
         match self {
             SettingsSection::General => &["general", "application", "behavior"],
-            SettingsSection::Appearance => &["appearance", "theme", "display"],
+            SettingsSection::Appearance => {
+                &["appearance", "theme", "display", "spacing", "density"]
+            }
             SettingsSection::Overlay => &["overlay", "buttons"],
             SettingsSection::Sound => &["sound", "audio", "cue"],
             SettingsSection::Permissions => &[

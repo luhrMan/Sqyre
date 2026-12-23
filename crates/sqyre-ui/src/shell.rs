@@ -97,28 +97,26 @@ fn build_style(theme: &Theme) -> egui::Style {
     // and menus, and a thin scrollbar hard against the edge with
     // no outer gap.
     let spacing = &mut style.spacing;
-    spacing.item_spacing = egui::vec2(Space::Md.points(), Space::Sm.points());
-    spacing.button_padding = egui::vec2(Space::Sm.points(), Space::Xs.points());
-    spacing.interact_size = egui::vec2(
-        Size::ScrollMin.points(),
-        Size::Icon.points() + Space::Xs.points() * 2.0,
-    );
+    let gap = theme.space(Space::Sm);
+    spacing.item_spacing = egui::vec2(gap, gap);
+    spacing.button_padding = egui::vec2(gap, gap);
+    spacing.interact_size = egui::vec2(Size::ScrollMin.points(), Size::Icon.points() + gap * 2.0);
     spacing.indent = Size::Icon.points();
-    spacing.window_margin = egui::Margin::same(Space::Sm.points() as i8);
-    spacing.menu_margin = egui::Margin::same(Space::Sm.points() as i8);
+    spacing.window_margin = egui::Margin::same(gap as i8);
+    spacing.menu_margin = egui::Margin::same(gap as i8);
     spacing.icon_width = Size::Icon.points();
-    spacing.icon_width_inner = Space::Lg.points();
-    spacing.icon_spacing = Space::Sm.points();
-    spacing.slider_width = Size::EditorMin.points() + Space::Lg.points();
+    spacing.icon_width_inner = gap;
+    spacing.icon_spacing = gap;
+    spacing.slider_width = Size::EditorMin.points() + gap;
     // The widest an editor ever asks to be (`layout.md`): every
     // bounded editor's width caps here, so no editor's size is
     // ever derived from its container's size alone — the loop
     // that makes widgets grow or shrink frame after frame
     // inside auto-sized windows, popups and modals.
-    spacing.text_edit_width = Size::EditorMin.points() * 3.0 + Space::Xl.points();
+    spacing.text_edit_width = Size::EditorMin.points() * 3.0 + gap;
     spacing.scroll.bar_width = Size::ScrollBar.points();
-    spacing.scroll.bar_inner_margin = Space::Xs.points();
-    spacing.scroll.bar_outer_margin = Space::None.points();
+    spacing.scroll.bar_inner_margin = gap;
+    spacing.scroll.bar_outer_margin = theme.space(Space::None);
     spacing.scroll.handle_min_length = Size::ScrollMin.points();
     style
 }
@@ -151,7 +149,7 @@ fn build_fonts() -> egui::FontDefinitions {
     fonts
 }
 
-fn install(ctx: &egui::Context, theme: &Theme) {
+pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, build_visuals(theme));
@@ -497,23 +495,22 @@ mod tests {
 
     #[test]
     fn spacing_comes_from_theme_steps() {
-        let style = build_style(&Theme::brand());
+        let theme = Theme::brand();
+        let style = build_style(&theme);
         let spacing = &style.spacing;
-        assert_eq!(spacing.item_spacing.x, Space::Md.points());
-        assert_eq!(spacing.item_spacing.y, Space::Sm.points());
-        assert_eq!(spacing.button_padding.x, Space::Sm.points());
-        assert_eq!(spacing.button_padding.y, Space::Xs.points());
-        assert_eq!(
-            spacing.interact_size.y,
-            Size::Icon.points() + Space::Xs.points() * 2.0
-        );
+        let gap = theme.space(Space::Sm);
+        assert_eq!(spacing.item_spacing.x, gap);
+        assert_eq!(spacing.item_spacing.y, gap);
+        assert_eq!(spacing.button_padding.x, gap);
+        assert_eq!(spacing.button_padding.y, gap);
+        assert_eq!(spacing.interact_size.y, Size::Icon.points() + gap * 2.0);
         assert_eq!(spacing.scroll.bar_width, Size::ScrollBar.points());
-        assert_eq!(spacing.scroll.bar_inner_margin, Space::Xs.points());
-        assert_eq!(spacing.scroll.bar_outer_margin, Space::None.points());
+        assert_eq!(spacing.scroll.bar_inner_margin, gap);
+        assert_eq!(spacing.scroll.bar_outer_margin, theme.space(Space::None));
         assert_eq!(spacing.scroll.handle_min_length, Size::ScrollMin.points());
         assert_eq!(
             spacing.text_edit_width,
-            Size::EditorMin.points() * 3.0 + Space::Xl.points()
+            Size::EditorMin.points() * 3.0 + gap
         );
     }
 

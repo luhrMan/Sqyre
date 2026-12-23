@@ -206,14 +206,11 @@ impl<'a> Surface<'a> {
                 // A modal sizes to its content, so content
                 // deriving widths from the container feeds back
                 // frame after frame (`layout.md`). Cap the
-                // content at one form row's width — label
-                // column, widest editor, its icon slots, gaps —
+                // content at one form row's width — the field
+                // icon, the widest editor, its icon slots, gaps —
                 // from theme steps, so every allocation inside
                 // is stable whatever the modal does.
-                let cap = ui.spacing().text_edit_width
-                    + sqyre_theme::Size::LabelColumn.points()
-                    + sqyre_theme::Space::Lg.points() * 2.0
-                    + sqyre_theme::Size::Icon.points() * 2.0;
+                let cap = ui.spacing().text_edit_width + crate::widgets::bare_icon_width(ui) * 3.0;
                 egui::Modal::new(id).show(ui.ctx(), |ui| {
                     ui.set_max_width(cap);
                     contents(ui);

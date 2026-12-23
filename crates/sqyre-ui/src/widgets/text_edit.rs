@@ -96,7 +96,11 @@ fn singleline_sized(
 ) -> egui::Response {
     let mut edit = egui::TextEdit::singleline(value);
     if !framed {
-        edit = edit.frame(egui::Frame::NONE);
+        // The pair's frame owns the chrome; the text sits at the
+        // editor's vertical centre (`layout.md`).
+        edit = edit
+            .frame(egui::Frame::NONE)
+            .align(egui::Align2::LEFT_CENTER);
     }
     if let Some(reserve) = reserve {
         // The width derives from this editor's allocation —
@@ -142,22 +146,6 @@ pub(crate) fn multiline_response(
     );
     super::labeled(&response, egui::Role::TextInput, true, label);
     response
-}
-
-/// [`singleline_response`] with `{variable}` completion
-/// (`fields.md`): while the value ends in an unfinished `{…`,
-/// its matching known names hang below the editor as a menu;
-/// picking one replaces just that token. Returns whether the
-/// text changed (typed or picked).
-pub(crate) fn singleline_with_var_completion(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    known: &[String],
-) -> bool {
-    let response = singleline_response(ui, label, value);
-    let completed = super::var_completion_menu(ui, &response, value, known);
-    response.changed() || completed
 }
 
 /// [`multiline_response`] with `@` completion (`fields.md`):
@@ -230,7 +218,7 @@ mod tests {
         let theme = sqyre_theme::Theme::brand();
         let paired = window_widths(|ui, v| {
             super::super::pair_frame(ui, &theme, |ui| {
-                crate::layout::row(ui, |ui| {
+                crate::layout::centred_row(ui, |ui| {
                     super::super::singleline_bounded_frameless(ui, "paired", v, 30.0);
                 });
             });
@@ -248,7 +236,7 @@ mod tests {
                 let resp =
                     egui::Modal::new(ui.make_persistent_id("probe-modal")).show(ui.ctx(), |ui| {
                         super::super::pair_frame(ui, &theme, |ui| {
-                            crate::layout::row(ui, |ui| {
+                            crate::layout::centred_row(ui, |ui| {
                                 super::super::singleline_bounded_frameless(
                                     ui, "paired", &mut value, 30.0,
                                 );
@@ -263,6 +251,47 @@ mod tests {
         assert!(
             settled.windows(2).all(|w| w[0] == w[1]),
             "modal width settled: {modal_widths:?}"
+        );
+    }
+
+    /// A pair's frameless editor centres its text in the editor
+    /// box (`layout.md`).
+    #[test]
+    fn a_pair_editors_text_sits_at_its_vertical_centre() {
+        let theme = sqyre_theme::Theme::brand();
+        let ctx = egui::Context::default();
+        crate::shell::install(&ctx, &theme);
+        let mut value = "some text".to_string();
+        let mut editor = egui::Rect::NOTHING;
+        let mut text = None;
+        for _ in 0..2 {
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                super::super::pair_frame(ui, &theme, |ui| {
+                    crate::layout::centred_row(ui, |ui| {
+                        let response = super::singleline_frameless_hinted_response(
+                            ui, "paired", &mut value, 0.0,
+                        );
+                        editor = response.rect;
+                    });
+                });
+            });
+            text = output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(shape) if shape.galley.text() == "some text" => {
+                        Some(shape.visual_bounding_rect())
+                    }
+                    _ => None,
+                });
+            output.drop_without_applying_deltas();
+        }
+        let text = text.expect("the editor paints its text");
+        let text_centre = text.center().y;
+        let editor_centre = editor.center().y;
+        assert!(
+            (text_centre - editor_centre).abs() < 2.0,
+            "the text sits at the editor's vertical centre: text {text:?} vs editor {editor:?}"
         );
     }
 }

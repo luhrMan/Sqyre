@@ -354,6 +354,7 @@ impl Settings {
             &mut rows,
             range_row("ui.ui_scale", bounds::UI_SCALE, ui.ui_scale),
         );
+        push_row(&mut rows, retained_row("ui.density", &ui.density));
         push_row(
             &mut rows,
             range_row(
@@ -664,6 +665,60 @@ impl RetainedChoice for HotkeyWhileRunning {
     }
 }
 
+/// Spacing density for the theme's one gap.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum UiDensity {
+    /// Tight gaps.
+    Compact,
+    /// The default gap.
+    #[default]
+    Normal,
+    /// Loose gaps.
+    Spacious,
+}
+
+impl RetainedChoice for UiDensity {
+    const CHOICES: &'static [Choice] = &[
+        Choice {
+            wire: "compact",
+            label: "Compact",
+        },
+        Choice {
+            wire: "normal",
+            label: "Normal",
+        },
+        Choice {
+            wire: "spacious",
+            label: "Spacious",
+        },
+    ];
+
+    fn try_parse_word(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "compact" => Some(Self::Compact),
+            "normal" => Some(Self::Normal),
+            "spacious" => Some(Self::Spacious),
+            _ => None,
+        }
+    }
+
+    fn wire_of(&self) -> &'static str {
+        match self {
+            Self::Compact => "compact",
+            Self::Normal => "normal",
+            Self::Spacious => "spacious",
+        }
+    }
+
+    fn label_of(&self) -> &'static str {
+        match self {
+            Self::Compact => "Compact",
+            Self::Normal => "Normal",
+            Self::Spacious => "Spacious",
+        }
+    }
+}
+
 /// The UI text font family.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum UiFontFamily {
@@ -850,6 +905,19 @@ mod tests {
         .unwrap();
         let loaded = Settings::load(&data).unwrap();
         assert_eq!(loaded, Settings::default());
+    }
+
+    /// Spacing density is an appearance preference: compact
+    /// survives save and load (`settings-preferences.md`).
+    #[test]
+    fn spacing_density_saves_and_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        let mut settings = Settings::default();
+        settings.ui.density = Retained::Known(UiDensity::Compact);
+        settings.save(&data).unwrap();
+        let loaded = Settings::load(&data).unwrap();
+        assert_eq!(loaded.ui.density, Retained::Known(UiDensity::Compact));
     }
 
     #[test]

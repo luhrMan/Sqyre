@@ -41,7 +41,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 ### Accessible names
 
-- A control that shows a glyph instead of words (icon buttons, page tabs, drag grips) has an accessible name and a tooltip in the words the glyph replaces. An icon button shows its frame only on hover.
+- A control that shows a glyph instead of words (icon buttons, form field icons, page tabs, drag grips) has an accessible name and a tooltip in the words the glyph replaces. An icon button shows its frame only on hover.
 - A row or field Sqyre paints itself names its kind, its label and whether it is selected.
 - A text field with a hint has the hint as its accessible name.
 - A control's tooltip text is the same wherever the control appears.

@@ -134,104 +134,89 @@ fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool
 fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) -> bool {
     let mut changed = false;
     changed |= scoped(cx, Segment::Field("disabled"), |cx| {
-        cx.horizontal(|row| {
-            column_label(row, "Disabled", "", &[]);
-            widgets::checkbox(row.ui(), "", &mut action.flags.disabled, "Disabled")
+        let path = cx.path().clone();
+        let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+        widgets::form_pair_frame(ui, theme, |ui| {
+            crate::layout::centred_row(ui, |ui| {
+                let mut row =
+                    ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+                field_mark(&mut row, "Disabled", "", &[]);
+                widgets::checkbox(row.ui(), "", &mut action.flags.disabled, "Disabled")
+            })
         })
+        .inner
     });
     if action.has_else() {
         changed |= scoped(cx, Segment::Field("elseenabled"), |cx| {
-            cx.horizontal(|row| {
-                // Enabling the branch reads "Add else" while it is
-                // hidden (`action-tree.md`).
-                let mut on = action.else_folder_visible();
-                let label = if on { "Else" } else { "Add else" };
-                column_label(row, label, "", &[]);
-                let toggled = widgets::checkbox(row.ui(), "", &mut on, label);
-                if toggled {
-                    if on {
-                        action.enable_else_folder();
-                    } else {
-                        action.disable_else_folder();
+            let path = cx.path().clone();
+            let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+            widgets::form_pair_frame(ui, theme, |ui| {
+                crate::layout::centred_row(ui, |ui| {
+                    let mut row =
+                        ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+                    // Enabling the branch reads "Add else" while it is
+                    // hidden (`action-tree.md`).
+                    let mut on = action.else_folder_visible();
+                    let label = if on { "Else" } else { "Add else" };
+                    field_mark(&mut row, label, "", &[]);
+                    let toggled = widgets::checkbox(row.ui(), "", &mut on, label);
+                    if toggled {
+                        if on {
+                            action.enable_else_folder();
+                        } else {
+                            action.disable_else_folder();
+                        }
                     }
-                }
-                toggled
+                    toggled
+                })
             })
+            .inner
         });
     }
     show_form_dyn(cx, &mut action.kind);
     changed
 }
 
-/// The fixed label column (`layout.md`): every field row's
-/// label occupies the theme's one column width, elided past it
-/// with the whole text on hover, and its problem mark painted
-/// inside the column's right edge \u2014 so every editor in a form
-/// starts at the same x, problem or not. Allocated exact-size
-/// (the layout advances by the column, not by the text) and
-/// painted, like a button row; the whole text stays the
-/// accessible name (`surfaces.md`).
-fn column_label(
+/// The field's icon (`layout.md`): the field name is its
+/// accessible name and tooltip, with help and problems on the
+/// same tip. A problem mark paints on the icon.
+fn field_mark(
     row: &mut ShowCx<'_>,
     text: &str,
     help: &str,
     problems: &[crate::Problem],
 ) -> egui::Response {
-    let width = sqyre_theme::Size::LabelColumn.points();
-    let mark_width = if problems.is_empty() {
-        0.0
-    } else {
-        sqyre_theme::Size::Icon.points() + sqyre_theme::Space::Sm.points()
-    };
-    let shown = widgets::elide::elided_shown(row.ui(), text, width - mark_width);
-    let danger = to_egui_color(row.theme().palette().danger);
-    let height = row.ui().spacing().interact_size.y;
-    let ui = row.ui();
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    let pen = widgets::drawn::Pen::new(ui.painter());
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    let color = ui.visuals().text_color();
-    let galley = pen.layout_no_wrap(shown.clone(), font.clone(), color);
-    pen.galley(
-        egui::pos2(rect.min.x, rect.center().y - galley.size().y / 2.0),
-        galley,
-        color,
-    );
+    let response = widgets::icon::field_icon(row.ui(), text);
     if !problems.is_empty() {
+        let danger = to_egui_color(row.theme().palette().danger);
+        let rect = response.rect;
+        let ui = row.ui();
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let pen = widgets::drawn::Pen::new(ui.painter());
         let mark = pen.layout_no_wrap("\u{26a0}".to_string(), font, danger);
         pen.galley(
-            egui::pos2(
-                rect.max.x - sqyre_theme::Size::Icon.points(),
-                rect.center().y - mark.size().y / 2.0,
-            ),
+            egui::pos2(rect.max.x - mark.size().x, rect.min.y),
             mark,
             danger,
         );
-    }
-    widgets::labeled(&response, egui::Role::Label, true, text);
-    // One tooltip on the column: the whole label when elided,
-    // the field's help, and its problems \u2014 whichever apply.
-    let mut tip: Vec<&str> = Vec::new();
-    if shown != text {
-        tip.push(text);
-    }
-    if !help.is_empty() {
-        tip.push(help);
     }
     let joined = problems
         .iter()
         .map(|p| p.message.as_str())
         .collect::<Vec<_>>()
         .join("\n");
+    let mut tip = text.to_string();
+    if !help.is_empty() {
+        tip.push_str("\n\n");
+        tip.push_str(help);
+    }
     if !joined.is_empty() {
-        tip.push(&joined);
+        tip.push_str("\n\n");
+        tip.push_str(&joined);
     }
-    if !tip.is_empty() {
-        let tip = tip.join("\n\n");
-        surface::Surface::tooltip(&response).show(ui, |ui| {
-            ui.label(tip);
-        });
-    }
+    surface::Surface::tooltip(&response).show(row.ui(), |ui| {
+        ui.label(tip);
+    });
     response
 }
 
@@ -266,23 +251,68 @@ fn label_and_mark(
         }
         return;
     }
-    column_label(row, spec.label, spec.help, problems);
+    field_mark(row, spec.label, spec.help, problems);
 }
 
-/// The generic field row: label, mark, and the walk's editor.
+/// The generic field row: the field icon inside its pair, then
+/// the walk's editor. A nested group keeps its text heading.
 fn generic_edit(
     cx: &mut ShowCx<'_>,
     spec: &'static FieldSpec,
     problems: &[crate::Problem],
     field: FieldMut<'_>,
 ) -> bool {
-    let group = matches!(field, FieldMut::Nested(_));
-    scoped(cx, Segment::Field(spec.key), |cx| {
-        cx.horizontal(|row| {
-            label_and_mark(row, spec, problems, group);
+    scoped(cx, Segment::Field(spec.key), |cx| match field {
+        FieldMut::Nested(value) => {
+            label_and_mark(cx, spec, problems, true);
+            edit_value(cx, spec, FieldMut::Nested(value))
+        }
+        FieldMut::Toggle(value) => {
+            let changed = form_pair(cx, spec, problems, |row| {
+                let mut on = value.on().is_some();
+                let toggled = widgets::checkbox(row.ui(), "", &mut on, spec.label);
+                if toggled {
+                    value.set_on(on);
+                }
+                toggled
+            });
+            if let Some(inner_value) = value.on_mut() {
+                cx.vertical(|inner| {
+                    show_form_dyn(inner, inner_value);
+                });
+            }
+            changed
+        }
+        field @ (FieldMut::Keys(_)
+        | FieldMut::ItemRefs(_)
+        | FieldMut::Rows(_)
+        | FieldMut::Keyed(_)
+        | FieldMut::Action(_)
+        | FieldMut::Actions(_)) => cx.horizontal(|row| {
+            field_mark(row, spec.label, spec.help, problems);
             edit_value(row, spec, field)
+        }),
+        field => form_pair(cx, spec, problems, |row| edit_value(row, spec, field)),
+    })
+}
+
+/// One form field's bordered pair: the field icon, then `edit`.
+fn form_pair(
+    cx: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    problems: &[crate::Problem],
+    edit: impl FnOnce(&mut ShowCx<'_>) -> bool,
+) -> bool {
+    let path = cx.path().clone();
+    let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+    widgets::form_pair_frame(ui, theme, |ui| {
+        crate::layout::centred_row(ui, |ui| {
+            let mut row = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+            field_mark(&mut row, spec.label, spec.help, problems);
+            edit(&mut row)
         })
     })
+    .inner
 }
 
 /// Label, problem mark, and the one editor for a field. Emits
@@ -308,12 +338,20 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         (FieldMut::Area(value), Some(geometry)) => {
             let program = area_program(value);
             let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
-                cx.horizontal(|row| {
-                    label_and_mark(row, spec, &problems, false);
-                    coord_edit(row, spec, &value.to_wire(), program, |wire| {
-                        *value = CoordRef::parse(wire);
+                let path = cx.path().clone();
+                let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+                widgets::form_pair_frame(ui, theme, |ui| {
+                    crate::layout::centred_row(ui, |ui| {
+                        let mut row = ShowCx::new_for_walk(
+                            ui, path, view_cx, intents, theme, place, textures,
+                        );
+                        field_mark(&mut row, spec.label, spec.help, &problems);
+                        coord_edit(&mut row, spec, &value.to_wire(), program, |wire| {
+                            *value = CoordRef::parse(wire);
+                        })
                     })
                 })
+                .inner
             });
             if let CoordRef::Entity(target) = &mut *value {
                 changed |= scoped(cx, Segment::Field(spec.key), |cx| {
@@ -374,11 +412,18 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
     match field {
         FieldMut::Text(value) => {
             let known = cx.variable_names();
-            widgets::singleline_with_var_completion(cx.ui(), spec.label, value, &known)
+            widgets::singleline_bounded_frameless_with_var_completion(
+                cx.ui(),
+                spec.label,
+                value,
+                0.0,
+                &known,
+            )
         }
         FieldMut::Name(mut value) => {
             let mut text = value.as_str().to_string();
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let changed =
+                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
             if changed {
                 value.set(text);
             }
@@ -396,26 +441,20 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let program = (kind == EntityKind::Program)
                 .then(|| NameKey::of(text.trim()))
                 .filter(|key| !key.is_empty());
-            let mut changed = false;
-            let mut open = false;
+            let changed;
+            let open;
             {
-                let (ui, view_cx, _intents, theme, _place, textures) = cx.parts();
-                widgets::pair_frame(ui, theme, |ui| {
-                    crate::layout::row(ui, |ui| {
-                        if let Some(program) = &program {
-                            paint_program_icon(ui, textures, view_cx, program);
-                        }
-                        let reserve = widgets::bare_icon_width(ui);
-                        changed = widgets::singleline_bounded_frameless(
-                            ui, spec.label, &mut text, reserve,
-                        );
-                        open = widgets::icon_button(
-                            ui,
-                            &ButtonIcon::Glyph(glyph::MAGNIFYING_GLASS),
-                            spec.label,
-                        );
-                    });
-                });
+                let (ui, view_cx, _intents, _theme, _place, textures) = cx.parts();
+                if let Some(program) = &program {
+                    paint_program_icon(ui, textures, view_cx, program);
+                }
+                let reserve = widgets::bare_icon_width(ui);
+                changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
+                open = widgets::icon_button(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::MAGNIFYING_GLASS),
+                    spec.label,
+                );
             }
             if open {
                 cx.intent(Intent::Open(cx.path().clone()));
@@ -427,7 +466,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Output(mut value, _) => {
             let mut text = value.as_str().to_string();
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let changed =
+                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
             if changed {
                 value.set(text);
             }
@@ -515,8 +555,13 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
             let mut text = value.as_display();
             let known = cx.variable_names();
-            let changed =
-                widgets::singleline_with_var_completion(cx.ui(), spec.label, &mut text, &known);
+            let changed = widgets::singleline_bounded_frameless_with_var_completion(
+                cx.ui(),
+                spec.label,
+                &mut text,
+                0.0,
+                &known,
+            );
             if changed {
                 *value = ScalarValue::parse_edit(&text);
             }
@@ -537,23 +582,19 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
             let known = cx.variable_names();
-            let mut changed = false;
-            let mut pick = false;
+            let changed;
+            let pick;
             {
-                let (ui, _cx, _intents, theme, _place, _textures) = cx.parts();
-                widgets::pair_frame(ui, theme, |ui| {
-                    crate::layout::row(ui, |ui| {
-                        let reserve = widgets::bare_icon_width(ui);
-                        changed = widgets::singleline_bounded_frameless_with_var_completion(
-                            ui, spec.label, &mut text, reserve, &known,
-                        );
-                        pick = widgets::icon_button(
-                            ui,
-                            &ButtonIcon::Glyph(glyph::MAP_PIN),
-                            &format!("Sample {} on screen", spec.label),
-                        );
-                    });
-                });
+                let ui = cx.ui();
+                let reserve = widgets::bare_icon_width(ui);
+                changed = widgets::singleline_bounded_frameless_with_var_completion(
+                    ui, spec.label, &mut text, reserve, &known,
+                );
+                pick = widgets::icon_button(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::MAP_PIN),
+                    &format!("Sample {} on screen", spec.label),
+                );
             }
             if pick {
                 cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
@@ -570,8 +611,13 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 Some(Count::Expr(s) | Count::Malformed(s)) => s.clone(),
             };
             let known = cx.variable_names();
-            let changed =
-                widgets::singleline_with_var_completion(cx.ui(), spec.label, &mut text, &known);
+            let changed = widgets::singleline_bounded_frameless_with_var_completion(
+                cx.ui(),
+                spec.label,
+                &mut text,
+                0.0,
+                &known,
+            );
             if changed {
                 *value = if text.trim().is_empty() {
                     None
@@ -588,7 +634,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 .map(|t| t.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let changed =
+                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
             if changed {
                 *value = text
                     .split(',')
@@ -604,7 +651,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 .map(|t| t.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            let changed = widgets::singleline(cx.ui(), spec.label, &mut text);
+            let changed =
+                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
             if changed {
                 *value = text
                     .split(',')
@@ -631,30 +679,22 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Key(value) => {
             let options = key_options();
             let mut changed = false;
-            let mut record = false;
+            let record;
             {
-                let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
-                widgets::pair_frame(ui, theme, |ui| {
-                    crate::layout::row(ui, |ui| {
-                        if let Some(wire) = widgets::picker_frameless(
-                            ui,
-                            textures,
-                            spec.label,
-                            value.as_str(),
-                            &options,
-                        ) {
-                            if let Some(key) = Key::try_parse(&wire) {
-                                *value = key;
-                                changed = true;
-                            }
-                        }
-                        record = widgets::icon_button(
-                            ui,
-                            &ButtonIcon::Glyph(glyph::RECORD),
-                            &format!("Record {}", spec.label),
-                        );
-                    });
-                });
+                let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
+                if let Some(wire) =
+                    widgets::picker_frameless(ui, textures, spec.label, value.as_str(), &options)
+                {
+                    if let Some(key) = Key::try_parse(&wire) {
+                        *value = key;
+                        changed = true;
+                    }
+                }
+                record = widgets::icon_button(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::RECORD),
+                    &format!("Record {}", spec.label),
+                );
             }
             if record {
                 cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
@@ -666,28 +706,24 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             options.extend(key_options());
             let current = value.map_or("", |k| k.as_str());
             let mut changed = false;
-            let mut record = false;
+            let record;
             {
-                let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
-                widgets::pair_frame(ui, theme, |ui| {
-                    crate::layout::row(ui, |ui| {
-                        if let Some(wire) =
-                            widgets::picker_frameless(ui, textures, spec.label, current, &options)
-                        {
-                            *value = if wire.is_empty() {
-                                None
-                            } else {
-                                Key::try_parse(&wire)
-                            };
-                            changed = true;
-                        }
-                        record = widgets::icon_button(
-                            ui,
-                            &ButtonIcon::Glyph(glyph::RECORD),
-                            &format!("Record {}", spec.label),
-                        );
-                    });
-                });
+                let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
+                if let Some(wire) =
+                    widgets::picker_frameless(ui, textures, spec.label, current, &options)
+                {
+                    *value = if wire.is_empty() {
+                        None
+                    } else {
+                        Key::try_parse(&wire)
+                    };
+                    changed = true;
+                }
+                record = widgets::icon_button(
+                    ui,
+                    &ButtonIcon::Glyph(glyph::RECORD),
+                    &format!("Record {}", spec.label),
+                );
             }
             if record {
                 cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
@@ -716,22 +752,12 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             false
         }
         FieldMut::Toggle(value) => {
-            let changed = cx.horizontal(|row| {
-                let mut on = value.on().is_some();
-                let toggled = widgets::checkbox(row.ui(), "", &mut on, spec.label);
-                if toggled {
-                    value.set_on(on);
-                }
-                toggled
-            });
-            if value.on_mut().is_some() {
-                cx.vertical(|inner| {
-                    if let Some(inner_value) = value.on_mut() {
-                        show_form_dyn(inner, inner_value);
-                    }
-                });
+            let mut on = value.on().is_some();
+            let toggled = widgets::checkbox(cx.ui(), "", &mut on, spec.label);
+            if toggled {
+                value.set_on(on);
             }
-            changed
+            toggled
         }
         FieldMut::Action(value) => show_action_form(cx, value),
         FieldMut::Actions(_) => {
@@ -754,39 +780,33 @@ fn coord_edit(
     let kind = match spec.kind {
         sqyre_domain::FieldKind::Coord(kind) => sqyre_domain::EntityKind::Of(kind),
         _ => {
-            let mut changed = false;
-            {
-                let (ui, _cx, _intents, theme, _place, _textures) = cx.parts();
-                widgets::pair_frame(ui, theme, |ui| {
-                    changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, 0.0);
-                });
+            let changed =
+                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
+            if changed {
+                set(&text);
             }
             return changed;
         }
     };
     let options = cx.ref_options(kind);
-    let mut changed = false;
-    let mut picked: Option<String> = None;
-    let mut pick = false;
+    let mut changed;
+    let picked;
+    let pick;
     {
-        let (ui, view_cx, _intents, theme, _place, textures) = cx.parts();
-        widgets::pair_frame(ui, theme, |ui| {
-            crate::layout::row(ui, |ui| {
-                // A reference into a program leads its editor
-                // with that program's saved icon (`fields.md`).
-                if let Some(program) = &program {
-                    paint_program_icon(ui, textures, view_cx, program);
-                }
-                let reserve = widgets::bare_icon_width(ui) * 2.0;
-                changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-                picked = widgets::picker_slot(ui, textures, spec.label, &options);
-                pick = widgets::icon_button(
-                    ui,
-                    &ButtonIcon::Glyph(glyph::MAP_PIN),
-                    &format!("Pick {} on screen", spec.label),
-                );
-            });
-        });
+        let (ui, view_cx, _intents, _theme, _place, textures) = cx.parts();
+        // A reference into a program leads its editor
+        // with that program's saved icon (`fields.md`).
+        if let Some(program) = &program {
+            paint_program_icon(ui, textures, view_cx, program);
+        }
+        let reserve = widgets::bare_icon_width(ui) * 2.0;
+        changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
+        picked = widgets::picker_slot(ui, textures, spec.label, &options);
+        pick = widgets::icon_button(
+            ui,
+            &ButtonIcon::Glyph(glyph::MAP_PIN),
+            &format!("Pick {} on screen", spec.label),
+        );
     }
     if let Some(wire) = picked {
         set(&wire);
@@ -825,7 +845,7 @@ fn item_refs_edit(
             {
                 let (ui, view_cx, _intents, theme, _place, textures) = cx.parts();
                 widgets::pair_frame(ui, theme, |ui| {
-                    crate::layout::row(ui, |ui| {
+                    crate::layout::centred_row(ui, |ui| {
                         // An item reference leads its editor with
                         // that program's saved icon (`fields.md`).
                         if let Some(program) = &program {
@@ -885,7 +905,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 let mut text = key.as_str().to_string();
                 let shown = text.clone();
                 widgets::pair_frame_for_key(ui, theme, &shown, |ui| {
-                    crate::layout::row(ui, |ui| {
+                    crate::layout::centred_row(ui, |ui| {
                         let reserve = widgets::bare_icon_width(ui);
                         if widgets::singleline_bounded_frameless(ui, &row_label, &mut text, reserve)
                         {
@@ -934,7 +954,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
 
 fn fixed_color_edit(ui: &mut egui::Ui, spec: &'static FieldSpec, value: &mut Option<Rgb>) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         let mut on = value.is_some();
         if widgets::checkbox(ui, "", &mut on, spec.label) {
             *value = on.then_some(Rgb::WHITE);
@@ -942,7 +962,7 @@ fn fixed_color_edit(ui: &mut egui::Ui, spec: &'static FieldSpec, value: &mut Opt
         }
         if let Some(rgb) = value.as_mut() {
             let mut text = rgb.to_wire();
-            if widgets::singleline(ui, spec.label, &mut text) {
+            if widgets::singleline_bounded_frameless(ui, spec.label, &mut text, 0.0) {
                 if let Some(parsed) = Rgb::parse(&text) {
                     *rgb = parsed;
                     changed = true;
@@ -995,7 +1015,7 @@ fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn Ke
 
 fn stepper_u8(ui: &mut egui::Ui, label: &str, value: &mut u8) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         if widgets::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MINUS),
@@ -1019,7 +1039,7 @@ fn stepper_u8(ui: &mut egui::Ui, label: &str, value: &mut u8) -> bool {
 
 fn stepper_nonzero(ui: &mut egui::Ui, label: &str, value: &mut NonZeroU32) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         if widgets::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MINUS),

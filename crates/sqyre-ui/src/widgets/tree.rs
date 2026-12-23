@@ -218,6 +218,7 @@ impl Rows {
             let pill_fill_egui = to_egui_color(pill_fill);
             let warning_fill = to_egui_color(warning);
             let warning_fg = to_egui_color(warning.readable_on());
+            let gap = ui.spacing().item_spacing.x;
             let prepared: Vec<PreparedPill> = {
                 let pen = Pen::new(ui.painter());
                 pills
@@ -227,11 +228,7 @@ impl Rows {
                         let has_ref = runs
                             .iter()
                             .any(|run| matches!(run, super::pill::PillRun::Reference { .. }));
-                        let band_pad_y = if has_ref {
-                            super::pill::CHIP_PAD_Y.get()
-                        } else {
-                            0.0
-                        };
+                        let band_pad_y = if has_ref { gap } else { 0.0 };
                         let mut text_w = 0.0f32;
                         let mut text_h = 0.0f32;
                         let mut painted = Vec::new();
@@ -250,8 +247,7 @@ impl Rows {
                             let fg = chip.map_or(pill_fg, |(_, fg)| fg);
                             let galley = pen.layout_no_wrap(text, font.clone(), fg);
                             text_h = text_h.max(galley.size().y);
-                            let run_w = galley.size().x
-                                + chip.map_or(0.0, |_| super::pill::CHIP_PAD_X.get() * 2.0);
+                            let run_w = galley.size().x + chip.map_or(0.0, |_| gap * 2.0);
                             text_w += run_w;
                             painted.push(PreparedRun {
                                 galley,
@@ -259,10 +255,8 @@ impl Rows {
                                 chip,
                             });
                         }
-                        let size = egui::vec2(
-                            text_w + super::pill::PAD_X.get() * 2.0,
-                            text_h + band_pad_y * 2.0 + super::pill::PAD_Y.get() * 2.0,
-                        );
+                        let size =
+                            egui::vec2(text_w + gap * 2.0, text_h + band_pad_y * 2.0 + gap * 2.0);
                         PreparedPill {
                             runs: painted,
                             size,
@@ -318,9 +312,9 @@ impl Rows {
                         ui.allocate_exact_size(pill.size, egui::Sense::hover());
                     let pen = Pen::new(ui.painter());
                     pen.rect_filled(pill_rect, Points::from(Radius::Md), pill_fill_egui);
-                    let mut x = pill_rect.min.x + super::pill::PAD_X.get();
-                    let band_y = pill_rect.min.y + super::pill::PAD_Y.get();
-                    let band_h = pill_rect.height() - super::pill::PAD_Y.get() * 2.0;
+                    let mut x = pill_rect.min.x + gap;
+                    let band_y = pill_rect.min.y + gap;
+                    let band_h = pill_rect.height() - gap * 2.0;
                     for run in &pill.runs {
                         match run.chip {
                             Some((fill, fg)) => {
@@ -330,10 +324,7 @@ impl Rows {
                                 );
                                 pen.rect_filled(chip_rect, Points::from(Radius::Xs), fill);
                                 pen.galley(
-                                    egui::pos2(
-                                        x + super::pill::CHIP_PAD_X.get(),
-                                        band_y + pill.band_pad_y,
-                                    ),
+                                    egui::pos2(x + gap, band_y + pill.band_pad_y),
                                     run.galley.clone(),
                                     fg,
                                 );

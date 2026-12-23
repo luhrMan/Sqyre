@@ -155,6 +155,19 @@ pub(crate) fn texture_icon(ui: &mut egui::Ui, tex: egui::TextureId) -> egui::Res
     response
 }
 
+/// Paint a form field's icon. The field's name is the accessible
+/// name; the caller puts the name, help and problems on the tooltip.
+pub(crate) fn field_icon(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let response = action_icon(
+        ui,
+        &ActionIconSpec::Glyph(super::field_glyph::field_glyph(label)),
+        Points::from(sqyre_theme::Size::Icon),
+        ui.visuals().text_color(),
+    );
+    super::labeled(&response, egui::Role::Label, true, label);
+    response
+}
+
 /// Allocate a square and paint an action icon in it.
 pub(crate) fn action_icon(
     ui: &mut egui::Ui,

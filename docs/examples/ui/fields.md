@@ -13,9 +13,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Alignment
 
-- Every field's label sits in the one fixed label column and its editor starts at the same x in every row, problem mark inside the column ([layout.md](layout.md)). An editor with trailing icon buttons forms one bordered pair with them: one frame, one uniform right edge.
-- A keys field shows each key as its own pair with that key's remove, then the field's add picker and record. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one top edge ([layout.md](layout.md)).
-- An items field stacks each item as its own full-width pair with that item's remove, then the field's add picker; each pair shares one plane with its remove ([layout.md](layout.md)).
+- Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark sits on the icon ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
+- A keys field leads its row with that field's icon, then shows each key as its own pair with that key's remove, then the field's add picker and record. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
+- An items field leads its stack with that field's icon, then stacks each item as its own full-width pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)).
 
 ### Checks
 
@@ -66,10 +66,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/sqyre-app/src/lib.rs::tree_rows_carry_field_pills_and_tips`
-- the one where a form's fields are measured across label lengths → each editor row starts past the one fixed label column, at the same x
-  `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_label_column`
-- the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one top edge
-  `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_plane`
+- the one where a form's fields are measured across name lengths → each field pair starts at the same x, and the field's icon names the field
+  `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
+- the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
+  `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where Game has a saved icon → the program option and the item option reaching into Game carry that icon, and Game's palette jump carries it too

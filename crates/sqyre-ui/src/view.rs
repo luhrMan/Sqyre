@@ -601,7 +601,7 @@ impl<'a> ShowCx<'a> {
     pub fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
         let (ui, cx, intents, theme, place, textures) = self.parts();
-        crate::layout::row(ui, |ui| {
+        crate::layout::centred_row(ui, |ui| {
             let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
             f(&mut inner)
         })
@@ -821,7 +821,7 @@ impl<'a> ShowCx<'a> {
     /// Horizontal space between button clusters (a toolbar's
     /// groups, `layout.md`): one theme step, never a raw number.
     pub fn space(&mut self, step: sqyre_theme::Space) {
-        self.ui.add_space(step.points());
+        self.ui.add_space(self.theme.space(step));
     }
 
     /// Pinned foot space for this panel (`layout.md`): a button
@@ -1522,7 +1522,7 @@ impl<'a> ShowCx<'a> {
         let danger = crate::shell::to_egui_color(theme.palette().danger);
         let accent = crate::shell::to_egui_color(theme.palette().accent);
         let mut outcome = RunningProgramOutcome::default();
-        let anchor = crate::layout::row(ui, |ui| {
+        let anchor = crate::layout::centred_row(ui, |ui| {
             let enabled = pick_reason.is_none();
             let anchor = match tex {
                 Some(tex) => widgets::icon_image_response(ui, tex.id(), "Pick window", enabled),
@@ -1612,7 +1612,7 @@ impl<'a> ShowCx<'a> {
                     }
                     query_changed = response.changed() || cleared;
                     if picker.loading {
-                        crate::layout::row(ui, |ui| {
+                        crate::layout::centred_row(ui, |ui| {
                             widgets::spinner::spinner(
                                 ui,
                                 textures,

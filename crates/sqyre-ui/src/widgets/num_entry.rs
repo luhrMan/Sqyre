@@ -30,7 +30,7 @@ pub(crate) fn bounded_f64(
     unit: Option<&str>,
 ) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         if super::button::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MINUS),
@@ -71,7 +71,7 @@ pub(crate) fn bounded_i64(
     let min = range.min.ceil() as i32;
     let max = range.max.floor() as i32;
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         let one = step(range).max(1.0) as i32;
         if super::button::icon_button(
             ui,
@@ -110,7 +110,7 @@ pub(crate) fn bounded_optional_u32(
     unit: Option<&str>,
 ) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         let mut on = value.is_some();
         if super::checkbox::checkbox(ui, "", &mut on, label) {
             changed = true;
@@ -139,7 +139,7 @@ fn bounded_u32(
     bounded: &Bounded,
 ) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         let one = step(bounded).max(1.0) as u32;
         if super::button::icon_button(
             ui,
@@ -180,7 +180,7 @@ pub(crate) fn bounded_optional_f64(
     unit: Option<&str>,
 ) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         let mut on = value.is_some();
         if super::checkbox::checkbox(ui, "", &mut on, label) {
             changed = true;
@@ -196,7 +196,7 @@ pub(crate) fn bounded_optional_f64(
 /// Unbounded `i32` entry: steppers around the value.
 pub(crate) fn unbounded_i64(ui: &mut egui::Ui, label: &str, value: &mut i32) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         if super::button::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MINUS),
@@ -221,7 +221,7 @@ pub(crate) fn unbounded_i64(ui: &mut egui::Ui, label: &str, value: &mut i32) -> 
 /// Unbounded `f64` entry: steppers around the value.
 pub(crate) fn unbounded_f64(ui: &mut egui::Ui, label: &str, value: &mut f64) -> bool {
     let mut changed = false;
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         if super::button::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MINUS),

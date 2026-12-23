@@ -12,6 +12,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - **Saved only when settled** — Preferences and side-panel open state are written on a user gesture or an explicit settled lifecycle event — never by unconditional per-frame writes. Window geometry and panel widths are kept by the window framework's own storage and written on its periodic save and at exit.
 - **The rewritten file has a new shape** — The new settings file's wire keys are its own; keys from the pre-rewrite file are not read (there is no compatibility shim), so a copied pre-rewrite file's preferences take the new defaults. The unusable-value rule above applies within the new shape.
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
+- Spacing density is compact, normal, or spacious. It remaps the theme's space steps ([layout.md](layout.md)) and is saved with the other appearance preferences.
 
 ### Panic key
 
@@ -31,6 +32,8 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/lib.rs::revoke_marks_portal_rows_needed`
 - the one where the settings search is given an everyday word for a setting → only the section holding it stays, with the selection moved there
   `Test: crates/sqyre-app/src/lib.rs::settings_search_and_reload`
+- the one where spacing density is set to compact and the settings file is loaded again → the density is still compact
+  `Test: crates/sqyre-persist/src/settings/mod.rs::spacing_density_saves_and_loads`
 - the one where the settings file cannot be written and a preference changes → the change reports "Failed to save settings: …" instead of dropping the error
   `Test: crates/sqyre-app/src/lib.rs::settings_save_failure_is_reported`
 - the one where a pre-rewrite settings file holds flat `loop_limit: 5` and `panic_key: F9` → every preference takes its new default; the old keys are not read

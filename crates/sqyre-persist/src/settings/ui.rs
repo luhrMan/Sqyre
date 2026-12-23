@@ -50,6 +50,8 @@ pub struct UiSettings {
     /// Multiplier on the display's own scale.
     #[field(kind = Bounded(bounds::UI_SCALE))]
     pub ui_scale: f64,
+    /// Spacing density: compact, normal, or spacious gaps.
+    pub density: Retained<super::UiDensity>,
     /// Monospace text size in points (0 = the UI text size).
     #[field(kind = Bounded(bounds::MONO_FONT_SIZE))]
     #[field(advanced)]
@@ -89,6 +91,7 @@ impl Default for UiSettings {
             hide_app_during_recording: true,
             ui_font_size: 12,
             ui_scale: 1.0,
+            density: Retained::Known(super::UiDensity::Normal),
             mono_font_size: 0,
             ui_font_family: Retained::Known(super::UiFontFamily::Standard),
             accent_color: String::new(),

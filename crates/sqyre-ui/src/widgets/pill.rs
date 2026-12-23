@@ -1,26 +1,18 @@
 //! The one pill: a rounded fill with Small contrast text, so
 //! summary pills, tag chips and markers share one radius, padding
 //! and text colour everywhere (layout.md: pills are one look).
-//! Today's `widgets/pill.rs` chrome, rebuilt on theme steps: the
-//! radius is `Radius::Md`, the insets are `Space::Sm` × `Space::Xs`
-//! (today's 4×2 pad), and the text colour is the theme's
-//! `readable_on` answer for the fill.
+//! The radius is `Radius::Md`, and the insets are the density's
+//! one gap.
 
-use sqyre_theme::{Color, Radius, Space};
+use sqyre_theme::{Color, Radius, Space, Theme};
 
 use super::drawn::{Measured, Pen, Points};
 use crate::shell::to_egui_color;
 
-/// Inset between a pill's edge and its text, per side: today's
-/// 4×2 pad as theme steps.
-pub(crate) const PAD_X: Points = Points::measured(Space::Sm.points());
-pub(crate) const PAD_Y: Points = Points::measured(Space::Xs.points());
-
-/// Inset per side inside a nested chip (a variable reference
-/// inside a pill, `fields.md`): smaller than the outer pad, so
-/// a pill holding a chip keeps the plain pill's band height.
-pub(crate) const CHIP_PAD_X: Points = Points::measured(Space::Xs.points());
-pub(crate) const CHIP_PAD_Y: Points = Points::measured(Space::Xs.points() * 0.5);
+/// Inset between a pill's edge and its text, per side.
+pub(crate) fn pad(theme: &Theme) -> Points {
+    Points::space(Space::Sm, theme.density())
+}
 
 /// One run of a pill's text: plain, or a `{variable}` reference
 /// drawn as a nested chip — `known` false paints it in the
@@ -54,11 +46,12 @@ pub(crate) fn pill_runs(text: &str, known: &sqyre_domain::KnownVariableNames) ->
         .collect()
 }
 
-/// Outer size of a pill around laid-out `text` (today's `pill_size`).
-pub(crate) fn pill_size(text: Measured) -> egui::Vec2 {
+/// Outer size of a pill around laid-out `text`.
+pub(crate) fn pill_size(text: Measured, theme: &Theme) -> egui::Vec2 {
+    let pad = pad(theme).get();
     egui::vec2(
-        text.width().get() + PAD_X.get() * 2.0,
-        text.height().get() + PAD_Y.get() * 2.0,
+        text.width().get() + pad * 2.0,
+        text.height().get() + pad * 2.0,
     )
 }
 
@@ -70,13 +63,11 @@ pub(crate) fn paint_pill_galley(
     fill: egui::Color32,
     galley: std::sync::Arc<egui::Galley>,
     fg: egui::Color32,
+    theme: &Theme,
 ) {
+    let pad = pad(theme).get();
     pen.rect_filled(rect, Points::from(Radius::Md), fill);
-    pen.galley(
-        egui::pos2(rect.min.x + PAD_X.get(), rect.min.y + PAD_Y.get()),
-        galley,
-        fg,
-    );
+    pen.galley(egui::pos2(rect.min.x + pad, rect.min.y + pad), galley, fg);
 }
 
 /// A one-line text pill in `fill`.
@@ -108,24 +99,18 @@ impl<'a> Pill<'a> {
     /// Allocate the pill's measured size, paint its fill and text,
     /// and return the response (hover sense; the text is its
     /// accessible name).
-    pub(crate) fn show(&self, ui: &mut egui::Ui) -> egui::Response {
+    pub(crate) fn show(&self, ui: &mut egui::Ui, theme: &Theme) -> egui::Response {
         let font = egui::TextStyle::Small.resolve(ui.style());
         let fill = to_egui_color(self.fill);
         let fg = to_egui_color(self.fill.readable_on());
         let text = Measured::text(ui, self.text, font.clone(), fg);
-        let size = egui::vec2(
-            text.width().get() + PAD_X.get() * 2.0,
-            text.height().get() + PAD_Y.get() * 2.0,
-        );
+        let size = pill_size(text, theme);
+        let pad = pad(theme).get();
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
         let pen = Pen::new(ui.painter());
         pen.rect_filled(rect, Points::from(Radius::Md), fill);
         let galley = pen.layout_no_wrap(self.text.to_owned(), font, fg);
-        pen.galley(
-            egui::pos2(rect.min.x + PAD_X.get(), rect.min.y + PAD_Y.get()),
-            galley,
-            fg,
-        );
+        pen.galley(egui::pos2(rect.min.x + pad, rect.min.y + pad), galley, fg);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, self.text));
         response
     }

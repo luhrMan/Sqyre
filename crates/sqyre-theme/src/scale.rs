@@ -1,6 +1,29 @@
 //! Ordered scales: space, size, line and radius. Values are built only
 //! here; a caller picks a step, never a raw number.
 
+/// Spacing density: one gap for every positive space step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Density {
+    /// 2 pt gaps.
+    Compact,
+    /// 4 pt gaps.
+    #[default]
+    Normal,
+    /// 6 pt gaps.
+    Spacious,
+}
+
+impl Density {
+    /// The density's one gap, in points.
+    pub const fn points(self) -> f32 {
+        match self {
+            Self::Compact => 2.0,
+            Self::Normal => 4.0,
+            Self::Spacious => 6.0,
+        }
+    }
+}
+
 /// A gap or inset, in points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Space {
@@ -13,14 +36,12 @@ pub enum Space {
 }
 
 impl Space {
-    pub const fn points(self) -> f32 {
+    /// The step's length at `density`: zero stays zero, and every
+    /// other step is the density's one gap.
+    pub const fn points(self, density: Density) -> f32 {
         match self {
             Self::None => 0.0,
-            Self::Xs => 2.0,
-            Self::Sm => 4.0,
-            Self::Md => 8.0,
-            Self::Lg => 12.0,
-            Self::Xl => 16.0,
+            Self::Xs | Self::Sm | Self::Md | Self::Lg | Self::Xl => density.points(),
         }
     }
 }
@@ -37,8 +58,6 @@ pub enum Size {
     ScrollMin,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
-    /// The fixed label column every form row's editor aligns to.
-    LabelColumn,
 }
 
 impl Size {
@@ -48,7 +67,6 @@ impl Size {
             Self::Icon => 18.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
-            Self::LabelColumn => 112.0,
         }
     }
 }
@@ -100,15 +118,14 @@ impl Radius {
 
 // Scale ordering, as compile-time asserts in today's tokens.rs style:
 // a step revalued out of order fails here, not in a screenshot.
-const _: () = assert!(Space::None.points() < Space::Xs.points());
-const _: () = assert!(Space::Xs.points() < Space::Sm.points());
-const _: () = assert!(Space::Sm.points() < Space::Md.points());
-const _: () = assert!(Space::Md.points() < Space::Lg.points());
-const _: () = assert!(Space::Lg.points() < Space::Xl.points());
+const _: () = assert!(Space::None.points(Density::Normal) == 0.0);
+const _: () = assert!(Space::Sm.points(Density::Compact) == 2.0);
+const _: () = assert!(Space::Sm.points(Density::Normal) == 4.0);
+const _: () = assert!(Space::Sm.points(Density::Spacious) == 6.0);
+const _: () = assert!(Space::Xl.points(Density::Normal) == Space::Xs.points(Density::Normal));
 const _: () = assert!(Size::ScrollBar.points() < Size::Icon.points());
 const _: () = assert!(Size::Icon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
-const _: () = assert!(Size::EditorMin.points() < Size::LabelColumn.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
 const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
@@ -121,15 +138,11 @@ mod tests {
 
     #[test]
     fn scales_are_ordered() {
-        let spaces = [
-            Space::None,
-            Space::Xs,
-            Space::Sm,
-            Space::Md,
-            Space::Lg,
-            Space::Xl,
-        ];
-        assert!(spaces.windows(2).all(|w| w[0].points() < w[1].points()));
+        assert_eq!(Space::None.points(Density::Normal), 0.0);
+        assert_eq!(
+            Space::Xs.points(Density::Normal),
+            Space::Xl.points(Density::Normal)
+        );
         let radii = [Radius::Xs, Radius::Sm, Radius::Md, Radius::Lg];
         assert!(radii.windows(2).all(|w| w[0].points() < w[1].points()));
         assert!(Line::Hairline.width() < Line::Mark.width());
@@ -139,8 +152,24 @@ mod tests {
             Size::Icon,
             Size::ScrollMin,
             Size::EditorMin,
-            Size::LabelColumn,
         ];
         assert!(sizes.windows(2).all(|w| w[0].points() < w[1].points()));
+    }
+
+    /// Compact, normal, and spacious remap every positive space
+    /// step to one gap; the zero step stays zero (`layout.md`).
+    #[test]
+    fn density_remaps_every_positive_space_step_to_one_gap() {
+        let steps = [Space::Xs, Space::Sm, Space::Md, Space::Lg, Space::Xl];
+        for (density, gap) in [
+            (Density::Compact, 2.0),
+            (Density::Normal, 4.0),
+            (Density::Spacious, 6.0),
+        ] {
+            assert_eq!(Space::None.points(density), 0.0);
+            for step in steps {
+                assert_eq!(step.points(density), gap);
+            }
+        }
     }
 }

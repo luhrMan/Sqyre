@@ -89,7 +89,7 @@ fn option_row(
     option: &RefOption,
     picked: &mut Option<String>,
 ) {
-    crate::layout::row(ui, |ui| {
+    crate::layout::centred_row(ui, |ui| {
         if let Some(tex) = option
             .program_icon
             .as_deref()

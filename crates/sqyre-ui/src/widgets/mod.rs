@@ -11,6 +11,7 @@ pub mod combo;
 pub mod coord;
 pub mod drawn;
 pub mod elide;
+pub mod field_glyph;
 pub mod heading;
 pub mod icon;
 pub mod image_view;
@@ -43,7 +44,7 @@ pub(crate) use text_edit::{
     multiline, multiline_view, multiline_with_at_completion, singleline,
     singleline_bounded_frameless, singleline_bounded_frameless_tinted,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
-    singleline_response, singleline_with_var_completion,
+    singleline_response,
 };
 
 /// The width a bare icon-only button takes (icon box plus button
@@ -88,7 +89,26 @@ pub(crate) fn pair_frame<R>(
     theme: &sqyre_theme::Theme,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let cap = ui.spacing().text_edit_width + bare_icon_width(ui) * 2.0;
+    pair_frame_slots(ui, theme, 2.0, contents)
+}
+
+/// A form field's pair: the field icon, the editor, and up to
+/// two trailing icon buttons (`layout.md`).
+pub(crate) fn form_pair_frame<R>(
+    ui: &mut egui::Ui,
+    theme: &sqyre_theme::Theme,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    pair_frame_slots(ui, theme, 3.0, contents)
+}
+
+fn pair_frame_slots<R>(
+    ui: &mut egui::Ui,
+    theme: &sqyre_theme::Theme,
+    slots: f32,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let cap = ui.spacing().text_edit_width + bare_icon_width(ui) * slots;
     let width = ui.available_width().min(cap);
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
@@ -107,7 +127,7 @@ pub(crate) fn pair_frame_for_key<R>(
     let text_w = drawn::Measured::text(ui, value, font, ui.visuals().text_color())
         .width()
         .get();
-    let pad = sqyre_theme::Space::Sm.points() * 2.0;
+    let pad = theme.space(sqyre_theme::Space::Sm) * 2.0;
     let slot = bare_icon_width(ui);
     let width = (text_w + pad + slot).max(sqyre_theme::Size::EditorMin.points() + slot);
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
@@ -133,11 +153,11 @@ fn allocate_pair<R>(
     inner.inner
 }
 
-/// A wrapping row whose children share one top edge, so a keys
-/// field's pairs stay on one plane instead of stepping down as
-/// the row grows (`fields.md`).
+/// A wrapping row whose children share one vertical centre, so a
+/// keys field's pairs stay on one centre instead of stepping down
+/// as the row grows (`fields.md`).
 pub(crate) fn keys_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    crate::layout::wrapped_row(ui, add)
+    crate::layout::centred_wrapped_row(ui, add)
 }
 
 fn pair_frame_inner<R>(
@@ -155,12 +175,7 @@ fn pair_frame_inner<R>(
         .corner_radius(egui::CornerRadius::same(
             sqyre_theme::Radius::Xs.points() as u8
         ))
-        .inner_margin(egui::Margin {
-            left: sqyre_theme::Space::Sm.points() as i8,
-            right: sqyre_theme::Space::Sm.points() as i8,
-            top: sqyre_theme::Space::Xs.points() as i8,
-            bottom: sqyre_theme::Space::Xs.points() as i8,
-        })
+        .inner_margin(egui::Margin::same(theme.space(sqyre_theme::Space::Sm) as i8))
         .show(ui, contents)
 }
 

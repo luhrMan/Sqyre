@@ -1420,7 +1420,12 @@ impl SqyreApp {
         };
         let base = bounds::UI_FONT_SIZE.clamp(ui.ui_font_size) as f32;
         let mono = bounds::MONO_FONT_SIZE.clamp(ui.mono_font_size) as f32;
-        Theme::new(palette, base, mono)
+        let density = match ui.density.effective() {
+            sqyre_persist::UiDensity::Compact => sqyre_theme::Density::Compact,
+            sqyre_persist::UiDensity::Normal => sqyre_theme::Density::Normal,
+            sqyre_persist::UiDensity::Spacious => sqyre_theme::Density::Spacious,
+        };
+        Theme::new(palette, base, mono, density)
     }
 
     /// Recompute the visible settings sections from the search query

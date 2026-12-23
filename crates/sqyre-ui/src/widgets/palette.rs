@@ -39,7 +39,7 @@ pub(crate) fn palette_rows(
         } else {
             format!("{} — {}", row.label, row.hint)
         };
-        crate::layout::row(ui, |ui| {
+        crate::layout::centred_row(ui, |ui| {
             // A jump to a program (or into one) leads with that
             // program's saved icon when it has one, in place of
             // the entry's glyph (shell.md).
