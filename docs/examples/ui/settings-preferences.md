@@ -2,7 +2,7 @@
 
 ## Story
 
-A preference the user changes is saved once it settles and comes back next time, and a setting can be found by the everyday words for it. Settings → Permissions shows which desktop capabilities are still needed and what revoke does to portal rows.
+A preference the user changes is saved once it settles and comes back next time, and a setting can be found by the everyday words for it. Settings → Permissions shows which permissions are still needed and what revoke does to portal rows.
 
 ## Rules
 
@@ -24,6 +24,9 @@ A preference the user changes is saved once it settles and comes back next time,
 - Permissions are grouped by what they let Sqyre do, in this order: see the screen, control the device, hotkeys and recording, run controls. A group with nothing to show has no title, whether the platform has no such permission or "Only needed" hides them all.
 - "Only needed" filtering counts rows that still require action.
 - Revoking portal permission marks related rows as needed again.
+- On Android the permissions are screen recording, the accessibility service and notifications. Each has a button that opens the system prompt or settings page that grants it; a page that cannot open says why. Screen recording that is already running has no button.
+- On Android, screen recording that has not started counts as asked when needed, not as needed: a run that needs it asks. Denied or stopped, it is needed.
+- On Android the permissions are checked again whenever Sqyre returns to the front or screen recording starts or stops, with Settings open or not.
 
 ## Examples
 
@@ -31,6 +34,14 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/lib.rs::permissions_section_rows_and_only_needed`
 - the one where a screen permission is granted and an input one is needed → each sits under its own group title, no title shows for the empty groups, and "Only needed" drops the screen group with its row  
   `Test: crates/sqyre-app/src/lib.rs::permissions_group_by_purpose`
+- the one where the page a row's button opens is not there → the page says so  
+  `Test: crates/sqyre-app/src/lib.rs::permission_fix_button_reports_a_page_that_cannot_open`
+- the one where Android's screen recording was denied, accessibility is off and notifications are on → the first two are needed, and each row sits in its group with its own button  
+  `Test: crates/sqyre-probe/src/android_rows.rs::each_row_sits_in_its_section_and_offers_its_fix`
+- the one where Android's screen recording has not started → it is asked when needed, not needed  
+  `Test: crates/sqyre-probe/src/android_rows.rs::recording_not_started_is_asked_when_needed`
+- the one where an Android permission cannot be read → it is unknown and says why  
+  `Test: crates/sqyre-probe/src/android_rows.rs::a_failed_check_is_unknown_and_says_why`
 - the one where the portal grants are revoked → the portal rows are needed again, the rest untouched  
   `Test: crates/sqyre-app/src/lib.rs::revoke_marks_portal_rows_needed`
 - the one where the settings search is given an everyday word for a setting → only the section holding it stays, with the selection moved there
@@ -49,7 +60,6 @@ A preference the user changes is saved once it settles and comes back next time,
 ## Out of scope
 
 - First-run permissions intro wizard chrome (shell lifecycle)
-- Android permission row paint (platform-specific)
 - Which shell layout state persists (see [shell.md](shell.md))
 - Catalog / program data persistence
 - Advanced placement (see [layout.md](layout.md))

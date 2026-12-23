@@ -302,9 +302,7 @@ pub struct PermissionsView<'a> {
 impl View for PermissionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.section_heading("Permissions", None, "", |_| {});
-        cx.text(
-            "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
-        );
+        cx.text("Grant these so macros can see the screen, act on it, and be started and stopped.");
         cx.horizontal(|cx| {
             if cx.icon_button_enabled(
                 ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
@@ -326,7 +324,7 @@ impl View for PermissionsView<'_> {
         if self.probing {
             cx.horizontal(|cx| {
                 cx.spinner();
-                cx.text("Probing screen capture, portals, and input access…");
+                cx.text("Checking permissions…");
             });
         }
         if let Some(error) = self.error {
@@ -335,7 +333,7 @@ impl View for PermissionsView<'_> {
         if self.rows.is_empty() {
             if !self.probing {
                 cx.text("No permission data yet");
-                cx.text("Refresh runs checks for screen capture, portals, and input access.");
+                cx.text("Refresh checks what Sqyre may see, control, and listen to.");
             }
             return;
         }
@@ -390,6 +388,11 @@ impl View for PermissionsView<'_> {
                         )
                     {
                         cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
+                    }
+                    if let Some(fix) = row.fix {
+                        if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), fix.label()) {
+                            cx.intent(Intent::Edited(base.child(Segment::Field(fix.field()))));
+                        }
                     }
                     if let Some(label) = view.shortcuts_label {
                         if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {

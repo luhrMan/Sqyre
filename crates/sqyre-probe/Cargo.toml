@@ -18,6 +18,7 @@ path = "src/bin/sqyre-probe.rs"
 portal-capture = ["sqyre-capture/portal-capture"]
 
 [dependencies]
+sqyre-android = { path = "../sqyre-android" }
 sqyre-capture = { path = "../sqyre-capture" }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
 sqyre-ports = { path = "../sqyre-ports" }

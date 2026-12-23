@@ -1,5 +1,7 @@
 //! Desktop capability probe — structured JSON for agents and CI.
 
+#[cfg(any(test, target_os = "android"))]
+mod android_rows;
 mod capability;
 mod capture;
 mod checksum;
@@ -27,8 +29,9 @@ pub use permissions_panel::{
     build_permission_items, PermStatus, PermissionItem, PermissionSection,
 };
 pub use settings::{
-    open_system_shortcuts, portal_session, probe_permissions, request_share_screen,
-    revoke_portal_grants, system_shortcuts_button, PermissionRow, ProbeError,
+    open_fix, open_system_shortcuts, permissions_epoch, portal_session, probe_permissions,
+    request_share_screen, revoke_portal_grants, system_shortcuts_button, PermissionFix,
+    PermissionRow, PermissionsEpoch, ProbeError,
 };
 
 /// Result of one capability check.

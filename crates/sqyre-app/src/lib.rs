@@ -1052,6 +1052,8 @@ pub struct SqyreApp {
     permissions_error: Option<String>,
     permissions_only_needed: bool,
     permissions_tried: bool,
+    /// What the last probe started under: a new epoch probes again.
+    permissions_epoch: sqyre_probe::PermissionsEpoch,
     /// The window picker over the selected program's
     /// running-program row, while it stands open.
     window_picker: Option<WindowPicker>,
@@ -1372,6 +1374,7 @@ impl SqyreApp {
             permissions_error: None,
             permissions_only_needed: false,
             permissions_tried: false,
+            permissions_epoch: sqyre_probe::PermissionsEpoch::default(),
             window_picker: None,
             image_pick: None,
             window_picker_seen_open: false,
@@ -4824,6 +4827,7 @@ impl SqyreApp {
             return;
         }
         self.permissions_tried = true;
+        self.permissions_epoch = sqyre_probe::permissions_epoch();
         self.permissions_probing = true;
         self.permissions_error = None;
         let job = self.jobs.spawn(sqyre_probe::probe_permissions);
@@ -6551,6 +6555,13 @@ impl SqyreApp {
                     }
                 } else {
                     sqyre_probe::open_system_shortcuts();
+                }
+            } else if let Some(&fix) = sqyre_probe::PermissionFix::ALL
+                .iter()
+                .find(|fix| has(fix.field()))
+            {
+                if let Err(error) = sqyre_probe::open_fix(fix) {
+                    self.permissions_error = Some(error.to_string());
                 }
             } else if has("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
@@ -8552,6 +8563,9 @@ impl App for SqyreApp {
         // Page-shell syncs: the probe job, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
         self.poll_permissions();
+        if self.permissions_epoch != sqyre_probe::permissions_epoch() {
+            self.maybe_start_permissions_probe();
+        }
         self.drain_fired();
         self.sync_prompt();
         self.sync_logs();
@@ -17361,6 +17375,7 @@ mod tests {
                 detail: None,
                 setup_steps: vec!["step".into()],
                 copy_command: None,
+                fix: None,
             },
             sqyre_probe::PermissionRow {
                 id: "global_hotkeys".into(),
@@ -17371,6 +17386,7 @@ mod tests {
                 detail: None,
                 setup_steps: Vec::new(),
                 copy_command: None,
+                fix: None,
             },
         ];
         mark_portal_revoked(&mut rows);
@@ -17406,6 +17422,7 @@ mod tests {
                 detail: None,
                 setup_steps: Vec::new(),
                 copy_command: None,
+                fix: None,
             },
             sqyre_probe::PermissionRow {
                 id: "automation_input".into(),
@@ -17416,6 +17433,7 @@ mod tests {
                 detail: Some("Allow Remote Interaction.".into()),
                 setup_steps: Vec::new(),
                 copy_command: None,
+                fix: None,
             },
         ];
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -17472,6 +17490,7 @@ mod tests {
             detail: None,
             setup_steps: Vec::new(),
             copy_command: None,
+            fix: None,
         };
         app.permission_rows = vec![
             row("typing", PermissionSection::Control, PermStatus::Needed),
@@ -17487,6 +17506,38 @@ mod tests {
         harness.run_steps(2);
         assert!(!harness.has_label("See the screen"), "its row is hidden");
         assert!(harness.has_label("Control the device"));
+    }
+
+    /// A row's button opens the page that grants it; a page that
+    /// cannot open says so (settings-preferences.md).
+    #[test]
+    fn permission_fix_button_reports_a_page_that_cannot_open() {
+        use sqyre_probe::{PermStatus, PermissionFix, PermissionSection};
+        let (mut app, _dir) = fixture_app();
+        app.apply(vec![
+            Intent::Select(PageKind::Settings.path()),
+            Intent::Select(SettingsSection::Permissions.path()),
+        ]);
+        app.permissions_job = None;
+        app.permissions_probing = false;
+        app.permission_rows = vec![sqyre_probe::PermissionRow {
+            id: "notifications".into(),
+            section: PermissionSection::RunControls,
+            title: "Notifications".into(),
+            summary: String::new(),
+            status: PermStatus::Needed,
+            detail: None,
+            setup_steps: Vec::new(),
+            copy_command: None,
+            fix: Some(PermissionFix::NotificationSettings),
+        }];
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        assert!(harness.has_label("Run controls"));
+        harness.click_label("Open notification settings");
+        harness.run_steps(2);
+        // No desktop has this page, so the click must report that.
+        assert!(harness.has_label("this system has no such settings page"));
     }
 
     /// Shell shortcuts: Delete asks before deleting the

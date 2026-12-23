@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 pub enum PermStatus {
     Granted,
     Needed,
+    /// Nothing to do now: a run that needs it asks.
+    AskedWhenNeeded,
     Checking,
     NotRequired,
     Unavailable,
@@ -20,6 +22,7 @@ impl PermStatus {
     pub const ALL: &'static [PermStatus] = &[
         PermStatus::Granted,
         PermStatus::Needed,
+        PermStatus::AskedWhenNeeded,
         PermStatus::Checking,
         PermStatus::NotRequired,
         PermStatus::Unavailable,
@@ -30,6 +33,7 @@ impl PermStatus {
         match self {
             Self::Granted => "Granted",
             Self::Needed => "Needed",
+            Self::AskedWhenNeeded => "Asked when needed",
             Self::Checking => "Checking…",
             Self::NotRequired => "Not required",
             Self::Unavailable => "Unavailable",

@@ -4744,6 +4744,7 @@ dependencies = [
  "pollster",
  "serde",
  "serde_json",
+ "sqyre-android",
  "sqyre-capture",
  "sqyre-hotkeys",
  "sqyre-ports",
