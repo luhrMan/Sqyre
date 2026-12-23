@@ -141,12 +141,6 @@ pub fn claim_app_id(app_id: &str) {
     let _ = app_id;
 }
 
-/// True if `display` is a Sqyre secondary X11 connection (for winit error hooks).
-#[cfg(target_os = "linux")]
-pub fn owns_secondary_x_display(display: *mut std::ffi::c_void) -> bool {
-    linux::x11::secondary::owns(display)
-}
-
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub use outline_stub::{ClickFxHost, PointMarkerOverlay, SelectionOutline};
 

@@ -1,7 +1,7 @@
 //! An owned Xlib connection.
 //!
 //! Every Sqyre-owned `Display*` must be listed in [`super::secondary`] while it
-//! is open (so winit's error hook ignores its errors) and closed exactly once.
+//! is open (so its X errors are not fatal, see [`super::errors`]) and closed exactly once.
 //! [`XDisplay`] does both: [`XDisplay::open`] registers, dropping unregisters
 //! and closes (except while the process is exiting, when closing only delays
 //! quit).
@@ -48,6 +48,7 @@ impl XDisplay {
             return Err(CaptureError::OpenDisplay);
         };
         super::secondary::register(ptr.as_ptr());
+        super::errors::install();
         Ok(Self {
             ptr,
             close_off_thread: false,
@@ -124,10 +125,10 @@ impl Drop for XDisplay {
         }
         let close = move || {
             let display = key as *mut Display;
-            super::secondary::unregister(display);
             // SAFETY: `display` was opened by `XDisplay::open` and its owner is
             // gone, so nothing uses it after this close.
             unsafe { XCloseDisplay(display) };
+            super::secondary::unregister(display);
         };
         if self.close_off_thread {
             let spawned = std::thread::Builder::new()

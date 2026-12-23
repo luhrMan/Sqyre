@@ -66,6 +66,7 @@ where
     if guard.is_none() {
         *guard = Some(XDisplay::open()?);
     }
+    super::errors::install();
     let display = guard.as_ref().expect("just inserted").as_ptr();
     f(display)
 }
@@ -508,7 +509,7 @@ unsafe fn client_list(display: *mut Display, root: Window) -> Result<Vec<Window>
 // SAFETY: callers must pass a live, non-null Xlib `display` connection and a
 // valid `win` window; `name.value` is null-checked before `CStr::from_ptr`,
 // and `XFree` is called after the C string is copied into an owned `String`.
-unsafe fn window_title_of(display: *mut Display, win: Window) -> Option<String> {
+pub(super) unsafe fn window_title_of(display: *mut Display, win: Window) -> Option<String> {
     // SAFETY: caller guarantees live `display` + `win`; `name.value` is null-checked
     // before `CStr::from_ptr` and `XFree`d once after the string is copied.
     unsafe {

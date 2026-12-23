@@ -1,12 +1,5 @@
-//! Track Sqyre's secondary X11 `Display*` connections.
-//!
-//! winit installs a process-global `XSetErrorHandler` that stores *any* Xlib
-//! error into its connection slot. GetProperty on a racing/destroyed window
-//! from our focus/capture/outline Displays then poisons that slot and later
-//! panics inside IME `remove_context` (`Failed to destroy input context`).
-//!
-//! The app registers a [`winit::platform::x11::register_xlib_error_hook`] that
-//! returns true for displays listed here so those errors are not stored.
+//! Track Sqyre's own X11 `Display*` connections, so the X error handler in
+//! [`super::errors`] can tell their errors from winit's.
 
 use parking_lot::Mutex;
 use std::os::raw::c_void;
@@ -14,25 +7,27 @@ use x11::xlib::Display;
 
 static SECONDARY: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
-/// Remember a Sqyre-owned Display so its X errors can be filtered in the app.
+/// Remember a Sqyre-owned Display. Xlib may hand a closed connection's address
+/// to the next one before the first is unregistered, so an address is listed
+/// once per registration.
 pub fn register(display: *mut Display) {
     if display.is_null() {
         return;
     }
     let key = display as usize;
-    let mut list = SECONDARY.lock();
-    if !list.contains(&key) {
-        list.push(key);
-    }
+    SECONDARY.lock().push(key);
 }
 
-/// Drop a Display from the filter set (e.g. after `XCloseDisplay`).
+/// Undo one [`register`], after `XCloseDisplay` (which can still report errors).
 pub fn unregister(display: *mut Display) {
     if display.is_null() {
         return;
     }
     let key = display as usize;
-    SECONDARY.lock().retain(|&d| d != key);
+    let mut list = SECONDARY.lock();
+    if let Some(at) = list.iter().position(|&d| d == key) {
+        list.swap_remove(at);
+    }
 }
 
 /// True if `display` is a Sqyre secondary connection (not winit's).

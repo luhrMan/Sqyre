@@ -14,6 +14,7 @@ A Focus Window action, or a program bound to an app, names a window by its app a
 - When the picker stored the window's title as the process key (it could not read a path), the title matches as the process.
 - A binding with a title matches only a window with exactly that title (trimmed). A binding with no title matches any window of the app, and a binding with no app matches any app.
 - Focusing a binding activates the first open window that matches. When none does, the action fails, names the binding, and activates nothing.
+- A window that closes while Sqyre is reading the open windows is left out. Sqyre keeps running.
 
 ## Examples
 
@@ -33,6 +34,8 @@ A Focus Window action, or a program bound to an app, names a window by its app a
   `Test: crates/sqyre-ports/src/window_binding/tests.rs::pick_takes_the_first_window_that_matches`
 - the one where no open window matches → the focus fails naming `"Menu" of "/opt/game"`, and nothing is activated  
   `Test: crates/sqyre-ports/src/window_binding/tests.rs::focus_lists_picks_and_activates`
+- the one where an X11 window closes before Sqyre reads its title → it has no title, and the next request still works  
+  `Test: crates/sqyre-capture/src/linux/x11/errors.rs::reading_a_closed_window_is_not_fatal`
 
 ## Out of scope
 
