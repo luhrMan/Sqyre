@@ -848,7 +848,7 @@ fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
     let press = |app: &mut SqyreApp| {
         app.record_request
             .store(true, std::sync::atomic::Ordering::SeqCst);
-        let _ = app.frame();
+        app.poll();
     };
     let says = |app: &SqyreApp, text: &str| {
         let problems = app.core.report.problems.lock();
