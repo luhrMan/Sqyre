@@ -25,7 +25,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 
 ### Form alignment
 
-- Every form field is one bordered pair: a single hairline frame whose left side holds that field's icon. The field's name is the icon's accessible name and tooltip, with the field's help and problems on the same tip. A nested group's name stays a text heading above its card. Every pair starts at the same x.
+- Every form field is one bordered pair: a single hairline frame whose left side holds that field's icon. The icon shows what the field does; fields that mean the same thing share one across forms, and two fields of one section never do. The field's name is the icon's accessible name and tooltip, with the field's help and problems on the same tip. A nested group's name stays a text heading above its card. Every pair starts at the same x.
 - A hairline separator stands between a pair's leading icon and its editor, in the frame's own colour, with the density's one gap on each side. An icon that belongs to the value (a program's or an item's saved icon) sits on the editor's side, and a pair with no leading icon has no separator.
 - An editor with trailing icon buttons (a reference's picker, a coordinate's picker and pin, a colour's sample pin, a key's record, a row's remove) keeps those icons inside the same pair, the editor frameless. Inside a pair, the icon, the editor and its buttons sit at the density's one gap, and the editor's text is centred in the editor.
 - A field is only as wide as what it shows. A one-line entry box is as wide as its text, or its hint while empty, from the theme's smallest editor up to its widest or the space the row has, and grows and shrinks as its text does; past that its text scrolls. A search field, and the box a prompt asks its question with, keep one width instead, so typing never moves what stands around them.
@@ -70,6 +70,10 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::icon_marks_keep_their_size_at_every_density`
 - the one where a form's editor rows are measured → a short-named field's pair and a longer one's start at the same x, each field's icon sits inside its pair, and the icon shares its editor's vertical centre
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
+- the one where every action's, macro's and program entity's form is listed → each field has an icon, and no two in one section share it  
+  `Test: crates/sqyre-ui/src/test.rs::every_form_field_has_its_own_icon`
+- the one where every Settings section is listed → each field has an icon, and no two under one heading share it  
+  `Test: crates/sqyre-app/src/settings/tests.rs::every_setting_has_its_own_icon`
 - the one where a macro is open → its name field is one pair led by its icon, with no text label, and the icon shares the text box's vertical centre
   `Test: crates/sqyre-app/src/tests.rs::the_macro_name_field_is_a_pair_led_by_its_icon`
 - the one where a form field and a search field are drawn → one separator stands between each one's icon and its editor, one density gap from the editor

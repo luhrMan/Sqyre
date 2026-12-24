@@ -53,6 +53,35 @@ impl TestKey {
     }
 }
 
+/// Every field of `form` has an icon, and no two fields of one
+/// section share one (`layout.md`). The forms inside a field (a
+/// group's, a row's) are checked as forms of their own.
+#[track_caller]
+pub fn assert_field_icons(form: &str, fields: &'static [sqyre_domain::FieldSpec]) {
+    use crate::widgets::field_glyph::field_glyph;
+    use sqyre_domain::FieldKind;
+
+    let mut seen = std::collections::HashMap::new();
+    for spec in fields {
+        // A group is titled in words, and a list of actions is the
+        // action tree's; any other field leads with its icon.
+        if !matches!(spec.kind, FieldKind::Nested(_) | FieldKind::Actions) {
+            let place = (spec.section, field_glyph(spec.label));
+            if let Some(other) = seen.insert(place, spec.label) {
+                panic!(
+                    "{form}: {other:?} and {:?} share an icon in section {:?}",
+                    spec.label, spec.section
+                );
+            }
+        }
+        // One of several alternatives is drawn in the field's own pair.
+        if let (Some(inner), false) = (spec.kind.inner(), matches!(spec.kind, FieldKind::OneOf(_)))
+        {
+            assert_field_icons(&format!("{form} / {}", spec.label), inner);
+        }
+    }
+}
+
 /// Drives one fixture app headlessly: frames, clicks, label queries
 /// and screenshots, with the real shell frame loop.
 pub struct Harness<A: App> {
@@ -1922,6 +1951,31 @@ mod tests {
             if *ty == ActionType::ImageSearch {
                 audit_shot(&mut harness, "form-image-search");
             }
+        }
+    }
+
+    /// Every action's and every saved entity's fields have icons
+    /// that tell them apart (`layout.md`). The Settings types are
+    /// checked where they are known, in the app.
+    #[test]
+    fn every_form_field_has_its_own_icon() {
+        use sqyre_domain::{ActionType, Fields};
+
+        for ty in ActionType::ALL {
+            super::assert_field_icons(ty.label(), ty.fields());
+        }
+        for (form, fields) in [
+            ("Macro", sqyre_domain::MacroMeta::FIELDS),
+            ("Variable", sqyre_domain::VariableDecl::FIELDS),
+            ("Program", sqyre_domain::ProgramMeta::FIELDS),
+            ("Point", sqyre_domain::Point::FIELDS),
+            ("Search area", sqyre_domain::SearchArea::FIELDS),
+            ("Item", sqyre_domain::Item::FIELDS),
+            ("Mask", sqyre_domain::Mask::FIELDS),
+            ("Atlas", sqyre_domain::Atlas::FIELDS),
+            ("Overlay button", sqyre_domain::OverlayButton::FIELDS),
+        ] {
+            super::assert_field_icons(form, fields);
         }
     }
 

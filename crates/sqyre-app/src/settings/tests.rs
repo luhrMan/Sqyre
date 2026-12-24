@@ -320,3 +320,21 @@ fn the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off() {
     harness.run_steps(2);
     assert!(names.iter().all(|name| harness.has_label(name)));
 }
+
+/// Every setting's icon tells it apart from the others under its
+/// heading (`layout.md`), and so do Match Check's own settings.
+#[test]
+fn every_setting_has_its_own_icon() {
+    use sqyre_domain::Fields;
+
+    for (form, fields) in [
+        ("General", sqyre_persist::RuntimeSettings::FIELDS),
+        ("Appearance", sqyre_persist::UiSettings::FIELDS),
+        ("Overlay", sqyre_persist::OverlaySettings::FIELDS),
+        ("Sound", sqyre_persist::SoundSettings::FIELDS),
+        ("Data", sqyre_persist::DataSettings::FIELDS),
+        ("Match Check", crate::data::tools::MatchSettings::FIELDS),
+    ] {
+        sqyre_ui::test::assert_field_icons(form, fields);
+    }
+}
