@@ -10,6 +10,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
 - The tree shows a macro's actions, not the root that holds them: the root is no row, and cannot be selected, dragged or disabled.
+- An action's guide ([lists.md](lists.md)) is in its type badge's colour, and an Else's is in its action's.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.

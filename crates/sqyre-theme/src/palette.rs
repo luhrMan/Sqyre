@@ -317,6 +317,27 @@ mod tests {
         }
     }
 
+    /// Every tree guide reads on the panel, and the selected row's
+    /// stands out from the rest (lists.md).
+    #[test]
+    fn tree_guides_read_on_the_panel() {
+        let p = Palette::brand();
+        let pastels = p.action_pastels;
+        for fill in [
+            p.accent,
+            pastels.mouse_keyboard,
+            pastels.detection,
+            pastels.variables,
+            pastels.control_flow,
+            pastels.wait,
+            pastels.miscellaneous,
+        ] {
+            let (rest, selected) = (fill.guide(), fill.guide_selected());
+            assert!(rest.contrast_ratio(&p.surface) >= 3.0, "{fill:?}");
+            assert!(selected.luminance() > rest.luminance(), "{fill:?}");
+        }
+    }
+
     /// The text of a pill, and of the variable chips inside it,
     /// reads on its fill (layout.md).
     #[test]

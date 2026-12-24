@@ -34,6 +34,11 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them.
 - A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
 
+### Nesting
+
+- Each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one. A closed or empty one has none.
+- A guide is in its row's colour, bright enough to read on the panel: the accent for a group, the action type's for an action ([action-tree.md](action-tree.md)). The guide the selected row hangs from is brighter and thicker.
+
 ### Selection and keys
 
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
@@ -98,6 +103,13 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/lib.rs::collapsed_groups_are_not_saved`
 - the one where Game is bound with a saved icon and tagged Farm, and macros are tagged Game, Game/raid and Farm → the Game and Farm group headers lead with Game's icon, and raid's header carries none
   `Test: crates/sqyre-app/src/lib.rs::macro_list_group_headers_carry_their_programs_icon`
+
+### Nesting
+
+- the one where a loop holds a search with two actions inside and then a third action → the loop's guide branches to the search and the third action, the search's to its two, and selecting one of those two brightens the search's guide alone
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_guide_branches_to_the_rows_directly_inside`
+- the one where that search is closed → its guide goes and the loop's still reaches the third action
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_closed_row_has_no_guide`
 
 ### Selection and keys
 

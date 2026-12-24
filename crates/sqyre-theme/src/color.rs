@@ -79,6 +79,29 @@ impl Color {
         Self { a, ..*self }
     }
 
+    /// This hue with its strongest channel at `peak`.
+    pub(crate) fn at_peak(&self, peak: u8) -> Self {
+        let top = self.r.max(self.g).max(self.b).max(1) as f32;
+        let scale = |v: u8| (v as f32 * peak as f32 / top).round() as u8;
+        Self {
+            r: scale(self.r),
+            g: scale(self.g),
+            b: scale(self.b),
+            a: self.a,
+        }
+    }
+
+    /// The line colour of a tree guide in this hue (`lists.md`): a
+    /// fill dark enough to hold text is too dim for a thin line.
+    pub fn guide(&self) -> Self {
+        self.at_peak(190)
+    }
+
+    /// [`Self::guide`] for the guide the selected row hangs from.
+    pub fn guide_selected(&self) -> Self {
+        self.at_peak(255)
+    }
+
     /// Relative luminance (WCAG), alpha ignored.
     pub fn luminance(&self) -> f32 {
         fn linear(v: u8) -> f32 {

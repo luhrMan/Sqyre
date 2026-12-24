@@ -1249,6 +1249,7 @@ impl<'a> ShowCx<'a> {
                 selectable: !row.group,
                 open: row.group.then_some(row.open),
                 hidden: false,
+                guide: theme.palette().accent,
             })
             .collect();
         // Rows' stamped program icons, decoded once for the

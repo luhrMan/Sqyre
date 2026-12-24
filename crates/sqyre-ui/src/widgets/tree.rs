@@ -500,6 +500,8 @@ pub(crate) struct ShellRow<Id> {
     /// Dirs only: the row itself is not shown, its children stand in
     /// its place (a macro's root loop).
     pub hidden: bool,
+    /// Dirs only: the colour its guide is drawn in (`lists.md`).
+    pub guide: Color,
 }
 
 /// What one shell frame produced: the selected selectable row, the
@@ -647,10 +649,15 @@ where
         // laid out — and cut short — against the panel, not an
         // infinite one (`surfaces.md` elision).
         let width = ui.available_width();
+        // The guides are the shell's own: the view draws every
+        // level's in one colour.
+        let origin = ui.cursor().min;
+        let shown = visible_rows(rows, &|row| open_of(&state, row));
         let (_response, actions) = TreeView::new(id)
             .allow_multi_selection(false)
             .allow_drag_and_drop(config.allow_drag_and_drop)
-            .indent_hint_style(IndentHintStyle::Line)
+            .indent_hint_style(IndentHintStyle::None)
+            .override_indent(Some(indent().get()))
             .max_width(width)
             .show_state(ui, &mut state, |builder| {
                 let mut pos = 0;
@@ -663,6 +670,7 @@ where
                 };
                 build_level(builder, &level, &mut pos, 0);
             });
+        paint_guides(ui, origin, stride, &guides(rows, &shown, selected));
         actions
     });
     for action in &output.inner {
@@ -738,6 +746,93 @@ fn visible_rows<Id>(rows: &[ShellRow<Id>], open_of: &impl Fn(&ShellRow<Id>) -> b
         }
     }
     visible
+}
+
+/// How far each level stands in from the one holding it.
+fn indent() -> Points {
+    Points::from(sqyre_theme::Size::IconMark) * 2.0
+}
+
+/// One open row's guide (`lists.md`): the line from its arrow to the
+/// rows directly inside it. Lines are places in the shown rows.
+#[derive(Debug, PartialEq)]
+struct Guide {
+    line: usize,
+    level: usize,
+    color: Color,
+    /// The selected row is directly inside.
+    selected: bool,
+    /// Each row directly inside: its line, and whether it leads with
+    /// an arrow of its own.
+    branches: Vec<(usize, bool)>,
+}
+
+/// The guides of the `shown` rows (indices into `rows`).
+fn guides<Id: PartialEq>(
+    rows: &[ShellRow<Id>],
+    shown: &[usize],
+    selected: Option<&Id>,
+) -> Vec<Guide> {
+    let mut guides: Vec<Guide> = Vec::new();
+    // The dirs around the current row: each one's depth and guide.
+    let mut around: Vec<(usize, usize)> = Vec::new();
+    for (line, &index) in shown.iter().enumerate() {
+        let row = &rows[index];
+        while around.pop_if(|(depth, _)| *depth >= row.depth).is_some() {}
+        if let Some(&(_, holder)) = around.last() {
+            guides[holder].branches.push((line, row.is_dir));
+            guides[holder].selected |= selected == Some(&row.id);
+        }
+        if row.is_dir {
+            let level = around.len();
+            around.push((row.depth, guides.len()));
+            guides.push(Guide {
+                line,
+                level,
+                color: row.guide,
+                selected: false,
+                branches: Vec::new(),
+            });
+        }
+    }
+    guides.retain(|guide| !guide.branches.is_empty());
+    guides
+}
+
+/// Draw `guides` in the indent beside the rows, which stand `stride`
+/// apart from `origin` down.
+fn paint_guides(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]) {
+    let pen = Pen::new(ui.painter());
+    let clip = ui.clip_rect();
+    let arrow = ui.spacing().icon_width;
+    let left =
+        |level: usize| origin.x + ui.spacing().item_spacing.x + (indent() * level as f32).get();
+    let middle = |line: usize| origin.y + (line as f32 + 0.5) * stride;
+    for guide in guides {
+        let x = left(guide.level) + arrow / 2.0;
+        let top = middle(guide.line) + arrow / 2.0;
+        let bottom = guide.branches.last().map_or(top, |(line, _)| middle(*line));
+        if bottom < clip.top() || top > clip.bottom() {
+            continue;
+        }
+        let (width, color) = if guide.selected {
+            (Line::Focus, guide.color.guide_selected())
+        } else {
+            (Line::Mark, guide.color.guide())
+        };
+        let stroke = pen.stroke(Points::from(width), to_egui_color(color));
+        pen.segment([egui::pos2(x, top), egui::pos2(x, bottom)], stroke);
+        for &(line, has_arrow) in &guide.branches {
+            let y = middle(line);
+            if !clip.y_range().contains(y) {
+                continue;
+            }
+            // A row with no arrow leaves its place empty: the branch
+            // crosses it to reach the row.
+            let row = left(guide.level + 1) + if has_arrow { 0.0 } else { arrow };
+            pen.segment([egui::pos2(x, y), egui::pos2(row, y)], stroke);
+        }
+    }
 }
 
 /// The visible selectable rows' ids, in shown order.
@@ -860,6 +955,12 @@ pub(crate) fn tree_view(
             selectable: !row.is_root(),
             open: row.is_root().then_some(true),
             hidden: row.is_root(),
+            guide: by_node
+                .get(&TreeNode::Action(row.node.owner()))
+                .and_then(|&owner| rows[owner].category)
+                .map_or(palette.accent, |category| {
+                    pastel(category, &palette.action_pastels)
+                }),
         })
         .collect();
     let selected_node = selected.map(TreeNode::Action);
@@ -1081,6 +1182,67 @@ mod tests {
             targets_tip: Vec::new().into(),
             program_icon: None,
         }
+    }
+
+    /// A hidden root holding: loop (search (move, wait), set).
+    fn nested(search_open: bool) -> Vec<ShellRow<&'static str>> {
+        let row = |id, depth, open: Option<bool>, guide| ShellRow {
+            id,
+            depth,
+            is_dir: open.is_some(),
+            selectable: true,
+            open,
+            hidden: id == "root",
+            guide,
+        };
+        let pastels = Theme::brand().palette().action_pastels;
+        let (flow, detection) = (pastels.control_flow, pastels.detection);
+        vec![
+            row("root", 0, Some(true), flow),
+            row("loop", 1, Some(true), flow),
+            row("search", 2, Some(search_open), detection),
+            row("move", 3, None, flow),
+            row("wait", 3, None, flow),
+            row("set", 2, None, flow),
+        ]
+    }
+
+    fn guides_of(rows: &[ShellRow<&'static str>], selected: &'static str) -> Vec<Guide> {
+        let shown = visible_rows(rows, &|row| row.open.unwrap_or(true));
+        guides(rows, &shown, Some(&selected))
+    }
+
+    #[test]
+    fn a_guide_branches_to_the_rows_directly_inside() {
+        let rows = nested(true);
+        assert_eq!(
+            guides_of(&rows, "wait"),
+            [
+                Guide {
+                    line: 0,
+                    level: 0,
+                    color: rows[1].guide,
+                    selected: false,
+                    branches: vec![(1, true), (4, false)],
+                },
+                Guide {
+                    line: 1,
+                    level: 1,
+                    color: rows[2].guide,
+                    selected: true,
+                    branches: vec![(2, false), (3, false)],
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_closed_row_has_no_guide() {
+        let rows = nested(false);
+        let guides = guides_of(&rows, "set");
+        assert_eq!(guides.len(), 1);
+        assert_eq!(guides[0].branches, [(1, true), (2, false)]);
+        assert!(guides[0].selected);
     }
 
     #[test]

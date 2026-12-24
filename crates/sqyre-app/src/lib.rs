@@ -9744,6 +9744,52 @@ mod tests {
         }
     }
 
+    /// The nested tree audit scene (`lists.md` nesting): each level
+    /// stands in from the one holding it, by the same step.
+    #[test]
+    fn audit_scene_nested_tree_screenshot() {
+        let (mut app, _dir, _, search) = app_with_macro();
+        let wait = || Action::new(ActionKind::Wait(sqyre_domain::Wait::default()));
+        let test = Action::new(ActionKind::Conditional(sqyre_domain::Conditional {
+            name: "Bag full".to_string(),
+            subactions: vec![
+                Action::new(ActionKind::Loop(sqyre_domain::Loop {
+                    name: "Drop all".to_string(),
+                    subactions: vec![wait(), wait()],
+                    ..Default::default()
+                })),
+                wait(),
+            ],
+            ..Default::default()
+        }));
+        for action in [test, Action::new(ActionKind::Move(Default::default()))] {
+            let insert = Op::create::<Action>(
+                sqyre_persist::InTree {
+                    parent: sqyre_domain::TreeNodeRef::Action(search),
+                    slot: sqyre_domain::InsertSlot::Last,
+                },
+                action,
+            );
+            assert!(app.commit_ops(vec![insert], &Path::root()));
+        }
+        app.refresh_derived();
+        tagged_macro(&mut app, "Barley", &["Crops"]);
+        tagged_macro(&mut app, "Wheat", &["Crops/Grain"]);
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        let left = |text: &str| harness.rects_containing(text)[0][0];
+        let (find, test, repeat) = (left("Image Search"), left("Bag full"), left("Drop all"));
+        assert!(test > find, "the test stands in from the search");
+        assert!(repeat > test, "the loop stands in from the test");
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join("nested-tree.png"))
+                .expect("page renders to a screenshot");
+        }
+    }
+
     /// The root audit scene: toolbar (page tab, run state, undo/redo),
     /// status line, and the Macros page, every control named.
     #[test]
