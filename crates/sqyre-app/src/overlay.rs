@@ -5,7 +5,9 @@
 //! While screen-click or macro capture is armed the buttons clear
 //! and the fan snaps shut for that frame (recording-input.md).
 
-use super::{DataDraft, DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
+use super::{DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
+
+use crate::data::draft::DataDraft;
 use sqyre_domain::{
     kind, CoordRef, Coordinates, EntityName, EntityRef, MonitorSlot, NameKey, OverlayButton,
     PointTarget, Program, Resolution, ScalarValue,

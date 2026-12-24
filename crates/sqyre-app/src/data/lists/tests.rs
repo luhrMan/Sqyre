@@ -1,0 +1,264 @@
+//! Tests of the Data Editor lists: program and entity rows, and what is selected.
+
+use std::path::PathBuf;
+
+use sqyre_domain::{ActionKind, EntityKind, ItemRef, NameKey, ProgramEntityKind};
+use sqyre_persist::{DataDir, Settings};
+use sqyre_ui::{App, Intent, Path};
+
+use crate::test_support::{
+    app_with_macro, commit_bound_program, commit_item, commit_variant, fixture_app,
+    open_data_editor, select_program,
+};
+use crate::view::{DataSelection, DataTab, PageKind};
+use crate::{env, SqyreApp};
+
+#[test]
+fn data_editor_new_program_and_tabs_render() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    assert_eq!(harness.state().page, PageKind::Data);
+    for label in [
+        "Search programs",
+        "New programs",
+        "Programs",
+        "Items",
+        "Points",
+        "Search Areas",
+        "Masks",
+        "Atlases",
+        "Overlay Buttons",
+        "General",
+    ] {
+        assert!(
+            harness.has_label(label) || harness.has_label_contains(label),
+            "label {label} renders"
+        );
+    }
+    // General was seeded and refresh selects the first program:
+    // the Programs tab centre is its form.
+    assert!(
+        harness.has_label("Pick window"),
+        "the running-program row leads the program form"
+    );
+    assert!(
+        harness.has_label("(none)"),
+        "an unbound program names no running window"
+    );
+    harness.click_label("New programs");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(
+        state.program_names.iter().any(|(_, n)| n == "New Program"),
+        "New in the search row made a program: {:?}",
+        state.program_names
+    );
+    assert_eq!(
+        state.data_rename_text, "New Program",
+        "the new program is selected, its name in the row"
+    );
+}
+
+/// An item's own icon stands for it in its picker option, its
+/// palette jump and its Image Search row (`fields.md`): the
+/// Original, not the first by name; a target naming a variant
+/// shows that one.
+#[test]
+fn an_items_own_icon_leads_its_option_jump_and_target_row() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let bag = commit_item(&mut app, game, "Bag");
+    commit_variant(&mut app, bag, "Original", b"original");
+    commit_variant(&mut app, bag, "Gold", b"gold");
+    let original = Some(&b"original"[..]);
+
+    let items = app.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    assert_eq!(items[0].saved_icon.as_deref(), original);
+
+    app.palette_query = "Bag".to_string();
+    app.recompute_palette_rows();
+    let mut rows = app.palette_row_views.iter();
+    let row = rows.find(|row| row.label == "Bag").expect("Bag's jump");
+    assert_eq!(row.saved_icon.as_deref(), original);
+
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.ensure_draft();
+    match &mut app.draft.as_mut().expect("draft").value.kind {
+        ActionKind::ImageSearch(search) => {
+            search.targets = ["Game~Bag", "Game~Bag~Gold"].map(ItemRef::parse).to_vec();
+        }
+        other => panic!("expected Image Search, got {other:?}"),
+    }
+    app.sync_target_looks();
+    let looks = app.cx.target_looks();
+    assert_eq!(looks[0].saved_icon.as_deref(), original);
+    assert_eq!(looks[1].saved_icon.as_deref(), Some(&b"gold"[..]));
+}
+
+/// The item grid (`lists.md`): a cell per item, whether or not
+/// it has icons, and a click selects it.
+#[test]
+fn the_item_grid_shows_every_item_and_selects_by_click() {
+    let (mut app, dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let icons = dir.path().join("data/images/icons/Game");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    for variant in ["Gold", "Original"] {
+        std::fs::write(icons.join(format!("Bag~{variant}.png")), variant).expect("icon");
+    }
+    commit_item(&mut app, game, "Bag");
+    commit_item(&mut app, game, "Rope");
+    drop(app);
+    let data = DataDir::at(dir.path().join("data"));
+    let mut app = SqyreApp::load_headless(&data).expect("reloads");
+    app.refresh_derived();
+    let variants: Vec<Vec<&[u8]>> = app
+        .item_icons
+        .values()
+        .filter(|variants| !variants.is_empty())
+        .map(|variants| variants.iter().map(|bytes| &bytes[..]).collect())
+        .collect();
+    assert_eq!(variants, [[&b"Gold"[..], &b"Original"[..]]]);
+    let game = app
+        .program_names
+        .iter()
+        .find(|(_, name)| name == "Game")
+        .expect("Game")
+        .0;
+    select_program(&mut app, game);
+    app.data_tab = DataTab::Items;
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
+    assert!(harness.has_label("Bag"));
+    harness.click_label("Rope");
+    harness.run_steps(2);
+    let state = harness.state();
+    let Some(DataSelection::Item(id)) = state.selected_data else {
+        panic!("an item is selected");
+    };
+    let library = state.handle.library();
+    let (_, program) = library.programs().by_id(game).expect("Game");
+    assert_eq!(program.items.by_id(id).expect("item").0.as_str(), "Rope");
+}
+
+#[test]
+fn the_saved_program_icon_reaches_the_program_list_row() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
+    let state = harness.state();
+    assert_eq!(
+        state.cx.program_icon(&NameKey::of("game")).as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the list row's icon lookup answers by key"
+    );
+    assert!(harness.has_label("Game"), "the row paints beside its icon");
+    harness.click_label("Game");
+    harness.run_steps(2);
+    assert_eq!(harness.state().selected_program, Some(game));
+}
+
+#[test]
+fn data_editor_items_sort_toggle_persists_the_name_order() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Items");
+    harness.run_steps(2);
+    harness.click_label("Sorted items A to Z");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(
+        state.settings.ui.data_editor_items_sort.effective(),
+        sqyre_domain::CatalogItemSort::NameDesc,
+        "the toggle folds back into the persisted choice"
+    );
+    let loaded = Settings::load(&state.data_dir).expect("settings load");
+    assert_eq!(
+        loaded.ui.data_editor_items_sort,
+        state.settings.ui.data_editor_items_sort
+    );
+}
+
+/// The Data Editor audit scene: program list with tabs, an
+/// entity list centre, an entity form right.
+#[test]
+fn audit_scene_data_editor_screenshot() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Search Areas");
+    harness.run_steps(2);
+    assert!(harness.has_label("Data Editor"), "the page tab renders");
+    assert!(
+        harness.has_label_contains("Monitor 1 Center Square"),
+        "General's seeded search area lists"
+    );
+    assert!(
+        !harness.rects_containing("Select a search area").is_empty()
+            || harness.has_label_contains("Select a search area"),
+        "the right panel prompts for a selection"
+    );
+    if env::audit_requested() {
+        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("data-editor.png"))
+            .expect("page renders to a screenshot");
+    }
+}
+
+#[test]
+fn palette_and_ref_options_carry_the_saved_program_icon() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let _item = commit_item(&mut app, game, "Bag");
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+    app.refresh_derived();
+    let programs = app.cx.ref_options(EntityKind::Program);
+    let game_option = programs
+        .iter()
+        .find(|option| option.wire == "Game")
+        .expect("Game's program option");
+    assert_eq!(
+        game_option.saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the program option carries Game's icon"
+    );
+    let items = app.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].wire, "Game~Bag");
+    assert_eq!(
+        items[0].saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the item option carries its program's icon"
+    );
+    app.palette_query = "Game".to_string();
+    app.recompute_palette_rows();
+    let row = app
+        .palette_row_views
+        .iter()
+        .find(|row| row.label == "Game")
+        .expect("the program jump row");
+    assert_eq!(
+        row.saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the palette's program row carries the icon"
+    );
+}

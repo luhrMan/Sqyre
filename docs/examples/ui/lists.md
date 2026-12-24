@@ -54,14 +54,14 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too
   `Test: crates/sqyre-app/src/lib.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
-  `Test: crates/sqyre-app/src/lib.rs::the_saved_program_icon_reaches_the_program_list_row`
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`
   `Test: crates/sqyre-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`
 - the one where a row leads with a program icon → it is wider than the same label plain, paints the icon beside the label, and still clicks by its label
   `Test: crates/sqyre-ui/src/test.rs::a_row_with_a_program_icon_keeps_its_label_and_click`
   `Test: crates/sqyre-ui/src/widgets/list.rs::a_row_with_an_icon_is_wider_than_the_same_label_plain`
 
 - the one where Bag has icon variants and Rope has none → the item grid holds a cell named for each, and clicking a cell selects its item
-  `Test: crates/sqyre-app/src/lib.rs::the_item_grid_shows_every_item_and_selects_by_click`
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_item_grid_shows_every_item_and_selects_by_click`
 - the one where an item has no icon → its cell draws an image and no text
   `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::a_cell_without_an_icon_draws_the_shield_and_no_text`
 - the one where an item has three icon variants → its cell shows each in turn, one a second, then the first again; an item with one keeps it

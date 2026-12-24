@@ -1,0 +1,353 @@
+//! Tests of the Data Editor draft: the open program or entity, its save, and what a
+
+use sqyre_domain::{kind, Atlas, EntityName, Mask, NameKey, Point, Resolution, TagName};
+use sqyre_persist::{InProgram, Op};
+use sqyre_ui::{App, Command, Intent, Path};
+
+use crate::data::draft::DataDraft;
+use crate::test_support::{
+    commit_atlas_game, commit_bound_program, commit_program, fixture_app, open_data_editor,
+};
+use crate::view::{DataSelection, DataTab};
+
+#[test]
+fn data_editor_point_new_edit_and_save_in_its_bucket() {
+    use sqyre_domain::ScalarValue;
+    let (mut app, _dir) = fixture_app();
+    let program_id = commit_program(&mut app, "Game");
+    let resolution = Resolution::new(
+        std::num::NonZeroU32::new(800).expect("800"),
+        std::num::NonZeroU32::new(600).expect("600"),
+    );
+    let program_target = app
+        .handle
+        .library()
+        .target::<kind::Program>(program_id)
+        .expect("program target");
+    let op = Op::create::<Point>(
+        InProgram {
+            program: program_target,
+            at: resolution,
+            name: EntityName::<kind::Point>::new("Close"),
+        },
+        Point::default(),
+    );
+    assert!(app.commit_ops(vec![op], &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Game");
+    harness.run_steps(2);
+    harness.click_label("Points");
+    harness.run_steps(2);
+    assert!(
+        harness.has_label_contains("Close"),
+        "the recorded point lists in the active bucket"
+    );
+    harness.click_label("New points");
+    harness.run_steps(2);
+    let (point_path, point_id) = {
+        let state = harness.state();
+        let Some(DataSelection::Point(id)) = state.selected_data else {
+            panic!("new point selected, got {:?}", state.selected_data);
+        };
+        assert_eq!(state.data_bucket, Some(resolution), "active bucket");
+        (state.data_scope(), id)
+    };
+    {
+        let state = harness.state_mut();
+        match &mut state.data_draft {
+            Some(DataDraft::Point(draft)) => {
+                draft.value.x = ScalarValue::Int(42);
+            }
+            _other => panic!("point draft open"),
+        }
+        state.recompute_data_dirty();
+        state.apply(vec![Intent::Run(point_path, Command::Save)]);
+    }
+    harness.run_steps(2);
+    let state = harness.state();
+    let library = state.handle.library().clone();
+    let (_, program) = library.programs().by_id(program_id).expect("Game");
+    let point = program
+        .coordinates
+        .get(&resolution)
+        .and_then(|coordinates| coordinates.points.by_id(point_id))
+        .map(|(_, point)| point)
+        .expect("point saved in its bucket");
+    assert_eq!(point.x, ScalarValue::Int(42));
+}
+
+#[test]
+fn data_editor_mask_form_edits_its_shape() {
+    let (mut app, _dir) = fixture_app();
+    let program_id = commit_program(&mut app, "Game");
+    let program_target = app
+        .handle
+        .library()
+        .target::<kind::Program>(program_id)
+        .expect("program target");
+    let op = Op::create::<Mask>(
+        InProgram {
+            program: program_target,
+            at: (),
+            name: EntityName::<kind::Mask>::new("Round"),
+        },
+        Mask::default(),
+    );
+    assert!(app.commit_ops(vec![op], &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Game");
+    harness.run_steps(2);
+    harness.click_label("Masks");
+    harness.run_steps(2);
+    harness.click_label("Round");
+    harness.run_steps(2);
+    assert!(
+        !harness.label_rects("Inverse").is_empty(),
+        "the mask form renders"
+    );
+    let mask_path = {
+        let state = harness.state_mut();
+        match &mut state.data_draft {
+            Some(DataDraft::Mask(draft)) => {
+                draft.value.inverse = true;
+            }
+            _other => panic!("mask draft open"),
+        }
+        state.recompute_data_dirty();
+        let path = state.data_scope();
+        state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
+        path
+    };
+    let _ = mask_path;
+    harness.run_steps(2);
+    let state = harness.state();
+    let library = state.handle.library().clone();
+    let (_, program) = library.programs().by_id(program_id).expect("Game");
+    let (_, _, mask) = program
+        .masks
+        .entries()
+        .find(|(_, name, _)| name.as_str() == "Round")
+        .expect("Round mask");
+    assert!(mask.inverse, "the shape edit saved");
+}
+
+/// The atlas add list offers every non-member of the active
+/// bucket, 1x1 areas included, and Edit opens the member's own
+/// tab (data-editor-forms.md).
+#[test]
+fn atlas_candidates_offer_every_non_member_and_edit_opens_its_tab() {
+    let (mut app, _dir) = fixture_app();
+    let (_program_id, _resolution, point_id, tiny_id) = commit_atlas_game(&mut app);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Game");
+    harness.run_steps(2);
+    harness.click_label("Atlases");
+    harness.run_steps(2);
+    harness.click_label("Grid");
+    harness.run_steps(2);
+    assert!(
+        !harness.rects_containing("Add search area Tiny").is_empty(),
+        "the 1x1 search area is offered"
+    );
+    assert!(
+        harness.rects_containing("Add point Close").is_empty(),
+        "the existing member is not offered again"
+    );
+    harness.click_label("Edit point Close");
+    harness.run_steps(2);
+    assert_eq!(harness.state().data_tab, DataTab::Points);
+    assert_eq!(
+        harness.state().selected_data,
+        Some(DataSelection::Point(point_id))
+    );
+    harness.click_label("Atlases");
+    harness.run_steps(2);
+    harness.click_label("Grid");
+    harness.run_steps(2);
+    harness.click_label("Edit search area Tiny");
+    harness.run_steps(2);
+    assert_eq!(harness.state().data_tab, DataTab::SearchAreas);
+    assert_eq!(
+        harness.state().selected_data,
+        Some(DataSelection::SearchArea(tiny_id))
+    );
+}
+
+/// Removing an atlas member edits the draft only: the saved
+/// atlas and the point itself stay until Save, and the search
+/// area or point remains in the catalog after it
+/// (data-editor-forms.md).
+#[test]
+fn atlas_member_remove_touches_only_the_draft() {
+    let (mut app, _dir) = fixture_app();
+    let (program_id, resolution, _point_id, _tiny_id) = commit_atlas_game(&mut app);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Game");
+    harness.run_steps(2);
+    harness.click_label("Atlases");
+    harness.run_steps(2);
+    harness.click_label("Grid");
+    harness.run_steps(2);
+    harness.click_label("Remove point Close");
+    harness.run_steps(2);
+    {
+        let state = harness.state();
+        match &state.data_draft {
+            Some(DataDraft::Atlas(draft)) => {
+                assert!(
+                    draft.value.members.is_empty(),
+                    "the draft no longer holds the member"
+                );
+            }
+            _other => panic!("atlas draft open"),
+        }
+        assert!(state.data_dirty, "removing dirties the atlas draft");
+        let library = state.handle.library().clone();
+        let (_, program) = library.programs().by_id(program_id).expect("Game");
+        let (_, _, atlas) = program
+            .atlases
+            .entries()
+            .find(|(_, name, _)| name.as_str() == "Grid")
+            .expect("Grid atlas");
+        assert_eq!(atlas.members.len(), 1, "the saved atlas is untouched");
+    }
+    {
+        let state = harness.state_mut();
+        let path = state.data_scope();
+        state.apply(vec![Intent::Run(path, Command::Save)]);
+    }
+    harness.run_steps(2);
+    let state = harness.state();
+    let library = state.handle.library().clone();
+    let (_, program) = library.programs().by_id(program_id).expect("Game");
+    let (_, _, atlas) = program
+        .atlases
+        .entries()
+        .find(|(_, name, _)| name.as_str() == "Grid")
+        .expect("Grid atlas");
+    assert!(atlas.members.is_empty(), "Save landed the removal");
+    let bucket = program
+        .coordinates
+        .get(&resolution)
+        .expect("the recorded bucket");
+    assert!(
+        bucket.points.id(&NameKey::of("Close")).is_some(),
+        "the point itself remains in the program"
+    );
+}
+
+#[test]
+fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
+    let (mut app, _dir) = fixture_app();
+    let program_id = commit_program(&mut app, "Game");
+    let resolution = Resolution::new(
+        std::num::NonZeroU32::new(800).expect("800"),
+        std::num::NonZeroU32::new(600).expect("600"),
+    );
+    let program_target = app
+        .handle
+        .library()
+        .target::<kind::Program>(program_id)
+        .expect("program target");
+    let point_op = Op::create::<Point>(
+        InProgram {
+            program: program_target,
+            at: resolution,
+            name: EntityName::<kind::Point>::new("Close"),
+        },
+        Point::default(),
+    );
+    assert!(app.commit_ops(vec![point_op], &Path::root()));
+    let atlas_op = Op::create::<Atlas>(
+        InProgram {
+            program: program_target,
+            at: (),
+            name: EntityName::<kind::Atlas>::new("Grid"),
+        },
+        Atlas::default(),
+    );
+    assert!(app.commit_ops(vec![atlas_op], &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Game");
+    harness.run_steps(2);
+    harness.click_label("Atlases");
+    harness.run_steps(2);
+    harness.click_label("Grid");
+    harness.run_steps(2);
+    assert!(
+        !harness.rects_containing("point Close").is_empty(),
+        "the active bucket's non-member is offered"
+    );
+    harness.click_label("Add point Close");
+    harness.run_steps(2);
+    let atlas_path = {
+        let state = harness.state_mut();
+        match &state.data_draft {
+            Some(DataDraft::Atlas(draft)) => {
+                assert_eq!(draft.value.members.len(), 1, "member added to the draft");
+                assert!(state.data_dirty, "adding dirties the atlas draft");
+            }
+            _other => panic!("atlas draft open"),
+        }
+        let path = state.data_scope();
+        state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
+        path
+    };
+    harness.run_steps(2);
+    let state = harness.state();
+    let library = state.handle.library().clone();
+    let (_, program) = library.programs().by_id(program_id).expect("Game");
+    let (_, _, atlas) = program
+        .atlases
+        .entries()
+        .find(|(_, name, _)| name.as_str() == "Grid")
+        .expect("Grid atlas");
+    assert_eq!(atlas.members.len(), 1, "Save landed the member");
+    assert_eq!(
+        atlas.members[0].target,
+        sqyre_domain::AtlasTarget::Point(EntityName::<kind::Point>::new("Close"))
+    );
+    let _ = atlas_path;
+    assert!(
+        harness.label_rects("Add point Close").is_empty(),
+        "a member is no longer offered"
+    );
+}
+
+#[test]
+fn enter_adds_each_of_a_programs_tags() {
+    let (mut app, _dir) = fixture_app();
+    let _game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let mut harness = open_data_editor(app);
+    for tag in ["Big Farm", "raid"] {
+        harness.type_into_text_box("Tags", tag);
+        harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+    }
+    let Some(DataDraft::Program(draft)) = &harness.state().data_draft else {
+        panic!("the program draft stays open");
+    };
+    let tags: Vec<&str> = draft.value.tags.iter().map(TagName::as_str).collect();
+    assert_eq!(tags, ["Big Farm", "raid"]);
+}

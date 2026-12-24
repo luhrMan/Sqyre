@@ -113,7 +113,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where db.yaml holds a macro that does not load named Bad → New "bad" lands as "bad 2", and renaming Good onto "bad" is refused
   `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_that_does_not_load_holds_its_name`
 - the one where a variant's row menu Rename is picked, the new name typed and confirmed → the variant is renamed and its file follows
-  `Test: crates/sqyre-app/src/lib.rs::data_editor_variant_renames_from_its_row_menu`
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::data_editor_variant_renames_from_its_row_menu`
 - the one where General is renamed, deleted, or another program is renamed onto "general" → each is refused
   `Test: crates/sqyre-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  

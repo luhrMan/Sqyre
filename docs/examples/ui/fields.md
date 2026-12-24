@@ -50,7 +50,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where "+Big Farm" is typed into a tags field twice, each ended by a comma, then "-raid night" and the field is left → it shows two pills, and clicking the first leaves only "-raid night"; macro and item tags, tag priority and tag filters all do so
   `Test: crates/sqyre-ui/src/test.rs::every_tags_field_takes_several_tags_as_pills`
 - the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
-  `Test: crates/sqyre-app/src/lib.rs::enter_adds_each_of_a_programs_tags`
+  `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
   `Test: crates/sqyre-domain/src/variables.rs::a_variable_is_one_name_per_key`
 - the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved name; "monitorxwidth" is not  
@@ -86,9 +86,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where Bag has Gold and Original icons → Bag's option, palette jump and Image Search row lead with Original, and a row naming `Game~Bag~Gold` leads with Gold
-  `Test: crates/sqyre-app/src/lib.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
 - the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
-  `Test: crates/sqyre-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_replaces_just_the_token`
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`

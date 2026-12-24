@@ -85,7 +85,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
 - the one where the Data Editor opens → the program list with New program in its search row is left, the seven editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
-  `Test: crates/sqyre-app/src/lib.rs::data_editor_new_program_and_tabs_render`
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::data_editor_new_program_and_tabs_render`
 - the one where Settings opens → its sections and search are left, the selected section's basic settings are centre, and its advanced settings are right
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
@@ -115,7 +115,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_query_jumps_to_a_program_entity`
 - the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
-  `Test: crates/sqyre-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown
   `Test: crates/sqyre-app/src/lib.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
