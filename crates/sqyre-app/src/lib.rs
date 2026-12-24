@@ -150,10 +150,8 @@ pub struct SqyreApp {
     recording_overlay: sqyre_overlay::recording::RecordingOverlay,
     selected_macro: Option<EntityId<kind::Macro>>,
     selected_action: Option<EntityId<kind::Action>>,
-    draft: Option<Draft<Action>>,
-    draft_base: Option<Action>,
-    /// Cached dirty measure over wire bytes (see `recompute_draft_dirty`).
-    draft_dirty: bool,
+    /// The selected action being edited.
+    draft: DraftSlot<Action>,
     /// A delete awaiting its confirm prompt, with the message it shows.
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
@@ -575,9 +573,7 @@ impl SqyreApp {
             recording_overlay,
             selected_macro: None,
             selected_action: None,
-            draft: None,
-            draft_base: None,
-            draft_dirty: false,
+            draft: DraftSlot::default(),
             pending_delete: None,
             pending_replace: None,
             rename_text: String::new(),
@@ -768,9 +764,7 @@ impl SqyreApp {
         self.selected_action = None;
         self.selected_broken = None;
         self.selected_variable = None;
-        self.draft = None;
-        self.draft_base = None;
-        self.draft_dirty = false;
+        self.draft.clear();
         self.meta_draft.clear();
         self.var_draft = None;
         self.var_base = None;
@@ -888,9 +882,7 @@ impl SqyreApp {
         {
             self.selected_macro = self.macro_names.first().map(|(id, _, _, _)| *id);
             self.selected_action = None;
-            self.draft = None;
-            self.draft_base = None;
-            self.draft_dirty = false;
+            self.draft.clear();
         }
         if let Some(id) = self.selected_macro {
             if let Some((name, _)) = library.macros().by_id(id) {
@@ -910,36 +902,24 @@ impl SqyreApp {
             .unwrap_or_default();
         self.fill_target_tips();
         self.fill_program_icons();
-        if let Some(action_id) = self.selected_action {
-            let current = self
+        if self.selected_action.is_some_and(|action_id| {
+            !self
                 .selected_macro
                 .and_then(|id| library.macros().by_id(id))
-                .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned());
-            match current {
-                None => {
-                    self.selected_action = None;
-                    self.draft = None;
-                    self.draft_base = None;
-                    self.draft_dirty = false;
-                }
-                Some(current) => {
-                    // The action changed under an open draft (another
-                    // commit, undo, a reload): rebase the draft onto the
-                    // new base, keeping the user's edits, and say so once.
-                    if self.draft.is_some()
-                        && self
-                            .draft_base
-                            .as_ref()
-                            .is_some_and(|base| base != &current)
-                    {
-                        self.draft_base = Some(current);
-                        self.recompute_draft_dirty();
-                        self.core.report.problems.lock().warning(
-                            Path::action(action_id),
-                            "This action changed elsewhere; your edits still apply on top of the new version",
-                        );
-                    }
-                }
+                .is_some_and(|(_, macro_)| macro_.root.find_by_id(action_id).is_some())
+        }) {
+            self.selected_action = None;
+            self.draft.clear();
+        }
+        // The action changed under an open draft (another commit, undo, a
+        // reload): the draft rebases onto the new value, keeping the
+        // user's edits, and says so once.
+        if self.draft.rebase(&library) {
+            if let Some(draft) = self.draft.get() {
+                self.core.report.problems.lock().warning(
+                    Path::action(draft.target().id()),
+                    "This action changed elsewhere; your edits still apply on top of the new version",
+                );
             }
         }
         // The meta draft rebases like the action draft when its base moved.
@@ -1301,9 +1281,7 @@ impl SqyreApp {
             Some(Segment::Action(id)) => {
                 if self.selected_action != Some(*id) {
                     self.selected_action = Some(*id);
-                    self.draft = None;
-                    self.draft_base = None;
-                    self.draft_dirty = false;
+                    self.draft.clear();
                 }
             }
             Some(Segment::Index(index)) => {
@@ -1335,9 +1313,7 @@ impl SqyreApp {
                     self.macro_view = MacroCenterKind::YamlBuilder;
                     self.selected_macro = None;
                     self.selected_action = None;
-                    self.draft = None;
-                    self.draft_base = None;
-                    self.draft_dirty = false;
+                    self.draft.clear();
                     self.tree_rows.clear();
                     self.rename_text.clear();
                 }
@@ -1597,7 +1573,7 @@ impl SqyreApp {
                     let segments = open.segments.clone();
                     let wire = {
                         use sqyre_ui::ViewCx as _;
-                        let draft = self.draft.as_ref();
+                        let draft = self.draft.get();
                         draft
                             .and_then(|draft| ref_field_at(&draft.value.kind, &segments))
                             .and_then(|(kind, _, _)| {
@@ -1609,9 +1585,9 @@ impl SqyreApp {
                                     .map(|option| option.wire)
                             })
                     };
-                    if let (Some(wire), Some(draft)) = (wire, self.draft.as_mut()) {
+                    if let (Some(wire), Some(draft)) = (wire, self.draft.get_mut()) {
                         if set_ref_field(&mut draft.value.kind, &segments, &wire) {
-                            self.recompute_draft_dirty();
+                            self.draft.measure();
                         }
                     }
                 }
@@ -1820,7 +1796,7 @@ impl SqyreApp {
         if !path.segments().starts_with(form_prefix) {
             return;
         }
-        let Some(draft) = &self.draft else {
+        let Some(draft) = self.draft.get() else {
             return;
         };
         let scope = Path::action(draft.target().id());
@@ -1832,7 +1808,7 @@ impl SqyreApp {
                 .lock()
                 .error(scope, error.to_string());
         }
-        self.recompute_draft_dirty();
+        self.draft.measure();
     }
 
     fn writable(&mut self) -> bool {
@@ -1966,7 +1942,7 @@ impl SqyreApp {
                     .iter()
                     .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
-                    self.draft.is_some() && self.draft_dirty && self.writable() && !running
+                    self.draft.is_dirty() && self.writable() && !running
                 } else if has_variable {
                     self.var_draft.is_some() && self.var_dirty && self.writable() && !running
                 } else {
@@ -1986,7 +1962,7 @@ impl SqyreApp {
                     .iter()
                     .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
-                    self.draft.is_some()
+                    self.draft.get().is_some()
                 } else if has_variable {
                     self.var_draft.is_some()
                 } else {
@@ -2073,9 +2049,7 @@ impl SqyreApp {
                     .iter()
                     .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
-                    self.draft = None;
-                    self.draft_base = None;
-                    self.draft_dirty = false;
+                    self.draft.clear();
                     if let Some(id) = self.selected_action {
                         self.core
                             .report
@@ -2355,7 +2329,7 @@ impl App for SqyreApp {
                 .iter()
                 .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
-        let dirty = self.draft_dirty;
+        let dirty = self.draft.is_dirty();
         let (errors, warnings, first, newest_since) = {
             let problems = self.core.report.problems.lock();
             let errors = problems
@@ -2852,7 +2826,7 @@ impl App for SqyreApp {
                                 RightFormView::RefPicker(picker)
                             } else {
                                 RightFormView::Action(ActionFormView {
-                                    draft: self.draft.as_mut(),
+                                    draft: self.draft.get_mut(),
                                     action_id: self.selected_action,
                                     dirty,
                                 })

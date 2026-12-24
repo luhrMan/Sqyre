@@ -91,7 +91,7 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
 
     app.apply(vec![Intent::Select(Path::action(action_id))]);
     app.ensure_draft();
-    match &mut app.draft.as_mut().expect("draft").value.kind {
+    match &mut app.draft.get_mut().expect("draft").value.kind {
         ActionKind::ImageSearch(search) => {
             search.targets = ["Game~Bag", "Game~Bag~Gold"].map(ItemRef::parse).to_vec();
         }

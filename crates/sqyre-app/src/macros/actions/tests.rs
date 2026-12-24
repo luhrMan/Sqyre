@@ -70,15 +70,15 @@ fn editing_and_saving_an_action_is_one_commit() {
     app.selected_action = Some(action_id);
     app.ensure_draft();
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
             search.blur = 42;
         }
     }
-    app.recompute_draft_dirty();
-    assert!(app.draft_dirty);
+    app.draft.measure();
+    assert!(app.draft.is_dirty());
     app.save_draft();
-    assert!(!app.draft_dirty);
+    assert!(!app.draft.is_dirty());
     let saved = app
         .core
         .library
@@ -167,24 +167,24 @@ fn an_actions_flags_make_its_form_dirty_and_save() {
             .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
             .expect("saved action")
     };
-    assert!(!harness.state().draft_dirty, "a fresh form is clean");
+    assert!(!harness.state().draft.is_dirty(), "a fresh form is clean");
 
     harness.click_checkbox_label("Disabled");
     harness.run_steps(2);
-    assert!(harness.state().draft_dirty, "Disabled is an edit");
+    assert!(harness.state().draft.is_dirty(), "Disabled is an edit");
     harness.click_checkbox_label("Disabled");
     harness.run_steps(2);
-    assert!(!harness.state().draft_dirty, "and undoing it is clean");
+    assert!(!harness.state().draft.is_dirty(), "and undoing it is clean");
     harness.click_checkbox_label("Disabled");
     harness.run_steps(2);
     harness.click_button_label("Save action");
     harness.run_steps(2);
     assert!(saved(&harness).flags.disabled, "Save commits Disabled");
-    assert!(!harness.state().draft_dirty, "a saved form is clean");
+    assert!(!harness.state().draft.is_dirty(), "a saved form is clean");
 
     harness.click_checkbox_label("Add else");
     harness.run_steps(2);
-    assert!(harness.state().draft_dirty, "Add else is an edit");
+    assert!(harness.state().draft.is_dirty(), "Add else is an edit");
     harness.click_button_label("Save action");
     harness.run_steps(2);
     assert!(saved(&harness).else_folder_visible(), "Save commits Else");
@@ -218,7 +218,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
         harness
             .state()
             .draft
-            .as_ref()
+            .get()
             .expect("draft")
             .value
             .else_folder_visible(),
@@ -245,7 +245,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
         !harness
             .state()
             .draft
-            .as_ref()
+            .get()
             .expect("draft")
             .value
             .else_folder_visible(),
@@ -268,7 +268,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
         harness
             .state()
             .draft
-            .as_ref()
+            .get()
             .expect("draft")
             .value
             .flags
@@ -449,7 +449,7 @@ fn reference_picker_shows_in_the_right_panel_and_picks() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let draft = state.draft.as_ref().expect("draft");
+        let draft = state.draft.get().expect("draft");
         match &draft.value.kind {
             ActionKind::RunMacro(run) => {
                 assert_eq!(run.macro_name.as_str(), "", "the macro field starts blank")
@@ -489,7 +489,7 @@ fn reference_picker_shows_in_the_right_panel_and_picks() {
     );
     {
         let state = harness.state();
-        let draft = state.draft.as_ref().expect("draft");
+        let draft = state.draft.get().expect("draft");
         match &draft.value.kind {
             ActionKind::RunMacro(run) => {
                 assert_eq!(run.macro_name.as_str(), "Barn", "the draft holds the pick")
@@ -516,7 +516,7 @@ fn brace_completion_replaces_just_the_token() {
     state.ensure_draft();
     let action_id = state.selected_action.expect("set inserted");
     {
-        let draft = state.draft.as_mut().expect("draft");
+        let draft = state.draft.get_mut().expect("draft");
         match &mut draft.value.kind {
             ActionKind::SetVariable(set) => {
                 set.assignments[0].variable_name = EntityName::<kind::Variable>::new("score");
@@ -524,20 +524,20 @@ fn brace_completion_replaces_just_the_token() {
             }
             other => panic!("expected Set Variable, got {other:?}"),
         }
-        state.recompute_draft_dirty();
+        state.draft.measure();
     }
     state.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        let draft = state.draft.as_mut().expect("draft after save");
+        let draft = state.draft.get_mut().expect("draft after save");
         match &mut draft.value.kind {
             ActionKind::SetVariable(set) => {
                 set.assignments[0].value = sqyre_domain::ScalarValue::String("plus {sco".into());
             }
             other => panic!("expected Set Variable, got {other:?}"),
         }
-        state.recompute_draft_dirty();
+        state.draft.measure();
     }
     harness.run_steps(2);
     assert!(
@@ -547,7 +547,7 @@ fn brace_completion_replaces_just_the_token() {
     harness.click_button_label("score");
     harness.run_steps(2);
     let state = harness.state();
-    let draft = state.draft.as_ref().expect("draft");
+    let draft = state.draft.get().expect("draft");
     match &draft.value.kind {
         ActionKind::SetVariable(set) => assert_eq!(
             set.assignments[0].value.as_display(),
@@ -595,14 +595,14 @@ fn brace_completion_arrows_wrap_and_enter_picks() {
     )]);
     app.ensure_draft();
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         match &mut draft.value.kind {
             ActionKind::SetVariable(set) => {
                 set.assignments[0].value = sqyre_domain::ScalarValue::String("plus {sco".into());
             }
             other => panic!("expected Set Variable, got {other:?}"),
         }
-        app.recompute_draft_dirty();
+        app.draft.measure();
     }
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
@@ -622,7 +622,7 @@ fn brace_completion_arrows_wrap_and_enter_picks() {
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     let state = harness.state();
-    let draft = state.draft.as_ref().expect("draft");
+    let draft = state.draft.get().expect("draft");
     match &draft.value.kind {
         ActionKind::SetVariable(set) => assert_eq!(
             set.assignments[0].value.as_display(),
@@ -638,13 +638,13 @@ fn brace_completion_arrows_wrap_and_enter_picks() {
 fn a_case_only_edit_is_dirty() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
             search.name = "find".to_string();
         }
     }
-    app.recompute_draft_dirty();
-    assert!(app.draft_dirty, "case-only rename counts");
+    app.draft.measure();
+    assert!(app.draft.is_dirty(), "case-only rename counts");
 }
 
 /// The library changes under an open draft: the draft rebases onto
@@ -653,12 +653,12 @@ fn a_case_only_edit_is_dirty() {
 fn a_draft_rebases_when_its_action_changed_elsewhere() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
             search.blur = 99;
         }
     }
-    app.recompute_draft_dirty();
+    app.draft.measure();
     // Commit a different blur through the door, as another change would.
     let scope = Path::root();
     let target = app
@@ -680,18 +680,22 @@ fn a_draft_rebases_when_its_action_changed_elsewhere() {
     }
     assert!(app.core.commit(vec![Op::update(other)], &scope));
     app.refresh_derived();
-    let draft = app.draft.as_ref().expect("draft kept");
+    let draft = app.draft.get().expect("draft kept");
     match &draft.value.kind {
         ActionKind::ImageSearch(search) => assert_eq!(search.blur, 99, "edits kept"),
         other => panic!("expected ImageSearch, got {other:?}"),
     }
-    match &app.draft_base.expect("base").kind {
-        ActionKind::ImageSearch(search) => {
-            assert_eq!(search.blur, 7, "base is the new library value")
+    let set_blur = |app: &mut SqyreApp, blur| {
+        match &mut app.draft.get_mut().expect("draft").value.kind {
+            ActionKind::ImageSearch(search) => search.blur = blur,
+            other => panic!("expected ImageSearch, got {other:?}"),
         }
-        other => panic!("expected ImageSearch, got {other:?}"),
-    }
-    assert!(app.draft_dirty, "still dirty against the new base");
+        app.draft.measure();
+    };
+    set_blur(&mut app, 7);
+    assert!(!app.draft.is_dirty(), "the base is the new library value");
+    set_blur(&mut app, 99);
+    assert!(app.draft.is_dirty(), "still dirty against the new base");
     let warnings: Vec<String> = app
         .core
         .report
@@ -830,7 +834,7 @@ fn dragging_an_action_before_another_moves_it() {
 fn clicking_an_actions_name_selects_it() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.selected_action = None;
-    app.draft = None;
+    app.draft.clear();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.pointer_click_largest_label_containing("Find");
@@ -901,14 +905,14 @@ fn add_action_picker_inserts_a_mouse_move_and_saves_it() {
     let move_id = state.selected_action.expect("new action selected");
     {
         let state = harness.state_mut();
-        let draft = state.draft.as_mut().expect("move draft");
+        let draft = state.draft.get_mut().expect("move draft");
         if let ActionKind::Move(move_) = &mut draft.value.kind {
             move_.point = sqyre_domain::CoordRef::parse("General~Monitor 1 Top Left");
         } else {
             panic!("expected Move draft");
         }
-        state.recompute_draft_dirty();
-        assert!(state.draft_dirty);
+        state.draft.measure();
+        assert!(state.draft.is_dirty());
     }
     harness.run_steps(1);
     harness.click_label("Save action");
@@ -957,7 +961,7 @@ fn flow_actions_insert_edit_and_save() {
         let path = Path::root().child(Segment::Named(label));
         app.apply(vec![Intent::Run(path, Command::New)]);
         app.ensure_draft();
-        let draft = app.draft.as_ref().expect("inserted draft");
+        let draft = app.draft.get().expect("inserted draft");
         assert!(
             want(&draft.value.kind),
             "{label} inserted, got {:?}",
@@ -967,13 +971,13 @@ fn flow_actions_insert_edit_and_save() {
     // The last inserted (Run Macro) edits and saves as one commit.
     let action_id = app.selected_action.expect("run macro selected");
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::RunMacro(run) = &mut draft.value.kind {
             run.macro_name = EntityName::<kind::Macro>::new("Farm");
         }
     }
-    app.recompute_draft_dirty();
-    assert!(app.draft_dirty);
+    app.draft.measure();
+    assert!(app.draft.is_dirty());
     app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     let saved = app
         .core
@@ -1006,7 +1010,7 @@ fn detection_actions_insert_edit_and_save() {
         let path = Path::root().child(Segment::Named(label));
         app.apply(vec![Intent::Run(path, Command::New)]);
         app.ensure_draft();
-        let draft = app.draft.as_ref().expect("inserted draft");
+        let draft = app.draft.get().expect("inserted draft");
         assert!(want(&draft.value.kind), "{label} inserted");
     }
     // The last inserted was Find Pixel; add OCR again for the edit
@@ -1016,12 +1020,12 @@ fn detection_actions_insert_edit_and_save() {
     app.ensure_draft();
     let action_id = app.selected_action.expect("ocr selected");
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::Ocr(ocr) = &mut draft.value.kind {
             ocr.name = "Read".to_string();
         }
     }
-    app.recompute_draft_dirty();
+    app.draft.measure();
     app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     let saved = app
         .core
@@ -1058,7 +1062,7 @@ fn iteration_actions_insert_edit_and_save() {
         let path = Path::root().child(Segment::Named(label));
         app.apply(vec![Intent::Run(path, Command::New)]);
         app.ensure_draft();
-        let draft = app.draft.as_ref().expect("inserted draft");
+        let draft = app.draft.get().expect("inserted draft");
         assert!(want(&draft.value.kind), "{label} inserted");
     }
     // Edit round-trip on a fresh Navigate Key's chord.
@@ -1067,12 +1071,12 @@ fn iteration_actions_insert_edit_and_save() {
     app.ensure_draft();
     let action_id = app.selected_action.expect("navkey selected");
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::NavigateKey(key) = &mut draft.value.kind {
             key.chord = vec![sqyre_domain::Key::Esc];
         }
     }
-    app.recompute_draft_dirty();
+    app.draft.measure();
     app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     let saved = app
         .core
@@ -1124,11 +1128,11 @@ fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
     };
     {
         let state = harness.state_mut();
-        let draft = state.draft.as_mut().expect("draft");
+        let draft = state.draft.get_mut().expect("draft");
         if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
             search.blur = 42;
         }
-        state.recompute_draft_dirty();
+        state.draft.measure();
     }
     harness.run_steps(1);
     assert_ne!(saved_blur(&harness), 42, "dirty sits in the draft only");
@@ -1257,8 +1261,8 @@ fn coordinate_geometries_come_from_the_library() {
 #[test]
 fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
     let (mut app, _dir, _, find) = app_with_macro();
-    app.draft.as_mut().expect("draft").value.flags.disabled = true;
-    app.recompute_draft_dirty();
+    app.draft.get_mut().expect("draft").value.flags.disabled = true;
+    app.draft.measure();
     app.apply(vec![Intent::Run(
         Path::root().child(Segment::Named("Set")),
         Command::New,
@@ -1270,10 +1274,10 @@ fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
 #[test]
 fn a_refused_save_keeps_the_action_edits() {
     let (mut app, _dir, _, find) = app_with_macro();
-    app.draft.as_mut().expect("draft").value.flags.disabled = true;
-    app.recompute_draft_dirty();
+    app.draft.get_mut().expect("draft").value.flags.disabled = true;
+    app.draft.measure();
     assert_refused_save_keeps_edits(&mut app, &Path::action(find), |app| {
-        let draft = app.draft.as_ref().expect("draft");
-        (app.draft_dirty, draft.value.flags.disabled)
+        let draft = app.draft.get().expect("draft");
+        (app.draft.is_dirty(), draft.value.flags.disabled)
     });
 }

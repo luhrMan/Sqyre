@@ -243,7 +243,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.ensure_meta_draft();
     {
-        let draft = app.draft.as_mut().expect("action draft");
+        let draft = app.draft.get_mut().expect("action draft");
         draft.value.kind = ActionKind::Wait(sqyre_domain::Wait::default());
     }
     let press = |app: &mut SqyreApp, keys: &[Key]| {
@@ -293,7 +293,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
 
     press(&mut app, &[Key::B]);
     app.save_key_record();
-    let draft = app.draft.as_ref().expect("action draft");
+    let draft = app.draft.get().expect("action draft");
     match &draft.value.kind {
         ActionKind::Wait(wait) => assert_eq!(
             wait.continue_key,
@@ -352,7 +352,10 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     let meta = state.meta_draft.get().expect("meta draft");
     assert_eq!(meta.value.hotkey, vec![Key::Ctrl, Key::B]);
     assert!(state.meta_draft.is_dirty(), "the chord is there to save");
-    assert!(!state.draft_dirty, "the action draft was never the target");
+    assert!(
+        !state.draft.is_dirty(),
+        "the action draft was never the target"
+    );
 }
 
 /// A search-area field's pick button arms a screen pick;
@@ -414,7 +417,7 @@ fn screen_pick_area_writes_a_temporary_search_area() {
         "hotkeys resumed"
     );
     let state = harness.state();
-    let draft = state.draft.as_ref().expect("draft");
+    let draft = state.draft.get().expect("draft");
     match &draft.value.kind {
         ActionKind::ImageSearch(search) => assert_eq!(
             search.detection.search_area.to_wire(),
@@ -489,7 +492,7 @@ fn screen_pick_point_writes_a_temporary_point() {
         "the pick disarmed"
     );
     let state = harness.state();
-    let draft = state.draft.as_ref().expect("draft");
+    let draft = state.draft.get().expect("draft");
     match &draft.value.kind {
         ActionKind::Move(move_) => assert_eq!(
             move_.point.to_wire(),
@@ -508,7 +511,7 @@ fn screen_pick_point_writes_a_temporary_point() {
 fn a_failed_color_sample_is_reported_on_its_form() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     let before = {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         draft.value.kind = ActionKind::FindPixel(Box::default());
         match &draft.value.kind {
             ActionKind::FindPixel(find) => find.target_color.clone(),
@@ -544,7 +547,7 @@ fn a_failed_color_sample_is_reported_on_its_form() {
             .expect("the failed sample is reported");
         assert_eq!(reported.scope, path, "reported on the asking form's field");
     }
-    let draft = app.draft.as_ref().expect("draft");
+    let draft = app.draft.get().expect("draft");
     match &draft.value.kind {
         ActionKind::FindPixel(find) => {
             assert_eq!(find.target_color, before, "the field kept its color")
@@ -765,7 +768,7 @@ fn capture_polling_keeps_running_on_another_page() {
         !state.core.platform.bridges.chords.is_suspended(),
         "hotkeys resumed"
     );
-    let draft = state.draft.as_ref().expect("draft");
+    let draft = state.draft.get().expect("draft");
     match &draft.value.kind {
         ActionKind::ImageSearch(search) => assert_eq!(
             search.detection.search_area.to_wire(),

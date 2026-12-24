@@ -63,7 +63,7 @@ impl SqyreApp {
                 .map(|single| (KeyRecordOrigin::Meta(rest.to_vec()), single))
         } else if let Some(rest) = field_path.strip_prefix(form_prefix) {
             self.draft
-                .as_ref()
+                .get()
                 .and_then(|draft| key_field_at(&draft.value.kind, rest))
                 .map(|single| (KeyRecordOrigin::Action(rest.to_vec()), single))
         } else {
@@ -114,9 +114,9 @@ impl SqyreApp {
         }
         match &record.origin {
             KeyRecordOrigin::Action(segments) => {
-                if let Some(draft) = self.draft.as_mut() {
+                if let Some(draft) = self.draft.get_mut() {
                     if set_key_field(&mut draft.value.kind, segments, &record.chord) {
-                        self.recompute_draft_dirty();
+                        self.draft.measure();
                     }
                 }
             }
@@ -184,7 +184,7 @@ impl SqyreApp {
         let rest = field_path[form_prefix.len()..].to_vec();
         let target = self
             .draft
-            .as_ref()
+            .get()
             .and_then(|draft| coord_target_at(&draft.value.kind, &rest));
         let Some(target) = target else {
             return;
@@ -238,9 +238,9 @@ impl SqyreApp {
     }
 
     fn set_picked_coord(&mut self, pick: &ScreenPick, wire: &str) {
-        if let Some(draft) = self.draft.as_mut() {
+        if let Some(draft) = self.draft.get_mut() {
             if set_coord_field(&mut draft.value.kind, &pick.segments, wire) {
-                self.recompute_draft_dirty();
+                self.draft.measure();
             }
         }
     }

@@ -47,7 +47,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        let draft = state.draft.as_mut().expect("draft");
+        let draft = state.draft.get_mut().expect("draft");
         match &mut draft.value.kind {
             ActionKind::ImageSearch(search) => {
                 search.targets = vec![ItemRef::parse("Game~Sword")];
@@ -58,7 +58,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
             }
             other => panic!("expected Image Search, got {other:?}"),
         }
-        state.recompute_draft_dirty();
+        state.draft.measure();
     }
     harness
         .state_mut()

@@ -658,7 +658,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         );
         assert_eq!(app.selected_variable, None, "{way}: no variable");
         assert_eq!(app.selected_action, None, "{way}: no action");
-        assert!(app.draft.is_none(), "{way}: no action draft");
+        assert!(app.draft.get().is_none(), "{way}: no action draft");
         assert_eq!(app.tree_popup, None, "{way}: no popup");
     }
     let document = |name: &str| {

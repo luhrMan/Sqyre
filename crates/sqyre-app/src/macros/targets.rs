@@ -163,11 +163,7 @@ impl SqyreApp {
                 }
                 _ => None,
             };
-            match self
-                .draft
-                .as_ref()
-                .and_then(|draft| from_action(&draft.value))
-            {
+            match self.draft.get().and_then(|draft| from_action(&draft.value)) {
                 Some(found) => Some(found),
                 None => {
                     let library = self.core.library.handle.library();

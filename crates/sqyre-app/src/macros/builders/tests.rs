@@ -25,7 +25,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
     let set_id = harness.state().selected_action.expect("set inserted");
     {
         let state = harness.state_mut();
-        let draft = state.draft.as_mut().expect("draft");
+        let draft = state.draft.get_mut().expect("draft");
         match &mut draft.value.kind {
             ActionKind::SetVariable(set) => {
                 set.assignments[0].variable_name = EntityName::<kind::Variable>::new("score");
@@ -33,7 +33,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
             }
             other => panic!("expected Set Variable, got {other:?}"),
         }
-        state.recompute_draft_dirty();
+        state.draft.measure();
     }
     harness
         .state_mut()

@@ -23,13 +23,6 @@ pub(crate) struct RefPicker {
     pub(crate) path: Path,
 }
 
-/// One action's wire bytes, for the draft-dirty measure.
-fn wire_bytes(action: &Action) -> Vec<u8> {
-    serde_yaml::to_string(action)
-        .map(String::into_bytes)
-        .unwrap_or_default()
-}
-
 /// The slot beside `action_id` in its own list: before its previous
 /// sibling (up) or after its next one (down). `None` at either end,
 /// and for the root itself, which has no containing list.
@@ -144,7 +137,7 @@ impl SqyreApp {
             return None;
         }
         let resolved = {
-            let draft = self.draft.as_ref()?;
+            let draft = self.draft.get()?;
             ref_field_at(&draft.value.kind, &picker.segments)
         };
         let (kind, label, current) = resolved?;
@@ -162,13 +155,13 @@ impl SqyreApp {
     /// else as one commit.
     pub(crate) fn set_else_visible(&mut self, id: EntityId<kind::Action>, visible: bool) {
         if self.selected_action == Some(id) {
-            if let Some(draft) = self.draft.as_mut() {
+            if let Some(draft) = self.draft.get_mut() {
                 let _changed = if visible {
                     draft.value.enable_else_folder()
                 } else {
                     draft.value.disable_else_folder()
                 };
-                self.recompute_draft_dirty();
+                self.draft.measure();
                 return;
             }
         }
@@ -191,9 +184,9 @@ impl SqyreApp {
     /// draft when it has one, else as one commit.
     pub(crate) fn toggle_action_disabled(&mut self, id: EntityId<kind::Action>) {
         if self.selected_action == Some(id) {
-            if let Some(draft) = self.draft.as_mut() {
+            if let Some(draft) = self.draft.get_mut() {
                 draft.value.flags.disabled = !draft.value.flags.disabled;
-                self.recompute_draft_dirty();
+                self.draft.measure();
                 return;
             }
         }
@@ -208,51 +201,16 @@ impl SqyreApp {
         self.core.commit(vec![Op::update(draft)], &Path::action(id));
     }
 
+    /// Open the selected action for editing; one the library no longer
+    /// holds is not selected either.
     pub(crate) fn ensure_draft(&mut self) {
-        let Some(action_id) = self.selected_action else {
-            self.draft = None;
-            self.draft_base = None;
-            self.draft_dirty = false;
-            return;
-        };
-        if self
-            .draft
-            .as_ref()
-            .is_some_and(|draft| draft.target().id() == action_id)
-        {
-            return;
-        }
-        let library = self.core.library.handle.library();
-        let Some(target) = library.target::<kind::Action>(action_id) else {
-            self.draft = None;
-            self.draft_base = None;
-            self.draft_dirty = false;
+        let opened = self
+            .selected_action
+            .is_some_and(|id| self.draft.open(self.core.library.handle.library(), id));
+        if !opened {
+            self.draft.clear();
             self.selected_action = None;
-            return;
-        };
-        match library.draft::<Action>(target) {
-            Some(draft) => {
-                self.draft_base = Some(draft.value.clone());
-                self.draft = Some(draft);
-                self.recompute_draft_dirty();
-            }
-            None => {
-                self.draft = None;
-                self.draft_base = None;
-                self.draft_dirty = false;
-                self.selected_action = None;
-            }
         }
-    }
-
-    /// Whether the draft's wire bytes differ from its base's, so a
-    /// case-only rename counts as a change. Cached and recomputed when
-    /// the draft changes (`Edited`), never encoded per frame.
-    pub(crate) fn recompute_draft_dirty(&mut self) {
-        self.draft_dirty = match (&self.draft, &self.draft_base) {
-            (Some(draft), Some(base)) => wire_bytes(&draft.value) != wire_bytes(base),
-            _ => false,
-        };
     }
 
     pub(crate) fn validate_draft_value(&self, value: &Action) -> Result<(), ValidateError> {
@@ -264,45 +222,22 @@ impl SqyreApp {
     }
 
     pub(crate) fn save_draft(&mut self) {
-        let Some(action_id) = self.selected_action else {
-            return;
-        };
-        if !self.draft_dirty {
+        if !self.draft.is_dirty() {
             return;
         }
+        let Some(draft) = self.draft.get().cloned() else {
+            return;
+        };
+        let scope = Path::action(draft.target().id());
         // Ordinary validation failures keep the draft for fixing.
-        if let Some(draft) = &self.draft {
-            if let Err(error) = self.validate_draft_value(&draft.value) {
-                self.core
-                    .report
-                    .error(Path::action(action_id), error.to_string());
-                return;
-            }
-        }
-        let Some(draft) = self.draft.take() else {
+        if let Err(error) = self.validate_draft_value(&draft.value) {
+            self.core.report.error(scope, error.to_string());
             return;
-        };
-        let edited_value = draft.value.clone();
-        let scope = Path::action(action_id);
-        match self.core.commit(vec![Op::update(draft)], &scope) {
-            true => {
-                self.core.report.problems.lock().retain_not_at(&scope);
-                self.draft_base = None;
-                self.ensure_draft();
-            }
-            false => {
-                // Restore the edits onto a fresh draft over the
-                // unchanged library value.
-                let library = self.core.library.handle.library();
-                if let Some(target) = library.target::<kind::Action>(action_id) {
-                    if let Some(mut fresh) = library.draft::<Action>(target) {
-                        self.draft_base = Some(fresh.value.clone());
-                        fresh.value = edited_value;
-                        self.draft = Some(fresh);
-                        self.recompute_draft_dirty();
-                    }
-                }
-            }
+        }
+        if self.core.commit(vec![Op::update(draft)], &scope) {
+            self.core.report.problems.lock().retain_not_at(&scope);
+            self.draft.clear();
+            self.ensure_draft();
         }
     }
 
@@ -382,9 +317,7 @@ impl SqyreApp {
         let scope = Path::macro_(macro_id);
         let insert = Op::create::<Action>(sqyre_persist::InTree { parent, slot }, blank);
         if self.core.commit(vec![insert], &scope) {
-            self.draft = None;
-            self.draft_base = None;
-            self.draft_dirty = false;
+            self.draft.clear();
             // The commit gives the action its own identity.
             let library = self.core.library.handle.library();
             if let Some((_, macro_)) = library.macros().by_id(macro_id) {

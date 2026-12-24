@@ -53,7 +53,7 @@ impl SqyreApp {
                     None => Vec::new(),
                     Some((_, macro_)) => {
                         let selected_action = self.selected_action;
-                        let draft_value = self.draft.as_ref().map(|draft| &draft.value);
+                        let draft_value = self.draft.get().map(|draft| &draft.value);
                         let mut desired = Vec::new();
                         macro_.root.walk(&mut |action| {
                             let value = if Some(action.id) == selected_action {

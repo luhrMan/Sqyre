@@ -106,12 +106,12 @@ fn frame_without_a_commit_recomputes_nothing() {
 fn slice_page_renders_and_save_round_trips() {
     let (mut app, _dir, macro_id, action_id) = app_with_macro();
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
             search.blur = 42;
         }
     }
-    app.recompute_draft_dirty();
+    app.draft.measure();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     assert!(harness.has_label_contains("Farm"), "macro list renders");
     assert!(harness.has_label_contains("Image Search"), "tree renders");
@@ -123,7 +123,7 @@ fn slice_page_renders_and_save_round_trips() {
     harness.run();
     let app = harness.state();
     assert!(
-        !app.draft_dirty,
+        !app.draft.is_dirty(),
         "problems: {:?}",
         app.core
             .report
@@ -426,12 +426,12 @@ fn command_enablement_table() {
     );
     // Dirty draft: Save enables.
     {
-        let draft = app.draft.as_mut().expect("draft");
+        let draft = app.draft.get_mut().expect("draft");
         if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
             search.blur = 42;
         }
     }
-    app.recompute_draft_dirty();
+    app.draft.measure();
     assert!(
         app.command_enabled(&action_path, Command::Save),
         "dirty-save"

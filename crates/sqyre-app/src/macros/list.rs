@@ -30,9 +30,7 @@ impl SqyreApp {
         self.selected_broken = None;
         self.tree_popup = None;
         self.selected_action = None;
-        self.draft = None;
-        self.draft_base = None;
-        self.draft_dirty = false;
+        self.draft.clear();
         self.meta_draft.clear();
         self.selected_variable = None;
         self.var_draft = None;

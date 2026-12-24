@@ -34,7 +34,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
     let set_value = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, text: &str| {
         {
             let state = harness.state_mut();
-            let draft = state.draft.as_mut().expect("draft");
+            let draft = state.draft.get_mut().expect("draft");
             match &mut draft.value.kind {
                 ActionKind::SetVariable(set) => {
                     set.assignments[0].variable_name = EntityName::<kind::Variable>::new("out");
@@ -42,7 +42,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
                 }
                 other => panic!("expected Set Variable, got {other:?}"),
             }
-            state.recompute_draft_dirty();
+            state.draft.measure();
         }
         harness.run_steps(1);
         harness

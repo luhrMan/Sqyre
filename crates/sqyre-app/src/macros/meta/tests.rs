@@ -115,7 +115,7 @@ fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
     use sqyre_domain::HotkeyTrigger;
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     app.selected_action = None;
-    app.draft = None;
+    app.draft.clear();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.click_button_label("Hotkey");
@@ -155,7 +155,7 @@ fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
 
     // A form that grows while open grows its popup.
     harness.state_mut().selected_action = None;
-    harness.state_mut().draft = None;
+    harness.state_mut().draft.clear();
     harness.run_steps(2);
     harness.click_button_label("Tags");
     harness.run_steps(3);
@@ -182,7 +182,7 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     harness.run_steps(3);
     harness.click_label("Increase Global delay");
     harness.run_steps(2);
-    assert!(harness.state().draft_dirty && harness.state().meta_draft.is_dirty());
+    assert!(harness.state().draft.is_dirty() && harness.state().meta_draft.is_dirty());
     harness.press_test_key(sqyre_ui::test::TestKey::Delete);
     harness.run_steps(2);
     assert!(harness.state().pending_delete.is_none(), "Delete waits");
@@ -195,7 +195,10 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
         !harness.state().meta_draft.is_dirty(),
         "Enter saved the popup"
     );
-    assert!(harness.state().draft_dirty, "and not the form under it");
+    assert!(
+        harness.state().draft.is_dirty(),
+        "and not the form under it"
+    );
 }
 
 #[test]
