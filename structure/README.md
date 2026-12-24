@@ -75,6 +75,9 @@ Data lives in `~/.sqyre`, with the pointer file under `~/.config/sqyre/`.
 the overlay button hosts
 ([`overlay-host-consolidation.md`](../docs/plans/overlay-host-consolidation.md)).
 
+**Planned:** splitting `SqyreApp` into areas that own their state
+([`app-split.md`](../docs/plans/app-split.md)).
+
 Deferred, each waiting on the owner:
 
 - **Merge** on a rename onto a taken name (programs, items, macros): the
