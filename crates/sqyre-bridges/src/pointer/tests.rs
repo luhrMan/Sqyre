@@ -11,6 +11,8 @@ fn each_button_latches_on_its_own() {
     }
     buttons.set(MouseButton::Right, true);
     assert!(!buttons.is_down(MouseButton::Left));
+    buttons.release_all();
+    assert!(!buttons.is_down(MouseButton::Right));
 }
 
 #[test]

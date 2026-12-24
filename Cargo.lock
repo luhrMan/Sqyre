@@ -4698,7 +4698,6 @@ dependencies = [
  "sqyre-bridges",
  "sqyre-capture",
  "sqyre-domain",
- "sqyre-hotkeys",
  "sqyre-persist",
  "sqyre-ports",
  "sqyre-theme",

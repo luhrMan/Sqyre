@@ -52,6 +52,7 @@ impl OsHooks {
         on_end: Arc<dyn Fn(HooksError) + Send + Sync>,
     ) -> Result<Self, HooksError> {
         let moves = bridges.clone();
+        let pointer = bridges.pointer.clone();
         let feed = Arc::new(Feed {
             router: Mutex::new(Router::new(bridges)),
             on_key,
@@ -59,7 +60,10 @@ impl OsHooks {
         let tap = HookTap {
             on_event: Arc::new(move |event| deliver(&feed, event)),
             wants_moves: Arc::new(move || moves.wants_moves()),
-            on_end: Arc::new(move |e| on_end(HooksError::Ended(e))),
+            on_end: Arc::new(move |e| {
+                pointer.release_all();
+                on_end(HooksError::Ended(e));
+            }),
         };
         let tap = OsHotkeys::tap(tap).map_err(HooksError::Start)?;
         Ok(Self { _tap: tap })

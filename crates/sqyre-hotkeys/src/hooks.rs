@@ -226,8 +226,6 @@ impl HotkeyService for OsHotkeys {
 
     fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        crate::pointer_buttons::set_left_button_down(false);
-        crate::pointer_buttons::set_right_button_down(false);
         #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
         crate::linux_portal_shortcuts::stop(&self.bridges.macro_hotkeys);
         // Both watches poll with a short timeout, so the thread ends soon after `stop`.

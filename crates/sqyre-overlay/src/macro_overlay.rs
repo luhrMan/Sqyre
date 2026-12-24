@@ -81,6 +81,10 @@ pub struct OverlayServices {
     /// window opens anywhere.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub host: Option<HostServices>,
+    /// Mouse buttons down, written by the app's OS hook. The hosts read it
+    /// for presses their own windows never see.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub pointer: sqyre_bridges::PointerButtons,
     /// Window list/active reads for the focus poller.
     pub focuser: Arc<dyn WindowFocuser>,
     /// The run session's mark: `Some` while a macro runs. Shared with the
@@ -276,6 +280,10 @@ impl MacroOverlay {
         let mut queues = HostQueues::new();
         queues.running_macro = Arc::clone(&services.running);
         queues.stop_raiser = Arc::clone(&services.stop_raiser);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            queues.pointer = services.pointer;
+        }
         let found_map: Arc<Mutex<HashMap<String, bool>>> = Arc::new(Mutex::new(HashMap::new()));
         queues.visibility = Arc::clone(&found_map);
         Self {
@@ -1093,12 +1101,53 @@ mod tests {
             // not open windows on the developer's desktop to do it.
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             host: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            pointer: sqyre_bridges::PointerButtons::new(),
             focuser: Arc::new(ListedWindows::new(vec![])),
             running,
             stop_raiser: Arc::new(|| {}),
             wake: Arc::new(|| {}),
             gate: None,
         }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn a_press_the_app_hook_sees_outside_the_open_fan_dismisses_it() {
+        use sqyre_bridges::{Bridges, ContinueSource, HookEvent, Router};
+        use sqyre_domain::MouseButton;
+
+        let bridges = Bridges::new(ContinueSource::Keys);
+        let mut hook = Router::new(bridges.clone());
+        let mut left = |pressed| {
+            let _no_key_effects = hook.route(HookEvent::Button {
+                button: MouseButton::Left,
+                pressed,
+                at: None,
+            });
+        };
+        let overlay = MacroOverlay::new(OverlayServices {
+            pointer: bridges.pointer.clone(),
+            ..services(Arc::default())
+        });
+        let mut host = crate::host_core::tests::FakeHost::new();
+        host.core = crate::host_core::HostCore::new(overlay.queues.clone());
+        host.add(
+            crate::host_core::tests::spec(crate::HUB_FACE_ID, 100, 200, 40),
+            true,
+        );
+        host.core.set_hub_fan_dismiss(true);
+        let mut poll = || {
+            let down = host.core.left_down();
+            crate::host_core::poll_hub_fan_dismiss(&mut host, down, Some((900, 900)))
+        };
+
+        assert!(!poll(), "nothing pressed");
+        left(true);
+        assert!(poll());
+        left(false);
+        assert!(!poll());
+        assert_eq!(overlay.drain_clicks(), vec![OverlayClick::HubDismiss]);
     }
 
     fn resolved(program: &str, name: &str) -> ResolvedButton {

@@ -1,12 +1,11 @@
 //! Overlay host primitives over the platform crates, for the
 //! platform hosts in `sqyre-overlay`.
 //!
-//! The overlay is one of the two crates that may name capture,
-//! hotkeys and android. The hosts' own windows are built on
+//! The overlay is one of the two crates that may name capture
+//! and android. The hosts' own windows are built on
 //! capture's display, window and layer-shell types.
 //! The overlay façade's one `SpanCounter` owns hide/show behind its
-//! constructor. The reads that remain here (button polls, session
-//! facts) are the platform crates' reads mapped here and nowhere else.
+//! constructor. The reads that remain here (session facts) are the platform crates' reads mapped here and nowhere else.
 
 #[cfg(test)]
 use sqyre_ports::DesktopRect;
@@ -23,17 +22,6 @@ pub use sqyre_capture::{
 /// The desktop rect the kept capture crate's layer-shell surfaces speak.
 #[cfg(target_os = "linux")]
 pub use sqyre_ports::DesktopRect as KeptDesktopRect;
-
-/// True while the physical left mouse button is held (any focused surface).
-pub fn left_button_down() -> bool {
-    sqyre_hotkeys::left_button_down()
-}
-
-/// True while the physical right mouse button is held (any focused surface).
-#[cfg(target_os = "linux")]
-pub fn right_button_down() -> bool {
-    sqyre_hotkeys::right_button_down()
-}
 
 /// The compositor pointer from ScreenCast cursor metadata, when known.
 #[cfg(test)]
@@ -81,14 +69,6 @@ pub fn cosmic_desktop_session() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn button_polls_read_the_hook_atomics() {
-        // No hook thread feeds these in tests: both read not-pressed.
-        assert!(!left_button_down());
-        #[cfg(target_os = "linux")]
-        assert!(!right_button_down());
-    }
 
     #[test]
     fn monitor_rects_map_without_panicking() {

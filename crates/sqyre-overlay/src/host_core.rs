@@ -15,6 +15,7 @@ use crate::host_press::{
     PressAction, PressMachine,
 };
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
+use sqyre_domain::MouseButton;
 use sqyre_ports::diag::{event_log, mark_site, note};
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
@@ -90,6 +91,11 @@ impl<B> HostCore<B> {
             press: PressMachine::default(),
             buttons: HashMap::new(),
         }
+    }
+
+    /// True while the physical left button is held, over any window.
+    pub fn left_down(&self) -> bool {
+        self.queues.pointer.is_down(MouseButton::Left)
     }
 
     /// Hub face rect: the hub id, else a button whose macro is the hub token.

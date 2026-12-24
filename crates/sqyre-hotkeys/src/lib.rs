@@ -4,7 +4,6 @@ mod continue_wait;
 mod error;
 mod macro_hotkeys;
 mod macro_record;
-mod pointer_buttons;
 mod screen_click;
 mod system_shortcuts;
 
@@ -13,7 +12,6 @@ pub use macro_hotkeys::{
     chord_all_pressed, chord_fully_released, format_hotkey, MacroHotkeyBinding, MacroHotkeyBridge,
 };
 pub use macro_record::{MacroRecordBridge, MacroRecordEvent};
-pub use pointer_buttons::{left_button_down, right_button_down};
 pub use screen_click::ScreenClickBridge;
 pub use sqyre_domain::{
     failsafe_modifiers_held, is_failsafe_chord, validate_continue_key, validate_not_failsafe,

@@ -466,6 +466,8 @@ impl SqyreApp {
         let overlay = sqyre_overlay::MacroOverlay::new(sqyre_overlay::OverlayServices {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             host: adapters.host.clone(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            pointer: bridges.pointer.clone(),
             focuser: adapters.windows.clone(),
             running: Arc::clone(&overlay_running),
             stop_raiser: {
