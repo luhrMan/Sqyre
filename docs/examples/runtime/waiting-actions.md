@@ -41,7 +41,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - the one where a Prompt is answered, then cancelled → the answer is in its variable (and not in the log), then the run stops  
   `Test: crates/sqyre-executor/src/run/tests.rs::a_prompt_writes_its_answers_and_cancel_stops_the_run`
 - the one where a run reaches a Prompt → its questions paint on the prompt surface over the catalog the run launched with, and Confirm hands the typed answers to the waiting run  
-  `Test: crates/sqyre-app/src/lib.rs::a_prompt_answer_reaches_the_waiting_run`
+  `Test: crates/sqyre-app/src/run/tests.rs::a_prompt_answer_reaches_the_waiting_run`
 
 ### Detection waits
 
@@ -85,9 +85,9 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - the one where the prompt's variable already holds a value and the prompt is cancelled → it still holds that value
   `Test: crates/sqyre-executor/src/run/tests.rs::a_cancelled_prompt_writes_nothing`
 - the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with Cell 1,1, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
-  `Test: crates/sqyre-app/src/lib.rs::prompt_pickers_answer_every_kind`
+  `Test: crates/sqyre-app/src/run/tests.rs::prompt_pickers_answer_every_kind`
 - the one where Confirm is clicked while any answer is still empty → nothing is handed back and the dialog stays; once every question has its pick, Confirm hands the answers over
-  `Test: crates/sqyre-app/src/lib.rs::prompt_pickers_answer_every_kind`
+  `Test: crates/sqyre-app/src/run/tests.rs::prompt_pickers_answer_every_kind`
 
 ## Out of scope
 
