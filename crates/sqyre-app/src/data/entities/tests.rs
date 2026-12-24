@@ -7,7 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path};
 use crate::data::draft::DataDraft;
 use crate::data::entities::DataTarget;
 use crate::test_support::{commit_program, find_file, fixture_app};
-use crate::view::{program_path, DataSelection, DataTab, PageKind};
+use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::PageKind;
 
 #[test]
 fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {

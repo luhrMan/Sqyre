@@ -72,19 +72,23 @@ use macros::meta::macro_setting_segments;
 use palette::PaletteEntry;
 use permissions::mark_portal_revoked;
 use services::{build_ui_services, AdapterSet, PromptService, SharedSinks};
-use view::{
-    broken_path, broken_program_path, chooser_path, palette_path, program_path, replace_path,
-    run_prompt_path, variable_path, window_picker_path, ActionFormView, AiBuilderView,
-    AtlasCandidateRow, AtlasFormView, ChooserRow, DataCenterView, DataEntityRow, DataFormBody,
-    DataFormView, DataPageView, DataSelection, DataTab, ItemFormView, LogDisplayRow,
-    LogsWindowView, MacroCenterKind, MacroCenterView, MacroListRow, MacroListView, MacroPageView,
-    MaskFormView, NameRowView, OverlayButtonFormView, PageKind, PageView, PermissionRowView,
-    PermissionsView, PointFormView, ProgramFormView, ProgramListRow, ProgramListView,
-    PromptDisplayQuestion, ReplacePromptView, RightFormView, RunPromptView, SearchAreaFormView,
-    SettingsPageView, SettingsSection, ShellOverlaysView, ShellRootView, SqyreRoot, StatusView,
-    ToolbarView, TreePopup, VariableFormView, VariableRow, VariablesCenterView, VariantRow,
-    YamlBuilderView,
+use view::data::{
+    broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
+    DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection,
+    DataTab, ItemFormView, MaskFormView, NameRowView, OverlayButtonFormView, PointFormView,
+    ProgramFormView, ProgramListRow, ProgramListView, SearchAreaFormView, VariantRow,
 };
+use view::macros::{
+    broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
+    MacroListRow, MacroListView, MacroPageView, RightFormView, TreePopup, VariableFormView,
+    VariableRow, VariablesCenterView, YamlBuilderView,
+};
+use view::overlays::{
+    chooser_path, palette_path, replace_path, run_prompt_path, ChooserRow, LogDisplayRow,
+    LogsWindowView, PromptDisplayQuestion, ReplacePromptView, RunPromptView, ShellOverlaysView,
+};
+use view::settings::{PermissionRowView, PermissionsView, SettingsPageView, SettingsSection};
+use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
 /// Whether hiding the window for an armed capture is possible
 /// here: never on Android, whose one window is the pick's
@@ -911,7 +915,7 @@ impl SqyreApp {
         self.tree_rows = self
             .selected_macro
             .and_then(|id| library.macros().by_id(id))
-            .map(|(_, macro_)| view::build_tree_rows(&macro_.root))
+            .map(|(_, macro_)| view::summary::build_tree_rows(&macro_.root))
             .unwrap_or_default();
         self.fill_target_tips();
         self.fill_program_icons();
@@ -1431,7 +1435,7 @@ impl SqyreApp {
                     self.draft_dirty = false;
                     if let Some((name, macro_)) = self.handle.library().macros().by_id(id) {
                         self.rename_text = name.as_str().to_string();
-                        self.tree_rows = view::build_tree_rows(&macro_.root);
+                        self.tree_rows = view::summary::build_tree_rows(&macro_.root);
                     }
                     self.fill_target_tips();
                     self.fill_program_icons();
@@ -2796,14 +2800,17 @@ impl App for SqyreApp {
             palette_rows: &self.palette_row_views,
             palette_selected: &mut self.palette_selected,
             chooser_rows: (!self.chooser_rows.is_empty()).then_some(self.chooser_rows.as_slice()),
-            key_record: self.key_record.as_ref().map(|record| view::KeyRecordView {
-                chord_text: if record.chord.is_empty() {
-                    String::new()
-                } else {
-                    Chord::new(&record.chord).to_string()
-                },
-                can_save: !record.chord.is_empty(),
-            }),
+            key_record: self
+                .key_record
+                .as_ref()
+                .map(|record| view::overlays::KeyRecordView {
+                    chord_text: if record.chord.is_empty() {
+                        String::new()
+                    } else {
+                        Chord::new(&record.chord).to_string()
+                    },
+                    can_save: !record.chord.is_empty(),
+                }),
             logs_open: &mut self.logs_open,
             logs: self.logs_action.map(|action_id| LogsWindowView {
                 path: Path::action(action_id).child(Segment::Named("logs")),

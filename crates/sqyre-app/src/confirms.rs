@@ -10,7 +10,7 @@ use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
 use sqyre_ui::{Path, Segment};
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
-use crate::view::DataSelection;
+use crate::view::data::DataSelection;
 use crate::SqyreApp;
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops

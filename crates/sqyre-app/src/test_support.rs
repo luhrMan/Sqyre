@@ -61,7 +61,7 @@ pub(crate) fn app_with_macro() -> (
             .macros()
             .by_id(macro_id)
             .expect("macro");
-        view::build_tree_rows(&macro_.root)
+        view::summary::build_tree_rows(&macro_.root)
     };
     let action_id = app.tree_rows[1].node.owner();
     app.selected_action = Some(action_id);

@@ -10,7 +10,8 @@ use sqyre_ports::{FocusError, ProcessIcon, WindowInfo};
 use sqyre_ui::{name_matches, JobId, WindowPickerRow};
 
 use crate::data::draft::DataDraft;
-use crate::view::{running_program_path, DataTab, PageKind};
+use crate::view::data::{running_program_path, DataTab};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// The window picker open over one program's running-program row

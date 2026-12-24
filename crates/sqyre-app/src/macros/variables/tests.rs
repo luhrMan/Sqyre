@@ -5,7 +5,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::{variable_path, MacroCenterKind};
+use crate::view::macros::{variable_path, MacroCenterKind};
 use crate::SqyreApp;
 
 /// A field referencing a variable the macro does not know

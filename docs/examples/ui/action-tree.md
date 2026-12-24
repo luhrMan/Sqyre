@@ -120,7 +120,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### Summaries
 
 - the one where a condition holds two clauses, all or any → its row tip is one line joining the clauses with & or |
-  `Test: crates/sqyre-app/src/view.rs::summaries_join_clauses_and_name_empty_needed_fields`
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 
 ## Out of scope
 

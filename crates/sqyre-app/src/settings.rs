@@ -7,7 +7,7 @@ mod tests;
 use sqyre_theme::{Palette, Theme};
 use sqyre_ui::{name_matches, Path, Segment};
 
-use crate::view::SettingsSection;
+use crate::view::settings::SettingsSection;
 use crate::SqyreApp;
 
 impl SqyreApp {

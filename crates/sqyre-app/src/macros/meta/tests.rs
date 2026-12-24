@@ -6,7 +6,7 @@ use sqyre_domain::MacroMeta;
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::test_support::app_with_macro;
-use crate::view::TreePopup;
+use crate::view::macros::TreePopup;
 use crate::{env, SqyreApp};
 
 /// The meta form edits a MacroMeta draft and saves it as one commit.

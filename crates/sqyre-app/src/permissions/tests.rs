@@ -7,7 +7,8 @@ use sqyre_ui::{App, Intent};
 use crate::env;
 use crate::permissions::mark_portal_revoked;
 use crate::test_support::fixture_app;
-use crate::view::{PageKind, SettingsSection};
+use crate::view::settings::SettingsSection;
+use crate::view::PageKind;
 
 /// Permissions default to not-running and not-all-granted
 /// until the probes say otherwise (settings-preferences.md).

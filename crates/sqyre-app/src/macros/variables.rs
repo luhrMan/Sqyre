@@ -9,7 +9,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{Path, Segment};
 use sqyre_validate::WarningSeg;
 
-use crate::view::variable_path;
+use crate::view::macros::variable_path;
 use crate::SqyreApp;
 
 impl SqyreApp {

@@ -7,7 +7,7 @@ use sqyre_domain::{kind, EntityId, ProgramEntityKind, Resolution};
 use sqyre_ui::{name_matches, Path, Segment, SortDir};
 
 use crate::data::entities::selection_name;
-use crate::view::{program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow};
+use crate::view::data::{program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow};
 use crate::SqyreApp;
 
 /// The resolution bucket the Data Editor lists points and search

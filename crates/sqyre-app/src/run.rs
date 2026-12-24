@@ -9,7 +9,7 @@ use sqyre_executor::{Launch, RunError, RunKit};
 use sqyre_ui::Path;
 
 use crate::services::build_run_services;
-use crate::view::{ChooserRow, PromptDisplayQuestion, PromptOptionRow};
+use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, PromptOptionRow};
 use crate::SqyreApp;
 
 /// Derived coordinate geometries for the walk's canvases, from

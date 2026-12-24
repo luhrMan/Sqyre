@@ -11,7 +11,7 @@ use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
-use crate::view::{chooser_path, ChooserRow};
+use crate::view::overlays::{chooser_path, ChooserRow};
 use crate::{env, SqyreApp};
 
 /// Two macros on one chord are offered in one chooser;

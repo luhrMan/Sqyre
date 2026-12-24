@@ -13,7 +13,7 @@ use crate::test_support::{
     commit_item, commit_mask, commit_program, commit_variant, fixture_app, problems_at,
     ONE_PIXEL_PNG,
 };
-use crate::view::DataSelection;
+use crate::view::data::DataSelection;
 use crate::SqyreApp;
 
 /// A file a scripted pick can answer with, outside the data dir.

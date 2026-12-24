@@ -5,7 +5,7 @@ mod tests;
 
 use sqyre_ui::ImageViewState;
 
-use crate::view::{build_log_rows, LogDisplayRow};
+use crate::view::overlays::{build_log_rows, LogDisplayRow};
 use crate::SqyreApp;
 
 /// How many sections a log's entries divide into (Start, when

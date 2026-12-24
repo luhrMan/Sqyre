@@ -13,7 +13,9 @@ use sqyre_ui::{
 use crate::catalog::item_icon;
 use crate::data::entities::selection_name;
 use crate::data::lists::active_bucket;
-use crate::view::{program_path, DataSelection, DataTab, MacroCenterKind, PageKind, TreePopup};
+use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::macros::{MacroCenterKind, TreePopup};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// What a command-palette entry does when picked (shell.md:

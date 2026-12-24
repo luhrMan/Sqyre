@@ -28,7 +28,7 @@ fn editing_and_saving_an_action_is_one_commit() {
             .macros()
             .by_id(macro_id)
             .expect("macro");
-        view::build_tree_rows(&macro_.root)
+        view::summary::build_tree_rows(&macro_.root)
     };
     let root_id = app
         .handle

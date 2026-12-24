@@ -5,7 +5,7 @@ use sqyre_persist::DataDir;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::MacroCenterKind;
+use crate::view::macros::MacroCenterKind;
 use crate::SqyreApp;
 
 /// The YAML builder completes `@` the same way (fields.md):

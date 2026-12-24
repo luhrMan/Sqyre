@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::app_with_macro;
-use crate::view::LogDisplayRow;
+use crate::view::overlays::LogDisplayRow;
 use crate::{env, SqyreApp};
 
 /// The Logs window follows its action: sections collapse,

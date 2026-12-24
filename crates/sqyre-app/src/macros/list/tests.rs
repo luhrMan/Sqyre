@@ -8,7 +8,7 @@ use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
 use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::{broken_path, MacroCenterKind, MacroListRow};
+use crate::view::macros::{broken_path, MacroCenterKind, MacroListRow};
 use crate::{env, SqyreApp};
 
 #[test]

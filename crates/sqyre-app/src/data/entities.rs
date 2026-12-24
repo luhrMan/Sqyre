@@ -15,7 +15,7 @@ use sqyre_ui::{Command, Path, Segment};
 
 use crate::confirms::PendingRename;
 use crate::data::lists::active_bucket;
-use crate::view::{program_path, DataSelection};
+use crate::view::data::{program_path, DataSelection};
 use crate::SqyreApp;
 
 /// The name as spelled of the selected entity, wherever its

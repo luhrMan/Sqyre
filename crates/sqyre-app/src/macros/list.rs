@@ -10,7 +10,7 @@ use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, TagName};
 use sqyre_persist::Op;
 use sqyre_ui::{name_matches, Path, Segment, SortDir};
 
-use crate::view::MacroListRow;
+use crate::view::macros::MacroListRow;
 use crate::{view, SqyreApp};
 
 fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
@@ -30,7 +30,7 @@ fn select_new_macro(app: &mut SqyreApp, before: &HashSet<EntityId<kind::Macro>>)
         app.draft_dirty = false;
         if let Some((name, macro_)) = app.handle.library().macros().by_id(*id) {
             app.rename_text = name.as_str().to_string();
-            app.tree_rows = view::build_tree_rows(&macro_.root);
+            app.tree_rows = view::summary::build_tree_rows(&macro_.root);
         }
     }
 }

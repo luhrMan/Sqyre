@@ -10,7 +10,7 @@ use crate::data::window_picker::ProgramIcon;
 use crate::test_support::{
     commit_bound_program, commit_program, fixture_app, open_data_editor, select_program,
 };
-use crate::view::{running_program_path, ProgramListRow};
+use crate::view::data::{running_program_path, ProgramListRow};
 use crate::SqyreApp;
 
 /// The selected program draft's binding.

@@ -131,7 +131,7 @@ fn containing_list_of(
 impl SqyreApp {
     /// The picker view for the open reference field, when it
     /// still resolves in the selected action's draft (`shell.md`).
-    pub(crate) fn ref_picker_view(&mut self) -> Option<view::RefPickerView> {
+    pub(crate) fn ref_picker_view(&mut self) -> Option<view::macros::RefPickerView> {
         use sqyre_ui::ViewCx as _;
         let picker = self.ref_picker.clone()?;
         if Some(picker.action) != self.selected_action {
@@ -144,7 +144,7 @@ impl SqyreApp {
         };
         let (kind, label, current) = resolved?;
         let options = self.cx.ref_options(kind);
-        Some(view::RefPickerView {
+        Some(view::macros::RefPickerView {
             label,
             current,
             options,

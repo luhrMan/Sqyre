@@ -8,7 +8,7 @@ use crate::data::draft::DataDraft;
 use crate::test_support::{
     commit_atlas_game, commit_bound_program, commit_program, fixture_app, open_data_editor,
 };
-use crate::view::{DataSelection, DataTab};
+use crate::view::data::{DataSelection, DataTab};
 
 #[test]
 fn data_editor_point_new_edit_and_save_in_its_bucket() {

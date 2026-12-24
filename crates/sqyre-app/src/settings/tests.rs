@@ -5,7 +5,8 @@ use sqyre_persist::DataDir;
 use sqyre_ui::{App, Intent, Path, Segment, SortDir};
 
 use crate::test_support::fixture_app;
-use crate::view::{PageKind, SettingsSection};
+use crate::view::settings::SettingsSection;
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 #[test]

@@ -11,7 +11,7 @@ use sqyre_persist::{Draft, Op, ProgramIconImage};
 
 use crate::data::entities::selection_name;
 use crate::data::window_picker::process_icon_png;
-use crate::view::{program_path, DataSelection, DataTab};
+use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::SqyreApp;
 
 /// One Data Editor entity's wire bytes, for its draft-dirty measure

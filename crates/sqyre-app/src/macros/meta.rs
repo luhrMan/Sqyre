@@ -7,7 +7,7 @@ use sqyre_domain::{kind, MacroMeta};
 use sqyre_persist::Op;
 use sqyre_ui::{Path, Segment};
 
-use crate::view::macro_settings_path;
+use crate::view::macros::macro_settings_path;
 use crate::SqyreApp;
 
 /// The walk segments of a macro setting's field below its section,

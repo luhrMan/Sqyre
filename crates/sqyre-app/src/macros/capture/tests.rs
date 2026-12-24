@@ -5,7 +5,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::macros::capture::{KeyRecord, KeyRecordOrigin};
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::{macro_settings_path, PageKind, TreePopup};
+use crate::view::macros::{macro_settings_path, TreePopup};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// The macro hotkey's Record button opens the one recorder

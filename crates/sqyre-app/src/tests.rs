@@ -10,7 +10,9 @@ use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
 use crate::confirms::PendingDelete;
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::{ChooserRow, MacroListRow, PageKind, TreePopup};
+use crate::view::macros::{MacroListRow, TreePopup};
+use crate::view::overlays::ChooserRow;
+use crate::view::PageKind;
 use crate::{env, SqyreApp};
 
 #[test]

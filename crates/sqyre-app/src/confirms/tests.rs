@@ -7,7 +7,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
-use crate::view::program_path;
+use crate::view::data::program_path;
 
 #[test]
 fn rename_keeps_selection() {

@@ -10,7 +10,8 @@ use crate::test_support::{
     app_with_macro, commit_bound_program, commit_item, commit_variant, fixture_app,
     open_data_editor, select_program,
 };
-use crate::view::{DataSelection, DataTab, PageKind};
+use crate::view::data::{DataSelection, DataTab};
+use crate::view::PageKind;
 use crate::{env, SqyreApp};
 
 #[test]

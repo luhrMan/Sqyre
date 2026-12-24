@@ -281,7 +281,7 @@ impl SqyreApp {
                             || program.meta.window_title.trim() == focus.window_title.trim())
                 })
                 .map(|(_, name, _)| name.key().clone()),
-            _ => view::first_referenced_program(action),
+            _ => view::summary::first_referenced_program(action),
         }?;
         icons.get(&key).cloned()
     }

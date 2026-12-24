@@ -12,7 +12,8 @@ use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome, RunCa
 use sqyre_ui::{JobId, Path, Segment};
 
 use crate::data::draft::DataDraft;
-use crate::view::{program_path, AtlasCandidateRow, DataSelection, DataTab, PageKind, VariantRow};
+use crate::view::data::{program_path, AtlasCandidateRow, DataSelection, DataTab, VariantRow};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// An image pick running on a job for one Data Editor form: a new
