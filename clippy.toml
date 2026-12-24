@@ -1,22 +1,18 @@
-# Buttons go through sqyre-ui's widgets::Button (shared height, chrome, tone,
-# focus ring, tip, AccessKit); text edits go through widgets::TextEdit (width,
-# hint-as-name AccessKit, steppers); checkboxes go through widgets::Checkbox
-# (help tip); numbers go through widgets::num_entry and dropdowns through
-# widgets::show_combo_ui. List rows and grid cells that are not buttons, and edits
-# egui-specific enough to need the raw builder, opt out with
-# a reasoned `#[expect(clippy::disallowed_methods)]`.
+# Controls go through sqyre-ui's widgets (shared size, look, focus ring, tip and
+# accessible name). A control egui-specific enough to need the raw builder opts
+# out with a reasoned `#[expect(clippy::disallowed_methods)]`.
 disallowed-methods = [
-    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
-    { path = "egui::Ui::small_button", reason = "use widgets::Button::text (one button size)" },
-    { path = "egui::Ui::selectable_label", reason = "use widgets::Button::chip, or widgets::list_choice for a list row" },
-    { path = "egui::Button::new", reason = "use widgets::Button (text, icon, chip, menu)" },
-    { path = "egui::TextEdit::singleline", reason = "use widgets::TextEdit::singleline" },
-    { path = "egui::TextEdit::multiline", reason = "use widgets::TextEdit::multiline" },
-    { path = "egui::Ui::checkbox", reason = "use widgets::Checkbox (help tip)" },
-    { path = "egui::Checkbox::new", reason = "use widgets::Checkbox (help tip)" },
-    { path = "egui::Window::new", reason = "use layout::show_floater (dialog bounds, viewport rescale)" },
-    { path = "egui::DragValue::new", reason = "use widgets::num_entry (steppers, one number entry)" },
-    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
-    { path = "egui::ComboBox::from_label", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
-    { path = "egui::ComboBox::new", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "egui::Ui::button", reason = "use a widgets:: icon button (icon_button, icon_button_kind, save_button)" },
+    { path = "egui::Ui::small_button", reason = "use a widgets:: icon button (one button size)" },
+    { path = "egui::Ui::selectable_label", reason = "use widgets::tab_button, or widgets::list::list_row for a list row" },
+    { path = "egui::Button::new", reason = "use a widgets:: icon button, or widgets::list::list_row for a list row" },
+    { path = "egui::TextEdit::singleline", reason = "use widgets::text_edit's singleline fields" },
+    { path = "egui::TextEdit::multiline", reason = "use widgets::text_edit's multiline fields" },
+    { path = "egui::Ui::checkbox", reason = "use widgets::checkbox (help tip)" },
+    { path = "egui::Checkbox::new", reason = "use widgets::checkbox (help tip)" },
+    { path = "egui::Window::new", reason = "use surface::Surface::window" },
+    { path = "egui::DragValue::new", reason = "use widgets::number / widgets::optional (steppers, one number entry)" },
+    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo / widgets::picker" },
+    { path = "egui::ComboBox::from_label", reason = "use widgets::combo / widgets::picker" },
+    { path = "egui::ComboBox::new", reason = "use widgets::combo / widgets::picker" },
 ]

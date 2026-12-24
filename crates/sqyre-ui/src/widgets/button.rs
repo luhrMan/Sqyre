@@ -208,61 +208,23 @@ fn toggle_response(
     let row = RowIcon::Spec(icon.spec());
     let response = icon_row(ui, row, label, true, selected, color);
     super::selected(&response, egui::Role::Button, true, selected, label);
-    crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-        ui.label(label);
-    });
+    crate::surface::tip(ui, &response, label);
     response
 }
 
-/// A bare icon-only button's response, for callers that anchor a
-/// popup on it (the picker slot). The label is its accessible name
-/// and hover tip; no frame shows until hover, press, or focus.
-pub(crate) fn icon_only_response(
+/// An icon-only button's response, for callers that anchor a popup on
+/// it (the picker slot) or show a texture instead of a glyph (a process
+/// icon). The label is its accessible name and hover tip; `blocked` is
+/// why it stands disabled.
+pub(crate) fn icon_response(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: RowIcon,
     label: &str,
-    enabled: bool,
+    blocked: Option<&str>,
 ) -> egui::Response {
-    let response = icon_row(
-        ui,
-        RowIcon::Spec(icon.spec()),
-        label,
-        enabled,
-        false,
-        enabled_color(ui),
-    );
-    if enabled {
-        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-            ui.label(label);
-        });
-    }
-    response
-}
-
-/// A bare icon-only button showing a texture instead of a glyph:
-/// the running-program row's process icon, with the same hit size
-/// and hover chrome as [`icon_only_response`]. The label is its
-/// accessible name and hover tip; no frame shows until hover,
-/// press, or focus.
-pub(crate) fn icon_image_response(
-    ui: &mut egui::Ui,
-    tex: egui::TextureId,
-    label: &str,
-    enabled: bool,
-) -> egui::Response {
-    let response = icon_row(
-        ui,
-        RowIcon::Texture(tex),
-        label,
-        enabled,
-        false,
-        enabled_color(ui),
-    );
-    if enabled {
-        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-            ui.label(label);
-        });
-    }
+    let enabled = blocked.is_none();
+    let response = icon_row(ui, icon, label, enabled, false, enabled_color(ui));
+    finish_tip(ui, &response, label, enabled, blocked.unwrap_or_default());
     response
 }
 
@@ -274,22 +236,24 @@ fn enabled_color(ui: &egui::Ui) -> egui::Color32 {
 /// disabled reason (or the label) while disabled.
 fn finish_tip(ui: &mut egui::Ui, response: &egui::Response, label: &str, enabled: bool, tip: &str) {
     if enabled {
-        crate::surface::Surface::tooltip(response).show(ui, |ui| {
-            ui.label(label);
-        });
+        crate::surface::tip(ui, response, label);
         return;
     }
     let text = if tip.is_empty() { label } else { tip };
-    crate::surface::Surface::tooltip_disabled(response).show(ui, |ui| {
-        ui.label(text);
-    });
+    crate::surface::tip_disabled(ui, response, text);
 }
 
 /// What a button row paints in its icon box: a painted spec, or a
 /// texture (a process icon the renderer resolved from its store).
-enum RowIcon {
+pub(crate) enum RowIcon {
     Spec(ActionIconSpec),
     Texture(egui::TextureId),
+}
+
+impl From<&'static str> for RowIcon {
+    fn from(glyph: &'static str) -> Self {
+        Self::Spec(ActionIconSpec::Glyph(glyph))
+    }
 }
 
 /// The one button row: a fixed icon box, measured and allocated
@@ -453,9 +417,7 @@ pub(crate) fn brand_button(
         crate::Repaint::At(super::spinner::SPINNER_TICK).apply(ui.ctx());
     }
     super::labeled(&response, egui::Role::Button, true, "Sqyre");
-    crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-        ui.label("Command palette (Ctrl+K)");
-    });
+    crate::surface::tip(ui, &response, "Command palette (Ctrl+K)");
     response.clicked()
 }
 

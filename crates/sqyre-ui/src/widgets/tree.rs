@@ -312,7 +312,7 @@ impl Rows {
                 let response = ui.add(egui::Label::new(name).selectable(false));
                 super::labeled(&response, egui::Role::Label, true, &label);
                 if shown != label {
-                    super::elide::hover_shows_full(ui, &response, &label);
+                    crate::surface::tip(ui, &response, &label);
                 }
                 // The referenced program's icon stands between
                 // the label and its pills (`action-tree.md`).

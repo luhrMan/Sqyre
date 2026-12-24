@@ -27,9 +27,7 @@ pub(crate) fn problem_mark(ui: &mut egui::Ui, theme: &Theme, mark: &ProblemMark)
         crate::shell::to_egui_color(color),
     );
     super::labeled(&response, egui::Role::Label, true, mark.text());
-    crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-        ui.label(mark.text());
-    });
+    crate::surface::tip(ui, &response, mark.text());
     response
 }
 

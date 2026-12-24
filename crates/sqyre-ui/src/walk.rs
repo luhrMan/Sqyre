@@ -17,7 +17,6 @@ use crate::intent::Intent;
 use crate::path::Segment;
 use crate::problem::ProblemMark;
 use crate::shell::to_egui_color;
-use crate::surface;
 use crate::view::{RefOption, ShowCx};
 use crate::widgets::icon::{glyph, ButtonIcon};
 use crate::widgets::{self, Choice};
@@ -246,9 +245,7 @@ fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) {
         tip.push_str("\n\n");
         tip.push_str(help);
     }
-    surface::Surface::tooltip(&response).show(row.ui(), |ui| {
-        ui.label(tip);
-    });
+    crate::surface::tip(row.ui(), &response, tip);
 }
 
 /// A nested struct's label titles its group (`layout.md`): bold
@@ -258,9 +255,7 @@ fn group_label(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, problem: Option<&P
     widgets::problem_mark::marked_row(cx.ui(), theme, problem, |ui| {
         let label = widgets::heading::group_heading(ui, theme, spec.label);
         if !spec.help.is_empty() {
-            surface::Surface::tooltip(&label).show(ui, |ui| {
-                ui.label(spec.help);
-            });
+            crate::surface::tip(ui, &label, spec.help);
         }
     });
 }

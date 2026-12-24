@@ -1473,11 +1473,11 @@ mod tests {
 
     impl View for PopupRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let anchor = crate::widgets::icon_only_response(
+            let anchor = crate::widgets::icon_response(
                 cx.ui(),
-                &crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLUS),
+                crate::widgets::icon::glyph::PLUS.into(),
                 "Open choices",
-                true,
+                None,
             );
             let id = cx.ui().make_persistent_id("choice-menu");
             crate::surface::Surface::menu(id, &anchor).show(cx.ui(), |ui| {

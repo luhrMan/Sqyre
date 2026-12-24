@@ -116,8 +116,8 @@ pub(crate) fn removable_pills<T>(
         let remove = format!("Remove {}", spell(entry));
         let pill = Pill::new(&text, theme.palette().accent)
             .show(ui, theme)
-            .interact(egui::Sense::click())
-            .on_hover_text(&remove);
+            .interact(egui::Sense::click());
+        crate::surface::tip(ui, &pill, &remove);
         super::labeled(&pill, egui::Role::Button, true, &remove);
         if pill.clicked() {
             removed = Some(index);

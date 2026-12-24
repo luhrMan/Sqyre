@@ -283,6 +283,26 @@ impl<'a> Surface<'a> {
     }
 }
 
+/// A hover tip on `anchor` that only says `text`. egui's own
+/// `on_hover_text` would also describe the widget with it, on top of
+/// the accessible name our widgets set.
+pub(crate) fn tip(ui: &mut egui::Ui, anchor: &egui::Response, text: impl Into<egui::WidgetText>) {
+    Surface::tooltip(anchor).show(ui, |ui| {
+        ui.label(text);
+    });
+}
+
+/// [`tip`] on a disabled `anchor`: why it is.
+pub(crate) fn tip_disabled(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    text: impl Into<egui::WidgetText>,
+) {
+    Surface::tooltip_disabled(anchor).show(ui, |ui| {
+        ui.label(text);
+    });
+}
+
 /// The widest content of a surface that sizes to what it holds: one
 /// form row — the field icon, the widest editor, its icon slots,
 /// gaps — from theme steps.

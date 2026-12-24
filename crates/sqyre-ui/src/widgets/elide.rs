@@ -36,13 +36,6 @@ pub(crate) fn elided_shown(ui: &egui::Ui, text: &str, max_width: f32) -> String 
     shown
 }
 
-/// Hovering an elided label shows its whole text in a tooltip.
-pub(crate) fn hover_shows_full(ui: &mut egui::Ui, anchor: &egui::Response, text: &str) {
-    crate::surface::Surface::tooltip(anchor).show(ui, |ui| {
-        ui.label(text);
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -946,14 +946,6 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button(self.ui, &icon, label)
     }
 
-    /// An icon-only button with its focus outcome (a list's group
-    /// header caret reports whether it holds the keyboard,
-    /// `lists.md`).
-    pub fn icon_button_outcome(&mut self, icon: ButtonIcon, label: &str) -> RowOutcome {
-        let response = widgets::icon_only_response(self.ui, &icon, label, true);
-        RowOutcome::of(&response, None)
-    }
-
     /// An icon-only button tinted by what it does
     /// ([`ButtonKind`]: red deletes/clears, green adds/creates).
     pub fn icon_button_kind(
@@ -1888,23 +1880,11 @@ impl<'a> ShowCx<'a> {
         let accent = crate::shell::to_egui_color(theme.palette().accent);
         let mut outcome = RunningProgramOutcome::default();
         let anchor = crate::layout::centred_row(ui, |ui| {
-            let enabled = pick_reason.is_none();
-            let anchor = match tex {
-                Some(tex) => widgets::icon_image_response(ui, tex.id(), "Pick window", enabled),
-                None => widgets::icon_only_response(
-                    ui,
-                    &ButtonIcon::Glyph(glyph::APP_WINDOW),
-                    "Pick window",
-                    enabled,
-                ),
+            let icon = match tex {
+                Some(tex) => widgets::RowIcon::Texture(tex.id()),
+                None => glyph::APP_WINDOW.into(),
             };
-            if !enabled {
-                if let Some(reason) = pick_reason {
-                    crate::surface::Surface::tooltip_disabled(&anchor).show(ui, |ui| {
-                        ui.label(reason);
-                    });
-                }
-            }
+            let anchor = widgets::icon_response(ui, icon, "Pick window", pick_reason);
             if anchor.clicked() {
                 outcome.pick_clicked = true;
             }
@@ -1922,30 +1902,18 @@ impl<'a> ShowCx<'a> {
                 outcome.clear_clicked = true;
             }
             let name_response = ui.monospace(&name);
-            crate::surface::Surface::tooltip(&name_response).show(ui, |ui| {
-                ui.label(
-                    "Process and window title that must own focus for this \
+            crate::surface::tip(
+                ui,
+                &name_response,
+                "Process and window title that must own focus for this \
                          program's overlay buttons to show.",
-                );
-            });
+            );
             if let Some(problem) = &problem {
                 widgets::problem_mark::problem_mark(ui, theme, problem);
             }
             if !path.is_empty() {
-                let enabled = reveal_reason.is_none();
-                let folder = widgets::icon_only_response(
-                    ui,
-                    &ButtonIcon::Glyph(glyph::FOLDER),
-                    path,
-                    enabled,
-                );
-                if !enabled {
-                    if let Some(reason) = reveal_reason {
-                        crate::surface::Surface::tooltip_disabled(&folder).show(ui, |ui| {
-                            ui.label(reason);
-                        });
-                    }
-                }
+                let icon = glyph::FOLDER.into();
+                let folder = widgets::icon_response(ui, icon, path, reveal_reason);
                 if folder.clicked() {
                     outcome.reveal_clicked = true;
                 }

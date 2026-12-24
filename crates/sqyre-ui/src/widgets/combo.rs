@@ -60,12 +60,7 @@ pub(crate) fn picker_slot(
     label: &str,
     options: &[RefOption],
 ) -> PickerSlot {
-    let anchor = super::icon_only_response(
-        ui,
-        &super::icon::ButtonIcon::Glyph(super::icon::glyph::MAGNIFYING_GLASS),
-        label,
-        true,
-    );
+    let anchor = super::icon_response(ui, super::icon::glyph::MAGNIFYING_GLASS.into(), label, None);
     let id = ui.make_persistent_id(("sqyre-picker-slot", label));
     let mut picked = None;
     let mut hovered: Option<String> = None;

@@ -76,6 +76,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_cancels_an_open_key_recorder`
 - the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
+- the one where a row's name is far too long for its list, with and without an icon → the row stays one line, no wider than the list
+  `Test: crates/sqyre-ui/src/widgets/list.rs::a_cut_row_stays_one_line_inside_its_width`
 - the one where a tooltip's anchor is hovered, clicked, then left → the tip shows on hover, clicking does not pin it, and it is gone once the pointer leaves
   `Test: crates/sqyre-ui/src/test.rs::tooltip_surface_shows_on_hover`
 

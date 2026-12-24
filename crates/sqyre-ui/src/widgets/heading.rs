@@ -26,9 +26,7 @@ pub(crate) fn section_heading(
             ui.label(egui::RichText::new(format!("({count})")).color(weak));
         }
         if !help.is_empty() {
-            crate::surface::Surface::tooltip(&title).show(ui, |ui| {
-                ui.label(help);
-            });
+            crate::surface::tip(ui, &title, help);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions);
     });

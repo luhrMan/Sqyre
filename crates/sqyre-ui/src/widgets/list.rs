@@ -38,50 +38,44 @@ pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
 
 /// [`list_row`] with its response, for callers that hover-anchor
 /// a tooltip to the row.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
 pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    // A long row label is cut short in the panel, with its whole
-    // text as its accessible name and on hover (`surfaces.md`).
-    let shown = super::elide::elided_shown(ui, label, ui.available_width());
-    let response = ui.selectable_label(selected, &shown);
-    if shown != label {
-        super::selected(&response, egui::Role::Button, true, selected, label);
-        super::elide::hover_shows_full(ui, &response, label);
-    }
-    response
+    list_row_icon_response(ui, label, selected, None)
 }
 
-/// [`list_row_response`] leading with an icon at the one icon size
-/// (`lists.md`: a program's or an item's saved icon beside its name):
-/// one selectable button carrying image and label, so the whole
-/// row clicks. Without an icon it is [`list_row_response`].
+/// [`list_row_response`] leading with an `icon`, if any, at the one
+/// icon size (`lists.md`: a program's or an item's saved icon beside
+/// its name): one selectable button carrying image and label, so the
+/// whole row clicks.
 pub(crate) fn list_row_icon_response(
     ui: &mut egui::Ui,
     label: &str,
     selected: bool,
     icon: Option<egui::TextureId>,
 ) -> egui::Response {
-    let Some(tex) = icon else {
-        return list_row_response(ui, label, selected);
-    };
     let side = sqyre_theme::Size::Icon.points();
-    let budget = (ui.available_width() - side - ui.spacing().item_spacing.x).max(0.0);
-    let shown = super::elide::elided_shown(ui, label, budget);
-    let size = super::icon::fitted_size(ui.ctx(), tex);
-    // The square stays whatever the image's shape, so labels align.
-    let image = egui::Image::new((tex, size))
-        .fit_to_exact_size(size)
-        .atom_size(egui::Vec2::splat(side));
-    let response = ui.add(egui::Button::selectable(
-        selected,
-        (image, egui::RichText::new(&shown)),
-    ));
+    let spacing = ui.spacing();
+    let mut room = ui.available_width() - spacing.button_padding.x * 2.0;
+    if icon.is_some() {
+        room -= side + spacing.item_spacing.x;
+    }
+    // A long row label is cut short in the panel, with its whole
+    // text as its accessible name and on hover (`surfaces.md`).
+    let shown = super::elide::elided_shown(ui, label, room.max(0.0));
+    let text = egui::RichText::new(&shown);
+    let response = ui.add(match icon {
+        Some(tex) => {
+            let size = super::icon::fitted_size(ui.ctx(), tex);
+            // The square stays whatever the image's shape, so labels align.
+            let image = egui::Image::new((tex, size))
+                .fit_to_exact_size(size)
+                .atom_size(egui::Vec2::splat(side));
+            egui::Button::selectable(selected, (image, text))
+        }
+        None => egui::Button::selectable(selected, text),
+    });
     if shown != label {
         super::selected(&response, egui::Role::Button, true, selected, label);
-        super::elide::hover_shows_full(ui, &response, label);
+        crate::surface::tip(ui, &response, label);
     }
     response
 }
@@ -674,7 +668,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
                         Some(short) if !self.icons[index].is_empty() => {
                             let response = list_row_response(ui, short, false);
                             super::selected(&response, egui::Role::Button, true, false, label);
-                            super::elide::hover_shows_full(ui, &response, label);
+                            crate::surface::tip(ui, &response, label);
                             response
                         }
                         _ => list_row_response(ui, label, false),
@@ -721,6 +715,25 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_row_stays_one_line_inside_its_width() {
+        let ctx = egui::Context::default();
+        let long = "A name far too long for the panel it is listed in";
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_max_width(120.0);
+            let short = list_row_response(ui, "Bag", false).rect;
+            let cut = list_row_response(ui, long, false).rect;
+            assert_eq!(cut.height(), short.height(), "one line");
+            assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
+            let icon = Some(egui::TextureId::default());
+            let short = list_row_icon_response(ui, "Bag", false, icon).rect;
+            let cut = list_row_icon_response(ui, long, false, icon).rect;
+            assert_eq!(cut.height(), short.height(), "one line beside an icon");
+            assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
+        })
+        .drop_without_applying_deltas();
+    }
 
     #[test]
     fn filter_matches_casefolded_subsequence_trimmed() {

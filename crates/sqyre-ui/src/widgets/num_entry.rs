@@ -82,9 +82,7 @@ fn split_s(
         let response = ui.interact(half, column.id.with(name), egui::Sense::click());
         let name = format!("{name} {label}");
         super::labeled(&response, egui::Role::Button, true, &name);
-        crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-            ui.label(&name);
-        });
+        crate::surface::tip(ui, &response, &name);
         let pen = Pen::new(ui.painter());
         if response.hovered() || response.has_focus() {
             let wash = ui.visuals().selection.bg_fill;

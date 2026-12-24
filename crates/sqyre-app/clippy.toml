@@ -8,19 +8,19 @@
 # in those layers, `Jobs`, each crate's env module, and the build script.
 disallowed-methods = [
     # Workspace bans carried forward.
-    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
-    { path = "egui::Ui::small_button", reason = "use widgets::Button::text (one button size)" },
-    { path = "egui::Ui::selectable_label", reason = "use widgets::Button::chip, or widgets::list_choice for a list row" },
-    { path = "egui::Button::new", reason = "use widgets::Button (text, icon, chip, menu)" },
-    { path = "egui::TextEdit::singleline", reason = "use widgets::TextEdit::singleline" },
-    { path = "egui::TextEdit::multiline", reason = "use widgets::TextEdit::multiline" },
-    { path = "egui::Ui::checkbox", reason = "use widgets::Checkbox (help tip)" },
-    { path = "egui::Checkbox::new", reason = "use widgets::Checkbox (help tip)" },
-    { path = "egui::Window::new", reason = "use surface::Surface::window / layout::show_floater" },
-    { path = "egui::DragValue::new", reason = "use widgets::num_entry (steppers, one number entry)" },
-    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
-    { path = "egui::ComboBox::from_label", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
-    { path = "egui::ComboBox::new", reason = "use widgets::combo_enum / combo_str / show_combo_ui (flush scroll host)" },
+    { path = "egui::Ui::button", reason = "use a widgets:: icon button (icon_button, icon_button_kind, save_button)" },
+    { path = "egui::Ui::small_button", reason = "use a widgets:: icon button (one button size)" },
+    { path = "egui::Ui::selectable_label", reason = "use widgets::tab_button, or widgets::list::list_row for a list row" },
+    { path = "egui::Button::new", reason = "use a widgets:: icon button, or widgets::list::list_row for a list row" },
+    { path = "egui::TextEdit::singleline", reason = "use widgets::text_edit's singleline fields" },
+    { path = "egui::TextEdit::multiline", reason = "use widgets::text_edit's multiline fields" },
+    { path = "egui::Ui::checkbox", reason = "use widgets::checkbox (help tip)" },
+    { path = "egui::Checkbox::new", reason = "use widgets::checkbox (help tip)" },
+    { path = "egui::Window::new", reason = "use surface::Surface::window" },
+    { path = "egui::DragValue::new", reason = "use widgets::number / widgets::optional (steppers, one number entry)" },
+    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo / widgets::picker" },
+    { path = "egui::ComboBox::from_label", reason = "use widgets::combo / widgets::picker" },
+    { path = "egui::ComboBox::new", reason = "use widgets::combo / widgets::picker" },
 
     # Every egui builder goes through the renderer's shared surface/layout APIs.
     { path = "egui::Panel::left", reason = "renderer-owned panel placement" },
@@ -42,8 +42,8 @@ disallowed-methods = [
     { path = "egui::ScrollArea::vertical", reason = "use renderer-owned list/scroll components" },
     { path = "egui::ScrollArea::both", reason = "use renderer-owned list/scroll components" },
     { path = "egui::Grid::new", reason = "use renderer-owned table/list components" },
-    { path = "egui::Ui::horizontal", reason = "use layout::row so controls on one row share one plane" },
-    { path = "egui::Ui::horizontal_wrapped", reason = "use layout::wrapped_row so wrapped controls share one plane" },
+    { path = "egui::Ui::horizontal", reason = "use layout::centred_row so controls on one row share one vertical centre" },
+    { path = "egui::Ui::horizontal_wrapped", reason = "use layout::centred_wrapped_row so wrapped controls share one vertical centre" },
 
     # No app state in egui temporary memory.
     { path = "egui::Context::data", reason = "no app state in egui temporary memory" },
