@@ -29,9 +29,10 @@ fn an_unbound_program_row_leads_with_the_window_glyph_and_no_folder() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
-        sqyre_ports::test_support::window("Farm Game", "farm", "/games/farm"),
-    ]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
+            sqyre_ports::test_support::window("Farm Game", "farm", "/games/farm"),
+        ]));
     let harness = open_data_editor(app);
     assert!(
         harness.has_label("Pick window"),
@@ -79,10 +80,11 @@ fn window_picker_keeps_the_window_lists_own_order() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
-        window("Zeta Farm", "zeta", "/games/zeta"),
-        window("Alpha Fish", "alpha", "/games/alpha"),
-    ]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
+            window("Zeta Farm", "zeta", "/games/zeta"),
+            window("Alpha Fish", "alpha", "/games/alpha"),
+        ]));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -107,10 +109,11 @@ fn window_picker_filter_matches_case_folding_subsequence() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
-        window("Farm Game", "farm", "/games/farm"),
-        window("Zeta Fish", "zeta", "/games/zeta"),
-    ]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
+            window("Farm Game", "farm", "/games/farm"),
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -146,10 +149,11 @@ fn window_picker_pick_sets_the_draft_binding() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
-        farm.clone(),
-        window("Zeta Fish", "zeta", "/games/zeta"),
-    ]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
+            farm.clone(),
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -187,7 +191,8 @@ fn saving_a_picked_binding_saves_the_program_icon() {
     let (mut app, dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![farm]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![farm]));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -228,11 +233,9 @@ fn saving_a_binding_with_no_icon_drops_the_stale_program_icon() {
             .contains_key(&NameKey::of("Game")),
         "the stale icon is loaded before the rebind"
     );
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![window(
-        "Zeta Fish",
-        "zeta",
-        "/games/zeta",
-    )]));
+    app.core.platform.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(
+        vec![window("Zeta Fish", "zeta", "/games/zeta")],
+    ));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -272,10 +275,11 @@ fn window_picker_rows_carry_the_window_icon() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
-        farm,
-        window("Zeta Fish", "zeta", "/games/zeta"),
-    ]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
+            farm,
+            window("Zeta Fish", "zeta", "/games/zeta"),
+        ]));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -293,9 +297,10 @@ fn window_picker_escape_closes_without_picking() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_program(&mut app, "Game");
     select_program(&mut app, _game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
-        sqyre_ports::test_support::window("Farm Game", "farm", "/games/farm"),
-    ]));
+    app.core.platform.adapters.windows =
+        Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![
+            sqyre_ports::test_support::window("Farm Game", "farm", "/games/farm"),
+        ]));
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
@@ -340,7 +345,7 @@ fn running_program_folder_reveals_the_bound_path() {
     let (mut app, _dir) = fixture_app();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     let revealer = Arc::new(sqyre_ports::test_support::RecordingRevealer::new());
-    app.adapters.revealer = revealer.clone();
+    app.core.platform.adapters.revealer = revealer.clone();
     let mut harness = open_data_editor(app);
     harness.click_label("/games/farm");
     harness.run_steps(2);
@@ -365,7 +370,7 @@ fn running_program_reveal_failure_is_reported_at_the_row() {
             path: std::path::PathBuf::from("/games/farm"),
         })],
     ));
-    app.adapters.revealer = revealer.clone();
+    app.core.platform.adapters.revealer = revealer.clone();
     let mut harness = open_data_editor(app);
     harness.click_label("/games/farm");
     harness.run_steps(3);
@@ -400,7 +405,7 @@ fn running_program_android_package_reveals_as_app_info_path() {
     let (mut app, _dir) = fixture_app();
     let _game = commit_bound_program(&mut app, "Game", "com.example.game", "Farm Game");
     let revealer = Arc::new(sqyre_ports::test_support::RecordingRevealer::new());
-    app.adapters.revealer = revealer.clone();
+    app.core.platform.adapters.revealer = revealer.clone();
     let mut harness = open_data_editor(app);
     assert!(
         harness.has_label("com.example.game"),
@@ -420,9 +425,9 @@ fn window_picker_list_failure_is_reported_at_the_row() {
     let (mut app, _dir) = fixture_app();
     let game = commit_program(&mut app, "Game");
     select_program(&mut app, game);
-    app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::failing(
-        FocusError::Unsupported,
-    ));
+    app.core.platform.adapters.windows = Arc::new(
+        sqyre_ports::test_support::ListedWindows::failing(FocusError::Unsupported),
+    );
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);

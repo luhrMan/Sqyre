@@ -98,8 +98,8 @@ impl SqyreApp {
             return;
         }
         self.opening(Surface::WindowPicker, None);
-        let focuser = self.adapters.windows.clone();
-        let job = self.jobs.spawn(move || focuser.list());
+        let focuser = self.core.platform.adapters.windows.clone();
+        let job = self.core.platform.jobs.spawn(move || focuser.list());
         self.window_picker = Some(WindowPicker {
             program,
             query: String::new(),
@@ -122,12 +122,16 @@ impl SqyreApp {
             let Some(job) = picker.job else {
                 return;
             };
-            if !self.jobs.is_done(job) {
+            if !self.core.platform.jobs.is_done(job) {
                 return;
             }
             picker.job = None;
             picker.loading = false;
-            let result = self.jobs.drain::<Result<Vec<WindowInfo>, FocusError>>(job);
+            let result = self
+                .core
+                .platform
+                .jobs
+                .drain::<Result<Vec<WindowInfo>, FocusError>>(job);
             let program = picker.program;
             match &result {
                 Some(Ok(windows)) => {
@@ -294,7 +298,13 @@ impl SqyreApp {
             return;
         }
         let row_path = running_program_path(program);
-        match self.adapters.revealer.reveal(std::path::Path::new(&path)) {
+        match self
+            .core
+            .platform
+            .adapters
+            .revealer
+            .reveal(std::path::Path::new(&path))
+        {
             Ok(()) => {
                 self.problems.lock().retain_not_at(&row_path);
             }

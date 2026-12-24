@@ -36,7 +36,7 @@ impl SqyreApp {
             self.logs_rows.clear();
             return;
         }
-        let entries = self.shared.log.entries_for(action_id);
+        let entries = self.core.platform.shared.log.entries_for(action_id);
         if self.logs_for != Some(action_id) || entries.len() < self.logs_seen_len {
             let sections = log_section_count(&entries);
             self.logs_collapsed = (0..sections)

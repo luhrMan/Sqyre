@@ -145,10 +145,10 @@ impl SqyreApp {
         let Some(id) = self.running else {
             return;
         };
-        if !self.jobs.is_done(id) {
+        if !self.core.platform.jobs.is_done(id) {
             return;
         }
-        let result = self.jobs.drain::<Result<(), RunError>>(id);
+        let result = self.core.platform.jobs.drain::<Result<(), RunError>>(id);
         self.shell_events.clear_active(id);
         self.running = None;
         self.running_macro = None;
@@ -192,9 +192,9 @@ impl SqyreApp {
         RunKit::new(
             self.settings.runtime.run_options(),
             build_run_services(
-                &self.adapters,
-                &self.bridges,
-                &self.shared,
+                &self.core.platform.adapters,
+                &self.core.platform.bridges,
+                &self.core.platform.shared,
                 &self.prompt_service,
                 &self.core.library.data_dir,
                 self.overlay.detection(),
@@ -222,10 +222,14 @@ impl SqyreApp {
             self.report(scope, format!("{} is not in the library", name.as_str()));
             return;
         };
-        self.bridges.stop.lower();
+        self.core.platform.bridges.stop.lower();
         let kit = self.build_kit();
         let job_name = name.clone();
-        let job = self.jobs.spawn(move || kit.launch(origin, &job_name));
+        let job = self
+            .core
+            .platform
+            .jobs
+            .spawn(move || kit.launch(origin, &job_name));
         self.shell_events.note_active(name.clone(), job);
         self.running = Some(job);
         self.running_macro = Some(name.clone());

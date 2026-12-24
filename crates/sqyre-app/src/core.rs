@@ -4,14 +4,18 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, TagName};
 use sqyre_persist::{DataDir, LibraryHandle};
+use sqyre_ui::Jobs;
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
+use crate::services::{AdapterSet, SharedSinks};
 
 /// The services and library data every area can reach.
 pub(crate) struct Core {
     pub(crate) library: LibraryData,
+    pub(crate) platform: Platform,
 }
 
 /// The library, where it lives, and the caches rebuilt from it on a
@@ -29,4 +33,14 @@ pub(crate) struct LibraryData {
     /// Every item's icon variants, for the icon grids (rebuilt at
     /// commit).
     pub(crate) item_icons: ItemIcons,
+}
+
+/// What the app reaches the machine, its runs and its background work
+/// through, all built once at startup.
+pub(crate) struct Platform {
+    pub(crate) adapters: AdapterSet,
+    pub(crate) shared: SharedSinks,
+    pub(crate) services: Arc<sqyre_ui::Services>,
+    pub(crate) bridges: Bridges,
+    pub(crate) jobs: Jobs,
 }

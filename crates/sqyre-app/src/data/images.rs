@@ -222,20 +222,20 @@ impl SqyreApp {
         if self.image_pick.is_some() || self.running.is_some() || !self.writable() {
             return;
         }
-        let picker = self.adapters.picker.clone();
+        let picker = self.core.platform.adapters.picker.clone();
         let request = FilePickRequest {
             title: title.to_string(),
             start_dir: None,
             filter: FileFilter::Images,
         };
-        let job = self
-            .jobs
-            .spawn(move || -> Result<Option<PickedImage>, ImagePickError> {
+        let job = self.core.platform.jobs.spawn(
+            move || -> Result<Option<PickedImage>, ImagePickError> {
                 match picker.pick_file(&request)? {
                     PickOutcome::Cancelled => Ok(None),
                     PickOutcome::Picked(path) => Ok(Some(picked_image_as_png(&path)?)),
                 }
-            });
+            },
+        );
         self.image_pick = Some(PendingImagePick { target, job });
     }
 
@@ -272,12 +272,14 @@ impl SqyreApp {
         let Some(pending) = self.image_pick.as_ref() else {
             return;
         };
-        if !self.jobs.is_done(pending.job) {
+        if !self.core.platform.jobs.is_done(pending.job) {
             return;
         }
         let pending = self.image_pick.take().expect("pick checked above");
         let scope = pending.target.scope();
         match self
+            .core
+            .platform
             .jobs
             .drain::<Result<Option<PickedImage>, ImagePickError>>(pending.job)
         {

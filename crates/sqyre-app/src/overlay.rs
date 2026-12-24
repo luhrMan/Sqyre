@@ -56,7 +56,8 @@ impl SqyreApp {
                 self.core.library.catalog.clone();
             self.overlay.set_gate_catalog(catalog);
         }
-        let capturing = self.bridges.screen_click.is_armed() || self.bridges.recording.is_armed();
+        let capturing = self.core.platform.bridges.screen_click.is_armed()
+            || self.core.platform.bridges.recording.is_armed();
         if capturing {
             let empty =
                 OverlaySnapshot::empty(self.settings.overlay.clone(), self.overlay_ui_scale());
@@ -90,6 +91,8 @@ impl SqyreApp {
 
     fn overlay_ui_scale(&self) -> f32 {
         let os_scale = self
+            .core
+            .platform
             .adapters
             .monitors
             .primary_scale()
@@ -102,6 +105,8 @@ impl SqyreApp {
     fn sync_recording_host(&mut self) {
         let pinned = self.outlined_find_rect();
         let points: Vec<(i32, i32)> = self
+            .core
+            .platform
             .bridges
             .recording
             .events()
@@ -113,8 +118,8 @@ impl SqyreApp {
             .collect();
         self.recording_overlay
             .sync(sqyre_overlay::recording::RecordingSync {
-                screen_click: &self.bridges.screen_click,
-                recording: Some(&self.bridges.recording),
+                screen_click: &self.core.platform.bridges.screen_click,
+                recording: Some(&self.core.platform.bridges.recording),
                 preview: None,
                 pinned_find: pinned,
                 recorded_points: &points,
@@ -127,7 +132,7 @@ impl SqyreApp {
     /// one whose outline stays (`action-logs.md`).
     fn outlined_find_rect(&self) -> Option<DesktopRect> {
         let (entry, find) = self.logs_hovered.or(self.logs_pinned)?;
-        let entries = self.shared.log.entries_for(self.logs_action?);
+        let entries = self.core.platform.shared.log.entries_for(self.logs_action?);
         entries.get(entry)?.finds().get(find).map(|f| f.screen)
     }
 
@@ -272,9 +277,11 @@ impl SqyreApp {
     fn build_overlay_snapshot(&self) -> OverlaySnapshot {
         let library = self.core.library.handle.library();
         let ctx = PlaceCtx {
-            monitors: self.adapters.monitors.monitors(),
-            primary: self.adapters.monitors.primary_resolution(),
+            monitors: self.core.platform.adapters.monitors.monitors(),
+            primary: self.core.platform.adapters.monitors.primary_resolution(),
             live_scale: self
+                .core
+                .platform
                 .adapters
                 .monitors
                 .primary_scale()
@@ -743,9 +750,12 @@ mod tests {
             .child(sqyre_ui::Segment::Field("record"));
         app.open_key_record(&record);
         assert!(app.key_record.is_some(), "the recorder opened");
-        assert!(app.bridges.chords.is_suspended());
+        assert!(app.core.platform.bridges.chords.is_suspended());
         app.hub_satellite(HubAction::NewPoint);
         assert!(app.key_record.is_none(), "leaving cancelled it");
-        assert!(!app.bridges.chords.is_suspended(), "hotkeys are back");
+        assert!(
+            !app.core.platform.bridges.chords.is_suspended(),
+            "hotkeys are back"
+        );
     }
 }

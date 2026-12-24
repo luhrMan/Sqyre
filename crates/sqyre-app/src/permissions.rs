@@ -23,12 +23,14 @@ impl SqyreApp {
         let Some(id) = self.permissions_job else {
             return;
         };
-        if !self.jobs.is_done(id) {
+        if !self.core.platform.jobs.is_done(id) {
             return;
         }
         self.permissions_job = None;
         self.permissions_probing = false;
         match self
+            .core
+            .platform
             .jobs
             .drain::<Result<Vec<sqyre_probe::PermissionRow>, sqyre_probe::ProbeError>>(id)
         {
@@ -55,7 +57,11 @@ impl SqyreApp {
         self.permissions_tried = true;
         self.permissions_probing = true;
         self.permissions_error = None;
-        let job = self.jobs.spawn(sqyre_probe::probe_permissions);
+        let job = self
+            .core
+            .platform
+            .jobs
+            .spawn(sqyre_probe::probe_permissions);
         self.permissions_job = Some(job);
     }
 }

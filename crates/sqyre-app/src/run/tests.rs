@@ -118,7 +118,7 @@ fn a_lone_chord_fire_launches_directly() {
 fn a_replaced_run_prompt_focuses_its_answer_again() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let prompt = app.prompt_service.clone();
-    let jobs = app.jobs.clone();
+    let jobs = app.core.platform.jobs.clone();
     let text_question = |label: &str| sqyre_domain::PromptQuestion {
         label: label.into(),
         variable_name: EntityName::new(label),
@@ -198,7 +198,7 @@ fn a_replaced_run_prompt_focuses_its_answer_again() {
 fn a_prompt_answer_reaches_the_waiting_run() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let prompt = app.prompt_service.clone();
-    let jobs = app.jobs.clone();
+    let jobs = app.core.platform.jobs.clone();
     let question = sqyre_domain::PromptQuestion {
         label: "Note".into(),
         variable_name: EntityName::new("Note"),
@@ -313,7 +313,7 @@ fn prompt_pickers_answer_every_kind() {
     app.refresh_derived();
 
     let prompt = app.prompt_service.clone();
-    let jobs = app.jobs.clone();
+    let jobs = app.core.platform.jobs.clone();
     let question =
         |label: &str, variable: &str, kind: PromptQuestionKind| sqyre_domain::PromptQuestion {
             label: label.into(),
@@ -402,7 +402,7 @@ fn selecting_another_macro_mid_run_keeps_the_running_mark() {
         .macros()
         .id(&NameKey::of("Mine"))
         .expect("Mine");
-    let job = app.jobs.spawn(|| {
+    let job = app.core.platform.jobs.spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(30));
     });
     app.running = Some(job);
@@ -434,7 +434,14 @@ fn selecting_another_macro_mid_run_keeps_the_running_mark() {
         .apply(vec![Intent::Run(Path::root(), Command::StopRun)]);
     harness.run_steps(2);
     assert!(
-        harness.state().bridges.stop.signal().is_stopped(),
+        harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .stop
+            .signal()
+            .is_stopped(),
         "Stop acted on the run, not the selection"
     );
 }

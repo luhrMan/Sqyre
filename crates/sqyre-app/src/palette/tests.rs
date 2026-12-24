@@ -37,7 +37,7 @@ fn palette_rows_are_commands_then_jumps_a_to_z() {
         .map(|&index| app.palette_entries[index].label.as_str())
         .collect();
     assert!(labels.contains(&"Farm"), "the jump appears: {labels:?}");
-    let job = app.jobs.spawn(|| ());
+    let job = app.core.platform.jobs.spawn(|| ());
     app.running = Some(job);
     app.rebuild_palette();
     assert!(
@@ -146,7 +146,7 @@ fn brand_button_opens_the_palette() {
     // A run job parked until released below, so the run (and
     // the brand's animation) survives the frames that follow.
     let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();
-    let job = harness.state().jobs.spawn(move || {
+    let job = harness.state().core.platform.jobs.spawn(move || {
         let _ = released_rx.recv();
     });
     let state = harness.state_mut();

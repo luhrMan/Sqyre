@@ -14,13 +14,17 @@ use crate::{env, SqyreApp};
 fn logs_window_sections_finds_and_clear() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     use sqyre_ports::{ActionLogger, DesktopRect, LogEntry, LogFind};
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Section("Attempt 1".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Text("looking".into()));
-    app.shared.log.log(
+    app.core.platform.shared.log.log(
         action_id,
         LogEntry::Finds {
             text: "found:".into(),
@@ -82,19 +86,29 @@ fn logs_window_sections_finds_and_clear() {
 fn logs_window_only_start_and_the_latest_attempt_start_open() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     use sqyre_ports::{ActionLogger, LogEntry};
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Text("booting".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Section("Attempt 1".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Text("first look".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Section("Attempt 2".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Text("second look".into()));
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -121,10 +135,12 @@ fn logs_window_only_start_and_the_latest_attempt_start_open() {
 fn logs_image_click_expands_it() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     use sqyre_ports::{ActionLogger, LogEntry, LogImage};
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Section("Attempt 1".into()));
-    app.shared.log.log(
+    app.core.platform.shared.log.log(
         action_id,
         LogEntry::Image(
             LogImage::from_rgba("region".into(), 2, 2, vec![255; 16]).expect("2x2 RGBA"),
@@ -154,13 +170,17 @@ fn logs_hover_shows_the_image_tooltip() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     use sqyre_ports::{ActionLogger, DesktopRect, FindContext, LogEntry, LogFind, LogImage};
     let image = LogImage::from_rgba("region".into(), 4, 2, vec![255; 32]).expect("4x2 RGBA");
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Section("Attempt 1".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Image(image.clone()));
-    app.shared.log.log(
+    app.core.platform.shared.log.log(
         action_id,
         LogEntry::Finds {
             text: "found:".into(),
@@ -213,13 +233,17 @@ fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     use sqyre_ports::{ActionLogger, DesktopRect, FindContext, LogEntry, LogFind, LogImage};
     let image = LogImage::from_rgba("region".into(), 4, 2, vec![255; 32]).expect("4x2 RGBA");
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Section("Attempt 1".into()));
-    app.shared
+    app.core
+        .platform
+        .shared
         .log
         .log(action_id, LogEntry::Image(image.clone()));
-    app.shared.log.log(
+    app.core.platform.shared.log.log(
         action_id,
         LogEntry::Finds {
             text: "found:".into(),

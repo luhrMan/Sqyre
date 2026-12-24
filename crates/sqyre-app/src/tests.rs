@@ -412,7 +412,7 @@ fn command_enablement_table() {
         "dirty-save"
     );
     // While a macro runs, every command that changes it is off.
-    app.running = Some(app.jobs.spawn(|| ()));
+    app.running = Some(app.core.platform.jobs.spawn(|| ()));
     assert!(
         !app.command_enabled(&action_path, Command::Save),
         "running-save"
@@ -746,15 +746,18 @@ fn capturing_snaps_the_hub_fan_shut() {
     harness.run_steps(2);
     let state = harness.state_mut();
     state.hub_fan_expanded = true;
-    state.bridges.recording.arm();
-    assert!(state.bridges.recording.is_armed(), "recording is armed");
+    state.core.platform.bridges.recording.arm();
+    assert!(
+        state.core.platform.bridges.recording.is_armed(),
+        "recording is armed"
+    );
     harness.run_steps(2);
     assert!(
         !harness.state().hub_fan_expanded,
         "the fan snapped shut while capturing"
     );
     assert!(
-        harness.state().bridges.recording.is_armed(),
+        harness.state().core.platform.bridges.recording.is_armed(),
         "the frame did not consume the recording"
     );
 }

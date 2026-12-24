@@ -44,12 +44,12 @@ impl SqyreApp {
         // Fired macro chords queue here for the frame to drain
         // (direct fires launch, shared chords open the chooser).
         let fired_queue = self.fired_queue.clone();
-        let chords = self.bridges.chords.clone();
-        let key_jobs = self.jobs.clone();
-        let end_jobs = self.jobs.clone();
+        let chords = self.core.platform.bridges.chords.clone();
+        let key_jobs = self.core.platform.jobs.clone();
+        let end_jobs = self.core.platform.jobs.clone();
         let problems = Arc::clone(&self.problems);
         let started = sqyre_hotkeys::OsHooks::start(
-            self.bridges.clone(),
+            self.core.platform.bridges.clone(),
             Arc::new(move |fired| {
                 // Other keys leave the UI asleep: most are typed
                 // into some other window.

@@ -148,7 +148,9 @@ fn variables_view_marks_and_gates_a_number_start() {
     assert!(row.problem, "a non-number Number start is marked");
     let variable_id = row.id;
     // Publish a runtime value, as a run would.
-    app.shared
+    app.core
+        .platform
+        .shared
         .live_vars
         .publish(&[(EntityName::<kind::Variable>::new("count"), "41".to_string())]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -224,7 +226,7 @@ fn variables_view_marks_and_gates_a_number_start() {
 fn runtime_variables_keep_their_snapshot_order() {
     use sqyre_ports::RuntimeVars as _;
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.shared.live_vars.publish(&[
+    app.core.platform.shared.live_vars.publish(&[
         (EntityName::<kind::Variable>::new("zeta"), "1".to_string()),
         (EntityName::<kind::Variable>::new("alpha"), "2".to_string()),
         (EntityName::<kind::Variable>::new("mid"), "3".to_string()),

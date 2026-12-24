@@ -73,7 +73,7 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     commit_variant(&mut app, item_id, "Original", b"one");
     let picked = write_pick(&dir, "gold.png", &ONE_PIXEL_PNG);
     let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
-    app.adapters.picker = picker.clone();
+    app.core.platform.adapters.picker = picker.clone();
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
     assert!(
@@ -190,7 +190,7 @@ fn a_first_picked_variant_is_original_with_the_picked_bytes() {
     let item_id = commit_item(&mut app, program_id, "Bag");
     let picked = write_pick(&dir, "gold.png", &ONE_PIXEL_PNG);
     let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
-    app.adapters.picker = picker;
+    app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
     harness.click_label("Pick variant image");
@@ -229,7 +229,7 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
     let mask_id = commit_mask(&mut app, program_id, "Round", Mask::default());
     let picked = write_pick(&dir, "ring.png", &ONE_PIXEL_PNG);
     let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
-    app.adapters.picker = picker.clone();
+    app.core.platform.adapters.picker = picker.clone();
 
     let mut harness = data_editor_on_mask(app, "Game", "Round");
     assert!(harness.has_label("Centre x"), "the shape fields stand");
@@ -318,7 +318,7 @@ fn cancelling_a_variant_image_pick_changes_nothing() {
     let item_id = commit_item(&mut app, program_id, "Bag");
     commit_variant(&mut app, item_id, "Original", b"one");
     let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Cancelled)]));
-    app.adapters.picker = picker.clone();
+    app.core.platform.adapters.picker = picker.clone();
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
     harness.click_label("Pick variant image");
@@ -350,7 +350,7 @@ fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
         Ok(PickOutcome::Cancelled),
         Err(FilePickError::Unsupported),
     ]));
-    app.adapters.picker = picker.clone();
+    app.core.platform.adapters.picker = picker.clone();
 
     let mut harness = data_editor_on_mask(app, "Game", "Round");
     let mask_path = DataSelection::Mask(mask_id).path(program_id);
@@ -391,7 +391,7 @@ fn a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing
     let item_id = commit_item(&mut app, program_id, "Bag");
     commit_variant(&mut app, item_id, "Original", b"one");
     let picker = Arc::new(ScriptedPicker::new(vec![Err(FilePickError::Unsupported)]));
-    app.adapters.picker = picker;
+    app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
     harness.click_label("Pick variant image");
@@ -422,7 +422,7 @@ fn an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing()
     commit_variant(&mut app, item_id, "Original", b"one");
     let missing = dir.path().join("incoming/gone.png");
     let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(missing))]));
-    app.adapters.picker = picker;
+    app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
     harness.click_label("Pick variant image");
@@ -453,7 +453,7 @@ fn a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing() {
     commit_variant(&mut app, item_id, "Original", b"one");
     let picked = write_pick(&dir, "notes.png", b"not an image");
     let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
-    app.adapters.picker = picker;
+    app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
     harness.click_label("Pick variant image");

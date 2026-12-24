@@ -56,7 +56,7 @@ use sqyre_ui::{
     PaletteRowView, Path, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
 };
 
-use crate::core::{Core, LibraryData};
+use crate::core::{Core, LibraryData, Platform};
 use catalog::{
     build_ref_options, collect_live_filters, load_item_icons, load_program_icons, ItemIcons,
     LibraryCatalog, LibraryLookup,
@@ -124,8 +124,6 @@ impl From<seed::SeedError> for StartupError {
 /// page's view state (selection, one action draft, derived caches).
 pub struct SqyreApp {
     core: Core,
-    bridges: Bridges,
-    jobs: Jobs,
     /// The Android shell's slots (stop, continue, overlay runs,
     /// picks): a value on every platform, installed into the
     /// bridge only on Android, its kit refreshed on commits and
@@ -149,9 +147,6 @@ pub struct SqyreApp {
     hub_fan_expanded: bool,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     recording_overlay: sqyre_overlay::recording::RecordingOverlay,
-    adapters: AdapterSet,
-    shared: SharedSinks,
-    services: Arc<sqyre_ui::Services>,
     problems: Arc<Mutex<Problems>>,
     cx: FrameCx,
     selected_macro: Option<EntityId<kind::Macro>>,
@@ -554,6 +549,7 @@ impl SqyreApp {
         let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.monitors.monitors().len();
+        let tray = adapters.tray.clone();
         let mut app = Self {
             core: Core {
                 library: LibraryData {
@@ -565,15 +561,17 @@ impl SqyreApp {
                     program_icons: HashMap::new(),
                     item_icons: ItemIcons::new(),
                 },
+                platform: Platform {
+                    adapters,
+                    shared,
+                    services,
+                    bridges,
+                    jobs,
+                },
             },
-            bridges,
-            jobs,
             shell_events,
-            tray: adapters.tray.clone(),
+            tray,
             tray_hidden: false,
-            adapters,
-            shared,
-            services,
             problems,
             cx,
             overlay,
@@ -770,7 +768,7 @@ impl SqyreApp {
         }
         let mut seed_error = seed::seed_general(
             &mut handle,
-            &*self.adapters.monitors,
+            &*self.core.platform.adapters.monitors,
             &mut self.core.library.live_filters,
         )
         .err()
@@ -1122,7 +1120,7 @@ impl SqyreApp {
             self.primary_resolution,
         ));
         self.cx = FrameCx::with_geometries_and_program_icons(
-            self.services.clone(),
+            self.core.platform.services.clone(),
             self.problems.clone(),
             options,
             geometries,
@@ -1149,7 +1147,7 @@ impl SqyreApp {
                 })
             })
             .collect();
-        self.bridges.chords.set_bindings(bindings);
+        self.core.platform.bridges.chords.set_bindings(bindings);
         self.rebuild_palette();
         if self.logs_action.is_some_and(|action_id| {
             !library
@@ -1529,7 +1527,7 @@ impl SqyreApp {
         if named("logs") {
             if field("log-clear") {
                 if let Some(action_id) = self.logs_action {
-                    self.shared.log.clear_for(action_id);
+                    self.core.platform.shared.log.clear_for(action_id);
                     self.logs_seen_len = 0;
                 }
             } else if field("log-section") {
@@ -1819,7 +1817,7 @@ impl SqyreApp {
                 && self.has_hooks()
             {
                 self.opening(Surface::Recording, None);
-                self.bridges.recording.arm();
+                self.core.platform.bridges.recording.arm();
             }
             return;
         }
@@ -1828,7 +1826,7 @@ impl SqyreApp {
             .iter()
             .any(|segment| matches!(segment, Segment::Field("record-stop")))
         {
-            self.bridges.recording.on_escape();
+            self.core.platform.bridges.recording.on_escape();
             return;
         }
         // AI Builder buttons arrive as Edited at their fields.
@@ -2094,7 +2092,7 @@ impl SqyreApp {
         }
         match command {
             Command::RunMacro => self.launch_selected(),
-            Command::StopRun => self.bridges.stop.raise(),
+            Command::StopRun => self.core.platform.bridges.stop.raise(),
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
                 {
@@ -2334,10 +2332,10 @@ impl App for SqyreApp {
         // and the grab, in frames that raise no intent.
         self.poll_key_record();
         self.poll_screen_pick();
-        if let Some((started, events)) = self.bridges.recording.take_finished() {
+        if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
             self.insert_recorded(started, &events);
         }
-        let _ = self.bridges.recording.take_cancelled();
+        let _ = self.core.platform.bridges.recording.take_cancelled();
         self.sync_overlay_frame();
         // Page-shell syncs: the probe job, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
@@ -2372,7 +2370,7 @@ impl App for SqyreApp {
         if self.page != PageKind::Macros
             || self.macro_view != MacroCenterKind::Tree
             || self.selected_macro.is_none()
-            || self.bridges.recording.status().is_some()
+            || self.core.platform.bridges.recording.status().is_some()
         {
             self.tree_popup = None;
         }
@@ -2430,6 +2428,8 @@ impl App for SqyreApp {
         let theme = self.current_theme();
         if self.macro_view == MacroCenterKind::Variables {
             self.runtime_snapshot = self
+                .core
+                .platform
                 .shared
                 .live_vars
                 .snapshot()
@@ -2800,7 +2800,7 @@ impl App for SqyreApp {
                 cells: &mut self.prompt_cells,
                 fresh: self.prompt_focus_pending,
             }),
-            suspended: self.bridges.recording.status().is_some()
+            suspended: self.core.platform.bridges.recording.status().is_some()
                 || self.pending_delete.is_some()
                 || self.pending_replace.is_some()
                 || self.key_record.is_some(),
@@ -2873,6 +2873,8 @@ impl App for SqyreApp {
                                     import: &mut self.ai_import,
                                 },
                                 recording_events: self
+                                    .core
+                                    .platform
                                     .bridges
                                     .recording
                                     .status()
@@ -2925,7 +2927,7 @@ impl App for SqyreApp {
                 overlays,
             },
             cx: &self.cx,
-            jobs: self.jobs.clone(),
+            jobs: self.core.platform.jobs.clone(),
             theme,
         }
     }
@@ -3003,7 +3005,8 @@ impl App for SqyreApp {
         // window is the pick's surface.
         let hide_for_recording = HIDE_FOR_RECORDING_SUPPORTED
             && self.settings.ui.hide_app_during_recording
-            && (self.bridges.screen_click.is_armed() || self.bridges.recording.is_armed());
+            && (self.core.platform.bridges.screen_click.is_armed()
+                || self.core.platform.bridges.recording.is_armed());
         self.cx.set_hidden_for_recording(hide_for_recording);
         self.sync_panic_key();
         self.save_settings_if_changed();
@@ -3020,7 +3023,7 @@ impl App for SqyreApp {
     }
 
     fn jobs(&self) -> &Jobs {
-        &self.jobs
+        &self.core.platform.jobs
     }
 }
 

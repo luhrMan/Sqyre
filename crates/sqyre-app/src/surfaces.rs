@@ -95,8 +95,8 @@ impl SqyreApp {
             }
             Surface::KeyRecorder => self.cancel_key_record(),
             Surface::Recording => {
-                if self.bridges.recording.is_armed() {
-                    self.bridges.recording.cancel();
+                if self.core.platform.bridges.recording.is_armed() {
+                    self.core.platform.bridges.recording.cancel();
                 }
             }
             Surface::DeletePrompt => self.pending_delete = None,

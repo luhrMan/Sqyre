@@ -25,12 +25,14 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     harness.run_steps(2);
     assert!(harness.state().key_record.is_some(), "the recorder opened");
     assert!(
-        harness.state().bridges.chords.is_suspended(),
+        harness.state().core.platform.bridges.chords.is_suspended(),
         "macro hotkeys suspend while it is open"
     );
     {
         let state = harness.state_mut();
         state
+            .core
+            .platform
             .bridges
             .chords
             .on_pressed_keys(&std::collections::HashSet::from([
@@ -61,19 +63,21 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
         assert!(draft.value.hotkey.contains(&sqyre_domain::Key::A));
     }
     assert!(
-        harness.state().bridges.chords.is_suspended(),
+        harness.state().core.platform.bridges.chords.is_suspended(),
         "still suspended while the saved chord is held"
     );
     {
         let state = harness.state_mut();
         state
+            .core
+            .platform
             .bridges
             .chords
             .on_pressed_keys(&std::collections::HashSet::new());
     }
     harness.run_steps(1);
     assert!(
-        !harness.state().bridges.chords.is_suspended(),
+        !harness.state().core.platform.bridges.chords.is_suspended(),
         "releasing the chord resumes hotkeys"
     );
     // Cancel discards a second recording.
@@ -82,6 +86,8 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     {
         let state = harness.state_mut();
         state
+            .core
+            .platform
             .bridges
             .chords
             .on_pressed_keys(&std::collections::HashSet::from([sqyre_domain::Key::F9]));
@@ -91,7 +97,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     harness.run_steps(2);
     assert!(harness.state().key_record.is_none(), "Cancel closed it");
     assert!(
-        !harness.state().bridges.chords.is_suspended(),
+        !harness.state().core.platform.bridges.chords.is_suspended(),
         "Cancel resumes at once"
     );
     assert_eq!(
@@ -130,6 +136,8 @@ fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
     {
         let state = harness.state_mut();
         state
+            .core
+            .platform
             .bridges
             .chords
             .on_pressed_keys(&std::collections::HashSet::from([
@@ -159,7 +167,9 @@ fn key_record_single_key_keeps_only_the_newest() {
         prev_pressed: Vec::new(),
     });
     let press = |app: &mut SqyreApp, keys: &[Key]| {
-        app.bridges
+        app.core
+            .platform
+            .bridges
             .chords
             .on_pressed_keys(&keys.iter().copied().collect());
         app.poll_key_record();
@@ -196,7 +206,9 @@ fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
         prev_pressed: Vec::new(),
     });
     let press = |app: &mut SqyreApp, keys: &[Key]| {
-        app.bridges
+        app.core
+            .platform
+            .bridges
             .chords
             .on_pressed_keys(&keys.iter().copied().collect());
         app.poll_key_record();
@@ -235,7 +247,9 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
         draft.value.kind = ActionKind::Wait(sqyre_domain::Wait::default());
     }
     let press = |app: &mut SqyreApp, keys: &[Key]| {
-        app.bridges
+        app.core
+            .platform
+            .bridges
             .chords
             .on_pressed_keys(&keys.iter().copied().collect());
         app.poll_key_record();
@@ -246,7 +260,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
         .child(Segment::Field("record"));
     app.open_key_record(&meta_record);
     assert!(
-        app.bridges.chords.is_suspended(),
+        app.core.platform.bridges.chords.is_suspended(),
         "the first recorder suspends hotkeys"
     );
     press(&mut app, &[Key::Ctrl, Key::A]);
@@ -273,7 +287,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
         "the first recorder's chord is dropped"
     );
     assert!(
-        app.bridges.chords.is_suspended(),
+        app.core.platform.bridges.chords.is_suspended(),
         "hotkeys stay suspended under the second recorder"
     );
 
@@ -318,6 +332,8 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     {
         let state = harness.state_mut();
         state
+            .core
+            .platform
             .bridges
             .chords
             .on_pressed_keys(&std::collections::HashSet::from([Key::Ctrl, Key::B]));
@@ -354,25 +370,47 @@ fn screen_pick_area_writes_a_temporary_search_area() {
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(
-        harness.state().bridges.screen_click.is_armed(),
+        harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .is_armed(),
         "the pick armed"
     );
     assert!(
-        harness.state().bridges.chords.is_suspended(),
+        harness.state().core.platform.bridges.chords.is_suspended(),
         "hotkeys suspend while armed"
     );
     {
         let state = harness.state_mut();
-        state.bridges.screen_click.left_press_at(10, 20);
-        state.bridges.screen_click.left_press_at(110, 70);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(10, 20);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(110, 70);
     }
     harness.run_steps(2);
     assert!(
-        !harness.state().bridges.screen_click.is_armed(),
+        !harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .is_armed(),
         "the pick disarmed"
     );
     assert!(
-        !harness.state().bridges.chords.is_suspended(),
+        !harness.state().core.platform.bridges.chords.is_suspended(),
         "hotkeys resumed"
     );
     let state = harness.state();
@@ -426,16 +464,28 @@ fn screen_pick_point_writes_a_temporary_point() {
     harness.click_button_label("Pick Point on screen");
     harness.run_steps(2);
     assert!(
-        harness.state().bridges.screen_click.is_armed(),
+        harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .is_armed(),
         "the pick armed"
     );
     {
         let state = harness.state_mut();
-        state.bridges.screen_click.left_press_at(5, 6);
+        state.core.platform.bridges.screen_click.left_press_at(5, 6);
     }
     harness.run_steps(2);
     assert!(
-        !harness.state().bridges.screen_click.is_armed(),
+        !harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .is_armed(),
         "the pick disarmed"
     );
     let state = harness.state();
@@ -471,12 +521,19 @@ fn a_failed_color_sample_is_reported_on_its_form() {
         .child(Segment::Field("targetcolor"))
         .child(Segment::Field("pick-screen"));
     app.open_screen_pick(&path);
-    assert!(app.bridges.screen_click.is_armed(), "the color pick armed");
-    app.bridges.screen_click.left_press_at(2_000_000, 2_000_000);
+    assert!(
+        app.core.platform.bridges.screen_click.is_armed(),
+        "the color pick armed"
+    );
+    app.core
+        .platform
+        .bridges
+        .screen_click
+        .left_press_at(2_000_000, 2_000_000);
     app.poll_screen_pick();
     assert!(app.screen_pick.is_none(), "the pick finished");
     assert!(
-        !app.bridges.chords.is_suspended(),
+        !app.core.platform.bridges.chords.is_suspended(),
         "hotkeys resumed after the failure"
     );
     {
@@ -521,8 +578,18 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     );
     {
         let state = harness.state_mut();
-        state.bridges.screen_click.left_press_at(10, 20);
-        state.bridges.screen_click.left_press_at(110, 70);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(10, 20);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(110, 70);
     }
     harness.run_steps(2);
     assert!(
@@ -533,7 +600,13 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(
-        harness.state().bridges.screen_click.is_armed(),
+        harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .is_armed(),
         "armed again"
     );
     assert!(
@@ -542,8 +615,18 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     );
     {
         let state = harness.state_mut();
-        state.bridges.screen_click.left_press_at(10, 20);
-        state.bridges.screen_click.left_press_at(110, 70);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(10, 20);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(110, 70);
     }
     harness.run_steps(2);
     assert!(
@@ -559,11 +642,22 @@ fn recording_inserts_as_one_commit() {
     use sqyre_domain::MouseButton;
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    app.bridges.recording.arm();
-    app.bridges.recording.pointer_at(100, 100);
-    app.bridges.recording.on_button(MouseButton::Left, true);
-    app.bridges.recording.on_button(MouseButton::Left, false);
-    assert!(app.bridges.recording.on_escape(), "esc finished it");
+    app.core.platform.bridges.recording.arm();
+    app.core.platform.bridges.recording.pointer_at(100, 100);
+    app.core
+        .platform
+        .bridges
+        .recording
+        .on_button(MouseButton::Left, true);
+    app.core
+        .platform
+        .bridges
+        .recording
+        .on_button(MouseButton::Left, false);
+    assert!(
+        app.core.platform.bridges.recording.on_escape(),
+        "esc finished it"
+    );
     let _frame = app.frame();
     let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
     assert!(
@@ -618,7 +712,13 @@ fn capture_polling_keeps_running_on_another_page() {
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(
-        harness.state().bridges.screen_click.is_armed(),
+        harness
+            .state()
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .is_armed(),
         "the pick armed on the Macros page"
     );
     // The window is hidden while the capture is armed, so the
@@ -628,16 +728,29 @@ fn capture_polling_keeps_running_on_another_page() {
     assert_eq!(harness.state().page, PageKind::Settings);
     {
         let state = harness.state_mut();
-        state.bridges.screen_click.left_press_at(10, 20);
-        state.bridges.screen_click.left_press_at(110, 70);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(10, 20);
+        state
+            .core
+            .platform
+            .bridges
+            .screen_click
+            .left_press_at(110, 70);
     }
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        !state.bridges.screen_click.is_armed(),
+        !state.core.platform.bridges.screen_click.is_armed(),
         "the pick finished while Settings showed"
     );
-    assert!(!state.bridges.chords.is_suspended(), "hotkeys resumed");
+    assert!(
+        !state.core.platform.bridges.chords.is_suspended(),
+        "hotkeys resumed"
+    );
     let draft = state.draft.as_ref().expect("draft");
     match &draft.value.kind {
         ActionKind::ImageSearch(search) => assert_eq!(

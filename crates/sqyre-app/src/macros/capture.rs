@@ -84,12 +84,12 @@ impl SqyreApp {
             KeyRecordOrigin::Action(_) => None,
         };
         self.opening(Surface::KeyRecorder, from);
-        self.bridges.chords.suspend();
+        self.core.platform.bridges.chords.suspend();
         self.key_record = Some(KeyRecord {
             origin,
             single,
             chord: Vec::new(),
-            prev_pressed: self.bridges.chords.pressed_keys(),
+            prev_pressed: self.core.platform.bridges.chords.pressed_keys(),
         });
     }
 
@@ -97,7 +97,7 @@ impl SqyreApp {
     /// hotkeys back.
     pub(crate) fn cancel_key_record(&mut self) {
         if self.key_record.take().is_some() {
-            self.bridges.chords.resume();
+            self.core.platform.bridges.chords.resume();
         }
     }
 
@@ -109,7 +109,7 @@ impl SqyreApp {
             return;
         };
         if record.chord.is_empty() {
-            self.bridges.chords.resume();
+            self.core.platform.bridges.chords.resume();
             return;
         }
         match &record.origin {
@@ -136,7 +136,7 @@ impl SqyreApp {
     /// released (`recording-input.md`). Runs every frame.
     pub(crate) fn poll_key_record(&mut self) {
         if let Some(record) = &mut self.key_record {
-            let pressed = self.bridges.chords.pressed_keys();
+            let pressed = self.core.platform.bridges.chords.pressed_keys();
             if pressed != record.prev_pressed {
                 if !pressed.is_empty() {
                     if record.single {
@@ -154,9 +154,15 @@ impl SqyreApp {
             }
         }
         if let Some(saved) = self.record_release.clone() {
-            if self.bridges.chords.released(&Chord::new(&saved)) {
+            if self
+                .core
+                .platform
+                .bridges
+                .chords
+                .released(&Chord::new(&saved))
+            {
                 self.record_release = None;
-                self.bridges.chords.resume();
+                self.core.platform.bridges.chords.resume();
             }
         }
     }
@@ -183,8 +189,8 @@ impl SqyreApp {
         let Some(target) = target else {
             return;
         };
-        self.bridges.chords.suspend();
-        self.bridges.screen_click.arm(target);
+        self.core.platform.bridges.chords.suspend();
+        self.core.platform.bridges.screen_click.arm(target);
         self.screen_pick = Some(ScreenPick {
             segments: rest,
             path: path.clone(),
@@ -199,13 +205,13 @@ impl SqyreApp {
         if self.screen_pick.is_none() {
             return;
         }
-        let Some(picked) = self.bridges.screen_click.take() else {
+        let Some(picked) = self.core.platform.bridges.screen_click.take() else {
             return;
         };
         let Some(pick) = self.screen_pick.take() else {
             return;
         };
-        self.bridges.chords.resume();
+        self.core.platform.bridges.chords.resume();
         use sqyre_bridges::Picked;
         match picked {
             Picked::Cancelled => {}
@@ -243,6 +249,8 @@ impl SqyreApp {
     fn sample_color(&self, x: i32, y: i32) -> Result<sqyre_domain::Rgb, String> {
         let rect = sqyre_ports::DesktopRect::new(x, y, 1, 1);
         let capture = self
+            .core
+            .platform
             .adapters
             .capturer
             .capture(rect, sqyre_ports::Freshness::Fresh)
@@ -280,7 +288,7 @@ impl SqyreApp {
             })
             .unwrap_or_default();
         let name = recorder::next_name(&taken);
-        let monitors = self.adapters.monitors.monitors();
+        let monitors = self.core.platform.adapters.monitors.monitors();
         let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, x, y);
         let resolution = self
             .primary_resolution
@@ -337,7 +345,7 @@ impl SqyreApp {
             })
             .unwrap_or_default();
         let name = recorder::next_name(&taken);
-        let monitors = self.adapters.monitors.monitors();
+        let monitors = self.core.platform.adapters.monitors.monitors();
         let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, rect.x, rect.y);
         let resolution = self
             .primary_resolution
@@ -464,7 +472,7 @@ impl SqyreApp {
                 );
                 return;
             };
-            let monitors = self.adapters.monitors.monitors();
+            let monitors = self.core.platform.adapters.monitors.monitors();
             let resolution = self
                 .primary_resolution
                 .or_else(|| monitors.first().and_then(|m| m.resolution()))

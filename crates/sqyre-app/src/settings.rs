@@ -16,7 +16,7 @@ impl SqyreApp {
     pub(crate) fn sync_panic_key(&mut self) {
         let effective = self.settings.runtime.panic_key_effective();
         if self.pushed_panic != Some(effective) {
-            self.bridges.panic_key.set(effective);
+            self.core.platform.bridges.panic_key.set(effective);
             self.pushed_panic = Some(effective);
         }
     }

@@ -33,14 +33,14 @@ fn settings_save_only_when_they_change() {
 fn the_panic_key_reaches_the_bridges_on_change() {
     let (mut app, _dir) = fixture_app();
     assert_eq!(
-        app.bridges.panic_key.get(),
+        app.core.platform.bridges.panic_key.get(),
         Some(sqyre_domain::Key::Esc),
         "the default panic key is synced at load"
     );
     app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     app.apply(vec![]);
     assert_eq!(
-        app.bridges.panic_key.get(),
+        app.core.platform.bridges.panic_key.get(),
         None,
         "an unknown panic key is no panic key"
     );
@@ -143,7 +143,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(state.settings.runtime.panic_key, None);
-    assert_eq!(state.bridges.panic_key.get(), None);
+    assert_eq!(state.core.platform.bridges.panic_key.get(), None);
 }
 
 /// An unusable stored value marks its row on the Settings page.

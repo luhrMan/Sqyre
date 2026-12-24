@@ -25,7 +25,10 @@ fn open(app: &SqyreApp) -> Vec<Surface> {
         (Surface::WindowPicker, app.window_picker.is_some()),
         (Surface::Chooser, !app.chooser_rows.is_empty()),
         (Surface::KeyRecorder, app.key_record.is_some()),
-        (Surface::Recording, app.bridges.recording.is_armed()),
+        (
+            Surface::Recording,
+            app.core.platform.bridges.recording.is_armed(),
+        ),
         (Surface::DeletePrompt, app.pending_delete.is_some()),
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
         (Surface::RunPrompt, app.prompt_service.pending().is_some()),
@@ -87,6 +90,8 @@ fn ask_prompt(app: &mut SqyreApp) -> JobId {
         kind: PromptQuestionKind::Text,
     };
     let job = app
+        .core
+        .platform
         .jobs
         .spawn(move || service.ask("How many", &[question], &StopSignal::never()));
     while app.prompt_service.pending().is_none() {
@@ -169,7 +174,7 @@ fn opening_any_surface_closes_the_one_that_was_open() {
             }
             assert_eq!(open(&app), [second], "{second:?} over {first:?}");
             assert_eq!(
-                app.bridges.chords.is_suspended(),
+                app.core.platform.bridges.chords.is_suspended(),
                 second == Surface::KeyRecorder,
                 "hotkeys wait only for an open recorder ({second:?} over {first:?})"
             );
@@ -212,7 +217,12 @@ fn a_run_prompt_closes_logs_and_cancels_a_waiting_delete() {
             Intent::Close(crate::view::overlays::run_prompt_path()),
         ]);
         let answer = loop {
-            if let Some(answer) = app.jobs.drain::<Result<PromptOutcome, PromptError>>(job) {
+            if let Some(answer) = app
+                .core
+                .platform
+                .jobs
+                .drain::<Result<PromptOutcome, PromptError>>(job)
+            {
                 break answer.expect("asked");
             }
             std::thread::yield_now();
