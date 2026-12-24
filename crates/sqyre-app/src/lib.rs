@@ -83,9 +83,9 @@ use catalog::{
 };
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::{DataDesired, DataDraft};
-use data::entities::{data_target_at, DataTarget};
+use data::entities::{data_target_at, name_in, DataTarget};
 use data::images::{DataDerivationKey, PendingImagePick};
-use data::lists::{active_bucket, selection_exists};
+use data::lists::active_bucket;
 use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::{DraftSlot, Rebased};
 use field_path::{ref_field_at, set_ref_field};
@@ -1073,7 +1073,7 @@ impl SqyreApp {
                 .programs()
                 .by_id(program_id)
                 .expect("selected program held above");
-            if !selection_exists(program, selection) {
+            if name_in(program, selection).is_none() {
                 self.selected_data = None;
                 self.close_data_draft();
             }

@@ -489,14 +489,7 @@ impl SqyreApp {
         let program = self.selected_program?;
         Some(match self.data_name.of()? {
             DataDesired::Program(id) => DataTarget::Program(id),
-            DataDesired::Entity(selection) => match selection {
-                DataSelection::Item(id) => DataTarget::Item(program, id),
-                DataSelection::Point(id) => DataTarget::Point(program, id),
-                DataSelection::SearchArea(id) => DataTarget::SearchArea(program, id),
-                DataSelection::Mask(id) => DataTarget::Mask(program, id),
-                DataSelection::Atlas(id) => DataTarget::Atlas(program, id),
-                DataSelection::OverlayButton(id) => DataTarget::OverlayButton(program, id),
-            },
+            DataDesired::Entity(entity) => DataTarget::Entity(program, entity),
         })
     }
 

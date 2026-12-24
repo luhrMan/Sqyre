@@ -7,7 +7,7 @@ use sqyre_domain::Action;
 use sqyre_ui::{Path, Segment};
 
 use crate::data::draft::DataDesired;
-use crate::data::lists::selection_exists;
+use crate::data::entities::name_in;
 use crate::view::data::program_path;
 use crate::view::macros::{variable_path, MacroCenterKind};
 use crate::view::PageKind;
@@ -131,7 +131,7 @@ impl SqyreApp {
                 .library()
                 .programs()
                 .entries()
-                .find(|(_, _, program)| selection_exists(program, entity))
+                .find(|(_, _, program)| name_in(program, entity).is_some())
                 .map(|(program, _, _)| entity.path(program)),
         };
         if let Some(scope) = scope {

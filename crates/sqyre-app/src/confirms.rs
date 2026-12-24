@@ -42,7 +42,7 @@ pub(crate) enum PendingRename {
         to: EntityName<kind::Variant>,
     },
     Entity {
-        target: DataTarget,
+        entity: DataSelection,
         to: String,
     },
     OverlayButton {
@@ -150,54 +150,21 @@ impl SqyreApp {
             ));
         }
         if let Some(target) = data_target_at(path) {
-            return match target {
-                DataTarget::Program(id) => {
-                    let (name, _) = library.programs().by_id(id)?;
-                    let target = library.target::<kind::Program>(id)?;
-                    Some((
-                        Op::delete(target),
-                        format!("Delete program {}?", name.as_str()),
-                    ))
-                }
-                DataTarget::Item(_, id) => {
-                    let name = selection_name(library, DataSelection::Item(id))?;
-                    let target = library.target::<kind::Item>(id)?;
-                    Some((Op::delete(target), format!("Delete item {name}?")))
-                }
-                DataTarget::Point(_, id) => {
-                    let name = selection_name(library, DataSelection::Point(id))?;
-                    let target = library.target::<kind::Point>(id)?;
-                    Some((Op::delete(target), format!("Delete point {name}?")))
-                }
-                DataTarget::SearchArea(_, id) => {
-                    let name = selection_name(library, DataSelection::SearchArea(id))?;
-                    let target = library.target::<kind::SearchArea>(id)?;
-                    Some((Op::delete(target), format!("Delete search area {name}?")))
-                }
-                DataTarget::Mask(_, id) => {
-                    let name = selection_name(library, DataSelection::Mask(id))?;
-                    let target = library.target::<kind::Mask>(id)?;
-                    Some((Op::delete(target), format!("Delete mask {name}?")))
-                }
-                DataTarget::Atlas(_, id) => {
-                    let name = selection_name(library, DataSelection::Atlas(id))?;
-                    let target = library.target::<kind::Atlas>(id)?;
-                    Some((Op::delete(target), format!("Delete atlas {name}?")))
-                }
-                DataTarget::OverlayButton(_, id) => {
-                    let name = selection_name(library, DataSelection::OverlayButton(id))?;
-                    let target = library.target::<kind::OverlayButton>(id)?;
-                    Some((Op::delete(target), format!("Delete overlay button {name}?")))
-                }
-                DataTarget::Variant(_, item, id) => {
-                    let (name, ()) = library.variants(item)?.by_id(id)?;
-                    let target = library.target::<kind::Variant>(id)?;
-                    Some((
-                        Op::delete(target),
-                        format!("Delete icon variant {}?", name.as_str()),
-                    ))
-                }
+            let name = target.name(library)?;
+            let op = match target {
+                DataTarget::Program(id) => Op::delete(library.target(id)?),
+                DataTarget::Variant(_, _, id) => Op::delete(library.target(id)?),
+                DataTarget::Entity(_, entity) => match entity {
+                    DataSelection::Item(id) => Op::delete(library.target(id)?),
+                    DataSelection::Point(id) => Op::delete(library.target(id)?),
+                    DataSelection::SearchArea(id) => Op::delete(library.target(id)?),
+                    DataSelection::Mask(id) => Op::delete(library.target(id)?),
+                    DataSelection::Atlas(id) => Op::delete(library.target(id)?),
+                    DataSelection::OverlayButton(id) => Op::delete(library.target(id)?),
+                },
             };
+            let noun = target.kind().spec().noun;
+            return Some((op, format!("Delete {noun} {name}?")));
         }
         if let Some(variable_id) = path.segments().iter().find_map(|segment| match segment {
             Segment::Variable(id) => Some(*id),
@@ -325,38 +292,29 @@ impl SqyreApp {
                 to.clone(),
                 replace,
             )]),
-            PendingRename::Entity { target, to } => {
-                let selection = target.selection()?;
-                if selection_name(library, selection).as_deref() == Some(to.as_str()) {
+            PendingRename::Entity { entity, to } => {
+                if selection_name(library, *entity).as_deref() == Some(to.as_str()) {
                     return None;
                 }
-                let op = match target {
-                    DataTarget::Item(_, id) => Op::rename(
-                        library.target::<kind::Item>(*id)?,
-                        EntityName::new(to.clone()),
-                        replace,
-                    ),
-                    DataTarget::Point(_, id) => Op::rename(
-                        library.target::<kind::Point>(*id)?,
-                        EntityName::new(to.clone()),
-                        replace,
-                    ),
-                    DataTarget::SearchArea(_, id) => Op::rename(
-                        library.target::<kind::SearchArea>(*id)?,
-                        EntityName::new(to.clone()),
-                        replace,
-                    ),
-                    DataTarget::Mask(_, id) => Op::rename(
-                        library.target::<kind::Mask>(*id)?,
-                        EntityName::new(to.clone()),
-                        replace,
-                    ),
-                    DataTarget::Atlas(_, id) => Op::rename(
-                        library.target::<kind::Atlas>(*id)?,
-                        EntityName::new(to.clone()),
-                        replace,
-                    ),
-                    _ => return None,
+                let name = to.as_str();
+                let op = match *entity {
+                    DataSelection::Item(id) => {
+                        Op::rename(library.target(id)?, name.into(), replace)
+                    }
+                    DataSelection::Point(id) => {
+                        Op::rename(library.target(id)?, name.into(), replace)
+                    }
+                    DataSelection::SearchArea(id) => {
+                        Op::rename(library.target(id)?, name.into(), replace)
+                    }
+                    DataSelection::Mask(id) => {
+                        Op::rename(library.target(id)?, name.into(), replace)
+                    }
+                    DataSelection::Atlas(id) => {
+                        Op::rename(library.target(id)?, name.into(), replace)
+                    }
+                    // Its kind has no rename op: `PendingRename::OverlayButton`.
+                    DataSelection::OverlayButton(_) => return None,
                 };
                 Some(vec![op])
             }
@@ -543,7 +501,7 @@ impl SqyreApp {
             PendingRename::Macro { .. } | PendingRename::Yaml { .. } => EntityKind::Macro,
             PendingRename::Program { .. } => EntityKind::Program,
             PendingRename::Variant { .. } => EntityKind::Variant,
-            PendingRename::Entity { target, .. } => target.kind(),
+            PendingRename::Entity { entity, .. } => EntityKind::Of(entity.kind()),
             PendingRename::OverlayButton { .. } => EntityKind::Of(ProgramEntityKind::OverlayButton),
         };
         let new_name = match pending {

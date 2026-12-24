@@ -4,7 +4,7 @@
 mod tests;
 
 use sqyre_domain::{
-    kind, Atlas, EntityId, Item, Mask, OverlayButton, Point, ProgramMeta, SearchArea,
+    kind, Atlas, EntityId, EntityKind, Item, Mask, OverlayButton, Point, ProgramMeta, SearchArea,
 };
 use sqyre_persist::{Library, Op, ProgramIconImage};
 
@@ -74,15 +74,11 @@ impl DataDraft {
 
     /// Its kind, as a message names it.
     pub(crate) fn noun(&self) -> &'static str {
-        match self {
-            Self::Program(_) => "program",
-            Self::Item(_) => "item",
-            Self::Point(_) => "point",
-            Self::SearchArea(_) => "search area",
-            Self::Mask(_) => "mask",
-            Self::Atlas(_) => "atlas",
-            Self::OverlayButton(_) => "overlay button",
-        }
+        let kind = match self.edits() {
+            DataDesired::Program(_) => EntityKind::Program,
+            DataDesired::Entity(entity) => EntityKind::Of(entity.kind()),
+        };
+        kind.spec().noun
     }
 
     /// Whether it holds edits to save.

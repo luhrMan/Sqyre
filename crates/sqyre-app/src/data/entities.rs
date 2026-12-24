@@ -7,54 +7,74 @@ mod tests;
 use std::collections::HashSet;
 
 use sqyre_domain::{
-    kind, Atlas, EntityId, EntityKind, EntityName, Item, Mask, OverlayButton, Point,
-    ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
+    kind, Atlas, Creatable, Entities, EntityId, EntityKind, EntityName, Item, Kind, Mask, Point,
+    Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
 };
-use sqyre_persist::{InProgram, Library, Op};
+use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, Intent, Path, Segment};
 
 use crate::confirms::PendingRename;
+use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::{program_path, DataSelection};
 use crate::SqyreApp;
 
 /// The name as spelled of the selected entity, wherever its
-/// program holds it (a point/search area in any bucket).
-pub(crate) fn selection_name(
-    library: &sqyre_persist::Library,
-    selection: DataSelection,
-) -> Option<String> {
-    let programs: Vec<&sqyre_domain::Program> = library.programs().iter().map(|(_, p)| p).collect();
-    let found = match selection {
-        DataSelection::Item(id) => programs
-            .iter()
-            .find_map(|p| p.items.by_id(id).map(|(n, _)| n.as_str().to_string())),
-        DataSelection::Point(id) => programs.iter().find_map(|p| {
-            p.coordinates
-                .values()
-                .find_map(|c| c.points.by_id(id).map(|(n, _)| n.as_str().to_string()))
+/// program holds it.
+pub(crate) fn selection_name(library: &Library, selection: DataSelection) -> Option<String> {
+    let mut programs = library.programs().iter();
+    programs.find_map(|(_, program)| name_in(program, selection).map(str::to_string))
+}
+
+/// The name of `selection` in `program`, when it holds it (a point
+/// or search area in any bucket).
+pub(crate) fn name_in(program: &Program, selection: DataSelection) -> Option<&str> {
+    fn spelled<K: Kind, V>(held: &Entities<K, V>, id: EntityId<K>) -> Option<&str> {
+        held.by_id(id).map(|(name, _)| name.as_str())
+    }
+    let mut buckets = program.coordinates.values();
+    match selection {
+        DataSelection::Item(id) => spelled(&program.items, id),
+        DataSelection::Point(id) => buckets.find_map(|held| spelled(&held.points, id)),
+        DataSelection::SearchArea(id) => buckets.find_map(|held| spelled(&held.search_areas, id)),
+        DataSelection::Mask(id) => spelled(&program.masks, id),
+        DataSelection::Atlas(id) => spelled(&program.atlases, id),
+        DataSelection::OverlayButton(id) => spelled(&program.overlay_buttons, id),
+    }
+}
+
+/// The entities of `kind` in `program` with their names, in name order
+/// (in `bucket`, for the per-resolution kinds).
+pub(crate) fn entities_of(
+    program: &Program,
+    kind: ProgramEntityKind,
+    bucket: Option<Resolution>,
+) -> Vec<(DataSelection, &str)> {
+    fn listed<K: Kind, V>(
+        held: &Entities<K, V>,
+        entity: fn(EntityId<K>) -> DataSelection,
+    ) -> Vec<(DataSelection, &str)> {
+        let entries = held.entries();
+        entries
+            .map(|(id, name, _)| (entity(id), name.as_str()))
+            .collect()
+    }
+    let recorded = bucket.and_then(|bucket| program.coordinates.get(&bucket));
+    match kind {
+        ProgramEntityKind::Item => listed(&program.items, DataSelection::Item),
+        ProgramEntityKind::Point => {
+            recorded.map_or_else(Vec::new, |held| listed(&held.points, DataSelection::Point))
+        }
+        ProgramEntityKind::SearchArea => recorded.map_or_else(Vec::new, |held| {
+            listed(&held.search_areas, DataSelection::SearchArea)
         }),
-        DataSelection::SearchArea(id) => programs.iter().find_map(|p| {
-            p.coordinates.values().find_map(|c| {
-                c.search_areas
-                    .by_id(id)
-                    .map(|(n, _)| n.as_str().to_string())
-            })
-        }),
-        DataSelection::Mask(id) => programs
-            .iter()
-            .find_map(|p| p.masks.by_id(id).map(|(n, _)| n.as_str().to_string())),
-        DataSelection::Atlas(id) => programs
-            .iter()
-            .find_map(|p| p.atlases.by_id(id).map(|(n, _)| n.as_str().to_string())),
-        DataSelection::OverlayButton(id) => programs.iter().find_map(|p| {
-            p.overlay_buttons
-                .by_id(id)
-                .map(|(n, _)| n.as_str().to_string())
-        }),
-    };
-    found
+        ProgramEntityKind::Mask => listed(&program.masks, DataSelection::Mask),
+        ProgramEntityKind::Atlas => listed(&program.atlases, DataSelection::Atlas),
+        ProgramEntityKind::OverlayButton => {
+            listed(&program.overlay_buttons, DataSelection::OverlayButton)
+        }
+    }
 }
 
 /// A Data Editor target parsed from a command's path: a program,
@@ -62,12 +82,7 @@ pub(crate) fn selection_name(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DataTarget {
     Program(EntityId<kind::Program>),
-    Item(EntityId<kind::Program>, EntityId<kind::Item>),
-    Point(EntityId<kind::Program>, EntityId<kind::Point>),
-    SearchArea(EntityId<kind::Program>, EntityId<kind::SearchArea>),
-    Mask(EntityId<kind::Program>, EntityId<kind::Mask>),
-    Atlas(EntityId<kind::Program>, EntityId<kind::Atlas>),
-    OverlayButton(EntityId<kind::Program>, EntityId<kind::OverlayButton>),
+    Entity(EntityId<kind::Program>, DataSelection),
     Variant(
         EntityId<kind::Program>,
         EntityId<kind::Item>,
@@ -76,30 +91,23 @@ pub(crate) enum DataTarget {
 }
 
 impl DataTarget {
-    /// The program the target belongs to (itself, for a program).
-    pub(crate) fn program(self) -> EntityId<kind::Program> {
-        match self {
-            DataTarget::Program(id)
-            | DataTarget::Item(id, _)
-            | DataTarget::Point(id, _)
-            | DataTarget::SearchArea(id, _)
-            | DataTarget::Mask(id, _)
-            | DataTarget::Atlas(id, _)
-            | DataTarget::OverlayButton(id, _)
-            | DataTarget::Variant(id, _, _) => id,
-        }
-    }
-
     /// The target as a selection, when it is a program entity.
     pub(crate) fn selection(self) -> Option<DataSelection> {
         match self {
-            DataTarget::Item(_, id) => Some(DataSelection::Item(id)),
-            DataTarget::Point(_, id) => Some(DataSelection::Point(id)),
-            DataTarget::SearchArea(_, id) => Some(DataSelection::SearchArea(id)),
-            DataTarget::Mask(_, id) => Some(DataSelection::Mask(id)),
-            DataTarget::Atlas(_, id) => Some(DataSelection::Atlas(id)),
-            DataTarget::OverlayButton(_, id) => Some(DataSelection::OverlayButton(id)),
+            DataTarget::Entity(_, entity) => Some(entity),
             DataTarget::Program(_) | DataTarget::Variant(_, _, _) => None,
+        }
+    }
+
+    /// Its name as spelled, when `library` holds it.
+    pub(crate) fn name(self, library: &Library) -> Option<String> {
+        match self {
+            DataTarget::Program(id) => DataDesired::Program(id).name(library),
+            DataTarget::Entity(_, entity) => selection_name(library, entity),
+            DataTarget::Variant(_, item, id) => {
+                let (name, ()) = library.variants(item)?.by_id(id)?;
+                Some(name.as_str().to_string())
+            }
         }
     }
 
@@ -107,12 +115,7 @@ impl DataTarget {
     pub(crate) fn kind(self) -> EntityKind {
         match self {
             DataTarget::Program(_) => EntityKind::Program,
-            DataTarget::Item(_, _) => EntityKind::Of(ProgramEntityKind::Item),
-            DataTarget::Point(_, _) => EntityKind::Of(ProgramEntityKind::Point),
-            DataTarget::SearchArea(_, _) => EntityKind::Of(ProgramEntityKind::SearchArea),
-            DataTarget::Mask(_, _) => EntityKind::Of(ProgramEntityKind::Mask),
-            DataTarget::Atlas(_, _) => EntityKind::Of(ProgramEntityKind::Atlas),
-            DataTarget::OverlayButton(_, _) => EntityKind::Of(ProgramEntityKind::OverlayButton),
+            DataTarget::Entity(_, entity) => EntityKind::Of(entity.kind()),
             DataTarget::Variant(_, _, _) => EntityKind::Variant,
         }
     }
@@ -124,29 +127,9 @@ impl DataTarget {
             DataTarget::Variant(program, item, variant) => program_path(program)
                 .child(Segment::Item(item))
                 .child(Segment::Variant(variant)),
-            DataTarget::Item(program, id) => DataSelection::Item(id).path(program),
-            DataTarget::Point(program, id) => DataSelection::Point(id).path(program),
-            DataTarget::SearchArea(program, id) => DataSelection::SearchArea(id).path(program),
-            DataTarget::Mask(program, id) => DataSelection::Mask(id).path(program),
-            DataTarget::Atlas(program, id) => DataSelection::Atlas(id).path(program),
-            DataTarget::OverlayButton(program, id) => {
-                DataSelection::OverlayButton(id).path(program)
-            }
+            DataTarget::Entity(program, entity) => entity.path(program),
         }
     }
-}
-
-/// Entity identities of one kind in one program, captured before a
-/// create/duplicate so the new one can be selected after it.
-enum DataIdSet {
-    Program(HashSet<EntityId<kind::Program>>),
-    Item(HashSet<EntityId<kind::Item>>),
-    Point(HashSet<EntityId<kind::Point>>),
-    SearchArea(HashSet<EntityId<kind::SearchArea>>),
-    Mask(HashSet<EntityId<kind::Mask>>),
-    Atlas(HashSet<EntityId<kind::Atlas>>),
-    OverlayButton(HashSet<EntityId<kind::OverlayButton>>),
-    Variant(HashSet<EntityId<kind::Variant>>),
 }
 
 /// Every loaded program, taken before a commit that makes one.
@@ -154,49 +137,28 @@ fn existing_program_ids(library: &Library) -> HashSet<EntityId<kind::Program>> {
     library.programs().entries().map(|(id, _, _)| id).collect()
 }
 
-/// The identities `kind` holds in `program` (in `bucket`, for the
-/// per-resolution kinds).
-fn capture_data_ids(
-    program: &sqyre_domain::Program,
-    bucket: Option<Resolution>,
+/// The entities [`entities_of`] lists, taken before a commit that makes one.
+fn existing_entities(
+    program: &Program,
     kind: ProgramEntityKind,
-) -> DataIdSet {
-    match kind {
-        ProgramEntityKind::Item => {
-            DataIdSet::Item(program.items.entries().map(|(id, _, _)| id).collect())
-        }
-        ProgramEntityKind::Point => DataIdSet::Point(
-            bucket
-                .and_then(|bucket| program.coordinates.get(&bucket))
-                .map(|coordinates| coordinates.points.entries().map(|(id, _, _)| id).collect())
-                .unwrap_or_default(),
-        ),
-        ProgramEntityKind::SearchArea => DataIdSet::SearchArea(
-            bucket
-                .and_then(|bucket| program.coordinates.get(&bucket))
-                .map(|coordinates| {
-                    coordinates
-                        .search_areas
-                        .entries()
-                        .map(|(id, _, _)| id)
-                        .collect()
-                })
-                .unwrap_or_default(),
-        ),
-        ProgramEntityKind::Mask => {
-            DataIdSet::Mask(program.masks.entries().map(|(id, _, _)| id).collect())
-        }
-        ProgramEntityKind::Atlas => {
-            DataIdSet::Atlas(program.atlases.entries().map(|(id, _, _)| id).collect())
-        }
-        ProgramEntityKind::OverlayButton => DataIdSet::OverlayButton(
-            program
-                .overlay_buttons
-                .entries()
-                .map(|(id, _, _)| id)
-                .collect(),
-        ),
-    }
+    bucket: Option<Resolution>,
+) -> HashSet<DataSelection> {
+    let held = entities_of(program, kind, bucket).into_iter();
+    held.map(|(entity, _)| entity).collect()
+}
+
+/// The op that makes `value` in `program`, at `at`, as `name`.
+fn create_in<K: OfProgram, E: Made<Place = InProgram<K>>>(
+    program: Target<kind::Program>,
+    at: K::At,
+    name: &str,
+    value: E,
+) -> Op
+where
+    E::Kind: Creatable,
+{
+    let name = EntityName::new(name);
+    Op::create(InProgram { program, at, name }, value)
 }
 
 /// Parse a command path's Data Editor target, if it names one.
@@ -210,32 +172,19 @@ pub(crate) fn data_target_at(path: &Path) -> Option<DataTarget> {
                 program = Some(id);
                 target = Some(DataTarget::Program(id));
             }
-            Segment::Item(id) => {
-                item = Some(id);
-                target = program.map(|p| DataTarget::Item(p, id));
-            }
-            Segment::Point(id) => {
-                target = program.map(|p| DataTarget::Point(p, id));
-            }
-            Segment::SearchArea(id) => {
-                target = program.map(|p| DataTarget::SearchArea(p, id));
-            }
-            Segment::Mask(id) => {
-                target = program.map(|p| DataTarget::Mask(p, id));
-            }
-            Segment::Atlas(id) => {
-                target = program.map(|p| DataTarget::Atlas(p, id));
-            }
-            Segment::OverlayButton(id) => {
-                target = program.map(|p| DataTarget::OverlayButton(p, id));
-            }
             Segment::Variant(id) => {
-                target = match (program, item) {
-                    (Some(p), Some(i)) => Some(DataTarget::Variant(p, i, id)),
-                    _ => None,
-                };
+                let owner = program.zip(item);
+                target = owner.map(|(program, item)| DataTarget::Variant(program, item, id));
             }
-            _ => {}
+            other => {
+                let Some(entity) = DataSelection::at(other) else {
+                    continue;
+                };
+                if let DataSelection::Item(id) = entity {
+                    item = Some(id);
+                }
+                target = program.map(|program| DataTarget::Entity(program, entity));
+            }
         }
     }
     target
@@ -288,163 +237,69 @@ impl SqyreApp {
         let Some(kind) = self.data_tab.entity_kind() else {
             return;
         };
-        let (target, before, first_free_macro, program_name) = {
-            let library = self.core.library.handle.library();
-            let Some((program_name, program)) = library.programs().by_id(program_id) else {
-                return;
-            };
-            let bucket = active_bucket(program, self.primary_resolution);
-            let first_free_macro: Option<String> = library
-                .macros()
-                .entries()
-                .find(|(_, name, _)| !program.overlay_buttons.contains(name.key()))
-                .map(|(_, name, _)| name.as_str().to_string());
-            (
-                library
-                    .target::<kind::Program>(program_id)
-                    .expect("selected program held"),
-                capture_data_ids(program, bucket, kind),
-                first_free_macro,
-                program_name.as_str().to_string(),
-            )
+        let library = self.core.library.handle.library().clone();
+        let Some((program_name, program)) = library.programs().by_id(program_id) else {
+            return;
         };
-        let resolution = match kind {
-            ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-                self.data_bucket.or(self.primary_resolution)
-            }
-            _ => None,
+        let target = library.target(program_id).expect("selected program held");
+        let before = existing_entities(
+            program,
+            kind,
+            active_bucket(program, self.primary_resolution),
+        );
+        let name = format!("New {}", kind.spec().title);
+        let at = self.data_bucket.or(self.primary_resolution);
+        let no_resolution = || {
+            "No screen resolution is recorded for this program, and no primary monitor is available"
+                .to_string()
         };
         let op = match kind {
-            ProgramEntityKind::Item => Op::create::<Item>(
-                InProgram {
-                    program: target,
-                    at: (),
-                    name: EntityName::new("New Item"),
-                },
-                Item::default(),
-            ),
-            ProgramEntityKind::Point => {
-                let Some(at) = resolution else {
-                    self.core.report.error(
-                        path.clone(),
-                        "No screen resolution is recorded for this program, and no primary monitor is available",
-                    );
-                    return;
-                };
-                Op::create::<Point>(
-                    InProgram {
-                        program: target,
-                        at,
-                        name: EntityName::new("New Point"),
-                    },
-                    Point::default(),
-                )
-            }
-            ProgramEntityKind::SearchArea => {
-                let Some(at) = resolution else {
-                    self.core.report.error(
-                        path.clone(),
-                        "No screen resolution is recorded for this program, and no primary monitor is available",
-                    );
-                    return;
-                };
-                Op::create::<SearchArea>(
-                    InProgram {
-                        program: target,
-                        at,
-                        name: EntityName::new("New Search Area"),
-                    },
-                    SearchArea::default(),
-                )
-            }
-            ProgramEntityKind::Mask => Op::create::<Mask>(
-                InProgram {
-                    program: target,
-                    at: (),
-                    name: EntityName::new("New Mask"),
-                },
-                Mask::default(),
-            ),
-            ProgramEntityKind::Atlas => Op::create::<Atlas>(
-                InProgram {
-                    program: target,
-                    at: (),
-                    name: EntityName::new("New Atlas"),
-                },
-                Atlas::default(),
-            ),
+            ProgramEntityKind::Item => Ok(create_in(target, (), &name, Item::default())),
+            ProgramEntityKind::Point => at
+                .map(|at| create_in(target, at, &name, Point::default()))
+                .ok_or_else(no_resolution),
+            ProgramEntityKind::SearchArea => at
+                .map(|at| create_in(target, at, &name, SearchArea::default()))
+                .ok_or_else(no_resolution),
+            ProgramEntityKind::Mask => Ok(create_in(target, (), &name, Mask::default())),
+            ProgramEntityKind::Atlas => Ok(create_in(target, (), &name, Atlas::default())),
             ProgramEntityKind::OverlayButton => {
-                let Some(macro_name) = first_free_macro else {
-                    self.core.report.error(
-                        path.clone(),
-                        format!("Every macro already has an overlay button in {program_name}"),
-                    );
-                    return;
-                };
-                Op::create::<OverlayButton>(
-                    InProgram {
-                        program: target,
-                        at: (),
-                        name: EntityName::new(macro_name),
-                    },
-                    self.core.settings.value.overlay.new_button(),
-                )
+                let mut macros = library.macros().iter();
+                macros
+                    .find(|(name, _)| !program.overlay_buttons.contains(name.key()))
+                    .map(|(name, _)| {
+                        let button = self.core.settings.value.overlay.new_button();
+                        create_in(target, (), name.as_str(), button)
+                    })
+                    .ok_or_else(|| {
+                        format!("Every macro already has an overlay button in {program_name}")
+                    })
             }
         };
-        if self.core.commit(vec![op], path) {
-            self.select_new_data_entity(program_id, &before);
+        match op {
+            Ok(op) => {
+                if self.core.commit(vec![op], path) {
+                    self.select_new_data_entity(program_id, kind, &before);
+                }
+            }
+            Err(why) => self.core.report.error(path.clone(), why),
         }
     }
 
-    /// Select the entity a commit just made (its id not in `before`).
-    fn select_new_data_entity(&mut self, program_id: EntityId<kind::Program>, before: &DataIdSet) {
-        let library = self.core.library.handle.library().clone();
+    /// Select the entity of `kind` a commit just made (not in `before`).
+    fn select_new_data_entity(
+        &mut self,
+        program_id: EntityId<kind::Program>,
+        kind: ProgramEntityKind,
+        before: &HashSet<DataSelection>,
+    ) {
+        let library = self.core.library.handle.library();
         let Some((_, program)) = library.programs().by_id(program_id) else {
             return;
         };
         let bucket = active_bucket(program, self.primary_resolution);
-        let found: Option<DataSelection> = match before {
-            DataIdSet::Program(_) | DataIdSet::Variant(_) => None,
-            DataIdSet::Item(ids) => program
-                .items
-                .entries()
-                .find(|(id, _, _)| !ids.contains(id))
-                .map(|(id, _, _)| DataSelection::Item(id)),
-            DataIdSet::Point(ids) => bucket
-                .and_then(|bucket| program.coordinates.get(&bucket))
-                .and_then(|coordinates| {
-                    coordinates
-                        .points
-                        .entries()
-                        .find(|(id, _, _)| !ids.contains(id))
-                        .map(|(id, _, _)| DataSelection::Point(id))
-                }),
-            DataIdSet::SearchArea(ids) => bucket
-                .and_then(|bucket| program.coordinates.get(&bucket))
-                .and_then(|coordinates| {
-                    coordinates
-                        .search_areas
-                        .entries()
-                        .find(|(id, _, _)| !ids.contains(id))
-                        .map(|(id, _, _)| DataSelection::SearchArea(id))
-                }),
-            DataIdSet::Mask(ids) => program
-                .masks
-                .entries()
-                .find(|(id, _, _)| !ids.contains(id))
-                .map(|(id, _, _)| DataSelection::Mask(id)),
-            DataIdSet::Atlas(ids) => program
-                .atlases
-                .entries()
-                .find(|(id, _, _)| !ids.contains(id))
-                .map(|(id, _, _)| DataSelection::Atlas(id)),
-            DataIdSet::OverlayButton(ids) => program
-                .overlay_buttons
-                .entries()
-                .find(|(id, _, _)| !ids.contains(id))
-                .map(|(id, _, _)| DataSelection::OverlayButton(id)),
-        };
-        if let Some(selection) = found {
+        let mut held = entities_of(program, kind, bucket).into_iter();
+        if let Some((selection, _)) = held.find(|(entity, _)| !before.contains(entity)) {
             self.selected_data = Some(selection);
             self.data_tab = selection.tab();
             self.selected_variant = None;
@@ -454,95 +309,52 @@ impl SqyreApp {
     /// Duplicate the entity `path` names, beside it, one commit,
     /// selected. An icon variant duplicates its file the same way.
     pub(crate) fn duplicate_data(&mut self, target: DataTarget) {
-        if matches!(target, DataTarget::OverlayButton(_, _)) {
-            return;
-        }
         let scope = target.path();
-        let program_id = target.program();
-        let before = match target {
-            DataTarget::Variant(_, item, _) => {
-                let ids: HashSet<EntityId<kind::Variant>> = self
-                    .core
-                    .library
-                    .handle
-                    .library()
-                    .variants(item)
-                    .map(|variants| variants.entries().map(|(id, _, ())| id).collect())
-                    .unwrap_or_default();
-                DataIdSet::Variant(ids)
+        let library = self.core.library.handle.library().clone();
+        match target {
+            DataTarget::Program(id) => {
+                let before = existing_program_ids(&library);
+                let op = Op::duplicate(library.target(id).expect("program held"));
+                if self.core.commit(vec![op], &scope) {
+                    self.select_new_program(&before);
+                }
             }
-            DataTarget::Program(_) => {
-                DataIdSet::Program(existing_program_ids(self.core.library.handle.library()))
-            }
-            DataTarget::Item(_, _)
-            | DataTarget::Point(_, _)
-            | DataTarget::SearchArea(_, _)
-            | DataTarget::Mask(_, _)
-            | DataTarget::Atlas(_, _)
-            | DataTarget::OverlayButton(_, _) => {
-                let library = self.core.library.handle.library().clone();
-                let bucket = self.data_bucket;
-                let (_, program) = library
-                    .programs()
+            DataTarget::Entity(program_id, entity) => {
+                let op = match entity {
+                    DataSelection::Item(id) => library.target(id).map(Op::duplicate),
+                    DataSelection::Point(id) => library.target(id).map(Op::duplicate),
+                    DataSelection::SearchArea(id) => library.target(id).map(Op::duplicate),
+                    DataSelection::Mask(id) => library.target(id).map(Op::duplicate),
+                    DataSelection::Atlas(id) => library.target(id).map(Op::duplicate),
+                    // Its kind has no duplicate op.
+                    DataSelection::OverlayButton(_) => return,
+                };
+                let op = op.expect("duplicate target held");
+                let programs = library.programs();
+                let (_, program) = programs
                     .by_id(program_id)
                     .expect("duplicate target's program");
-                let kind = target.kind();
-                let kind = match kind {
-                    EntityKind::Of(kind) => kind,
-                    _ => unreachable!("entity target"),
-                };
-                capture_data_ids(program, bucket, kind)
+                let before = existing_entities(program, entity.kind(), self.data_bucket);
+                if self.core.commit(vec![op], &scope) {
+                    self.select_new_data_entity(program_id, entity.kind(), &before);
+                }
             }
-        };
-        let op = {
-            let library = self.core.library.handle.library().clone();
-            match target {
-                DataTarget::Program(id) => {
-                    Op::duplicate(library.target::<kind::Program>(id).expect("program held"))
+            DataTarget::Variant(_, item, id) => {
+                let op = Op::duplicate(library.target(id).expect("variant held"));
+                if !self.core.commit(vec![op], &scope) {
+                    return;
                 }
-                DataTarget::Item(_, id) => {
-                    Op::duplicate(library.target::<kind::Item>(id).expect("item held"))
-                }
-                DataTarget::Point(_, id) => {
-                    Op::duplicate(library.target::<kind::Point>(id).expect("point held"))
-                }
-                DataTarget::SearchArea(_, id) => Op::duplicate(
+                let held = |id| {
                     library
-                        .target::<kind::SearchArea>(id)
-                        .expect("search area held"),
-                ),
-                DataTarget::Mask(_, id) => {
-                    Op::duplicate(library.target::<kind::Mask>(id).expect("mask held"))
-                }
-                DataTarget::Atlas(_, id) => {
-                    Op::duplicate(library.target::<kind::Atlas>(id).expect("atlas held"))
-                }
-                DataTarget::OverlayButton(_, _) => {
-                    unreachable!("overlay buttons are not duplicable (guarded above)")
-                }
-                DataTarget::Variant(_, _, id) => {
-                    Op::duplicate(library.target::<kind::Variant>(id).expect("variant held"))
+                        .variants(item)
+                        .is_some_and(|v| v.by_id(id).is_some())
+                };
+                let now = self.core.library.handle.library().variants(item);
+                let made = now.and_then(|now| now.entries().find(|(id, _, ())| !held(*id)));
+                if let Some((id, _, ())) = made {
+                    self.selected_variant = Some(id);
                 }
             }
-        };
-        if !self.core.commit(vec![op], &scope) {
-            return;
-        }
-        match before {
-            DataIdSet::Program(ids) => self.select_new_program(&ids),
-            DataIdSet::Variant(ids) => {
-                if let DataTarget::Variant(_, item, _) = target {
-                    let library = self.core.library.handle.library().clone();
-                    if let Some(variants) = library.variants(item) {
-                        if let Some((id, _, ())) =
-                            variants.entries().find(|(id, _, ())| !ids.contains(id))
-                        {
-                            self.selected_variant = Some(id);
-                        }
-                    }
-                }
-            }
-            other => self.select_new_data_entity(program_id, &other),
         }
     }
 
@@ -604,41 +416,19 @@ impl SqyreApp {
                 let pending = PendingRename::Program { id, to };
                 self.commit_rename(&pending, &program_path(id));
             }
-            DataTarget::OverlayButton(_, _) => {
-                // Not a Rename-command kind: its macro picker
-                // renames it (see `rename_overlay_button`).
-            }
-            DataTarget::Item(_, _)
-            | DataTarget::Point(_, _)
-            | DataTarget::SearchArea(_, _)
-            | DataTarget::Mask(_, _)
-            | DataTarget::Atlas(_, _) => {
-                self.rename_data_entity(target);
+            // Not a Rename-command kind: its macro picker renames it
+            // (see `rename_overlay_button`).
+            DataTarget::Entity(_, DataSelection::OverlayButton(_)) => {}
+            DataTarget::Entity(_, entity) => {
+                let to = self.data_name.text.trim().to_string();
+                let library = self.core.library.handle.library();
+                if selection_name(library, entity).as_deref() == Some(to.as_str()) {
+                    return;
+                }
+                let pending = PendingRename::Entity { entity, to };
+                self.commit_rename(&pending, &target.path());
             }
         }
-    }
-
-    /// Rename a non-variant program entity to the name-row text
-    /// (through the rename door, `commit_rename`).
-    fn rename_data_entity(&mut self, target: DataTarget) {
-        let scope = target.path();
-        let to = self.data_name.text.trim().to_string();
-        let library = self.core.library.handle.library();
-        let current = match target {
-            DataTarget::Item(_, id) => selection_name(library, DataSelection::Item(id)),
-            DataTarget::Point(_, id) => selection_name(library, DataSelection::Point(id)),
-            DataTarget::SearchArea(_, id) => selection_name(library, DataSelection::SearchArea(id)),
-            DataTarget::Mask(_, id) => selection_name(library, DataSelection::Mask(id)),
-            DataTarget::Atlas(_, id) => selection_name(library, DataSelection::Atlas(id)),
-            DataTarget::Program(_)
-            | DataTarget::Variant(_, _, _)
-            | DataTarget::OverlayButton(_, _) => None,
-        };
-        if current.as_deref() == Some(to.as_str()) {
-            return;
-        }
-        let pending = PendingRename::Entity { target, to };
-        self.commit_rename(&pending, &scope);
     }
 
     /// Point the selected overlay button at the macro `picked`:
@@ -685,25 +475,7 @@ impl SqyreApp {
             return false;
         }
         let library = self.core.library.handle.library();
-        let name: Option<String> = match target {
-            DataTarget::Program(id) => library
-                .programs()
-                .by_id(id)
-                .map(|(name, _)| name.as_str().to_string()),
-            DataTarget::Variant(_, item, id) => library
-                .variants(item)
-                .and_then(|variants| variants.by_id(id))
-                .map(|(name, ())| name.as_str().to_string()),
-            DataTarget::Item(_, id) => selection_name(library, DataSelection::Item(id)),
-            DataTarget::Point(_, id) => selection_name(library, DataSelection::Point(id)),
-            DataTarget::SearchArea(_, id) => selection_name(library, DataSelection::SearchArea(id)),
-            DataTarget::Mask(_, id) => selection_name(library, DataSelection::Mask(id)),
-            DataTarget::Atlas(_, id) => selection_name(library, DataSelection::Atlas(id)),
-            DataTarget::OverlayButton(_, id) => {
-                selection_name(library, DataSelection::OverlayButton(id))
-            }
-        };
-        let Some(name) = name else {
+        let Some(name) = target.name(library) else {
             return false;
         };
         let kind = target.kind();

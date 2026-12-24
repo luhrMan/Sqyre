@@ -6,6 +6,7 @@ mod tests;
 use sqyre_domain::{kind, EntityId, ProgramEntityKind, Resolution};
 use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
 
+use crate::data::entities::{data_target_at, entities_of, DataTarget};
 use crate::view::data::{program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow};
 use crate::SqyreApp;
 
@@ -25,39 +26,9 @@ pub(crate) fn active_bucket(
 
 /// Whether `program` has anything `tab` lists; Programs lists every one.
 fn tab_holds(program: &sqyre_domain::Program, tab: DataTab, primary: Option<Resolution>) -> bool {
-    let recorded = active_bucket(program, primary).and_then(|at| program.coordinates.get(&at));
-    match tab.entity_kind() {
-        None => true,
-        Some(ProgramEntityKind::Item) => program.items.iter().next().is_some(),
-        Some(ProgramEntityKind::Point) => {
-            recorded.is_some_and(|held| held.points.iter().next().is_some())
-        }
-        Some(ProgramEntityKind::SearchArea) => {
-            recorded.is_some_and(|held| held.search_areas.iter().next().is_some())
-        }
-        Some(ProgramEntityKind::Mask) => program.masks.iter().next().is_some(),
-        Some(ProgramEntityKind::Atlas) => program.atlases.iter().next().is_some(),
-        Some(ProgramEntityKind::OverlayButton) => program.overlay_buttons.iter().next().is_some(),
-    }
-}
-
-/// Whether `selection` still names an entity of `program` (a point
-/// or search area in any bucket).
-pub(crate) fn selection_exists(program: &sqyre_domain::Program, selection: DataSelection) -> bool {
-    match selection {
-        DataSelection::Item(id) => program.items.by_id(id).is_some(),
-        DataSelection::Point(id) => program
-            .coordinates
-            .values()
-            .any(|c| c.points.by_id(id).is_some()),
-        DataSelection::SearchArea(id) => program
-            .coordinates
-            .values()
-            .any(|c| c.search_areas.by_id(id).is_some()),
-        DataSelection::Mask(id) => program.masks.by_id(id).is_some(),
-        DataSelection::Atlas(id) => program.atlases.by_id(id).is_some(),
-        DataSelection::OverlayButton(id) => program.overlay_buttons.by_id(id).is_some(),
-    }
+    let bucket = active_bucket(program, primary);
+    tab.entity_kind()
+        .is_none_or(|kind| !entities_of(program, kind, bucket).is_empty())
 }
 
 impl SqyreApp {
@@ -77,15 +48,8 @@ impl SqyreApp {
             Segment::Program(id) => Some(*id),
             _ => None,
         });
-        let entity = match path.segments().last() {
-            Some(Segment::Item(id)) => Some(DataSelection::Item(*id)),
-            Some(Segment::Point(id)) => Some(DataSelection::Point(*id)),
-            Some(Segment::SearchArea(id)) => Some(DataSelection::SearchArea(*id)),
-            Some(Segment::Mask(id)) => Some(DataSelection::Mask(*id)),
-            Some(Segment::Atlas(id)) => Some(DataSelection::Atlas(*id)),
-            Some(Segment::OverlayButton(id)) => Some(DataSelection::OverlayButton(*id)),
-            _ => None,
-        };
+        let last = path.segments().last().copied();
+        let entity = last.and_then(DataSelection::at);
         if let Some(selection) = entity {
             let Some(program_id) = program_id.or(self.selected_program) else {
                 return true;
@@ -112,27 +76,21 @@ impl SqyreApp {
             }
             return true;
         }
-        match path.segments().last() {
-            Some(Segment::Variant(id)) => {
-                let variant_id = *id;
-                let item_id = path.segments().iter().find_map(|segment| match segment {
-                    Segment::Item(id) => Some(*id),
-                    _ => None,
-                });
-                if let (Some(program_id), Some(item_id)) = (program_id, item_id) {
-                    self.selected_program = Some(program_id);
+        match last {
+            Some(Segment::Variant(_)) => {
+                if let Some(DataTarget::Variant(program, item, variant)) = data_target_at(path) {
+                    let item = DataSelection::Item(item);
+                    self.selected_program = Some(program);
                     self.selected_broken_program = None;
-                    let item = DataSelection::Item(item_id);
                     self.selected_data = Some(item);
                     if !self.data_tab.lists(item) {
                         self.data_tab = DataTab::Items;
                     }
-                    self.selected_variant = Some(variant_id);
+                    self.selected_variant = Some(variant);
                 }
                 true
             }
             Some(Segment::Program(id)) => {
-                let id = *id;
                 if self.selected_program != Some(id) || self.selected_broken_program.is_some() {
                     let program = self.core.library.handle.library().programs().by_id(id);
                     let bucket = program
@@ -223,9 +181,12 @@ impl SqyreApp {
             return;
         };
         let matches = |name: &str| query.trim().is_empty() || name_matches(&query, name);
-        let mut rows: Vec<DataEntityRow> = Vec::new();
-        let path_of = |segment: Segment| program_path(program_id).child(segment);
-        match kind {
+        let row = |entity: DataSelection, name: &str| DataEntityRow {
+            path: entity.path(program_id),
+            label: name.to_string(),
+            problem: None,
+        };
+        self.data_rows = match kind {
             ProgramEntityKind::Item => {
                 struct Row {
                     id: EntityId<kind::Item>,
@@ -290,89 +251,20 @@ impl SqyreApp {
                         });
                     }
                 }
-                rows.extend(items.into_iter().map(|row| DataEntityRow {
-                    path: path_of(Segment::Item(row.id)),
-                    label: row.name,
-                    problem: None,
-                }));
+                let items = items.iter();
+                items
+                    .map(|item| row(DataSelection::Item(item.id), &item.name))
+                    .collect()
             }
-            ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
-                let coordinates = self
-                    .data_bucket
-                    .and_then(|bucket| program.coordinates.get(&bucket));
-                if let Some(coordinates) = coordinates {
-                    match kind {
-                        ProgramEntityKind::Point => {
-                            for (id, name, _) in coordinates.points.entries() {
-                                if matches(name.as_str()) {
-                                    rows.push(DataEntityRow {
-                                        path: path_of(Segment::Point(id)),
-                                        label: name.as_str().to_string(),
-                                        problem: None,
-                                    });
-                                }
-                            }
-                        }
-                        _ => {
-                            for (id, name, _) in coordinates.search_areas.entries() {
-                                if matches(name.as_str()) {
-                                    rows.push(DataEntityRow {
-                                        path: path_of(Segment::SearchArea(id)),
-                                        label: name.as_str().to_string(),
-                                        problem: None,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
+            _ => {
+                let mut listed = entities_of(program, kind, self.data_bucket);
+                listed.retain(|(_, name)| matches(name));
                 if self.entity_sorts[index] == SortDir::Descending {
-                    rows.reverse();
+                    listed.reverse();
                 }
+                let listed = listed.into_iter();
+                listed.map(|(entity, name)| row(entity, name)).collect()
             }
-            ProgramEntityKind::Mask => {
-                for (id, name, _) in program.masks.entries() {
-                    if matches(name.as_str()) {
-                        rows.push(DataEntityRow {
-                            path: path_of(Segment::Mask(id)),
-                            label: name.as_str().to_string(),
-                            problem: None,
-                        });
-                    }
-                }
-                if self.entity_sorts[index] == SortDir::Descending {
-                    rows.reverse();
-                }
-            }
-            ProgramEntityKind::Atlas => {
-                for (id, name, _) in program.atlases.entries() {
-                    if matches(name.as_str()) {
-                        rows.push(DataEntityRow {
-                            path: path_of(Segment::Atlas(id)),
-                            label: name.as_str().to_string(),
-                            problem: None,
-                        });
-                    }
-                }
-                if self.entity_sorts[index] == SortDir::Descending {
-                    rows.reverse();
-                }
-            }
-            ProgramEntityKind::OverlayButton => {
-                for (id, name, _) in program.overlay_buttons.entries() {
-                    if matches(name.as_str()) {
-                        rows.push(DataEntityRow {
-                            path: path_of(Segment::OverlayButton(id)),
-                            label: name.as_str().to_string(),
-                            problem: None,
-                        });
-                    }
-                }
-                if self.entity_sorts[index] == SortDir::Descending {
-                    rows.reverse();
-                }
-            }
-        }
-        self.data_rows = rows;
+        };
     }
 }

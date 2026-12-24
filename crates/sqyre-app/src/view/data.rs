@@ -204,7 +204,7 @@ pub fn broken_program_path() -> Path {
 /// search area's identity is its entry in one resolution bucket —
 /// the bucket the Data Editor lists and edits (`shell.md`): rename,
 /// duplicate and delete still act at every resolution in persist.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DataSelection {
     Item(EntityId<kind::Item>),
     Point(EntityId<kind::Point>),
@@ -215,6 +215,31 @@ pub enum DataSelection {
 }
 
 impl DataSelection {
+    /// The entity `segment` names, if it names one.
+    pub fn at(segment: Segment) -> Option<Self> {
+        Some(match segment {
+            Segment::Item(id) => DataSelection::Item(id),
+            Segment::Point(id) => DataSelection::Point(id),
+            Segment::SearchArea(id) => DataSelection::SearchArea(id),
+            Segment::Mask(id) => DataSelection::Mask(id),
+            Segment::Atlas(id) => DataSelection::Atlas(id),
+            Segment::OverlayButton(id) => DataSelection::OverlayButton(id),
+            _ => return None,
+        })
+    }
+
+    /// Its kind.
+    pub fn kind(self) -> ProgramEntityKind {
+        match self {
+            DataSelection::Item(_) => ProgramEntityKind::Item,
+            DataSelection::Point(_) => ProgramEntityKind::Point,
+            DataSelection::SearchArea(_) => ProgramEntityKind::SearchArea,
+            DataSelection::Mask(_) => ProgramEntityKind::Mask,
+            DataSelection::Atlas(_) => ProgramEntityKind::Atlas,
+            DataSelection::OverlayButton(_) => ProgramEntityKind::OverlayButton,
+        }
+    }
+
     /// The tab that lists it.
     pub fn tab(self) -> DataTab {
         match self {

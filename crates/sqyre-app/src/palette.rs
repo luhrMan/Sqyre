@@ -5,13 +5,13 @@ mod tests;
 
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityId};
+use sqyre_domain::{kind, EntityId, ProgramEntityKind};
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, ButtonIcon, Command, PaletteRowView, Path, Segment,
 };
 
 use crate::catalog::item_icon;
-use crate::data::entities::selection_name;
+use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -165,49 +165,24 @@ impl SqyreApp {
                 action: PaletteAction::Program(program_id),
                 jump: true,
             });
-            let mut entity = |tab: DataTab, selection: DataSelection| {
-                let icon = match selection {
-                    DataSelection::Item(id) => {
-                        item_icon(&library, &self.core.library.item_icons, id)
-                    }
-                    _ => None,
-                };
-                entries.push(PaletteEntry {
-                    label: selection_name(&library, selection).unwrap_or_default(),
-                    hint: format!(
-                        "{} · {}",
-                        tab.entity_kind()
-                            .map(|kind| kind.spec().title)
-                            .unwrap_or_default(),
-                        program_name.as_str()
-                    ),
-                    icon: tab.icon(),
-                    saved_icon: icon.or_else(|| program_icon.clone()),
-                    action: PaletteAction::DataEntity(selection.path(program_id)),
-                    jump: true,
-                });
-            };
-            for (id, _, _) in program.items.entries() {
-                entity(DataTab::Items, DataSelection::Item(id));
-            }
-            if let Some(bucket) = active_bucket(program, self.primary_resolution)
-                .and_then(|resolution| program.coordinates.get(&resolution))
-            {
-                for (id, _, _) in bucket.points.entries() {
-                    entity(DataTab::Points, DataSelection::Point(id));
+            let bucket = active_bucket(program, self.primary_resolution);
+            for kind in ProgramEntityKind::ALL {
+                for (entity, name) in entities_of(program, kind, bucket) {
+                    let icon = match entity {
+                        DataSelection::Item(id) => {
+                            item_icon(&library, &self.core.library.item_icons, id)
+                        }
+                        _ => None,
+                    };
+                    entries.push(PaletteEntry {
+                        label: name.to_string(),
+                        hint: format!("{} · {program_name}", kind.spec().title),
+                        icon: entity.tab().icon(),
+                        saved_icon: icon.or_else(|| program_icon.clone()),
+                        action: PaletteAction::DataEntity(entity.path(program_id)),
+                        jump: true,
+                    });
                 }
-                for (id, _, _) in bucket.search_areas.entries() {
-                    entity(DataTab::SearchAreas, DataSelection::SearchArea(id));
-                }
-            }
-            for (id, _, _) in program.masks.entries() {
-                entity(DataTab::Masks, DataSelection::Mask(id));
-            }
-            for (id, _, _) in program.atlases.entries() {
-                entity(DataTab::Atlases, DataSelection::Atlas(id));
-            }
-            for (id, _, _) in program.overlay_buttons.entries() {
-                entity(DataTab::OverlayButtons, DataSelection::OverlayButton(id));
             }
         }
         self.palette_entries = entries;
