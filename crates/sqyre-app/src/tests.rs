@@ -486,8 +486,8 @@ fn command_enablement_on_a_readonly_library() {
     let data = DataDir::at(dir.path().join("data"));
     data.create().expect("data dir");
     std::fs::write(data.db_file(), "this is not a db\n").expect("bad db");
-    let mut app = SqyreApp::load_headless(&data).expect("app opens read-only");
-    assert!(!app.writable(), "no writer");
+    let app = SqyreApp::load_headless(&data).expect("app opens read-only");
+    assert!(!app.gate().writable, "no writer");
     assert!(
         !app.command_enabled(&Path::root(), Command::New),
         "readonly-new"
@@ -504,10 +504,10 @@ fn command_enablement_on_a_readonly_library() {
 fn reload_clears_undo() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    assert!(app.undo_state().can_undo, "the create is one undo step");
+    assert!(app.gate().undo.can_undo, "the create is one undo step");
     app.reload_library();
     assert!(
-        !app.undo_state().can_undo,
+        !app.gate().undo.can_undo,
         "a reload starts with empty history"
     );
     assert!(

@@ -219,7 +219,7 @@ impl SqyreApp {
     /// pick while one runs, or while a macro runs or the library
     /// is read-only, starts nothing (its button stands disabled).
     fn start_image_pick(&mut self, target: ImagePickTarget, title: &'static str) {
-        if self.image_pick.is_some() || self.running.is_some() || !self.writable() {
+        if self.image_pick.is_some() || !self.gate().may_change() {
             return;
         }
         let picker = self.core.platform.adapters.picker.clone();

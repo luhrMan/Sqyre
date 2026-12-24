@@ -17,6 +17,7 @@ mod draft_slot;
 mod env;
 mod field_path;
 mod files;
+mod gate;
 mod hooks;
 mod logs;
 mod macros;
@@ -1778,27 +1779,14 @@ impl SqyreApp {
         self.draft.measure();
     }
 
-    fn writable(&mut self) -> bool {
-        self.core.library.handle.writer().is_some()
-    }
-
-    fn undo_state(&mut self) -> sqyre_persist::UndoState {
-        self.core
-            .library
-            .handle
-            .writer()
-            .map(|writer| writer.undo_state())
-            .unwrap_or_default()
-    }
-
-    fn command_enabled(&mut self, path: &Path, command: Command) -> bool {
-        let running = self.running.is_some();
+    fn command_enabled(&self, path: &Path, command: Command) -> bool {
+        let gate = self.gate();
         match command {
-            Command::New => self.writable() && !running,
+            Command::New => gate.may_change(),
             Command::Duplicate | Command::Rename => {
                 // A Data Editor target by its path, else a macro.
                 if let Some(target) = data_target_at(path) {
-                    return self.data_command_may(target, command) && self.writable() && !running;
+                    return self.data_command_may(target, command) && gate.may_change();
                 }
                 self.macro_at(path).is_some_and(|id| {
                     self.core
@@ -1808,8 +1796,7 @@ impl SqyreApp {
                         .macros()
                         .by_id(id)
                         .is_some()
-                }) && self.writable()
-                    && !running
+                }) && gate.may_change()
             }
             Command::Delete => {
                 // A broken program's only command, a Data Editor
@@ -1821,10 +1808,10 @@ impl SqyreApp {
                     .any(|segment| matches!(segment, Segment::Field("broken-program")))
                     && self.selected_broken_program.is_some();
                 if broken_program {
-                    return self.writable() && !running;
+                    return gate.may_change();
                 }
                 if let Some(target) = data_target_at(path) {
-                    return self.data_command_may(target, command) && self.writable() && !running;
+                    return self.data_command_may(target, command) && gate.may_change();
                 }
                 // An action's delete (the Delete shortcut on the
                 // tree selection): every action but the root loop,
@@ -1847,7 +1834,7 @@ impl SqyreApp {
                                     && macro_.root.find_by_id(action_id).is_some()
                             })
                     });
-                    return exists && self.writable() && !running;
+                    return exists && gate.may_change();
                 }
                 // A declared variable's delete (the Variables view).
                 let variable_id = path.segments().iter().find_map(|segment| match segment {
@@ -1866,7 +1853,7 @@ impl SqyreApp {
                                 macro_.variable_decls.by_id(variable_id).is_some()
                             })
                     });
-                    return exists && self.writable() && !running;
+                    return exists && gate.may_change();
                 }
                 let loaded = self.macro_at(path).is_some_and(|id| {
                     self.core
@@ -1882,20 +1869,20 @@ impl SqyreApp {
                     .iter()
                     .any(|segment| matches!(segment, Segment::Field("broken")))
                     && self.selected_broken.is_some();
-                (loaded || broken) && self.writable() && !running
+                (loaded || broken) && gate.may_change()
             }
-            Command::Move => self.keyboard_move(path).is_some() && self.writable() && !running,
+            Command::Move => self.keyboard_move(path).is_some() && gate.may_change(),
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
                 {
-                    return self.writable() && !running && self.yaml_text != self.yaml_loaded_text;
+                    return gate.may_change() && self.yaml_text != self.yaml_loaded_text;
                 }
                 // By path: an action's strip saves its draft, a macro's
                 // strip the meta draft, a variable's strip the variable,
                 // a Data Editor entity's or program's strip the data draft.
                 if let Some(target) = data_target_at(path) {
                     let _ = target;
-                    return self.data_dirty() && self.writable() && !running;
+                    return self.data_dirty() && gate.may_change();
                 }
                 let has_action = path
                     .segments()
@@ -1906,11 +1893,11 @@ impl SqyreApp {
                     .iter()
                     .any(|segment| matches!(segment, Segment::Variable(_)));
                 if has_action {
-                    self.draft.is_dirty() && self.writable() && !running
+                    self.draft.is_dirty() && gate.may_change()
                 } else if has_variable {
-                    self.var_draft.is_some() && self.var_dirty && self.writable() && !running
+                    self.var_draft.is_some() && self.var_dirty && gate.may_change()
                 } else {
-                    self.meta_draft.is_dirty() && self.writable() && !running
+                    self.meta_draft.is_dirty() && gate.may_change()
                 }
             }
             Command::Revert => {
@@ -1933,23 +1920,17 @@ impl SqyreApp {
                     self.meta_draft.get().is_some()
                 }
             }
-            Command::Undo => {
-                let undo = self.undo_state();
-                self.writable() && !running && undo.can_undo
-            }
-            Command::Redo => {
-                let undo = self.undo_state();
-                self.writable() && !running && undo.can_redo
-            }
+            Command::Undo => gate.may_change() && gate.undo.can_undo,
+            Command::Redo => gate.may_change() && gate.undo.can_redo,
             Command::RunMacro => {
-                !running
+                !gate.running
                     && self.macro_at(path).is_some_and(|id| {
                         self.macro_names
                             .iter()
                             .any(|(mid, _, runnable, _)| *mid == id && *runnable)
                     })
             }
-            Command::StopRun => running,
+            Command::StopRun => gate.running,
             Command::DismissWarnings => self
                 .core
                 .report
@@ -2262,7 +2243,7 @@ impl App for SqyreApp {
         let undo = if self.running.is_some() {
             sqyre_persist::UndoState::default()
         } else {
-            self.undo_state()
+            self.gate().undo
         };
         let selected = self.selected_macro;
         let macro_path = selected.map(Path::macro_);
@@ -2322,7 +2303,7 @@ impl App for SqyreApp {
                 .map(|(name, value)| (name.as_str().to_string(), value))
                 .collect();
         }
-        let yaml_can_apply = self.yaml_text != self.yaml_loaded_text && self.writable();
+        let yaml_can_apply = self.yaml_text != self.yaml_loaded_text && self.gate().writable;
         let yaml_apply_path = match &self.yaml_source {
             Some(YamlSource::Loaded(id)) => Path::macro_(*id),
             Some(YamlSource::Broken(_)) => broken_path(),
@@ -2367,8 +2348,7 @@ impl App for SqyreApp {
                     !matches!(draft, DataDraft::Program(_) | DataDraft::OverlayButton(_))
                 }) && self
                     .command_enabled(&entity_path, Command::Rename);
-                let image_actions_enabled =
-                    self.writable() && self.running.is_none() && self.image_pick.is_none();
+                let image_actions_enabled = self.gate().may_change() && self.image_pick.is_none();
                 let variant_rename_enabled = match (
                     self.selected_program,
                     self.selected_data,

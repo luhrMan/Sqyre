@@ -99,7 +99,7 @@ fn yaml_builder_applies_the_edited_document() {
         assert_eq!(macro_.meta.global_delay, 7, "edited document committed");
         let _ = macro_id;
     }
-    assert!(harness.state_mut().undo_state().can_undo, "one undo step");
+    assert!(harness.state().gate().undo.can_undo, "one undo step");
 }
 
 /// The YAML builder's Apply is click-only (surfaces.md): Enter in
