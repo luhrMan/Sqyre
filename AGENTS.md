@@ -5,6 +5,23 @@ Sqyre is a Rust Cargo workspace: an egui desktop automation app plus Android
 Android: [`docs/ANDROID.md`](docs/ANDROID.md); crate tree: [`structure/README.md`](structure/README.md).
 Do not add a second implementation language or build stack.
 
+## Devcontainer, not host
+
+Run every build, gate, `cargo`/`make` command and tool or version check in the devcontainer.
+Do not probe the host for toolchains, libraries or packages, try there first, or fall back to it: what the host has is irrelevant.
+From a host shell at the main checkout's root:
+
+```bash
+C=$(docker ps -aq --filter label=devcontainer.config_file="$PWD/.devcontainer/desktop/devcontainer.json" | head -1)
+docker start "$C" && docker exec -u vscode -w /workspace "$C" bash -lc 'make check'
+```
+
+- Use `android/devcontainer.json` in the filter for `make android-check` and `make android`; the desktop image has no NDK.
+- `$C` empty → ask the user to open the devcontainer; do not build on the host.
+- Tool missing in the container → add it to `.devcontainer/Dockerfile`; do not install it on the host.
+- Already in `/workspace` → run commands directly.
+- File reads, edits, searches and git need no container.
+
 ## Done
 
 Work is done when `make fmt && make check && make test` pass. Also, when it applies:
