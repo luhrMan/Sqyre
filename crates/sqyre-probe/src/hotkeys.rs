@@ -1,14 +1,9 @@
 //! Hotkeys check: start the global hook (or infer it in-app).
 
 use crate::{timed, CapStatus, Capability, CapabilityResult};
-use sqyre_hotkeys::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
+use sqyre_hotkeys::{HotkeyBackend, OsHooks};
 use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
-
-/// The hook the app's [`sqyre_hotkeys::default_hotkeys`] would start.
-fn default_service() -> Box<dyn HotkeyService> {
-    sqyre_hotkeys::default_hotkeys().0
-}
 
 /// The evdev hook reads `/dev/input`; say so up front when it cannot.
 fn evdev_unreadable(backend: HotkeyBackend) -> Option<CapabilityResult> {
@@ -25,7 +20,7 @@ pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<Capability, CapabilityR
     caps.insert(
         Capability::HotkeysStart,
         timed(|| {
-            let backend = default_service().backend();
+            let backend = OsHooks::backend();
             if let Some(fail) = evdev_unreadable(backend) {
                 return fail;
             }
@@ -41,38 +36,29 @@ pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<Capability, CapabilityR
     );
 }
 
+/// Start and stop the hooks the app runs.
 pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<Capability, CapabilityResult>) {
     caps.insert(
         Capability::HotkeysStart,
         timed(|| {
-            let mut hk = default_service();
-            let backend = hk.backend();
-            if let Some(fail) = evdev_unreadable(backend) {
-                return fail;
-            }
-            let backend = backend.as_str();
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                hk.start(HotkeyCallbacks::default()).map(|()| hk)
-            }));
-            match result {
-                Ok(Ok(mut hk)) => {
+            let backend = OsHooks::backend().as_str();
+            match OsHooks::check() {
+                Ok(()) => {
                     cap_log("HOTKEY", "ok", &format!("backend={backend}"));
-                    hk.stop();
                     CapabilityResult {
                         status: CapStatus::Ok,
                         backend: Some(backend.into()),
                         ..CapabilityResult::default()
                     }
                 }
-                Ok(Err(e)) => {
-                    cap_log("HOTKEY", "fail", &format!("error={e}"));
-                    CapabilityResult::fail(e.to_string())
-                }
-                Err(_) => {
-                    cap_log("HOTKEY", "fail", "reason=backend_panicked");
-                    CapabilityResult::fail(
-                        "hotkey backend panicked (no display / headless environment?)",
-                    )
+                Err(e) => {
+                    let error = e.with_causes();
+                    cap_log(
+                        "HOTKEY",
+                        "fail",
+                        &format!("backend={backend} error={error}"),
+                    );
+                    CapabilityResult::fail(error)
                 }
             }
         }),
@@ -89,14 +75,11 @@ mod tests {
         let mut caps = BTreeMap::new();
         probe_hotkeys_inferred(&mut caps);
         let cap = caps.get(&Capability::HotkeysStart).expect("hotkeys cap");
-        if evdev_unreadable(default_service().backend()).is_some() {
+        if evdev_unreadable(OsHooks::backend()).is_some() {
             assert_eq!(cap.status, CapStatus::Fail);
         } else {
             assert_eq!(cap.status, CapStatus::Ok);
-            assert_eq!(
-                cap.backend.as_deref(),
-                Some(default_service().backend().as_str())
-            );
+            assert_eq!(cap.backend.as_deref(), Some(OsHooks::backend().as_str()));
             assert!(cap.reason.as_deref().unwrap_or("").contains("inferred"));
         }
     }

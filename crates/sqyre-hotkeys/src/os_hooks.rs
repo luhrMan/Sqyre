@@ -1,8 +1,12 @@
 //! The OS hooks feeding the one router.
 
-use crate::{HookEvent, HookTap, OsHotkeys, TapError, TapHandle};
+#[cfg(target_os = "linux")]
+use crate::hooks::session_backend;
+#[cfg(target_os = "windows")]
+use crate::win_hooks::session_backend;
+use crate::{HookEvent, HookTap, HotkeyBackend, OsHotkeys, TapError, TapHandle};
 use parking_lot::Mutex;
-use sqyre_bridges::{Bridges, Fired, Router};
+use sqyre_bridges::{Bridges, ContinueSource, Fired, Router};
 use std::sync::Arc;
 
 /// Why the OS hooks did not start, or stopped on their own.
@@ -12,6 +16,19 @@ pub enum HooksError {
     Start(#[source] TapError),
     #[error("the global key hooks stopped")]
     Ended(#[source] TapError),
+}
+
+impl HooksError {
+    /// This error and every cause under it, on one line.
+    pub fn with_causes(&self) -> String {
+        let mut message = self.to_string();
+        let mut cause = std::error::Error::source(self);
+        while let Some(source) = cause {
+            message.push_str(&format!(": {source}"));
+            cause = source.source();
+        }
+        message
+    }
 }
 
 /// The running OS hooks; dropping it stops them.
@@ -47,6 +64,30 @@ impl OsHooks {
         let tap = OsHotkeys::tap(tap).map_err(HooksError::Start)?;
         Ok(Self { _tap: tap })
     }
+
+    /// The OS hook [`start`](Self::start) watches in this session.
+    pub fn backend() -> HotkeyBackend {
+        session_backend()
+    }
+
+    /// Start the hooks, stop them, and report why they could not watch.
+    ///
+    /// On Linux the watch opens its devices on its own thread, so `start`
+    /// alone says nothing about them. It opens them before it first looks
+    /// for a stop, and dropping the hooks waits for that thread, so a
+    /// failure to open is always in by then.
+    pub fn check() -> Result<(), HooksError> {
+        let ended = Arc::new(Mutex::new(None));
+        let slot = Arc::clone(&ended);
+        let hooks = Self::start(
+            Bridges::new(ContinueSource::Keys),
+            Arc::new(|_| {}),
+            Arc::new(move |e| *slot.lock() = Some(e)),
+        )?;
+        drop(hooks);
+        let ended = ended.lock().take();
+        ended.map_or(Ok(()), Err)
+    }
 }
 
 /// The kept hook event, in the bridges' event type. Both speak the new keys.
@@ -80,7 +121,7 @@ fn deliver(feed: &Feed, event: HookEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_bridges::{Chord, ChordBinding, ContinueSource, Stop};
+    use sqyre_bridges::{Chord, ChordBinding, Stop};
     use sqyre_domain::{EntityName, HotkeyTrigger, Key, MouseButton};
 
     fn feed(panic_key: Option<Key>) -> (Arc<Feed>, Bridges, Arc<Mutex<Vec<Fired>>>) {
@@ -121,6 +162,19 @@ mod tests {
             assert_eq!(fired[quiet], Fired::default(), "key {quiet}");
         }
         assert!(bridges.stop.is_raised());
+    }
+
+    #[test]
+    fn a_hooks_error_names_every_cause() {
+        let install = crate::HotkeyError::Install("denied".into());
+        #[cfg(target_os = "linux")]
+        let (tap, cause) = (TapError::Evdev(install), "the evdev input watch failed");
+        #[cfg(target_os = "windows")]
+        let (tap, cause) = (TapError::Install(install), "cannot install the hooks");
+        assert_eq!(
+            HooksError::Ended(tap).with_causes(),
+            format!("the global key hooks stopped: {cause}: denied")
+        );
     }
 
     #[test]

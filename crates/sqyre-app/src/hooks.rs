@@ -13,12 +13,7 @@ use crate::SqyreApp;
 /// Show a global hook failure with its cause, and log it.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn report_hooks_error(problems: &Mutex<Problems>, error: &sqyre_hotkeys::HooksError) {
-    let mut message = format!("Hotkeys and key recording are off: {error}");
-    let mut cause = std::error::Error::source(error);
-    while let Some(source) = cause {
-        message.push_str(&format!(": {source}"));
-        cause = source.source();
-    }
+    let message = format!("Hotkeys and key recording are off: {}", error.with_causes());
     sqyre_ports::diag::note(&format!("hooks: {message}"));
     problems.lock().error(Path::root(), message);
 }

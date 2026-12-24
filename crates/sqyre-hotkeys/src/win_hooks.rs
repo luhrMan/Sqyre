@@ -60,6 +60,11 @@ fn take_hhook(slot: &AtomicIsize) -> HHOOK {
     HHOOK(slot.swap(0, Ordering::SeqCst) as *mut _)
 }
 
+/// The hook [`OsHotkeys`] watches.
+pub(crate) fn session_backend() -> HotkeyBackend {
+    HotkeyBackend::Win32LlHook
+}
+
 pub struct OsHotkeys {
     stop: Arc<AtomicBool>,
     join: Mutex<Option<JoinHandle<()>>>,
@@ -101,7 +106,7 @@ impl HotkeyService for OsHotkeys {
     }
 
     fn backend(&self) -> HotkeyBackend {
-        HotkeyBackend::Win32LlHook
+        session_backend()
     }
 
     fn stop(&mut self) {

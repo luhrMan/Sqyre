@@ -3,6 +3,7 @@
 mod capability;
 mod capture;
 mod checksum;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod hotkeys;
 mod input;
 #[cfg(target_os = "linux")]
@@ -215,11 +216,17 @@ pub fn run_probe(opts: &ProbeOptions) -> ProbeReport {
     capture::probe_capture(&session, &mut caps, opts);
     window_list::probe_windows(&mut caps, opts);
     input::probe_input(&session, &mut caps);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     if opts.in_app {
         hotkeys::probe_hotkeys_inferred(&mut caps);
     } else {
         hotkeys::probe_hotkeys(&mut caps);
     }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    caps.insert(
+        Capability::HotkeysStart,
+        CapabilityResult::skip("no global key hook on this platform"),
+    );
     outline_grab::probe_outline_grab(&mut caps, opts);
     #[cfg(target_os = "linux")]
     linux_portal::probe_portal(&session, &mut caps, opts);

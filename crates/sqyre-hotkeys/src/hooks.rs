@@ -56,6 +56,15 @@ pub fn linux_uses_evdev_grab() -> bool {
         .is_some_and(|s| !s.is_empty())
 }
 
+/// The hook [`OsHotkeys`] watches in this session.
+pub(crate) fn session_backend() -> HotkeyBackend {
+    if linux_uses_evdev_grab() {
+        HotkeyBackend::Evdev
+    } else {
+        HotkeyBackend::X11Record
+    }
+}
+
 /// Whether `/dev/input` event nodes are readable (logind seat ACL and/or `input` group).
 ///
 /// Do **not** gate on `id -Gn` containing `input`: Toolbx and some Atomic hosts grant
@@ -212,11 +221,7 @@ impl HotkeyService for OsHotkeys {
     }
 
     fn backend(&self) -> HotkeyBackend {
-        if linux_uses_evdev_grab() {
-            HotkeyBackend::Evdev
-        } else {
-            HotkeyBackend::X11Record
-        }
+        session_backend()
     }
 
     fn stop(&mut self) {
