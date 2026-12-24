@@ -49,8 +49,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/sqyre-app/src/lib.rs::command_enablement_table`
 - the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  
-  `Test: crates/sqyre-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`  
-  `Test: crates/sqyre-app/src/lib.rs::palette_opens_filters_and_picks`
+  `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`  
+  `Test: crates/sqyre-app/src/palette/tests.rs::palette_opens_filters_and_picks`
 - the one where Delete is pressed on the selected action, then Ctrl/Cmd+Z → the delete asks first, Cancel keeps it, and undo undoes the last change  
   `Test: crates/sqyre-app/src/lib.rs::shell_shortcuts_delete_and_undo`
 - the one where a declared Number variable starts with a non-number → its row is marked, the macro does not run, and saving elsewhere does not rewrite it; an empty start is allowed  
@@ -101,7 +101,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line under the toolbar shows the newest problem
   `Test: crates/sqyre-app/src/lib.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
-  `Test: crates/sqyre-app/src/lib.rs::brand_button_opens_the_palette`
+  `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/sqyre-app/src/lib.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and the Temporary search area lands in the asking field
@@ -113,7 +113,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the Variables view shows with nothing selected, then the declared row "count: Text" is clicked → the right panel asks for a selection first, then shows count's form (its Initial value) over a draft of the declaration
   `Test: crates/sqyre-app/src/lib.rs::a_declared_variables_form_shows_on_the_right`
 - the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
-  `Test: crates/sqyre-app/src/lib.rs::palette_query_jumps_to_a_program_entity`
+  `Test: crates/sqyre-app/src/palette/tests.rs::palette_query_jumps_to_a_program_entity`
 - the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
   `Test: crates/sqyre-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown

@@ -81,7 +81,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - the one where a filter query is typed in another case, spaces around it → rows whose label or keywords hold it as a case-folding subsequence stay; the command palette's matches list A–Z the same way
   `Test: crates/sqyre-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
-  `Test: crates/sqyre-app/src/lib.rs::palette_rows_are_commands_then_jumps_a_to_z`
+  `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`
 - the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
   `Test: crates/sqyre-app/src/lib.rs::empty_and_no_match_states_say_so`
 - the one where a search row holds a query → its Clear button empties the query
