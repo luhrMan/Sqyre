@@ -246,7 +246,7 @@ pub(super) fn flush_relocate_visual(state: &mut HostState) {
 pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, bool)> {
     let p = state.query_pointer()?;
     let x11_pos = (p.x, p.y);
-    let btn1 = p.button1 || crate::host::left_button_down();
+    let btn1 = p.button1 || state.core.left_down();
     let portal = state.session.cursor(CursorSource::Session);
     let x11_moved = pointer_moved(state.last_x11_pos, Some(x11_pos));
     let portal_moved = pointer_moved(state.last_portal_pos, portal);
@@ -341,7 +341,7 @@ pub(super) fn begin_relocate_drag(
     }
     note(&format!(
         "overlay-x11: relocate-press id={id} ({via} coalesced-face) evdev_btn={}",
-        crate::host::left_button_down()
+        state.core.left_down()
     ));
     mark_site(&format!("overlay-x11:relocate-press:{id}"));
     state.drag = Some(DragState {

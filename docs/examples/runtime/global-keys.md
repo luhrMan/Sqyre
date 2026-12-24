@@ -18,6 +18,12 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - **Pressed during a run.** The running macro's own hotkey does what the setting says: nothing, stop the run, or stop it and start it again once it has ended. Every other macro's hotkey does nothing then, and does not start its macro afterwards.
 - Wayland evdev motion is relative counts, not desktop pixels, so the evdev hook sends no motion at all: macro recording and screen-click recording read the real pointer instead.
 
+- On Wayland the desktop can deliver shortcuts itself, where it offers that. Sqyre offers it each macro hotkey, plus stopping the run, the failsafe, and starting or ending a macro recording. The user can change their keys in the desktop's own settings, and Sqyre goes on showing the keys it suggested.
+- Sqyre asks the desktop once a macro has a hotkey, again when what it offers changes, and when Settings → Permissions → Set up shortcuts is clicked. A dismissed dialog is not shown again until one of those happens.
+- A macro hotkey the desktop delivers fires only from there; every other one, and all of them when the desktop stops delivering, fires from the hook. The hook always keeps the panic key and the failsafe.
+- Macros that share a chord are not offered, so they still come up together in the chooser. A lone Esc is not suggested as the stop shortcut, since the desktop would keep it from every other program.
+- The record shortcut starts a recording when it is let go and ends one when it is pressed, and its own keys are not recorded. It starts none while another recorder has the keys, a macro runs, no macro is selected, or a finished recording still waits for Add.
+
 ## Examples
 
 - the one where Wheat's switch is pressed in the macro list, then Farm's, then Farm's again → only Farm/Wheat's macro is armed, then everything in Farm (and still after Sqyre reopens), then every macro  
@@ -45,6 +51,18 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
   `Test: crates/sqyre-bridges/src/router/tests.rs::right_ctrl_is_its_own_key_and_a_chord_matches_either_side`
 - the one where an evdev hook sends a click with no spot and no motion → the recording and the point pick take the spot from the real pointer the UI reads  
   `Test: crates/sqyre-bridges/src/router/tests.rs::with_no_hook_motion_the_recorders_read_the_pointer`
+- the one where Farm and Mine share ctrl+f1, Fish has f2 and the panic key is Esc → the desktop is offered Fish on f2, stop with no keys suggested, the failsafe chord, and record; with F12 as the panic key, stop suggests F12  
+  `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::the_desktop_is_offered_unshared_hotkeys_stop_failsafe_and_record`
+- the one where the desktop delivers Farm's hotkey and the hook sees the same keys → Farm fires once; once the desktop stops delivering, the hook fires it  
+  `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::a_delivered_macro_fires_once_and_the_hook_skips_it`
+- the one where the desktop delivers stop or the failsafe → the run stops, once per press, and the panic key still works through the hook  
+  `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::stop_and_failsafe_raise_the_stop_and_the_hook_keeps_its_own`
+- the one where the record shortcut is Ctrl+F9, A is typed, and Ctrl+F9 is pressed again → the recording holds only A, and letting go starts no other  
+  `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::the_record_shortcut_starts_on_release_ends_on_press_and_records_neither`
+- the one where the record shortcut is pressed while a key recorder is open → no recording starts  
+  `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::the_record_shortcut_starts_nothing_while_a_recorder_has_the_keys`
+- the one where the record shortcut is pressed over a recording waiting for Add, during a run, or with no macro selected → nothing is recorded, the waiting recording is kept, and the status bar says why  
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go`
 
 ## Out of scope
 

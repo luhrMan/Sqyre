@@ -38,6 +38,7 @@ use crate::host_common::{
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_bg_rgb, tip_corner_px, ButtonPaint};
+use sqyre_domain::MouseButton;
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::{CaptureSession, CursorSource, MonitorLayout};
 use std::cell::Cell;
@@ -1126,7 +1127,7 @@ fn outside_press_sample(
     if let Some((x, y, btn1)) = ptr {
         return (btn1, Some((x, y)));
     }
-    let btn1 = crate::host::left_button_down();
+    let btn1 = state.core.left_down();
     match state.query_pointer() {
         Some(p) => (btn1 || p.button1, Some((p.x, p.y))),
         None => (btn1, None),

@@ -26,11 +26,10 @@ sqyre-theme = { path = "../sqyre-theme" }
 sqyre-capture = { path = "../sqyre-capture" }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
-# Desktop-only: the bundled UI font fallback and the recording
-# bridges' values (the Android host needs neither).
+# Desktop-only: the bundled UI font fallback and the bridges'
+# values (the Android host needs neither).
 epaint_default_fonts = "0.38"
 sqyre-bridges = { path = "../sqyre-bridges" }
-sqyre-hotkeys = { path = "../sqyre-hotkeys", features = ["hooks"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 sqyre-android = { path = "../sqyre-android" }

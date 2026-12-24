@@ -3,6 +3,8 @@
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
 use crate::{ButtonFace, OverlayButtonContextAction};
 use parking_lot::Mutex;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_bridges::PointerButtons;
 use sqyre_domain::{kind, EntityName};
 use sqyre_ports::{DesktopRect, MonitorLayout};
 use std::collections::HashMap;
@@ -61,6 +63,9 @@ pub struct HostQueues {
     /// the run session's own mark, updated by the app on launch/finish.
     /// Never a list selection (overlay-buttons.md).
     pub running_macro: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    /// Mouse buttons down as the app's OS hook sees them, over any window.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub pointer: PointerButtons,
     /// Context-menu picks (Open settings / Disable).
     pub pending_context: Arc<Mutex<Vec<OverlayButtonContextAction>>>,
     /// Image-gate found map (id → show). The app may swap in a new Arc.
@@ -79,6 +84,8 @@ impl HostQueues {
             pending: Arc::default(),
             pending_moves: Arc::default(),
             running_macro: Arc::default(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            pointer: PointerButtons::new(),
             pending_context: Arc::default(),
             visibility: Arc::default(),
             stop_raiser: Arc::new(|| {}),

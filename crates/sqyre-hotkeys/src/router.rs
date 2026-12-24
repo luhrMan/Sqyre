@@ -167,11 +167,6 @@ impl HookRouter {
     /// A mouse button. `at` (desktop pixels) also updates the pointer.
     fn on_button(&self, button: MouseButton, pressed: bool, at: Option<(i32, i32)>) {
         let b = &self.bridges;
-        match button {
-            MouseButton::Left => crate::pointer_buttons::set_left_button_down(pressed),
-            MouseButton::Right => crate::pointer_buttons::set_right_button_down(pressed),
-            MouseButton::Middle => {}
-        }
         if let Some((x, y)) = at {
             b.macro_record.set_last_pos(x, y);
             b.screen_click.on_mouse_move(x, y);

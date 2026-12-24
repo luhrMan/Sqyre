@@ -339,7 +339,7 @@ fn permitted_disallowed_methods(rel: &str) -> bool {
 #[test]
 fn platform_crate_edges_follow_the_layers() {
     // The app builds services from the platform crates, and the overlay
-    // hosts reach capture, hotkeys and android directly. Platform crates
+    // hosts reach capture and android directly. Platform crates
     // that speak the rewritten domain and ports may name those crates.
     const PLATFORM_DEPENDENTS: &[&str] = &["sqyre-app", "sqyre-overlay"];
 

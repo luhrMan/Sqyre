@@ -244,7 +244,7 @@ pub(super) fn host_loop(
                 last_btn3 = b3;
             } else if let Some((_, _, btn1)) = ptr {
                 last_btn1 = btn1;
-                last_btn3 = crate::host::right_button_down();
+                last_btn3 = state.core.queues.pointer.is_down(MouseButton::Right);
             }
             if state.menu.as_ref().is_some_and(|c| c.mapped) {
                 poll_menu_outside_dismiss(&mut state, ptr);

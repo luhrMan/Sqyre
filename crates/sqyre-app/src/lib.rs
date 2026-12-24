@@ -55,6 +55,7 @@ pub use android::{ActiveRun, AndroidKit, ShellEvents};
 pub use updates::AfterQuit;
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -354,6 +355,8 @@ pub struct SqyreApp {
     /// Macro chords the hooks fired, queued by the hook thread
     /// and drained into `chooser_queue` each frame.
     fired_queue: Arc<Mutex<Vec<EntityName<kind::Macro>>>>,
+    /// The desktop's record shortcut asked for a recording.
+    record_request: Arc<AtomicBool>,
     /// Fired macros not yet launched: singles launch at once,
     /// a chord's several wait in the chooser.
     chooser_queue: Vec<EntityName<kind::Macro>>,
@@ -515,6 +518,8 @@ impl SqyreApp {
         let overlay = sqyre_overlay::MacroOverlay::new(sqyre_overlay::OverlayServices {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             host: adapters.host.clone(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            pointer: bridges.pointer.clone(),
             focuser: adapters.windows.clone(),
             running: Arc::clone(&overlay_running),
             stop_raiser: {
@@ -707,6 +712,7 @@ impl SqyreApp {
             prompt_answers: Vec::new(),
             prompt_cells: Vec::new(),
             fired_queue: Arc::new(Mutex::new(Vec::new())),
+            record_request: Arc::default(),
             chooser_queue: Vec::new(),
             restart: None,
             chooser_rows: Vec::new(),
@@ -1783,22 +1789,7 @@ impl SqyreApp {
             .iter()
             .any(|segment| matches!(segment, Segment::Field("record-start")))
         {
-            if self.running.is_some() {
-                let scope = self
-                    .selected_macro
-                    .map(Path::macro_)
-                    .unwrap_or_else(Path::root);
-                self.core.report.error(scope, "Stop the run to record");
-            } else if seed::ensure_temporary_program(
-                &mut self.core.library.handle,
-                &mut self.core.library.live_filters,
-            )
-            .is_ok()
-                && self.has_hooks()
-            {
-                self.opening(Surface::Recording, None);
-                self.core.platform.bridges.recording.arm();
-            }
+            self.start_recording();
             return;
         }
         if path
@@ -2334,6 +2325,7 @@ impl App for SqyreApp {
         // run Prompt's drafts, and the Logs window's follow.
         self.poll_permissions();
         self.drain_fired();
+        self.drain_record_request();
         self.sync_prompt();
         self.sync_logs();
         self.sync_window_picker();

@@ -716,7 +716,7 @@ fn poll_context_menu_escape(state: &mut HostState) {
 ///
 /// Complements `SetCapture` for cases where the game eats mouse messages.
 fn poll_context_menu_outside_dismiss(state: &mut HostState) {
-    let (btn1, pos) = pointer_sample();
+    let (btn1, pos) = pointer_sample(state);
     let Some(ctx) = state.context.as_mut().filter(|m| m.mapped) else {
         return;
     };
@@ -729,8 +729,8 @@ fn poll_context_menu_outside_dismiss(state: &mut HostState) {
 }
 
 /// Global left button and cursor position for outside-press polling.
-fn pointer_sample() -> (bool, Option<(i32, i32)>) {
-    let btn1 = crate::host::left_button_down();
+fn pointer_sample(state: &HostState) -> (bool, Option<(i32, i32)>) {
+    let btn1 = state.core.left_down();
     let mut pt = POINT::default();
     // SAFETY: `pt` is a valid out-param for the cursor position.
     let pos = unsafe { GetCursorPos(&mut pt) }
@@ -740,7 +740,7 @@ fn pointer_sample() -> (bool, Option<(i32, i32)>) {
 }
 
 fn poll_hub_fan_outside_dismiss(state: &mut HostState) {
-    let (btn1, pos) = pointer_sample();
+    let (btn1, pos) = pointer_sample(state);
     crate::host_core::poll_hub_fan_dismiss(state, btn1, pos);
 }
 

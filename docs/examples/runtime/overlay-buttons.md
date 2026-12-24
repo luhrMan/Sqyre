@@ -8,7 +8,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Pressing
 
-- Every overlay target (button, hub, menu row) follows [../ui/surfaces.md](../ui/surfaces.md), including that an outside press closes an open fan or menu. A press on a menu title does nothing.
+- Every overlay target (button, hub, menu row) follows [../ui/surfaces.md](../ui/surfaces.md), including that an outside press closes an open fan or menu, whichever window it lands on. A press on a menu title does nothing.
 - What a button press does: stop the run when a macro is running and press-to-stop is on; nothing on the busy button; otherwise fire the button's macro.
 - Input repeated before the app drains the queue collapses to one entry (hub toggles, fan dismisses); a menu closes once per outside press.
 - A button's context menu offers Disable and Open settings for that button. Cancel and Esc (Windows) close a menu without a pick.
@@ -47,6 +47,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - the one where a press lands outside an open fan or menu → it dismisses once, and a press on the menu title does nothing
   `Test: crates/sqyre-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`  
   `Test: crates/sqyre-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`
+- the one where the fan is open and the press lands on another program's window → the fan closes
+  `Test: crates/sqyre-overlay/src/macro_overlay.rs::a_press_the_app_hook_sees_outside_the_open_fan_dismisses_it`
 - the one where hub toggles arrive twice before the queue drains → they coalesce to one entry
   `Test: crates/sqyre-overlay/src/host_core.rs::two_hub_toggles_queue_one_entry`  
   `Test: crates/sqyre-overlay/src/host_press.rs::hub_click_coalesce_keeps_one`

@@ -11,7 +11,7 @@ description = "Global hotkeys (Esc stop / failsafe); stubs for CI"
 default = []
 # Enable OS-level hooks (needs display / input permissions).
 hooks = ["dep:sqyre-capture", "dep:evdev-rs", "dep:epoll", "dep:sqyre-bridges"]
-# Wayland: macro chords via the GlobalShortcuts portal (compositor-owned, user-editable).
+# Wayland: macro, stop and record shortcuts via the GlobalShortcuts portal (compositor-owned, user-editable).
 portal-shortcuts = ["hooks", "dep:ashpd", "dep:pollster", "dep:futures-util", "dep:async-io"]
 
 [lints]

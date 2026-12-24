@@ -5,6 +5,7 @@
 mod tests;
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 
 use crate::overlay::nearest_point;
 use sqyre_bridges::Chord;
@@ -18,7 +19,7 @@ use crate::field_path::{coord_target_at, key_field_at, set_coord_field, set_key_
 use crate::macros::meta::macro_setting_segments;
 use crate::surfaces::Surface;
 use crate::view::summary::build_tree_rows;
-use crate::{recorder, SqyreApp};
+use crate::{recorder, seed, SqyreApp};
 
 /// Where a key recording goes when saved (`recording-input.md`):
 /// back to the form field that started it (its walk segments
@@ -467,6 +468,46 @@ impl SqyreApp {
         let rel_x = (x - rect.x).clamp(0, rect.w.max(1) - 1);
         let rel_y = (y - rect.y).clamp(0, rect.h.max(1) - 1);
         (index, rel_x, rel_y)
+    }
+
+    /// Start recording a macro, unless a run has the input.
+    pub(crate) fn start_recording(&mut self) {
+        if self.running.is_some() {
+            let scope = self
+                .selected_macro
+                .map(Path::macro_)
+                .unwrap_or_else(Path::root);
+            self.core.report.error(scope, "Stop the run to record");
+        } else if seed::ensure_temporary_program(
+            &mut self.core.library.handle,
+            &mut self.core.library.live_filters,
+        )
+        .is_ok()
+            && self.has_hooks()
+        {
+            self.opening(Surface::Recording, None);
+            let bridges = &self.core.platform.bridges;
+            bridges.recording.arm_over(bridges.chords.pressed_keys());
+        }
+    }
+
+    /// The desktop's record shortcut: it starts a recording only where one
+    /// has a macro to go to, and never over one still waiting for Add.
+    pub(crate) fn drain_record_request(&mut self) {
+        if !self.record_request.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        if self.pending_recording.is_some() {
+            self.core
+                .report
+                .error(Path::root(), "Add or cancel the last recording first");
+        } else if self.selected_macro.is_none() {
+            self.core
+                .report
+                .error(Path::root(), "Select a macro to record into");
+        } else {
+            self.start_recording();
+        }
     }
 
     /// Ask whether to add a finished recording, listing the actions it

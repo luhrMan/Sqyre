@@ -133,7 +133,9 @@ mod backend {
             {
                 Some("Change shortcuts")
             }
-            SystemShortcutsStatus::Declined => Some("Set up shortcuts"),
+            SystemShortcutsStatus::Idle | SystemShortcutsStatus::Declined => {
+                Some("Set up shortcuts")
+            }
             SystemShortcutsStatus::Unavailable
             | SystemShortcutsStatus::Waiting
             | SystemShortcutsStatus::Active { .. }

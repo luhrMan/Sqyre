@@ -844,6 +844,43 @@ fn a_recording_waits_for_a_run_to_end() {
 }
 
 #[test]
+fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
+    let press = |app: &mut SqyreApp| {
+        app.record_request
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = app.frame();
+    };
+    let says = |app: &SqyreApp, text: &str| {
+        let problems = app.core.report.problems.lock();
+        let said = problems.iter().any(|p| p.message.contains(text));
+        drop(problems);
+        said
+    };
+
+    let (mut app, _dir) = click_recorded();
+    press(&mut app);
+    assert!(app.pending_recording.is_some(), "the last one is kept");
+    assert!(says(&app, "Add or cancel the last recording first"));
+
+    app.apply(vec![Intent::Close(recorded_path())]);
+    // A run job parked until released below, so the run is still going
+    // in the frame that takes the press.
+    let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();
+    app.running = Some(app.core.platform.jobs.spawn(move || {
+        let _ = released_rx.recv();
+    }));
+    press(&mut app);
+    assert!(says(&app, "Stop the run to record"));
+
+    app.running = None;
+    drop(released_tx);
+    app.selected_macro = None;
+    press(&mut app);
+    assert!(says(&app, "Select a macro to record into"));
+    assert!(!app.core.platform.bridges.recording.is_armed());
+}
+
+#[test]
 fn an_empty_recording_asks_nothing() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);

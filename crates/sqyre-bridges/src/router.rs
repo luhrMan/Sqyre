@@ -87,6 +87,8 @@ pub struct Fired {
     pub stop: Option<Stop>,
     /// Macros whose chords fired, in binding order.
     pub macros: Vec<EntityName<kind::Macro>>,
+    /// The desktop's record shortcut asks for a recording to start.
+    pub record: bool,
 }
 
 impl Effects {
@@ -112,6 +114,7 @@ impl Effects {
         Fired {
             stop: e.stop,
             macros,
+            record: false,
         }
     }
 }

@@ -1,7 +1,7 @@
 //! The global key hook, started with the app (`global-keys.md`).
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use std::sync::Arc;
+use std::sync::{atomic::Ordering, Arc};
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use parking_lot::Mutex;
@@ -46,25 +46,32 @@ impl SqyreApp {
         // Fired macro chords queue here for the frame to drain
         // (direct fires launch, shared chords open the chooser).
         let fired_queue = self.fired_queue.clone();
+        let record_request = Arc::clone(&self.record_request);
         let chords = self.core.platform.bridges.chords.clone();
         let key_jobs = self.core.platform.jobs.clone();
         let end_jobs = self.core.platform.jobs.clone();
         let problems = Arc::clone(&self.core.report.problems);
         let started = sqyre_hotkeys::OsHooks::start(
             self.core.platform.bridges.clone(),
-            Arc::new(move |fired| {
-                // Other keys leave the UI asleep: most are typed
-                // into some other window.
-                let wakes = !fired.macros.is_empty() || chords.is_suspended();
-                fired_queue.lock().extend(fired.macros);
-                if wakes {
-                    key_jobs.wake();
-                }
-            }),
-            Arc::new(move |error| {
-                report_hooks_error(&problems, &error);
-                end_jobs.wake();
-            }),
+            sqyre_hotkeys::HookSink {
+                on_key: Arc::new(move |fired| {
+                    // Other keys leave the UI asleep: most are typed
+                    // into some other window.
+                    let wakes = fired.record || !fired.macros.is_empty() || chords.is_suspended();
+                    fired_queue.lock().extend(fired.macros);
+                    if fired.record {
+                        record_request.store(true, Ordering::SeqCst);
+                    }
+                    if wakes {
+                        key_jobs.wake();
+                    }
+                }),
+                on_end: Arc::new(move |error| {
+                    report_hooks_error(&problems, &error);
+                    end_jobs.wake();
+                }),
+                on_note: Arc::new(|line| sqyre_ports::diag::note(&line)),
+            },
         );
         match started {
             Ok(hooks) => {

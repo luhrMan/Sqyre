@@ -194,8 +194,8 @@ pub(super) fn poll_click_through(
             portal_moved,
             state.portal_aligned,
         );
-        let btn1 = p.button1 || crate::host::left_button_down();
-        let btn3 = p.button3 || crate::host::right_button_down();
+        let btn1 = p.button1 || state.core.left_down();
+        let btn3 = p.button3 || state.core.queues.pointer.is_down(MouseButton::Right);
         if state.click_through {
             poll_passthrough_pointer(state, hx, hy, btn1, last_btn1, btn3, last_btn3);
         }

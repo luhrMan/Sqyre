@@ -28,6 +28,13 @@ impl PointerButtons {
         self.slot(button).store(down, Ordering::SeqCst);
     }
 
+    /// Forget every held button: the hook that would see them lifted is gone.
+    pub fn release_all(&self) {
+        for slot in self.0.iter() {
+            slot.store(false, Ordering::SeqCst);
+        }
+    }
+
     pub fn is_down(&self, button: MouseButton) -> bool {
         self.slot(button).load(Ordering::SeqCst)
     }
