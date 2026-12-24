@@ -141,11 +141,10 @@ impl SqyreApp {
     }
 
     /// Open the draft the selection needs, rebuilding it when the
-    /// selection (or tab) moved to another entity. The rename text
-    /// syncs to the entity's name on every rebuild.
+    /// selection (or tab) moved to another entity.
     pub(crate) fn ensure_data_draft(&mut self) {
         let Some(desired) = self.desired_data() else {
-            self.data_draft = None;
+            self.close_data_draft();
             return;
         };
         if self
@@ -155,15 +154,13 @@ impl SqyreApp {
         {
             return;
         }
+        self.close_data_draft();
         let library = self.core.library.handle.library();
         self.data_draft = DataDraft::open(library, desired);
-        match desired.name(library) {
-            Some(name) if self.data_draft.is_some() => self.data_rename_text = name,
-            _ => {
-                if matches!(desired, DataDesired::Entity(_)) {
-                    self.selected_data = None;
-                }
-            }
+        // What shows beside the form comes from the draft.
+        self.data_derived_for = None;
+        if self.data_draft.is_none() && matches!(desired, DataDesired::Entity(_)) {
+            self.selected_data = None;
         }
     }
 

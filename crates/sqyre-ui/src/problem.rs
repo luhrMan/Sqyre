@@ -5,7 +5,7 @@ use crate::path::Path;
 
 /// How much a problem matters. Warnings dismiss; errors stay while
 /// their cause holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Warning,
     Error,
@@ -38,6 +38,71 @@ impl Problem {
             message: message.into(),
             since: 0,
         }
+    }
+}
+
+/// The mark shown beside whatever has problems: coloured by the worst
+/// of them, its tooltip saying each one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProblemMark {
+    severity: Severity,
+    text: String,
+}
+
+impl ProblemMark {
+    pub fn error(message: &str) -> Self {
+        Self::line(Severity::Error, message)
+    }
+
+    pub fn warning(message: &str) -> Self {
+        Self::line(Severity::Warning, message)
+    }
+
+    fn line(severity: Severity, message: &str) -> Self {
+        let word = match severity {
+            Severity::Warning => "Warning",
+            Severity::Error => "Error",
+        };
+        Self {
+            severity,
+            text: format!("{word}: {message}"),
+        }
+    }
+
+    /// The one mark for `problems`, errors first and each said once;
+    /// none for no problems.
+    pub fn of<'a>(problems: impl IntoIterator<Item = &'a Problem>) -> Option<Self> {
+        Self::merged(
+            problems
+                .into_iter()
+                .map(|p| Self::line(p.severity, &p.message)),
+        )
+    }
+
+    /// The one mark for several.
+    pub fn merged(marks: impl IntoIterator<Item = Self>) -> Option<Self> {
+        let mut marks: Vec<Self> = marks.into_iter().collect();
+        marks.sort_by_key(|mark| std::cmp::Reverse(mark.severity));
+        let severity = marks.first()?.severity;
+        let mut lines: Vec<String> = Vec::new();
+        for mark in marks {
+            if !lines.contains(&mark.text) {
+                lines.push(mark.text);
+            }
+        }
+        Some(Self {
+            severity,
+            text: lines.join("\n"),
+        })
+    }
+
+    pub fn severity(&self) -> Severity {
+        self.severity
+    }
+
+    /// What the mark says: its tooltip and its accessible name.
+    pub fn text(&self) -> &str {
+        &self.text
     }
 }
 
@@ -147,6 +212,18 @@ impl Problems {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_takes_the_worst_severity_and_says_each_problem_once() {
+        assert_eq!(ProblemMark::of([]), None);
+        let warning = Problem::warning(Path::root(), "careful");
+        let error = Problem::error(Path::root(), "bad blur");
+        let only = ProblemMark::of([&warning]).unwrap();
+        assert_eq!(only, ProblemMark::warning("careful"));
+        let both = ProblemMark::of([&warning, &error, &warning]).unwrap();
+        assert_eq!(both.severity(), Severity::Error);
+        assert_eq!(both.text(), "Error: bad blur\nWarning: careful");
+    }
 
     #[test]
     fn problems_roll_up_to_ancestors_and_dismiss_warnings_only() {

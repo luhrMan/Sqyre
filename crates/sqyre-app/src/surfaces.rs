@@ -7,7 +7,8 @@ mod tests;
 use crate::SqyreApp;
 
 /// Everything Sqyre opens over a page. Tooltips are not here: they
-/// follow the pointer and open nothing.
+/// follow the pointer and open nothing. Nor is the question about unsaved
+/// edits (`unsaved.rs`): no opening may close it, so it waits its turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Surface {
     /// A popup of the action tree's toolbar.
@@ -26,13 +27,15 @@ pub(crate) enum Surface {
     Recorded,
     DeletePrompt,
     ReplacePrompt,
+    /// Which of the edited YAML and the macro changed under it to keep.
+    StaleYaml,
     /// How to restore a backup that was picked.
     RestorePrompt,
     RunPrompt,
 }
 
 impl Surface {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::TreePopup,
         Self::Logs,
         Self::Palette,
@@ -44,6 +47,7 @@ impl Surface {
         Self::Recorded,
         Self::DeletePrompt,
         Self::ReplacePrompt,
+        Self::StaleYaml,
         Self::RestorePrompt,
         Self::RunPrompt,
     ];
@@ -108,6 +112,7 @@ impl SqyreApp {
             Surface::Recorded => self.pending_recording = None,
             Surface::DeletePrompt => self.pending_delete = None,
             Surface::ReplacePrompt => self.pending_replace = None,
+            Surface::StaleYaml => self.stale_yaml = false,
             Surface::RestorePrompt => self.backup.opened = None,
             Surface::RunPrompt => {
                 if let Some(pending) = self.prompt_service.pending() {

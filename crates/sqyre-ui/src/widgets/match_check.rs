@@ -13,6 +13,7 @@ use sqyre_theme::Theme;
 
 use super::drawn::{Measured, Pen, Points};
 use super::image_view::{full_uv, ImageViewState};
+use super::texture::shrunk;
 use crate::shell::to_egui_color;
 use crate::view::{ShowCx, View};
 
@@ -603,20 +604,6 @@ impl MatchCheckState {
         self.built = Some(built.clone());
         built
     }
-}
-
-/// `region` at a smaller size.
-fn shrunk(region: &ImageBuf, (width, height): (u32, u32)) -> egui::ColorImage {
-    let from = image::FlatSamples {
-        samples: region.rgb(),
-        layout: image::flat::SampleLayout::row_major_packed(3, region.width(), region.height()),
-        color_hint: None,
-    };
-    let from = from
-        .as_view::<image::Rgb<u8>>()
-        .expect("an image's bytes are its size");
-    let to = image::imageops::thumbnail(&from, width, height);
-    egui::ColorImage::from_rgb([width as usize, height as usize], to.as_raw())
 }
 
 /// The Match Check preview over one search result: captured region

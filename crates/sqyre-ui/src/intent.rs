@@ -1,7 +1,7 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
-use sqyre_domain::{kind, EntityId, EntityKind};
+use sqyre_domain::{kind, EntityId, EntityKind, MonitorSlot};
 
 use crate::widgets::tree::TreeMove;
 
@@ -36,7 +36,6 @@ pub enum Command {
     Cut,
     Move,
     Save,
-    Revert,
     Undo,
     Redo,
     /// Run the macro the intent's path names.
@@ -65,6 +64,9 @@ pub enum Intent {
     /// The pointer is on this option, by its wire text, in an open menu
     /// of places. Said each frame while it is.
     Preview(EntityKind, String),
+    /// Look at this monitor: a canvas has no picture of it to draw over,
+    /// or a new one was asked for.
+    Look(MonitorSlot),
     /// A tree drag completed: move its actions to their new list/slot.
     MoveActions(TreeMove),
 }

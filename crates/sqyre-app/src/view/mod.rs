@@ -11,7 +11,8 @@ pub mod summary;
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, Segment, ShowCx, SidePanel, View,
+    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, ProblemMark, Segment, ShowCx,
+    SidePanel, View,
 };
 
 use crate::updates::UpdateNotice;
@@ -191,6 +192,8 @@ impl View for ToolbarView<'_> {
 pub struct StatusView<'a> {
     pub errors: usize,
     pub warnings: usize,
+    /// Every problem, on one mark.
+    pub mark: Option<ProblemMark>,
     /// The newest problem's message.
     pub first: String,
     pub newest_since: u64,
@@ -199,12 +202,21 @@ pub struct StatusView<'a> {
     pub update: Option<UpdateNotice>,
 }
 
+impl StatusView<'_> {
+    fn show_mark(&self, cx: &mut ShowCx<'_>) {
+        if let Some(mark) = &self.mark {
+            cx.problem_mark(mark);
+        }
+    }
+}
+
 impl View for StatusView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         if self.errors > 0 {
             let first = self.first.clone();
             cx.show_problem_once(self.newest_since, self.seen_since, &first);
-            cx.text(&format!("⚠ {} problem(s): {first}", self.errors));
+            self.show_mark(cx);
+            cx.text(&format!("{} problem(s): {first}", self.errors));
         } else if self.warnings > 0 {
             let first = self.first.clone();
             cx.show_problem_once(self.newest_since, self.seen_since, &first);
@@ -212,6 +224,7 @@ impl View for StatusView<'_> {
             if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Dismiss warnings") {
                 cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
             }
+            self.show_mark(cx);
             cx.text(&format!("{warnings} warning(s)"));
         } else if let Some(update) = &self.update {
             let (text, action) = match update {

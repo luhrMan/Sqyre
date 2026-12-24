@@ -18,14 +18,15 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 ### Buttons and button areas
 
 - The split S on a number ([fields.md](fields.md)) is part of its editor, not a button beside it: one column at the mark size, as tall as the editor.
-- Every button is icon-only and one widget at one size: no text is drawn on a button, because its words live in its accessible name and hover tooltip. A button that deletes or clears is danger-red; one that adds or creates is success-green; every other button is neutral. A button that records is one filled danger-red circle. The tint is the widget's, from the button's kind — a call site never picks a presentation.
-- Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) in spaced clusters and is always visible; a panel's view switches sit in a pinned foot strip at the panel's bottom, always visible while its list scrolls; a form's Save/Revert (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom, or under a popup's form; the action tree's Add action, Record, Delays, Hotkey and Tags sit in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
+- Every button is icon-only and one widget at one size: no text is drawn on a button, because its words live in its accessible name and hover tooltip. A button that deletes or clears is danger-red; one that adds or creates is success-green; every other button is neutral, but for a Save that glows. A button that records is one filled danger-red circle. The tint is the widget's, from the button's kind — a call site never picks a presentation.
+- A button that saves glows while there is something to save: its icon is yellow, with a yellow halo that stays inside the button, whatever the accent colour. Like Run's halo, it stands still.
+- Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) in spaced clusters and is always visible; a panel's view switches sit in a pinned foot strip at the panel's bottom, always visible while its list scrolls; a form's Save (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom, or under a popup's form; the action tree's Add action, Record, Delays, Hotkey and Tags sit in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
 
 ### Form alignment
 
-- Every form field is one bordered pair: a single hairline frame whose left side holds that field's icon. The icon shows what the field does; fields that mean the same thing share one across forms, and two fields of one section never do. The field's name is the icon's accessible name and tooltip, with the field's help and problems on the same tip. A nested group's name stays a text heading above its card. Every pair starts at the same x.
+- Every form field is one bordered pair: a single hairline frame whose left side holds that field's icon. The icon shows what the field does; fields that mean the same thing share one across forms, and two fields of one section never do. The field's name is the icon's accessible name and tooltip, with the field's help on the same tip. A nested group's name stays a text heading above its card. Every pair starts at the same x.
 - A hairline separator stands between a pair's leading icon and its editor, in the frame's own colour, with the density's one gap on each side. An icon that belongs to the value (a program's or an item's saved icon) sits on the editor's side, and a pair with no leading icon has no separator.
 - An editor with trailing icon buttons (a reference's picker, a coordinate's picker and pin, a colour's sample pin, a key's record, a row's remove) keeps those icons inside the same pair, the editor frameless. Inside a pair, the icon, the editor and its buttons sit at the density's one gap, and the editor's text is centred in the editor.
 - A field is only as wide as what it shows. A one-line entry box is as wide as its text, or its hint while empty, from the theme's smallest editor up to its widest or the space the row has, and grows and shrinks as its text does; past that its text scrolls. A search field, and the box a prompt asks its question with, keep one width instead, so typing never moves what stands around them.
@@ -36,15 +37,19 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 ### Sections
 
 - A section of a page or panel has a bold body-size title; a group inside a section has a bold small title. No other heading size titles a section; the large title is only for what a prompt asks.
+- A problem mark is one warning triangle at the icon size, red for an error and orange for a warning. It stands beside what it marks, in the same row: after a field's pair, a list row or an action's pills, and beside the icon of a field that holds a list. It is never part of the text, pair or highlight it marks. Its tooltip and accessible name give each problem, errors first; several problems share one mark, in the colour of the worst.
 - A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
 - A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
 - A framed group is one card; nothing frames a group any other way.
+- A preview image has a hairline border around what shows of it, so its edges are plain at every zoom.
 - A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
 
 ## Examples
 
+- the one where a form is clean, then edited, with a blue accent → Save does not glow, then glows yellow
+  `Test: crates/sqyre-ui/src/widgets/button.rs::save_glows_yellow_only_while_it_can_save`
 - the one where theme steps are measured as points → each step of the spacing, size and radius scales converts to its one point value, and steps add and subtract as points
   `Test: crates/sqyre-ui/src/widgets/drawn.rs::points_convert_theme_steps_and_arithmetic`
 - the one where spacing density is compact, normal, then spacious → the zero step stays zero, and every other space step is 2 pt, then 4 pt, then 6 pt
@@ -59,6 +64,10 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
 - the one where a popup holds a section's card, a long tag is typed in it, then erased → the popup is wider than the entry box only by its padding, grows with the box, and shrinks back
   `Test: crates/sqyre-ui/src/test.rs::a_popup_is_as_wide_as_the_card_it_holds`
+- the one where a long row and a field being typed in gain a warning, then an error → each has one mark after it on the same centre, the row's label cut short before it, and the field keeps the keyboard
+  `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_stands_beside_its_row_and_field_and_keeps_focus`
+- the one where a warning and an error share a place → one error mark says both, the error first, each once
+  `Test: crates/sqyre-ui/src/problem.rs::a_mark_takes_the_worst_severity_and_says_each_problem_once`
 - the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row
   `Test: crates/sqyre-ui/src/test.rs::section_heading_shows_count_help_and_actions`
 - the one where buttons of every kind and form are drawn → glyph and painted buttons, neutral, danger and create alike, measure one same box
@@ -94,6 +103,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-app/src/macros/list/tests.rs::panel_foot_tabs_stay_visible_with_a_long_list`
 - the one where the left, centre and right panels each have a foot strip → the three separators stand at one height and meet at the panel edges, crossing the whole window
   `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
+- the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
+  `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
 - the one where a bounded editor stands in an auto-sized window or modal → its width settles instead of drifting frame after frame
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::bounded_editors_settle_in_auto_sized_containers`
 

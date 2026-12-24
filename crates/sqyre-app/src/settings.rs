@@ -1,6 +1,7 @@
 //! The Settings page: its sections and search, saving settings when they
 //! settle, and the problems of unusable values.
 
+pub(crate) mod action_defaults;
 #[cfg(test)]
 mod tests;
 
@@ -108,7 +109,7 @@ impl SqyreApp {
                 SettingsSection::Sound => {
                     <sqyre_persist::SoundSettings as sqyre_domain::Fields>::FIELDS
                 }
-                SettingsSection::Permissions => &[],
+                SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
                 SettingsSection::Data => {
                     <sqyre_persist::DataSettings as sqyre_domain::Fields>::FIELDS
                 }
@@ -122,6 +123,10 @@ impl SqyreApp {
                 query.trim().is_empty()
                     || name_matches(&query, section.label())
                     || section.keywords().iter().any(|k| name_matches(&query, k))
+                    || (*section == SettingsSection::ActionDefaults
+                        && sqyre_domain::action_type_table()
+                            .iter()
+                            .any(|meta| name_matches(&query, meta.label)))
                     || specs(*section).iter().any(|spec| {
                         name_matches(&query, spec.label) || name_matches(&query, spec.help)
                     })
@@ -160,7 +165,7 @@ impl SqyreApp {
                 SettingsSection::Sound => {
                     <sqyre_persist::SoundSettings as sqyre_domain::Fields>::FIELDS
                 }
-                SettingsSection::Permissions => &[],
+                SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
                 SettingsSection::Data => {
                     <sqyre_persist::DataSettings as sqyre_domain::Fields>::FIELDS
                 }

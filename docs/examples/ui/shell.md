@@ -19,17 +19,19 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot (always visible, [layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
-- However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML Apply, the palette), all of it shows at once: its name, action tree and variables. Nothing of the macro selected before it stays.
-- **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. The three edit one draft of the macro's settings, and each ends in the Save and Revert of all of it. Closing a popup keeps its unsaved edits while the macro stays selected.
+- However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML save, the palette), all of it shows at once: its name, action tree and variables. Nothing of the macro selected before it stays.
+- **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. Each ends in the Save of the macro's settings, and closing one asks about what it did not save ([fields.md](fields.md#saving)).
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons, and the tools Screen Cap and Match Check) at its pinned foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form. With the setting for empty programs off, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
-- **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings.
+- **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings. In Action defaults the middle is the action types and the right panel the selected type's default ([settings-preferences.md](settings-preferences.md)).
 
 ### Builders
 
 - The AI Macro Builder's import checks its macro and refuses a whole `db.yaml`.
 - Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; moving the data folder or loading the library again clears them.
-- An AI or YAML import is a new macro ([entities.md](entities.md#names)), and a YAML Apply under a new name renames the macro; each is one save and one undo step.
+- An AI or YAML import is a new macro ([entities.md](entities.md#names)), and saving YAML under a new name renames the macro; each is one save and one undo step.
+- The YAML builder shows the selected macro as it is saved, and its button is Save macro; with no macro there is a blank one, and the button is Import. Import, there and in the AI builder, is a green tray with an arrow into it.
+- Text nobody edited follows every change to the macro. Edited text stays and says that the macro changed, and Save then asks whether to **Overwrite** the macro or **Reload** its YAML.
 ### Commands
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
@@ -49,7 +51,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A minimized, covered or hidden window draws nothing, and everything else goes on: macro hotkeys, the tray, on-screen buttons and a run's end work as if it were shown.
 - The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.
-- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first.
+- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first, unless unsaved edits are to be asked about.
 - With the settings on, closing the window hides it in the tray instead of quitting, and Sqyre starts hidden there. Without a tray neither happens.
 - A tray that cannot install is logged and the app runs without one; nothing else changes.
 
@@ -57,8 +59,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - the one where Add action, Hotkey, Tags and Delays are pressed in turn with an action selected → each opens its popup over the tree with the action's form still showing, Save macro saves an edited delay and leaves Delays open, and pressing Hotkey then takes Delays' place  
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_opens_one_popup_at_a_time_and_saves`
-- the one where a trigger is chosen in the Hotkey popup and a tag typed in the Tags popup, each then closed by Esc or a press outside → the choice does not close its popup, Esc closes an open choice list before the popup, and both edits wait unsaved  
-  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed`
+- the one where a trigger is chosen in the Hotkey popup and a tag typed in the Tags popup, each then closed by Esc or a press outside → the choice does not close its popup, Esc closes an open choice list before the popup, and closing either popup asks about its edit: Esc goes back to it, Discard drops it  
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_outlives_its_own_choices_and_asks_when_closed`
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/sqyre-app/src/tests.rs::command_enablement_table`
 - the one where a macro starts running while a delete, or a rename onto a taken name, waits for its answer → Delete and Overwrite are refused and the prompt stays; once the run ends, Overwrite lands
@@ -91,6 +93,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-persist/src/history/tests.rs::undo_inverts_every_commit_and_redo_inverts_every_undo`
 - the one where a page shows → the left panel holds its lists, the middle the selected thing and the right panel its selected part, each panel-safely in any declaration order
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
+- the one where Settings shows General, Action defaults, then Permissions → each time the right panel stands whole beside the middle
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::the_right_panel_is_on_show_in_every_section`
 - the one where the left panel is hidden from the toolbar, then shown, and the right panel is hidden → the list and the form leave their panels, and the saved settings reopen with the same open states
   `Test: crates/sqyre-app/src/tests.rs::side_panels_close_and_their_open_state_is_saved`
 - the one where each side panel's edge is double clicked → both panels close, their toggles offer to show them, and the saved settings have both closed
@@ -111,13 +115,21 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`
-- the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by a YAML Apply → each time the new macro's name, action tree and variables show at once, with no action, variable or popup of Ash left
+- the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by saving its YAML → each time the new macro's name, action tree and variables show at once, with no action, variable or popup of Ash left
   `Test: crates/sqyre-app/src/macros/list/tests.rs::every_way_to_select_a_macro_shows_it_at_once`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_refuses_invalid_and_imports_new`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`
-- the one where the YAML builder's document is renamed Farm to Barn and applied → the macro is Barn and Farm is gone, in one undo step
-  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_apply_under_a_new_name_renames`
+- the one where the YAML builder's document is renamed Farm to Barn and saved → the macro is Barn and Farm is gone, in one undo step
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_save_under_a_new_name_renames`
+- the one where a macro's delay changes under its untouched YAML, and the YAML is then edited and left → the text shows the new delay; leaving asks, and only Save saves the edit  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::leaving_the_yaml_builder_asks_and_its_text_follows_the_macro`
+- the one where a macro changes under its edited YAML, and Save is pressed → it asks; Overwrite saves the YAML, Reload shows the macro as it is now  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::yaml_over_a_changed_macro_asks_which_to_keep`
+- the one where an action and the YAML beside it are both edited, and the YAML is saved → it asks about the action first  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_yaml_asks_about_the_action_edited_beside_it`
+- the one where the YAML builder opens with no macros → it holds a blank one, and Import adds it  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::the_yaml_builder_offers_a_blank_macro_to_import`
 - the one where a change is made and the library is reloaded, and where its saves are moved to another folder → history starts empty either way
   `Test: crates/sqyre-app/src/tests.rs::reload_clears_undo`
   `Test: crates/sqyre-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
@@ -127,7 +139,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
-- the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and the Temporary search area lands in the asking field
+- the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and nothing changes, as the asking form is gone ([fields.md](fields.md#saving))
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::capture_polling_keeps_running_on_another_page`
 - the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_tab_click_shows_the_ai_view`

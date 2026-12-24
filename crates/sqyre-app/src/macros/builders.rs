@@ -5,11 +5,14 @@ mod tests;
 
 use sqyre_domain::{kind, EntityId, EntityName, MacroMeta};
 use sqyre_persist::Op;
-use sqyre_ui::Path;
+use sqyre_ui::{Command, Intent, Path};
 
 use crate::confirms::PendingRename;
 use crate::macros::list::existing_macro_ids;
+use crate::surfaces::Surface;
+use crate::unsaved::Then;
 use crate::view::macros::{broken_path, MacroCenterKind};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// What the YAML Builder's text was loaded from.
@@ -17,66 +20,113 @@ use crate::SqyreApp;
 pub(crate) enum YamlSource {
     Loaded(EntityId<kind::Macro>),
     Broken(EntityName<kind::Macro>),
+    /// No macro is selected: a blank one, to import.
+    New,
+}
+
+/// Where the YAML Builder's Save is commanded and its problems show.
+pub(crate) fn yaml_path(source: Option<&YamlSource>) -> Path {
+    match source {
+        Some(YamlSource::Loaded(id)) => Path::macro_(*id),
+        Some(YamlSource::Broken(_)) => broken_path(),
+        Some(YamlSource::New) | None => Path::root(),
+    }
 }
 
 impl SqyreApp {
-    pub(crate) fn ensure_yaml_loaded(&mut self) {
-        if self.macro_view != MacroCenterKind::YamlBuilder {
+    /// Whether the YAML Builder is the middle view.
+    pub(crate) fn yaml_shown(&self) -> bool {
+        self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
+    }
+
+    /// What the YAML Builder should hold: the selected macro.
+    pub(crate) fn yaml_wanted(&self) -> YamlSource {
+        match (&self.selected_broken, self.selected_macro) {
+            (Some(name), _) => YamlSource::Broken(name.clone()),
+            (None, Some(id)) => YamlSource::Loaded(id),
+            (None, None) => YamlSource::New,
+        }
+    }
+
+    /// Whether the YAML Builder's text holds edits to save.
+    pub(crate) fn yaml_dirty(&self) -> bool {
+        self.yaml_source.is_some() && self.yaml_text != self.yaml_loaded_text
+    }
+
+    /// Keep the YAML Builder's text on the selected macro as it is saved,
+    /// leaving edited text alone but for saying that the macro moved on.
+    pub(crate) fn sync_yaml(&mut self) {
+        if !self.yaml_shown() {
+            self.close_yaml();
             return;
         }
-        let source = match &self.selected_broken {
-            Some(name) => Some(YamlSource::Broken(name.clone())),
-            None => self.selected_macro.map(YamlSource::Loaded),
-        };
-        if source == self.yaml_source {
+        let wanted = self.yaml_wanted();
+        let generation = self.core.library.generation;
+        let same = self.yaml_source.as_ref() == Some(&wanted);
+        if same && self.yaml_generation == generation {
             return;
         }
-        let text = match &source {
-            Some(YamlSource::Loaded(id)) => self
-                .core
-                .library
-                .handle
-                .library()
+        self.yaml_generation = generation;
+        let text = self.yaml_saved(&wanted);
+        if same && self.yaml_dirty() {
+            if text != self.yaml_loaded_text {
+                self.core.report.problems.lock().warning(
+                    yaml_path(Some(&wanted)),
+                    "This macro changed after you began editing its YAML; Save asks which to keep",
+                );
+            }
+            return;
+        }
+        self.yaml_loaded_text.clone_from(&text);
+        self.yaml_text = text;
+        self.yaml_source = Some(wanted);
+    }
+
+    /// Empty the YAML Builder, dropping its edits and their problems.
+    pub(crate) fn close_yaml(&mut self) {
+        if self.yaml_dirty() {
+            self.forget_problems(&yaml_path(self.yaml_source.as_ref()));
+        }
+        self.yaml_source = None;
+        self.yaml_text.clear();
+        self.yaml_loaded_text.clear();
+    }
+
+    /// `source` as its macro is saved now.
+    fn yaml_saved(&self, source: &YamlSource) -> String {
+        let library = self.core.library.handle.library();
+        match source {
+            YamlSource::Loaded(id) => library
                 .macros()
                 .by_id(*id)
-                .map(|(name, macro_)| {
-                    sqyre_serialize::encode_macro_document(name, macro_).unwrap_or_default()
+                .and_then(|(name, macro_)| {
+                    sqyre_serialize::encode_macro_document(name, macro_).ok()
                 })
                 .unwrap_or_default(),
-            Some(YamlSource::Broken(name)) => self
-                .core
-                .library
-                .handle
-                .library()
+            YamlSource::Broken(name) => library
                 .broken_macros()
                 .iter()
                 .find(|b| b.name() == name)
                 .and_then(|entry| entry.yaml_text().ok())
-                .map(|value_text| {
-                    // The document as written: its name, then its value.
-                    format!("name: {}\n{value_text}", name.as_str())
-                })
+                // The document as written: its name, then its value.
+                .map(|value_text| format!("name: {}\n{value_text}", name.as_str()))
                 .unwrap_or_default(),
-            None => sqyre_serialize::encode_macro_document(
+            YamlSource::New => sqyre_serialize::encode_macro_document(
                 &EntityName::<kind::Macro>::new("New Macro"),
                 &sqyre_domain::Macro::with_meta(MacroMeta::default()),
             )
             .unwrap_or_default(),
-        };
-        self.yaml_text = text.clone();
-        self.yaml_loaded_text = text;
-        self.yaml_source = source;
+        }
     }
 
-    /// Apply the YAML Builder's text: decode and check it, then commit
+    /// Save the YAML Builder's text: decode and check it, then commit
     /// the whole document as one step (replace, repair, or import).
-    pub(crate) fn apply_yaml(&mut self) {
-        let source = self.yaml_source.clone();
-        let scope = match &source {
-            Some(YamlSource::Loaded(id)) => Path::macro_(*id),
-            Some(YamlSource::Broken(_)) => broken_path(),
-            None => Path::root(),
+    /// Unless `overwrite`, a macro that changed under the text asks first.
+    pub(crate) fn save_yaml(&mut self, overwrite: bool) {
+        let Some(source) = self.yaml_source.clone() else {
+            return;
         };
+        let scope = yaml_path(Some(&source));
         let (decoded_name, decoded) = match sqyre_serialize::decode_macro_document(&self.yaml_text)
         {
             Ok(decoded) => decoded,
@@ -89,8 +139,17 @@ impl SqyreApp {
             self.core.report.error(scope, format!("YAML: {error}"));
             return;
         }
+        let again = Then::Do(Intent::Run(scope.clone(), Command::Save));
+        if self.ask_before_yaml(again) {
+            return;
+        }
+        if !overwrite && self.yaml_saved(&source) != self.yaml_loaded_text {
+            self.opening(Surface::StaleYaml, None);
+            self.stale_yaml = true;
+            return;
+        }
         let source_name: Option<EntityName<kind::Macro>> = match &source {
-            Some(YamlSource::Loaded(id)) => self
+            YamlSource::Loaded(id) => self
                 .core
                 .library
                 .handle
@@ -98,8 +157,8 @@ impl SqyreApp {
                 .macros()
                 .by_id(*id)
                 .map(|(name, _)| name.clone()),
-            Some(YamlSource::Broken(name)) => Some(name.clone()),
-            None => None,
+            YamlSource::Broken(name) => Some(name.clone()),
+            YamlSource::New => None,
         };
         // A loaded macro renamed by the document onto a taken
         // name asks first, like every rename (`entities.md`); a
@@ -115,7 +174,7 @@ impl SqyreApp {
                     .library()
                     .macro_holding(decoded_name.key())
                 {
-                    if matches!(source, Some(YamlSource::Loaded(_))) {
+                    if matches!(source, YamlSource::Loaded(_)) {
                         let pending = PendingRename::Yaml {
                             source: source_name.clone(),
                             decoded_name: decoded_name.clone(),

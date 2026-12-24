@@ -445,7 +445,7 @@ fn a_broken_macro_lists_untagged_and_deletes() {
         harness.has_label_contains("Untagged"),
         "in the Untagged group"
     );
-    harness.click_label("Bad ⚠");
+    harness.click_label("Bad");
     harness.run_steps(2);
     let state = harness.state();
     assert!(
@@ -641,7 +641,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         let id = library.macros().id(&NameKey::of(name)).expect("the macro");
         assert_eq!(app.selected_macro, Some(id), "{way}: selected");
         assert_eq!(app.selected_broken, None, "{way}: no broken macro");
-        assert_eq!(app.rename_text, name, "{way}: its name");
+        assert_eq!(app.macro_name.text, name, "{way}: its name");
         let (_, macro_) = library.macros().by_id(id).expect("the macro");
         let nodes = |rows: &[sqyre_ui::TreeRow]| rows.iter().map(|r| r.node).collect::<Vec<_>>();
         assert_eq!(
@@ -719,16 +719,18 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     app.tree_popup = Some(TreePopup::Delays);
     app.ai_import = document("Imported");
     app.import_ai();
+    app.sync_forms();
     shows(&app, "AI import", "Imported");
 
     let (mut app, _dir) = ash_selected();
     app.apply(vec![Intent::Select(
         Path::root().child(Segment::Index(bad)),
     )]);
-    app.ensure_yaml_loaded();
+    app.sync_yaml();
     app.yaml_text = document("Bad");
-    app.apply_yaml();
-    shows(&app, "YAML apply", "Bad");
+    app.save_yaml(false);
+    app.sync_forms();
+    shows(&app, "YAML save", "Bad");
 }
 
 /// A new macro is not mistaken for the settings of the one before it,

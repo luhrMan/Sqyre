@@ -11,6 +11,7 @@ use sqyre_ui::{Path, Segment};
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
 use crate::surfaces::Surface;
+use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
 use crate::view::overlays::{push_listed, replace_path};
 use crate::SqyreApp;
@@ -78,7 +79,7 @@ impl SqyreApp {
         else {
             return;
         };
-        let new_name = EntityName::<kind::Macro>::new(self.rename_text.trim().to_string());
+        let new_name = EntityName::<kind::Macro>::new(self.macro_name.text.trim().to_string());
         let library = self.core.library.handle.library();
         let Some((current, _)) = library.macros().by_id(id) else {
             return;
@@ -251,6 +252,7 @@ impl SqyreApp {
         match writer.preview(ops, &live) {
             Ok(checked) => {
                 let report = checked.report().clone();
+                let after = checked.library().clone();
                 let mut lines: Vec<String> =
                     report.edits().iter().map(|edit| edit.to_string()).collect();
                 // A macro's overlay buttons go with it and are
@@ -267,8 +269,12 @@ impl SqyreApp {
                         ));
                     }
                 }
+                let lost = self.unsaved_gone_in(&after);
                 let mut text = first_line;
                 push_listed(&mut text, &lines);
+                if let Some(line) = self.lost_line(&lost) {
+                    text.push_str(&format!("\n{line}"));
+                }
                 self.opening(Surface::DeletePrompt, None);
                 self.pending_delete = Some(PendingDelete {
                     path: path.clone(),
@@ -450,11 +456,57 @@ impl SqyreApp {
             self.request_replace(pending.clone(), scope.clone());
             return false;
         }
-        if self.core.commit(ops, scope) {
-            self.after_rename(pending);
-            true
-        } else {
-            false
+        self.commit_rename_ops(ops, pending, None, scope)
+    }
+
+    /// Commit `pending` as answered by `replace`, asking first about the
+    /// unsaved edits it would take with it.
+    pub(crate) fn land_rename(
+        &mut self,
+        pending: &PendingRename,
+        replace: Option<Replace>,
+        scope: &Path,
+    ) {
+        if let Some(ops) = self.pending_rename_ops(pending, replace) {
+            self.commit_rename_ops(ops, pending, replace, scope);
+        }
+    }
+
+    fn commit_rename_ops(
+        &mut self,
+        ops: Vec<Op>,
+        pending: &PendingRename,
+        replace: Option<Replace>,
+        scope: &Path,
+    ) -> bool {
+        let mut lost = self.lost_to(ops.clone());
+        // The YAML is what is being saved.
+        lost.retain(|edits| *edits != Edits::Yaml);
+        let again = Then::Rename {
+            pending: pending.clone(),
+            replace,
+            scope: scope.clone(),
+        };
+        if self.ask_first(lost, again) || !self.core.commit(ops, scope) {
+            return false;
+        }
+        self.after_rename(pending);
+        true
+    }
+
+    /// The unsaved edits of what `ops` would remove.
+    pub(crate) fn lost_to(&mut self, ops: Vec<Op>) -> Vec<Edits> {
+        let Some(writer) = self.core.library.handle.writer() else {
+            return Vec::new();
+        };
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut self.core.library.live_filters,
+        };
+        let after = writer.preview(ops, &live);
+        match after.map(|checked| checked.library().clone()) {
+            Ok(after) => self.unsaved_gone_in(&after),
+            // Refused, so nothing is lost; the commit says why.
+            Err(_) => Vec::new(),
         }
     }
 
@@ -544,12 +596,7 @@ impl SqyreApp {
         let Some(pending) = self.pending_replace.take() else {
             return;
         };
-        let scope = pending.path.clone();
-        if let Some(ops) = self.pending_rename_ops(&pending.rename, Some(choice)) {
-            if self.core.commit(ops, &scope) {
-                self.after_rename(&pending.rename);
-            }
-        }
+        self.land_rename(&pending.rename, Some(choice), &pending.path);
     }
 
     /// What a landed rename leaves behind it: a variant's inline
@@ -558,7 +605,7 @@ impl SqyreApp {
     fn after_rename(&mut self, pending: &PendingRename) {
         match pending {
             PendingRename::Variant { .. } => {
-                self.renaming_variant = None;
+                self.variant_name.close();
             }
             PendingRename::OverlayButton {
                 program, picked, ..
@@ -568,7 +615,6 @@ impl SqyreApp {
                 if let Some((_, program_value)) = library.programs().by_id(*program) {
                     if let Some(new_id) = program_value.overlay_buttons.id(&key) {
                         self.selected_data = Some(DataSelection::OverlayButton(new_id));
-                        self.data_draft = None;
                     }
                 }
             }
@@ -583,7 +629,7 @@ impl SqyreApp {
                 {
                     self.select_macro(id);
                 }
-                self.yaml_source = None;
+                self.close_yaml();
             }
             _ => {}
         }

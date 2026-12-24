@@ -35,7 +35,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### Action types
 
 - Each behaviour has one action type. A press of a key or a mouse button is one Press, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll.
-- Use as the default, on an action's form, makes new actions of its type start as that form stands: its fields, not its name or the actions inside it. Forget the default makes them start blank again. A default that cannot be read is reported, and the new action is blank.
+- A new action starts with its type's default from Settings ([settings-preferences.md](settings-preferences.md)), blank where there is none. A default that cannot be read is reported, and the new action is blank.
 - A new Press taps the left mouse button. A press names exactly one key or one mouse button, and Tap is what it does unless it says Down or Up.
 - Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error. There is no separate While.
 - A name is optional on every action that has one.
@@ -66,10 +66,6 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  
   `Test: crates/sqyre-domain/src/action/model.rs::scroll_is_its_own_action_not_a_pressed_button`
-- the one where an Image Search at tolerance 0.5 is made the default → the next one starts at 0.5 with no name; once the default is forgotten, the next is blank  
-  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_new_action_starts_as_the_saved_default_of_its_type`
-- the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
-  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
 - the one where Add Action inserts a Press → it taps the left mouse button and has no release paired below it  
   `Test: crates/sqyre-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
 - the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  

@@ -37,7 +37,7 @@ pub use autostart::set_autostart;
 pub use intent::{Command, Intent, Place};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
-pub use problem::{Problem, Problems, Severity};
+pub use problem::{Problem, ProblemMark, Problems, Severity};
 pub use repaint::Repaint;
 pub use services::{Capability, Services};
 #[cfg(target_os = "android")]
@@ -49,7 +49,8 @@ pub use view::{
     TargetLook, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use widgets::coord::{
-    AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,
+    AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,
+    SearchAreaEditor,
 };
 pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
 pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};

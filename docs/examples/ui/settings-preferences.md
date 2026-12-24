@@ -16,10 +16,16 @@ A preference the user changes is saved once it settles and comes back next time,
 
 - The settings for new macros and new buttons fill each one made after them, and change none made before.
 
+### Action defaults
+
+- Action defaults lists the action types that have fields to set, and shows the selected type's fields as new actions of that type start: all but its name and the actions inside it. An edit is kept at once, like any setting, and changes no action made before.
+- A type whose default is not the blank one says so in the list, and Reset to blank makes it blank again. A default that could not be loaded again is reported and not kept.
+
 ### Appearance
 
 - UI scale multiplies the whole interface, the main window and the on-screen buttons alike. Ctrl/Cmd with + (or =) and - change it by a tenth and with 0 set it back to 1, everywhere but while keys are being recorded.
 - The font setting puts all text in the monospace font. An action colour that is empty, or is not a colour, is the built-in one.
+- With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
 - Run's halo shows only while Run can be pressed. It stands still, so an idle window draws nothing.
 
@@ -50,6 +56,14 @@ A preference the user changes is saved once it settles and comes back next time,
 
 ## Examples
 
+- the one where Image Search's default is given tolerance 0.5 → the next one starts at 0.5; after Reset to blank, the next is blank  
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_new_action_starts_as_the_default_of_its_type`
+- the one where that tolerance is set back by hand → the type is blank again, with nothing to reset  
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_like_the_blank_one_is_not_kept`
+- the one where the settings search is given "image search", and Run macro's default is then given a macro → Action defaults stays, its form has no Name, and the macro is picked in the form's place  
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_is_edited_and_its_reference_picked_in_settings`
+- the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
 - the one where the new-button size is 40 and the accent #102030 → a new button has both; with the settings untouched it is the usual one  
   `Test: crates/sqyre-persist/src/settings/overlay.rs::a_new_button_takes_the_settings_and_untouched_ones_change_nothing`
 - the one where Ctrl+= is pressed twice, Ctrl+0, then Ctrl+- nine times → 1.1, 1.2, 1, and no lower than 0.5  
@@ -57,6 +71,9 @@ A preference the user changes is saved once it settles and comes back next time,
 - the one where the wait colour is #102030, the detection colour nonsense, the font monospace, the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`  
   `Test: crates/sqyre-ui/src/shell.rs::zoom_font_and_title_bar_follow_the_look`
+- the one where the window border is on, then turned off → one rounded line runs around the window, then none  
+  `Test: crates/sqyre-ui/src/window_frame.rs::the_window_border_is_a_rounded_line_at_the_edge_while_it_is_on`  
+  `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`
 - the one where the title bar is turned off → the toolbar has Minimize, Maximize and Close window, and a press at the window's corner resizes it both ways  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off`  
   `Test: crates/sqyre-ui/src/window_frame.rs::a_window_edge_resizes_that_way_and_a_corner_both`

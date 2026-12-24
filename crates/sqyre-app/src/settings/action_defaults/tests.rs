@@ -1,0 +1,176 @@
+//! Tests of the action defaults in Settings.
+
+use sqyre_domain::{Action, ActionKind, ActionType};
+use sqyre_ui::{App, Intent, Path, Segment};
+
+use super::form_path;
+use crate::test_support::{app_with_macro, fixture_app, problems_at, tagged_macro};
+use crate::view::settings::SettingsSection;
+use crate::view::PageKind;
+use crate::SqyreApp;
+
+/// Show `action_type`'s default in Settings.
+fn open(app: &mut SqyreApp, action_type: ActionType) {
+    let section = SettingsSection::ActionDefaults.path();
+    let row = section.child(Segment::Named(action_type.label()));
+    app.apply(vec![
+        Intent::Select(PageKind::Settings.path()),
+        Intent::Select(section),
+        Intent::Select(row),
+    ]);
+    app.sync_forms();
+    let form = app.default_form.as_ref().expect("the form");
+    assert_eq!(form.action_type(), action_type);
+}
+
+fn edited(field: &'static str) -> Intent {
+    Intent::Edited(form_path().child(Segment::Field(field)))
+}
+
+fn changed(app: &SqyreApp) -> Vec<&'static str> {
+    let rows = app.default_rows();
+    let changed = rows.iter().filter(|row| row.changed);
+    changed.map(|row| row.label).collect()
+}
+
+fn tolerance(action: &mut Action) -> &mut f64 {
+    match &mut action.kind {
+        ActionKind::ImageSearch(search) => &mut search.tolerance,
+        other => panic!("expected ImageSearch, got {other:?}"),
+    }
+}
+
+/// Add an Image Search to the macro and give back its form's action.
+fn added(app: &mut SqyreApp) -> Action {
+    app.apply(vec![Intent::Select(PageKind::Macros.path())]);
+    app.insert_action(ActionType::ImageSearch);
+    app.sync_forms();
+    let draft = app.draft.get().expect("the new one's form");
+    draft.value.clone()
+}
+
+#[test]
+fn a_new_action_starts_as_the_default_of_its_type() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    open(&mut app, ActionType::ImageSearch);
+    let usual = *tolerance(app.default_form.as_mut().expect("the form"));
+    *tolerance(app.default_form.as_mut().expect("the form")) = 0.5;
+    app.apply(vec![edited("tolerance")]);
+    assert_eq!(changed(&app), ["Image Search"]);
+    let mut made = added(&mut app);
+    assert_ne!(made.id, action_id);
+    assert_eq!(*tolerance(&mut made), 0.5);
+
+    open(&mut app, ActionType::ImageSearch);
+    let form = app.default_form.as_mut().expect("the form");
+    assert_eq!(*tolerance(form), 0.5, "the form opens as it was left");
+    app.apply(vec![edited("default-reset")]);
+    assert!(changed(&app).is_empty());
+    let form = app.default_form.as_mut().expect("the form");
+    assert_eq!(*tolerance(form), usual, "and shows blank at once");
+    assert_eq!(*tolerance(&mut added(&mut app)), usual, "blank again");
+}
+
+/// Setting a field back by hand is as good as Reset to blank.
+#[test]
+fn a_default_like_the_blank_one_is_not_kept() {
+    let (mut app, _dir) = fixture_app();
+    open(&mut app, ActionType::ImageSearch);
+    let usual = *tolerance(app.default_form.as_mut().expect("the form"));
+    for (value, kept) in [(0.5, true), (usual, false)] {
+        *tolerance(app.default_form.as_mut().expect("the form")) = value;
+        app.apply(vec![edited("tolerance")]);
+        assert_eq!(!changed(&app).is_empty(), kept, "at {value}");
+    }
+}
+
+/// Every type with a default opens, and an edit that changes nothing
+/// keeps nothing and reports nothing.
+#[test]
+fn every_types_blank_default_opens_and_is_blank() {
+    let (mut app, _dir) = fixture_app();
+    for meta in sqyre_domain::action_type_table() {
+        if !app.default_rows().iter().any(|row| row.label == meta.label) {
+            continue;
+        }
+        open(&mut app, meta.action_type);
+        app.apply(vec![edited("anything")]);
+        assert!(changed(&app).is_empty(), "{}", meta.label);
+        assert!(problems_at(&app, &form_path()).is_empty(), "{}", meta.label);
+    }
+}
+
+#[test]
+fn a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank() {
+    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    let defaults = &mut app.core.settings.value.runtime.action_defaults;
+    defaults.insert("wait".into(), "- type: press".into());
+    app.insert_action(ActionType::Wait);
+    app.ensure_draft();
+    let made = &app.draft.get().expect("a form").value;
+    assert_eq!(made.kind, Action::blank(ActionType::Wait).kind);
+    assert_eq!(problems_at(&app, &Path::root()).len(), 1);
+}
+
+/// The section as it is used: found by an action's name, its form without
+/// the action's own name, and a reference picked in the form's place.
+#[test]
+fn a_default_is_edited_and_its_reference_picked_in_settings() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barn", &[]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "image search");
+    harness.run_steps(2);
+    assert!(harness.state().selected_section == SettingsSection::ActionDefaults);
+    harness.click_label("Image Search");
+    harness.run_steps(2);
+    assert!(harness.label_rects("Name").is_empty(), "no name to set");
+    harness.click_label("Increase Tolerance");
+    harness.run_steps(2);
+    assert!(harness.has_label("Image Search (changed)"));
+    harness.click_label("Reset to blank");
+    harness.run_steps(2);
+    assert!(!harness.has_label("Image Search (changed)"));
+
+    harness.click_label("Run macro");
+    harness.run_steps(2);
+    harness.click_button_label("Macro");
+    harness.run_steps(2);
+    assert!(harness.state().ref_picker.is_some(), "the picker opened");
+    harness.click_label("Barn");
+    harness.run_steps(2);
+    assert!(harness.state().ref_picker.is_none(), "and closed on a pick");
+    assert!(harness.has_label("Run macro (changed)"));
+    let form = harness.state().default_form.as_ref().expect("the form");
+    match &form.kind {
+        ActionKind::RunMacro(run) => assert_eq!(run.macro_name.as_str(), "Barn"),
+        other => panic!("expected Run macro, got {other:?}"),
+    }
+}
+
+/// The right panel stands beside the middle, whole, in every section.
+#[test]
+fn the_right_panel_is_on_show_in_every_section() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    for (section, held) in [
+        ("General", "Restore last macro"),
+        ("Action defaults", "Reset to blank"),
+        ("Permissions", "Permissions has no advanced settings."),
+    ] {
+        harness.click_label(section);
+        harness.run_steps(2);
+        let rects = harness.rects_containing(held);
+        assert!(!rects.is_empty(), "{section} shows {held}");
+        for [x0, y0, x1, y1] in rects {
+            let inside = x0 > 600.0 && y0 > 60.0 && x1 <= 1200.0 && y1 <= 800.0;
+            assert!(inside, "{section}: [{x0}, {y0}, {x1}, {y1}]");
+        }
+    }
+}

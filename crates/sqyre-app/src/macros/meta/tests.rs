@@ -107,11 +107,12 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     );
 }
 
-/// A press outside closes a popup and keeps its unsaved edits; a
+/// Closing a popup, by Esc or a press outside, asks about its unsaved
+/// edits; a
 /// choice made in a list the popup opened does not close it, and
 /// Esc closes that list first (`shell.md`, `surfaces.md`).
 #[test]
-fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
+fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     use sqyre_domain::HotkeyTrigger;
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     app.selected_action = None;
@@ -138,7 +139,17 @@ fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
     assert_eq!(trigger(&harness), HotkeyTrigger::Release);
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(3);
-    assert_eq!(harness.state().tree_popup, None, "Esc closed the popup");
+    assert!(harness.has_label("Discard"), "Esc closes it by asking");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(3);
+    assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+    assert_eq!(trigger(&harness), HotkeyTrigger::Release, "Esc cancels");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(3);
+    harness.click_label("Discard");
+    harness.run_steps(3);
+    assert_eq!(harness.state().tree_popup, None, "Discard closed the popup");
+    assert_eq!(trigger(&harness), HotkeyTrigger::default());
 
     harness.click_button_label("Tags");
     harness.run_steps(3);
@@ -146,12 +157,13 @@ fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
     harness.run_steps(2);
     harness.pointer_click_largest_label_containing("Find");
     harness.run_steps(3);
+    harness.click_label("Discard");
+    harness.run_steps(3);
     let state = harness.state();
     assert_eq!(state.tree_popup, None, "a press outside closed it");
     let meta = &state.meta_draft.get().unwrap().value;
-    assert_eq!(meta.tags, vec![sqyre_domain::TagName::new("farm")]);
-    assert!(state.meta_draft.is_dirty(), "the edits wait to be saved");
-    assert_eq!(trigger(&harness), HotkeyTrigger::Release);
+    assert!(meta.tags.is_empty(), "the tag went with it");
+    assert!(!state.meta_draft.is_dirty());
 
     // A form that grows while open grows its popup.
     harness.state_mut().selected_action = None;

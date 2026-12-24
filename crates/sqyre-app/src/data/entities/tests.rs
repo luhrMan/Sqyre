@@ -278,7 +278,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
         harness.has_label("Variant name"),
         "the inline rename editor opened"
     );
-    harness.state_mut().variant_rename_text.clear();
+    harness.state_mut().variant_name.text.clear();
     harness.run_steps(1);
     harness.type_into_text_box("Variant name", "Shiny");
     harness.run_steps(1);
@@ -309,7 +309,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
     );
 
     // The item's own name field renames on Enter too.
-    harness.state_mut().data_rename_text.clear();
+    harness.state_mut().data_name.text.clear();
     harness.run_steps(1);
     harness.type_into_text_box("Name", "Sack");
     harness.run_steps(1);

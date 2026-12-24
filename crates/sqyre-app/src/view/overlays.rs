@@ -86,6 +86,14 @@ struct Choice {
     icon: ButtonIcon,
     /// The field its `Edited` intent names under the prompt's path.
     field: &'static str,
+    /// Whether it saves; the others replace or drop something.
+    saves: bool,
+}
+
+/// What the question about unsaved edits says (`fields.md`).
+pub struct UnsavedPrompt {
+    pub message: String,
+    pub lines: Vec<String>,
 }
 
 impl ChoicePromptView {
@@ -107,11 +115,13 @@ impl ChoicePromptView {
                     label: "Overwrite",
                     icon: ButtonIcon::Glyph(glyph::WARNING),
                     field: "replace-overwrite",
+                    saves: false,
                 },
                 Choice {
                     label: "Clear",
                     icon: ButtonIcon::Glyph(glyph::ERASER),
                     field: "replace-clear",
+                    saves: false,
                 },
             ],
         }
@@ -137,11 +147,62 @@ impl ChoicePromptView {
                     label: "Merge",
                     icon: ButtonIcon::Glyph(glyph::PLUS),
                     field: "restore-merge",
+                    saves: false,
                 },
                 Choice {
                     label: "Replace all",
                     icon: ButtonIcon::Glyph(glyph::WARNING),
                     field: "restore-overwrite",
+                    saves: false,
+                },
+            ],
+        }
+    }
+
+    /// Leaving, or losing, edits that are not saved.
+    pub fn unsaved(prompt: UnsavedPrompt) -> Self {
+        Self {
+            path: unsaved_path(),
+            message: prompt.message,
+            lines: prompt.lines,
+            choices: [
+                Choice {
+                    label: "Save",
+                    icon: ButtonIcon::Glyph(glyph::FLOPPY_DISK),
+                    field: "unsaved-save",
+                    saves: true,
+                },
+                Choice {
+                    label: "Discard",
+                    icon: ButtonIcon::Glyph(glyph::TRASH),
+                    field: "unsaved-discard",
+                    saves: false,
+                },
+            ],
+        }
+    }
+
+    /// Saving YAML over a macro that changed since it was opened.
+    pub fn stale_yaml() -> Self {
+        Self {
+            path: stale_yaml_path(),
+            message: "This macro changed after you began editing its YAML.".to_string(),
+            lines: vec![
+                "Overwrite saves your YAML over those changes.".to_string(),
+                "Reload drops your YAML and shows the macro as it is now.".to_string(),
+            ],
+            choices: [
+                Choice {
+                    label: "Overwrite",
+                    icon: ButtonIcon::Glyph(glyph::WARNING),
+                    field: "yaml-overwrite",
+                    saves: false,
+                },
+                Choice {
+                    label: "Reload",
+                    icon: ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+                    field: "yaml-reload",
+                    saves: false,
                 },
             ],
         }
@@ -155,13 +216,14 @@ impl ChoicePromptView {
         let mut chosen = cx.take_enter().then_some(self.choices[0].field);
         cx.horizontal(|cx| {
             for choice in &self.choices {
-                if cx.icon_button_kind(
-                    choice.icon.clone(),
-                    choice.label,
-                    sqyre_ui::ButtonKind::Danger,
-                    true,
-                    "",
-                ) {
+                let icon = choice.icon.clone();
+                let pressed = if choice.saves {
+                    cx.save_button(icon, choice.label, true, "")
+                } else {
+                    let danger = sqyre_ui::ButtonKind::Danger;
+                    cx.icon_button_kind(icon, choice.label, danger, true, "")
+                };
+                if pressed {
                     chosen = Some(choice.field);
                 }
             }
@@ -784,6 +846,16 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
     });
 }
 
+/// Where the question about unsaved edits is answered.
+pub fn unsaved_path() -> Path {
+    Path::named("unsaved")
+}
+
+/// Where saving YAML over a changed macro is answered.
+pub fn stale_yaml_path() -> Path {
+    Path::named("stale-yaml")
+}
+
 /// Where a finished recording asks to be added.
 pub fn recorded_path() -> Path {
     Path::named("recorded")
@@ -823,7 +895,7 @@ pub struct ShellOverlaysView<'a> {
     pub prompt: Option<RunPromptView<'a>>,
     /// Keys are being recorded, so none is a shortcut.
     pub recording_keys: bool,
-    /// A recorder prompt or a delete confirm owns the keys.
+    /// A prompt owns the keys.
     pub suspended: bool,
     /// A popup of the action tree's toolbar is open: it owns the
     /// keys the shortcuts would take.
@@ -955,12 +1027,7 @@ impl View for ShellOverlaysView<'_> {
                 } else {
                     cx.text(&record.chord_text);
                 }
-                if cx.icon_button_enabled(
-                    ButtonIcon::Glyph(glyph::CHECK),
-                    "Save",
-                    record.can_save,
-                    "",
-                ) {
+                if cx.save_button(ButtonIcon::Glyph(glyph::CHECK), "Save", record.can_save, "") {
                     let path = cx.child_path(Segment::Field("key-record-save"));
                     cx.intent(Intent::Edited(path));
                 }

@@ -21,7 +21,7 @@ pub(crate) struct OpenDraft<E: Entity> {
 /// What a library change did to an open draft's entity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Rebased {
-    /// It is as it was.
+    /// It is as it was, or there were no edits and the draft follows.
     Same,
     /// It changed; the edits stay, over its new value.
     Moved,
@@ -65,6 +65,11 @@ impl<E: Entity + PartialEq + Serialize> OpenDraft<E> {
         match library.draft::<E>(self.draft.target()) {
             None => Rebased::Gone,
             Some(current) if current.value == self.base => Rebased::Same,
+            Some(current) if !self.dirty => {
+                self.base = current.value.clone();
+                self.draft = current;
+                Rebased::Same
+            }
             Some(current) => {
                 self.base = current.value;
                 self.measure();
@@ -102,6 +107,12 @@ impl<E: Entity + PartialEq + Serialize> DraftSlot<E> {
     /// Drop the draft and its edits.
     pub(crate) fn clear(&mut self) {
         self.open = None;
+    }
+
+    /// Drop the draft; its entity, when that dropped edits.
+    pub(crate) fn close(&mut self) -> Option<EntityId<E::Kind>> {
+        let open = self.open.take()?;
+        open.is_dirty().then(|| open.id())
     }
 
     pub(crate) fn get(&self) -> Option<&Draft<E>> {

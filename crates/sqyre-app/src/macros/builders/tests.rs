@@ -83,7 +83,7 @@ fn yaml_builder_applies_the_edited_document() {
         state.yaml_text = state.yaml_text.replace("globaldelay: 0", "globaldelay: 7");
     }
     harness.run_steps(1);
-    harness.click_label("Apply");
+    harness.click_label("Save macro");
     harness.run_steps(2);
     {
         let state = harness.state();
@@ -105,7 +105,7 @@ fn yaml_builder_applies_the_edited_document() {
 /// The YAML builder's Apply is click-only (surfaces.md): Enter in
 /// the builder applies nothing and keeps the edit unapplied.
 #[test]
-fn yaml_apply_ignores_enter() {
+fn yaml_save_ignores_enter() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -143,7 +143,7 @@ fn yaml_apply_ignores_enter() {
 /// Applying the YAML builder under a new name renames the macro
 /// (shell.md), as one undo step.
 #[test]
-fn yaml_apply_under_a_new_name_renames() {
+fn yaml_save_under_a_new_name_renames() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -160,7 +160,7 @@ fn yaml_apply_under_a_new_name_renames() {
         state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
     }
     harness.run_steps(1);
-    harness.click_label("Apply");
+    harness.click_label("Save macro");
     harness.run_steps(2);
     let state = harness.state();
     assert!(
@@ -200,7 +200,7 @@ fn yaml_builder_repairs_a_broken_macro() {
     let app = SqyreApp::load_headless(&data).expect("app loads");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    harness.click_label("Bad ⚠");
+    harness.click_label("Bad");
     harness.run_steps(2);
     {
         let state = harness.state_mut();
@@ -221,7 +221,7 @@ fn yaml_builder_repairs_a_broken_macro() {
         .expect("encode fixed");
     }
     harness.run_steps(1);
-    harness.click_label("Apply");
+    harness.click_label("Save macro");
     harness.run_steps(2);
     let state = harness.state();
     assert!(
@@ -254,7 +254,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     harness.run_steps(2);
     harness.state_mut().yaml_text = "root: [broken\n".to_string();
     harness.run_steps(1);
-    harness.click_label("Apply");
+    harness.click_label("Save macro");
     harness.run_steps(2);
     let state = harness.state();
     assert!(
@@ -280,7 +280,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     // Import: no selection (fresh app), blank text replaced by a doc.
     let (mut app2, _dir2) = fixture_app();
     app2.macro_view = MacroCenterKind::YamlBuilder;
-    app2.ensure_yaml_loaded();
+    app2.sync_yaml();
     app2.yaml_text = sqyre_serialize::encode_macro_document(
         &EntityName::<kind::Macro>::new("Imported"),
         &sqyre_domain::Macro::with_meta(MacroMeta::default()),

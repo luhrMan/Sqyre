@@ -1,14 +1,17 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
-use sqyre_ui::{glyph, ButtonIcon, Intent, Path, Segment, ShowCx, View};
+use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Visit};
+use sqyre_ui::{glyph, ButtonIcon, Intent, Path, ProblemMark, Segment, ShowCx, View};
 
 use crate::changelog::VersionNotes;
+use crate::view::macros::RefPickerView;
 
 /// One Settings section, in nav order (Permissions between Sound
 /// and Data, from `page-shell`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsSection {
     General,
+    ActionDefaults,
     Appearance,
     Overlay,
     Sound,
@@ -20,6 +23,7 @@ impl SettingsSection {
     /// Every section, in nav order.
     pub const ALL: &'static [SettingsSection] = &[
         SettingsSection::General,
+        SettingsSection::ActionDefaults,
         SettingsSection::Appearance,
         SettingsSection::Overlay,
         SettingsSection::Sound,
@@ -31,6 +35,7 @@ impl SettingsSection {
     pub fn label(self) -> &'static str {
         match self {
             SettingsSection::General => "General",
+            SettingsSection::ActionDefaults => "Action defaults",
             SettingsSection::Appearance => "Appearance",
             SettingsSection::Overlay => "Overlay",
             SettingsSection::Sound => "Sound",
@@ -43,6 +48,7 @@ impl SettingsSection {
     pub fn keywords(self) -> &'static [&'static str] {
         match self {
             SettingsSection::General => &["general", "application", "behavior"],
+            SettingsSection::ActionDefaults => &["new actions", "add action", "blank", "template"],
             SettingsSection::Appearance => {
                 &["appearance", "theme", "display", "spacing", "density"]
             }
@@ -67,6 +73,7 @@ impl SettingsSection {
     pub fn path(self) -> Path {
         Path::named(match self {
             SettingsSection::General => "settings-general",
+            SettingsSection::ActionDefaults => "settings-action-defaults",
             SettingsSection::Appearance => "settings-appearance",
             SettingsSection::Overlay => "settings-overlay",
             SettingsSection::Sound => "settings-sound",
@@ -79,6 +86,7 @@ impl SettingsSection {
     pub fn from_path_name(name: &str) -> Option<SettingsSection> {
         match name {
             "settings-general" => Some(SettingsSection::General),
+            "settings-action-defaults" => Some(SettingsSection::ActionDefaults),
             "settings-appearance" => Some(SettingsSection::Appearance),
             "settings-overlay" => Some(SettingsSection::Overlay),
             "settings-sound" => Some(SettingsSection::Sound),
@@ -104,6 +112,10 @@ pub struct SettingsPageView<'a> {
     pub panic_captured: &'a mut Option<String>,
     pub data_tools: DataToolsView,
     pub update: UpdateView,
+    /// The Action defaults section's types, while it is selected.
+    pub defaults: Vec<DefaultRow>,
+    /// The selected type's default, or the picker of one of its fields.
+    pub default_form: Option<DefaultFormView<'a>>,
     /// The Permissions section's content (probe rows, not a
     /// settings group), when it is the selected section.
     pub permissions: Option<PermissionsView<'a>>,
@@ -120,12 +132,19 @@ impl View for SettingsPageView<'_> {
             query: self.query,
             permissions_missing: self.permissions_missing,
         };
+        // The middle goes last: it takes all the room that is left.
         cx.place(
             sqyre_ui::Place::Left,
             Segment::Named("sections"),
             &mut sections_view,
         );
         if selected == SettingsSection::Permissions {
+            let mut empty = TextView("Permissions has no advanced settings.");
+            cx.place(
+                sqyre_ui::Place::Right,
+                Segment::Named("advanced"),
+                &mut empty,
+            );
             if let Some(permissions) = self.permissions.as_mut() {
                 cx.place(
                     sqyre_ui::Place::Center,
@@ -133,22 +152,51 @@ impl View for SettingsPageView<'_> {
                     permissions,
                 );
             }
-            let mut empty = TextView("Permissions has no advanced settings.");
+            return;
+        }
+        if selected == SettingsSection::ActionDefaults {
+            let mut types = DefaultTypesView {
+                rows: &self.defaults,
+            };
+            if let Some(form) = self.default_form.as_mut() {
+                cx.place(sqyre_ui::Place::Right, Segment::Named("form"), form);
+            }
             cx.place(
-                sqyre_ui::Place::Right,
-                Segment::Named("advanced"),
-                &mut empty,
+                sqyre_ui::Place::Center,
+                Segment::Named("action-defaults"),
+                &mut types,
             );
             return;
         }
+        let group: &mut dyn sqyre_domain::Visit = match selected {
+            SettingsSection::General => &mut self.settings.runtime,
+            SettingsSection::Appearance => &mut self.settings.ui,
+            SettingsSection::Overlay => &mut self.settings.overlay,
+            SettingsSection::Sound => &mut self.settings.sound,
+            SettingsSection::ActionDefaults
+            | SettingsSection::Permissions
+            | SettingsSection::Data => &mut self.settings.data,
+        };
+        let mut advanced = SettingsSectionFormView {
+            group,
+            advanced: true,
+            panic: None,
+            data: None,
+        };
+        cx.place(
+            sqyre_ui::Place::Right,
+            Segment::Named("advanced"),
+            &mut advanced,
+        );
         let panic_setting = self.settings.runtime.panic_key.clone();
         let group: &mut dyn sqyre_domain::Visit = match selected {
             SettingsSection::General => &mut self.settings.runtime,
             SettingsSection::Appearance => &mut self.settings.ui,
             SettingsSection::Overlay => &mut self.settings.overlay,
             SettingsSection::Sound => &mut self.settings.sound,
-            SettingsSection::Permissions => &mut self.settings.data,
-            SettingsSection::Data => &mut self.settings.data,
+            SettingsSection::ActionDefaults
+            | SettingsSection::Permissions
+            | SettingsSection::Data => &mut self.settings.data,
         };
         let panic_row = if selected == SettingsSection::General {
             Some(PanicKeyRowView {
@@ -166,25 +214,6 @@ impl View for SettingsPageView<'_> {
             data: (selected == SettingsSection::Data).then_some((&self.data_tools, &self.update)),
         };
         cx.place(sqyre_ui::Place::Center, Segment::Named("basic"), &mut basic);
-        let group: &mut dyn sqyre_domain::Visit = match selected {
-            SettingsSection::General => &mut self.settings.runtime,
-            SettingsSection::Appearance => &mut self.settings.ui,
-            SettingsSection::Overlay => &mut self.settings.overlay,
-            SettingsSection::Sound => &mut self.settings.sound,
-            SettingsSection::Permissions => &mut self.settings.data,
-            SettingsSection::Data => &mut self.settings.data,
-        };
-        let mut advanced = SettingsSectionFormView {
-            group,
-            advanced: true,
-            panic: None,
-            data: None,
-        };
-        cx.place(
-            sqyre_ui::Place::Right,
-            Segment::Named("advanced"),
-            &mut advanced,
-        );
     }
 }
 
@@ -206,37 +235,156 @@ impl View for SettingsSectionsView<'_> {
         }
         let mut any_focused = false;
         for section in self.sections {
-            let label = if *section == SettingsSection::Permissions && self.permissions_missing {
-                format!("{} ⚠", section.label())
-            } else {
-                section.label().to_string()
-            };
-            let outcome = cx.selectable_row_outcome(&label, *section == self.selected);
+            let mark = (*section == SettingsSection::Permissions && self.permissions_missing)
+                .then(|| ProblemMark::warning("Sqyre is missing a permission it needs"));
+            let outcome = cx.marked_row(mark.as_ref(), |cx| {
+                cx.selectable_row_outcome(section.label(), *section == self.selected)
+            });
             any_focused |= outcome.focused;
             if outcome.clicked {
                 cx.intent(Intent::Select(section.path()));
             }
         }
-        // ↑/↓ from a focused row (lists.md): step with wrap.
         if any_focused {
-            let presses = cx.key_presses();
-            let step = if presses.down {
-                1
-            } else if presses.up {
-                -1
-            } else {
-                0
-            };
-            if step != 0 {
-                let current = self
-                    .sections
-                    .iter()
-                    .position(|section| *section == self.selected)
-                    .unwrap_or(0);
-                let next = (current as i32 + step).rem_euclid(self.sections.len() as i32) as usize;
+            let current = self.sections.iter().position(|s| *s == self.selected);
+            if let Some(next) = stepped_row(cx, current, self.sections.len()) {
                 cx.intent(Intent::Select(self.sections[next].path()));
             }
         }
+    }
+}
+
+/// Where ↑/↓ moves the selection of a focused list of `len` rows
+/// (`lists.md`): a step, wrapping at the ends.
+fn stepped_row(cx: &mut ShowCx<'_>, current: Option<usize>, len: usize) -> Option<usize> {
+    let presses = cx.key_presses();
+    let step = if presses.down {
+        1
+    } else if presses.up {
+        -1
+    } else {
+        return None;
+    };
+    Some((current.unwrap_or(0) as i32 + step).rem_euclid(len as i32) as usize)
+}
+
+/// One action type in the Action defaults section.
+pub struct DefaultRow {
+    pub label: &'static str,
+    pub selected: bool,
+    /// New actions of the type start as something but blank.
+    pub changed: bool,
+}
+
+/// Centre, Action defaults section: the action types.
+pub struct DefaultTypesView<'a> {
+    pub rows: &'a [DefaultRow],
+}
+
+impl View for DefaultTypesView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.section_heading("Action defaults", None, "", |_| {});
+        cx.text("New actions of the selected type start with the settings on the right.");
+        let path = |row: &DefaultRow| {
+            SettingsSection::ActionDefaults
+                .path()
+                .child(Segment::Named(row.label))
+        };
+        cx.scroll_vertical(|cx| {
+            let mut any_focused = false;
+            for row in self.rows {
+                let label = if row.changed {
+                    format!("{} (changed)", row.label)
+                } else {
+                    row.label.to_string()
+                };
+                let outcome = cx.selectable_row_outcome(&label, row.selected);
+                any_focused |= outcome.focused;
+                if outcome.clicked {
+                    cx.intent(Intent::Select(path(row)));
+                }
+            }
+            if any_focused {
+                let current = self.rows.iter().position(|row| row.selected);
+                if let Some(next) = stepped_row(cx, current, self.rows.len()) {
+                    cx.intent(Intent::Select(path(&self.rows[next])));
+                }
+            }
+        });
+    }
+}
+
+/// The fields of an action a default holds: all but its name.
+#[derive(Debug)]
+struct DefaultFields<'a>(&'a mut ActionKind);
+
+fn in_default(spec: &FieldSpec) -> bool {
+    spec.key != "name"
+}
+
+impl Visit for DefaultFields<'_> {
+    fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>)) {
+        self.0.visit(&mut |spec, field| {
+            if in_default(spec) {
+                visitor(spec, field);
+            }
+        });
+    }
+
+    fn visit_mut<'a>(&'a mut self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>)) {
+        self.0.visit_mut(&mut |spec, field| {
+            if in_default(spec) {
+                visitor(spec, field);
+            }
+        });
+    }
+
+    fn ignores(&self, field: &FieldSpec) -> bool {
+        self.0.ignores(field)
+    }
+}
+
+/// Whether an action of this kind has anything a default could hold.
+pub fn has_default_fields(kind: &ActionKind) -> bool {
+    let mut any = false;
+    kind.visit(&mut |spec, _| {
+        any |= in_default(spec) && !matches!(spec.kind, FieldKind::Actions);
+    });
+    any
+}
+
+/// Right, Action defaults section: the selected type's default.
+pub enum DefaultFormView<'a> {
+    Fields {
+        action: &'a mut Action,
+        /// It is something but blank.
+        changed: bool,
+    },
+    /// The picker of one of its reference fields, in its place.
+    RefPicker(RefPickerView),
+}
+
+impl<'a> DefaultFormView<'a> {
+    pub fn of(action: &'a mut Action, changed: bool) -> Self {
+        Self::Fields { action, changed }
+    }
+}
+
+impl View for DefaultFormView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let (action, changed) = match self {
+            Self::Fields { action, changed } => (action, *changed),
+            Self::RefPicker(picker) => return picker.show(cx),
+        };
+        let reset = cx.child_path(Segment::Field("default-reset"));
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            let icon = ButtonIcon::Glyph(glyph::ERASER);
+            if cx.icon_button_enabled(icon, "Reset to blank", changed, "It is blank") {
+                cx.intent(Intent::Edited(reset));
+            }
+        });
+        cx.section_heading(action.action_type().label(), None, "", |_| {});
+        cx.scroll_vertical(|cx| cx.form(&mut DefaultFields(&mut action.kind)));
     }
 }
 
@@ -544,7 +692,7 @@ impl View for PanicKeyRowView<'_> {
                 if let Some(wire) = cx.key_choice("Panic key", current) {
                     *self.captured = Some(wire);
                 }
-                if cx.icon_button_enabled(
+                if cx.save_button(
                     ButtonIcon::Glyph(glyph::CHECK),
                     "Save",
                     self.captured.is_some(),

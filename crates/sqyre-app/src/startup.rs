@@ -104,13 +104,15 @@ impl SqyreApp {
         }
     }
 
+    /// Whether closing the window hides it in the tray.
+    pub(crate) fn closes_to_tray(&self) -> bool {
+        self.core.settings.value.data.close_to_tray && self.tray.is_some()
+    }
+
     /// Follow the settings that say how Sqyre starts and closes.
     pub(crate) fn sync_startup(&mut self) {
-        let data = &self.core.settings.value.data;
-        self.core
-            .cx
-            .set_close_to_tray(data.close_to_tray && self.tray.is_some());
-        let on = data.launch_on_login;
+        self.core.cx.set_close_to_tray(self.closes_to_tray());
+        let on = self.core.settings.value.data.launch_on_login;
         if on != self.login_item {
             self.set_login_item(on);
         }

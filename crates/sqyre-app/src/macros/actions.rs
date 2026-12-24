@@ -4,12 +4,13 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, Action, ActionType, EntityId, FieldMut, Visit as _};
+use sqyre_domain::{kind, Action, ActionType, EntityId};
 use sqyre_persist::Op;
-use sqyre_ui::{Path, Segment};
+use sqyre_ui::{Command, Intent, Path, Segment};
 use sqyre_validate::ValidateError;
 
 use crate::field_path::ref_field_at;
+use crate::unsaved::Then;
 use crate::{view, SqyreApp};
 
 /// The reference field whose picker is open in the right panel
@@ -32,19 +33,16 @@ pub(crate) fn action_ids(root: &Action) -> Vec<EntityId<kind::Action>> {
 
 impl SqyreApp {
     /// The picker view for the open reference field, when it
-    /// still resolves in the selected action's draft (`shell.md`).
+    /// still resolves in the action's form (`shell.md`).
     pub(crate) fn ref_picker_view(&mut self) -> Option<view::macros::RefPickerView> {
         use sqyre_ui::ViewCx as _;
         let picker = self.ref_picker.clone()?;
-        if Some(picker.action) != self.selected_action {
+        let action = self.form_action()?;
+        if action.id != picker.action {
             self.ref_picker = None;
             return None;
         }
-        let resolved = {
-            let draft = self.draft.get()?;
-            ref_field_at(&draft.value.kind, &picker.segments)
-        };
-        let (kind, label, current) = resolved?;
+        let (kind, label, current) = ref_field_at(&action.kind, &picker.segments)?;
         let options = self.core.cx.ref_options(kind);
         Some(view::macros::RefPickerView {
             label,
@@ -55,10 +53,10 @@ impl SqyreApp {
     }
 
     /// Show or hide one action's Else branch (`action-tree.md`):
-    /// on its draft when it has unsaved edits (they save together),
+    /// on its draft while its form shows (they save together),
     /// else as one commit.
     pub(crate) fn set_else_visible(&mut self, id: EntityId<kind::Action>, visible: bool) {
-        if self.selected_action == Some(id) {
+        if self.selected_action == Some(id) && self.action_form_shown() {
             if let Some(draft) = self.draft.get_mut() {
                 let _changed = if visible {
                     draft.value.enable_else_folder()
@@ -85,9 +83,9 @@ impl SqyreApp {
     }
 
     /// Flip one action's Disabled flag (`action-tree.md`), on its
-    /// draft when it has one, else as one commit.
+    /// draft while its form shows, else as one commit.
     pub(crate) fn toggle_action_disabled(&mut self, id: EntityId<kind::Action>) {
-        if self.selected_action == Some(id) {
+        if self.selected_action == Some(id) && self.action_form_shown() {
             if let Some(draft) = self.draft.get_mut() {
                 draft.value.flags.disabled = !draft.value.flags.disabled;
                 self.draft.measure();
@@ -112,7 +110,7 @@ impl SqyreApp {
             .selected_action
             .is_some_and(|id| self.draft.open(self.core.library.handle.library(), id));
         if !opened {
-            self.draft.clear();
+            self.close_action_draft();
             self.selected_action = None;
         }
     }
@@ -157,7 +155,6 @@ impl SqyreApp {
     pub(crate) fn select_actions(&mut self, ids: Vec<EntityId<kind::Action>>) {
         if !self.selected_action.is_some_and(|id| ids.contains(&id)) {
             self.selected_action = ids.first().copied();
-            self.draft.clear();
         }
         self.selected_actions = ids;
     }
@@ -260,78 +257,6 @@ impl SqyreApp {
         }
     }
 
-    /// What Add action adds. A saved default that cannot be read is
-    /// reported and left; the action is blank then.
-    fn new_action(&mut self, action_type: ActionType) -> Action {
-        let blank = Action::blank(action_type);
-        let saved = &self.core.settings.value.runtime.action_defaults;
-        let Some(text) = saved.get(action_type.key()) else {
-            return blank;
-        };
-        let label = action_type.label();
-        let problem = match sqyre_serialize::decode_actions(text).map(|mut held| held.pop()) {
-            Ok(Some(action)) if action.action_type() == action_type => return action,
-            Ok(_) => format!("The saved default for {label} is for something else"),
-            Err(error) => format!("The saved default for {label} cannot be read: {error}"),
-        };
-        self.core.report.error(Path::root(), problem);
-        blank
-    }
-
-    /// Whether new actions of the open form's type start with a saved
-    /// default.
-    pub(crate) fn has_action_default(&self) -> bool {
-        let defaults = &self.core.settings.value.runtime.action_defaults;
-        let open = self.draft.get();
-        open.is_some_and(|draft| defaults.contains_key(draft.value.kind.type_key()))
-    }
-
-    /// Start new actions of the open form's type as the form stands: its
-    /// fields, not its name or the actions inside it.
-    pub(crate) fn save_action_default(&mut self) {
-        let Some(draft) = self.draft.get() else {
-            return;
-        };
-        let path = Path::action(draft.target().id());
-        let blank = Action::blank(draft.value.action_type());
-        let mut action = Action::new(draft.value.kind.clone());
-        action.kind.visit_mut(&mut |spec, value| {
-            if let ("name", FieldMut::Text(name)) = (spec.key, value) {
-                name.clear();
-            }
-        });
-        if let Some(inside) = action.kind.children_mut() {
-            *inside = blank.children().to_vec();
-        }
-        if let Some(inside) = action.kind.else_actions_mut() {
-            inside.clear();
-        }
-        let saved = self
-            .validate_draft_value(&action)
-            .map_err(|error| error.to_string())
-            .and_then(|()| {
-                sqyre_serialize::encode_actions(&[&action]).map_err(|error| error.to_string())
-            });
-        match saved {
-            Ok(text) => {
-                let defaults = &mut self.core.settings.value.runtime.action_defaults;
-                defaults.insert(action.kind.type_key().to_string(), text);
-            }
-            Err(error) => {
-                let problem = format!("Could not keep this as the default: {error}");
-                self.core.report.error(path, problem);
-            }
-        }
-    }
-
-    /// Start new actions of the open form's type blank again.
-    pub(crate) fn clear_action_default(&mut self) {
-        if let Some(draft) = self.draft.get() {
-            let key = draft.value.kind.type_key();
-            self.core.settings.value.runtime.action_defaults.remove(key);
-        }
-    }
-
     /// Select what a commit added to the selected macro, whose actions
     /// were `before`: the commit gives each its own identity.
     fn select_created(&mut self, before: &[EntityId<kind::Action>]) {
@@ -380,10 +305,12 @@ impl SqyreApp {
     /// Copy, then delete without asking: the clipboard has them, and
     /// undo brings them back.
     pub(crate) fn cut_actions(&mut self, path: &Path) {
-        if !self.copy_actions(path) {
+        let Some((ops, _)) = self.delete_ops_for(path) else {
             return;
-        }
-        if let Some((ops, _)) = self.delete_ops_for(path) {
+        };
+        let lost = self.lost_to(ops.clone());
+        let cut = Intent::Run(path.clone(), Command::Cut);
+        if !self.ask_first(lost, Then::Do(cut)) && self.copy_actions(path) {
             self.core.commit(ops, path);
         }
     }

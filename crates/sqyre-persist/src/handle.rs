@@ -240,6 +240,22 @@ impl Writer {
         self.history.state()
     }
 
+    /// The library as [`Self::undo`] would leave it.
+    pub fn after_undo(&self) -> Option<Library> {
+        self.history.next_undo().map(|step| self.after(step))
+    }
+
+    /// The library as [`Self::redo`] would leave it.
+    pub fn after_redo(&self) -> Option<Library> {
+        self.history.next_redo().map(|step| self.after(step))
+    }
+
+    fn after(&self, step: &Step) -> Library {
+        let mut library = self.library.clone();
+        step.apply(&mut library, &mut Vec::new());
+        library
+    }
+
     /// Undo the last commit (or redo), saving like a commit: when the save
     /// fails, nothing changes and the step stays. Nothing to undo is no
     /// change.

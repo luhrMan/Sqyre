@@ -31,8 +31,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A reference names the entity whose name is the same name, however the reference spells it, and follows that entity's rename and delete.
 - Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
-- Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
-- Enter in a name field renames; there is no Rename button beside it. Leaving the field renames nothing and keeps what was typed, which New may take. The field icon's tooltip says that Enter renames, or that renaming is unavailable, and then Enter does nothing.
+- Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by saving its YAML under a new name gets the same name checks, and its references and overlay buttons follow.
+- Enter in a name field renames; there is no Rename button beside it. Leaving the field renames nothing and keeps what was typed, which New may take; going elsewhere asks about it ([fields.md](fields.md#saving)). The field icon's tooltip says that Enter renames, or that renaming is unavailable, and then Enter does nothing.
 - An icon variant is renamed from its row menu (Rename), which opens its name field in the row, and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([shell.md](shell.md)).
 - Macros and programs are saved in `db.yaml` under their names only, as their keys, each name once: a macro entry that also writes `name:` inside does not load, and an entry whose name is another spelling of one written before it does not load, so the name stays the first one's.
@@ -223,8 +223,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears`
 - the one where Sword is renamed "Gem" while Gem exists, and an overlay button's Disable saves while the prompt waits → Overwrite and Clear still make Sword the one Gem, and Cancel keeps both
   `Test: crates/sqyre-app/src/confirms/tests.rs::an_entity_rename_lands_after_a_commit_under_its_prompt`
-- the one where a YAML document for Farm is renamed "barn" while Barn exists and Apply is clicked → the prompt asks first, and Overwrite lands the document under Barn in Farm's place
-  `Test: crates/sqyre-app/src/confirms/tests.rs::yaml_apply_onto_a_taken_name_asks_before_landing`
+- the one where a YAML document for Farm is renamed "barn" while Barn exists and Save is clicked → the prompt asks first, and Overwrite lands the document under Barn in Farm's place
+  `Test: crates/sqyre-app/src/confirms/tests.rs::yaml_save_onto_a_taken_name_asks_before_landing`
 
 ## Questions
 

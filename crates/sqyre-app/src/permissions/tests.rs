@@ -112,7 +112,7 @@ fn permissions_section_rows_and_only_needed() {
         "the needed row shows"
     );
     assert!(
-        harness.has_label_contains("Permissions ⚠"),
+        harness.has_label("Warning: Sqyre is missing a permission it needs"),
         "the nav row warns while one is needed"
     );
     if env::audit_requested() {

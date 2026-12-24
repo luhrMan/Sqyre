@@ -7,7 +7,7 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 use crate::test_support::assert_refused_save_keeps_edits;
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
 use crate::view::macros::{variable_path, MacroCenterKind};
-use crate::SqyreApp;
+use crate::{env, SqyreApp};
 
 /// A field referencing a variable the macro does not know
 /// warns on the field (fields.md), and the warning never
@@ -65,9 +65,36 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         );
     }
     assert!(
-        !harness.rects_containing("⚠").is_empty(),
+        !harness.rects_containing("Warning: ").is_empty(),
         "the field shows its warning mark"
     );
+    // The mark stands beside the field, in its row, and says why.
+    let value = harness
+        .label_rects("Value")
+        .into_iter()
+        .max_by(|a, b| a[2].total_cmp(&b[2]))
+        .expect("the value field");
+    let mark = harness
+        .rects_containing("Warning: ")
+        .into_iter()
+        .find(|mark| mark[1] < value[3] && mark[3] > value[1])
+        .expect("a mark in the field's row");
+    assert!(mark[0] >= value[2], "after the field: {mark:?} {value:?}");
+    let before = harness.rects_containing("Warning: ").len();
+    harness.hover_largest_label_containing("Warning: ");
+    harness.run();
+    assert!(
+        harness.rects_containing("Warning: ").len() > before,
+        "hovering the mark shows its tooltip"
+    );
+    if env::audit_requested() {
+        let kept =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("problem-mark-field.png"))
+            .expect("page renders to a screenshot");
+    }
     // Saving keeps the draft's text despite the warning.
     harness
         .state_mut()
@@ -150,7 +177,7 @@ fn variables_view_marks_and_gates_a_number_start() {
     app.refresh_derived();
     let row = &app.variable_rows[0];
     assert_eq!(row.name, "count");
-    assert!(row.problem, "a non-number Number start is marked");
+    assert!(row.problem.is_some(), "a non-number Number start is marked");
     let variable_id = row.id;
     // Publish a runtime value, as a run would.
     app.core
@@ -175,17 +202,17 @@ fn variables_view_marks_and_gates_a_number_start() {
         harness.has_label_contains("foundX") || harness.has_label_contains("CellX"),
         "built-ins show"
     );
-    harness.click_label("count: Number ⚠");
+    harness.click_label("count: Number");
     harness.run_steps(2);
     let state = harness.state_mut();
     assert_eq!(state.selected_variable, Some(variable_id));
     state.ensure_var_draft();
     // A non-number start is refused at Save; fixing it saves.
     {
-        let draft = state.var_draft.as_mut().expect("var draft");
+        let draft = state.var_draft.get_mut().expect("var draft");
         draft.value.initial_value = "xyz".to_string();
     }
-    state.recompute_var_dirty();
+    state.var_draft.measure();
     state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
     let saved = state
         .core
@@ -205,10 +232,10 @@ fn variables_view_marks_and_gates_a_number_start() {
         "refused save kept the stored value"
     );
     {
-        let draft = state.var_draft.as_mut().expect("var draft");
+        let draft = state.var_draft.get_mut().expect("var draft");
         draft.value.initial_value = "42".to_string();
     }
-    state.recompute_var_dirty();
+    state.var_draft.measure();
     state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
     let saved = state
         .core
@@ -302,7 +329,7 @@ fn a_declared_variables_form_shows_on_the_right() {
         state.selected_variable.is_some(),
         "the declared row selected the variable"
     );
-    let draft = state.var_draft.as_ref().expect("variable draft");
+    let draft = state.var_draft.get().expect("variable draft");
     assert_eq!(
         draft.value.initial_value, "3",
         "the form edits the declaration"
@@ -353,10 +380,10 @@ fn a_refused_save_keeps_the_variable_edits() {
     app.selected_variable = Some(count);
     app.macro_view = MacroCenterKind::Variables;
     app.ensure_var_draft();
-    app.var_draft.as_mut().expect("draft").value.initial_value = "5".to_string();
-    app.recompute_var_dirty();
+    app.var_draft.get_mut().expect("draft").value.initial_value = "5".to_string();
+    app.var_draft.measure();
     assert_refused_save_keeps_edits(&mut app, &variable_path(count), |app| {
-        let draft = app.var_draft.as_ref().expect("draft");
-        (app.var_dirty, draft.value.initial_value == "5")
+        let draft = app.var_draft.get().expect("draft");
+        (app.var_draft.is_dirty(), draft.value.initial_value == "5")
     });
 }

@@ -52,6 +52,14 @@ impl History {
         self.redo.clear();
     }
 
+    pub(crate) fn next_undo(&self) -> Option<&Step> {
+        self.undo.last()
+    }
+
+    pub(crate) fn next_redo(&self) -> Option<&Step> {
+        self.redo.last()
+    }
+
     pub(crate) fn take_undo(&mut self) -> Option<Step> {
         self.undo.pop()
     }

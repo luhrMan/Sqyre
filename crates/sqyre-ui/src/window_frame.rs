@@ -71,9 +71,10 @@ pub(crate) fn show(ctx: &egui::Context, theme: &Theme) {
         );
         let painter = ctx.layer_painter(layer);
         let pen = Pen::new(&painter);
-        let line = pen.stroke(Line::Hairline.into(), to_egui_color(theme.palette().accent));
+        let color = to_egui_color(theme.palette().accent_line);
+        let line = pen.stroke(Line::Hairline.into(), color);
         let inside = egui::StrokeKind::Inside;
-        pen.rect_stroke(ctx.content_rect(), Points::measured(0.0), line, inside);
+        pen.rect_stroke(ctx.content_rect(), Radius::Lg.into(), line, inside);
     }
     if let Some(edge) = edge_under_pointer(ctx, theme) {
         ctx.set_cursor_icon(cursor_for(edge));
@@ -125,19 +126,28 @@ pub(crate) fn window_buttons(ui: &mut egui::Ui, theme: &Theme) {
     });
 }
 
-/// A halo of `color` around `rect`, to go under an opaque button. Filled
-/// shapes, since rings of strokes leave a seam between them.
-pub(crate) fn halo(rect: egui::Rect, color: egui::Color32, strong: bool) -> egui::Shape {
-    const RINGS: u8 = 5;
+/// How many rings a halo has.
+const HALO_RINGS: u8 = 5;
+
+/// A halo of `color` around `rect`, its nearest ring `peak` opaque, to go
+/// under a button. Filled shapes, since rings of strokes leave a seam
+/// between them.
+pub(crate) fn halo(rect: egui::Rect, color: egui::Color32, peak: f32) -> egui::Shape {
     let step = Points::from(Line::Focus).get();
-    let peak = if strong { 0.14 } else { 0.08 };
-    let rings = (1..=RINGS).rev().map(|ring| {
+    let rings = (1..=HALO_RINGS).rev().map(|ring| {
         let out = f32::from(ring) * step;
         let radius = Points::from(Radius::Sm).get() + out;
         let fill = color.gamma_multiply(peak / f32::from(ring));
         egui::Shape::rect_filled(rect.expand(out), radius, fill)
     });
     egui::Shape::Vec(rings.collect())
+}
+
+/// A [`halo`] whose widest ring is `rect` itself, for a button that stands
+/// where something would cut off a halo around it.
+pub(crate) fn halo_within(rect: egui::Rect, color: egui::Color32, peak: f32) -> egui::Shape {
+    let reach = f32::from(HALO_RINGS) * Points::from(Line::Focus).get();
+    halo(rect.shrink(reach), color, peak)
 }
 
 #[cfg(test)]
@@ -159,5 +169,44 @@ mod tests {
         assert_eq!(at(100.0, 98.0), Some(ResizeDirection::South));
         assert_eq!(at(100.0, 50.0), None);
         assert_eq!(at(300.0, 50.0), None);
+    }
+
+    /// The rect shapes the window's frame paints with its border so set.
+    fn painted(border: bool) -> Vec<egui::epaint::RectShape> {
+        let theme = Theme::brand().with_window(sqyre_theme::WindowLook {
+            border,
+            decorations: true,
+        });
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0))),
+            ..Default::default()
+        };
+        let output = egui::Context::default().run_ui(input, |ui| show(ui.ctx(), &theme));
+        let rects = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some(rect.clone()),
+                _ => None,
+            })
+            .collect();
+        output.drop_without_applying_deltas();
+        rects
+    }
+
+    #[test]
+    fn the_window_border_is_a_rounded_line_at_the_edge_while_it_is_on() {
+        assert!(painted(false).is_empty());
+        let on = painted(true);
+        let [line] = on.as_slice() else {
+            panic!("one line, got {}", on.len());
+        };
+        assert_eq!(
+            line.rect,
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0))
+        );
+        assert_eq!(line.corner_radius, Radius::Lg.points().into());
+        assert_eq!(line.stroke.width, Line::Hairline.width());
+        assert_eq!(line.stroke_kind, egui::StrokeKind::Inside);
     }
 }

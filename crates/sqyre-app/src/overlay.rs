@@ -22,7 +22,7 @@ use sqyre_ui::Path;
 pub(crate) struct PlaceCtx {
     monitors: Vec<sqyre_ports::Monitor>,
     primary: Option<Resolution>,
-    live_scale: f64,
+    pub(crate) live_scale: f64,
     ui_scale: f32,
 }
 

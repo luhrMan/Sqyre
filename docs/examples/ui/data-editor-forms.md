@@ -29,12 +29,23 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - A disabled member ([lists.md](lists.md)) is skipped by neighbor arrows.
 - Delete removes that member from the atlas draft. The search area or point remains.
 
+### Previews of places
+
+- A search area is drawn over the live screen, close up: about a quarter of its size shows on each side, and at least 320 pixels across where the monitor has them. A hairline box marks the area, which is what is searched.
+- A point is drawn over the live screen the same way, with a thin marker on it and 320 pixels of screen across. Clicking or dragging in the preview places it on the pixel under the pointer.
+- Opening a search area or a point looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. No look starts while a macro runs.
+- A look that fails says why, keeps the last picture, and is not tried again until it is asked for.
+- The area's saved example image, when it has one, is painted inside the box. Once the box is moved or resized the screen shows there instead, since the saved image is of the saved place.
+- The view stands still while the box or the point is dragged, and follows it afterwards. A drag that starts beside the box moves nothing.
+
 ### Search-area cells
 
-- The grid is the search area's rows and columns over its saved example image. A name click on a search area still selects the whole rectangle; the grid control opens the cell picker.
+- The grid is the search area's rows and columns over its preview. A name click on a search area still selects the whole rectangle; the grid control opens the cell picker.
 - Left click adds a cell and left drag unions the dragged rectangle with the selection; right click removes a cell and right drag subtracts the rectangle.
 - A drag works on the selection from when the pointer went down ([surfaces.md](surfaces.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
-- Each selected cell paints its own selection stroke inside the cell.
+- Each selected cell paints its own hairline stroke inside the cell.
+- A reference can keep cells its search area's grid no longer has. They are not drawn, and a line under the preview says there are some.
+- A drag that starts beside the grid selects nothing and keeps the selection.
 
 ### Item images
 
@@ -121,8 +132,35 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - the one where Remove is clicked on member point Close → the draft loses the member and is dirty, the saved atlas keeps it until Save, and Close itself remains in the program afterwards
   `Test: crates/sqyre-app/src/data/draft/tests.rs::atlas_member_remove_touches_only_the_draft`
 
+### Previews of places
+
+- the one where a 400×200 area on a 1920×1080 monitor is dragged 50 pixels right → 100 pixels of screen show on each side of a hairline box, the view stands still during the drag, and the box is back in the middle after it
+  `Test: crates/sqyre-ui/src/test.rs::a_search_area_is_shown_close_up_and_holds_still_in_a_drag`
+- the one where areas are large, small in a corner, as large as the monitor, and past its edge → each has its room, moved onto the monitor, and none of any area is left out
+  `Test: crates/sqyre-ui/src/widgets/coord.rs::a_close_up_has_room_around_the_area`
+- the one where a drag starts beside the box, after one that moved it → the area stays
+  `Test: crates/sqyre-ui/src/test.rs::a_drag_from_beside_the_search_area_moves_nothing`
+- the one where a point at 1000, 500 on a 1920×1080 monitor is shown and the preview is clicked over 1100, 400 → the screen lies under the marker, and the point is at 1100, 400
+  `Test: crates/sqyre-ui/src/test.rs::a_point_is_placed_on_the_screen_shown_close_up`
+- the one where that point is dragged on through three places → it ends on the pixel under the pointer, the view having stood still
+  `Test: crates/sqyre-ui/src/test.rs::a_dragged_point_follows_the_pointer`
+- the one where point Spot is opened → its monitor is looked at
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::an_opened_point_shows_its_monitor`
+- the one where Zone is opened and left alone, then the look button is clicked → its whole monitor is looked at once, then once more
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::an_opened_area_shows_its_whole_monitor_and_looks_again_when_asked`
+- the one where another look fails → it says why, the last picture stays, and nothing is tried again
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_failed_look_says_why_and_waits_to_be_asked`
+- the one where Zone is no longer selected → its look is gone, so opening it again looks anew
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_look_ends_with_the_selection`
+- the one where only the box's left edge is changed → it is no longer the saved place, so its saved image is not shown
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::the_saved_place_is_told_from_a_moved_one`
+
 ### Search-area cells
 
+- the one where cells 1–10 of row 1 are selected on a 3×4 grid → the row's four cells are drawn, nothing is drawn beside the area, and a line says some cells are outside the grid
+  `Test: crates/sqyre-ui/src/test.rs::cells_outside_the_grid_are_not_drawn`
+- the one where a cell drag starts beside the grid and ends on it → the selection stays as it was
+  `Test: crates/sqyre-ui/src/test.rs::a_drag_from_beside_the_grid_keeps_the_selection`
 - the one where a single cell is already selected and another cell is left-clicked → the clicked cell joins the selection and the first stays
   `Test: crates/sqyre-ui/src/test.rs::cell_canvas_left_click_adds_its_cell`
 - the one where the cell canvas is right-dragged over rows 1–2, cols 1–3 of a full selection, then right-clicked on a remaining cell → the dragged rectangle is subtracted, and the clicked cell is removed

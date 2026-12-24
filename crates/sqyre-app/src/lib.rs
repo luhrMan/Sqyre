@@ -20,11 +20,13 @@ mod env;
 mod feedback;
 mod field_path;
 mod files;
+mod forms;
 mod gate;
 mod hooks;
 mod hotkey_tags;
 mod logs;
 mod macros;
+mod monitor_looks;
 mod overlay;
 mod palette;
 mod permissions;
@@ -43,6 +45,7 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod unsaved;
 mod updates;
 mod view;
 
@@ -65,14 +68,12 @@ use sqyre_domain::{
     kind, Action, CellSelection, EntityId, EntityName, MacroMeta, Resolution, TagName,
 };
 use sqyre_executor::Launch;
-use sqyre_persist::{
-    DataDir, Draft, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings,
-};
+use sqyre_persist::{DataDir, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
     App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs, MaskScrimState,
-    PaletteRowView, Path, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
-    ZoomPress,
+    PaletteRowView, Path, ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir,
+    WindowPickerView, ZoomPress,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -88,14 +89,16 @@ use data::lists::{active_bucket, selection_exists};
 use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::{DraftSlot, Rebased};
 use field_path::{ref_field_at, set_ref_field};
+use forms::ACTION_FORM;
 use macros::actions::RefPicker;
-use macros::builders::YamlSource;
+use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
 use palette::PaletteEntry;
 use permissions::mark_portal_revoked;
 use services::{build_ui_services, AdapterSet, PromptService, SharedSinks};
 use surfaces::Surface;
+use unsaved::{Answer, Then};
 use view::data::{
     broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
     DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection,
@@ -110,10 +113,12 @@ use view::macros::{
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
-    run_prompt_path, ChoicePromptView, ChooserRow, LogDisplayRow, LogsWindowView,
-    PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
+    run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ChooserRow, LogDisplayRow,
+    LogsWindowView, PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
 };
-use view::settings::{PermissionRowView, PermissionsView, SettingsPageView, SettingsSection};
+use view::settings::{
+    DefaultFormView, PermissionRowView, PermissionsView, SettingsPageView, SettingsSection,
+};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
 /// Whether hiding the window for an armed capture is possible
@@ -185,13 +190,20 @@ pub struct SqyreApp {
     /// What starting at login was last set to.
     login_item: bool,
     screen_cap: data::tools::ScreenCap,
+    monitor_looks: monitor_looks::MonitorLooks,
     match_check: data::tools::MatchCheck,
     update: updates::UpdateState,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     click_marker: feedback::ClickMarker,
     /// A finished recording awaiting its answer.
     pending_recording: Option<PendingRecording>,
-    rename_text: String,
+    /// The selected macro's name being typed.
+    macro_name: unsaved::NameEdit<EntityId<kind::Macro>>,
+    /// What showed after the last sync of the forms: where their unsaved
+    /// edits are.
+    shown: Option<unsaved::Place>,
+    /// The question about unsaved edits, until it is answered.
+    leaving: Option<unsaved::Leaving>,
     running: Option<JobId>,
     running_macro: Option<EntityName<kind::Macro>>,
     running_macro_id: Option<EntityId<kind::Macro>>,
@@ -209,6 +221,8 @@ pub struct SqyreApp {
     macro_rows: Vec<MacroListRow>,
     /// The selected macro's settings being edited.
     meta_draft: DraftSlot<MacroMeta>,
+    /// The popup `meta_draft` was opened for.
+    meta_popup: Option<TreePopup>,
     /// A selected macro that does not load, by its typed name.
     selected_broken: Option<EntityName<kind::Macro>>,
     /// List groups collapsed for this session, by joined segment keys.
@@ -219,9 +233,8 @@ pub struct SqyreApp {
     macro_view: MacroCenterKind,
     /// The declared variable selected in the Variables view.
     selected_variable: Option<EntityId<kind::Variable>>,
-    var_draft: Option<Draft<sqyre_domain::VariableDecl>>,
-    var_base: Option<sqyre_domain::VariableDecl>,
-    var_dirty: bool,
+    /// The selected variable being edited.
+    var_draft: DraftSlot<sqyre_domain::VariableDecl>,
     /// Declared-variable rows for the selected macro (derived at refresh).
     variable_rows: Vec<VariableRow>,
     /// Built-in catalog rows (`name — description`), monitor-count sized.
@@ -231,10 +244,15 @@ pub struct SqyreApp {
     /// The runtime variables as last snapshotted for the Variables
     /// view (read live there; untouched in other views).
     runtime_snapshot: Vec<(String, String)>,
-    /// The YAML Builder's text, and the text it was loaded with.
+    /// The YAML Builder's text, the text it was loaded with, and the
+    /// library generation that was last compared with.
     yaml_text: String,
     yaml_loaded_text: String,
     yaml_source: Option<YamlSource>,
+    yaml_generation: u64,
+    /// Whether Save waits on which to keep: the edited YAML, or the macro
+    /// that changed under it.
+    stale_yaml: bool,
     /// The AI Builder's description, generated prompt and pasted reply.
     ai_draft: String,
     ai_prompt: String,
@@ -254,6 +272,10 @@ pub struct SqyreApp {
     tray_hidden: bool,
     /// The Settings section showing now, and the search over them.
     selected_section: SettingsSection,
+    /// The action type selected in Settings, Action defaults.
+    default_type: sqyre_domain::ActionType,
+    /// That type's default being edited, while its section shows.
+    default_form: Option<Action>,
     settings_query: String,
     settings_sections: Vec<SettingsSection>,
     /// Panic-key capture state (General section).
@@ -302,8 +324,8 @@ pub struct SqyreApp {
     selected_data: Option<DataSelection>,
     /// The Data Editor draft (program meta or the selected entity).
     data_draft: Option<DataDraft>,
-    /// The name-row text for the selected program or entity.
-    data_rename_text: String,
+    /// The selected program's or entity's name being typed.
+    data_name: unsaved::NameEdit<DataDesired>,
     /// The active resolution bucket of the selected program: the
     /// bucket recorded at the primary resolution when it holds one,
     /// else the first (map order). Points and search areas list and
@@ -314,8 +336,7 @@ pub struct SqyreApp {
     /// The item's variant selected for its image, and the variant
     /// being renamed inline with its name text.
     selected_variant: Option<EntityId<kind::Variant>>,
-    renaming_variant: Option<EntityId<kind::Variant>>,
-    variant_rename_text: String,
+    variant_name: unsaved::NameEdit<EntityId<kind::Variant>>,
     /// Derived image bytes (read at refresh, never per frame): the
     /// selected variant's, the selected mask's own image, and an
     /// item image the selected mask previews over.
@@ -627,12 +648,15 @@ impl SqyreApp {
             intro: None,
             login_item: false,
             screen_cap: data::tools::ScreenCap::default(),
+            monitor_looks: monitor_looks::MonitorLooks::default(),
             match_check: data::tools::MatchCheck::default(),
             update: updates::UpdateState::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             click_marker: feedback::ClickMarker::default(),
             pending_recording: None,
-            rename_text: String::new(),
+            macro_name: unsaved::NameEdit::default(),
+            shown: None,
+            leaving: None,
             running: None,
             running_macro: None,
             running_macro_id: None,
@@ -661,12 +685,11 @@ impl SqyreApp {
             data_rows: Vec::new(),
             selected_data: None,
             data_draft: None,
-            data_rename_text: String::new(),
+            data_name: unsaved::NameEdit::default(),
             data_bucket: None,
             variant_rows: Vec::new(),
             selected_variant: None,
-            renaming_variant: None,
-            variant_rename_text: String::new(),
+            variant_name: unsaved::NameEdit::default(),
             item_image_bytes: None,
             area_image_bytes: None,
             mask_image_bytes: None,
@@ -681,14 +704,13 @@ impl SqyreApp {
             mask_zoom: ImageViewState::default(),
             mask_scrim: MaskScrimState::default(),
             meta_draft: DraftSlot::default(),
+            meta_popup: None,
             selected_broken: None,
             collapsed_groups: HashSet::new(),
             tree_popup: None,
             macro_view: MacroCenterKind::Tree,
             selected_variable: None,
-            var_draft: None,
-            var_base: None,
-            var_dirty: false,
+            var_draft: DraftSlot::default(),
             variable_rows: Vec::new(),
             builtin_rows: Vec::new(),
             monitor_count,
@@ -696,12 +718,16 @@ impl SqyreApp {
             yaml_text: String::new(),
             yaml_loaded_text: String::new(),
             yaml_source: None,
+            yaml_generation: 0,
+            stale_yaml: false,
             ai_draft: String::new(),
             ai_prompt: String::new(),
             ai_import: String::new(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
             selected_section: SettingsSection::General,
+            default_type: sqyre_domain::ActionType::Move,
+            default_form: None,
             settings_query: String::new(),
             settings_sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
@@ -837,21 +863,18 @@ impl SqyreApp {
         self.selected_action = None;
         self.selected_broken = None;
         self.selected_variable = None;
-        self.draft.clear();
-        self.meta_draft.clear();
-        self.var_draft = None;
-        self.var_base = None;
-        self.var_dirty = false;
+        self.close_action_draft();
+        self.close_meta_draft();
+        self.close_var_draft();
         self.selected_program = None;
         self.selected_broken_program = None;
         self.selected_data = None;
-        self.data_draft = None;
+        self.close_data_draft();
         self.selected_variant = None;
-        self.renaming_variant = None;
         self.close_page_surfaces();
         self.program_window_icon = None;
         self.program_icon = None;
-        self.yaml_source = None;
+        self.close_yaml();
         if let Some(message) = seed_error {
             self.core
                 .report
@@ -861,26 +884,29 @@ impl SqyreApp {
         }
     }
 
-    /// Apply the tray menu's picks queued since the last frame
+    /// Follow a closed window, and apply the tray menu's picks queued since the last frame
     /// (runs while the window is hidden in the tray, so Focus and
     /// Quit land there too): Focus shows and focuses, the Hide
     /// toggle flips, Quit asks the shell to close — never by
     /// showing the window first.
     fn poll_tray(&mut self) {
+        if self.core.cx.take_closed() {
+            if self.closes_to_tray() {
+                self.set_tray_visible(false);
+            } else {
+                self.quit();
+            }
+        }
         let Some(tray) = self.tray.clone() else {
             return;
         };
-        if self.core.cx.take_closed() {
-            self.set_tray_visible(false);
-        }
         for command in tray.poll() {
             match command {
                 TrayCommand::Focus => self.set_tray_visible(true),
                 TrayCommand::ToggleHidden => self.set_tray_visible(self.tray_hidden),
                 TrayCommand::Quit => {
-                    sqyre_ports::diag::set_process_exiting();
                     sqyre_ports::diag::event_log("SQYRE_TRAY", &[("quit", "yes")]);
-                    self.core.cx.request_quit();
+                    self.quit();
                 }
             }
         }
@@ -951,12 +977,7 @@ impl SqyreApp {
         {
             self.selected_macro = self.macro_names.first().map(|(id, _, _, _)| *id);
             self.selected_action = None;
-            self.draft.clear();
-        }
-        if let Some(id) = self.selected_macro {
-            if let Some((name, _)) = library.macros().by_id(id) {
-                self.rename_text = name.as_str().to_string();
-            }
+            self.close_action_draft();
         }
         // The saved program icons freshen first: the macro rows'
         // group icons and the tree rows' program icons below read
@@ -981,7 +1002,7 @@ impl SqyreApp {
                 .is_some_and(|(_, macro_)| macro_.root.find_by_id(action_id).is_some())
         }) {
             self.selected_action = None;
-            self.draft.clear();
+            self.close_action_draft();
         }
         // The action changed under an open draft (another commit, undo, a
         // reload): the draft rebases onto the new value, keeping the
@@ -1009,29 +1030,12 @@ impl SqyreApp {
             .map(|info| (info.name.as_str().to_string(), info.description))
             .collect();
         // The variable draft rebases like the others when its base moved.
-        if self.var_draft.is_some() {
-            let current = self.selected_variable.and_then(|id| {
-                self.selected_macro
-                    .and_then(|mid| library.macros().by_id(mid))
-                    .and_then(|(_, macro_)| macro_.variable_decls.by_id(id))
-                    .map(|(_, decl)| decl.clone())
-            });
-            match current {
-                Some(current) if self.var_base.as_ref().is_some_and(|base| base != &current) => {
-                    let scope = variable_path(self.selected_variable.expect("draft checked above"));
-                    self.var_base = Some(current);
-                    self.recompute_var_dirty();
-                    self.core.report.problems.lock().warning(
-                        scope,
-                        "This variable changed elsewhere; your edits still apply on top of the new version",
-                    );
-                }
-                None => {
-                    self.var_draft = None;
-                    self.var_base = None;
-                    self.var_dirty = false;
-                }
-                _ => {}
+        if self.var_draft.rebase(&library) {
+            if let Some(draft) = self.var_draft.get() {
+                self.core.report.problems.lock().warning(
+                    variable_path(draft.target().id()),
+                    "This variable changed elsewhere; your edits still apply on top of the new version",
+                );
             }
         }
         // The Data Editor's caches: program names, the selected
@@ -1057,7 +1061,7 @@ impl SqyreApp {
         {
             self.selected_program = self.program_names.first().map(|(id, _)| *id);
             self.selected_data = None;
-            self.data_draft = None;
+            self.close_data_draft();
         }
         self.data_bucket = self
             .selected_program
@@ -1071,7 +1075,7 @@ impl SqyreApp {
                 .expect("selected program held above");
             if !selection_exists(program, selection) {
                 self.selected_data = None;
-                self.data_draft = None;
+                self.close_data_draft();
             }
         }
         if let Some(mut draft) = self.data_draft.take() {
@@ -1089,18 +1093,11 @@ impl SqyreApp {
                 self.data_draft = Some(draft);
             }
         }
-        // The rename text follows the selected program/entity's
-        // name (synced here so a rename commit lands it spelled as
-        // saved; typing alone never refreshes).
-        if let Some(desired) = self.desired_data() {
+        if let Some(desired @ DataDesired::Entity(DataSelection::OverlayButton(_))) =
+            self.desired_data()
+        {
             if let Some(name) = desired.name(&library) {
-                self.data_rename_text = name.clone();
-                if matches!(
-                    desired,
-                    DataDesired::Entity(DataSelection::OverlayButton(_))
-                ) {
-                    self.overlay_current_macro = name;
-                }
+                self.overlay_current_macro = name;
             }
         }
         self.recompute_program_rows();
@@ -1165,23 +1162,21 @@ impl SqyreApp {
     /// ancestor and its entity's list row). Gated on the generation,
     /// so a frame without a problems change computes nothing.
     fn refresh_problem_flags(&mut self) {
-        let (gen, scopes) = {
-            let problems = self.core.report.problems.lock();
-            (
-                problems.generation(),
-                problems
-                    .iter()
-                    .map(|p| p.scope.clone())
-                    .collect::<HashSet<Path>>(),
-            )
-        };
-        if gen == self.problem_gen {
+        let problems = self.core.report.problems.lock();
+        if problems.generation() == self.problem_gen {
             return;
         }
-        self.problem_gen = gen;
+        self.problem_gen = problems.generation();
+        let library = self.core.library.handle.library();
         for row in &mut self.macro_rows {
             if let MacroListRow::Macro { id, problem, .. } = row {
-                *problem = scopes.contains(&Path::macro_(*id));
+                // Why it cannot run stands beside what was reported.
+                let unrunnable = match library.runnable(*id) {
+                    Some(Err(error)) => Some(ProblemMark::error(&error.to_string())),
+                    Some(Ok(_)) | None => None,
+                };
+                let reported = ProblemMark::of(problems.at(&Path::macro_(*id)));
+                *problem = ProblemMark::merged(unrunnable.into_iter().chain(reported));
             }
         }
         for row in &mut self.program_rows {
@@ -1189,39 +1184,40 @@ impl SqyreApp {
                 // At the program or below it (its running-program
                 // row included): the list row carries the mark (I17).
                 let base = program_path(*id);
-                *problem = scopes
-                    .iter()
-                    .any(|scope| scope.segments().starts_with(base.segments()));
+                *problem = ProblemMark::of(
+                    problems
+                        .iter()
+                        .filter(|p| p.scope.segments().starts_with(base.segments())),
+                );
             }
         }
         for row in &mut self.data_rows {
-            row.problem = scopes.contains(&row.path);
+            row.problem = ProblemMark::of(problems.at(&row.path));
         }
-        fn rollup(
+        fn rollup<'a>(
             rows: &mut [sqyre_ui::TreeRow],
-            scopes: &HashSet<Path>,
+            problems: &'a sqyre_ui::Problems,
             pos: &mut usize,
             depth: usize,
-        ) -> bool {
-            let mut any = false;
+        ) -> Vec<&'a sqyre_ui::Problem> {
+            let mut all = Vec::new();
             while *pos < rows.len() && rows[*pos].depth == depth {
                 let index = *pos;
                 *pos += 1;
-                let own = scopes.contains(&Path::action(rows[index].node.owner()));
-                let below = if *pos < rows.len() && rows[*pos].depth > depth {
-                    rollup(rows, scopes, pos, rows[*pos].depth)
-                } else {
-                    false
-                };
-                rows[index].problem = own || below;
-                any |= own || below;
+                let own = Path::action(rows[index].node.owner());
+                let mut here: Vec<_> = problems.iter().filter(|p| p.scope == own).collect();
+                if *pos < rows.len() && rows[*pos].depth > depth {
+                    here.extend(rollup(rows, problems, pos, rows[*pos].depth));
+                }
+                rows[index].problem = ProblemMark::of(here.iter().copied());
+                all.extend(here);
             }
-            any
+            all
         }
         if !self.tree_rows.is_empty() {
             let mut pos = 0;
             let depth = self.tree_rows[0].depth;
-            rollup(&mut self.tree_rows, &scopes, &mut pos, depth);
+            rollup(&mut self.tree_rows, &problems, &mut pos, depth);
         }
     }
 
@@ -1284,13 +1280,12 @@ impl SqyreApp {
         // A reference field's picker button (`shell.md`): its
         // walk path sits under the action form (`page/form/…`);
         // the picker shows in the right panel while `ref_picker`
-        // names its field, resolved against the selected draft.
-        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
-        if path.segments().starts_with(form_prefix) {
-            if let Some(action) = self.selected_action {
+        // names its field, resolved against the form's action.
+        if let Some(segments) = path.segments().strip_prefix(ACTION_FORM) {
+            if let Some(action) = self.form_action() {
                 self.ref_picker = Some(RefPicker {
-                    action,
-                    segments: path.segments()[form_prefix.len()..].to_vec(),
+                    action: action.id,
+                    segments: segments.to_vec(),
                     path: path.clone(),
                 });
             }
@@ -1310,6 +1305,9 @@ impl SqyreApp {
         if self.page == PageKind::Data && self.select_data_path(path) {
             return;
         }
+        if self.select_default_type(path) {
+            return;
+        }
         match path.segments().last() {
             Some(Segment::Macro(id)) => self.select_macro(*id),
             Some(Segment::Action(id)) => {
@@ -1320,14 +1318,13 @@ impl SqyreApp {
                 // by display-row index: it has no identity, only its
                 // name; selecting it shows its Programs-tab centre.
                 if self.page == PageKind::Data {
-                    if let Some(ProgramListRow::Broken { name }) = self.program_rows.get(*index) {
+                    if let Some(ProgramListRow::Broken { name, .. }) = self.program_rows.get(*index)
+                    {
                         self.selected_broken_program =
                             Some(EntityName::<kind::Program>::new(name.clone()));
                         self.selected_program = None;
                         self.selected_data = None;
-                        self.data_draft = None;
                         self.selected_variant = None;
-                        self.renaming_variant = None;
                         self.data_tab = DataTab::Programs;
                         self.data_rows.clear();
                     }
@@ -1342,16 +1339,11 @@ impl SqyreApp {
                     self.macro_view = MacroCenterKind::YamlBuilder;
                     self.selected_macro = None;
                     self.selected_action = None;
-                    self.draft.clear();
                     self.tree_rows.clear();
-                    self.rename_text.clear();
                 }
             }
             Some(Segment::Variable(id)) => {
                 self.selected_variable = Some(*id);
-                self.var_draft = None;
-                self.var_base = None;
-                self.var_dirty = false;
             }
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
@@ -1386,9 +1378,7 @@ impl SqyreApp {
                         .is_some_and(|selection| !tab.lists(selection))
                     {
                         self.selected_data = None;
-                        self.data_draft = None;
                         self.selected_variant = None;
-                        self.renaming_variant = None;
                     }
                     self.recompute_program_rows();
                     self.recompute_data_rows();
@@ -1422,12 +1412,6 @@ impl SqyreApp {
             });
         if self.tool_edited(path) {
             return;
-        }
-        if field("default-save") {
-            return self.save_action_default();
-        }
-        if field("default-clear") {
-            return self.clear_action_default();
         }
         if macro_setting_segments(path.segments()).is_some() {
             if field("record") {
@@ -1495,6 +1479,23 @@ impl SqyreApp {
                         Some(pin)
                     };
                 }
+            }
+            return;
+        }
+        if named("unsaved") {
+            if field("unsaved-save") {
+                self.answer_unsaved(Answer::Save);
+            } else if field("unsaved-discard") {
+                self.answer_unsaved(Answer::Discard);
+            }
+            return;
+        }
+        if named("stale-yaml") {
+            self.close_surface(Surface::StaleYaml);
+            if field("yaml-overwrite") {
+                self.save_yaml(true);
+            } else if field("yaml-reload") {
+                self.close_yaml();
             }
             return;
         }
@@ -1625,7 +1626,7 @@ impl SqyreApp {
         }
         // A picker pick (`shell.md`): the index under the open
         // field's path names the option; write its wire text into
-        // the draft field it resolved in.
+        // the form's field it resolved in.
         if let Some(open) = self.ref_picker.clone() {
             if path.segments().starts_with(open.path.segments()) {
                 if let Some(Segment::Index(index)) = path.segments().last() {
@@ -1633,9 +1634,8 @@ impl SqyreApp {
                     let segments = open.segments.clone();
                     let wire = {
                         use sqyre_ui::ViewCx as _;
-                        let draft = self.draft.get();
-                        draft
-                            .and_then(|draft| ref_field_at(&draft.value.kind, &segments))
+                        self.form_action()
+                            .and_then(|action| ref_field_at(&action.kind, &segments))
                             .and_then(|(kind, _, _)| {
                                 self.core
                                     .cx
@@ -1645,10 +1645,10 @@ impl SqyreApp {
                                     .map(|option| option.wire)
                             })
                     };
-                    if let (Some(wire), Some(draft)) = (wire, self.draft.get_mut()) {
-                        if set_ref_field(&mut draft.value.kind, &segments, &wire) {
-                            self.draft.measure();
-                        }
+                    if let Some(wire) = wire {
+                        self.edit_form_action(|action| {
+                            set_ref_field(&mut action.kind, &segments, &wire)
+                        });
                     }
                 }
                 return;
@@ -1658,6 +1658,14 @@ impl SqyreApp {
         // its own; live field edits need nothing here (the settled
         // save and problem sync run at the end of apply()).
         if self.page == PageKind::Settings {
+            if path.segments().starts_with(ACTION_FORM) {
+                if field("default-reset") {
+                    self.reset_default();
+                } else {
+                    self.save_default();
+                }
+                return;
+            }
             let has = |name: &'static str| {
                 path.segments()
                     .iter()
@@ -1845,10 +1853,11 @@ impl SqyreApp {
                 .segments()
                 .iter()
                 .any(|segment| matches!(segment, Segment::Action(_)))
-            && self.var_draft.is_some()
+            && self.var_draft.get().is_some()
         {
-            self.recompute_var_dirty();
-            if let (Some(variable_id), Some(draft)) = (self.selected_variable, &self.var_draft) {
+            self.var_draft.measure();
+            if let (Some(variable_id), Some(draft)) = (self.selected_variable, self.var_draft.get())
+            {
                 let scope = variable_path(variable_id);
                 self.core.report.problems.lock().retain_not_at(&scope);
                 if !sqyre_validate::number_variable_start_ok(&draft.value) {
@@ -1867,8 +1876,7 @@ impl SqyreApp {
             return;
         }
         // The right panel's form fields: the selected action's.
-        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
-        if !path.segments().starts_with(form_prefix) {
+        if !path.segments().starts_with(ACTION_FORM) {
             return;
         }
         let Some(draft) = self.draft.get() else {
@@ -1970,7 +1978,7 @@ impl SqyreApp {
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
                 {
-                    return gate.may_change() && self.yaml_text != self.yaml_loaded_text;
+                    return gate.may_change() && self.yaml_dirty();
                 }
                 // By path: an action's strip saves its draft, a macro's
                 // strip the meta draft, a variable's strip the variable,
@@ -1990,29 +1998,9 @@ impl SqyreApp {
                 if has_action {
                     self.draft.is_dirty() && gate.may_change()
                 } else if has_variable {
-                    self.var_draft.is_some() && self.var_dirty && gate.may_change()
+                    self.var_draft.is_dirty() && gate.may_change()
                 } else {
                     self.meta_draft.is_dirty() && gate.may_change()
-                }
-            }
-            Command::Revert => {
-                if data_target_at(path).is_some() {
-                    return self.data_draft.is_some();
-                }
-                let has_action = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Action(_)));
-                let has_variable = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Variable(_)));
-                if has_action {
-                    self.draft.get().is_some()
-                } else if has_variable {
-                    self.var_draft.is_some()
-                } else {
-                    self.meta_draft.get().is_some()
                 }
             }
             Command::Undo => gate.may_change() && gate.undo.can_undo,
@@ -2036,6 +2024,84 @@ impl SqyreApp {
         }
     }
 
+    /// Carry out one intent; `apply` syncs what follows from it.
+    fn take(&mut self, intent: Intent) {
+        match intent {
+            Intent::Select(path) => self.select(&path),
+            Intent::Open(path) => self.open_path(&path),
+            Intent::Close(path) => {
+                if self
+                    .pending_delete
+                    .as_ref()
+                    .is_some_and(|pending| pending.path == path)
+                {
+                    self.close_surface(Surface::DeletePrompt);
+                }
+                if path == palette_path() {
+                    self.close_surface(Surface::Palette);
+                }
+                if self
+                    .ref_picker
+                    .as_ref()
+                    .is_some_and(|picker| picker.path == path)
+                {
+                    self.ref_picker = None;
+                }
+                if path == chooser_path() {
+                    self.close_surface(Surface::Chooser);
+                }
+                if self
+                    .window_picker
+                    .as_ref()
+                    .is_some_and(|picker| window_picker_path(picker.program) == path)
+                {
+                    self.close_surface(Surface::WindowPicker);
+                }
+                if path == recorded_path() {
+                    self.close_surface(Surface::Recorded);
+                }
+                if path == replace_path() {
+                    self.close_surface(Surface::ReplacePrompt);
+                }
+                if path == stale_yaml_path() {
+                    self.close_surface(Surface::StaleYaml);
+                }
+                if path == unsaved_path() {
+                    self.answer_unsaved(Answer::Cancel);
+                }
+                if path == restore_path() {
+                    self.close_surface(Surface::RestorePrompt);
+                }
+                if path == run_prompt_path() {
+                    self.close_surface(Surface::RunPrompt);
+                }
+                if path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Named("logs")))
+                {
+                    self.close_surface(Surface::Logs);
+                }
+            }
+            Intent::Confirm(path) => {
+                if path == run_prompt_path() {
+                    self.confirm_prompt();
+                } else if path == recorded_path() {
+                    self.add_recorded();
+                } else {
+                    self.confirm_delete(&path);
+                }
+            }
+            Intent::Run(path, command) => self.run_command(&path, command),
+            Intent::Edited(path) => self.edited(&path),
+            Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
+            Intent::Look(monitor) => self.look_at(monitor),
+            Intent::SelectActions(ids) => self.select_actions(ids),
+            Intent::Paste(text) => self.paste_actions(&text),
+            Intent::MoveActions(moved) => self.move_actions(moved),
+        }
+    }
+
     fn run_command(&mut self, path: &Path, command: Command) {
         // Dispatch re-checks enablement: a command offered while disabled
         // (a shortcut, a palette entry, a stale menu) does nothing.
@@ -2051,7 +2117,7 @@ impl SqyreApp {
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
                 {
-                    self.apply_yaml();
+                    self.save_yaml(false);
                     return;
                 }
                 if data_target_at(path).is_some() {
@@ -2074,54 +2140,23 @@ impl SqyreApp {
                     self.save_meta();
                 }
             }
-            Command::Revert => {
-                if data_target_at(path).is_some() {
-                    self.data_draft = None;
-                    let scope = self.data_scope();
-                    self.core.report.problems.lock().retain_not_at(&scope);
+            Command::Undo | Command::Redo => {
+                let undo = command == Command::Undo;
+                let after = match &self.core.library.handle {
+                    LibraryHandle::Writable(writer) if undo => writer.after_undo(),
+                    LibraryHandle::Writable(writer) => writer.after_redo(),
+                    LibraryHandle::ReadOnly { .. } => None,
+                };
+                let step = Then::Do(Intent::Run(path.clone(), command));
+                if after.is_some_and(|after| self.ask_before_losing(&after, step)) {
                     return;
                 }
-                let has_action = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Action(_)));
-                let has_variable = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Variable(_)));
-                if has_action {
-                    self.draft.clear();
-                    if let Some(id) = self.selected_action {
-                        self.core
-                            .report
-                            .problems
-                            .lock()
-                            .retain_not_at(&Path::action(id));
-                    }
-                } else if has_variable {
-                    self.var_draft = None;
-                    self.var_base = None;
-                    self.var_dirty = false;
-                    if let Some(id) = self.selected_variable {
-                        self.core
-                            .report
-                            .problems
-                            .lock()
-                            .retain_not_at(&variable_path(id));
-                    }
+                if undo {
+                    self.core.undo();
                 } else {
-                    self.meta_draft.clear();
-                    if let Some(id) = self.selected_macro {
-                        self.core
-                            .report
-                            .problems
-                            .lock()
-                            .retain_not_at(&Path::macro_(id));
-                    }
+                    self.core.redo();
                 }
             }
-            Command::Undo => self.core.undo(),
-            Command::Redo => self.core.redo(),
             Command::Rename => {
                 if let Some(target) = data_target_at(path) {
                     self.rename_data(target);
@@ -2180,6 +2215,15 @@ impl SqyreApp {
     }
 }
 
+/// Whether two search areas have the same edges on the same monitor.
+fn same_place(a: &sqyre_domain::SearchArea, b: &sqyre_domain::SearchArea) -> bool {
+    a.monitor == b.monitor
+        && a.left_x == b.left_x
+        && a.top_y == b.top_y
+        && a.right_x == b.right_x
+        && a.bottom_y == b.bottom_y
+}
+
 fn build_coord_geometries(
     library: &sqyre_persist::Library,
     data: &sqyre_persist::DataDir,
@@ -2227,13 +2271,14 @@ fn build_coord_geometries(
             }
         }
         for (_key, area_name) in &area_names {
-            let Some((resolution, area)) = pick(&program.coordinates, primary, |coordinates| {
-                coordinates
-                    .search_areas
-                    .entries()
-                    .find(|(_id, name, _area)| name.key() == area_name.key())
-                    .map(|(_id, _name, area)| area)
-            }) else {
+            let Some((resolution, (scale, area))) =
+                pick(&program.coordinates, primary, |coordinates| {
+                    coordinates
+                        .search_areas
+                        .get(area_name.key())
+                        .map(|area| (coordinates.scale, area))
+                })
+            else {
                 continue;
             };
             let rect = (
@@ -2253,6 +2298,8 @@ fn build_coord_geometries(
                 program_name,
                 area_name,
                 AreaGeometry {
+                    monitor: area.monitor,
+                    scale,
                     monitor_size: (resolution.width.get(), resolution.height.get()),
                     rect: (l, t, r, b),
                     grid: (area.rows.get(), area.cols.get()),
@@ -2334,6 +2381,7 @@ impl App for SqyreApp {
         self.sync_image_pick();
         self.poll_image_pick();
         self.poll_tools();
+        self.poll_looks();
         self.poll_backups(std::time::SystemTime::now());
         self.poll_updates(std::time::SystemTime::now());
         self.refresh_if_changed();
@@ -2346,11 +2394,9 @@ impl App for SqyreApp {
         self.palette_seen_open = self.palette_open;
         let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
         self.window_picker_seen_open = self.window_picker.is_some();
+        self.sync_forms();
+        self.core.cx.set_ask_before_close(self.any_unsaved());
         self.refresh_problem_flags();
-        self.ensure_draft();
-        self.ensure_meta_draft();
-        self.ensure_var_draft();
-        self.ensure_data_draft();
         if self.data_derived_for
             != Some(DataDerivationKey {
                 program: self.selected_program,
@@ -2362,15 +2408,7 @@ impl App for SqyreApp {
             self.reset_tools();
         }
         self.run_tools();
-        self.ensure_yaml_loaded();
-        // The popups go with the toolbar they hang from.
-        if self.page != PageKind::Macros
-            || self.macro_view != MacroCenterKind::Tree
-            || self.selected_macro.is_none()
-            || self.core.platform.bridges.recording.status().is_some()
-        {
-            self.tree_popup = None;
-        }
+        self.show_looks();
         let undo = if self.running.is_some() {
             sqyre_persist::UndoState::default()
         } else {
@@ -2404,8 +2442,8 @@ impl App for SqyreApp {
                 .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
         let dirty = self.draft.is_dirty();
-        let has_default = self.has_action_default();
-        let (errors, warnings, first, newest_since) = {
+        let var_dirty = self.var_draft.is_dirty();
+        let (errors, warnings, mark, first, newest_since) = {
             let problems = self.core.report.problems.lock();
             let errors = problems
                 .iter()
@@ -2419,6 +2457,7 @@ impl App for SqyreApp {
             (
                 errors,
                 warnings,
+                ProblemMark::of(problems.iter()),
                 newest.map(|p| p.message.clone()).unwrap_or_default(),
                 newest.map_or(0, |p| p.since),
             )
@@ -2440,17 +2479,11 @@ impl App for SqyreApp {
                 .map(|(name, value)| (name.as_str().to_string(), value))
                 .collect();
         }
-        let yaml_can_apply = self.yaml_text != self.yaml_loaded_text && self.gate().writable;
-        let yaml_apply_path = match &self.yaml_source {
-            Some(YamlSource::Loaded(id)) => Path::macro_(*id),
-            Some(YamlSource::Broken(_)) => broken_path(),
-            None => Path::root(),
-        };
-        let yaml_apply_label = if self.yaml_source.is_some() {
-            "Apply"
-        } else {
-            "Import"
-        };
+        let yaml_can_save = self.yaml_dirty() && self.gate().may_change();
+        let yaml_save_path = yaml_path(self.yaml_source.as_ref());
+        let yaml_imports = matches!(self.yaml_source, Some(YamlSource::New) | None);
+        let unsaved_prompt = self.unsaved_prompt();
+        let suspended = self.prompt_waiting() || self.leaving.is_some();
         // The Delete shortcut's target, taken before the Data
         // page's draft borrow below (data_scope reads the whole
         // app, which that borrow forbids).
@@ -2470,10 +2503,16 @@ impl App for SqyreApp {
         // draft borrow below (it reads the whole app, which that
         // borrow forbids). Owned data only, so it can wait in a
         // local until the form below asks for it.
-        let ref_picker = if self.macro_view == MacroCenterKind::Variables {
-            None
+        let ref_picker =
+            if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Variables {
+                None
+            } else {
+                self.ref_picker_view()
+            };
+        let defaults = if self.selected_section == SettingsSection::ActionDefaults {
+            self.default_rows()
         } else {
-            self.ref_picker_view()
+            Vec::new()
         };
         let data_page = if self.page == PageKind::Data {
             Some({
@@ -2513,6 +2552,22 @@ impl App for SqyreApp {
                 let monitor_size = self
                     .data_bucket
                     .map_or((1, 1), |bucket| (bucket.width.get(), bucket.height.get()));
+                let library = self.core.library.handle.library();
+                let recorded_scale = self
+                    .selected_program
+                    .and_then(|id| library.programs().by_id(id))
+                    .zip(self.data_bucket)
+                    .and_then(|((_, program), bucket)| program.coordinates.get(&bucket))
+                    .map_or(1.0, |coordinates| coordinates.scale);
+                // The saved image is of the saved place: a moved
+                // box shows the screen under it instead.
+                let area_image = match &self.data_draft {
+                    Some(DataDraft::SearchArea(open)) => library
+                        .draft::<sqyre_domain::SearchArea>(open.draft.target())
+                        .filter(|saved| same_place(&saved.value, &open.draft.value))
+                        .and_then(|_| self.area_image_bytes.clone()),
+                    _ => None,
+                };
                 let variant_confirm = self
                     .pending_delete
                     .as_ref()
@@ -2562,7 +2617,7 @@ impl App for SqyreApp {
                     Some(DataDraft::Item(open)) => (
                         DataFormBody::Item(Box::new(ItemFormView {
                             name: NameRowView::new(
-                                &mut self.data_rename_text,
+                                &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
@@ -2570,8 +2625,7 @@ impl App for SqyreApp {
                             dirty,
                             variants: &self.variant_rows,
                             selected_variant: self.selected_variant,
-                            renaming: &mut self.renaming_variant,
-                            rename_text: &mut self.variant_rename_text,
+                            renaming: &mut self.variant_name,
                             variant_rename_enabled,
                             pick_enabled: image_actions_enabled,
                             image_bytes: self.item_image_bytes.clone(),
@@ -2584,13 +2638,14 @@ impl App for SqyreApp {
                     Some(DataDraft::Point(open)) => (
                         DataFormBody::Point(Box::new(PointFormView {
                             name: NameRowView::new(
-                                &mut self.data_rename_text,
+                                &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
                             editor: Some(sqyre_ui::PointEditor {
                                 point: &mut open.draft.value,
                                 monitor_size,
+                                scale: recorded_scale,
                             }),
                             path: entity_path.clone(),
                             dirty,
@@ -2600,14 +2655,15 @@ impl App for SqyreApp {
                     Some(DataDraft::SearchArea(open)) => (
                         DataFormBody::SearchArea(Box::new(SearchAreaFormView {
                             name: NameRowView::new(
-                                &mut self.data_rename_text,
+                                &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
                             editor: Some(sqyre_ui::SearchAreaEditor {
                                 area: &mut open.draft.value,
                                 monitor_size,
-                                image: self.area_image_bytes.clone(),
+                                scale: recorded_scale,
+                                image: area_image,
                             }),
                             path: entity_path.clone(),
                             dirty,
@@ -2617,7 +2673,7 @@ impl App for SqyreApp {
                     Some(DataDraft::Mask(open)) => (
                         DataFormBody::Mask(Box::new(MaskFormView {
                             name: NameRowView::new(
-                                &mut self.data_rename_text,
+                                &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
@@ -2640,7 +2696,7 @@ impl App for SqyreApp {
                     Some(DataDraft::Atlas(open)) => (
                         DataFormBody::Atlas(Box::new(AtlasFormView {
                             name: NameRowView::new(
-                                &mut self.data_rename_text,
+                                &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
@@ -2666,7 +2722,7 @@ impl App for SqyreApp {
                         DataFormBody::None(""),
                         Some(ProgramFormView {
                             name: NameRowView::new(
-                                &mut self.data_rename_text,
+                                &mut self.data_name.text,
                                 entity_path.clone(),
                                 program_rename_enabled,
                             ),
@@ -2784,8 +2840,8 @@ impl App for SqyreApp {
         } else {
             Vec::new()
         };
+        let default_changed = defaults.iter().any(|row| row.selected && row.changed);
         let prompt_pending = self.prompt_service.pending();
-        let recorded = self.pending_recording.is_some();
         let overlays = ShellOverlaysView {
             palette_open: self.palette_open,
             palette_open_now,
@@ -2826,7 +2882,9 @@ impl App for SqyreApp {
                 .or_else(|| {
                     let opened = self.backup.opened.as_ref()?;
                     Some(ChoicePromptView::restore(&opened.archive))
-                }),
+                })
+                .or_else(|| self.stale_yaml.then(ChoicePromptView::stale_yaml))
+                .or_else(|| unsaved_prompt.map(ChoicePromptView::unsaved)),
             prompt: prompt_pending.as_ref().map(|pending| RunPromptView {
                 message: pending.message.clone(),
                 questions: &self.prompt_questions,
@@ -2836,13 +2894,7 @@ impl App for SqyreApp {
             }),
             recording_keys: self.key_record.is_some()
                 || self.core.platform.bridges.recording.status().is_some(),
-            suspended: self.core.platform.bridges.recording.status().is_some()
-                || self.intro.is_some()
-                || self.pending_delete.is_some()
-                || recorded
-                || self.pending_replace.is_some()
-                || self.backup.opened.is_some()
-                || self.key_record.is_some(),
+            suspended,
             popup_open: self.tree_popup.is_some(),
             running: self.running.is_some(),
             selected_path,
@@ -2870,6 +2922,7 @@ impl App for SqyreApp {
                         status: StatusView {
                             errors,
                             warnings,
+                            mark,
                             first,
                             newest_since,
                             seen_since: &mut self.status_seen,
@@ -2902,7 +2955,7 @@ impl App for SqyreApp {
                                 selected_actions: tree_selection,
                                 run: run_highlight,
                                 macro_path: macro_path.clone().unwrap_or_default(),
-                                rename_text: &mut self.rename_text,
+                                rename_text: &mut self.macro_name.text,
                                 rename_enabled,
                                 confirm_delete,
                                 broken,
@@ -2913,9 +2966,9 @@ impl App for SqyreApp {
                                 view: self.macro_view,
                                 yaml: YamlBuilderView {
                                     text: &mut self.yaml_text,
-                                    apply_path: yaml_apply_path,
-                                    apply_label: yaml_apply_label,
-                                    can_apply: yaml_can_apply,
+                                    path: yaml_save_path,
+                                    imports: yaml_imports,
+                                    can_save: yaml_can_save,
                                 },
                                 ai: AiBuilderView {
                                     draft: &mut self.ai_draft,
@@ -2938,9 +2991,9 @@ impl App for SqyreApp {
                             },
                             form: if self.macro_view == MacroCenterKind::Variables {
                                 RightFormView::Variable(VariableFormView {
-                                    draft: self.var_draft.as_mut(),
+                                    draft: self.var_draft.get_mut(),
                                     variable_id: self.selected_variable,
-                                    dirty: self.var_dirty,
+                                    dirty: var_dirty,
                                 })
                             } else if let Some(picker) = ref_picker {
                                 RightFormView::RefPicker(picker)
@@ -2949,7 +3002,6 @@ impl App for SqyreApp {
                                     draft: self.draft.get_mut(),
                                     action_id: self.selected_action,
                                     dirty,
-                                    has_default,
                                 })
                             },
                         })),
@@ -2963,6 +3015,14 @@ impl App for SqyreApp {
                             panic_captured: &mut self.panic_captured,
                             data_tools,
                             update,
+                            defaults,
+                            default_form: match ref_picker {
+                                Some(picker) => Some(DefaultFormView::RefPicker(picker)),
+                                None => self
+                                    .default_form
+                                    .as_mut()
+                                    .map(|open| DefaultFormView::of(open, default_changed)),
+                            },
                             permissions: (self.selected_section == SettingsSection::Permissions)
                                 .then_some(PermissionsView {
                                     rows: permission_views,
@@ -2986,74 +3046,9 @@ impl App for SqyreApp {
 
     fn apply(&mut self, intents: Vec<Intent>) {
         for intent in intents {
-            match intent {
-                Intent::Select(path) => self.select(&path),
-                Intent::Open(path) => self.open_path(&path),
-                Intent::Close(path) => {
-                    if self
-                        .pending_delete
-                        .as_ref()
-                        .is_some_and(|pending| pending.path == path)
-                    {
-                        self.close_surface(Surface::DeletePrompt);
-                    }
-                    if path == palette_path() {
-                        self.close_surface(Surface::Palette);
-                    }
-                    if self
-                        .ref_picker
-                        .as_ref()
-                        .is_some_and(|picker| picker.path == path)
-                    {
-                        self.ref_picker = None;
-                    }
-                    if path == chooser_path() {
-                        self.close_surface(Surface::Chooser);
-                    }
-                    if self
-                        .window_picker
-                        .as_ref()
-                        .is_some_and(|picker| window_picker_path(picker.program) == path)
-                    {
-                        self.close_surface(Surface::WindowPicker);
-                    }
-                    if path == recorded_path() {
-                        self.close_surface(Surface::Recorded);
-                    }
-                    if path == replace_path() {
-                        self.close_surface(Surface::ReplacePrompt);
-                    }
-                    if path == restore_path() {
-                        self.close_surface(Surface::RestorePrompt);
-                    }
-                    if path == run_prompt_path() {
-                        self.close_surface(Surface::RunPrompt);
-                    }
-                    if path
-                        .segments()
-                        .iter()
-                        .any(|segment| matches!(segment, Segment::Named("logs")))
-                    {
-                        self.close_surface(Surface::Logs);
-                    }
-                }
-                Intent::Confirm(path) => {
-                    if path == run_prompt_path() {
-                        self.confirm_prompt();
-                    } else if path == recorded_path() {
-                        self.add_recorded();
-                    } else {
-                        self.confirm_delete(&path);
-                    }
-                }
-                Intent::Run(path, command) => self.run_command(&path, command),
-                Intent::Edited(path) => self.edited(&path),
-                Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
-                Intent::SelectActions(ids) => self.select_actions(ids),
-                Intent::Paste(text) => self.paste_actions(&text),
-                Intent::MoveActions(moved) => self.move_actions(moved),
-            }
+            self.take(intent);
             self.refresh_if_changed();
+            self.sync_forms();
         }
         // The search row's sort toggle edits `macro_sort` in place during
         // the frame; fold it back into the persisted choice here.
@@ -3061,6 +3056,7 @@ impl App for SqyreApp {
             SortDir::Ascending => ListSort::Ascending,
             SortDir::Descending => ListSort::Descending,
         });
+        self.sync_default_form();
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
         self.sync_target_looks();

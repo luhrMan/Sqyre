@@ -211,7 +211,7 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
     {
         let state = harness.state_mut();
         state.selected_macro = Some(farm_id);
-        state.rename_text = "bake".to_string();
+        state.macro_name.text = "bake".to_string();
         state.apply(vec![Intent::Run(Path::macro_(farm_id), Command::Rename)]);
     }
     harness.run_steps(2);
@@ -372,7 +372,7 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        state.data_rename_text = "game".to_string();
+        state.data_name.text = "game".to_string();
         state.apply(vec![Intent::Run(program_path(other_id), Command::Rename)]);
     }
     harness.run_steps(2);
@@ -501,7 +501,7 @@ fn deleting_a_macro_lists_its_overlay_buttons() {
 /// rename (entities.md, shell.md): Overwrite lands the
 /// document under the taken name in the source's place.
 #[test]
-fn yaml_apply_onto_a_taken_name_asks_before_landing() {
+fn yaml_save_onto_a_taken_name_asks_before_landing() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
     tagged_macro(&mut app, "Barn", &[]);
@@ -517,7 +517,7 @@ fn yaml_apply_onto_a_taken_name_asks_before_landing() {
         state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
     }
     harness.run_steps(1);
-    harness.click_label("Apply");
+    harness.click_label("Save macro");
     harness.run_steps(2);
     let state = harness.state();
     assert!(state.pending_replace.is_some(), "the taken name asks first");
@@ -558,8 +558,8 @@ fn yaml_apply_onto_a_taken_name_asks_before_landing() {
 }
 
 /// The prompt renames to the name it asked about: a commit from
-/// outside the window (an overlay button's Disable) resets the name
-/// field under it, and the answer still lands.
+/// outside the window (an overlay button's Disable) leaves what was
+/// typed alone, and the answer still lands.
 #[test]
 fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
     for (answer, kept) in [("Overwrite", 1), ("Clear", 1), ("Cancel", 2)] {
@@ -571,13 +571,13 @@ fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
         app.data_tab = DataTab::Items;
         app.selected_program = Some(game);
         app.selected_data = Some(DataSelection::Item(sword));
-        app.ensure_data_draft();
-        app.data_rename_text = "Gem".to_string();
+        app.sync_forms();
+        app.data_name.text = "Gem".to_string();
         app.run_command(&DataSelection::Item(sword).path(game), Command::Rename);
         assert!(app.pending_replace.is_some(), "the taken name asks first");
 
         tagged_macro(&mut app, "Elsewhere", &[]);
-        assert_eq!(app.data_rename_text, "Sword", "the name field was reset");
+        assert_eq!(app.data_name.text, "Gem", "still as typed");
 
         let intent = match answer {
             "Cancel" => Intent::Close(replace_path()),

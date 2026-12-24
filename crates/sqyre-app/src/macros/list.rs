@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op};
-use sqyre_ui::{name_matches, Path, Segment, SortDir};
+use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
 
 use crate::view::macros::{HotkeySwitch, MacroListRow};
 use crate::{view, SqyreApp};
@@ -21,8 +21,8 @@ pub(crate) fn existing_macro_ids(library: &Library) -> HashSet<EntityId<kind::Ma
 
 impl SqyreApp {
     /// Select `id`, the one way any macro becomes selected: nothing
-    /// of the macro selected before it stays (its action, variable,
-    /// drafts and popup), and all of the new one shows at once.
+    /// of the macro selected before it stays (its action, variable and
+    /// popup), and all of the new one shows at once.
     pub(crate) fn select_macro(&mut self, id: EntityId<kind::Macro>) {
         if self.selected_macro == Some(id) && self.selected_broken.is_none() {
             return;
@@ -31,14 +31,8 @@ impl SqyreApp {
         self.selected_broken = None;
         self.tree_popup = None;
         self.selected_action = None;
-        self.draft.clear();
-        self.meta_draft.clear();
         self.selected_variable = None;
-        self.var_draft = None;
-        self.var_base = None;
-        self.var_dirty = false;
-        if let Some((name, macro_)) = self.core.library.handle.library().macros().by_id(id) {
-            self.rename_text = name.as_str().to_string();
+        if let Some((_, macro_)) = self.core.library.handle.library().macros().by_id(id) {
             self.tree_rows = view::summary::build_tree_rows(&macro_.root);
         }
         self.fill_target_tips();
@@ -184,12 +178,11 @@ impl SqyreApp {
             let depth = prefix.len();
             let descending = app.macro_sort == SortDir::Descending;
             let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
-                let (id, name, runnable, _) = &app.macro_names[index];
+                let (id, name, _, _) = &app.macro_names[index];
                 out.push(MacroListRow::Macro {
                     id: *id,
                     name: name.clone(),
-                    runnable: *runnable,
-                    problem: false,
+                    problem: None,
                     // `depth` is this node's children's level (the
                     // root's direct macros sit at the top level).
                     depth,
@@ -260,15 +253,15 @@ impl SqyreApp {
         );
         // The trailing Untagged group, always last: untagged macros in
         // sort order, then the macros that do not load in name order.
-        let mut broken: Vec<String> = self
+        let mut broken: Vec<(String, String)> = self
             .core
             .library
             .handle
             .library()
             .broken_macros()
             .iter()
-            .map(|b| b.name().as_str().to_string())
-            .filter(|name| {
+            .map(|b| (b.name().as_str().to_string(), b.error().to_string()))
+            .filter(|(name, _)| {
                 self.macro_query.trim().is_empty() || name_matches(&self.macro_query, name)
             })
             .collect();
@@ -293,20 +286,25 @@ impl SqyreApp {
                 icons: Vec::new(),
             });
             for index in untagged {
-                let (id, name, runnable, _) = &self.macro_names[index];
+                let (id, name, _, _) = &self.macro_names[index];
                 rows.push(MacroListRow::Macro {
                     id: *id,
                     name: name.clone(),
-                    runnable: *runnable,
-                    problem: false,
+                    problem: None,
                     depth: 1,
                 });
             }
-            for name in broken {
-                rows.push(MacroListRow::Broken { name, depth: 1 });
+            for (name, error) in broken {
+                rows.push(MacroListRow::Broken {
+                    name,
+                    problem: ProblemMark::error(&error),
+                    depth: 1,
+                });
             }
         }
         self.macro_rows = rows;
+        // The new rows take their problem marks from the next check.
+        self.problem_gen = u64::MAX;
     }
 
     pub(crate) fn macro_at(&self, path: &Path) -> Option<EntityId<kind::Macro>> {

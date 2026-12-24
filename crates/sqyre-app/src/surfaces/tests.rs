@@ -11,7 +11,7 @@ use super::Surface;
 use crate::confirms::PendingRename;
 use crate::macros::capture::KeyRecordOrigin;
 use crate::test_support::{app_with_macro, commit_program, tagged_macro};
-use crate::view::macros::{macro_settings_path, TreePopup};
+use crate::view::macros::{macro_settings_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::palette_path;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -32,6 +32,7 @@ fn open(app: &SqyreApp) -> Vec<Surface> {
         (Surface::Recorded, app.pending_recording.is_some()),
         (Surface::DeletePrompt, app.pending_delete.is_some()),
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
+        (Surface::StaleYaml, app.stale_yaml),
         (Surface::RestorePrompt, app.backup.opened.is_some()),
         (Surface::RunPrompt, app.prompt_service.pending().is_some()),
     ]
@@ -137,6 +138,12 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
             app.ask_recorded(started, events);
         }
         Surface::DeletePrompt => app.run_command(&Path::macro_(farm), Command::Delete),
+        Surface::StaleYaml => {
+            app.select(&MacroCenterKind::YamlBuilder.path());
+            app.sync_yaml();
+            app.yaml_loaded_text = app.yaml_text.replace("Farm", "Barn");
+            app.save_yaml(false);
+        }
         Surface::ReplacePrompt => app.request_replace(
             PendingRename::Macro {
                 id: farm,

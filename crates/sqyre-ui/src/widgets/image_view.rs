@@ -242,9 +242,32 @@ pub(crate) fn paint_checkered_image(
     pen.image(tex, rect, full_uv(), egui::Color32::WHITE);
 }
 
+/// The rect a preview's border goes around: the part of `content`
+/// that shows in `viewport`, less the border's own `width` at the
+/// viewport's edge, so the border is whole at any zoom.
+fn bordered_rect(viewport: egui::Rect, content: egui::Rect, width: Points) -> egui::Rect {
+    content.intersect(viewport.shrink(width.get()))
+}
+
+/// The border every preview image has, around what shows of it.
+fn paint_border(pen: &Pen<'_>, theme: &Theme, viewport: egui::Rect, content: egui::Rect) {
+    let width = Points::from(sqyre_theme::Line::Hairline);
+    let shown = bordered_rect(viewport, content, width);
+    if !shown.is_positive() {
+        return;
+    }
+    pen.rect_stroke(
+        shown,
+        Points::measured(0.0),
+        pen.stroke(width, to_egui_color(theme.palette().accent_line)),
+        egui::StrokeKind::Outside,
+    );
+}
+
 /// Paint `tex` (or the bare checkerboard when `None`) fitted,
-/// zoomed and panned into `viewport`, clipped to it. Returns the
-/// content rect actually painted (callers overlay above it).
+/// zoomed and panned into `viewport`, bordered and clipped to it.
+/// Returns the content rect actually painted (callers overlay above
+/// it).
 pub(crate) fn paint_image(
     painter: &egui::Painter,
     textures: &mut TextureStore,
@@ -255,7 +278,7 @@ pub(crate) fn paint_image(
 ) -> egui::Rect {
     let clipped = painter.with_clip_rect(viewport);
     let pen = Pen::new(&clipped);
-    match tex {
+    let content = match tex {
         None => {
             paint_checkerboard(&pen, textures, theme, viewport, Points::measured(0.0));
             viewport
@@ -271,7 +294,9 @@ pub(crate) fn paint_image(
             paint_checkered_image(&pen, textures, theme, content, tex.id());
             content
         }
-    }
+    };
+    paint_border(&pen, theme, viewport, content);
+    content
 }
 
 /// Wheel-zoom at the cursor (consumes the scroll delta so parents
@@ -473,6 +498,7 @@ pub(crate) fn paint_hover_image(
     let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let pen = Pen::new(ui.painter());
     paint_checkered_image(&pen, textures, theme, rect, tex.id());
+    paint_border(&pen, theme, rect, rect);
     stroke_rects(
         &pen,
         theme,
@@ -628,6 +654,70 @@ mod tests {
         assert_eq!(content.width(), 100.0);
         assert_eq!(content.height(), 100.0);
         assert_eq!(content.center(), viewport.center());
+    }
+
+    /// The one border painted with a square image shown at `zoom`.
+    fn painted_border(viewport: egui::Rect, zoom: f32) -> egui::epaint::RectShape {
+        let ctx = egui::Context::default();
+        let theme = Theme::brand();
+        let mut textures = TextureStore::new();
+        let state = ImageViewState {
+            zoom,
+            ..Default::default()
+        };
+        let input = egui::RawInput {
+            screen_rect: Some(viewport.expand(50.0)),
+            ..Default::default()
+        };
+        let output = ctx.run_ui(input, |ui| {
+            let image = egui::ColorImage::filled([100, 100], egui::Color32::RED);
+            let tex = ui
+                .ctx()
+                .load_texture("border-test", image, egui::TextureOptions::NEAREST);
+            paint_image(
+                ui.painter(),
+                &mut textures,
+                &theme,
+                viewport,
+                Some(&tex),
+                &state,
+            );
+        });
+        let color = to_egui_color(theme.palette().accent_line);
+        let borders: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.stroke.color == color => Some(rect.clone()),
+                _ => None,
+            })
+            .collect();
+        output.drop_without_applying_deltas();
+        let [border] = borders.as_slice() else {
+            panic!("one border, got {}", borders.len());
+        };
+        border.clone()
+    }
+
+    /// A preview's border goes around the image, and around what
+    /// shows of it once it is zoomed past its box (layout.md).
+    #[test]
+    fn a_preview_is_bordered_at_every_zoom() {
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 100.0));
+        let line = sqyre_theme::Line::Hairline.width();
+
+        let fitted = painted_border(viewport, 0.5);
+        let image = egui::Rect::from_center_size(viewport.center(), egui::Vec2::splat(50.0));
+        assert_eq!(fitted.rect, image, "around the image, not its box");
+        assert_eq!(fitted.stroke.width, line);
+        assert_eq!(fitted.stroke_kind, egui::StrokeKind::Outside);
+
+        let zoomed = painted_border(viewport, 8.0);
+        assert_eq!(
+            zoomed.rect.expand(line),
+            viewport,
+            "the whole border stays inside the box"
+        );
     }
 
     /// Wheel over the preview zooms at the cursor and consumes

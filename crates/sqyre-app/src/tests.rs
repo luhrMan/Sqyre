@@ -212,7 +212,6 @@ fn accessible_names_over_the_root_and_macros_page() {
         "Increase Tolerance",
         "Search area",
         "Save action",
-        "Revert action",
     ] {
         assert!(
             !harness.label_rects(label).is_empty(),
@@ -378,7 +377,11 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let state = harness.state();
-    let flagged = state.tree_rows.iter().filter(|r| r.problem).count();
+    let flagged = state
+        .tree_rows
+        .iter()
+        .filter(|r| r.problem.is_some())
+        .count();
     assert!(
         flagged >= 2,
         "the action row and its ancestors are marked ({flagged})"
@@ -386,14 +389,51 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
     assert!(
         state.macro_rows.iter().any(|row| matches!(
             row,
-            MacroListRow::Macro { id, problem: true, .. } if *id == macro_id
+            MacroListRow::Macro { id, problem: Some(_), .. } if *id == macro_id
         )),
         "the macro's list row is marked"
     );
     assert!(
-        harness.rects_containing("⚠").len() >= 2,
+        harness.rects_containing("Error: bad blur").len() >= 2,
         "the marks render in the tree"
     );
+    // The mark follows the row's name, not in it, and its own tip says
+    // each reason.
+    assert!(harness.has_label("Farm"), "the name carries no mark");
+    let rows_mark = harness
+        .state()
+        .macro_rows
+        .iter()
+        .find_map(|row| match row {
+            MacroListRow::Macro { problem, .. } => problem.clone(),
+            MacroListRow::Group { .. } | MacroListRow::Broken { .. } => None,
+        })
+        .expect("the list row's mark");
+    assert!(rows_mark.text().contains("Error: cannot run"));
+    let before = harness.label_rects(rows_mark.text()).len();
+    harness.hover_label(rows_mark.text());
+    harness.run();
+    assert!(
+        harness.label_rects(rows_mark.text()).len() > before,
+        "hovering the mark says why"
+    );
+    // In the action tree the mark's tip shows alone, without the row's.
+    let row_tip = "Search area: ";
+    harness.hover_label("Error: bad blur");
+    harness.run();
+    assert!(harness.label_rects("Error: bad blur").len() >= 2);
+    assert!(!harness.has_label_contains(row_tip), "only the mark's tip");
+    harness.hover_label("Image Search: Find");
+    harness.run();
+    assert!(harness.has_label_contains(row_tip), "the row's own tip");
+    if env::audit_requested() {
+        let kept =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("problem-mark-rows.png"))
+            .expect("page renders to a screenshot");
+    }
 
     harness
         .state_mut()
@@ -411,7 +451,11 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
         .retain_not_at(&Path::macro_(macro_id));
     harness.run_steps(1);
     assert!(
-        harness.state().tree_rows.iter().all(|r| !r.problem),
+        harness
+            .state()
+            .tree_rows
+            .iter()
+            .all(|r| r.problem.is_none()),
         "clearing the problems unmarks the tree"
     );
 }
@@ -472,10 +516,6 @@ fn command_enablement_table() {
         !app.command_enabled(&action_path, Command::Save),
         "clean-save"
     );
-    assert!(
-        app.command_enabled(&action_path, Command::Revert),
-        "draft-revert"
-    );
     assert!(app.command_enabled(&macro_path, Command::Delete), "delete");
     assert!(app.command_enabled(&macro_path, Command::Rename), "rename");
     assert!(
@@ -533,10 +573,6 @@ fn command_enablement_table() {
     assert!(
         app.command_enabled(&Path::root(), Command::StopRun),
         "running-stop"
-    );
-    assert!(
-        app.command_enabled(&action_path, Command::Revert),
-        "running-revert-discards-local-edits"
     );
     app.running = None;
     // A warning enables its dismiss.
@@ -793,7 +829,7 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
         macros[0] < data[0] && data[0] < settings[0],
         "Macros, Data Editor, Settings in that order"
     );
-    let status = harness.rects_containing("bad blur");
+    let status = harness.rects_containing("problem(s): bad blur");
     assert_eq!(status.len(), 1, "the status line shows the newest problem");
     assert!(
         status[0][1] > macros[3],

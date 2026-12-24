@@ -58,7 +58,7 @@ fn data_editor_new_program_and_tabs_render() {
         state.program_names
     );
     assert_eq!(
-        state.data_rename_text, "New Program",
+        state.data_name.text, "New Program",
         "the new program is selected, its name in the row"
     );
 }
@@ -286,7 +286,9 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     let _quest = commit_bound_program(&mut app, "Quest", "", "");
     let listed = |app: &SqyreApp| -> Vec<String> {
         let names = app.program_rows.iter().map(|row| match row {
-            ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name } => name.clone(),
+            ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name, .. } => {
+                name.clone()
+            }
         });
         names
             .filter(|name| name == "Game" || name == "Quest")

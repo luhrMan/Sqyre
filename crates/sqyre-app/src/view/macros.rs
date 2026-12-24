@@ -6,7 +6,7 @@ use sqyre_persist::Draft;
 use sqyre_theme::Space;
 use sqyre_ui::{
     glyph, ActionIconSpec, ButtonIcon, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent,
-    Path, RefOption, Segment, ShowCx, TreeRow, View,
+    Path, ProblemMark, RefOption, Segment, ShowCx, TreeRow, View,
 };
 
 /// What the macro page's middle shows (`shell.md`): one of the
@@ -249,12 +249,13 @@ pub enum MacroListRow {
     Macro {
         id: EntityId<kind::Macro>,
         name: String,
-        runnable: bool,
-        problem: bool,
+        /// Why it cannot run, and what was reported at it.
+        problem: Option<ProblemMark>,
         depth: usize,
     },
     Broken {
         name: String,
+        problem: ProblemMark,
         depth: usize,
     },
 }
@@ -362,7 +363,7 @@ impl View for MacroListView<'_> {
                     label: format!("{label} ({count})"),
                     group: true,
                     open: !collapsed,
-                    problem: false,
+                    problem: None,
                     menu: None,
                     icons: icons.clone(),
                     compact: self.compact_headers.then(|| format!("({count})")),
@@ -370,7 +371,6 @@ impl View for MacroListView<'_> {
                 MacroListRow::Macro {
                     id,
                     name,
-                    runnable,
                     problem,
                     depth,
                 } => GroupedListRow {
@@ -379,7 +379,7 @@ impl View for MacroListView<'_> {
                     label: name.clone(),
                     group: false,
                     open: true,
-                    problem: *problem || !*runnable,
+                    problem: problem.clone(),
                     menu: Some(GroupedMenu {
                         path: Path::macro_(*id),
                         kind: EntityKind::Macro,
@@ -388,13 +388,17 @@ impl View for MacroListView<'_> {
                     switch: None,
                     compact: None,
                 },
-                MacroListRow::Broken { name, depth } => GroupedListRow {
+                MacroListRow::Broken {
+                    name,
+                    problem,
+                    depth,
+                } => GroupedListRow {
                     id: MacroListNode::Broken(name.clone()),
                     depth: *depth,
                     label: name.clone(),
                     group: false,
                     open: true,
-                    problem: true,
+                    problem: Some(problem.clone()),
                     menu: None,
                     icons: Vec::new(),
                     switch: None,
@@ -549,7 +553,7 @@ impl View for AiBuilderView<'_> {
             cx.intent(Intent::Edited(path));
         }
         if cx.icon_button_kind(
-            ButtonIcon::Glyph(glyph::PLUS),
+            ButtonIcon::Glyph(glyph::TRAY_ARROW_DOWN),
             "Import",
             sqyre_ui::ButtonKind::Create,
             !self.import.trim().is_empty(),
@@ -562,14 +566,15 @@ impl View for AiBuilderView<'_> {
 }
 
 /// Centre, YAML Builder view: the selected macro's YAML as a
-/// document (or a blank one to import), Apply/Import through the
-/// same Save command the strips emit.
+/// document (or a blank one to import), saved or imported through
+/// the same Save command the strips emit.
 pub struct YamlBuilderView<'a> {
     pub text: &'a mut String,
     /// Where Save is commanded (the macro, the broken macro, root).
-    pub apply_path: Path,
-    pub apply_label: &'static str,
-    pub can_apply: bool,
+    pub path: Path,
+    /// Whether Save makes a new macro, no macro being selected.
+    pub imports: bool,
+    pub can_save: bool,
 }
 
 impl View for YamlBuilderView<'_> {
@@ -579,13 +584,21 @@ impl View for YamlBuilderView<'_> {
             let path = cx.child_path(Segment::Field("yaml"));
             cx.intent(Intent::Edited(path));
         }
-        if cx.icon_button_enabled(
-            ButtonIcon::Glyph(glyph::CHECK),
-            self.apply_label,
-            self.can_apply,
-            "Nothing changed, or the library is read-only",
-        ) {
-            cx.intent(Intent::Run(self.apply_path.clone(), Command::Save));
+        let blocked = "Nothing changed, a macro is running, or the library is read-only";
+        let pressed = if self.imports {
+            cx.icon_button_kind(
+                ButtonIcon::Glyph(glyph::TRAY_ARROW_DOWN),
+                "Import",
+                sqyre_ui::ButtonKind::Create,
+                self.can_save,
+                blocked,
+            )
+        } else {
+            let disk = ButtonIcon::Glyph(glyph::FLOPPY_DISK);
+            cx.save_button(disk, "Save macro", self.can_save, blocked)
+        };
+        if pressed {
+            cx.intent(Intent::Run(self.path.clone(), Command::Save));
         }
     }
 }
@@ -598,7 +611,7 @@ pub struct VariableRow {
     /// Its declared type's label ("Auto", "Text" or "Number").
     pub kind_label: String,
     /// Its starting value cannot be used (Number check).
-    pub problem: bool,
+    pub problem: Option<ProblemMark>,
 }
 
 /// Centre, Variables view: declared variables (selectable), then
@@ -620,12 +633,11 @@ impl View for VariablesCenterView<'_> {
             cx.text("No declared variables");
         }
         for row in self.declared {
-            let label = if row.problem {
-                format!("{}: {} ⚠", row.name, row.kind_label)
-            } else {
-                format!("{}: {}", row.name, row.kind_label)
-            };
-            if cx.selectable_row(&label, Some(row.id) == self.selected) {
+            let label = format!("{}: {}", row.name, row.kind_label);
+            let selected = Some(row.id) == self.selected;
+            if cx.marked_row(row.problem.as_ref(), |cx| {
+                cx.selectable_row(&label, selected)
+            }) {
                 cx.intent(Intent::Select(variable_path(row.id)));
             }
         }
@@ -644,7 +656,7 @@ impl View for VariablesCenterView<'_> {
 }
 
 /// Right, Variables view: the selected declared variable's form
-/// over its draft, with the Save/Revert strip naming what it saves.
+/// over its draft, with the Save strip naming what it saves.
 pub struct VariableFormView<'a> {
     pub draft: Option<&'a mut Draft<sqyre_domain::VariableDecl>>,
     pub variable_id: Option<EntityId<kind::Variable>>,
@@ -653,12 +665,11 @@ pub struct VariableFormView<'a> {
 
 impl View for VariableFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let Some(draft) = self.draft.as_deref_mut() else {
+        let Some(id) = self.variable_id else {
             cx.text("Select a variable");
             return;
         };
-        let Some(id) = self.variable_id else {
-            cx.text("Select a variable");
+        let Some(draft) = self.draft.as_deref_mut() else {
             return;
         };
         let path = variable_path(id);
@@ -939,23 +950,21 @@ impl View for MacroCenterView<'_> {
 }
 
 /// Right: the selected action's form over its draft, with the
-/// Save/Revert strip naming what it saves.
+/// Save strip naming what it saves.
 pub struct ActionFormView<'a> {
     pub draft: Option<&'a mut Draft<Action>>,
     pub action_id: Option<EntityId<kind::Action>>,
     pub dirty: bool,
-    /// Whether new actions of its type start with a saved default.
-    pub has_default: bool,
 }
 
 impl View for ActionFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let Some(draft) = self.draft.as_deref_mut() else {
+        let Some(id) = self.action_id else {
             cx.text("Select an action");
             return;
         };
-        let Some(id) = self.action_id else {
-            cx.text("Select an action");
+        // None while the panel slides shut: a hidden form holds no draft.
+        let Some(draft) = self.draft.as_deref_mut() else {
             return;
         };
         let path = Path::action(id);
@@ -965,15 +974,6 @@ impl View for ActionFormView<'_> {
                 cx.update_strip(&path, "action", dirty);
                 if cx.icon_button(ButtonIcon::Glyph(glyph::LIST_BULLETS), "Logs") {
                     cx.intent(Intent::Open(path.child(Segment::Named("logs"))));
-                }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::STAR), "Use as the default") {
-                    let path = path.child(Segment::Field("default-save"));
-                    cx.intent(Intent::Edited(path));
-                }
-                let eraser = ButtonIcon::Glyph(glyph::ERASER);
-                if self.has_default && cx.icon_button(eraser, "Forget the default") {
-                    let path = path.child(Segment::Field("default-clear"));
-                    cx.intent(Intent::Edited(path));
                 }
             });
         });

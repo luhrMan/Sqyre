@@ -22,6 +22,7 @@ pub mod match_check;
 pub mod num_entry;
 pub mod palette;
 pub mod pill;
+pub(crate) mod problem_mark;
 pub mod spinner;
 pub mod text_edit;
 pub mod texture;
@@ -30,7 +31,8 @@ pub mod tree;
 pub use button::ButtonKind;
 pub(crate) use button::{
     brand_button, icon_button, icon_button_enabled, icon_button_kind, icon_button_tinted,
-    icon_image_response, icon_only_response, popup_button, record_button, run_button, tab_button,
+    icon_image_response, icon_only_response, popup_button, record_button, run_button, save_button,
+    tab_button,
 };
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
@@ -90,13 +92,43 @@ pub(crate) fn pair_frame<R>(
 }
 
 /// A form field's pair: the field icon, the editor, and up to
-/// two trailing icon buttons (`layout.md`).
+/// two trailing icon buttons (`layout.md`). Its problem mark stands
+/// after the frame, in the same row. The nesting is the same with
+/// and without a mark: a field that gains one while it is typed in
+/// keeps the keyboard.
 pub(crate) fn form_pair_frame<R>(
     ui: &mut egui::Ui,
     theme: &sqyre_theme::Theme,
+    mark: Option<&crate::ProblemMark>,
     contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<R> {
-    pair_frame_slots(ui, theme, 3.0, contents)
+) -> R {
+    let mark_width = problem_mark::problem_mark_width(ui, mark);
+    let cap = pair_cap(ui, FORM_PAIR_SLOTS);
+    let width = ui.available_width().min(cap + mark_width);
+    let height = pair_height(ui, theme);
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(egui::vec2(width, height), row, |ui| {
+        let pair = egui::vec2((width - mark_width).max(0.0), height);
+        let shown = ui
+            .allocate_ui_with_layout(pair, egui::Layout::top_down(egui::Align::Min), |ui| {
+                pair_frame_slots(ui, theme, FORM_PAIR_SLOTS, contents)
+            })
+            .inner
+            .inner;
+        if let Some(mark) = mark {
+            problem_mark::problem_mark(ui, theme, mark);
+        }
+        shown
+    })
+    .inner
+}
+
+/// The icon slots of a form field's pair.
+const FORM_PAIR_SLOTS: f32 = 3.0;
+
+/// The widest a pair with `slots` icons gets.
+fn pair_cap(ui: &egui::Ui, slots: f32) -> f32 {
+    ui.spacing().text_edit_width + bare_icon_width(ui) * slots
 }
 
 fn pair_frame_slots<R>(
@@ -105,8 +137,7 @@ fn pair_frame_slots<R>(
     slots: f32,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let cap = ui.spacing().text_edit_width + bare_icon_width(ui) * slots;
-    let width = ui.available_width().min(cap);
+    let width = ui.available_width().min(pair_cap(ui, slots));
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 

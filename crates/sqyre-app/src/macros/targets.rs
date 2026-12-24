@@ -153,8 +153,8 @@ impl SqyreApp {
 
     /// The selected Image Search action's picked targets'
     /// looks, aligned by index for the form's rows
-    /// (`action-tree.md`): from its draft where it has one, else
-    /// the saved action. Runs at commits and intent batches.
+    /// (`action-tree.md`): from the form where one shows, else the
+    /// saved action. Runs at commits and intent batches.
     pub(crate) fn sync_target_looks(&mut self) {
         let picked: Option<(Vec<sqyre_domain::ItemRef>, Vec<sqyre_domain::TagFilter>)> = {
             let from_action = |action: &Action| match &action.kind {
@@ -163,7 +163,7 @@ impl SqyreApp {
                 }
                 _ => None,
             };
-            match self.draft.get().and_then(|draft| from_action(&draft.value)) {
+            match self.form_action().and_then(from_action) {
                 Some(found) => Some(found),
                 None => {
                     let library = self.core.library.handle.library();

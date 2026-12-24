@@ -546,7 +546,7 @@ pub struct GroupedListRow<Id> {
     pub label: String,
     pub group: bool,
     pub open: bool,
-    pub problem: bool,
+    pub problem: Option<crate::ProblemMark>,
     pub menu: Option<GroupedMenu>,
     /// Programs' saved process icons leading this row (`lists.md`):
     /// a tag group's programs' icons, in the app's order; empty
@@ -592,7 +592,7 @@ pub struct GroupedListOutcome<Id> {
 /// The grouped list's row painter for the tree shell: group
 /// headers are plain rows whose click toggles (the view's closer
 /// toggles too, reported by the shell); leaves are the one list's
-/// rows — a problem appends its mark to the label, a menu leaf
+/// rows — a problem's mark follows the row, a menu leaf
 /// carries its kind's row menu. Outcomes land in cells the shell's
 /// caller reads after the frame.
 pub(crate) struct GroupedRows<'a, Id> {
@@ -611,17 +611,20 @@ pub(crate) struct GroupedRows<'a, Id> {
 
 impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
     pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
+        let problem = self.rows[index].problem.as_ref();
+        super::problem_mark::marked_row(ui, self.theme, problem, |ui| {
+            self.paint_row(index, tree_focused, ui);
+        });
+    }
+
+    fn paint_row(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
         let row = &self.rows[index];
-        let label = if row.problem {
-            format!("{} ⚠", row.label)
-        } else {
-            row.label.clone()
-        };
+        let label = row.label.as_str();
         if row.group {
             // Programs' icons lead their group's header
             // (`lists.md`); the header's label still toggles.
             let response = if self.icons[index].is_empty() && row.switch.is_none() {
-                list_row_response(ui, &label, false)
+                list_row_response(ui, label, false)
             } else {
                 crate::layout::centred_row(ui, |ui| {
                     let switch = row.switch.as_ref();
@@ -643,11 +646,11 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
                     match &row.compact {
                         Some(short) if !self.icons[index].is_empty() => {
                             let response = list_row_response(ui, short, false);
-                            super::selected(&response, egui::Role::Button, true, false, &label);
-                            super::elide::hover_shows_full(ui, &response, &label);
+                            super::selected(&response, egui::Role::Button, true, false, label);
+                            super::elide::hover_shows_full(ui, &response, label);
                             response
                         }
-                        _ => list_row_response(ui, &label, false),
+                        _ => list_row_response(ui, label, false),
                     }
                 })
             };
@@ -663,7 +666,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         let leaf_icon = self.icons[index].first().copied();
         let (clicked, command, focused) = match &row.menu {
             Some(menu) => {
-                let response = list_row_icon_response(ui, &label, is_selected, leaf_icon);
+                let response = list_row_icon_response(ui, label, is_selected, leaf_icon);
                 let items = row_menu_items(menu.kind);
                 let (open_now, anchor) =
                     row_menu_open(ui, &response, response.has_focus() || tree_focused);
@@ -672,7 +675,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
                 (response.clicked(), command, response.has_focus())
             }
             None => {
-                let response = list_row_icon_response(ui, &label, is_selected, leaf_icon);
+                let response = list_row_icon_response(ui, label, is_selected, leaf_icon);
                 (response.clicked(), None, response.has_focus())
             }
         };

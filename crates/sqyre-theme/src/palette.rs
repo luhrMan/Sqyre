@@ -58,6 +58,8 @@ pub struct Palette {
     pub success_tint: Color,
     /// Start macro / add controls, include (`+`) outline.
     pub run_start: Color,
+    /// Behind a Save that has something to save; yellow under any accent.
+    pub save_ready: Color,
     /// Image Search include section fill.
     pub run_start_tint: Color,
     /// Stop macro / remove controls.
@@ -173,6 +175,7 @@ impl Palette {
             success: Color::rgb(80, 160, 80),
             success_tint: Color::rgba(90, 200, 130, 90),
             run_start,
+            save_ready: Color::rgb(255, 214, 40),
             run_start_tint: run_start.with_alpha(40),
             run_stop,
             run_stop_tint: run_stop.with_alpha(40),

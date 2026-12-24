@@ -4,9 +4,8 @@
 mod tests;
 
 use sqyre_domain::{kind, EntityId, ProgramEntityKind, Resolution};
-use sqyre_ui::{name_matches, Path, Segment, SortDir};
+use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
 
-use crate::data::entities::selection_name;
 use crate::view::data::{program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow};
 use crate::SqyreApp;
 
@@ -100,12 +99,7 @@ impl SqyreApp {
                 self.data_tab = selection.tab();
             }
             if changed {
-                self.data_draft = None;
                 self.selected_variant = None;
-                self.renaming_variant = None;
-                if let Some(name) = selection_name(self.core.library.handle.library(), selection) {
-                    self.data_rename_text = name;
-                }
                 self.data_bucket = {
                     let library = self.core.library.handle.library();
                     library
@@ -140,25 +134,13 @@ impl SqyreApp {
             Some(Segment::Program(id)) => {
                 let id = *id;
                 if self.selected_program != Some(id) || self.selected_broken_program.is_some() {
-                    let (name, bucket) = {
-                        let library = self.core.library.handle.library();
-                        match library.programs().by_id(id) {
-                            Some((name, program)) => (
-                                Some(name.as_str().to_string()),
-                                active_bucket(program, self.primary_resolution),
-                            ),
-                            None => (None, None),
-                        }
-                    };
+                    let program = self.core.library.handle.library().programs().by_id(id);
+                    let bucket = program
+                        .and_then(|(_, program)| active_bucket(program, self.primary_resolution));
                     self.selected_program = Some(id);
                     self.selected_broken_program = None;
                     self.selected_data = None;
-                    self.data_draft = None;
                     self.selected_variant = None;
-                    self.renaming_variant = None;
-                    if let Some(name) = name {
-                        self.data_rename_text = name;
-                    }
                     self.data_bucket = bucket;
                     self.recompute_program_rows();
                     self.recompute_data_rows();
@@ -190,21 +172,21 @@ impl SqyreApp {
             .map(|(id, name)| ProgramListRow::Loaded {
                 id: *id,
                 name: name.clone(),
-                problem: false,
+                problem: None,
             })
             .collect();
         if descending {
             loaded.reverse();
         }
-        let mut broken: Vec<String> = self
+        let mut broken: Vec<(String, String)> = self
             .core
             .library
             .handle
             .library()
             .broken_programs()
             .iter()
-            .map(|b| b.name().as_str().to_string())
-            .filter(|name| {
+            .map(|b| (b.name().as_str().to_string(), b.error().to_string()))
+            .filter(|(name, _)| {
                 self.program_query.trim().is_empty() || name_matches(&self.program_query, name)
             })
             .collect();
@@ -212,7 +194,10 @@ impl SqyreApp {
         loaded.extend(
             broken
                 .into_iter()
-                .map(|name| ProgramListRow::Broken { name }),
+                .map(|(name, error)| ProgramListRow::Broken {
+                    name,
+                    problem: ProblemMark::error(&error),
+                }),
         );
         self.program_rows = loaded;
         // The new rows take their problem marks from the next check.
@@ -308,7 +293,7 @@ impl SqyreApp {
                 rows.extend(items.into_iter().map(|row| DataEntityRow {
                     path: path_of(Segment::Item(row.id)),
                     label: row.name,
-                    problem: false,
+                    problem: None,
                 }));
             }
             ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
@@ -323,7 +308,7 @@ impl SqyreApp {
                                     rows.push(DataEntityRow {
                                         path: path_of(Segment::Point(id)),
                                         label: name.as_str().to_string(),
-                                        problem: false,
+                                        problem: None,
                                     });
                                 }
                             }
@@ -334,7 +319,7 @@ impl SqyreApp {
                                     rows.push(DataEntityRow {
                                         path: path_of(Segment::SearchArea(id)),
                                         label: name.as_str().to_string(),
-                                        problem: false,
+                                        problem: None,
                                     });
                                 }
                             }
@@ -351,7 +336,7 @@ impl SqyreApp {
                         rows.push(DataEntityRow {
                             path: path_of(Segment::Mask(id)),
                             label: name.as_str().to_string(),
-                            problem: false,
+                            problem: None,
                         });
                     }
                 }
@@ -365,7 +350,7 @@ impl SqyreApp {
                         rows.push(DataEntityRow {
                             path: path_of(Segment::Atlas(id)),
                             label: name.as_str().to_string(),
-                            problem: false,
+                            problem: None,
                         });
                     }
                 }
@@ -379,7 +364,7 @@ impl SqyreApp {
                         rows.push(DataEntityRow {
                             path: path_of(Segment::OverlayButton(id)),
                             label: name.as_str().to_string(),
-                            problem: false,
+                            problem: None,
                         });
                     }
                 }

@@ -133,8 +133,13 @@ impl SqyreApp {
         }
         if let Step::Installed { start, .. } = &self.update.step {
             *self.update.after_quit.lock() = Some(start.clone());
-            self.core.cx.request_quit();
+            self.quit();
         }
+    }
+
+    /// Quitting was called off, so nothing starts after a later quit.
+    pub(crate) fn call_off_restart(&mut self) {
+        *self.update.after_quit.lock() = None;
     }
 
     pub(crate) fn dismiss_update(&mut self) {

@@ -394,7 +394,7 @@ fn running_program_reveal_failure_is_reported_at_the_row() {
     );
     assert!(
         state.program_rows.iter().any(
-            |row| matches!(row, ProgramListRow::Loaded { id, problem: true, .. } if *id == game)
+            |row| matches!(row, ProgramListRow::Loaded { id, problem: Some(_), .. } if *id == game)
         ),
         "the program's list row carries the mark too"
     );

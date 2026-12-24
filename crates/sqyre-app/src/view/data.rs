@@ -7,11 +7,12 @@ use sqyre_domain::{
 use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ButtonIcon, Command, HeatmapStampMap, ImageView, ImageViewState, Intent, MaskEditor,
-    MatchCheckView, Path, PointEditor, ProcessIconView, RefOption, Scoring, SearchAreaEditor,
-    Segment, ShowCx, SortDir, View, WindowPickerView,
+    MatchCheckView, Path, PointEditor, ProblemMark, ProcessIconView, RefOption, Scoring,
+    SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
+use crate::unsaved::NameEdit;
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
 /// program-entity kind, then the two tools.
@@ -245,10 +246,11 @@ pub enum ProgramListRow {
     Loaded {
         id: EntityId<kind::Program>,
         name: String,
-        problem: bool,
+        problem: Option<ProblemMark>,
     },
     Broken {
         name: String,
+        problem: ProblemMark,
     },
 }
 
@@ -258,7 +260,7 @@ pub enum ProgramListRow {
 pub struct DataEntityRow {
     pub path: Path,
     pub label: String,
-    pub problem: bool,
+    pub problem: Option<ProblemMark>,
 }
 
 /// The Data Editor page: program list left (editor tabs at its
@@ -314,35 +316,33 @@ impl View for ProgramListView<'_> {
         let total = programs.len();
         let selected_index = programs.iter().position(|row| match row {
             ProgramListRow::Loaded { id, .. } => Some(*id) == selected,
-            ProgramListRow::Broken { name } => selected_broken == Some(name.as_str()),
+            ProgramListRow::Broken { name, .. } => selected_broken == Some(name.as_str()),
         });
         let step = cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
             ProgramListRow::Loaded { id, name, problem } => {
-                let label = if *problem {
-                    format!("{name} ⚠")
-                } else {
-                    name.clone()
-                };
                 let path = program_path(*id);
                 // The program's saved icon leads its row when it
                 // has one (`lists.md`).
                 let icon = cx.program_icon(&NameKey::of(name));
-                let outcome = cx.menu_row_with_icon(
-                    &path,
-                    &label,
-                    Some(*id) == selected,
-                    EntityKind::Program,
-                    icon.as_deref(),
-                );
+                let outcome = cx.marked_row(problem.as_ref(), |cx| {
+                    cx.menu_row_with_icon(
+                        &path,
+                        name,
+                        Some(*id) == selected,
+                        EntityKind::Program,
+                        icon.as_deref(),
+                    )
+                });
                 if outcome.clicked {
                     cx.intent(Intent::Select(path));
                 }
                 outcome.focused
             }
-            ProgramListRow::Broken { name } => {
-                let label = format!("{name} ⚠");
+            ProgramListRow::Broken { name, problem } => {
                 let is_selected = selected_broken == Some(name.as_str());
-                let outcome = cx.selectable_row_outcome(&label, is_selected);
+                let outcome = cx.marked_row(Some(problem), |cx| {
+                    cx.selectable_row_outcome(name, is_selected)
+                });
                 if outcome.clicked {
                     let path = cx.child_path(Segment::Index(index));
                     cx.intent(Intent::Select(path));
@@ -510,17 +510,10 @@ impl View for DataCenterView<'_> {
         let mut hovered = None;
         let step = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &rows[index];
-            let label = if row.problem {
-                format!("{} ⚠", row.label)
-            } else {
-                row.label.clone()
-            };
-            let outcome = cx.menu_row(
-                &row.path,
-                &label,
-                selected.as_ref() == Some(&row.path),
-                kind,
-            );
+            let is_selected = selected.as_ref() == Some(&row.path);
+            let outcome = cx.marked_row(row.problem.as_ref(), |cx| {
+                cx.menu_row(&row.path, &row.label, is_selected, kind)
+            });
             if outcome.clicked {
                 cx.intent(Intent::Select(row.path.clone()));
             }
@@ -603,7 +596,7 @@ impl View for NameRowView<'_> {
 
 /// Centre on the Programs tab: the selected program's name row,
 /// its running-program row and tags over its meta draft, with the
-/// Save/Revert strip. The binding itself is the row's picker and
+/// Save strip. The binding itself is the row's picker and
 /// eraser, never typed fields (`data-editor-forms.md`).
 pub struct ProgramFormView<'a> {
     pub name: NameRowView<'a>,
@@ -737,7 +730,11 @@ impl View for ScreenCapView<'_> {
                 button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
                 let taken = self.cap.shot.is_some();
                 let none = "There is no picture yet";
-                button(cx, glyph::FLOPPY_DISK, "Save picture", taken, none, "save");
+                let icon = ButtonIcon::Glyph(glyph::FLOPPY_DISK);
+                if cx.save_button(icon, "Save picture", taken, none) {
+                    let path = screen_cap_path().child(Segment::Field("save"));
+                    cx.intent(Intent::Edited(path));
+                }
                 let make = taken && self.may_change;
                 button(
                     cx,
@@ -870,8 +867,7 @@ pub struct ItemFormView<'a> {
     /// The variant being renamed inline, if any, and its name text.
     /// (The row menu's Rename only enters this state — the app
     /// dispatches it — and this button commits it.)
-    pub renaming: &'a mut Option<EntityId<kind::Variant>>,
-    pub rename_text: &'a mut String,
+    pub renaming: &'a mut NameEdit<EntityId<kind::Variant>>,
     /// Whether renaming the variant may run.
     pub variant_rename_enabled: bool,
     /// Whether picking a new variant's image may run.
@@ -909,12 +905,13 @@ impl View for ItemFormView<'_> {
                 cx.text("No icon variants");
             }
             for row in self.variants {
-                if *self.renaming == Some(row.id) {
+                if self.renaming.of() == Some(row.id) {
+                    let mut cancelled = false;
                     let help = super::rename_help(self.variant_rename_enabled);
                     cx.text_edit(
                         "Variant name",
                         help,
-                        &mut *self.rename_text,
+                        &mut self.renaming.text,
                         1,
                         |cx, entry| {
                             if entry.changed {
@@ -925,10 +922,13 @@ impl View for ItemFormView<'_> {
                                 cx.intent(Intent::Run(row.path.clone(), Command::Rename));
                             }
                             if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel rename") {
-                                *self.renaming = None;
+                                cancelled = true;
                             }
                         },
                     );
+                    if cancelled {
+                        self.renaming.close();
+                    }
                 } else {
                     let outcome = cx.menu_row(
                         &row.path,

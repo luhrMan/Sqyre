@@ -86,6 +86,18 @@ fn rebasing_keeps_the_edits_over_the_new_value() {
 }
 
 #[test]
+fn a_draft_without_edits_follows_the_library() {
+    let (mut app, _dir, farm, _) = edited();
+    let mut slot = DraftSlot::default();
+    slot.open(app.core.library.handle.library(), farm);
+    save_elsewhere(&mut app, farm, "day");
+    let library = app.core.library.handle.library();
+    assert!(!slot.rebase(library), "no edits to warn about");
+    assert_eq!(tags(&slot), ["day"]);
+    assert!(!slot.is_dirty());
+}
+
+#[test]
 fn a_deleted_entity_takes_its_draft_along() {
     let (mut app, _dir, farm, mut slot) = edited();
     let library = app.core.library.handle.library();

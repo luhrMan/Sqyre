@@ -25,7 +25,7 @@ impl SqyreApp {
             Some(id) => {
                 self.meta_draft.open(self.core.library.handle.library(), id);
             }
-            None => self.meta_draft.clear(),
+            None => self.close_meta_draft(),
         }
     }
 

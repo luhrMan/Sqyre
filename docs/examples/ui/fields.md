@@ -15,7 +15,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Alignment
 
-- Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark sits on the icon ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
+- Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark stands after the pair ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
 - A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
 - An items field leads its stack with that field's icon, then stacks each item as its own pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)).
 
@@ -26,7 +26,11 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Saving
 
-- A form's Save and Revert are available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
+- A form's Save is available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
+- A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A reference field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
+- The same question comes before anything else that would lose unsaved edits: quitting, by the tray or by closing the window; cutting what is being edited; an Undo or Redo that removes it, where Save saves and undoes nothing; picking another macro for an overlay button; saving a macro's YAML while one of its actions is edited. A delete asks already, and says which unsaved edits go with it.
+- A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A variant's Cancel rename drops the name without asking.
+- When something else changes what a form shows (Undo, a rename), a form with no unsaved edits shows the new value; one with edits keeps them and says so.
 - A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
 - An output variable left empty writes nothing when its action runs.
 
@@ -66,13 +70,42 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
 - the one where a required field is empty → it is reported as "set", "record" or "add" by its kind, an empty reference can still save but the macro will not run, and any other required field refuses saving
   `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
+- the one where a form with an unsaved edit and a problem is left for another page, view, tab or selection, or its panel is closed → it asks first: Cancel stays with both, Discard goes and both are gone when back, Save goes with the edit saved (an action, a variable, an item, a program)  
+  `Test: crates/sqyre-app/src/forms/tests.rs::hiding_an_actions_form_asks_about_its_edits`  
+  `Test: crates/sqyre-app/src/forms/tests.rs::hiding_a_variables_form_asks_about_its_edits`  
+  `Test: crates/sqyre-app/src/forms/tests.rs::hiding_a_data_editor_form_asks_about_its_edits`
+- the one where Delays holds an unsaved edit and is closed, or Hotkey is opened in its place → it asks; Cancel opens Delays again with the edit, Discard goes on without it  
+  `Test: crates/sqyre-app/src/forms/tests.rs::closing_a_macro_settings_popup_asks_about_its_edits`
+- the one where a macro's, then an item's name is typed without Enter and the page is left → it asks about the name; Save renames, Discard shows the saved name  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
+- the one where Save is answered but the typed name is taken, or a macro is running → the page stays, with the edit and why it was not saved  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::a_save_that_does_not_land_stays`
+- the one where an action and Delays are both edited and the page is left → one question names both, and Save saves both  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::several_edits_are_one_question`
+- the one where an action is added inside one that is being edited, and Save is answered → the edit is saved and the new action is in it  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_after_adding_inside_an_edited_action_keeps_both`
+- the one where Sqyre is quit from the tray, or its window closed, with an action edited → it asks; Cancel stays open and calls off an update's restart, Save saves and quits  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::quitting_asks_about_unsaved_edits`  
+  `Test: crates/sqyre-ui/src/shell.rs::a_closed_window_stays_while_the_app_has_something_to_ask`
+- the one where an edited overlay button is given another macro → it asks, and Save keeps the edit on the button's new macro  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::moving_an_edited_overlay_button_asks_first`
+- the one where an edited action is deleted, cut, or its making is undone → Delete's prompt names the edits that go; the others ask, and Save instead of an Undo keeps the action  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::removing_what_is_edited_asks_or_says_so`
+- the one where Delays is edited and a delete's prompt opens over it → the delete is answered first, then the question about Delays shows  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::the_question_waits_for_a_prompt_in_front`
+- the one where an edited action's form stands beside the YAML builder, or its Search area's picker is opened → the edit is still there  
+  `Test: crates/sqyre-app/src/forms/tests.rs::what_leaves_the_form_on_show_keeps_its_edits`
+- the one where an action is saved, then Undo is pressed with its form untouched → the form shows the old value and has nothing to save  
+  `Test: crates/sqyre-app/src/forms/tests.rs::a_form_without_edits_follows_undo`
+- the one where the right panel is closed and an action is disabled from its row menu → it is saved at once  
+  `Test: crates/sqyre-app/src/forms/tests.rs::a_row_menu_edit_saves_while_the_form_is_hidden`
 - the one where a field is emptied after holding a value → only the default writes nothing; the emptied value saves as it is and reloads the same
   `Test: crates/sqyre-domain/tests/wire_defaults.rs::every_default_writes_only_the_keys_without_one`
 - the one where an action's Disabled is checked, unchecked, then checked and saved, and Add else is checked and saved → the form is dirty, clean, then dirty until Save; each save lands
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_actions_flags_make_its_form_dirty_and_save`
 - the one where an action's output variable is left empty → running the action writes no variable
   `Test: crates/sqyre-executor/src/text/tests.rs::an_empty_output_writes_nothing`
-- the one where a field references a variable the macro does not know → the field warns and shows its mark, saving still lands, and fixing the text clears the warning
+- the one where a field references a variable the macro does not know → the field warns, a mark after it in its row says why on hover, saving still lands, and fixing the text clears the warning
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill

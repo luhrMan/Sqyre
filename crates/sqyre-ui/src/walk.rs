@@ -15,6 +15,7 @@ use sqyre_domain::{
 
 use crate::intent::Intent;
 use crate::path::Segment;
+use crate::problem::ProblemMark;
 use crate::shell::to_egui_color;
 use crate::surface;
 use crate::view::{RefOption, ShowCx};
@@ -48,7 +49,7 @@ impl ShowCx<'_> {
         help: &str,
         edit: impl FnOnce(&mut ShowCx<'_>) -> R,
     ) -> R {
-        form_pair(self, label, help, &[], edit)
+        form_pair(self, label, help, None, edit)
     }
 
     /// A key choice by name (the walk's Key picker), shown inside a
@@ -226,7 +227,7 @@ pub(crate) fn flag_edit(
     on: &mut bool,
 ) -> bool {
     let toggled = scoped(cx, Segment::Field(key), |cx| {
-        form_pair(cx, label, "", &[], |row| {
+        form_pair(cx, label, "", None, |row| {
             widgets::checkbox(row.ui(), "", on, label)
         })
     });
@@ -237,80 +238,31 @@ pub(crate) fn flag_edit(
 }
 
 /// The field's icon (`layout.md`): the field name is its
-/// accessible name and tooltip, with help and problems on the
-/// same tip. A problem mark paints on the icon.
-fn field_mark(
-    row: &mut ShowCx<'_>,
-    text: &str,
-    help: &str,
-    problems: &[crate::Problem],
-) -> egui::Response {
+/// accessible name and tooltip, with help on the same tip.
+fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) {
     let response = widgets::icon::field_icon(row.ui(), text);
-    if !problems.is_empty() {
-        let danger = to_egui_color(row.theme().palette().danger);
-        let rect = response.rect;
-        let ui = row.ui();
-        let font = egui::TextStyle::Small.resolve(ui.style());
-        let pen = widgets::drawn::Pen::new(ui.painter());
-        let mark = pen.layout_no_wrap("\u{26a0}".to_string(), font, danger);
-        pen.galley(
-            egui::pos2(rect.max.x - mark.size().x, rect.min.y),
-            mark,
-            danger,
-        );
-    }
-    let joined = problems
-        .iter()
-        .map(|p| p.message.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
     let mut tip = text.to_string();
     if !help.is_empty() {
         tip.push_str("\n\n");
         tip.push_str(help);
     }
-    if !joined.is_empty() {
-        tip.push_str("\n\n");
-        tip.push_str(&joined);
-    }
     surface::Surface::tooltip(&response).show(row.ui(), |ui| {
         ui.label(tip);
     });
-    response
 }
 
-fn label_and_mark(
-    row: &mut ShowCx<'_>,
-    spec: &'static FieldSpec,
-    problems: &[crate::Problem],
-    group: bool,
-) {
-    if group {
-        // A nested struct's label titles its group (`layout.md`):
-        // bold small above its card, not a plain field label.
-        let theme = row.theme();
-        let label = widgets::heading::group_heading(row.ui(), theme, spec.label);
+/// A nested struct's label titles its group (`layout.md`): bold
+/// small above its card, its problem mark beside it.
+fn group_label(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, problem: Option<&ProblemMark>) {
+    let theme = cx.theme();
+    widgets::problem_mark::marked_row(cx.ui(), theme, problem, |ui| {
+        let label = widgets::heading::group_heading(ui, theme, spec.label);
         if !spec.help.is_empty() {
-            let help = spec.help;
-            surface::Surface::tooltip(&label).show(row.ui(), |ui| {
-                ui.label(help);
+            surface::Surface::tooltip(&label).show(ui, |ui| {
+                ui.label(spec.help);
             });
         }
-        if !problems.is_empty() {
-            let danger = to_egui_color(row.theme().palette().danger);
-            let joined = problems
-                .iter()
-                .map(|p| p.message.as_str())
-                .collect::<Vec<_>>()
-                .join("\n");
-            let mark = row.ui().colored_label(danger, "\u{26a0}");
-            surface::Surface::tooltip(&mark).show(row.ui(), |ui| {
-                ui.label(&joined);
-            });
-        }
-        return;
-    }
-    field_mark(row, spec.label, spec.help, problems);
+    });
 }
 
 /// The generic field row: the field icon inside its pair, then
@@ -318,16 +270,16 @@ fn label_and_mark(
 fn generic_edit(
     cx: &mut ShowCx<'_>,
     spec: &'static FieldSpec,
-    problems: &[crate::Problem],
+    problem: Option<&ProblemMark>,
     field: FieldMut<'_>,
 ) -> bool {
     scoped(cx, Segment::Field(spec.key), |cx| match field {
         FieldMut::Nested(value) => {
-            label_and_mark(cx, spec, problems, true);
+            group_label(cx, spec, problem);
             edit_value(cx, spec, FieldMut::Nested(value))
         }
         FieldMut::Toggle(value) => {
-            let changed = form_pair(cx, spec.label, spec.help, problems, |row| {
+            let changed = form_pair(cx, spec.label, spec.help, problem, |row| {
                 let mut on = value.on().is_some();
                 let toggled = widgets::checkbox(row.ui(), "", &mut on, spec.label);
                 if toggled {
@@ -347,20 +299,24 @@ fn generic_edit(
         | FieldMut::Rows(_)
         | FieldMut::Keyed(_)
         | FieldMut::Action(_)) => cx.horizontal(|row| {
-            // The field's icon stands beside its first pair.
+            // The field's icon stands beside its first pair, its
+            // problem mark between them.
             let path = row.path().clone();
             let (ui, view_cx, intents, theme, place, textures) = row.parts();
             let height = widgets::pair_height(ui, theme);
             ui.allocate_ui(egui::vec2(0.0, height), |ui| {
                 let mut lead =
                     ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-                field_mark(&mut lead, spec.label, spec.help, problems);
+                field_mark(&mut lead, spec.label, spec.help);
+                if let Some(problem) = problem {
+                    widgets::problem_mark::problem_mark(lead.ui(), theme, problem);
+                }
             });
             edit_value(row, spec, field)
         }),
-        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, problems, value),
-        FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, problems, value),
-        field => form_pair(cx, spec.label, spec.help, problems, |row| {
+        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, problem, value),
+        FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, problem, value),
+        field => form_pair(cx, spec.label, spec.help, problem, |row| {
             edit_value(row, spec, field)
         }),
     })
@@ -372,14 +328,14 @@ fn pill_list_edit<T: PartialEq>(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
-    problems: &[crate::Problem],
+    problem: Option<&ProblemMark>,
     value: &mut Vec<T>,
     parse: impl Fn(&str) -> Option<T>,
     spell: impl Fn(&T) -> &str,
 ) -> bool {
     cx.horizontal_wrapped(|row| {
         let theme = row.theme();
-        let added = form_pair(row, label, help, problems, |row| {
+        let added = form_pair(row, label, help, problem, |row| {
             widgets::list_entry(row.ui(), label, value, parse)
         });
         widgets::pill::removable_pills(row.ui(), theme, value, spell) || added
@@ -391,45 +347,44 @@ pub(crate) fn tags_edit(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
-    problems: &[crate::Problem],
+    problem: Option<&ProblemMark>,
     value: &mut Vec<TagName>,
 ) -> bool {
     let parse = |part: &str| Some(TagName::new(part)).filter(|tag| !tag.key().is_empty());
-    pill_list_edit(cx, label, help, problems, value, parse, TagName::as_str)
+    pill_list_edit(cx, label, help, problem, value, parse, TagName::as_str)
 }
 
 /// A field that holds `+tag` / `-tag` filters.
 fn tag_filters_edit(
     cx: &mut ShowCx<'_>,
     spec: &'static FieldSpec,
-    problems: &[crate::Problem],
+    problem: Option<&ProblemMark>,
     value: &mut Vec<TagFilter>,
 ) -> bool {
     let parse = |part: &str| Some(TagFilter::new(part)).filter(|filter| !filter.is_blank());
     let spell = TagFilter::as_str;
-    pill_list_edit(cx, spec.label, spec.help, problems, value, parse, spell)
+    pill_list_edit(cx, spec.label, spec.help, problem, value, parse, spell)
 }
 
 /// One form field's bordered pair: the field icon, the pair's
-/// separator, then `edit`.
+/// separator, then `edit`; its problem mark stands after it.
 fn form_pair<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
-    problems: &[crate::Problem],
+    problem: Option<&ProblemMark>,
     edit: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
     let path = cx.path().clone();
     let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-    widgets::form_pair_frame(ui, theme, |ui| {
+    widgets::form_pair_frame(ui, theme, problem, |ui| {
         crate::layout::centred_row(ui, |ui| {
             let mut row = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-            field_mark(&mut row, label, help, problems);
+            field_mark(&mut row, label, help);
             widgets::pair_separator(row.ui(), theme);
             edit(&mut row)
         })
     })
-    .inner
 }
 
 /// Label, problem mark, and the one editor for a field. Emits
@@ -437,7 +392,7 @@ fn form_pair<R>(
 #[deny(clippy::wildcard_enum_match_arm)]
 fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) {
     let path = cx.child_path(Segment::Field(spec.key));
-    let problems = cx.problems_at(&path);
+    let problem = ProblemMark::of(&cx.problems_at(&path));
     // A reference to a known area carries the grid control
     // (`data-editor-forms.md`): whole-area by default, the Cells
     // toggle opens its cell canvas full-width below the
@@ -455,7 +410,7 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         (FieldMut::Area(value), Some(geometry)) => {
             let program = area_program(value);
             let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
-                form_pair(cx, spec.label, spec.help, &problems, |row| {
+                form_pair(cx, spec.label, spec.help, problem.as_ref(), |row| {
                     coord_edit(row, spec, &value.to_wire(), program, |wire| {
                         *value = CoordRef::parse(wire);
                     })
@@ -486,14 +441,15 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                         let mut canvas_changed = false;
                         if let Some(cells) = &mut target.cells {
                             let mut rect = geometry.rect;
-                            let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
-                            canvas_changed = crate::widgets::coord::area_canvas(
-                                ui,
-                                textures,
-                                theme,
+                            canvas_changed = crate::widgets::coord::area_preview(
+                                cx,
                                 &mut rect,
                                 crate::widgets::coord::AreaCanvas {
-                                    monitor_size: geometry.monitor_size,
+                                    on: crate::widgets::coord::RecordedOn {
+                                        monitor: geometry.monitor,
+                                        monitor_size: geometry.monitor_size,
+                                        scale: geometry.scale,
+                                    },
                                     grid: geometry.grid,
                                     cells: Some(cells),
                                     image: geometry.image.as_ref().map(|v| v.as_slice()),
@@ -507,8 +463,8 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             changed
         }
-        (field, None) => generic_edit(cx, spec, &problems, field),
-        (field, Some(_geometry)) => generic_edit(cx, spec, &problems, field),
+        (field, None) => generic_edit(cx, spec, problem.as_ref(), field),
+        (field, Some(_geometry)) => generic_edit(cx, spec, problem.as_ref(), field),
     };
     if changed {
         cx.intent(Intent::Edited(path));
@@ -687,8 +643,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             changed
         }
         FieldMut::ItemRefs(value) => item_refs_edit(cx, spec, value),
-        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, &[], value),
-        FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, &[], value),
+        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, None, value),
+        FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, None, value),
         FieldMut::Enum(value) => {
             let choices: Vec<Choice> = value
                 .choices()

@@ -161,7 +161,7 @@ fn settings_page_marks_an_unusable_value() {
     harness.click_label("Settings");
     harness.run_steps(2);
     assert!(
-        !harness.rects_containing("⚠").is_empty(),
+        !harness.rects_containing("Error: ").is_empty(),
         "the unusable loop limit is marked"
     );
 }
@@ -300,6 +300,8 @@ fn the_look_follows_the_appearance_settings() {
     assert!(look.mono_ui() && !usual.mono_ui());
     assert!(look.window().border && !look.window().decorations);
     assert_eq!((usual.zoom(), look.zoom()), (1.0, 2.5));
+    app.core.settings.value.ui.window_border = false;
+    assert!(!app.current_theme().window().border);
 }
 
 /// With the title bar off the toolbar has the window's buttons.

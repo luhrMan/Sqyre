@@ -60,10 +60,10 @@ pub struct TreeRow {
     pub depth: usize,
     pub disabled: bool,
     pub is_dir: bool,
-    /// A problem sits at this row's action or below it (I17: the
+    /// The problems at this row's action or below it (I17: the
     /// mark rolls up the tree). Derived by the app per problems
     /// generation, never computed by the walk.
-    pub problem: bool,
+    pub problem: Option<crate::ProblemMark>,
     /// The row's action has an Else branch (its menu offers
     /// "Add else" while the branch is hidden).
     pub has_else: bool,
@@ -204,7 +204,7 @@ impl Rows {
         let danger = self.danger_color;
         let success = self.success_color;
         let disabled = row.disabled;
-        let problem = row.problem;
+        let problem = row.problem.clone();
         let node = row.node;
         let has_else = row.has_else;
         let else_visible = row.else_visible;
@@ -278,6 +278,8 @@ impl Rows {
             };
             let pills_width: f32 = prepared.iter().map(|pill| pill.size.x).sum();
             let gaps = gap * prepared.len() as f32;
+            let mark_w = super::problem_mark::problem_mark_width(ui, problem.as_ref());
+            let mut on_mark = false;
             crate::layout::centred_row(ui, |ui| {
                 if disabled {
                     ui.multiply_opacity(ui.visuals().disabled_alpha());
@@ -298,7 +300,8 @@ impl Rows {
                 } else {
                     0.0
                 };
-                let label_max = (ui.available_width() - pills_width - gaps - icon_w).max(0.0);
+                let label_max =
+                    (ui.available_width() - pills_width - gaps - icon_w - mark_w).max(0.0);
                 let shown = super::elide::elided_shown(ui, &label, label_max);
                 let mut name = egui::RichText::new(&shown);
                 if disabled {
@@ -317,7 +320,7 @@ impl Rows {
                     icon::texture_icon(ui, tex);
                 }
                 for pill in &prepared {
-                    if ui.available_width() < pill.size.x {
+                    if ui.available_width() < pill.size.x + mark_w {
                         break;
                     }
                     let (pill_rect, _pill_response) =
@@ -352,9 +355,9 @@ impl Rows {
                         x += run.width;
                     }
                 }
-                if problem {
-                    let mark = egui::RichText::new("⚠").color(danger);
-                    ui.add(egui::Label::new(mark).selectable(false));
+                if let Some(problem) = &problem {
+                    let mark = super::problem_mark::problem_mark(ui, theme, problem);
+                    on_mark = mark.contains_pointer();
                 }
             });
             // The row's context menu (`action-tree.md`): a
@@ -465,8 +468,8 @@ impl Rows {
             // Hovering the row shows its fields in a tooltip
             // (`fields.md` pills and tips), anchored on the row;
             // an Image Search row's item grids follow
-            // (`action-tree.md`).
-            if !tip.is_empty() || !targets_tip.is_empty() {
+            // (`action-tree.md`). The problem mark has its own tip.
+            if !on_mark && (!tip.is_empty() || !targets_tip.is_empty()) {
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     for (label, value) in &tip {
                         ui.label(format!("{label}: {value}"));
@@ -1328,7 +1331,7 @@ mod tests {
             depth,
             disabled: false,
             is_dir,
-            problem: false,
+            problem: None,
             has_else: false,
             else_visible: false,
             pills: Vec::new(),

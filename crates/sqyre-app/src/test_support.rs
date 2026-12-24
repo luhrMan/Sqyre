@@ -83,7 +83,7 @@ pub(crate) fn app_with_macro() -> (
     };
     let action_id = app.tree_rows[1].node.owner();
     app.selected_action = Some(action_id);
-    app.ensure_draft();
+    app.sync_forms();
     (app, dir, macro_id, action_id)
 }
 
@@ -407,4 +407,17 @@ pub(crate) fn assert_refused_save_keeps_edits(
     app.poll();
     assert_eq!(state(app), (false, true), "saving again lands it");
     assert!(problems_at(app, path).is_empty(), "and clears the problem");
+}
+
+/// Answer the question about unsaved edits, as its buttons do.
+pub(crate) fn answer(app: &mut SqyreApp, answer: crate::unsaved::Answer) {
+    use crate::unsaved::Answer;
+    use crate::view::overlays::unsaved_path;
+    use sqyre_ui::Segment;
+    let button = |field| Intent::Edited(unsaved_path().child(Segment::Field(field)));
+    app.apply(vec![match answer {
+        Answer::Save => button("unsaved-save"),
+        Answer::Discard => button("unsaved-discard"),
+        Answer::Cancel => Intent::Close(unsaved_path()),
+    }]);
 }

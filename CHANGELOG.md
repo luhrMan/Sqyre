@@ -26,6 +26,13 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.
 - The toolbar is two rows: pages, then commands with a button at each end for the panel on that side. The side panels slide open and shut, and a double click on a panel's edge closes it.
+- Forms have no Revert button. Leaving a form with unsaved changes, or quitting, asks whether to save or discard them.
+- The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
+- Save buttons glow yellow while there is something to save.
+- What new actions start with is set in Settings, under Action defaults.
+- Preview images have a border, so you can see where they end.
+- The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
+- Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
 
 ### Removed
 

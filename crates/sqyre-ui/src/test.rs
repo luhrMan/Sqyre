@@ -741,7 +741,7 @@ mod tests {
                     depth: 0,
                     disabled: false,
                     is_dir: false,
-                    problem: false,
+                    problem: None,
                     has_else: false,
                     else_visible: false,
                     pills: Vec::new(),
@@ -2584,7 +2584,6 @@ mod tests {
         });
         harness.run_steps(1);
         assert!(harness.has_label("Save action"), "strip renders named");
-        assert!(harness.has_label("Revert action"));
         harness.click_label("Save action");
         harness.run_steps(1);
         assert!(
@@ -2604,6 +2603,93 @@ mod tests {
             "a dirty draft saves: {:?}",
             harness.state().intents
         );
+    }
+
+    struct MarkRoot<'a> {
+        mark: Option<crate::ProblemMark>,
+        text: &'a mut String,
+    }
+
+    impl View for MarkRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let mark = self.mark.as_ref();
+            cx.marked_row(mark, |cx| cx.selectable_row(&"Long row ".repeat(40), false));
+            let theme = cx.theme();
+            crate::widgets::form_pair_frame(cx.ui(), theme, mark, |ui| {
+                crate::widgets::singleline_bounded_frameless(ui, "Entry", self.text, 0.0)
+            });
+        }
+    }
+
+    struct MarkApp {
+        mark: Option<crate::ProblemMark>,
+        text: String,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for MarkApp {
+        type Root<'a> = MarkRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: MarkRoot {
+                    mark: self.mark.clone(),
+                    text: &mut self.text,
+                },
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A mark stands after a row and after a field, in the same row
+    /// and inside the window; one that appears while the field is
+    /// typed in leaves it the keyboard.
+    #[test]
+    fn a_problem_mark_stands_beside_its_row_and_field_and_keeps_focus() {
+        let mut harness = Harness::with_size(
+            MarkApp {
+                mark: None,
+                text: String::new(),
+                jobs: Jobs::new(),
+                cx: crate::view::FrameCx::new(
+                    std::sync::Arc::new(Services::unavailable()),
+                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                    std::sync::Arc::new(RefOptions::default()),
+                ),
+            },
+            [240.0, 200.0],
+        );
+        harness.run_steps(2);
+        harness.focus_label("Entry");
+        harness.run_steps(2);
+        assert!(harness.label_is_focused("Entry"));
+        for (mark, text) in [
+            (crate::ProblemMark::warning("careful"), "Warning: careful"),
+            (crate::ProblemMark::error("bad blur"), "Error: bad blur"),
+        ] {
+            harness.state_mut().mark = Some(mark);
+            harness.run_steps(2);
+            assert!(harness.label_is_focused("Entry"), "{text} took the focus");
+            let entry = harness.label_rect("Entry").expect("the field");
+            let row = harness.rects_containing("Long row")[0];
+            let marks = harness.label_rects(text);
+            assert_eq!(marks.len(), 2, "one for the row, one for the field");
+            for (mark, beside) in marks.iter().zip([row, entry]) {
+                assert!(mark[0] >= beside[2], "{mark:?} is after {beside:?}");
+                assert!(mark[2] <= 240.0, "{mark:?} is in the window");
+                let centre = (mark[1] + mark[3]) / 2.0;
+                let middle = (beside[1] + beside[3]) / 2.0;
+                assert!((centre - middle).abs() < 1.5, "{mark:?} beside {beside:?}");
+            }
+        }
     }
 
     struct PopRoot<'a> {
@@ -2976,6 +3062,7 @@ mod tests {
 
     struct SearchAreaApp {
         area: sqyre_domain::SearchArea,
+        monitor_size: (u32, u32),
         jobs: Jobs,
         cx: crate::view::FrameCx,
     }
@@ -2987,7 +3074,8 @@ mod tests {
             Frame {
                 root: crate::SearchAreaEditor {
                     area: &mut self.area,
-                    monitor_size: (200, 100),
+                    monitor_size: self.monitor_size,
+                    scale: 1.0,
                     image: None,
                 },
                 cx: &self.cx,
@@ -3002,17 +3090,22 @@ mod tests {
         }
     }
 
-    #[test]
-    fn search_area_canvas_drags_the_rect() {
+    /// The editor of an area on a monitor of `monitor_size`, and where
+    /// its canvas is.
+    fn area_harness(
+        (left, top, right, bottom): (i64, i64, i64, i64),
+        monitor_size: (u32, u32),
+    ) -> (Harness<SearchAreaApp>, [f32; 4]) {
         use sqyre_domain::ScalarValue;
         let mut harness = Harness::new(SearchAreaApp {
             area: sqyre_domain::SearchArea {
-                left_x: ScalarValue::Int(20),
-                top_y: ScalarValue::Int(20),
-                right_x: ScalarValue::Int(80),
-                bottom_y: ScalarValue::Int(80),
+                left_x: ScalarValue::Int(left),
+                top_y: ScalarValue::Int(top),
+                right_x: ScalarValue::Int(right),
+                bottom_y: ScalarValue::Int(bottom),
                 ..Default::default()
             },
+            monitor_size,
             jobs: Jobs::new(),
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
@@ -3022,6 +3115,114 @@ mod tests {
         });
         harness.run_steps(1);
         let rect = harness.label_rect("Search area").expect("canvas renders");
+        (harness, rect)
+    }
+
+    /// A look at a monitor whose colours tell where on it a pixel is.
+    fn patterned_look((width, height): (u32, u32)) -> crate::MonitorLook {
+        let pixel = |x: u32, y: u32| {
+            let lit = (x / 80 + y / 80).is_multiple_of(2);
+            let blue = if lit { 160 } else { 60 };
+            [(x * 200 / width) as u8, (y * 200 / height) as u8, blue]
+        };
+        let rows = (0..height).flat_map(|y| (0..width).flat_map(move |x| pixel(x, y)));
+        let image = sqyre_ports::ImageBuf::new(width, height, rows.collect::<Vec<u8>>());
+        crate::MonitorLook {
+            picture: Some(crate::MonitorPicture {
+                id: 1,
+                image: image.expect("its size"),
+                scale: 1.0,
+            }),
+            error: None,
+        }
+    }
+
+    /// The outlines drawn in the accent colour in the last frame.
+    fn accent_outlines<A: App>(harness: &Harness<A>) -> Vec<egui::epaint::RectShape> {
+        let accent = crate::shell::to_egui_color(Theme::brand().palette().accent);
+        let shapes = harness.inner.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.stroke.color == accent => Some(rect.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The box is a hairline around the area alone, over the screen
+    /// around it; the view stands still while the box is dragged and
+    /// follows it afterwards (data-editor-forms.md).
+    #[test]
+    fn a_search_area_is_shown_close_up_and_holds_still_in_a_drag() {
+        use sqyre_domain::ScalarValue;
+        let monitor = (1920, 1080);
+        let (mut harness, _) = area_harness((800, 400, 1200, 600), monitor);
+        let first = sqyre_domain::MonitorSlot::FIRST;
+        let looks = vec![(first, patterned_look(monitor))];
+        harness.state().cx.set_monitor_looks(looks);
+        harness.run_steps(2);
+        let canvas = harness.label_rect("Search area").expect("canvas renders");
+        // A quarter of 400 on either side, and at least 320 down.
+        let shown = (600, 320);
+        let at = |x: i32, y: i32| canvas_point(canvas, shown, x - 700, y - 340);
+        let outline = |harness: &Harness<SearchAreaApp>| {
+            let outlines = accent_outlines(harness);
+            let [outline] = outlines.as_slice() else {
+                panic!("one box, got {}", outlines.len());
+            };
+            assert_eq!(outline.stroke.width, sqyre_theme::Line::Hairline.width());
+            outline.rect
+        };
+        let near = |a: egui::Rect, b: egui::Rect| {
+            assert!(
+                a.min.distance(b.min) < 1.0 && a.max.distance(b.max) < 1.0,
+                "{a:?} {b:?}"
+            );
+        };
+        let start = egui::Rect::from_two_pos(at(800, 400), at(1200, 600));
+        near(outline(&harness), start);
+        audit_shot(&mut harness, "search-area-close-up");
+
+        let event = |harness: &mut Harness<SearchAreaApp>, event: egui::Event| {
+            harness.inner.input_mut().events.push(event);
+            harness.run_steps(1);
+        };
+        let press = |pressed: bool, pos: egui::Pos2| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let (from, to) = (at(1000, 500), at(1050, 500));
+        event(&mut harness, egui::Event::PointerMoved(from));
+        event(&mut harness, press(true, from));
+        event(&mut harness, egui::Event::PointerMoved(to));
+        assert_eq!(harness.state().area.left_x, ScalarValue::Int(850));
+        harness.run_steps(1);
+        let moved = egui::Rect::from_two_pos(at(850, 400), at(1250, 600));
+        near(outline(&harness), moved);
+        event(&mut harness, press(false, to));
+        harness.run_steps(1);
+        near(outline(&harness), start);
+    }
+
+    /// A drag that starts beside the box moves nothing, even after one
+    /// that did.
+    #[test]
+    fn a_drag_from_beside_the_search_area_moves_nothing() {
+        let (mut harness, _) = area_harness((20, 20, 80, 80), (200, 100));
+        let canvas = harness.label_rect("Search area").expect("canvas renders");
+        let at = |x: i32, y: i32| canvas_point(canvas, (200, 100), x, y);
+        pointer_drag(&mut harness, at(50, 50), at(60, 50));
+        let moved = harness.state().area.clone();
+        pointer_drag(&mut harness, at(150, 50), at(170, 70));
+        assert_eq!(harness.state().area, moved);
+    }
+
+    #[test]
+    fn search_area_canvas_drags_the_rect() {
+        use sqyre_domain::ScalarValue;
+        let (mut harness, rect) = area_harness((20, 20, 80, 80), (200, 100));
         let from = canvas_point(rect, (200, 100), 50, 50);
         let to = canvas_point(rect, (200, 100), 60, 50);
         pointer_drag(&mut harness, from, to);
@@ -3034,6 +3235,7 @@ mod tests {
 
     struct PointApp {
         point: sqyre_domain::Point,
+        monitor_size: (u32, u32),
         jobs: Jobs,
         cx: crate::view::FrameCx,
     }
@@ -3045,7 +3247,8 @@ mod tests {
             Frame {
                 root: crate::PointEditor {
                     point: &mut self.point,
-                    monitor_size: (200, 100),
+                    monitor_size: self.monitor_size,
+                    scale: 1.0,
                 },
                 cx: &self.cx,
                 theme: Theme::brand(),
@@ -3059,20 +3262,102 @@ mod tests {
         }
     }
 
-    #[test]
-    fn point_canvas_click_places_the_point() {
+    /// The editor of the point `(x, y)` on a monitor of
+    /// `monitor_size`, and where its canvas is.
+    fn point_harness(
+        (x, y): (i64, i64),
+        monitor_size: (u32, u32),
+    ) -> (Harness<PointApp>, [f32; 4]) {
         use sqyre_domain::ScalarValue;
-        let mut harness = Harness::new(PointApp {
-            point: sqyre_domain::Point::default(),
+        let app = PointApp {
+            point: sqyre_domain::Point {
+                x: ScalarValue::Int(x),
+                y: ScalarValue::Int(y),
+                ..Default::default()
+            },
+            monitor_size,
             jobs: Jobs::new(),
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
                 std::sync::Arc::new(RefOptions::default()),
             ),
-        });
+        };
+        let looks = vec![(
+            sqyre_domain::MonitorSlot::FIRST,
+            patterned_look(monitor_size),
+        )];
+        app.cx.set_monitor_looks(looks);
+        let mut harness = Harness::new(app);
         harness.run_steps(1);
         let rect = harness.label_rect("Point").expect("canvas renders");
+        (harness, rect)
+    }
+
+    /// A point is shown close up over the screen, and a place clicked
+    /// there is the pixel seen under the pointer (data-editor-forms.md).
+    #[test]
+    fn a_point_is_placed_on_the_screen_shown_close_up() {
+        use sqyre_domain::ScalarValue;
+        let (mut harness, rect) = point_harness((1000, 500), (1920, 1080));
+        audit_shot(&mut harness, "point-close-up");
+        let screens = |harness: &Harness<PointApp>| {
+            let shapes = harness.inner.output().shapes.iter();
+            shapes
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // 320 pixels each way around it: 840..1160 by 340..660.
+        let at = |x: i32, y: i32| canvas_point(rect, (320, 320), x - 840, y - 340);
+        let whole = egui::Rect::from_two_pos(at(0, 0), at(1920, 1080));
+        let lies =
+            |a: &egui::Rect| a.min.distance(whole.min) < 1.0 && a.max.distance(whole.max) < 1.0;
+        assert!(
+            screens(&harness).iter().any(lies),
+            "the screen lies under it"
+        );
+        pointer_drag(&mut harness, at(1100, 400), at(1100, 400));
+        let point = &harness.state().point;
+        assert_eq!(point.x, ScalarValue::Int(1100));
+        assert_eq!(point.y, ScalarValue::Int(400));
+    }
+
+    /// The view stands still while a point is dragged.
+    #[test]
+    fn a_dragged_point_follows_the_pointer() {
+        use sqyre_domain::ScalarValue;
+        let (mut harness, rect) = point_harness((1000, 500), (1920, 1080));
+        let at = |x: i32, y: i32| canvas_point(rect, (320, 320), x - 840, y - 340);
+        let press = |pressed: bool, pos: egui::Pos2| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let events = [
+            egui::Event::PointerMoved(at(1000, 500)),
+            press(true, at(1000, 500)),
+            egui::Event::PointerMoved(at(1050, 520)),
+            egui::Event::PointerMoved(at(1100, 540)),
+            egui::Event::PointerMoved(at(1150, 560)),
+            press(false, at(1150, 560)),
+        ];
+        for event in events {
+            harness.inner.input_mut().events.push(event);
+            harness.run_steps(1);
+        }
+        let point = &harness.state().point;
+        assert_eq!(point.x, ScalarValue::Int(1150));
+        assert_eq!(point.y, ScalarValue::Int(560));
+    }
+
+    #[test]
+    fn point_canvas_click_places_the_point() {
+        use sqyre_domain::ScalarValue;
+        let (mut harness, rect) = point_harness((0, 0), (200, 100));
         let at = canvas_point(rect, (200, 100), 60, 30);
         pointer_drag(&mut harness, at, at);
         let point = &harness.state().point;
@@ -3102,7 +3387,9 @@ mod tests {
             &EntityName::<kind::Program>::new("Game"),
             &EntityName::<kind::SearchArea>::new("Grid"),
             crate::AreaGeometry {
+                monitor: sqyre_domain::MonitorSlot::FIRST,
                 monitor_size: (200, 100),
+                scale: 1.0,
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
                 image: None,
@@ -3161,7 +3448,9 @@ mod tests {
             &EntityName::<kind::Program>::new("Game"),
             &EntityName::<kind::SearchArea>::new("Grid"),
             crate::AreaGeometry {
+                monitor: sqyre_domain::MonitorSlot::FIRST,
                 monitor_size: (200, 100),
+                scale: 1.0,
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
                 image: None,
@@ -3283,6 +3572,42 @@ mod tests {
         assert!(selected.contains(1, 1), "the selected cell stays");
         assert!(selected.contains(2, 3), "the clicked cell was added");
         assert_eq!(selected.len(), 2, "exactly one cell was added");
+    }
+
+    /// Cells the grid does not have (it was made smaller since) are not
+    /// drawn beside the search area, and that is said.
+    #[test]
+    fn cells_outside_the_grid_are_not_drawn() {
+        use sqyre_domain::CellSelection;
+        let (harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 1, 10)));
+        let rect = rect.expect("cell canvas renders");
+        let at = |x: i32, y: i32| canvas_point(rect, (200, 100), x, y);
+        let area = egui::Rect::from_two_pos(at(0, 0), at(80, 60)).expand(0.5);
+        let outlines = accent_outlines(&harness);
+        assert_eq!(outlines.len(), 5, "the area and its row of four cells");
+        for outline in outlines {
+            assert!(area.contains_rect(outline.rect), "{:?}", outline.rect);
+            assert_eq!(outline.stroke.width, sqyre_theme::Line::Hairline.width());
+        }
+        let said = "Some selected cells are outside this search area's 3 × 4 grid";
+        assert!(harness.has_label(said));
+    }
+
+    /// A cell drag that starts beside the grid selects nothing and
+    /// keeps what was selected.
+    #[test]
+    fn a_drag_from_beside_the_grid_keeps_the_selection() {
+        use sqyre_domain::CellSelection;
+        let kept = CellSelection::from_range(3, 4, 3, 4);
+        let (mut harness, rect) = cells_harness(Some(kept.clone()));
+        let rect = rect.expect("cell canvas renders");
+        let at = |x: i32, y: i32| canvas_point(rect, (200, 100), x, y);
+        cell_pointer_drag(
+            &mut harness,
+            &[at(150, 80), at(50, 30)],
+            egui::PointerButton::Primary,
+        );
+        assert_eq!(selected_cells(&harness), kept);
     }
 
     /// A drag previews from the selection at pointer-down, so

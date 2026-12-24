@@ -10,12 +10,13 @@ use std::sync::atomic::Ordering;
 use crate::overlay::nearest_point;
 use sqyre_bridges::Chord;
 use sqyre_domain::{
-    kind, Action, ActionKind, CoordRef, EntityName, EntityRef, NameKey, PointTarget,
+    kind, Action, ActionKind, CoordRef, EntityId, EntityName, EntityRef, NameKey, PointTarget,
 };
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{Path, Segment};
 
 use crate::field_path::{coord_target_at, key_field_at, set_coord_field, set_key_field};
+use crate::forms::ACTION_FORM;
 use crate::macros::meta::macro_setting_segments;
 use crate::surfaces::Surface;
 use crate::view::summary::build_tree_rows;
@@ -45,6 +46,8 @@ pub(crate) struct KeyRecord {
 /// the field's walk segments below the action form and its full
 /// walk path (for error reports on the asking form).
 pub(crate) struct ScreenPick {
+    /// The action whose form asked; none for Screen Cap.
+    pub(crate) action: Option<EntityId<kind::Action>>,
     pub(crate) segments: Vec<Segment>,
     pub(crate) path: Path,
 }
@@ -107,7 +110,7 @@ impl ReviewedPoint {
 impl SqyreApp {
     /// Open the key recorder for the field at `path` (its last
     /// segment is the Record button's `record`): the action
-    /// form's fields resolve in the action draft, the macro
+    /// form's fields resolve in the action it edits, the macro
     /// settings' in the meta draft (`recording-input.md`).
     /// Macro hotkeys suspend while it is open.
     pub(crate) fn open_key_record(&mut self, path: &Path) {
@@ -115,16 +118,14 @@ impl SqyreApp {
         let Some((_, field_path)) = segments.split_last() else {
             return;
         };
-        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
         let resolved = if let Some(rest) = macro_setting_segments(field_path) {
             self.meta_draft
                 .get()
                 .and_then(|draft| key_field_at(&draft.value, rest))
                 .map(|single| (KeyRecordOrigin::Meta(rest.to_vec()), single))
-        } else if let Some(rest) = field_path.strip_prefix(form_prefix) {
-            self.draft
-                .get()
-                .and_then(|draft| key_field_at(&draft.value.kind, rest))
+        } else if let Some(rest) = field_path.strip_prefix(ACTION_FORM) {
+            self.form_action()
+                .and_then(|action| key_field_at(&action.kind, rest))
                 .map(|single| (KeyRecordOrigin::Action(rest.to_vec()), single))
         } else {
             None
@@ -174,11 +175,9 @@ impl SqyreApp {
         }
         match &record.origin {
             KeyRecordOrigin::Action(segments) => {
-                if let Some(draft) = self.draft.get_mut() {
-                    if set_key_field(&mut draft.value.kind, segments, &record.chord) {
-                        self.draft.measure();
-                    }
-                }
+                self.edit_form_action(|action| {
+                    set_key_field(&mut action.kind, segments, &record.chord)
+                });
             }
             KeyRecordOrigin::Meta(segments) => {
                 if let Some(draft) = self.meta_draft.get_mut() {
@@ -229,7 +228,7 @@ impl SqyreApp {
 
     /// Arm a screen pick for the coord/color field at `path`
     /// (its last segment is the pick button's `pick-screen`),
-    /// in the selected action's form (`recording-input.md`):
+    /// in the action form (`recording-input.md`):
     /// the grab takes the desktop until the pick finishes.
     /// Macro hotkeys suspend while it is armed.
     pub(crate) fn open_screen_pick(&mut self, path: &Path) {
@@ -237,21 +236,21 @@ impl SqyreApp {
         let Some((_, field_path)) = segments.split_last() else {
             return;
         };
-        let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
-        if !field_path.starts_with(form_prefix) {
+        let Some(rest) = field_path.strip_prefix(ACTION_FORM) else {
             return;
-        }
-        let rest = field_path[form_prefix.len()..].to_vec();
-        let target = self
-            .draft
-            .get()
-            .and_then(|draft| coord_target_at(&draft.value.kind, &rest));
-        let Some(target) = target else {
+        };
+        let rest = rest.to_vec();
+        let Some(action) = self.form_action() else {
+            return;
+        };
+        let id = action.id;
+        let Some(target) = coord_target_at(&action.kind, &rest) else {
             return;
         };
         self.core.platform.bridges.chords.suspend();
         self.core.platform.bridges.screen_click.arm(target);
         self.screen_pick = Some(ScreenPick {
+            action: Some(id),
             segments: rest,
             path: path.clone(),
         });
@@ -260,7 +259,8 @@ impl SqyreApp {
     /// A finished screen pick (`recording-input.md`): a point or
     /// area becomes a Temporary-program entity and goes into its
     /// field; a color sample is read at the picked spot, its
-    /// failure reported on the asking form. Hotkeys resume.
+    /// failure reported on the asking form. Hotkeys resume. A pick
+    /// whose form is gone changes nothing.
     pub(crate) fn poll_screen_pick(&mut self) {
         if self.screen_pick.is_none() {
             return;
@@ -272,6 +272,9 @@ impl SqyreApp {
             return;
         };
         self.core.platform.bridges.chords.resume();
+        if pick.action.is_some() && pick.action != self.form_action().map(|action| action.id) {
+            return;
+        }
         use sqyre_bridges::Picked;
         match picked {
             Picked::Cancelled => {}
@@ -302,11 +305,7 @@ impl SqyreApp {
     }
 
     fn set_picked_coord(&mut self, pick: &ScreenPick, wire: &str) {
-        if let Some(draft) = self.draft.get_mut() {
-            if set_coord_field(&mut draft.value.kind, &pick.segments, wire) {
-                self.draft.measure();
-            }
-        }
+        self.edit_form_action(|action| set_coord_field(&mut action.kind, &pick.segments, wire));
     }
 
     /// The pixel at a picked spot, for a color sample.

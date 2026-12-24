@@ -262,6 +262,8 @@ impl Shell {
         let closed = ctx.input(|i| i.viewport().close_requested());
         if closed && !self.quitting && cx.window_closed() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            // The app hears of it when it is next polled.
+            crate::Repaint::Tick.apply(ctx);
         }
         if cx.take_quit_request() {
             self.quitting = true;
@@ -642,6 +644,44 @@ mod tests {
         frame(&ctx, &mut shell, &mut app);
         assert!(!shell.window_hidden, "showing from the tray remaps it");
         assert!(!shell.tray_hidden);
+    }
+
+    /// Closing the window ends the app, unless it has something to ask:
+    /// then the window stays, the app hears of it, and its own quit ends it.
+    #[test]
+    fn a_closed_window_stays_while_the_app_has_something_to_ask() {
+        let ctx = egui::Context::default();
+        let mut app = ThemeApp {
+            calls: Calls::default(),
+            theme: Theme::brand(),
+            jobs: crate::Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(crate::Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
+                std::sync::Arc::new(crate::RefOptions::default()),
+            ),
+        };
+        let mut shell = Shell::default();
+        let mut close = |app: &mut ThemeApp| {
+            let mut input = egui::RawInput::default();
+            let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            root.events.push(egui::ViewportEvent::Close);
+            let mut output = ctx.run_ui(input, |ui| shell.show(ui, app));
+            let root = output.viewport_output.remove(&egui::ViewportId::ROOT);
+            output.drop_without_applying_deltas();
+            root.is_some_and(|root| {
+                let stays = egui::ViewportCommand::CancelClose;
+                root.commands.contains(&stays)
+            })
+        };
+        assert!(!close(&mut app), "nothing to ask: it closes");
+        assert!(!app.cx.take_closed());
+        app.cx.set_ask_before_close(true);
+        assert!(close(&mut app), "it stays");
+        assert!(app.cx.take_closed(), "and the app is told");
+        app.cx.request_quit();
+        close(&mut app);
+        assert!(!close(&mut app), "the app's own quit is not held up");
     }
 
     /// eframe draws nothing for a minimized window: the app is still

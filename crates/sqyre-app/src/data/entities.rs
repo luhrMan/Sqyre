@@ -11,10 +11,11 @@ use sqyre_domain::{
     ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
 };
 use sqyre_persist::{InProgram, Library, Op};
-use sqyre_ui::{Command, Path, Segment};
+use sqyre_ui::{Command, Intent, Path, Segment};
 
 use crate::confirms::PendingRename;
 use crate::data::lists::active_bucket;
+use crate::unsaved::{Edits, Then};
 use crate::view::data::{program_path, DataSelection};
 use crate::SqyreApp;
 
@@ -262,15 +263,12 @@ impl SqyreApp {
             .programs()
             .entries()
             .find(|(id, _, _)| !before.contains(id))
-            .map(|(id, name, _)| (id, name.as_str().to_string()));
-        if let Some((id, name)) = found {
+            .map(|(id, _, _)| id);
+        if let Some(id) = found {
             self.selected_program = Some(id);
             self.selected_broken_program = None;
             self.selected_data = None;
-            self.data_draft = None;
             self.selected_variant = None;
-            self.renaming_variant = None;
-            self.data_rename_text = name;
         }
     }
 
@@ -449,9 +447,7 @@ impl SqyreApp {
         if let Some(selection) = found {
             self.selected_data = Some(selection);
             self.data_tab = selection.tab();
-            self.data_draft = None;
             self.selected_variant = None;
-            self.renaming_variant = None;
         }
     }
 
@@ -557,22 +553,25 @@ impl SqyreApp {
     pub(crate) fn rename_data(&mut self, target: DataTarget) {
         match target {
             DataTarget::Variant(program, item, id) => {
-                if self.renaming_variant != Some(id) {
-                    self.renaming_variant = Some(id);
-                    self.variant_rename_text = self
-                        .core
-                        .library
-                        .handle
-                        .library()
-                        .variants(item)
-                        .and_then(|variants| variants.by_id(id))
-                        .map(|(name, ())| name.as_str().to_string())
-                        .unwrap_or_default();
-                    self.selected_variant = Some(id);
+                if self.variant_name.of() != Some(id) {
+                    let lost = match self.variant_name.is_dirty() {
+                        true => vec![Edits::VariantName],
+                        false => Vec::new(),
+                    };
+                    let again = Intent::Run(target.path(), Command::Rename);
+                    if self.ask_first(lost, Then::Do(again)) {
+                        return;
+                    }
+                    let library = self.core.library.handle.library();
+                    let variants = library.variants(item);
+                    if let Some((name, ())) = variants.and_then(|variants| variants.by_id(id)) {
+                        self.variant_name.follow(id, name.as_str());
+                        self.selected_variant = Some(id);
+                    }
                     return;
                 }
                 let to =
-                    EntityName::<kind::Variant>::new(self.variant_rename_text.trim().to_string());
+                    EntityName::<kind::Variant>::new(self.variant_name.text.trim().to_string());
                 let current = self
                     .core
                     .library
@@ -582,7 +581,7 @@ impl SqyreApp {
                     .and_then(|variants| variants.by_id(id))
                     .map(|(name, ())| name.clone());
                 if current.as_ref() == Some(&to) {
-                    self.renaming_variant = None;
+                    self.variant_name.close();
                     return;
                 }
                 let pending = PendingRename::Variant { id, to };
@@ -590,7 +589,7 @@ impl SqyreApp {
                 self.commit_rename(&pending, &scope);
             }
             DataTarget::Program(id) => {
-                let to = EntityName::<kind::Program>::new(self.data_rename_text.trim().to_string());
+                let to = EntityName::<kind::Program>::new(self.data_name.text.trim().to_string());
                 let current = self
                     .core
                     .library
@@ -623,7 +622,7 @@ impl SqyreApp {
     /// (through the rename door, `commit_rename`).
     fn rename_data_entity(&mut self, target: DataTarget) {
         let scope = target.path();
-        let to = self.data_rename_text.trim().to_string();
+        let to = self.data_name.text.trim().to_string();
         let library = self.core.library.handle.library();
         let current = match target {
             DataTarget::Item(_, id) => selection_name(library, DataSelection::Item(id)),

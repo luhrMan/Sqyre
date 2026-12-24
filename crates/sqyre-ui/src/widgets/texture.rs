@@ -8,6 +8,8 @@
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
+use sqyre_ports::ImageBuf;
+
 /// What a cached texture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TextureKey {
@@ -62,6 +64,20 @@ fn content_key(bytes: &[u8]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut hasher);
     hasher.finish()
+}
+
+/// `picture` at a smaller size.
+pub(crate) fn shrunk(picture: &ImageBuf, (width, height): (u32, u32)) -> egui::ColorImage {
+    let from = image::FlatSamples {
+        samples: picture.rgb(),
+        layout: image::flat::SampleLayout::row_major_packed(3, picture.width(), picture.height()),
+        color_hint: None,
+    };
+    let from = from
+        .as_view::<image::Rgb<u8>>()
+        .expect("an image's bytes are its size");
+    let to = image::imageops::thumbnail(&from, width, height);
+    egui::ColorImage::from_rgb([width as usize, height as usize], to.as_raw())
 }
 
 impl TextureStore {
@@ -185,6 +201,38 @@ impl TextureStore {
         let key = TextureKey::Image(key);
         Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
+
+    /// The texture for the screen picture `id`, which no other picture
+    /// has: a whole screen is too much to tell by its content each frame.
+    pub(crate) fn picture(
+        &mut self,
+        ctx: &egui::Context,
+        id: u64,
+        picture: &ImageBuf,
+    ) -> egui::TextureHandle {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        ("picture", id).hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some(texture) = self.image(ctx, key) {
+            return texture;
+        }
+        let (width, height) = (picture.width(), picture.height());
+        // A whole monitor can be larger than the GPU takes.
+        let side = ctx.input(|i| i.max_texture_side) as u32;
+        let options = egui::TextureOptions::LINEAR;
+        self.get_or_load(ctx, TextureKey::Image(key), "picture", options, || {
+            let longest = width.max(height);
+            if longest <= side {
+                let size = [width as usize, height as usize];
+                return egui::ColorImage::from_rgb(size, picture.rgb());
+            }
+            let fitted = |across: u32| {
+                let across = u64::from(across) * u64::from(side) / u64::from(longest);
+                (across as u32).max(1)
+            };
+            shrunk(picture, (fitted(width), fitted(height)))
+        })
+    }
 }
 
 impl Default for TextureStore {
@@ -255,6 +303,25 @@ mod tests {
             .write_image(rgba, w, h, image::ExtendedColorType::Rgba8)
             .expect("encode test png");
         bytes
+    }
+
+    /// Each picture of the screen has its own texture, and one larger
+    /// than the GPU takes is shrunk to fit.
+    #[test]
+    fn a_picture_is_uploaded_once_and_fits() {
+        let ctx = egui::Context::default();
+        let mut store = TextureStore::new();
+        let black = |width: u32, height: u32| {
+            let bytes = vec![0; width as usize * height as usize * 3];
+            ImageBuf::new(width, height, bytes).expect("its size")
+        };
+        let first = store.picture(&ctx, 1, &black(4, 2));
+        assert_eq!(first.resolution(), [4, 2]);
+        assert_eq!(store.picture(&ctx, 1, &black(4, 2)).id(), first.id());
+        assert_ne!(store.picture(&ctx, 2, &black(4, 2)).id(), first.id());
+        let side = ctx.input(|i| i.max_texture_side);
+        let wide = store.picture(&ctx, 3, &black(side as u32 * 2, 4));
+        assert_eq!(wide.resolution(), [side, 2]);
     }
 
     #[test]

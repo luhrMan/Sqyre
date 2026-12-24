@@ -69,6 +69,7 @@ pub mod glyph {
 
     pub const ARCHIVE: &str = regular::ARCHIVE;
     pub const DOWNLOAD_SIMPLE: &str = regular::DOWNLOAD_SIMPLE;
+    pub const TRAY_ARROW_DOWN: &str = regular::TRAY_ARROW_DOWN;
     pub const UPLOAD_SIMPLE: &str = regular::UPLOAD_SIMPLE;
     pub const ARROW_CLOCKWISE: &str = regular::ARROW_CLOCKWISE;
     pub const ARROW_COUNTER_CLOCKWISE: &str = regular::ARROW_COUNTER_CLOCKWISE;
@@ -82,7 +83,6 @@ pub mod glyph {
     pub const SCISSORS: &str = regular::SCISSORS;
     pub const CLIPBOARD: &str = regular::CLIPBOARD;
     pub const ERASER: &str = regular::ERASER;
-    pub const STAR: &str = regular::STAR;
     pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
     pub const FOLDER: &str = regular::FOLDER;
     pub const FOLDER_OPEN: &str = regular::FOLDER_OPEN;

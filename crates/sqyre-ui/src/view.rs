@@ -9,7 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use sqyre_domain::{kind, CoordRef, EntityKind, NameKey};
+use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey};
 use sqyre_theme::Theme;
 
 use crate::intent::{Command, Intent, Place};
@@ -116,8 +116,9 @@ pub trait ViewCx: Send + Sync {
         false
     }
 
-    /// The user closed the window: `true` when it goes to the tray
-    /// instead of ending the app. Default: the app ends.
+    /// The user closed the window: `true` when it stays for the app to
+    /// say what happens (hide in the tray, or ask first). Default: the
+    /// app ends.
     fn window_closed(&self) -> bool {
         false
     }
@@ -184,6 +185,13 @@ pub trait ViewCx: Send + Sync {
         coord: &CoordRef<kind::Point>,
     ) -> Option<crate::widgets::coord::PointGeometry> {
         let _ = coord;
+        None
+    }
+
+    /// What the app's look at `monitor` came to; `None` until one is
+    /// asked for ([`Intent::Look`]).
+    fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
+        let _ = monitor;
         None
     }
 
@@ -307,6 +315,9 @@ pub struct FrameCx {
     /// behind a mutex like the problems: the app saves it in
     /// settings, the walk reads it here.
     panels: std::sync::Arc<parking_lot::Mutex<(bool, bool)>>,
+    /// Where the form on show is walked, and the path of what it edits,
+    /// which its problems are reported at.
+    form_scope: std::sync::Arc<parking_lot::Mutex<Option<(Path, Path)>>>,
     /// The selected macro's known variable spellings, for
     /// completion; the app refreshes it with its derived data.
     variables: std::sync::Arc<parking_lot::Mutex<Vec<String>>>,
@@ -318,6 +329,8 @@ pub struct FrameCx {
     tray_hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// Whether closing the window hides it in the tray.
     close_to_tray: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// Whether the app has something to ask before its window closes.
+    ask_before_close: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// The window was closed to the tray, for the app to take.
     closed: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// A focus request waiting for the shell to take it.
@@ -331,6 +344,9 @@ pub struct FrameCx {
     /// looks, aligned by index; the app refreshes it with its
     /// derived data.
     looks: std::sync::Arc<parking_lot::Mutex<Vec<TargetLook>>>,
+    /// The app's looks at monitors, for the canvases drawn over them.
+    monitor_looks:
+        std::sync::Arc<parking_lot::Mutex<Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>>>,
     /// The layer that held keyboard focus at this frame's
     /// start, snapshotted by the root `ShowCx` (`snapshot_focus`).
     focus_layer: std::sync::Arc<parking_lot::Mutex<Option<egui::LayerId>>>,
@@ -389,16 +405,19 @@ impl FrameCx {
             options,
             geometries,
             panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
+            form_scope: std::sync::Arc::default(),
             variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             tray_hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             close_to_tray: std::sync::Arc::default(),
+            ask_before_close: std::sync::Arc::default(),
             closed: std::sync::Arc::default(),
             focus_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             close_popups_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             quit_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             copied_text: std::sync::Arc::default(),
             looks: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
+            monitor_looks: std::sync::Arc::default(),
             focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
             program_icons: std::sync::Arc::new(parking_lot::Mutex::new(program_icons)),
         }
@@ -424,6 +443,13 @@ impl FrameCx {
         *self.panels.lock() = (left, right);
     }
 
+    /// Set the form that edits something with a path of its own: the
+    /// form's path and that one. Each field of the form then shows the
+    /// problems reported at the same field of what it edits.
+    pub fn set_form_scope(&self, scope: Option<(Path, Path)>) {
+        *self.form_scope.lock() = scope;
+    }
+
     /// Set the selected macro's known variable spellings (the
     /// app's derived data, rebuilt at commit and selection).
     pub fn set_variable_names(&self, names: Vec<String>) {
@@ -445,7 +471,13 @@ impl FrameCx {
         *self.close_to_tray.lock() = on;
     }
 
-    /// Whether the window was closed to the tray since last asked.
+    /// Set whether the app has something to ask before its window closes.
+    pub fn set_ask_before_close(&self, on: bool) {
+        *self.ask_before_close.lock() = on;
+    }
+
+    /// Whether the user closed the window, and it stayed for the app to
+    /// say what happens, since last asked.
     pub fn take_closed(&self) -> bool {
         std::mem::take(&mut *self.closed.lock())
     }
@@ -472,6 +504,11 @@ impl FrameCx {
         *self.quit_request.lock() = true;
     }
 
+    /// Set the app's looks at monitors.
+    pub fn set_monitor_looks(&self, looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>) {
+        *self.monitor_looks.lock() = looks;
+    }
+
     /// Set the selected Image Search action's picked targets'
     /// looks, aligned by index (the app's derived data).
     pub fn set_target_looks(&self, looks: Vec<TargetLook>) {
@@ -485,7 +522,20 @@ impl ViewCx for FrameCx {
     }
 
     fn problems_at(&self, path: &Path) -> Vec<Problem> {
-        self.problems.lock().at(path).cloned().collect()
+        let edited = self.form_scope.lock().as_ref().and_then(|(form, edited)| {
+            let field = path.segments().strip_prefix(form.segments())?;
+            Some(
+                field
+                    .iter()
+                    .fold(edited.clone(), |at, segment| at.child(*segment)),
+            )
+        });
+        let problems = self.problems.lock();
+        problems
+            .iter()
+            .filter(|p| p.scope == *path || Some(&p.scope) == edited.as_ref())
+            .cloned()
+            .collect()
     }
 
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
@@ -513,9 +563,9 @@ impl ViewCx for FrameCx {
     }
 
     fn window_closed(&self) -> bool {
-        let hides = *self.close_to_tray.lock();
-        *self.closed.lock() |= hides;
-        hides
+        let stays = *self.close_to_tray.lock() || *self.ask_before_close.lock();
+        *self.closed.lock() |= stays;
+        stays
     }
 
     fn take_focus_request(&self) -> bool {
@@ -573,6 +623,12 @@ impl ViewCx for FrameCx {
                 .copied(),
             _ => None,
         }
+    }
+
+    fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
+        let looks = self.monitor_looks.lock();
+        let look = looks.iter().find(|(slot, _)| *slot == monitor);
+        look.map(|(_, look)| look.clone())
     }
 
     fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
@@ -780,6 +836,11 @@ impl<'a> ShowCx<'a> {
         self.cx.point_geometry(coord)
     }
 
+    /// What the app's look at `monitor` came to.
+    pub fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
+        self.cx.monitor_look(monitor)
+    }
+
     /// Show a child view in the container `place` picks, under its
     /// path segment.
     pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
@@ -929,6 +990,12 @@ impl<'a> ShowCx<'a> {
         widgets::run_button(self.ui, self.theme, enabled, glow, tip)
     }
 
+    /// A button that saves: it glows while there is something to save.
+    /// `tip` says why it is off, or is empty.
+    pub fn save_button(&mut self, icon: ButtonIcon, label: &str, enabled: bool, tip: &str) -> bool {
+        widgets::save_button(self.ui, self.theme, &icon, label, enabled, tip)
+    }
+
     /// Let the bar being shown move the window, while the desktop's
     /// title bar is off. Call it before the bar's controls.
     pub fn window_drag_bar(&mut self) {
@@ -1032,7 +1099,7 @@ impl<'a> ShowCx<'a> {
     /// A tags field led by its icon, named by `label` (`fields.md`).
     /// Returns whether the tags changed (callers emit `Edited`).
     pub fn tags_edit(&mut self, label: &str, tags: &mut Vec<sqyre_domain::TagName>) -> bool {
-        crate::walk::tags_edit(self, label, "", &[], tags)
+        crate::walk::tags_edit(self, label, "", None, tags)
     }
 
     /// A bare one-line text entry for the answer to a question the
@@ -1091,6 +1158,27 @@ impl<'a> ShowCx<'a> {
             *slot = now;
             self.ui.ctx().request_repaint();
         }
+    }
+
+    /// The problem mark (`layout.md`), its tooltip saying why.
+    pub fn problem_mark(&mut self, mark: &crate::ProblemMark) {
+        widgets::problem_mark::problem_mark(self.ui, self.theme, mark);
+    }
+
+    /// A list row with its problem mark, if any, after it: outside
+    /// the row's own text and highlight (`lists.md`).
+    pub fn marked_row<R>(
+        &mut self,
+        mark: Option<&crate::ProblemMark>,
+        row: impl FnOnce(&mut ShowCx<'_>) -> R,
+    ) -> R {
+        let path = self.path.clone();
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        widgets::problem_mark::marked_row(ui, theme, mark, |ui| {
+            row(&mut ShowCx::new_for_walk(
+                ui, path, view_cx, intents, theme, place, textures,
+            ))
+        })
     }
 
     /// One selectable list row; `true` when clicked.
@@ -1431,9 +1519,9 @@ impl<'a> ShowCx<'a> {
         }
     }
 
-    /// The Update strip of what a draft shows (shell.md): Save and
-    /// Revert buttons naming what they save ("Save action"), Save
-    /// enabled only while `dirty`. Emits `Run(path, Save|Revert)`.
+    /// The Update strip of what a draft shows (`fields.md`): a Save
+    /// button naming what it saves ("Save action"), enabled only
+    /// while `dirty`. Emits `Run(path, Save)`.
     pub fn update_strip(&mut self, path: &Path, what: &str, dirty: bool) {
         self.horizontal(|cx| {
             let save_label = format!("Save {what}");
@@ -1443,7 +1531,7 @@ impl<'a> ShowCx<'a> {
             let covered = surface_above(cx.ui.ctx(), cx.ui.layer_id());
             let enter_saves = dirty && !covered && cx.take_enter();
             if enter_saves
-                || cx.icon_button_enabled(
+                || cx.save_button(
                     ButtonIcon::Glyph(glyph::FLOPPY_DISK),
                     &save_label,
                     dirty,
@@ -1451,10 +1539,6 @@ impl<'a> ShowCx<'a> {
                 )
             {
                 cx.intent(Intent::Run(path.clone(), Command::Save));
-            }
-            let revert_label = format!("Revert {what}");
-            if cx.icon_button(ButtonIcon::Glyph(glyph::ERASER), &revert_label) {
-                cx.intent(Intent::Run(path.clone(), Command::Revert));
             }
         });
     }
@@ -1777,14 +1861,7 @@ impl<'a> ShowCx<'a> {
         icon: Option<ProcessIconView<'_>>,
         picker: Option<&mut WindowPickerView<'_>>,
     ) -> RunningProgramOutcome {
-        let problems = self.cx.problems_at(row_path);
-        let problem_note = (!problems.is_empty()).then(|| {
-            problems
-                .iter()
-                .map(|problem| problem.message.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
+        let problem = crate::ProblemMark::of(&self.cx.problems_at(row_path));
         let pick_reason = self.cx.unavailable(Capability::WindowFocus);
         let reveal_reason = self.cx.unavailable(Capability::FolderReveal);
         let path = process_path.trim();
@@ -1808,7 +1885,6 @@ impl<'a> ShowCx<'a> {
             Some(ProcessIconView::Bytes(bytes)) => textures.bytes(ui.ctx(), "process-icon", bytes),
             None => None,
         };
-        let danger = crate::shell::to_egui_color(theme.palette().danger);
         let accent = crate::shell::to_egui_color(theme.palette().accent);
         let mut outcome = RunningProgramOutcome::default();
         let anchor = crate::layout::centred_row(ui, |ui| {
@@ -1852,11 +1928,8 @@ impl<'a> ShowCx<'a> {
                          program's overlay buttons to show.",
                 );
             });
-            if let Some(note) = &problem_note {
-                let mark = ui.colored_label(danger, "⚠");
-                crate::surface::Surface::tooltip(&mark).show(ui, |ui| {
-                    ui.label(note);
-                });
+            if let Some(problem) = &problem {
+                widgets::problem_mark::problem_mark(ui, theme, problem);
             }
             if !path.is_empty() {
                 let enabled = reveal_reason.is_none();

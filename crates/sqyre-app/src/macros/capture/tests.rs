@@ -922,10 +922,11 @@ fn the_recording_prompt_shows_and_adds() {
 
 /// Capture polling keeps running on every page (shell.md): a
 /// screen pick armed on Macros finishes while Settings shows —
-/// the clicks land in the asking field and hotkeys resume.
+/// the pick finishes, hotkeys resume, and with its form gone it
+/// changes nothing.
 #[test]
 fn capture_polling_keeps_running_on_another_page() {
-    let (app, _dir, _macro_id, action_id) = app_with_macro();
+    let (app, _dir, macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness
@@ -946,9 +947,18 @@ fn capture_polling_keeps_running_on_another_page() {
     );
     // The window is hidden while the capture is armed, so the
     // tab cannot be clicked; show the other page as it would.
-    harness.state_mut().show_page(PageKind::Settings);
+    let state = harness.state_mut();
+    state.selected_section = crate::view::settings::SettingsSection::ActionDefaults;
+    state.default_type = sqyre_domain::ActionType::ImageSearch;
+    state.show_page(PageKind::Settings);
     harness.run_steps(2);
     assert_eq!(harness.state().page, PageKind::Settings);
+    let saved_kind = |state: &SqyreApp| {
+        let library = state.core.library.handle.library();
+        let (_, macro_) = library.macros().by_id(macro_id).expect("Farm");
+        let action = macro_.root.find_by_id(action_id).expect("the action");
+        action.kind.clone()
+    };
     {
         let state = harness.state_mut();
         state
@@ -974,13 +984,15 @@ fn capture_polling_keeps_running_on_another_page() {
         !state.core.platform.bridges.chords.is_suspended(),
         "hotkeys resumed"
     );
-    let draft = state.draft.get().expect("draft");
-    match &draft.value.kind {
-        ActionKind::ImageSearch(search) => assert_eq!(
-            search.detection.search_area.to_wire(),
-            "temporary~Rec001",
-            "the finished pick landed in its field"
-        ),
-        other => panic!("expected Image Search, got {other:?}"),
+    let default = state.default_form.as_ref().expect("the default's form");
+    for kind in [saved_kind(state), default.kind.clone()] {
+        match kind {
+            ActionKind::ImageSearch(search) => assert_ne!(
+                search.detection.search_area.to_wire(),
+                "temporary~Rec001",
+                "the pick's form is gone, and no other takes it"
+            ),
+            other => panic!("expected Image Search, got {other:?}"),
+        }
     }
 }

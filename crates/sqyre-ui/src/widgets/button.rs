@@ -90,10 +90,41 @@ pub(crate) fn run_button(
     let response = icon_row(ui, RowIcon::Spec(icon.spec()), "Run", enabled, false, color);
     if enabled && glow {
         let green = crate::shell::to_egui_color(theme.palette().run_start);
-        let halo = crate::window_frame::halo(response.rect, green, response.hovered());
+        let peak = if response.hovered() { 0.14 } else { 0.08 };
+        let halo = crate::window_frame::halo(response.rect, green, peak);
         ui.painter().set(under, halo);
     }
     finish_tip(ui, &response, "Run", enabled, tip);
+    response.clicked()
+}
+
+/// A button that saves: while there is something to save, its icon is yellow
+/// with a steady yellow halo behind it (`layout.md`). The halo stays inside
+/// the button, since a foot strip or a popup's edge would cut it off.
+pub(crate) fn save_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    icon: &ButtonIcon,
+    label: &str,
+    enabled: bool,
+    tip: &str,
+) -> bool {
+    let under = ui.painter().add(egui::Shape::Noop);
+    let yellow = crate::shell::to_egui_color(theme.palette().save_ready);
+    let response = icon_row(
+        ui,
+        RowIcon::Spec(icon.spec()),
+        label,
+        enabled,
+        false,
+        yellow,
+    );
+    if enabled {
+        let peak = if response.hovered() { 0.26 } else { 0.18 };
+        let halo = crate::window_frame::halo_within(response.rect, yellow, peak);
+        ui.painter().set(under, halo);
+    }
+    finish_tip(ui, &response, label, enabled, tip);
     response.clicked()
 }
 
@@ -478,6 +509,41 @@ mod tests {
             sizes.windows(2).all(|w| w[0] == w[1]),
             "all icon buttons share one size: {sizes:?}"
         );
+    }
+
+    /// Save glows only while there is something to save, and yellow
+    /// whatever the accent colour is.
+    #[test]
+    fn save_glows_yellow_only_while_it_can_save() {
+        let theme = Theme::new(
+            sqyre_theme::Palette::new(sqyre_theme::Color::rgb(0, 0, 255)),
+            14.0,
+            14.0,
+            sqyre_theme::Density::Normal,
+        );
+        let halo_rings = |enabled: bool| {
+            let icon = ButtonIcon::Glyph(glyph::FLOPPY_DISK);
+            let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+                save_button(ui, &theme, &icon, "Save", enabled, "");
+            });
+            let mut rings = Vec::new();
+            for clipped in &output.shapes {
+                if let egui::Shape::Vec(shapes) = &clipped.shape {
+                    rings.extend(shapes.iter().filter_map(|shape| match shape {
+                        egui::Shape::Rect(ring) => Some(ring.fill),
+                        _ => None,
+                    }));
+                }
+            }
+            output.drop_without_applying_deltas();
+            rings
+        };
+        assert!(halo_rings(false).is_empty(), "nothing to save");
+        let rings = halo_rings(true);
+        assert!(!rings.is_empty(), "something to save");
+        for ring in rings {
+            assert!(ring.r() > ring.b() && ring.g() > ring.b(), "{ring:?}");
+        }
     }
 
     #[test]

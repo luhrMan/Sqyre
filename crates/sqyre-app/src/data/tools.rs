@@ -250,6 +250,7 @@ impl SqyreApp {
         let target = sqyre_bridges::ClickTarget::Area;
         self.core.platform.bridges.screen_click.arm(target);
         self.screen_pick = Some(ScreenPick {
+            action: None,
             segments: Vec::new(),
             path: screen_cap_path(),
         });

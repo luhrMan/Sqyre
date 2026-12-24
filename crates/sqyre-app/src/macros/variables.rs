@@ -6,7 +6,7 @@ mod tests;
 
 use sqyre_domain::{kind, EntityName};
 use sqyre_persist::Op;
-use sqyre_ui::{Path, Segment};
+use sqyre_ui::{Path, ProblemMark, Segment};
 use sqyre_validate::WarningSeg;
 
 use crate::view::macros::{variable_path, VariableRow};
@@ -116,7 +116,8 @@ impl SqyreApp {
                         id,
                         name: name.as_str().to_string(),
                         kind_label: decl.type_.label().to_string(),
-                        problem: !sqyre_validate::number_variable_start_ok(decl),
+                        problem: (!sqyre_validate::number_variable_start_ok(decl))
+                            .then(|| ProblemMark::error("The starting value is not a number")),
                     })
                     .collect()
             })
@@ -126,104 +127,47 @@ impl SqyreApp {
             .is_some_and(|id| !self.variable_rows.iter().any(|row| row.id == id))
         {
             self.selected_variable = None;
-            self.var_draft = None;
-            self.var_base = None;
-            self.var_dirty = false;
+            self.close_var_draft();
         }
     }
 
+    /// Open the selected variable for editing.
     pub(crate) fn ensure_var_draft(&mut self) {
-        let Some(variable_id) = self.selected_variable else {
-            self.var_draft = None;
-            self.var_base = None;
-            self.var_dirty = false;
-            return;
-        };
-        if self
-            .var_draft
-            .as_ref()
-            .is_some_and(|draft| draft.target().id() == variable_id)
-        {
-            return;
+        let opened = self
+            .selected_variable
+            .is_some_and(|id| self.var_draft.open(self.core.library.handle.library(), id));
+        if !opened {
+            self.close_var_draft();
         }
-        let library = self.core.library.handle.library();
-        let Some(target) = library.target::<kind::Variable>(variable_id) else {
-            self.var_draft = None;
-            self.var_base = None;
-            self.var_dirty = false;
-            return;
-        };
-        match library.draft::<sqyre_domain::VariableDecl>(target) {
-            Some(draft) => {
-                self.var_base = Some(draft.value.clone());
-                self.var_draft = Some(draft);
-                self.recompute_var_dirty();
-            }
-            None => {
-                self.var_draft = None;
-                self.var_base = None;
-                self.var_dirty = false;
-            }
-        }
-    }
-
-    pub(crate) fn recompute_var_dirty(&mut self) {
-        self.var_dirty = match (&self.var_draft, &self.var_base) {
-            (Some(draft), Some(base)) => {
-                serde_yaml::to_string(&draft.value).unwrap_or_default()
-                    != serde_yaml::to_string(base).unwrap_or_default()
-            }
-            _ => false,
-        };
     }
 
     pub(crate) fn save_var(&mut self) {
-        let Some(variable_id) = self.selected_variable else {
-            return;
-        };
-        if !self.var_dirty {
+        if !self.var_draft.is_dirty() {
             return;
         }
+        let Some(draft) = self.var_draft.get().cloned() else {
+            return;
+        };
+        let variable_id = draft.target().id();
+        let scope = variable_path(variable_id);
         // The Number-start check is this draft's own gate: an unusable
         // start keeps the draft for fixing (the walk shows the row's
         // problem; saving elsewhere would not rewrite it either way).
-        if let Some(draft) = &self.var_draft {
-            if !sqyre_validate::number_variable_start_ok(&draft.value) {
-                let name = self
-                    .variable_rows
-                    .iter()
-                    .find(|row| row.id == variable_id)
-                    .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
-                    .unwrap_or_else(|| EntityName::new(""));
-                self.core.report.error(
-                    variable_path(variable_id),
-                    sqyre_validate::ValidateError::NumberVariableStart { name }.to_string(),
-                );
-                return;
-            }
-        }
-        let Some(draft) = self.var_draft.take() else {
+        if !sqyre_validate::number_variable_start_ok(&draft.value) {
+            let name = self
+                .variable_rows
+                .iter()
+                .find(|row| row.id == variable_id)
+                .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
+                .unwrap_or_else(|| EntityName::new(""));
+            let error = sqyre_validate::ValidateError::NumberVariableStart { name };
+            self.core.report.error(scope, error.to_string());
             return;
-        };
-        let edited_value = draft.value.clone();
-        let scope = variable_path(variable_id);
-        match self.core.commit(vec![Op::update(draft)], &scope) {
-            true => {
-                self.core.report.problems.lock().retain_not_at(&scope);
-                self.var_base = None;
-                self.ensure_var_draft();
-            }
-            false => {
-                let library = self.core.library.handle.library();
-                if let Some(target) = library.target::<kind::Variable>(variable_id) {
-                    if let Some(mut fresh) = library.draft::<sqyre_domain::VariableDecl>(target) {
-                        self.var_base = Some(fresh.value.clone());
-                        fresh.value = edited_value;
-                        self.var_draft = Some(fresh);
-                        self.recompute_var_dirty();
-                    }
-                }
-            }
+        }
+        if self.core.commit(vec![Op::update(draft)], &scope) {
+            self.forget_problems(&scope);
+            self.var_draft.clear();
+            self.ensure_var_draft();
         }
     }
 }

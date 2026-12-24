@@ -24,17 +24,17 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - Only the top surface handles Esc, Enter and its own keys. A recorder is the top surface while it is open, so every key, Esc included, is its to record ([recording-input.md](recording-input.md)).
 - Esc goes back one step: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
-- Closing a prompt or window any way but its confirm is Cancel: nothing it was editing is kept.
+- Closing a prompt or window any way but its confirm is Cancel: nothing it was editing is kept. A form's popup is no prompt: closing it asks about what it did not save ([fields.md](fields.md#saving)).
 - A shell shortcut (zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. The palette toggle (Ctrl/Cmd+K) is the exception to the focus half of that gate: it also acts while a text field holds focus, so the palette closes from its own search field; a prompt, the chooser or a recorder still blocks it. A shortcut that changes the macro also waits while a macro runs ([shell.md](shell.md)).
 - A surface whose job is type-to-filter (a picker, the palette, a searchable choice) focuses its search when it appears; one that stays open while its content is replaced (the next run prompt, Add Action after a pick) focuses it again.
 - `/` focuses the search of a page whose search takes shortcuts, unless another field there has focus.
-- A Save or confirm button takes Enter only while it is enabled, its surface is on top, and no widget in it holds the keyboard. The YAML builder's Apply is click-only.
+- A Save or confirm button takes Enter only while it is enabled, its surface is on top, and no widget in it holds the keyboard. The YAML builder's Save is click-only.
 
 ### Prompts
 
 - Every blocking question is one untitled prompt: its body says what it asks and ends in its buttons.
-- Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. A finished macro recording asks before it is added ([recording-input.md](recording-input.md)). Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
-- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel. Esc pressed while another key is down is part of a chord (the failsafe) and does not cancel. Esc does nothing in a finished recording's prompt ([recording-input.md](recording-input.md)).
+- Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. So does anything that would lose unsaved edits, with **Save**, **Discard** and **Cancel** ([fields.md](fields.md#saving)); that question waits behind any other prompt. A finished macro recording asks before it is added ([recording-input.md](recording-input.md)). Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
+- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import; **Save** / **Discard** for unsaved edits; **Overwrite** / **Reload** for a macro that changed under its YAML), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel. Esc pressed while another key is down is part of a chord (the failsafe) and does not cancel. Esc does nothing in a finished recording's prompt ([recording-input.md](recording-input.md)).
 
 ### Text that does not fit
 
@@ -107,8 +107,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/run/tests.rs::a_replaced_run_prompt_focuses_its_answer_again`
 - the one where `/` is pressed with no field holding focus → the page's search takes focus; with a button or a tree row focused it does too; with a field holding focus, the slash goes to that field instead
   `Test: crates/sqyre-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
-- the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is applied, and the edit stays unapplied
-  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_apply_ignores_enter`
+- the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is saved, and the edit stays
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_save_ignores_enter`
 - the one where a confirm prompt shows with nothing focused, then again with its Cancel button focused → Enter confirms the first, and belongs to Cancel in the second
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where an action's form and the Delays popup over it both hold unsaved edits, and Delete, Ctrl+A, then Enter are pressed → neither shortcut acts, and Enter saves the popup, not the form

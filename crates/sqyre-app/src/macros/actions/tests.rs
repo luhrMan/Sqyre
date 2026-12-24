@@ -2,14 +2,12 @@
 
 use std::path::PathBuf;
 
-use sqyre_domain::{
-    kind, Action, ActionKind, ActionType, EntityId, EntityName, ImageSearch, MacroMeta,
-};
+use sqyre_domain::{kind, Action, ActionKind, EntityId, EntityName, ImageSearch, MacroMeta};
 use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
 
 use crate::test_support::assert_refused_save_keeps_edits;
-use crate::test_support::{app_with_macro, fixture_app, problems_at, tagged_macro};
+use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
 use crate::{env, view, SqyreApp};
 
 #[test]
@@ -1220,7 +1218,6 @@ fn form_rows_fit_the_window() {
         "Blur",
         "Search area",
         "Save action",
-        "Revert action",
         "Disabled",
         "Add else",
         "Macro name",
@@ -1257,8 +1254,9 @@ fn coordinate_geometries_come_from_the_library() {
     assert!(geometry.monitor_size.0 > 0 && geometry.monitor_size.1 > 0);
 }
 
-/// Adding an action drops the open draft with its selection: the new
-/// action is not mistaken for the old one changed elsewhere.
+/// Adding an action moves on from the one being edited, once its edits
+/// are answered for: the new action is not mistaken for the old one
+/// changed elsewhere.
 #[test]
 fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
     let (mut app, _dir, _, find) = app_with_macro();
@@ -1268,6 +1266,8 @@ fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
         Path::root().child(Segment::Named("Set")),
         Command::New,
     )]);
+    assert_eq!(app.selected_action, Some(find), "asks first");
+    crate::test_support::answer(&mut app, crate::unsaved::Answer::Discard);
     assert_ne!(app.selected_action, Some(find), "the new one is selected");
     assert_eq!(app.core.report.problems.lock().iter().count(), 0);
 }
@@ -1405,63 +1405,4 @@ fn selected_actions_move_and_delete_together() {
     app.select_actions(vec![ids[0]]);
     app.apply(vec![Intent::Run(Path::action(ids[3]), Command::Cut)]);
     assert_eq!(names(&app), ["Find"]);
-}
-
-/// The open form's action, and the settings' text of its default.
-fn field(name: &'static str, app: &SqyreApp) -> Intent {
-    let id = app.selected_action.expect("an action");
-    Intent::Edited(Path::action(id).child(Segment::Field(name)))
-}
-
-#[test]
-fn a_new_action_starts_as_the_saved_default_of_its_type() {
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    app.apply(vec![Intent::Select(Path::action(action_id))]);
-    let draft = app.draft.get_mut().expect("a form");
-    let ActionKind::ImageSearch(search) = &mut draft.value.kind else {
-        panic!("an Image Search");
-    };
-    assert!(!search.name.is_empty());
-    search.tolerance = 0.5;
-    assert!(!app.has_action_default());
-    app.apply(vec![field("default-save", &app)]);
-    assert!(
-        app.has_action_default(),
-        "{:?}",
-        problems_at(&app, &Path::root())
-    );
-
-    app.insert_action(ActionType::ImageSearch);
-    app.ensure_draft();
-    let made = &app.draft.get().expect("the new one's form").value;
-    assert_ne!(made.id, action_id);
-    let ActionKind::ImageSearch(search) = &made.kind else {
-        panic!("an Image Search");
-    };
-    assert!((search.tolerance - 0.5).abs() < f64::EPSILON);
-    assert!(search.name.is_empty(), "a name is not a default");
-    let blank = Action::blank(ActionType::ImageSearch);
-    assert_eq!(made.children().len(), blank.children().len());
-
-    app.apply(vec![field("default-clear", &app)]);
-    assert!(!app.has_action_default());
-    app.insert_action(ActionType::ImageSearch);
-    app.ensure_draft();
-    let made = &app.draft.get().expect("a form").value;
-    let ActionKind::ImageSearch(search) = &made.kind else {
-        panic!("an Image Search");
-    };
-    assert!((search.tolerance - 0.5).abs() > f64::EPSILON, "blank again");
-}
-
-#[test]
-fn a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank() {
-    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    let defaults = &mut app.core.settings.value.runtime.action_defaults;
-    defaults.insert("wait".into(), "- type: press".into());
-    app.insert_action(ActionType::Wait);
-    app.ensure_draft();
-    let made = &app.draft.get().expect("a form").value;
-    assert_eq!(made.kind, Action::blank(ActionType::Wait).kind);
-    assert_eq!(problems_at(&app, &Path::root()).len(), 1);
 }
