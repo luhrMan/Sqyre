@@ -10,7 +10,7 @@ use sqyre_domain::{
     kind, Atlas, EntityId, EntityKind, EntityName, Item, Mask, OverlayButton, Point,
     ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
 };
-use sqyre_persist::{InProgram, Op};
+use sqyre_persist::{InProgram, Library, Op};
 use sqyre_ui::{Command, Path, Segment};
 
 use crate::confirms::PendingRename;
@@ -148,6 +148,11 @@ enum DataIdSet {
     Variant(HashSet<EntityId<kind::Variant>>),
 }
 
+/// Every loaded program, taken before a commit that makes one.
+fn existing_program_ids(library: &Library) -> HashSet<EntityId<kind::Program>> {
+    library.programs().entries().map(|(id, _, _)| id).collect()
+}
+
 /// The identities `kind` holds in `program` (in `bucket`, for the
 /// per-resolution kinds).
 fn capture_data_ids(
@@ -239,8 +244,7 @@ impl SqyreApp {
     /// New program from the program list's search row: one commit,
     /// selected.
     pub(crate) fn new_program(&mut self) {
-        let before: HashSet<EntityId<kind::Program>> =
-            self.program_names.iter().map(|(id, _)| *id).collect();
+        let before = existing_program_ids(self.core.library.handle.library());
         let scope = Path::root();
         let created = Op::create::<ProgramMeta>(
             EntityName::<kind::Program>::new("New Program"),
@@ -254,12 +258,19 @@ impl SqyreApp {
 
     /// Select the program a commit just made (not in `before`).
     fn select_new_program(&mut self, before: &HashSet<EntityId<kind::Program>>) {
-        let found = self
-            .program_names
-            .iter()
-            .find(|(id, _)| !before.contains(id))
-            .cloned();
-        if let Some((id, name)) = found {
+        let library = self.core.library.handle.library();
+        let found = library
+            .programs()
+            .entries()
+            .find(|(id, _, _)| !before.contains(id))
+            .map(|(id, name, program)| {
+                (
+                    id,
+                    name.as_str().to_string(),
+                    active_bucket(program, self.primary_resolution),
+                )
+            });
+        if let Some((id, name, bucket)) = found {
             self.selected_program = Some(id);
             self.selected_broken_program = None;
             self.selected_data = None;
@@ -269,13 +280,7 @@ impl SqyreApp {
             self.selected_variant = None;
             self.renaming_variant = None;
             self.data_rename_text = name;
-            self.data_bucket = {
-                let library = self.core.library.handle.library();
-                library
-                    .programs()
-                    .by_id(id)
-                    .and_then(|(_, program)| active_bucket(program, self.primary_resolution))
-            };
+            self.data_bucket = bucket;
             self.recompute_data_rows();
         }
     }
@@ -411,7 +416,7 @@ impl SqyreApp {
         let Some((_, program)) = library.programs().by_id(program_id) else {
             return;
         };
-        let bucket = self.data_bucket;
+        let bucket = active_bucket(program, self.primary_resolution);
         let found: Option<DataSelection> = match before {
             DataIdSet::Program(_) | DataIdSet::Variant(_) => None,
             DataIdSet::Item(ids) => program
@@ -485,7 +490,7 @@ impl SqyreApp {
                 DataIdSet::Variant(ids)
             }
             DataTarget::Program(_) => {
-                DataIdSet::Program(self.program_names.iter().map(|(id, _)| *id).collect())
+                DataIdSet::Program(existing_program_ids(self.core.library.handle.library()))
             }
             DataTarget::Item(_, _)
             | DataTarget::Point(_, _)

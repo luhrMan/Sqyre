@@ -7,14 +7,15 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, TagName};
-use sqyre_persist::Op;
+use sqyre_persist::{Library, Op};
 use sqyre_ui::{name_matches, Path, Segment, SortDir};
 
 use crate::view::macros::MacroListRow;
 use crate::{view, SqyreApp};
 
-pub(crate) fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
-    app.macro_names.iter().map(|(id, _, _, _)| *id).collect()
+/// Every loaded macro, taken before a commit that makes one.
+pub(crate) fn existing_macro_ids(library: &Library) -> HashSet<EntityId<kind::Macro>> {
+    library.macros().entries().map(|(id, _, _)| id).collect()
 }
 
 impl SqyreApp {
@@ -47,10 +48,8 @@ impl SqyreApp {
 
     /// Select the macro a commit just made: the one not in `before`.
     pub(crate) fn select_new_macro(&mut self, before: &HashSet<EntityId<kind::Macro>>) {
-        let new = self
-            .macro_names
-            .iter()
-            .map(|(id, _, _, _)| *id)
+        let new = existing_macro_ids(self.core.library.handle.library())
+            .into_iter()
             .find(|id| !before.contains(id));
         if let Some(id) = new {
             self.select_macro(id);
@@ -328,7 +327,7 @@ impl SqyreApp {
         let Some(target) = self.core.library.handle.library().target::<kind::Macro>(id) else {
             return;
         };
-        let before = existing_macro_ids(self);
+        let before = existing_macro_ids(self.core.library.handle.library());
         let scope = Path::macro_(id);
         if self.commit_ops(vec![Op::duplicate(target)], &scope) {
             self.refresh_derived();
@@ -337,7 +336,7 @@ impl SqyreApp {
     }
 
     pub(crate) fn new_macro(&mut self) {
-        let before = existing_macro_ids(self);
+        let before = existing_macro_ids(self.core.library.handle.library());
         let scope = Path::root();
         let created = Op::create::<MacroMeta>(
             EntityName::<kind::Macro>::new("New Macro"),

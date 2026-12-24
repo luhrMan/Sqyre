@@ -4,8 +4,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
-
 use sqyre_domain::{kind, Action, EntityId};
 use sqyre_persist::Op;
 use sqyre_ui::{Path, Segment};
@@ -126,6 +124,13 @@ fn containing_list_of(
         None
     }
     search(root, action_id)
+}
+
+/// `root` and every action under it, in tree order.
+fn action_ids(root: &Action) -> Vec<EntityId<kind::Action>> {
+    let mut ids = Vec::new();
+    root.walk(&mut |action| ids.push(action.id));
+    ids
 }
 
 impl SqyreApp {
@@ -377,19 +382,18 @@ impl SqyreApp {
             return;
         };
         let (parent, slot) = self.insert_place(&root);
-        let before: HashSet<EntityId<kind::Action>> =
-            self.tree_rows.iter().map(|r| r.node.owner()).collect();
+        let before = action_ids(&root);
         let blank = Action::new(sqyre_domain::ActionKind::blank(action_type));
         let scope = Path::macro_(macro_id);
         let insert = Op::create::<Action>(sqyre_persist::InTree { parent, slot }, blank);
         if self.commit_ops(vec![insert], &scope) {
             self.refresh_derived();
-            if let Some(row) = self
-                .tree_rows
-                .iter()
-                .find(|r| !before.contains(&r.node.owner()))
-            {
-                self.selected_action = Some(row.node.owner());
+            // The commit gives the action its own identity.
+            let library = self.core.library.handle.library();
+            if let Some((_, macro_)) = library.macros().by_id(macro_id) {
+                self.selected_action = action_ids(&macro_.root)
+                    .into_iter()
+                    .find(|id| !before.contains(id));
             }
             self.tree_popup = None;
         }

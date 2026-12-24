@@ -223,7 +223,7 @@ impl SqyreApp {
                 .error(Path::root(), format!("AI import: {error}"));
             return;
         }
-        let before = existing_macro_ids(self);
+        let before = existing_macro_ids(self.core.library.handle.library());
         let op = Op::replace_macro_document(None, decoded_name, decoded);
         if self.commit_ops(vec![op], &Path::root()) {
             self.ai_import.clear();
