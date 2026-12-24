@@ -58,7 +58,7 @@ fn an_unusable_settings_value_loads_as_written_and_is_reported() {
     .expect("settings file");
     let app = SqyreApp::load_headless(&data).expect("app loads");
     assert_eq!(app.settings.runtime.loop_limit, 0);
-    let problems = app.problems.lock();
+    let problems = app.core.report.problems.lock();
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
     assert!(
         messages.iter().any(|m| m.contains("loop limit is 0")),
@@ -76,7 +76,7 @@ fn settings_save_failure_is_reported() {
     std::fs::create_dir(&file).expect("settings path blocked by a directory");
     app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     app.apply(vec![]);
-    let problems = app.problems.lock();
+    let problems = app.core.report.problems.lock();
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
     assert!(
         messages

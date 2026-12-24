@@ -293,12 +293,16 @@ impl SqyreApp {
             },
             Some(Ok(None)) => {}
             Some(Err(error)) => {
-                self.problems
+                self.core
+                    .report
+                    .problems
                     .lock()
                     .error(scope, format!("Could not pick an image: {error}"));
             }
             None => {
-                self.problems
+                self.core
+                    .report
+                    .problems
                     .lock()
                     .error(scope, "Could not pick an image: the pick result was lost");
             }
@@ -335,7 +339,7 @@ impl SqyreApp {
         if !self.commit_ops(vec![op], scope) {
             return;
         }
-        self.problems.lock().retain_not_at(scope);
+        self.core.report.problems.lock().retain_not_at(scope);
         self.refresh_derived();
         let library = self.core.library.handle.library().clone();
         if let Some(variants) = library.variants(item) {
@@ -362,7 +366,7 @@ impl SqyreApp {
         };
         let op = Op::set_mask_image(mask_target, Some(MaskImage::png(picked.png.clone())));
         if self.commit_ops(vec![op], scope) {
-            self.problems.lock().retain_not_at(scope);
+            self.core.report.problems.lock().retain_not_at(scope);
             self.refresh_derived();
         }
     }

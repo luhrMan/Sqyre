@@ -344,7 +344,9 @@ pub(crate) fn commit_atlas_game(
 
 /// The problems reported exactly at `path`, as messages.
 pub(crate) fn problems_at(app: &SqyreApp, path: &Path) -> Vec<String> {
-    app.problems
+    app.core
+        .report
+        .problems
         .lock()
         .at(path)
         .map(|problem| problem.message.clone())

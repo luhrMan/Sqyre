@@ -4,10 +4,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, TagName};
 use sqyre_persist::{DataDir, LibraryHandle};
-use sqyre_ui::Jobs;
+use sqyre_ui::{Jobs, Path, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
 use crate::services::{AdapterSet, SharedSinks};
@@ -16,6 +17,7 @@ use crate::services::{AdapterSet, SharedSinks};
 pub(crate) struct Core {
     pub(crate) library: LibraryData,
     pub(crate) platform: Platform,
+    pub(crate) report: Report,
 }
 
 /// The library, where it lives, and the caches rebuilt from it on a
@@ -43,4 +45,20 @@ pub(crate) struct Platform {
     pub(crate) services: Arc<sqyre_ui::Services>,
     pub(crate) bridges: Bridges,
     pub(crate) jobs: Jobs,
+}
+
+/// The problems shown to the user, and which of them the app keeps in
+/// step with a value rather than reporting once.
+pub(crate) struct Report {
+    pub(crate) problems: Arc<Mutex<Problems>>,
+    /// Settings problems currently reported, by their walk path.
+    pub(crate) settings: Vec<(Path, String)>,
+    /// Unknown-variable warnings currently reported, by walk path.
+    pub(crate) variables: Vec<(Path, String)>,
+}
+
+impl Report {
+    pub(crate) fn error(&self, scope: Path, message: impl Into<String>) {
+        self.problems.lock().error(scope, message);
+    }
 }

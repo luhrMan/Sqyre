@@ -169,13 +169,13 @@ impl SqyreApp {
                 self.sync_program_icon();
             }
             Some(Err(error)) => {
-                self.problems.lock().error(
+                self.core.report.problems.lock().error(
                     running_program_path(program),
                     format!("Could not list windows: {error}"),
                 );
             }
             None => {
-                self.problems.lock().error(
+                self.core.report.problems.lock().error(
                     running_program_path(program),
                     "Could not list windows: the window list result was lost",
                 );
@@ -258,7 +258,9 @@ impl SqyreApp {
         }
         self.recompute_data_dirty();
         self.sync_program_icon();
-        self.problems
+        self.core
+            .report
+            .problems
             .lock()
             .retain_not_at(&running_program_path(program));
     }
@@ -274,7 +276,9 @@ impl SqyreApp {
         self.recompute_data_dirty();
         self.sync_program_icon();
         if let Some(program) = self.selected_program {
-            self.problems
+            self.core
+                .report
+                .problems
                 .lock()
                 .retain_not_at(&running_program_path(program));
         }
@@ -306,10 +310,12 @@ impl SqyreApp {
             .reveal(std::path::Path::new(&path))
         {
             Ok(()) => {
-                self.problems.lock().retain_not_at(&row_path);
+                self.core.report.problems.lock().retain_not_at(&row_path);
             }
             Err(error) => {
-                self.problems
+                self.core
+                    .report
+                    .problems
                     .lock()
                     .error(row_path, format!("Could not open folder: {error}"));
             }

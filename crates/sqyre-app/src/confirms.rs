@@ -231,7 +231,7 @@ impl SqyreApp {
             return;
         };
         let Some(writer) = self.core.library.handle.writer() else {
-            self.report(
+            self.core.report.error(
                 Path::root(),
                 "the library did not load, so nothing was saved".to_string(),
             );
@@ -272,7 +272,7 @@ impl SqyreApp {
                     message: text,
                 });
             }
-            Err(error) => self.report(path.clone(), error.to_string()),
+            Err(error) => self.core.report.error(path.clone(), error.to_string()),
         }
     }
 
@@ -428,7 +428,7 @@ impl SqyreApp {
         };
         let taken = {
             let Some(writer) = self.core.library.handle.writer() else {
-                self.report(
+                self.core.report.error(
                     Path::root(),
                     "the library did not load, so nothing was saved".to_string(),
                 );

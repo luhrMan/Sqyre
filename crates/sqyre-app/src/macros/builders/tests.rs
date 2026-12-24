@@ -269,6 +269,8 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
         "macro untouched"
     );
     let messages: Vec<String> = state
+        .core
+        .report
         .problems
         .lock()
         .iter()
@@ -351,6 +353,8 @@ fn ai_builder_generates_a_prompt_and_imports() {
         "nothing imported"
     );
     let messages: Vec<String> = app
+        .core
+        .report
         .problems
         .lock()
         .iter()

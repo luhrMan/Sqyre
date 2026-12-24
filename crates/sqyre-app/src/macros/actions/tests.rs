@@ -692,6 +692,8 @@ fn a_draft_rebases_when_its_action_changed_elsewhere() {
     }
     assert!(app.draft_dirty, "still dirty against the new base");
     let warnings: Vec<String> = app
+        .core
+        .report
         .problems
         .lock()
         .iter()

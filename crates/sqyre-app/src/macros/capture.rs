@@ -228,7 +228,7 @@ impl SqyreApp {
             Picked::Color { x, y } => match self.sample_color(x, y) {
                 Ok(rgb) => self.set_picked_coord(&pick, &rgb.to_string()),
                 Err(error) => {
-                    self.report(
+                    self.core.report.error(
                         pick.path.clone(),
                         format!("Could not sample the color: {error}"),
                     );
@@ -466,7 +466,7 @@ impl SqyreApp {
                 .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
                 .and_then(|id| library.target::<kind::Program>(id))
             else {
-                self.report(
+                self.core.report.error(
                     Path::macro_(macro_id),
                     "The Temporary program is missing, so the recording was not inserted",
                 );

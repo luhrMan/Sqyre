@@ -52,7 +52,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
     set_value(&mut harness, "{missing}");
     {
         let state = harness.state();
-        let problems = state.problems.lock();
+        let problems = state.core.report.problems.lock();
         assert!(
             problems.iter().any(|p| {
                 p.severity == sqyre_ui::Severity::Warning
@@ -93,6 +93,8 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         }
         assert!(
             state
+                .core
+                .report
                 .problems
                 .lock()
                 .iter()
@@ -104,6 +106,8 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
     assert!(
         harness
             .state()
+            .core
+            .report
             .problems
             .lock()
             .iter()

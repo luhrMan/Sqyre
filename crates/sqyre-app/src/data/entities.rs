@@ -288,7 +288,9 @@ impl SqyreApp {
     /// created and the status line says so.
     pub(crate) fn new_data_entity(&mut self, path: &Path) {
         let Some(program_id) = self.selected_program else {
-            self.report(path.clone(), "Select a program first");
+            self.core
+                .report
+                .error(path.clone(), "Select a program first");
             return;
         };
         let Some(kind) = self.data_tab.entity_kind() else {
@@ -331,7 +333,7 @@ impl SqyreApp {
             ),
             ProgramEntityKind::Point => {
                 let Some(at) = resolution else {
-                    self.report(
+                    self.core.report.error(
                         path.clone(),
                         "No screen resolution is recorded for this program, and no primary monitor is available",
                     );
@@ -348,7 +350,7 @@ impl SqyreApp {
             }
             ProgramEntityKind::SearchArea => {
                 let Some(at) = resolution else {
-                    self.report(
+                    self.core.report.error(
                         path.clone(),
                         "No screen resolution is recorded for this program, and no primary monitor is available",
                     );
@@ -381,7 +383,7 @@ impl SqyreApp {
             ),
             ProgramEntityKind::OverlayButton => {
                 let Some(macro_name) = first_free_macro else {
-                    self.report(
+                    self.core.report.error(
                         path.clone(),
                         format!("Every macro already has an overlay button in {program_name}"),
                     );

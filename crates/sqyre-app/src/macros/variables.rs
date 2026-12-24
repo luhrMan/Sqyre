@@ -79,15 +79,17 @@ impl SqyreApp {
                 }
             }
         };
-        let mut problems = self.problems.lock();
-        for (path, message) in &self.reported_var_warnings {
+        let mut problems = self.core.report.problems.lock();
+        for (path, message) in &self.core.report.variables {
             if !desired.contains(&(path.clone(), message.clone())) {
                 problems.retain_not_at(path);
             }
         }
         for (path, message) in &desired {
             if !self
-                .reported_var_warnings
+                .core
+                .report
+                .variables
                 .iter()
                 .any(|(p, m)| p == path && m == message)
             {
@@ -95,7 +97,7 @@ impl SqyreApp {
                 problems.warning(path.clone(), message.clone());
             }
         }
-        self.reported_var_warnings = desired;
+        self.core.report.variables = desired;
     }
 
     /// The selected macro's declared variables, with the Number-start
@@ -193,7 +195,7 @@ impl SqyreApp {
                     .find(|row| row.id == variable_id)
                     .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
                     .unwrap_or_else(|| EntityName::new(""));
-                self.report(
+                self.core.report.error(
                     variable_path(variable_id),
                     sqyre_validate::ValidateError::NumberVariableStart { name }.to_string(),
                 );
@@ -207,7 +209,7 @@ impl SqyreApp {
         let scope = variable_path(variable_id);
         match self.commit_ops(vec![Op::update(draft)], &scope) {
             true => {
-                self.problems.lock().retain_not_at(&scope);
+                self.core.report.problems.lock().retain_not_at(&scope);
                 self.var_base = None;
                 self.refresh_derived();
                 self.ensure_var_draft();

@@ -504,6 +504,8 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
         }
         let scope = Path::macro_(macro_id);
         let found: Vec<String> = app
+            .core
+            .report
             .problems
             .lock()
             .iter()

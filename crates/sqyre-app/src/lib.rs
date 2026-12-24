@@ -56,7 +56,7 @@ use sqyre_ui::{
     PaletteRowView, Path, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
 };
 
-use crate::core::{Core, LibraryData, Platform};
+use crate::core::{Core, LibraryData, Platform, Report};
 use catalog::{
     build_ref_options, collect_live_filters, load_item_icons, load_program_icons, ItemIcons,
     LibraryCatalog, LibraryLookup,
@@ -147,7 +147,6 @@ pub struct SqyreApp {
     hub_fan_expanded: bool,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     recording_overlay: sqyre_overlay::recording::RecordingOverlay,
-    problems: Arc<Mutex<Problems>>,
     cx: FrameCx,
     selected_macro: Option<EntityId<kind::Macro>>,
     selected_action: Option<EntityId<kind::Action>>,
@@ -229,10 +228,6 @@ pub struct SqyreApp {
     /// Panic-key capture state (General section).
     panic_capturing: bool,
     panic_captured: Option<String>,
-    /// Settings problems currently reported, by their walk path.
-    reported_settings: Vec<(Path, String)>,
-    /// Unknown-variable warnings currently reported, by walk path.
-    reported_var_warnings: Vec<(Path, String)>,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -568,11 +563,15 @@ impl SqyreApp {
                     bridges,
                     jobs,
                 },
+                report: Report {
+                    problems,
+                    settings: Vec::new(),
+                    variables: Vec::new(),
+                },
             },
             shell_events,
             tray,
             tray_hidden: false,
-            problems,
             cx,
             overlay,
             overlay_running,
@@ -672,8 +671,6 @@ impl SqyreApp {
             settings_sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
             panic_captured: None,
-            reported_settings: Vec::new(),
-            reported_var_warnings: Vec::new(),
             prompt_service,
             prompt_seen_id: None,
             prompt_focus_pending: false,
@@ -720,21 +717,27 @@ impl SqyreApp {
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
-            app.problems.lock().error(Path::root(), message);
+            app.core.report.problems.lock().error(Path::root(), message);
         }
         if let Some(message) = seed_error {
-            app.problems
+            app.core
+                .report
+                .problems
                 .lock()
                 .error(Path::root(), format!("Could not seed General: {message}"));
         }
         if let Some(error) = settings_error {
-            app.problems
+            app.core
+                .report
+                .problems
                 .lock()
                 .error(Path::root(), format!("Settings did not load: {error}"));
         }
         if let Some(error) = prune_error {
             sqyre_ports::diag::note(&format!("could not prune old trash: {error}"));
-            app.problems
+            app.core
+                .report
+                .problems
                 .lock()
                 .error(Path::root(), format!("Could not prune old trash: {error}"));
         }
@@ -747,10 +750,6 @@ impl SqyreApp {
         Ok(app)
     }
 
-    fn report(&self, scope: Path, message: impl Into<String>) {
-        self.problems.lock().error(scope, message);
-    }
-
     /// Reload the library from disk (Settings → Data): a fresh handle,
     /// re-seeded, with selection, drafts and caches reset against it.
     /// A file that still does not load keeps the current library.
@@ -758,7 +757,7 @@ impl SqyreApp {
         let mut handle = LibraryHandle::load(&self.core.library.data_dir);
         if let Some(error) = handle.load_error() {
             let message = error.to_string();
-            self.report(
+            self.core.report.error(
                 Path::named("page")
                     .child(Segment::Named("basic"))
                     .child(Segment::Field("reload")),
@@ -814,7 +813,9 @@ impl SqyreApp {
         self.program_icon = None;
         self.yaml_source = None;
         if let Some(message) = seed_error {
-            self.problems
+            self.core
+                .report
+                .problems
                 .lock()
                 .error(Path::root(), format!("Could not seed General: {message}"));
         }
@@ -940,7 +941,7 @@ impl SqyreApp {
                     {
                         self.draft_base = Some(current);
                         self.recompute_draft_dirty();
-                        self.problems.lock().warning(
+                        self.core.report.problems.lock().warning(
                             Path::action(action_id),
                             "This action changed elsewhere; your edits still apply on top of the new version",
                         );
@@ -965,7 +966,7 @@ impl SqyreApp {
                     );
                     self.meta_base = Some(current);
                     self.recompute_meta_dirty();
-                    self.problems.lock().warning(
+                    self.core.report.problems.lock().warning(
                         macro_path,
                         "This macro's settings changed elsewhere; your edits still apply on top of the new version",
                     );
@@ -994,7 +995,7 @@ impl SqyreApp {
                     let scope = variable_path(self.selected_variable.expect("draft checked above"));
                     self.var_base = Some(current);
                     self.recompute_var_dirty();
-                    self.problems.lock().warning(
+                    self.core.report.problems.lock().warning(
                         scope,
                         "This variable changed elsewhere; your edits still apply on top of the new version",
                     );
@@ -1070,7 +1071,7 @@ impl SqyreApp {
                     };
                     self.data_base = Some(current);
                     self.recompute_data_dirty();
-                    self.problems.lock().warning(
+                    self.core.report.problems.lock().warning(
                         scope,
                         format!(
                             "This {noun} changed elsewhere; your edits still apply on top of the new version"
@@ -1121,7 +1122,7 @@ impl SqyreApp {
         ));
         self.cx = FrameCx::with_geometries_and_program_icons(
             self.core.platform.services.clone(),
-            self.problems.clone(),
+            self.core.report.problems.clone(),
             options,
             geometries,
             program_icons,
@@ -1177,7 +1178,7 @@ impl SqyreApp {
     /// so a frame without a problems change computes nothing.
     fn refresh_problem_flags(&mut self) {
         let (gen, scopes) = {
-            let problems = self.problems.lock();
+            let problems = self.core.report.problems.lock();
             (
                 problems.generation(),
                 problems
@@ -1241,7 +1242,7 @@ impl SqyreApp {
     /// commit landed; callers refresh their derived caches on `true`.
     fn commit_ops(&mut self, ops: Vec<Op>, scope: &Path) -> bool {
         let Some(writer) = self.core.library.handle.writer() else {
-            self.problems.lock().error(
+            self.core.report.problems.lock().error(
                 scope.clone(),
                 "the library did not load, so nothing was saved",
             );
@@ -1253,14 +1254,22 @@ impl SqyreApp {
         let checked = match writer.preview(ops, &live) {
             Ok(checked) => checked,
             Err(error) => {
-                self.problems.lock().error(scope.clone(), error.to_string());
+                self.core
+                    .report
+                    .problems
+                    .lock()
+                    .error(scope.clone(), error.to_string());
                 return false;
             }
         };
         match checked.commit(live) {
             Ok(_) => true,
             Err(error) => {
-                self.problems.lock().error(scope.clone(), error.to_string());
+                self.core
+                    .report
+                    .problems
+                    .lock()
+                    .error(scope.clone(), error.to_string());
                 false
             }
         }
@@ -1340,7 +1349,7 @@ impl SqyreApp {
 
     fn undo_redo(&mut self, undo: bool) {
         let Some(writer) = self.core.library.handle.writer() else {
-            self.report(
+            self.core.report.error(
                 Path::root(),
                 "the library did not load, so nothing can be undone",
             );
@@ -1360,7 +1369,7 @@ impl SqyreApp {
                 // refresh_derived (or is dropped there if its action is gone).
                 self.refresh_derived();
             }
-            Err(error) => self.report(Path::root(), error.to_string()),
+            Err(error) => self.core.report.error(Path::root(), error.to_string()),
         }
     }
 
@@ -1808,7 +1817,7 @@ impl SqyreApp {
                     .selected_macro
                     .map(Path::macro_)
                     .unwrap_or_else(Path::root);
-                self.report(scope, "Stop the run to record");
+                self.core.report.error(scope, "Stop the run to record");
             } else if seed::ensure_temporary_program(
                 &mut self.core.library.handle,
                 &mut self.core.library.live_filters,
@@ -1869,7 +1878,7 @@ impl SqyreApp {
             self.recompute_var_dirty();
             if let (Some(variable_id), Some(draft)) = (self.selected_variable, &self.var_draft) {
                 let scope = variable_path(variable_id);
-                self.problems.lock().retain_not_at(&scope);
+                self.core.report.problems.lock().retain_not_at(&scope);
                 if !sqyre_validate::number_variable_start_ok(&draft.value) {
                     let name = self
                         .variable_rows
@@ -1877,7 +1886,7 @@ impl SqyreApp {
                         .find(|row| row.id == variable_id)
                         .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
                         .unwrap_or_else(|| EntityName::new(""));
-                    self.problems.lock().error(
+                    self.core.report.problems.lock().error(
                         scope,
                         sqyre_validate::ValidateError::NumberVariableStart { name }.to_string(),
                     );
@@ -1894,9 +1903,13 @@ impl SqyreApp {
             return;
         };
         let scope = Path::action(draft.target().id());
-        self.problems.lock().retain_not_at(&scope);
+        self.core.report.problems.lock().retain_not_at(&scope);
         if let Err(error) = self.validate_draft_value(&draft.value) {
-            self.problems.lock().error(scope, error.to_string());
+            self.core
+                .report
+                .problems
+                .lock()
+                .error(scope, error.to_string());
         }
         self.recompute_draft_dirty();
     }
@@ -2077,6 +2090,8 @@ impl SqyreApp {
             }
             Command::StopRun => running,
             Command::DismissWarnings => self
+                .core
+                .report
                 .problems
                 .lock()
                 .iter()
@@ -2125,7 +2140,7 @@ impl SqyreApp {
                     self.data_base = None;
                     self.data_dirty = false;
                     let scope = self.data_scope();
-                    self.problems.lock().retain_not_at(&scope);
+                    self.core.report.problems.lock().retain_not_at(&scope);
                     return;
                 }
                 let has_action = path
@@ -2141,21 +2156,33 @@ impl SqyreApp {
                     self.draft_base = None;
                     self.draft_dirty = false;
                     if let Some(id) = self.selected_action {
-                        self.problems.lock().retain_not_at(&Path::action(id));
+                        self.core
+                            .report
+                            .problems
+                            .lock()
+                            .retain_not_at(&Path::action(id));
                     }
                 } else if has_variable {
                     self.var_draft = None;
                     self.var_base = None;
                     self.var_dirty = false;
                     if let Some(id) = self.selected_variable {
-                        self.problems.lock().retain_not_at(&variable_path(id));
+                        self.core
+                            .report
+                            .problems
+                            .lock()
+                            .retain_not_at(&variable_path(id));
                     }
                 } else {
                     self.meta_draft = None;
                     self.meta_base = None;
                     self.meta_dirty = false;
                     if let Some(id) = self.selected_macro {
-                        self.problems.lock().retain_not_at(&Path::macro_(id));
+                        self.core
+                            .report
+                            .problems
+                            .lock()
+                            .retain_not_at(&Path::macro_(id));
                     }
                 }
             }
@@ -2205,7 +2232,7 @@ impl SqyreApp {
                     self.duplicate_selected(path);
                 }
             }
-            Command::DismissWarnings => self.problems.lock().dismiss_warnings(),
+            Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
             Command::Move => {
                 if let Some(moved) = self.keyboard_move(path) {
                     self.move_action(moved);
@@ -2408,7 +2435,7 @@ impl App for SqyreApp {
         });
         let dirty = self.draft_dirty;
         let (errors, warnings, first, newest_since) = {
-            let problems = self.problems.lock();
+            let problems = self.core.report.problems.lock();
             let errors = problems
                 .iter()
                 .filter(|p| p.severity == Severity::Error)

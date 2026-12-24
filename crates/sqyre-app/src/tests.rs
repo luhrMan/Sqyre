@@ -122,7 +122,9 @@ fn slice_page_renders_and_save_round_trips() {
     assert!(
         !app.draft_dirty,
         "problems: {:?}",
-        app.problems
+        app.core
+            .report
+            .problems
             .lock()
             .iter()
             .map(|p| p.message.clone())
@@ -288,10 +290,14 @@ fn side_panels_close_and_their_open_state_is_saved() {
 #[test]
 fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
     let (app, _dir, macro_id, action_id) = app_with_macro();
-    app.problems
+    app.core
+        .report
+        .problems
         .lock()
         .error(Path::action(action_id), "bad blur");
-    app.problems
+    app.core
+        .report
+        .problems
         .lock()
         .error(Path::macro_(macro_id), "cannot run");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -316,11 +322,15 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
 
     harness
         .state_mut()
+        .core
+        .report
         .problems
         .lock()
         .retain_not_at(&Path::action(action_id));
     harness
         .state_mut()
+        .core
+        .report
         .problems
         .lock()
         .retain_not_at(&Path::macro_(macro_id));
@@ -335,8 +345,16 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
 #[test]
 fn status_dismisses_warnings_but_keeps_errors() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.problems.lock().warning(Path::root(), "careful");
-    app.problems.lock().error(Path::root(), "broken");
+    app.core
+        .report
+        .problems
+        .lock()
+        .warning(Path::root(), "careful");
+    app.core
+        .report
+        .problems
+        .lock()
+        .error(Path::root(), "broken");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     // With an error present the status line shows the error;
@@ -344,11 +362,15 @@ fn status_dismisses_warnings_but_keeps_errors() {
     // error to reach the warnings branch.
     harness
         .state_mut()
+        .core
+        .report
         .problems
         .lock()
         .retain_not_at(&Path::root());
     harness
         .state_mut()
+        .core
+        .report
         .problems
         .lock()
         .warning(Path::root(), "later");
@@ -356,7 +378,7 @@ fn status_dismisses_warnings_but_keeps_errors() {
     assert!(harness.has_label("Dismiss warnings"));
     harness.click_label("Dismiss warnings");
     harness.run_steps(1);
-    let problems = harness.state().problems.lock();
+    let problems = harness.state().core.report.problems.lock();
     assert!(
         problems.iter().all(|p| p.severity != Severity::Warning),
         "warnings dismissed"
@@ -443,7 +465,11 @@ fn command_enablement_table() {
     );
     app.running = None;
     // A warning enables its dismiss.
-    app.problems.lock().warning(Path::root(), "careful");
+    app.core
+        .report
+        .problems
+        .lock()
+        .warning(Path::root(), "careful");
     assert!(
         app.command_enabled(&Path::root(), Command::DismissWarnings),
         "warnings-dismiss"
@@ -667,7 +693,9 @@ fn empty_and_no_match_states_say_so() {
 #[test]
 fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
-    app.problems
+    app.core
+        .report
+        .problems
         .lock()
         .error(Path::action(action_id), "bad blur");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -961,6 +989,8 @@ fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
     }
     let scope = Path::macro_(macro_id);
     let found: Vec<String> = app
+        .core
+        .report
         .problems
         .lock()
         .iter()

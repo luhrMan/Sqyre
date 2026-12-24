@@ -405,7 +405,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     harness.click_label("New overlay buttons");
     harness.run_steps(2);
     let state = harness.state();
-    let problems = state.problems.lock();
+    let problems = state.core.report.problems.lock();
     assert!(
         problems.iter().any(|p| p
             .message

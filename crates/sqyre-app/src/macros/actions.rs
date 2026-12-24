@@ -272,7 +272,9 @@ impl SqyreApp {
         // Ordinary validation failures keep the draft for fixing.
         if let Some(draft) = &self.draft {
             if let Err(error) = self.validate_draft_value(&draft.value) {
-                self.report(Path::action(action_id), error.to_string());
+                self.core
+                    .report
+                    .error(Path::action(action_id), error.to_string());
                 return;
             }
         }
@@ -283,7 +285,7 @@ impl SqyreApp {
         let scope = Path::action(action_id);
         match self.commit_ops(vec![Op::update(draft)], &scope) {
             true => {
-                self.problems.lock().retain_not_at(&scope);
+                self.core.report.problems.lock().retain_not_at(&scope);
                 self.draft_base = None;
                 self.refresh_derived();
                 self.ensure_draft();

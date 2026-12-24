@@ -81,12 +81,12 @@ impl SqyreApp {
         {
             Ok(decoded) => decoded,
             Err(error) => {
-                self.report(scope, format!("YAML: {error}"));
+                self.core.report.error(scope, format!("YAML: {error}"));
                 return;
             }
         };
         if let Err(error) = sqyre_validate::validate_macro(&decoded) {
-            self.report(scope, format!("YAML: {error}"));
+            self.core.report.error(scope, format!("YAML: {error}"));
             return;
         }
         let source_name: Option<EntityName<kind::Macro>> = match &source {
@@ -124,7 +124,7 @@ impl SqyreApp {
                         self.request_replace(pending, scope);
                         return;
                     }
-                    self.report(
+                    self.core.report.error(
                         scope,
                         format!("A macro named {} already exists", holder.as_str()),
                     );
@@ -211,12 +211,16 @@ impl SqyreApp {
         {
             Ok(decoded) => decoded,
             Err(error) => {
-                self.report(Path::root(), format!("AI import: {error}"));
+                self.core
+                    .report
+                    .error(Path::root(), format!("AI import: {error}"));
                 return;
             }
         };
         if let Err(error) = sqyre_validate::validate_macro(&decoded) {
-            self.report(Path::root(), format!("AI import: {error}"));
+            self.core
+                .report
+                .error(Path::root(), format!("AI import: {error}"));
             return;
         }
         let before = existing_macro_ids(self);

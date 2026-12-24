@@ -162,8 +162,8 @@ impl SqyreApp {
         self.rebuild_palette();
         match result {
             Some(Ok(())) => {}
-            Some(Err(error)) => self.report(scope, error.to_string()),
-            None => self.report(scope, "the run result was lost"),
+            Some(Err(error)) => self.core.report.error(scope, error.to_string()),
+            None => self.core.report.error(scope, "the run result was lost"),
         }
     }
 
@@ -215,11 +215,15 @@ impl SqyreApp {
         let id = self.core.library.handle.library().macros().id(name.key());
         let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
         if self.running.is_some() || self.shell_events.is_running() {
-            self.report(scope, format!("{} is already running", name.as_str()));
+            self.core
+                .report
+                .error(scope, format!("{} is already running", name.as_str()));
             return;
         }
         let Some(id) = id else {
-            self.report(scope, format!("{} is not in the library", name.as_str()));
+            self.core
+                .report
+                .error(scope, format!("{} is not in the library", name.as_str()));
             return;
         };
         self.core.platform.bridges.stop.lower();

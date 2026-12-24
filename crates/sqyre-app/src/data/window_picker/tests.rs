@@ -354,7 +354,7 @@ fn running_program_folder_reveals_the_bound_path() {
         vec![std::path::PathBuf::from("/games/farm")],
         "the folder revealed the tooltip path"
     );
-    let problems = harness.state().problems.lock();
+    let problems = harness.state().core.report.problems.lock();
     assert!(
         problems.at(&running_program_path(game)).count() == 0,
         "a successful reveal reports no problem"
@@ -380,7 +380,7 @@ fn running_program_reveal_failure_is_reported_at_the_row() {
         "the reveal was attempted at the path"
     );
     let state = harness.state();
-    let problems = state.problems.lock();
+    let problems = state.core.report.problems.lock();
     let row_path = running_program_path(game);
     let row_problems: Vec<String> = problems
         .at(&row_path)
@@ -441,7 +441,7 @@ fn window_picker_list_failure_is_reported_at_the_row() {
         "the picker shows why the list failed: {:?}",
         picker.error
     );
-    let problems = state.problems.lock();
+    let problems = state.core.report.problems.lock();
     let row_path = running_program_path(game);
     let at_row: Vec<&str> = problems
         .at(&row_path)

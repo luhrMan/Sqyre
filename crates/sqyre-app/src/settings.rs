@@ -153,15 +153,17 @@ impl SqyreApp {
                 ))
             })
             .collect();
-        let mut problems = self.problems.lock();
-        for (path, message) in &self.reported_settings {
+        let mut problems = self.core.report.problems.lock();
+        for (path, message) in &self.core.report.settings {
             if !desired.contains(&(path.clone(), message.clone())) {
                 problems.retain_not_at(path);
             }
         }
         for (path, message) in &desired {
             if !self
-                .reported_settings
+                .core
+                .report
+                .settings
                 .iter()
                 .any(|(p, m)| p == path && m == message)
             {
@@ -169,7 +171,7 @@ impl SqyreApp {
                 problems.error(path.clone(), message.clone());
             }
         }
-        self.reported_settings = desired;
+        self.core.report.settings = desired;
     }
 
     /// Save the settings when they settled: after an applied intent
@@ -189,7 +191,10 @@ impl SqyreApp {
                 self.push_detection_setting();
                 self.overlay_dirty = true;
             }
-            Err(error) => self.report(Path::root(), format!("Failed to save settings: {error}")),
+            Err(error) => self
+                .core
+                .report
+                .error(Path::root(), format!("Failed to save settings: {error}")),
         }
     }
 }

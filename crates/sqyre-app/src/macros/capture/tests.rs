@@ -537,7 +537,7 @@ fn a_failed_color_sample_is_reported_on_its_form() {
         "hotkeys resumed after the failure"
     );
     {
-        let problems = app.problems.lock();
+        let problems = app.core.report.problems.lock();
         let reported = problems
             .iter()
             .find(|problem| problem.message.contains("Could not sample the color"))
@@ -663,7 +663,9 @@ fn recording_inserts_as_one_commit() {
     assert!(
         labels.iter().any(|l| l.contains("Move")),
         "{labels:?} problems: {:?}",
-        app.problems
+        app.core
+            .report
+            .problems
             .lock()
             .iter()
             .map(|p| p.message.clone())

@@ -47,7 +47,7 @@ impl SqyreApp {
         let chords = self.core.platform.bridges.chords.clone();
         let key_jobs = self.core.platform.jobs.clone();
         let end_jobs = self.core.platform.jobs.clone();
-        let problems = Arc::clone(&self.problems);
+        let problems = Arc::clone(&self.core.report.problems);
         let started = sqyre_hotkeys::OsHooks::start(
             self.core.platform.bridges.clone(),
             Arc::new(move |fired| {
@@ -69,7 +69,7 @@ impl SqyreApp {
                 sqyre_ports::diag::note("hooks: global key watch started");
                 self.hooks = Some(hooks);
             }
-            Err(error) => report_hooks_error(&self.problems, &error),
+            Err(error) => report_hooks_error(&self.core.report.problems, &error),
         }
         self
     }
