@@ -32,7 +32,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 ### Commands
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
-- While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. When a shortcut may act at all is in [surfaces.md](surfaces.md).
+- While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. A prompt that was already waiting stays, and answering it with a change is refused until the run ends. When a shortcut may act at all is in [surfaces.md](surfaces.md).
 - The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
 
 ### Tray
@@ -49,6 +49,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed`
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/sqyre-app/src/tests.rs::command_enablement_table`
+- the one where a macro starts running while a delete, or a rename onto a taken name, waits for its answer → Delete and Overwrite are refused and the prompt stays; once the run ends, Overwrite lands
+  `Test: crates/sqyre-app/src/confirms/tests.rs::a_run_refuses_the_answer_to_a_waiting_delete_or_rename`
 - the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`  
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_opens_filters_and_picks`

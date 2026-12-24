@@ -35,6 +35,58 @@ fn rename_keeps_selection() {
     assert_ne!(name.as_str(), "Farm", "rename committed: {name}");
 }
 
+#[test]
+fn esc_cancels_a_delete() {
+    let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+    app.apply(vec![Intent::Run(Path::macro_(macro_id), Command::Delete)]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.pending_delete.is_none());
+    let library = state.core.library.handle.library();
+    assert!(library.macros().by_id(macro_id).is_some());
+}
+
+#[test]
+fn a_run_refuses_the_answer_to_a_waiting_delete_or_rename() {
+    let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+    let path = Path::macro_(macro_id);
+    let names = |app: &crate::SqyreApp| -> Vec<String> {
+        let macros = app.core.library.handle.library().macros();
+        macros
+            .entries()
+            .map(|(_, name, _)| name.as_str().to_string())
+            .collect()
+    };
+    tagged_macro(&mut app, "Bake", &[]);
+    let before = names(&app);
+
+    app.apply(vec![Intent::Run(path.clone(), Command::Delete)]);
+    app.launch_selected();
+    assert!(app.running.is_some());
+    app.apply(vec![Intent::Confirm(path.clone())]);
+    assert!(app.pending_delete.is_some(), "still asking");
+    assert_eq!(names(&app), before);
+
+    app.request_replace(
+        crate::confirms::PendingRename::Macro {
+            id: macro_id,
+            to: EntityName::new("Bake"),
+        },
+        path,
+    );
+    app.confirm_replace(sqyre_persist::Replace::Overwrite);
+    assert!(app.pending_replace.is_some(), "still asking");
+    assert_eq!(names(&app), before);
+
+    app.running = None;
+    app.confirm_replace(sqyre_persist::Replace::Overwrite);
+    assert!(app.pending_replace.is_none());
+    assert_eq!(names(&app).len(), before.len() - 1);
+}
+
 /// Delete asks first: the prompt shows the preview, Confirm commits
 /// as one step, Cancel commits nothing.
 #[test]

@@ -12,6 +12,7 @@ use sqyre_ui::{Path, Segment};
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
 use crate::surfaces::Surface;
 use crate::view::data::DataSelection;
+use crate::view::overlays::replace_path;
 use crate::SqyreApp;
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -279,6 +280,9 @@ impl SqyreApp {
     /// The prompt's confirm: rebuild the delete's op from the pending
     /// path and commit it as one step (re-previewed inside the commit).
     pub(crate) fn confirm_delete(&mut self, path: &Path) {
+        if self.refused_by_run(path.clone(), "delete") {
+            return;
+        }
         let Some(pending) = self.pending_delete.take() else {
             return;
         };
@@ -532,6 +536,9 @@ impl SqyreApp {
     /// The replace prompt's answer: rebuild the rename under
     /// the choice and commit it as one step.
     pub(crate) fn confirm_replace(&mut self, choice: Replace) {
+        if self.refused_by_run(replace_path(), "rename") {
+            return;
+        }
         let Some(pending) = self.pending_replace.take() else {
             return;
         };

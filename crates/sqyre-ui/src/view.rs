@@ -1398,7 +1398,7 @@ impl<'a> ShowCx<'a> {
     /// and Cancel. Confirming emits `Intent::Confirm(path)`;
     /// cancelling emits `Intent::Close(path)`. The caller owns
     /// whether the prompt is showing at all — it renders while this
-    /// is called, and only those two buttons close it.
+    /// is called. Enter presses the confirm button and Esc Cancel.
     pub fn confirm_prompt(
         &mut self,
         path: &Path,
@@ -1420,6 +1420,13 @@ impl<'a> ShowCx<'a> {
             // the prompt holds the keyboard.
             if cx.take_enter() {
                 cx.intent(Intent::Confirm(path.clone()));
+            }
+            // Esc cancels (surfaces.md), whatever holds the keyboard.
+            if cx
+                .ui
+                .input_mut(|i| take_key(&mut i.events, egui::Key::Escape))
+            {
+                cx.intent(Intent::Close(path.clone()));
             }
             cx.horizontal(|cx| {
                 if cx.icon_button_kind(icon, &confirm_label, kind, true, "") {

@@ -1351,6 +1351,17 @@ mod tests {
             harness.state().intents
         );
 
+        // Esc cancels (surfaces.md).
+        let mut harness = Harness::new(ConfirmApp::new());
+        harness.run();
+        harness.press_test_key(TestKey::Escape);
+        harness.run();
+        assert!(
+            matches!(&harness.state().intents[..], [Intent::Close(p)] if *p == Path::root()),
+            "Esc cancelled: {:?}",
+            harness.state().intents
+        );
+
         // Enter confirms (surfaces.md) while nothing in the
         // prompt holds the keyboard.
         let mut harness = Harness::new(ConfirmApp::new());
