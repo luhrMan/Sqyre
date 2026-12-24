@@ -145,11 +145,13 @@ impl SqyreApp {
         moves.extend(self.shell_events.take_overlay_moves());
         for mv in moves {
             self.handle_overlay_move(&mv);
+            self.refresh_if_changed();
         }
         let mut contexts = self.overlay.drain_context_actions();
         contexts.extend(self.shell_events.take_overlay_contexts());
         for action in contexts {
             self.handle_overlay_context(action);
+            self.refresh_if_changed();
         }
     }
 
@@ -228,9 +230,7 @@ impl SqyreApp {
             .id(&NameKey::of(&button_name))
             .map(Path::macro_)
             .unwrap_or_else(Path::root);
-        if self.commit_ops(vec![Op::update(draft)], &scope) {
-            self.refresh_derived();
-        }
+        self.core.commit(vec![Op::update(draft)], &scope);
     }
 
     fn handle_overlay_context(&mut self, action: sqyre_overlay::OverlayButtonContextAction) {
@@ -265,9 +265,7 @@ impl SqyreApp {
                 };
                 draft.value.enabled = false;
                 let scope = Path::root();
-                if self.commit_ops(vec![Op::update(draft)], &scope) {
-                    self.refresh_derived();
-                }
+                self.core.commit(vec![Op::update(draft)], &scope);
             }
         }
     }
@@ -646,7 +644,7 @@ mod tests {
     fn a_click_drained_on_a_frame_launches_through_the_one_path() {
         let (mut app, _dir) = app();
         let scope = Path::root();
-        assert!(app.commit_ops(
+        assert!(app.core.commit(
             vec![Op::create::<MacroMeta>(
                 EntityName::<kind::Macro>::new("Farm"),
                 MacroMeta::default(),

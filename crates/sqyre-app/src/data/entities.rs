@@ -250,8 +250,7 @@ impl SqyreApp {
             EntityName::<kind::Program>::new("New Program"),
             ProgramMeta::default(),
         );
-        if self.commit_ops(vec![created], &scope) {
-            self.refresh_derived();
+        if self.core.commit(vec![created], &scope) {
             self.select_new_program(&before);
         }
     }
@@ -263,14 +262,8 @@ impl SqyreApp {
             .programs()
             .entries()
             .find(|(id, _, _)| !before.contains(id))
-            .map(|(id, name, program)| {
-                (
-                    id,
-                    name.as_str().to_string(),
-                    active_bucket(program, self.primary_resolution),
-                )
-            });
-        if let Some((id, name, bucket)) = found {
+            .map(|(id, name, _)| (id, name.as_str().to_string()));
+        if let Some((id, name)) = found {
             self.selected_program = Some(id);
             self.selected_broken_program = None;
             self.selected_data = None;
@@ -280,8 +273,6 @@ impl SqyreApp {
             self.selected_variant = None;
             self.renaming_variant = None;
             self.data_rename_text = name;
-            self.data_bucket = bucket;
-            self.recompute_data_rows();
         }
     }
 
@@ -404,8 +395,7 @@ impl SqyreApp {
                 )
             }
         };
-        if self.commit_ops(vec![op], path) {
-            self.refresh_derived();
+        if self.core.commit(vec![op], path) {
             self.select_new_data_entity(program_id, &before);
         }
     }
@@ -543,10 +533,9 @@ impl SqyreApp {
                 }
             }
         };
-        if !self.commit_ops(vec![op], &scope) {
+        if !self.core.commit(vec![op], &scope) {
             return;
         }
-        self.refresh_derived();
         match before {
             DataIdSet::Program(ids) => self.select_new_program(&ids),
             DataIdSet::Variant(ids) => {

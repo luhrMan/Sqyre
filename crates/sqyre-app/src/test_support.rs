@@ -28,7 +28,7 @@ pub(crate) fn app_with_macro() -> (
     let scope = Path::root();
     let created =
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
-    assert!(app.commit_ops(vec![created], &scope));
+    assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     let root_id = app
@@ -53,7 +53,7 @@ pub(crate) fn app_with_macro() -> (
         },
         action,
     );
-    assert!(app.commit_ops(vec![insert], &scope));
+    assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     app.selected_macro = Some(macro_id);
     app.tree_rows = {
@@ -79,7 +79,7 @@ pub(crate) fn tagged_macro(app: &mut SqyreApp, name: &str, tags: &[&str]) {
         ..MacroMeta::default()
     };
     let created = Op::create::<MacroMeta>(EntityName::<kind::Macro>::new(name), meta);
-    assert!(app.commit_ops(vec![created], &Path::root()));
+    assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn commit_program(app: &mut SqyreApp, name: &str) -> EntityId<kind::P
         EntityName::<kind::Program>::new(name),
         ProgramMeta::default(),
     );
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
     app.program_names
         .iter()
@@ -130,7 +130,7 @@ pub(crate) fn commit_bound_program(
         tags: Vec::new(),
     };
     let op = Op::create::<ProgramMeta>(EntityName::<kind::Program>::new(name), meta);
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
     let id = app
         .program_names
@@ -191,7 +191,7 @@ pub(crate) fn commit_item(
         },
         Item::default(),
     );
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
     let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("program");
@@ -227,7 +227,7 @@ pub(crate) fn commit_variant(
         },
         VariantImage::png(bytes.to_vec()),
     );
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn commit_mask(
         },
         mask,
     );
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
     let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("program");
@@ -296,7 +296,7 @@ pub(crate) fn commit_atlas_game(
         },
         Point::default(),
     );
-    assert!(app.commit_ops(vec![point_op], &Path::root()));
+    assert!(app.core.commit(vec![point_op], &Path::root()));
     let tiny = SearchArea {
         left_x: sqyre_domain::ScalarValue::Int(0),
         top_y: sqyre_domain::ScalarValue::Int(0),
@@ -312,7 +312,7 @@ pub(crate) fn commit_atlas_game(
         },
         tiny,
     );
-    assert!(app.commit_ops(vec![area_op], &Path::root()));
+    assert!(app.core.commit(vec![area_op], &Path::root()));
     let atlas_op = Op::create::<Atlas>(
         InProgram {
             program: program_target,
@@ -326,7 +326,7 @@ pub(crate) fn commit_atlas_game(
             }],
         },
     );
-    assert!(app.commit_ops(vec![atlas_op], &Path::root()));
+    assert!(app.core.commit(vec![atlas_op], &Path::root()));
     app.refresh_derived();
     let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");

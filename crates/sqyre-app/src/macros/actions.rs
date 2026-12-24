@@ -184,9 +184,7 @@ impl SqyreApp {
         } else {
             draft.value.disable_else_folder();
         }
-        if self.commit_ops(vec![Op::update(draft)], &Path::action(id)) {
-            self.refresh_derived();
-        }
+        self.core.commit(vec![Op::update(draft)], &Path::action(id));
     }
 
     /// Flip one action's Disabled flag (`action-tree.md`), on its
@@ -207,9 +205,7 @@ impl SqyreApp {
             return;
         };
         draft.value.flags.disabled = !draft.value.flags.disabled;
-        if self.commit_ops(vec![Op::update(draft)], &Path::action(id)) {
-            self.refresh_derived();
-        }
+        self.core.commit(vec![Op::update(draft)], &Path::action(id));
     }
 
     pub(crate) fn ensure_draft(&mut self) {
@@ -288,11 +284,10 @@ impl SqyreApp {
         };
         let edited_value = draft.value.clone();
         let scope = Path::action(action_id);
-        match self.commit_ops(vec![Op::update(draft)], &scope) {
+        match self.core.commit(vec![Op::update(draft)], &scope) {
             true => {
                 self.core.report.problems.lock().retain_not_at(&scope);
                 self.draft_base = None;
-                self.refresh_derived();
                 self.ensure_draft();
             }
             false => {
@@ -386,8 +381,10 @@ impl SqyreApp {
         let blank = Action::new(sqyre_domain::ActionKind::blank(action_type));
         let scope = Path::macro_(macro_id);
         let insert = Op::create::<Action>(sqyre_persist::InTree { parent, slot }, blank);
-        if self.commit_ops(vec![insert], &scope) {
-            self.refresh_derived();
+        if self.core.commit(vec![insert], &scope) {
+            self.draft = None;
+            self.draft_base = None;
+            self.draft_dirty = false;
             // The commit gives the action its own identity.
             let library = self.core.library.handle.library();
             if let Some((_, macro_)) = library.macros().by_id(macro_id) {
@@ -410,8 +407,7 @@ impl SqyreApp {
             return;
         };
         let scope = Path::action(moved.source);
-        if self.commit_ops(vec![Op::move_action(target, moved.to, moved.slot)], &scope) {
-            self.refresh_derived();
-        }
+        self.core
+            .commit(vec![Op::move_action(target, moved.to, moved.slot)], &scope);
     }
 }

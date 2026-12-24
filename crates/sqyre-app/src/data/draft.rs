@@ -271,7 +271,7 @@ impl SqyreApp {
                 (vec![Op::update(*d)], scope, edited)
             }
         };
-        match self.commit_ops(ops, &scope) {
+        match self.core.commit(ops, &scope) {
             true => {
                 self.core.report.problems.lock().retain_not_at(&scope);
                 self.data_base = None;
@@ -279,7 +279,6 @@ impl SqyreApp {
                 // saved process icon's gate included) re-derives
                 // on the next frame.
                 self.data_derived_for = None;
-                self.refresh_derived();
                 self.ensure_data_draft();
             }
             false => self.restore_data_draft(edited),

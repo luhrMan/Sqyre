@@ -34,7 +34,7 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
         },
         Point::default(),
     );
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -102,7 +102,7 @@ fn data_editor_mask_form_edits_its_shape() {
         },
         Mask::default(),
     );
-    assert!(app.commit_ops(vec![op], &Path::root()));
+    assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -279,7 +279,7 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
         },
         Point::default(),
     );
-    assert!(app.commit_ops(vec![point_op], &Path::root()));
+    assert!(app.core.commit(vec![point_op], &Path::root()));
     let atlas_op = Op::create::<Atlas>(
         InProgram {
             program: program_target,
@@ -288,7 +288,7 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
         },
         Atlas::default(),
     );
-    assert!(app.commit_ops(vec![atlas_op], &Path::root()));
+    assert!(app.core.commit(vec![atlas_op], &Path::root()));
     app.refresh_derived();
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);

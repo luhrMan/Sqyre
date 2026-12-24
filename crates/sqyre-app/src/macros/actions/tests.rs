@@ -17,7 +17,7 @@ fn editing_and_saving_an_action_is_one_commit() {
     let created =
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
     let scope = Path::root();
-    assert!(app.commit_ops(vec![created], &scope));
+    assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     app.selected_macro = Some(macro_id);
@@ -63,7 +63,7 @@ fn editing_and_saving_an_action_is_one_commit() {
         },
         action,
     );
-    assert!(app.commit_ops(vec![insert], &scope));
+    assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     let action_id = app.tree_rows[1].node.owner();
     app.selected_action = Some(action_id);
@@ -102,7 +102,7 @@ fn large_macro_frames_from_cached_rows() {
     let scope = Path::root();
     let created =
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Big"), MacroMeta::default());
-    assert!(app.commit_ops(vec![created], &scope));
+    assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     let root_id = app
@@ -126,7 +126,7 @@ fn large_macro_frames_from_cached_rows() {
             Action::new(ActionKind::Wait(sqyre_domain::Wait::default())),
         ));
     }
-    assert!(app.commit_ops(ops, &scope));
+    assert!(app.core.commit(ops, &scope));
     app.refresh_derived();
     assert_eq!(app.tree_rows.len(), 2001);
     let recomputes = app.recomputes;
@@ -399,7 +399,7 @@ fn tree_pills_with_variable_references_paint_as_chips() {
         },
         set,
     );
-    assert!(app.commit_ops(vec![declare, insert], &Path::root()));
+    assert!(app.core.commit(vec![declare, insert], &Path::root()));
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
@@ -585,7 +585,7 @@ fn brace_completion_arrows_wrap_and_enter_picks() {
             },
             decl,
         );
-        assert!(app.commit_ops(vec![created], &Path::root()));
+        assert!(app.core.commit(vec![created], &Path::root()));
     }
     app.refresh_derived();
     app.apply(vec![Intent::Run(
@@ -677,7 +677,7 @@ fn a_draft_rebases_when_its_action_changed_elsewhere() {
     if let ActionKind::ImageSearch(search) = &mut other.value.kind {
         search.blur = 7;
     }
-    assert!(app.commit_ops(vec![Op::update(other)], &scope));
+    assert!(app.core.commit(vec![Op::update(other)], &scope));
     app.refresh_derived();
     let draft = app.draft.as_ref().expect("draft kept");
     match &draft.value.kind {
@@ -735,7 +735,7 @@ fn keyboard_move_swaps_adjacent_actions() {
         },
         second,
     );
-    assert!(app.commit_ops(vec![insert], &scope));
+    assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     let second_id = app.tree_rows[2].node.owner();
     let labels_before: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
@@ -781,7 +781,7 @@ fn dragging_an_action_before_another_moves_it() {
         },
         second,
     );
-    assert!(app.commit_ops(vec![insert], &scope));
+    assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     let second_id = app.tree_rows[2].node.owner();
     let child_ids = |app: &SqyreApp| -> Vec<EntityId<kind::Action>> {
@@ -868,7 +868,7 @@ fn alt_arrow_moves_the_selected_action() {
         },
         second,
     );
-    assert!(app.commit_ops(vec![insert], &scope));
+    assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     app.selected_macro = Some(macro_id);
     app.selected_action = Some(first_id);
@@ -1179,7 +1179,7 @@ fn audit_scene_nested_tree_screenshot() {
             },
             action,
         );
-        assert!(app.commit_ops(vec![insert], &Path::root()));
+        assert!(app.core.commit(vec![insert], &Path::root()));
     }
     app.refresh_derived();
     tagged_macro(&mut app, "Barley", &["Crops"]);
@@ -1249,4 +1249,19 @@ fn coordinate_geometries_come_from_the_library() {
     assert!(geometry.rect.2 > geometry.rect.0, "rect has width");
     assert!(geometry.rect.3 > geometry.rect.1, "rect has height");
     assert!(geometry.monitor_size.0 > 0 && geometry.monitor_size.1 > 0);
+}
+
+/// Adding an action drops the open draft with its selection: the new
+/// action is not mistaken for the old one changed elsewhere.
+#[test]
+fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
+    let (mut app, _dir, _, find) = app_with_macro();
+    app.draft.as_mut().expect("draft").value.flags.disabled = true;
+    app.recompute_draft_dirty();
+    app.apply(vec![Intent::Run(
+        Path::root().child(Segment::Named("Set")),
+        Command::New,
+    )]);
+    assert_ne!(app.selected_action, Some(find), "the new one is selected");
+    assert_eq!(app.core.report.problems.lock().iter().count(), 0);
 }

@@ -157,7 +157,7 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
         },
         run,
     );
-    assert!(app.commit_ops(vec![insert], &Path::root()));
+    assert!(app.core.commit(vec![insert], &Path::root()));
     app.refresh_derived();
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -279,7 +279,7 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
             Point::default(),
         ),
     ];
-    assert!(app.commit_ops(ops, &Path::root()));
+    assert!(app.core.commit(ops, &Path::root()));
     let farm_id = app.macro_names[0].0;
     let farm_root = app
         .core
@@ -319,7 +319,7 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
             search_inv,
         ),
     ];
-    assert!(app.commit_ops(inserts, &Path::root()));
+    assert!(app.core.commit(inserts, &Path::root()));
     app.refresh_derived();
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -428,7 +428,7 @@ fn deleting_a_macro_lists_its_overlay_buttons() {
             OverlayButton::default(),
         ),
     ];
-    assert!(app.commit_ops(ops, &Path::root()));
+    assert!(app.core.commit(ops, &Path::root()));
     app.refresh_derived();
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);

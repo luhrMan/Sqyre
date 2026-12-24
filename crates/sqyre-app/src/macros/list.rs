@@ -33,6 +33,9 @@ impl SqyreApp {
         self.draft = None;
         self.draft_base = None;
         self.draft_dirty = false;
+        self.meta_draft = None;
+        self.meta_base = None;
+        self.meta_dirty = false;
         self.selected_variable = None;
         self.var_draft = None;
         self.var_base = None;
@@ -329,8 +332,7 @@ impl SqyreApp {
         };
         let before = existing_macro_ids(self.core.library.handle.library());
         let scope = Path::macro_(id);
-        if self.commit_ops(vec![Op::duplicate(target)], &scope) {
-            self.refresh_derived();
+        if self.core.commit(vec![Op::duplicate(target)], &scope) {
             self.select_new_macro(&before);
         }
     }
@@ -342,8 +344,7 @@ impl SqyreApp {
             EntityName::<kind::Macro>::new("New Macro"),
             MacroMeta::default(),
         );
-        if self.commit_ops(vec![created], &scope) {
-            self.refresh_derived();
+        if self.core.commit(vec![created], &scope) {
             self.select_new_macro(&before);
         }
     }

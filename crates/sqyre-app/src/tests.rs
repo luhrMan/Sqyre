@@ -631,7 +631,7 @@ fn shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not()
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     let barn =
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Barn"), MacroMeta::default());
-    assert!(app.commit_ops(vec![barn], &Path::root()));
+    assert!(app.core.commit(vec![barn], &Path::root()));
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -894,7 +894,7 @@ fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
         time: Millis(ScalarValue::Int(30_000)),
         ..Wait::default()
     }));
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![Op::create::<Action>(
             sqyre_persist::InTree {
                 parent: sqyre_domain::TreeNodeRef::Action(root_id),
@@ -964,7 +964,7 @@ fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
         initial_value: "abc".to_string(),
         ..sqyre_domain::VariableDecl::default()
     };
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![Op::create::<sqyre_domain::VariableDecl>(
             sqyre_persist::InMacro {
                 macro_: target,

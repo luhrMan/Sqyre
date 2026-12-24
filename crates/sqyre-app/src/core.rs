@@ -7,7 +7,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, TagName};
-use sqyre_persist::{DataDir, LibraryHandle, Settings};
+use sqyre_persist::{DataDir, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer};
 use sqyre_ui::{FrameCx, Jobs, Path, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
@@ -27,6 +27,9 @@ pub(crate) struct Core {
 /// commit.
 pub(crate) struct LibraryData {
     pub(crate) handle: LibraryHandle,
+    /// Counts what changed the library: a commit, an undo or redo, and
+    /// a reload. The caches are rebuilt when it has moved.
+    pub(crate) generation: u64,
     pub(crate) data_dir: DataDir,
     pub(crate) live_filters: Vec<TagName>,
     pub(crate) lookup: Arc<LibraryLookup>,
@@ -38,6 +41,78 @@ pub(crate) struct LibraryData {
     /// Every item's icon variants, for the icon grids (rebuilt at
     /// commit).
     pub(crate) item_icons: ItemIcons,
+}
+
+impl LibraryData {
+    /// Hold a freshly loaded library in place of this one.
+    pub(crate) fn replace(&mut self, handle: LibraryHandle) {
+        self.handle = handle;
+        self.generation += 1;
+    }
+}
+
+impl Core {
+    /// Preview and commit `ops` as one step, reporting any refusal or
+    /// save failure as a problem at `scope`. Whether the commit landed.
+    pub(crate) fn commit(&mut self, ops: Vec<Op>, scope: &Path) -> bool {
+        let Some(writer) = self.library.handle.writer() else {
+            self.report.error(
+                scope.clone(),
+                "the library did not load, so nothing was saved",
+            );
+            return false;
+        };
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut self.library.live_filters,
+        };
+        let result = match writer.preview(ops, &live) {
+            Ok(checked) => match checked.commit(live) {
+                Ok(_) => Ok(()),
+                Err(error) => Err(error.to_string()),
+            },
+            Err(error) => Err(error.to_string()),
+        };
+        self.landed(result, scope)
+    }
+
+    pub(crate) fn undo(&mut self) {
+        self.step_history(|writer, live| writer.undo(live));
+    }
+
+    pub(crate) fn redo(&mut self) {
+        self.step_history(|writer, live| writer.redo(live));
+    }
+
+    fn step_history(
+        &mut self,
+        step: impl FnOnce(&mut Writer, LiveHolders<'_>) -> Result<(), SaveError>,
+    ) {
+        let Some(writer) = self.library.handle.writer() else {
+            self.report.error(
+                Path::root(),
+                "the library did not load, so nothing can be undone",
+            );
+            return;
+        };
+        let live = LiveHolders {
+            hotkey_tag_filters: &mut self.library.live_filters,
+        };
+        let result = step(writer, live).map_err(|error| error.to_string());
+        self.landed(result, &Path::root());
+    }
+
+    fn landed(&mut self, result: Result<(), String>, scope: &Path) -> bool {
+        match result {
+            Ok(()) => {
+                self.library.generation += 1;
+                true
+            }
+            Err(error) => {
+                self.report.error(scope.clone(), error);
+                false
+            }
+        }
+    }
 }
 
 /// What the app reaches the machine, its runs and its background work

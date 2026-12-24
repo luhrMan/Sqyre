@@ -702,7 +702,7 @@ fn recording_inserts_as_one_commit() {
         })
         .collect();
     assert_eq!(point_names, ["Rec001"], "{point_names:?}");
-    app.undo_redo(true);
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
     let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
     assert_eq!(
         labels,

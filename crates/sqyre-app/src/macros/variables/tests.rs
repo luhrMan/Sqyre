@@ -145,7 +145,7 @@ fn variables_view_marks_and_gates_a_number_start() {
         },
         decl,
     );
-    assert!(app.commit_ops(vec![created], &Path::root()));
+    assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
     let row = &app.variable_rows[0];
     assert_eq!(row.name, "count");
@@ -279,7 +279,7 @@ fn a_declared_variables_form_shows_on_the_right() {
         },
         decl,
     );
-    assert!(app.commit_ops(vec![created], &Path::root()));
+    assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);

@@ -32,7 +32,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
             },
             Item::default(),
         );
-        assert!(app.commit_ops(vec![op], &Path::root()));
+        assert!(app.core.commit(vec![op], &Path::root()));
         app.refresh_derived();
         let library = app.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
@@ -60,7 +60,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
             },
             VariantImage::png(b"fake png bytes".as_slice()),
         );
-        assert!(app.commit_ops(vec![op], &Path::root()));
+        assert!(app.core.commit(vec![op], &Path::root()));
         app.refresh_derived();
     }
     let icon = app
@@ -190,7 +190,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
         .library()
         .target::<kind::Program>(program_id)
         .expect("program target");
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![Op::create::<Item>(
             InProgram {
                 program: program_target,
@@ -216,7 +216,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
         ("Original", b"one".as_slice()),
         ("Gold", b"gold".as_slice()),
     ] {
-        assert!(app.commit_ops(
+        assert!(app.core.commit(
             vec![Op::create::<VariantImage>(
                 InItem {
                     item: bag_target,
@@ -315,7 +315,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
             EntityName::<kind::Macro>::new(macro_name),
             MacroMeta::default(),
         );
-        assert!(app.commit_ops(vec![op], &Path::root()));
+        assert!(app.core.commit(vec![op], &Path::root()));
     }
     app.refresh_derived();
 
@@ -354,7 +354,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
             .draft::<sqyre_domain::OverlayButton>(target)
             .unwrap();
         draft.value.x = 42.0;
-        assert!(state.commit_ops(vec![Op::update(draft)], &Path::root()));
+        assert!(state.core.commit(vec![Op::update(draft)], &Path::root()));
         state.refresh_derived();
     }
     harness.run_steps(2);
@@ -427,7 +427,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
             EntityName::<kind::Macro>::new(macro_name),
             MacroMeta::default(),
         );
-        assert!(app.commit_ops(vec![op], &Path::root()));
+        assert!(app.core.commit(vec![op], &Path::root()));
     }
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -572,7 +572,7 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
         },
         Item::default(),
     );
-    assert!(app.commit_ops(vec![item_op], &Path::root()));
+    assert!(app.core.commit(vec![item_op], &Path::root()));
     app.refresh_derived();
     let (bag_id, item_target) = {
         let library = app.core.library.handle.library().clone();
@@ -592,7 +592,7 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
         },
         VariantImage::png(b"fake png bytes".as_slice()),
     );
-    assert!(app.commit_ops(vec![variant_op], &Path::root()));
+    assert!(app.core.commit(vec![variant_op], &Path::root()));
     app.refresh_derived();
     let variant_id = app
         .core

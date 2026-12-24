@@ -312,8 +312,7 @@ impl SqyreApp {
                 y: ScalarValue::Int(i64::from(rel_y)),
             },
         );
-        if self.commit_ops(vec![op], &Path::root()) {
-            self.refresh_derived();
+        if self.core.commit(vec![op], &Path::root()) {
             Some(format!("{}~{name}", sqyre_domain::TEMPORARY_PROGRAM))
         } else {
             None
@@ -373,8 +372,7 @@ impl SqyreApp {
             },
             area,
         );
-        if self.commit_ops(vec![op], &Path::root()) {
-            self.refresh_derived();
+        if self.core.commit(vec![op], &Path::root()) {
             Some(format!("{}~{name}", sqyre_domain::TEMPORARY_PROGRAM))
         } else {
             None
@@ -507,8 +505,7 @@ impl SqyreApp {
             slot = rest_slot;
         }
         let scope = Path::macro_(macro_id);
-        if self.commit_ops(ops, &scope) {
-            self.refresh_derived();
+        if self.core.commit(ops, &scope) {
             self.selected_action = Some(actions[0].id);
         }
     }

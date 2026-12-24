@@ -82,11 +82,10 @@ impl SqyreApp {
         };
         let edited_value = draft.value.clone();
         let scope = Path::macro_(macro_id);
-        match self.commit_ops(vec![Op::update(draft)], &scope) {
+        match self.core.commit(vec![Op::update(draft)], &scope) {
             true => {
                 self.core.report.problems.lock().retain_not_at(&scope);
                 self.meta_base = None;
-                self.refresh_derived();
                 self.ensure_meta_draft();
             }
             false => {

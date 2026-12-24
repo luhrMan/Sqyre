@@ -207,11 +207,10 @@ impl SqyreApp {
         };
         let edited_value = draft.value.clone();
         let scope = variable_path(variable_id);
-        match self.commit_ops(vec![Op::update(draft)], &scope) {
+        match self.core.commit(vec![Op::update(draft)], &scope) {
             true => {
                 self.core.report.problems.lock().retain_not_at(&scope);
                 self.var_base = None;
-                self.refresh_derived();
                 self.ensure_var_draft();
             }
             false => {

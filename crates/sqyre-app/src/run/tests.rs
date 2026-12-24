@@ -24,7 +24,7 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
         hotkey: vec![sqyre_domain::Key::F1],
         ..MacroMeta::default()
     };
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![Op::create::<MacroMeta>(
             EntityName::<kind::Macro>::new("Mine"),
             meta
@@ -55,7 +55,7 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
         .draft::<MacroMeta>(farm_target)
         .expect("draft");
     farm_draft.value.hotkey = vec![sqyre_domain::Key::F1];
-    assert!(app.commit_ops(vec![Op::update(farm_draft)], &scope));
+    assert!(app.core.commit(vec![Op::update(farm_draft)], &scope));
     app.refresh_derived();
     app.fired_queue.lock().push(EntityName::new("Farm"));
     app.fired_queue.lock().push(EntityName::new("Mine"));
@@ -309,7 +309,7 @@ fn prompt_pickers_answer_every_kind() {
             Atlas::default(),
         ),
     ];
-    assert!(app.commit_ops(ops, &Path::root()));
+    assert!(app.core.commit(ops, &Path::root()));
     app.refresh_derived();
 
     let prompt = app.prompt_service.clone();
@@ -386,7 +386,7 @@ fn prompt_pickers_answer_every_kind() {
 fn selecting_another_macro_mid_run_keeps_the_running_mark() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     let scope = Path::root();
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![Op::create::<MacroMeta>(
             EntityName::<kind::Macro>::new("Mine"),
             MacroMeta::default(),
@@ -474,7 +474,7 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
             initial_value: "abc".to_string(),
             ..sqyre_domain::VariableDecl::default()
         };
-        assert!(app.commit_ops(
+        assert!(app.core.commit(
             vec![Op::create::<sqyre_domain::VariableDecl>(
                 sqyre_persist::InMacro {
                     macro_: target,

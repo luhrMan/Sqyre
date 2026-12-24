@@ -61,7 +61,7 @@ fn shared_hotkey_app() -> (SqyreApp, tempfile::TempDir) {
         .draft::<MacroMeta>(target.expect("Farm"))
         .expect("draft");
     draft.value.hotkey = hotkey;
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![
             Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Mine"), mine),
             Op::update(draft),

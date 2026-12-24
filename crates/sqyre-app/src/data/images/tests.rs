@@ -507,7 +507,7 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
         },
         SearchArea::default(),
     );
-    assert!(app.commit_ops(vec![created], &Path::root()));
+    assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
     let area_id = app
         .core

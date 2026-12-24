@@ -31,7 +31,7 @@ fn macro_list_search_filters_and_sort_reverses() {
     let scope = Path::root();
     let barn =
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Barn"), MacroMeta::default());
-    assert!(app.commit_ops(vec![barn], &scope));
+    assert!(app.core.commit(vec![barn], &scope));
     app.refresh_derived();
     app.selected_macro = Some(macro_id);
 
@@ -501,7 +501,7 @@ fn macro_list_group_headers_carry_their_programs_icon() {
             tags: vec![TagName::new("Farm")],
         },
     );
-    assert!(app.commit_ops(vec![program], &Path::root()));
+    assert!(app.core.commit(vec![program], &Path::root()));
     let icons = dir.path().join("data/images/process");
     std::fs::create_dir_all(&icons).expect("icons folder");
     std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
@@ -516,7 +516,7 @@ fn macro_list_group_headers_carry_their_programs_icon() {
             ..MacroMeta::default()
         },
     );
-    assert!(app.commit_ops(vec![bake], &Path::root()));
+    assert!(app.core.commit(vec![bake], &Path::root()));
     app.refresh_derived();
     let group_icons = |label: &str| {
         app.macro_rows.iter().find_map(|row| match row {
@@ -626,7 +626,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
             },
             sqyre_domain::VariableDecl::default(),
         );
-        assert!(app.commit_ops(vec![created], &Path::root()));
+        assert!(app.core.commit(vec![created], &Path::root()));
         app.refresh_derived();
         app.apply(vec![Intent::Select(Path::macro_(id))]);
         app.insert_action(sqyre_domain::ActionType::Wait);
@@ -685,7 +685,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
 
     let (mut app, _dir) = ash_selected();
     app.tree_popup = Some(TreePopup::Delays);
-    app.run_command(&Path::root(), Command::New);
+    app.apply(vec![Intent::Run(Path::root(), Command::New)]);
     shows(&app, "New", "New Macro");
 
     let (mut app, _dir) = ash_selected();
@@ -698,13 +698,13 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         Path::root().child(Segment::Index(bad)),
     )]);
     assert!(app.selected_broken.is_some());
-    app.run_command(&Path::root(), Command::New);
+    app.apply(vec![Intent::Run(Path::root(), Command::New)]);
     shows(&app, "New over a broken macro", "New Macro");
 
     let (mut app, _dir) = ash_selected();
     let ash = app.selected_macro.expect("Ash");
     app.tree_popup = Some(TreePopup::Delays);
-    app.run_command(&Path::macro_(ash), Command::Duplicate);
+    app.apply(vec![Intent::Run(Path::macro_(ash), Command::Duplicate)]);
     let copy = app
         .macro_names
         .iter()
@@ -727,4 +727,15 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     app.yaml_text = document("Bad");
     app.apply_yaml();
     shows(&app, "YAML apply", "Bad");
+}
+
+/// A new macro is not mistaken for the settings of the one before it,
+/// changed elsewhere.
+#[test]
+fn a_new_macro_over_open_settings_warns_of_nothing() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &["night"]);
+    app.ensure_meta_draft();
+    app.apply(vec![Intent::Run(Path::root(), Command::New)]);
+    assert_eq!(app.core.report.problems.lock().iter().count(), 0);
 }

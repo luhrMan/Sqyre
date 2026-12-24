@@ -336,11 +336,10 @@ impl SqyreApp {
             },
             VariantImage::png(picked.png.clone()),
         );
-        if !self.commit_ops(vec![op], scope) {
+        if !self.core.commit(vec![op], scope) {
             return;
         }
         self.core.report.problems.lock().retain_not_at(scope);
-        self.refresh_derived();
         let library = self.core.library.handle.library().clone();
         if let Some(variants) = library.variants(item) {
             if let Some((id, _, ())) = variants.entries().find(|(id, _, ())| !before.contains(id)) {
@@ -365,9 +364,8 @@ impl SqyreApp {
             return;
         };
         let op = Op::set_mask_image(mask_target, Some(MaskImage::png(picked.png.clone())));
-        if self.commit_ops(vec![op], scope) {
+        if self.core.commit(vec![op], scope) {
             self.core.report.problems.lock().retain_not_at(scope);
-            self.refresh_derived();
         }
     }
 

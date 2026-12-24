@@ -38,7 +38,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
             },
             item,
         );
-        assert!(state.commit_ops(vec![op], &Path::root()));
+        assert!(state.core.commit(vec![op], &Path::root()));
         state.refresh_derived();
     }
     harness
@@ -121,7 +121,7 @@ fn tree_rows_carry_the_referenced_programs_icon() {
     std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
     let created =
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
-    assert!(app.commit_ops(vec![created], &Path::root()));
+    assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     let root_id = app
@@ -162,7 +162,7 @@ fn tree_rows_carry_the_referenced_programs_icon() {
             action,
         )
     };
-    assert!(app.commit_ops(
+    assert!(app.core.commit(
         vec![
             insert(move_action),
             insert(nav_action),

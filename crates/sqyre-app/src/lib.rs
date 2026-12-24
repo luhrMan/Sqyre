@@ -47,8 +47,7 @@ use sqyre_domain::{
 };
 use sqyre_executor::Launch;
 use sqyre_persist::{
-    DataDir, Draft, LibraryHandle, ListSort, LiveHolders, Op, PersistError, Replace, Retained,
-    Settings,
+    DataDir, Draft, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings,
 };
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
@@ -236,6 +235,8 @@ pub struct SqyreApp {
     primary_resolution: Option<Resolution>,
     tree_rows: Vec<sqyre_ui::TreeRow>,
     recomputes: u64,
+    /// The library generation the derived caches were built from.
+    refreshed: u64,
     /// The panic key last pushed to the bridges.
     pushed_panic: Option<Option<sqyre_domain::Key>>,
     /// The page showing now; the only "is it showing" state (no back stack).
@@ -536,6 +537,7 @@ impl SqyreApp {
             core: Core {
                 library: LibraryData {
                     handle,
+                    generation: 0,
                     data_dir: data_dir.clone(),
                     live_filters,
                     lookup,
@@ -591,6 +593,7 @@ impl SqyreApp {
             primary_resolution,
             tree_rows: Vec::new(),
             recomputes: 0,
+            refreshed: 0,
             pushed_panic: None,
             page: PageKind::Macros,
             data_tab: DataTab::Programs,
@@ -762,7 +765,7 @@ impl SqyreApp {
                     .err()
                     .map(|error| error.to_string());
         }
-        self.core.library.handle = handle;
+        self.core.library.replace(handle);
         self.selected_macro = None;
         self.selected_action = None;
         self.selected_broken = None;
@@ -803,7 +806,6 @@ impl SqyreApp {
                 .lock()
                 .error(Path::root(), format!("Could not seed General: {message}"));
         }
-        self.refresh_derived();
     }
 
     /// Apply the tray menu's picks queued since the last frame
@@ -846,9 +848,20 @@ impl SqyreApp {
         );
     }
 
-    /// Rebuild every derived cache from the library. Called on a
-    /// commit (and once at load), never per frame.
+    /// Refresh when the library changed since the last time: after each
+    /// intent, and after each poll or overlay event that can commit.
+    /// Handlers only commit, so until one returns the library is what
+    /// it reads, never a derived row.
+    fn refresh_if_changed(&mut self) {
+        if self.refreshed != self.core.library.generation {
+            self.refresh_derived();
+        }
+    }
+
+    /// Rebuild every derived cache from the library. Called when it
+    /// changed (and once at load), never per frame.
     fn refresh_derived(&mut self) {
+        self.refreshed = self.core.library.generation;
         self.overlay_dirty = true;
         self.recomputes += 1;
         let library = self.core.library.handle.library().clone();
@@ -1221,44 +1234,6 @@ impl SqyreApp {
         }
     }
 
-    /// Preview and commit `ops` as one step, reporting any refusal or
-    /// save failure as a problem at `scope`. Returns whether the
-    /// commit landed; callers refresh their derived caches on `true`.
-    fn commit_ops(&mut self, ops: Vec<Op>, scope: &Path) -> bool {
-        let Some(writer) = self.core.library.handle.writer() else {
-            self.core.report.problems.lock().error(
-                scope.clone(),
-                "the library did not load, so nothing was saved",
-            );
-            return false;
-        };
-        let live = LiveHolders {
-            hotkey_tag_filters: &mut self.core.library.live_filters,
-        };
-        let checked = match writer.preview(ops, &live) {
-            Ok(checked) => checked,
-            Err(error) => {
-                self.core
-                    .report
-                    .problems
-                    .lock()
-                    .error(scope.clone(), error.to_string());
-                return false;
-            }
-        };
-        match checked.commit(live) {
-            Ok(_) => true,
-            Err(error) => {
-                self.core
-                    .report
-                    .problems
-                    .lock()
-                    .error(scope.clone(), error.to_string());
-                false
-            }
-        }
-    }
-
     /// Open a shell surface by its path (the palette, the Add
     /// Action picker, an action's Logs window).
     fn open_path(&mut self, path: &Path) {
@@ -1328,32 +1303,6 @@ impl SqyreApp {
                     path: path.clone(),
                 });
             }
-        }
-    }
-
-    fn undo_redo(&mut self, undo: bool) {
-        let Some(writer) = self.core.library.handle.writer() else {
-            self.core.report.error(
-                Path::root(),
-                "the library did not load, so nothing can be undone",
-            );
-            return;
-        };
-        let live = LiveHolders {
-            hotkey_tag_filters: &mut self.core.library.live_filters,
-        };
-        let result = if undo {
-            writer.undo(live)
-        } else {
-            writer.redo(live)
-        };
-        match result {
-            Ok(()) => {
-                // An open draft rebases onto the undone/redone value in
-                // refresh_derived (or is dropped there if its action is gone).
-                self.refresh_derived();
-            }
-            Err(error) => self.core.report.error(Path::root(), error.to_string()),
         }
     }
 
@@ -2181,8 +2130,8 @@ impl SqyreApp {
                     }
                 }
             }
-            Command::Undo => self.undo_redo(true),
-            Command::Redo => self.undo_redo(false),
+            Command::Undo => self.core.undo(),
+            Command::Redo => self.core.redo(),
             Command::Rename => {
                 if let Some(target) = data_target_at(path) {
                     self.rename_data(target);
@@ -2354,8 +2303,10 @@ impl App for SqyreApp {
         // and the grab, in frames that raise no intent.
         self.poll_key_record();
         self.poll_screen_pick();
+        self.refresh_if_changed();
         if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
             self.insert_recorded(started, &events);
+            self.refresh_if_changed();
         }
         let _ = self.core.platform.bridges.recording.take_cancelled();
         self.sync_overlay_frame();
@@ -2369,6 +2320,7 @@ impl App for SqyreApp {
         self.poll_window_picker();
         self.sync_image_pick();
         self.poll_image_pick();
+        self.refresh_if_changed();
         let palette_open_now = self.palette_open && !self.palette_seen_open;
         self.palette_seen_open = self.palette_open;
         let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
@@ -3019,6 +2971,7 @@ impl App for SqyreApp {
                 Intent::Edited(path) => self.edited(&path),
                 Intent::MoveAction(moved) => self.move_action(moved),
             }
+            self.refresh_if_changed();
         }
         // The search row's sort toggle edits `macro_sort` in place during
         // the frame; fold it back into the persisted choice here.

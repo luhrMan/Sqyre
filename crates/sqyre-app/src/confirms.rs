@@ -289,9 +289,7 @@ impl SqyreApp {
         let Some((op, _)) = self.delete_op_for(path) else {
             return;
         };
-        if self.commit_ops(vec![op], path) {
-            self.refresh_derived();
-        }
+        self.core.commit(vec![op], path);
     }
 
     /// The ops a pending rename commits under `replace` (`None`
@@ -446,8 +444,7 @@ impl SqyreApp {
             self.request_replace(pending.clone(), scope.clone());
             return false;
         }
-        if self.commit_ops(ops, scope) {
-            self.refresh_derived();
+        if self.core.commit(ops, scope) {
             self.after_rename(pending);
             true
         } else {
@@ -540,8 +537,7 @@ impl SqyreApp {
         };
         let scope = pending.path.clone();
         if let Some(ops) = self.pending_rename_ops(&pending.rename, Some(choice)) {
-            if self.commit_ops(ops, &scope) {
-                self.refresh_derived();
+            if self.core.commit(ops, &scope) {
                 self.after_rename(&pending.rename);
             }
         }

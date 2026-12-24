@@ -225,9 +225,8 @@ impl SqyreApp {
         }
         let before = existing_macro_ids(self.core.library.handle.library());
         let op = Op::replace_macro_document(None, decoded_name, decoded);
-        if self.commit_ops(vec![op], &Path::root()) {
+        if self.core.commit(vec![op], &Path::root()) {
             self.ai_import.clear();
-            self.refresh_derived();
             self.select_new_macro(&before);
             self.macro_view = MacroCenterKind::Tree;
         }
