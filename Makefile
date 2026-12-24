@@ -3,7 +3,7 @@
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
 .PHONY: all sqyre probe overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
 	coverage coverage-floors check check-fmt check-no-test-support diff-quality agent-review fmt clippy deny machete \
-	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
+	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-image android-emulator android-emulator-headless android-emulator-stop help
 
 ROOT := $(abspath .)
 BIN := $(abspath bin)
@@ -121,6 +121,7 @@ help:
 	@echo "  android      - fmt + check, then sideload APK -> $(BIN)/sqyre-debug.apk"
 	@echo "                 (arm64-v8a + x86_64; ANDROID_ABIS=…; ANDROID_PROFILE=release;"
 	@echo "                 see docs/ANDROID.md)"
+	@echo "  android-image - rebuild the sqyre-dev-android image when its Dockerfile has changed"
 	@echo "  android-emulator - boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy"
 	@echo "                 (Docker fallback without the SDK)"
 	@echo "  android-emulator-headless - same without a window (scripts/android/emulator.sh screenshot|adb)"
@@ -254,6 +255,10 @@ bench:
 # Compile-only Android check (devcontainer): sqyre-app and platform crates.
 android-check:
 	@CARGO_FLAGS="$(CARGO_FLAGS)" bash scripts/android/check.sh
+
+# Rebuild sqyre-dev-android when .devcontainer/Dockerfile has changed.
+android-image:
+	@bash scripts/android/image.sh
 
 android: release-gate
 	@bash scripts/android/build-apk.sh

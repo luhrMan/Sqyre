@@ -172,6 +172,7 @@ When a build or packaging requirement changes (Make targets, Dockerfiles, CI rel
 
 - New host tools go in `.devcontainer/Dockerfile`, installed with `cargo install --locked` when they are Rust tools; it is also the CI Linux image. A tool used only inside a nested build image stays in that image.
 - Targets that run Docker (`make windows`, AppImage/Flatpak fallbacks) need Docker-outside-of-Docker in both devcontainer.json files; nested `docker run -v` mounts go through `scripts/lib/docker-host-path.sh`.
+- The desktop, Android and CI Linux images are stages of one file, `.devcontainer/Dockerfile`, so one edit there updates them all, but only when they are rebuilt: after pulling a change to it, use **Rebuild Container** for a devcontainer. `sqyre-dev-android` is rebuilt by `make android-emulator` or `make android-image`.
 - A toolchain bump changes `rust-toolchain.toml`, `ARG RUST_VERSION` in `.devcontainer/Dockerfile` and `scripts/windows/Dockerfile`, and every `dtolnay/rust-toolchain@…` in `.github/workflows/main.yml` together.
 
 ---
