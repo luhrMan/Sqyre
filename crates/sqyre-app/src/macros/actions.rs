@@ -120,7 +120,7 @@ fn containing_list_of(
 }
 
 /// `root` and every action under it, in tree order.
-fn action_ids(root: &Action) -> Vec<EntityId<kind::Action>> {
+pub(crate) fn action_ids(root: &Action) -> Vec<EntityId<kind::Action>> {
     let mut ids = Vec::new();
     root.walk(&mut |action| ids.push(action.id));
     ids
@@ -317,15 +317,24 @@ impl SqyreApp {
         let scope = Path::macro_(macro_id);
         let insert = Op::create::<Action>(sqyre_persist::InTree { parent, slot }, blank);
         if self.core.commit(vec![insert], &scope) {
-            self.draft.clear();
-            // The commit gives the action its own identity.
-            let library = self.core.library.handle.library();
-            if let Some((_, macro_)) = library.macros().by_id(macro_id) {
-                self.selected_action = action_ids(&macro_.root)
-                    .into_iter()
-                    .find(|id| !before.contains(id));
-            }
+            self.select_created(macro_id, &before);
             self.tree_popup = None;
+        }
+    }
+
+    /// Select the first action a commit added to the macro whose
+    /// actions were `before`: the commit gives each its own identity.
+    pub(crate) fn select_created(
+        &mut self,
+        macro_id: EntityId<kind::Macro>,
+        before: &[EntityId<kind::Action>],
+    ) {
+        self.draft.clear();
+        let library = self.core.library.handle.library();
+        if let Some((_, macro_)) = library.macros().by_id(macro_id) {
+            self.selected_action = action_ids(&macro_.root)
+                .into_iter()
+                .find(|id| !before.contains(id));
         }
     }
 

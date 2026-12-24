@@ -33,8 +33,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 ### Prompts
 
 - Every blocking question is one untitled prompt: its body says what it asks and ends in its buttons.
-- Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
-- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel.
+- Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. A finished macro recording asks before it is added ([recording-input.md](recording-input.md)). Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
+- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel. Esc does nothing in a finished recording's prompt ([recording-input.md](recording-input.md)).
 
 ### Text that does not fit
 
@@ -54,7 +54,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where a reference field's picker shows as the field's selected part → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::form_rows_fit_the_window`
-- the one where a tree popup, Logs, the palette, the chooser, a key recorder, a delete confirm, a taken-name prompt or a run's Prompt is open and any other of them opens → only the new one is open, and the one it closed is cancelled
+- the one where a tree popup, Logs, the palette, the chooser, a key recorder, a delete confirm, a finished recording's prompt, a taken-name prompt or a run's Prompt is open and any other of them opens → only the new one is open, and the one it closed is cancelled
   `Test: crates/sqyre-app/src/surfaces/tests.rs::opening_any_surface_closes_the_one_that_was_open`
 - the one where the window picker is open and the palette opens, or the other way round → only the new one is open
   `Test: crates/sqyre-app/src/surfaces/tests.rs::the_window_picker_and_the_palette_close_each_other`

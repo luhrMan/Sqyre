@@ -29,6 +29,7 @@ fn open(app: &SqyreApp) -> Vec<Surface> {
             Surface::Recording,
             app.core.platform.bridges.recording.is_armed(),
         ),
+        (Surface::Recorded, app.pending_recording.is_some()),
         (Surface::DeletePrompt, app.pending_delete.is_some()),
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
         (Surface::RunPrompt, app.prompt_service.pending().is_some()),
@@ -126,6 +127,14 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
         Surface::Palette => app.open_path(&palette_path()),
         Surface::Chooser => fire_shared_hotkey(app),
         Surface::KeyRecorder => app.begin_key_record(KeyRecordOrigin::Action(Vec::new()), false),
+        Surface::Recorded => {
+            let recording = app.core.platform.bridges.recording.clone();
+            recording.arm();
+            recording.on_button(sqyre_domain::MouseButton::Left, true);
+            recording.on_escape();
+            let (started, events) = recording.take_finished().expect("finished");
+            app.ask_recorded(started, events);
+        }
         Surface::DeletePrompt => app.run_command(&Path::macro_(farm), Command::Delete),
         Surface::ReplacePrompt => app.request_replace(
             PendingRename::Macro {
@@ -145,12 +154,13 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     }
 }
 
-const ON_THE_MACROS_PAGE: [Surface; 8] = [
+const ON_THE_MACROS_PAGE: [Surface; 9] = [
     Surface::TreePopup,
     Surface::Logs,
     Surface::Palette,
     Surface::Chooser,
     Surface::KeyRecorder,
+    Surface::Recorded,
     Surface::DeletePrompt,
     Surface::ReplacePrompt,
     Surface::RunPrompt,

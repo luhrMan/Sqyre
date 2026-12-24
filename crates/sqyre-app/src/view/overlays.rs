@@ -617,6 +617,23 @@ pub fn menu_path() -> Path {
     Path::named("menu")
 }
 
+/// Add `lines` to a prompt's `text`, one bullet each: the first
+/// twelve, then how many more there are.
+pub(crate) fn push_listed(text: &mut String, lines: &[String]) {
+    const SHOWN: usize = 12;
+    for line in lines.iter().take(SHOWN) {
+        text.push_str(&format!("\n• {line}"));
+    }
+    if lines.len() > SHOWN {
+        text.push_str(&format!("\n…and {} more", lines.len() - SHOWN));
+    }
+}
+
+/// Where a finished recording asks to be added.
+pub fn recorded_path() -> Path {
+    Path::named("recorded")
+}
+
 /// The key recorder's prompt contents (`recording-input.md`):
 /// the chord last pressed in words (empty until a key goes
 /// down), and whether Save is enabled.
@@ -639,6 +656,8 @@ pub struct ShellOverlaysView<'a> {
     pub chooser_rows: Option<&'a [ChooserRow]>,
     /// The key recorder's prompt (`recording-input.md`), while open.
     pub key_record: Option<KeyRecordView>,
+    /// What a finished recording asks before it is added.
+    pub recorded: Option<&'a str>,
     /// The Logs window's open state (its close button writes it).
     pub logs_open: &'a mut bool,
     pub logs: Option<LogsWindowView<'a>>,
@@ -773,6 +792,31 @@ impl View for ShellOverlaysView<'_> {
                     let path = cx.child_path(Segment::Field("key-record-cancel"));
                     cx.intent(Intent::Edited(path));
                 }
+            });
+        }
+        if let Some(message) = self.recorded {
+            // Not a `confirm_prompt`, which Esc cancels: the Esc that
+            // ended the recording must not drop it
+            // (recording-input.md).
+            cx.prompt_dialog(&recorded_path(), |cx| {
+                cx.text(message);
+                if cx.take_enter() {
+                    cx.intent(Intent::Confirm(recorded_path()));
+                }
+                cx.horizontal(|cx| {
+                    if cx.icon_button_kind(
+                        ButtonIcon::Glyph(glyph::PLUS),
+                        "Add",
+                        sqyre_ui::ButtonKind::Create,
+                        true,
+                        "",
+                    ) {
+                        cx.intent(Intent::Confirm(recorded_path()));
+                    }
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                        cx.intent(Intent::Close(recorded_path()));
+                    }
+                });
             });
         }
         if let Some(replace) = &self.replace {

@@ -72,7 +72,7 @@ use draft_slot::{DraftSlot, Rebased};
 use field_path::{ref_field_at, set_ref_field};
 use macros::actions::RefPicker;
 use macros::builders::YamlSource;
-use macros::capture::{KeyRecord, ScreenPick};
+use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
 use palette::PaletteEntry;
 use permissions::mark_portal_revoked;
@@ -90,9 +90,9 @@ use view::macros::{
     VariableRow, VariablesCenterView, YamlBuilderView,
 };
 use view::overlays::{
-    chooser_path, menu_path, palette_path, replace_path, run_prompt_path, ChooserRow,
-    LogDisplayRow, LogsWindowView, PromptDisplayQuestion, ReplacePromptView, RunPromptView,
-    ShellOverlaysView,
+    chooser_path, menu_path, palette_path, recorded_path, replace_path, run_prompt_path,
+    ChooserRow, LogDisplayRow, LogsWindowView, PromptDisplayQuestion, ReplacePromptView,
+    RunPromptView, ShellOverlaysView,
 };
 use view::settings::{PermissionRowView, PermissionsView, SettingsPageView, SettingsSection};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
@@ -157,6 +157,8 @@ pub struct SqyreApp {
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
     pending_replace: Option<PendingReplace>,
+    /// A finished recording awaiting its answer.
+    pending_recording: Option<PendingRecording>,
     rename_text: String,
     running: Option<JobId>,
     running_macro: Option<EntityName<kind::Macro>>,
@@ -575,6 +577,7 @@ impl SqyreApp {
             draft: DraftSlot::default(),
             pending_delete: None,
             pending_replace: None,
+            pending_recording: None,
             rename_text: String::new(),
             running: None,
             running_macro: None,
@@ -773,6 +776,7 @@ impl SqyreApp {
         self.selected_variant = None;
         self.renaming_variant = None;
         self.pending_delete = None;
+        self.pending_recording = None;
         self.logs_action = None;
         self.logs_open = false;
         self.logs_for = None;
@@ -2197,8 +2201,7 @@ impl App for SqyreApp {
         self.poll_screen_pick();
         self.refresh_if_changed();
         if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
-            self.insert_recorded(started, &events);
-            self.refresh_if_changed();
+            self.ask_recorded(started, events);
         }
         let _ = self.core.platform.bridges.recording.take_cancelled();
         self.sync_overlay_frame();
@@ -2649,6 +2652,10 @@ impl App for SqyreApp {
                     },
                     can_save: !record.chord.is_empty(),
                 }),
+            recorded: self
+                .pending_recording
+                .as_ref()
+                .map(|recording| recording.message.as_str()),
             logs_open: &mut self.logs_open,
             logs: self.logs_action.map(|action_id| LogsWindowView {
                 path: Path::action(action_id).child(Segment::Named("logs")),
@@ -2675,6 +2682,7 @@ impl App for SqyreApp {
             }),
             suspended: self.core.platform.bridges.recording.status().is_some()
                 || self.pending_delete.is_some()
+                || self.pending_recording.is_some()
                 || self.pending_replace.is_some()
                 || self.key_record.is_some(),
             popup_open: self.tree_popup.is_some(),
@@ -2838,6 +2846,9 @@ impl App for SqyreApp {
                     {
                         self.close_surface(Surface::WindowPicker);
                     }
+                    if path == recorded_path() {
+                        self.close_surface(Surface::Recorded);
+                    }
                     if path == replace_path() {
                         self.close_surface(Surface::ReplacePrompt);
                     }
@@ -2855,6 +2866,8 @@ impl App for SqyreApp {
                 Intent::Confirm(path) => {
                     if path == run_prompt_path() {
                         self.confirm_prompt();
+                    } else if path == recorded_path() {
+                        self.add_recorded();
                     } else {
                         self.confirm_delete(&path);
                     }

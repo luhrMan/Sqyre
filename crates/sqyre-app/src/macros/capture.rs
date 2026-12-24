@@ -12,8 +12,11 @@ use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{Path, Segment};
 
 use crate::field_path::{coord_target_at, key_field_at, set_coord_field, set_key_field};
+use crate::macros::actions::action_ids;
 use crate::macros::meta::macro_setting_segments;
 use crate::surfaces::Surface;
+use crate::view::overlays::push_listed;
+use crate::view::summary::build_tree_rows;
 use crate::{recorder, SqyreApp};
 
 /// Where a key recording goes when saved (`recording-input.md`):
@@ -42,6 +45,16 @@ pub(crate) struct KeyRecord {
 pub(crate) struct ScreenPick {
     pub(crate) segments: Vec<Segment>,
     pub(crate) path: Path,
+}
+
+/// A finished recording waiting for its answer.
+pub(crate) struct PendingRecording {
+    started: std::time::Instant,
+    /// Made into actions again when added: their Temporary points
+    /// take names that are free then, not when the prompt opened.
+    events: Vec<sqyre_bridges::RecordEvent>,
+    /// What the prompt asks, the actions listed.
+    pub(crate) message: String,
 }
 
 impl SqyreApp {
@@ -406,24 +419,65 @@ impl SqyreApp {
         (index, rel_x, rel_y)
     }
 
-    /// A finished recording becomes actions (and their Temporary
-    /// points) inserted at the selected place, as one commit.
-    pub(crate) fn insert_recorded(
+    /// Ask whether to add a finished recording, listing the actions it
+    /// made.
+    pub(crate) fn ask_recorded(
         &mut self,
         started: std::time::Instant,
-        events: &[sqyre_bridges::RecordEvent],
+        events: Vec<sqyre_bridges::RecordEvent>,
     ) {
-        use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
-        let Some(macro_id) = self.selected_macro else {
+        let (actions, _) = self.recorded_actions(started, &events);
+        if actions.is_empty() {
             return;
-        };
+        }
+        let count = actions.len();
+        let noun = if count == 1 { "action" } else { "actions" };
+        let mut message = format!("Add {count} recorded {noun}?");
+        let lines: Vec<String> = actions
+            .iter()
+            .flat_map(build_tree_rows)
+            .map(|row| format!("{} {}", row.label, row.pills.join(" ")))
+            .collect();
+        push_listed(&mut message, &lines);
+        self.opening(Surface::Recorded, None);
+        self.pending_recording = Some(PendingRecording {
+            started,
+            events,
+            message,
+        });
+    }
+
+    /// Add the recording that was asked about. One that could not be
+    /// added is still there to add.
+    pub(crate) fn add_recorded(&mut self) {
+        if self.refused_by_run(Path::root(), "add the recording") {
+            return;
+        }
+        if let Some(recording) = self.pending_recording.take() {
+            if !self.insert_recorded(&recording) {
+                self.pending_recording = Some(recording);
+            }
+        }
+    }
+
+    /// The actions a recording's events make, and the Temporary points
+    /// they name.
+    fn recorded_actions(
+        &self,
+        started: std::time::Instant,
+        events: &[sqyre_bridges::RecordEvent],
+    ) -> (Vec<Action>, Vec<recorder::TempPoint>) {
+        use sqyre_domain::NameKey;
         let thresholds = recorder::Thresholds {
             wait_ms: i64::from(self.core.settings.value.runtime.record_wait_threshold_ms),
             move_min_px: self.core.settings.value.runtime.record_move_min_distance,
             tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
         };
-        let library = self.core.library.handle.library().clone();
-        let used_names: HashSet<String> = library
+        let used_names: HashSet<String> = self
+            .core
+            .library
+            .handle
+            .library()
             .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
             .map(|program| {
                 program
@@ -438,16 +492,24 @@ impl SqyreApp {
                     .collect()
             })
             .unwrap_or_default();
-        let (actions, points) =
-            recorder::events_to_actions(events, started, &thresholds, &used_names);
-        if actions.is_empty() {
-            return;
-        }
+        recorder::events_to_actions(events, started, &thresholds, &used_names)
+    }
+
+    /// Insert a recording's actions at the selected place, with their
+    /// Temporary points, as one commit. Whether it landed.
+    fn insert_recorded(&mut self, recording: &PendingRecording) -> bool {
+        use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
+        let (actions, points) = self.recorded_actions(recording.started, &recording.events);
+        let Some(macro_id) = self.selected_macro else {
+            return false;
+        };
+        let library = self.core.library.handle.library().clone();
         let root = library
             .macros()
             .by_id(macro_id)
             .map(|(_, macro_)| macro_.root.clone())
             .expect("selected macro");
+        let before = action_ids(&root);
         let (list, base_slot) = self.insert_place(&root);
         // Created actions get fresh identities when the commit applies
         // them, so later inserts cannot slot After an earlier insert;
@@ -468,7 +530,7 @@ impl SqyreApp {
                     Path::macro_(macro_id),
                     "The Temporary program is missing, so the recording was not inserted",
                 );
-                return;
+                return false;
             };
             let monitors = self.core.platform.adapters.monitors.monitors();
             let resolution = self
@@ -497,16 +559,18 @@ impl SqyreApp {
                 ));
             }
         }
-        for action in &actions {
+        for action in actions {
             ops.push(Op::create::<Action>(
                 sqyre_persist::InTree { parent: list, slot },
-                action.clone(),
+                action,
             ));
             slot = rest_slot;
         }
         let scope = Path::macro_(macro_id);
-        if self.core.commit(ops, &scope) {
-            self.selected_action = Some(actions[0].id);
+        let landed = self.core.commit(ops, &scope);
+        if landed {
+            self.select_created(macro_id, &before);
         }
+        landed
     }
 }

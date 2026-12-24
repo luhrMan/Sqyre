@@ -22,13 +22,15 @@ pub(crate) enum Surface {
     KeyRecorder,
     /// The macro recording's own prompt.
     Recording,
+    /// Whether to add a finished recording.
+    Recorded,
     DeletePrompt,
     ReplacePrompt,
     RunPrompt,
 }
 
 impl Surface {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::TreePopup,
         Self::Logs,
         Self::Palette,
@@ -37,6 +39,7 @@ impl Surface {
         Self::Chooser,
         Self::KeyRecorder,
         Self::Recording,
+        Self::Recorded,
         Self::DeletePrompt,
         Self::ReplacePrompt,
         Self::RunPrompt,
@@ -99,6 +102,7 @@ impl SqyreApp {
                     self.core.platform.bridges.recording.cancel();
                 }
             }
+            Surface::Recorded => self.pending_recording = None,
             Surface::DeletePrompt => self.pending_delete = None,
             Surface::ReplacePrompt => self.pending_replace = None,
             Surface::RunPrompt => {

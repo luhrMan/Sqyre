@@ -1,6 +1,7 @@
 //! What every command's enablement depends on besides its own target.
 
 use sqyre_persist::{LibraryHandle, UndoState};
+use sqyre_ui::Path;
 
 use crate::SqyreApp;
 
@@ -23,6 +24,19 @@ impl Gate {
 }
 
 impl SqyreApp {
+    /// Whether a run refuses a prompt's answer that would change the
+    /// library (`shell.md`): one can start while the prompt waits. The
+    /// prompt stays, and a problem at `scope` says why.
+    pub(crate) fn refused_by_run(&self, scope: Path, answer: &str) -> bool {
+        let refused = self.gate().running;
+        if refused {
+            self.core
+                .report
+                .error(scope, format!("Stop the run to {answer}"));
+        }
+        refused
+    }
+
     pub(crate) fn gate(&self) -> Gate {
         let (writable, undo) = match &self.core.library.handle {
             LibraryHandle::Writable(writer) => (true, writer.undo_state()),

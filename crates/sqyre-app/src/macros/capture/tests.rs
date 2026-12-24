@@ -4,8 +4,10 @@ use sqyre_domain::{ActionKind, NameKey};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::macros::capture::{KeyRecord, KeyRecordOrigin};
+use crate::test_support::refuse_saves;
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
 use crate::view::macros::{macro_settings_path, TreePopup};
+use crate::view::overlays::recorded_path;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -650,68 +652,146 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     );
 }
 
-/// A finished recording inserts its actions and their Temporary
-/// points as one commit — one undo step removes the lot.
-#[test]
-fn recording_inserts_as_one_commit() {
+/// Farm with one click recorded and Esc pressed, a frame later.
+fn click_recorded() -> (SqyreApp, tempfile::TempDir) {
     use sqyre_domain::MouseButton;
+    let (mut app, dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    let recording = app.core.platform.bridges.recording.clone();
+    recording.arm();
+    recording.pointer_at(100, 100);
+    recording.on_button(MouseButton::Left, true);
+    recording.on_button(MouseButton::Left, false);
+    assert!(recording.on_escape(), "esc finished it");
+    let _ = app.frame();
+    (app, dir)
+}
+
+fn tree_labels(app: &SqyreApp) -> Vec<&str> {
+    app.tree_rows.iter().map(|row| row.label.as_str()).collect()
+}
+
+/// The names of the Temporary program's points.
+fn temporary_points(app: &SqyreApp) -> Vec<String> {
+    let library = app.core.library.handle.library();
+    library
+        .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
+        .expect("temporary program seeded")
+        .coordinates
+        .values()
+        .flat_map(|bucket| bucket.points.entries())
+        .map(|(_, name, _)| name.as_str().to_string())
+        .collect()
+}
+
+#[test]
+fn a_recording_is_added_as_one_commit_when_asked() {
+    let (mut app, _dir) = click_recorded();
+    let asked = app
+        .pending_recording
+        .as_ref()
+        .expect("asks")
+        .message
+        .clone();
+    let (moved, pressed) = (asked.find("Move"), asked.find("Press"));
+    assert!(moved.is_some() && moved < pressed, "in order: {asked}");
+    assert_eq!(tree_labels(&app), ["Loop"], "not added yet");
+
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(app.pending_recording.is_none());
+    let labels = tree_labels(&app);
+    assert_eq!(labels.len(), 3, "{labels:?}");
+    assert!(labels[1].contains("Move") && labels[2].contains("Press"));
+    assert_eq!(temporary_points(&app), ["Rec001"]);
+    let selected = app.selected_action.map(sqyre_ui::TreeNode::Action);
+    assert_eq!(
+        selected,
+        Some(app.tree_rows[1].node),
+        "the first is selected"
+    );
+
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+    assert_eq!(tree_labels(&app), ["Loop"], "one undo removes it all");
+    assert!(temporary_points(&app).is_empty());
+}
+
+#[test]
+fn a_cancelled_recording_leaves_nothing_behind() {
+    for end in [
+        Intent::Close(recorded_path()),
+        Intent::Open(crate::view::overlays::palette_path()),
+    ] {
+        let (mut app, _dir) = click_recorded();
+        app.apply(vec![end]);
+        assert!(app.pending_recording.is_none());
+        app.apply(vec![Intent::Confirm(recorded_path())]);
+        assert_eq!(tree_labels(&app), ["Loop"]);
+        assert!(temporary_points(&app).is_empty());
+    }
+}
+
+#[test]
+fn a_recording_names_its_points_when_it_is_added() {
+    let (mut app, _dir) = click_recorded();
+    app.create_temp_point(5, 5).expect("a pick lands");
+    assert_eq!(temporary_points(&app), ["Rec001"]);
+
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert_eq!(temporary_points(&app), ["Rec001", "Rec002"]);
+    let labels = tree_labels(&app);
+    assert!(labels[1].contains("Rec002"), "its own point: {labels:?}");
+}
+
+#[test]
+fn a_recording_waits_for_a_run_to_end() {
+    let (mut app, _dir) = click_recorded();
+    app.launch_selected();
+    assert!(app.running.is_some());
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(app.pending_recording.is_some(), "still there to add");
+    assert_eq!(tree_labels(&app), ["Loop"]);
+
+    app.running = None;
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert_eq!(tree_labels(&app).len(), 3);
+}
+
+#[test]
+fn an_empty_recording_asks_nothing() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
     app.core.platform.bridges.recording.arm();
-    app.core.platform.bridges.recording.pointer_at(100, 100);
-    app.core
-        .platform
-        .bridges
-        .recording
-        .on_button(MouseButton::Left, true);
-    app.core
-        .platform
-        .bridges
-        .recording
-        .on_button(MouseButton::Left, false);
-    assert!(
-        app.core.platform.bridges.recording.on_escape(),
-        "esc finished it"
-    );
-    let _frame = app.frame();
-    let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
-    assert!(
-        labels.iter().any(|l| l.contains("Move")),
-        "{labels:?} problems: {:?}",
-        app.core
-            .report
-            .problems
-            .lock()
-            .iter()
-            .map(|p| p.message.clone())
-            .collect::<Vec<_>>()
-    );
-    assert!(labels.iter().any(|l| l.contains("Press")), "{labels:?}");
-    let temporary = app
-        .core
-        .library
-        .handle
-        .library()
-        .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
-        .expect("temporary program seeded");
-    let point_names: Vec<String> = temporary
-        .coordinates
-        .values()
-        .flat_map(|bucket| {
-            bucket
-                .points
-                .entries()
-                .map(|(_, name, _)| name.as_str().to_string())
-        })
-        .collect();
-    assert_eq!(point_names, ["Rec001"], "{point_names:?}");
-    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
-    let labels: Vec<&str> = app.tree_rows.iter().map(|r| r.label.as_str()).collect();
-    assert_eq!(
-        labels,
-        ["Loop"],
-        "one undo removes the recording: {labels:?}"
-    );
+    app.core.platform.bridges.recording.on_escape();
+    let _ = app.frame();
+    assert!(app.pending_recording.is_none());
+}
+
+#[test]
+fn a_recording_whose_save_fails_can_be_added_again() {
+    let (mut app, _dir) = click_recorded();
+    let refused = refuse_saves(&app);
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(app.pending_recording.is_some(), "still there to add");
+    assert_eq!(tree_labels(&app), ["Loop"]);
+    drop(refused);
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert_eq!(tree_labels(&app).len(), 3);
+}
+
+/// The prompt itself: Esc leaves it, and its Add button adds.
+#[test]
+fn the_recording_prompt_shows_and_adds() {
+    let (app, _dir) = click_recorded();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    assert!(harness.has_label_contains("Add 2 recorded actions?"));
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(2);
+    assert!(harness.has_label_contains("Add 2 recorded actions?"));
+    harness.click_label("Add");
+    harness.run_steps(2);
+    assert_eq!(tree_labels(harness.state()).len(), 3);
+    assert!(!harness.has_label_contains("recorded actions?"));
 }
 
 /// Capture polling keeps running on every page (shell.md): a
