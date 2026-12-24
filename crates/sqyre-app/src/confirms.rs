@@ -68,15 +68,7 @@ pub(crate) struct PendingReplace {
 
 impl SqyreApp {
     pub(crate) fn rename_selected(&mut self, path: &Path) {
-        let Some(id) = path
-            .segments()
-            .iter()
-            .find_map(|segment| match segment {
-                Segment::Macro(id) => Some(*id),
-                _ => None,
-            })
-            .or(self.selected_macro)
-        else {
+        let Some(id) = self.macro_at(path) else {
             return;
         };
         let new_name = EntityName::<kind::Macro>::new(self.macro_name.text.trim().to_string());

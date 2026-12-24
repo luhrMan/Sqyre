@@ -1322,6 +1322,12 @@ impl<'a> ShowCx<'a> {
         outcome
     }
 
+    /// What a list with no rows says: `empty`, or that nothing
+    /// matches a typed `query` (`lists.md`).
+    pub fn empty_list(&mut self, query: &str, empty: &str) {
+        self.text(&widgets::list::empty_text(query, empty));
+    }
+
     /// The row ↑/↓ moves the selection to in a short list of `len`
     /// rows, one of which holds the focus (`lists.md`).
     pub fn step_row(&mut self, selected: Option<usize>, len: usize) -> Option<usize> {
@@ -1589,6 +1595,13 @@ impl<'a> ShowCx<'a> {
         });
     }
 
+    /// The prompt that asks before `path` is deleted.
+    pub fn delete_prompt(&mut self, path: &Path, message: &str) {
+        let icon = ButtonIcon::Glyph(glyph::TRASH);
+        let danger = crate::widgets::ButtonKind::Danger;
+        self.confirm_prompt(path, message, "Delete", icon, danger);
+    }
+
     /// What [`Self::confirm_prompt`] shows, for a dialog that is
     /// closed another way.
     pub fn confirm_body(
@@ -1807,11 +1820,7 @@ impl<'a> ShowCx<'a> {
             }
             changed = response.changed() || cleared;
             if rows.is_empty() {
-                if query.trim().is_empty() {
-                    cx.text("No commands");
-                } else {
-                    cx.text(&format!("No match for \"{}\"", query.trim()));
-                }
+                cx.empty_list(query, "No commands");
             } else {
                 picked = widgets::palette::palette_rows(ui, rows, *selected, textures);
             }
@@ -1979,11 +1988,7 @@ impl<'a> ShowCx<'a> {
                         ui.label(error);
                     }
                     if picker.rows.is_empty() && !picker.loading && picker.error.is_none() {
-                        if picker.query.trim().is_empty() {
-                            ui.label("No windows yet");
-                        } else {
-                            ui.label(format!("No match for \"{}\"", picker.query.trim()));
-                        }
+                        ui.label(widgets::list::empty_text(picker.query, "No windows yet"));
                     }
                     for row in picker.rows {
                         let tex = row
@@ -2039,7 +2044,7 @@ impl<'a> ShowCx<'a> {
         let box_size = if expanded {
             egui::vec2(available, (available * 1.5).clamp(240.0, 480.0))
         } else {
-            egui::vec2(available, (available * 0.75).clamp(80.0, 240.0))
+            widgets::image_view::preview_size(available)
         };
         let (clicked, response) = widgets::image_view::log_image_view(
             ui,

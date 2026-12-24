@@ -334,11 +334,7 @@ impl View for MacroListView<'_> {
         let selected = self.selected;
         let selected_broken = self.selected_broken;
         if macros.is_empty() {
-            if self.query.trim().is_empty() {
-                cx.text("No macros yet");
-            } else {
-                cx.text(&format!("No match for \"{}\"", self.query.trim()));
-            }
+            cx.empty_list(self.query, "No macros yet");
             return;
         }
         // The grouped tree view (`lists.md`, the one tree view):
@@ -796,25 +792,9 @@ impl View for MacroCenterView<'_> {
             return;
         }
         if let Some((name, error)) = &self.broken {
-            cx.text(&format!("{name} does not load"));
-            cx.text(error);
-            if cx.icon_button_kind(
-                ButtonIcon::Glyph(glyph::TRASH),
-                "Delete",
-                sqyre_ui::ButtonKind::Danger,
-                self.broken_delete_enabled,
-                "A macro is running, or the library is read-only",
-            ) {
-                cx.intent(Intent::Run(broken_path(), Command::Delete));
-            }
+            super::show_broken(cx, name, error, broken_path(), self.broken_delete_enabled);
             if let Some((path, message)) = &self.confirm_delete {
-                cx.confirm_prompt(
-                    path,
-                    message,
-                    "Delete",
-                    ButtonIcon::Glyph(glyph::TRASH),
-                    sqyre_ui::ButtonKind::Danger,
-                );
+                cx.delete_prompt(path, message);
             }
             return;
         }
@@ -835,13 +815,7 @@ impl View for MacroCenterView<'_> {
             },
         );
         if let Some((path, message)) = &self.confirm_delete {
-            cx.confirm_prompt(
-                path,
-                message,
-                "Delete",
-                ButtonIcon::Glyph(glyph::TRASH),
-                sqyre_ui::ButtonKind::Danger,
-            );
+            cx.delete_prompt(path, message);
         }
         if self.view == MacroCenterKind::Variables {
             cx.scroll_vertical(|cx| self.variables.show(cx));

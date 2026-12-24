@@ -1,6 +1,6 @@
 //! Gate map/unmap and busy-hit visibility for the X11 overlay host.
 
-use super::paint::{apply_empty_input_shape, apply_hit_rounded_input, paint_button};
+use super::paint::{apply_empty_input_shape, apply_rounded_input, paint_button};
 use super::*;
 
 /// `XMapRaised` over a focused XWayland game freezes the next drag and drops
@@ -115,7 +115,7 @@ pub(super) fn apply_busy_hit_shape(
     if click_through || !press_stops {
         apply_empty_input_shape(display, hit);
     } else {
-        apply_hit_rounded_input(display, hit, w, h, radius);
+        apply_rounded_input(display, hit, w, h, radius);
     }
 }
 

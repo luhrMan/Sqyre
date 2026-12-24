@@ -116,6 +116,14 @@ fn area_at(
     }
 }
 
+/// The resolution assumed while no monitor says its own.
+pub(crate) fn fallback_resolution() -> Resolution {
+    Resolution::new(
+        NonZeroU32::new(1920).expect("1920 is nonzero"),
+        NonZeroU32::new(1080).expect("1080 is nonzero"),
+    )
+}
+
 /// Seed or align `General` with the live monitors. A read-only
 /// library (load failed) is left alone.
 pub fn seed_general(
@@ -127,10 +135,7 @@ pub fn seed_general(
         return Ok(());
     };
     let mut rects: Vec<DesktopRect> = Vec::new();
-    let mut resolution = Resolution::new(
-        NonZeroU32::new(1920).expect("1920 is nonzero"),
-        NonZeroU32::new(1080).expect("1080 is nonzero"),
-    );
+    let mut resolution = fallback_resolution();
     for monitor in capture.monitors() {
         let rect = monitor.rect;
         if rect.w > 1 && rect.h > 1 && !rects.contains(&rect) {

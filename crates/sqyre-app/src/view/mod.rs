@@ -269,6 +269,25 @@ impl View for ShellRootView<'_> {
     }
 }
 
+/// Why a button that changes the library stands disabled.
+const CHANGE_BLOCKED: &str = "A macro is running, or the library is read-only";
+
+/// The centre for a selected macro or program that does not load: why,
+/// and the Delete commanded at `path`.
+fn show_broken(cx: &mut ShowCx<'_>, name: &str, error: &str, path: Path, may_delete: bool) {
+    cx.text(&format!("{name} does not load"));
+    cx.text(error);
+    if cx.icon_button_kind(
+        ButtonIcon::Glyph(glyph::TRASH),
+        "Delete",
+        sqyre_ui::ButtonKind::Danger,
+        may_delete,
+        CHANGE_BLOCKED,
+    ) {
+        cx.intent(Intent::Run(path, Command::Delete));
+    }
+}
+
 /// What a name field's icon says of renaming, which Enter in the
 /// field does (`entities.md`).
 fn rename_help(enabled: bool) -> &'static str {

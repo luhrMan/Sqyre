@@ -640,7 +640,7 @@ impl View for MatchCheckView<'_> {
             self.stamp,
         );
         let available = ui.available_width();
-        let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
+        let box_size = super::image_view::preview_size(available);
         let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Match check"));
         let underlay = built.underlay.clone();

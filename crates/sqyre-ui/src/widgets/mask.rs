@@ -260,7 +260,7 @@ impl View for MaskEditor<'_> {
         let theme: &Theme = cx.theme();
         let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
         let available = ui.available_width();
-        let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
+        let box_size = super::image_view::preview_size(available);
         let params = MaskShapeParams::from_mask(self.mask);
         let (_response, content) = super::image_view::image_view(
             ui,

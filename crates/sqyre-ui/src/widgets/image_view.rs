@@ -183,6 +183,11 @@ pub(crate) fn zoom_image_at_cursor(
     (new_zoom, pan)
 }
 
+/// The box an image preview takes in a column `width` wide.
+pub(crate) fn preview_size(width: f32) -> egui::Vec2 {
+    egui::vec2(width, (width * 0.75).clamp(80.0, 240.0))
+}
+
 /// UV rect covering a whole texture.
 pub(super) fn full_uv() -> egui::Rect {
     egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE)
@@ -602,7 +607,7 @@ impl crate::view::View for ImageView<'_> {
         let theme: &Theme = cx.theme();
         let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
         let available = ui.available_width();
-        let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
+        let box_size = preview_size(available);
         image_view(
             ui, textures, self.state, self.bytes, box_size, self.alt, theme,
         );

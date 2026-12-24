@@ -14,6 +14,8 @@ use sqyre_ui::{
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
 use crate::unsaved::NameEdit;
 
+use super::CHANGE_BLOCKED;
+
 /// One Data Editor tab (`shell.md`): Programs, one tab per
 /// program-entity kind, then the two tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,11 +308,7 @@ impl View for ProgramListView<'_> {
         let selected = self.selected;
         let selected_broken = self.selected_broken;
         if programs.is_empty() {
-            if self.query.trim().is_empty() {
-                cx.text("No programs yet");
-            } else {
-                cx.text(&format!("No match for \"{}\"", self.query.trim()));
-            }
+            cx.empty_list(self.query, "No programs yet");
             return;
         }
         let total = programs.len();
@@ -412,26 +410,11 @@ pub struct DataCenterView<'a> {
 impl View for DataCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         if let Some((name, error)) = &self.broken {
-            cx.text(&format!("{name} does not load"));
-            cx.text(error);
-            if cx.icon_button_kind(
-                ButtonIcon::Glyph(glyph::TRASH),
-                "Delete",
-                sqyre_ui::ButtonKind::Danger,
-                self.broken_delete_enabled,
-                "A macro is running, or the library is read-only",
-            ) {
-                cx.intent(Intent::Run(broken_program_path(), Command::Delete));
-            }
+            let enabled = self.broken_delete_enabled;
+            super::show_broken(cx, name, error, broken_program_path(), enabled);
             if let Some((path, message)) = &self.confirm_delete {
                 if *path == broken_program_path() {
-                    cx.confirm_prompt(
-                        path,
-                        message,
-                        "Delete",
-                        ButtonIcon::Glyph(glyph::TRASH),
-                        sqyre_ui::ButtonKind::Danger,
-                    );
+                    cx.delete_prompt(path, message);
                 }
             }
             return;
@@ -445,13 +428,7 @@ impl View for DataCenterView<'_> {
             }
             if let Some((path, message)) = &self.confirm_delete {
                 if matches!(path.segments().last(), Some(Segment::Program(_))) {
-                    cx.confirm_prompt(
-                        path,
-                        message,
-                        "Delete",
-                        ButtonIcon::Glyph(glyph::TRASH),
-                        sqyre_ui::ButtonKind::Danger,
-                    );
+                    cx.delete_prompt(path, message);
                 }
             }
             return;
@@ -468,11 +445,7 @@ impl View for DataCenterView<'_> {
             return;
         }
         if self.rows.is_empty() {
-            if self.query.trim().is_empty() {
-                cx.text(self.tab.empty_text());
-            } else {
-                cx.text(&format!("No match for \"{}\"", self.query.trim()));
-            }
+            cx.empty_list(self.query, self.tab.empty_text());
             return;
         }
         let kind = EntityKind::Of(self.tab.entity_kind().expect("entity tab"));
@@ -535,13 +508,7 @@ impl DataCenterView<'_> {
                 .iter()
                 .any(|segment| matches!(segment, Segment::Program(_)))
             {
-                cx.confirm_prompt(
-                    path,
-                    message,
-                    "Delete",
-                    ButtonIcon::Glyph(glyph::TRASH),
-                    sqyre_ui::ButtonKind::Danger,
-                );
+                cx.delete_prompt(path, message);
             }
         }
     }
@@ -711,11 +678,17 @@ impl View for ScreenCapView<'_> {
                 cx.intent(Intent::Edited(path));
             }
         };
-        let busy = "A macro is running, or the library is read-only";
         cx.panel_foot(Segment::Field("actions"), |cx| {
             cx.horizontal(|cx| {
                 let pick = "Pick two corners on the screen";
-                button(cx, glyph::CROSSHAIR, pick, self.may_change, busy, "pick");
+                button(
+                    cx,
+                    glyph::CROSSHAIR,
+                    pick,
+                    self.may_change,
+                    CHANGE_BLOCKED,
+                    "pick",
+                );
                 let none = "Select a search area";
                 button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
                 let taken = self.cap.shot.is_some();
@@ -936,20 +909,14 @@ impl View for ItemFormView<'_> {
                 "Pick variant image",
                 sqyre_ui::ButtonKind::Create,
                 self.pick_enabled,
-                "A macro is running, or the library is read-only",
+                CHANGE_BLOCKED,
             ) {
                 let path = cx.child_path(Segment::Field("variant-pick"));
                 cx.intent(Intent::Edited(path));
             }
             if let Some((path, message)) = &self.confirm_delete {
                 if matches!(path.segments().last(), Some(Segment::Variant(_))) {
-                    cx.confirm_prompt(
-                        path,
-                        message,
-                        "Delete",
-                        ButtonIcon::Glyph(glyph::TRASH),
-                        sqyre_ui::ButtonKind::Danger,
-                    );
+                    cx.delete_prompt(path, message);
                 }
             }
         });
@@ -1042,7 +1009,7 @@ impl View for MaskFormView<'_> {
                             ButtonIcon::Glyph(glyph::IMAGE),
                             "Pick mask image",
                             self.image_actions_enabled,
-                            "A macro is running, or the library is read-only",
+                            CHANGE_BLOCKED,
                         ) {
                             let path = cx.child_path(Segment::Field("mask-pick"));
                             cx.intent(Intent::Edited(path));
@@ -1053,7 +1020,7 @@ impl View for MaskFormView<'_> {
                                 "Remove mask image",
                                 sqyre_ui::ButtonKind::Danger,
                                 self.image_actions_enabled,
-                                "A macro is running, or the library is read-only",
+                                CHANGE_BLOCKED,
                             )
                         {
                             let path = cx.child_path(Segment::Field("mask-image-remove"));

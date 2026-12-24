@@ -318,15 +318,7 @@ impl SqyreApp {
     }
 
     pub(crate) fn duplicate_selected(&mut self, path: &Path) {
-        let Some(id) = path
-            .segments()
-            .iter()
-            .find_map(|segment| match segment {
-                Segment::Macro(id) => Some(*id),
-                _ => None,
-            })
-            .or(self.selected_macro)
-        else {
+        let Some(id) = self.macro_at(path) else {
             return;
         };
         let Some(target) = self.core.library.handle.library().target::<kind::Macro>(id) else {

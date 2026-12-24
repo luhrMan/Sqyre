@@ -174,36 +174,14 @@ pub(super) fn apply_face_chrome_bounding(
     apply_empty_input_shape(display, win);
 }
 
-pub(super) fn apply_menu_input_shape(
-    display: *mut Display,
-    hit: Window,
-    w: u32,
-    h: u32,
-    radius_px: f32,
-) {
-    if w == 0 || h == 0 || w > u32::from(u16::MAX) || h > u32::from(u16::MAX) {
-        return;
-    }
-    let radius = radius_px.round().max(0.0) as i32;
-    let mut rects = rounded_rect_xrectangles(w as i32, h as i32, radius);
-    if rects.is_empty() {
-        rects.push(XRectangle {
-            x: 0,
-            y: 0,
-            width: w as u16,
-            height: h as u16,
-        });
-    }
-    apply_shape_region(display, hit, SHAPE_INPUT, &mut rects);
-}
-
 /// Rounded bounding + empty input so the tip never steals hover from the button.
 pub(super) fn apply_tip_shape(display: *mut Display, win: Window, w: u32, h: u32, ui_scale: f32) {
     apply_rounded_shape(display, win, w, h, tip_corner_px(ui_scale));
 }
 
-/// Hit cover: rounded ShapeInput matching the button disk.
-pub(super) fn apply_hit_rounded_input(
+/// Rounded ShapeInput matching what is drawn: a button's disk, a menu's
+/// corners.
+pub(super) fn apply_rounded_input(
     display: *mut Display,
     hit: Window,
     w: u32,

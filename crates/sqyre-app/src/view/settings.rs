@@ -20,6 +20,20 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
+    /// The settings the section shows; those with a page of their own
+    /// have none and never ask.
+    fn group(self, settings: &mut sqyre_persist::Settings) -> &mut dyn sqyre_domain::Visit {
+        match self {
+            SettingsSection::General => &mut settings.runtime,
+            SettingsSection::Appearance => &mut settings.ui,
+            SettingsSection::Overlay => &mut settings.overlay,
+            SettingsSection::Sound => &mut settings.sound,
+            SettingsSection::ActionDefaults
+            | SettingsSection::Permissions
+            | SettingsSection::Data => &mut settings.data,
+        }
+    }
+
     /// Every section, in nav order.
     pub const ALL: &'static [SettingsSection] = &[
         SettingsSection::General,
@@ -168,17 +182,8 @@ impl View for SettingsPageView<'_> {
             );
             return;
         }
-        let group: &mut dyn sqyre_domain::Visit = match selected {
-            SettingsSection::General => &mut self.settings.runtime,
-            SettingsSection::Appearance => &mut self.settings.ui,
-            SettingsSection::Overlay => &mut self.settings.overlay,
-            SettingsSection::Sound => &mut self.settings.sound,
-            SettingsSection::ActionDefaults
-            | SettingsSection::Permissions
-            | SettingsSection::Data => &mut self.settings.data,
-        };
         let mut advanced = SettingsSectionFormView {
-            group,
+            group: selected.group(self.settings),
             advanced: true,
             panic: None,
             data: None,
@@ -189,15 +194,6 @@ impl View for SettingsPageView<'_> {
             &mut advanced,
         );
         let panic_setting = self.settings.runtime.panic_key.clone();
-        let group: &mut dyn sqyre_domain::Visit = match selected {
-            SettingsSection::General => &mut self.settings.runtime,
-            SettingsSection::Appearance => &mut self.settings.ui,
-            SettingsSection::Overlay => &mut self.settings.overlay,
-            SettingsSection::Sound => &mut self.settings.sound,
-            SettingsSection::ActionDefaults
-            | SettingsSection::Permissions
-            | SettingsSection::Data => &mut self.settings.data,
-        };
         let panic_row = if selected == SettingsSection::General {
             Some(PanicKeyRowView {
                 setting: panic_setting,
@@ -208,7 +204,7 @@ impl View for SettingsPageView<'_> {
             None
         };
         let mut basic = SettingsSectionFormView {
-            group,
+            group: selected.group(self.settings),
             advanced: false,
             panic: panic_row,
             data: (selected == SettingsSection::Data).then_some((&self.data_tools, &self.update)),
@@ -230,7 +226,7 @@ impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.search_row("settings", None, self.query, None, None);
         if self.sections.is_empty() {
-            cx.text(&format!("No match for \"{}\"", self.query.trim()));
+            cx.empty_list(self.query, "No settings");
             return;
         }
         let mut any_focused = false;

@@ -199,7 +199,7 @@ pub(super) fn create_menu_window(
         let radius = tip_corner_px(1.0).round().max(0.0) as i32;
         let mut rects = paint::rounded_rect_xrectangles(w as i32, h as i32, radius);
         paint::apply_shape_region(state.display.as_ptr(), face, SHAPE_BOUNDING, &mut rects);
-        paint::apply_menu_input_shape(state.display.as_ptr(), face, w, h, tip_corner_px(1.0));
+        paint::apply_rounded_input(state.display.as_ptr(), face, w, h, tip_corner_px(1.0));
         Ok(face)
     }
 }

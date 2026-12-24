@@ -158,6 +158,15 @@ pub(crate) fn stepped(current: Option<usize>, step: i32, len: usize) -> Option<u
     })
 }
 
+/// What a list with no rows says: `empty`, or that nothing matches a
+/// typed `query` (`lists.md`).
+pub(crate) fn empty_text(query: &str, empty: &str) -> String {
+    match query.trim() {
+        "" => empty.to_string(),
+        query => format!("No match for \"{query}\""),
+    }
+}
+
 /// Take a ↓ (1) or ↑ (−1) press.
 pub(crate) fn take_arrow(ui: &egui::Ui) -> Option<i32> {
     let take = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));

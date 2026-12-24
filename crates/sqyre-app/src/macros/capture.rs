@@ -5,14 +5,16 @@
 mod tests;
 
 use std::collections::HashSet;
+use std::num::NonZeroU32;
 use std::sync::atomic::Ordering;
 
 use crate::overlay::nearest_point;
 use sqyre_bridges::Chord;
 use sqyre_domain::{
-    kind, Action, ActionKind, CoordRef, EntityId, EntityName, EntityRef, NameKey, PointTarget,
+    kind, Action, ActionKind, CoordRef, Coordinates, Entities, EntityId, EntityName, EntityRef,
+    Kind, MonitorSlot, NameKey, Point, PointTarget, Resolution, ScalarValue, SearchArea,
 };
-use sqyre_persist::{InProgram, Op};
+use sqyre_persist::{InProgram, OfProgram, Op};
 use sqyre_ui::{Path, Segment};
 
 use crate::field_path::{coord_target_at, key_field_at, set_coord_field, set_key_field};
@@ -104,6 +106,45 @@ impl ReviewedPoint {
             .as_ref()
             .filter(|near| near.used)
             .map(|near| &near.point)
+    }
+}
+
+/// Absolute desktop pixels to the monitor-relative point the
+/// catalog stores, on the monitor holding it (else the nearest,
+/// clamped inside): the one conversion recorder points and
+/// screen picks share.
+fn monitor_relative(monitors: &[sqyre_ports::Monitor], x: i32, y: i32) -> (MonitorSlot, i32, i32) {
+    let (index, rect) = monitors
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (i, m.rect))
+        .find(|(_, r)| x >= r.x && x < r.x + r.w.max(1) && y >= r.y && y < r.y + r.h.max(1))
+        .unwrap_or_else(|| {
+            monitors
+                .iter()
+                .enumerate()
+                .map(|(i, m)| (i, m.rect))
+                .min_by_key(|(_, r)| {
+                    let dx = (x - r.x).max(r.x + r.w - x).max(0);
+                    let dy = (y - r.y).max(r.y + r.h - y).max(0);
+                    dx.abs() + dy.abs()
+                })
+                .unwrap_or((0, sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)))
+        });
+    let rel_x = (x - rect.x).clamp(0, rect.w.max(1) - 1);
+    let rel_y = (y - rect.y).clamp(0, rect.h.max(1) - 1);
+    let number = u32::try_from(index + 1).ok().and_then(NonZeroU32::new);
+    let slot = MonitorSlot::new(number.unwrap_or(NonZeroU32::MIN));
+    (slot, rel_x, rel_y)
+}
+
+/// The point at absolute desktop pixels.
+fn monitor_point(monitors: &[sqyre_ports::Monitor], x: i32, y: i32) -> Point {
+    let (monitor, x, y) = monitor_relative(monitors, x, y);
+    Point {
+        monitor,
+        x: ScalarValue::Int(i64::from(x)),
+        y: ScalarValue::Int(i64::from(y)),
     }
 }
 
@@ -329,144 +370,75 @@ impl SqyreApp {
     /// picked spot (monitor-relative, as the recorder's points
     /// are), returning its wire reference.
     fn create_temp_point(&mut self, x: i32, y: i32) -> Option<String> {
-        use sqyre_domain::{MonitorSlot, ScalarValue};
-        let library = self.core.library.handle.library().clone();
-        let temp_id = library
-            .programs()
-            .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
-        let temp_target = library.target::<kind::Program>(temp_id)?;
-        let taken: std::collections::HashSet<String> = library
-            .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
-            .map(|program| {
-                program
-                    .coordinates
-                    .values()
-                    .flat_map(|bucket| {
-                        bucket
-                            .points
-                            .entries()
-                            .map(|(_, name, _)| name.as_str().to_string())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let name = recorder::next_name(&taken);
+        let name = recorder::next_name(&self.temporary_names(|at| &at.points));
         let monitors = self.core.platform.adapters.monitors.monitors();
-        let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, x, y);
-        let resolution = self
-            .primary_resolution
-            .or_else(|| monitors.first().and_then(|m| m.resolution()))
-            .unwrap_or(sqyre_domain::Resolution::new(
-                std::num::NonZeroU32::new(1920).expect("1920 nonzero"),
-                std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
-            ));
-        let op = Op::create::<sqyre_domain::Point>(
-            InProgram {
-                program: temp_target,
-                at: resolution,
-                name: EntityName::<kind::Point>::new(name.clone()),
-            },
-            sqyre_domain::Point {
-                monitor: MonitorSlot::new(
-                    std::num::NonZeroU32::new(u32::try_from(index + 1).unwrap_or(1))
-                        .expect("monitor index is positive"),
-                ),
-                x: ScalarValue::Int(i64::from(rel_x)),
-                y: ScalarValue::Int(i64::from(rel_y)),
-            },
+        let op = Op::create(
+            self.in_temporary(&monitors, &name)?,
+            monitor_point(&monitors, x, y),
         );
-        if self.core.commit(vec![op], &Path::root()) {
-            Some(format!("{}~{name}", sqyre_domain::TEMPORARY_PROGRAM))
-        } else {
-            None
-        }
+        self.commit_temporary(op, &name)
     }
 
     /// Create the Temporary program's next `RecNNN` search area
     /// over a picked rectangle, returning its wire reference.
     fn create_temp_area(&mut self, rect: sqyre_ports::DesktopRect) -> Option<String> {
-        use sqyre_domain::{MonitorSlot, ScalarValue};
-        let library = self.core.library.handle.library().clone();
-        let temp_id = library
-            .programs()
-            .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
-        let temp_target = library.target::<kind::Program>(temp_id)?;
-        let taken: std::collections::HashSet<String> = library
-            .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
-            .map(|program| {
-                program
-                    .coordinates
-                    .values()
-                    .flat_map(|bucket| {
-                        bucket
-                            .search_areas
-                            .entries()
-                            .map(|(_, name, _)| name.as_str().to_string())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let name = recorder::next_name(&taken);
+        let name = recorder::next_name(&self.temporary_names(|at| &at.search_areas));
         let monitors = self.core.platform.adapters.monitors.monitors();
-        let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, rect.x, rect.y);
-        let resolution = self
-            .primary_resolution
-            .or_else(|| monitors.first().and_then(|m| m.resolution()))
-            .unwrap_or(sqyre_domain::Resolution::new(
-                std::num::NonZeroU32::new(1920).expect("1920 nonzero"),
-                std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
-            ));
-        let area = sqyre_domain::SearchArea {
-            monitor: MonitorSlot::new(
-                std::num::NonZeroU32::new(u32::try_from(index + 1).unwrap_or(1))
-                    .expect("monitor index is positive"),
-            ),
-            left_x: ScalarValue::Int(i64::from(rel_x)),
-            top_y: ScalarValue::Int(i64::from(rel_y)),
-            right_x: ScalarValue::Int(i64::from(rel_x + rect.w)),
-            bottom_y: ScalarValue::Int(i64::from(rel_y + rect.h)),
-            ..sqyre_domain::SearchArea::default()
+        let (monitor, x, y) = monitor_relative(&monitors, rect.x, rect.y);
+        let area = SearchArea {
+            monitor,
+            left_x: ScalarValue::Int(i64::from(x)),
+            top_y: ScalarValue::Int(i64::from(y)),
+            right_x: ScalarValue::Int(i64::from(x + rect.w)),
+            bottom_y: ScalarValue::Int(i64::from(y + rect.h)),
+            ..SearchArea::default()
         };
-        let op = Op::create::<sqyre_domain::SearchArea>(
-            InProgram {
-                program: temp_target,
-                at: resolution,
-                name: EntityName::<kind::SearchArea>::new(name.clone()),
-            },
-            area,
-        );
-        if self.core.commit(vec![op], &Path::root()) {
-            Some(format!("{}~{name}", sqyre_domain::TEMPORARY_PROGRAM))
-        } else {
-            None
-        }
+        let op = Op::create(self.in_temporary(&monitors, &name)?, area);
+        self.commit_temporary(op, &name)
     }
 
-    /// Absolute desktop pixels to the monitor-relative point the
-    /// catalog stores, on the monitor holding it (else the nearest,
-    /// clamped inside): the one conversion recorder points and
-    /// screen picks share.
-    fn monitor_relative(monitors: &[sqyre_ports::Monitor], x: i32, y: i32) -> (usize, i32, i32) {
-        let (index, rect) = monitors
-            .iter()
-            .enumerate()
-            .map(|(i, m)| (i, m.rect))
-            .find(|(_, r)| x >= r.x && x < r.x + r.w.max(1) && y >= r.y && y < r.y + r.h.max(1))
-            .unwrap_or_else(|| {
-                monitors
-                    .iter()
-                    .enumerate()
-                    .map(|(i, m)| (i, m.rect))
-                    .min_by_key(|(_, r)| {
-                        let dx = (x - r.x).max(r.x + r.w - x).max(0);
-                        let dy = (y - r.y).max(r.y + r.h - y).max(0);
-                        dx.abs() + dy.abs()
-                    })
-                    .unwrap_or((0, sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)))
-            });
-        let rel_x = (x - rect.x).clamp(0, rect.w.max(1) - 1);
-        let rel_y = (y - rect.y).clamp(0, rect.h.max(1) - 1);
-        (index, rel_x, rel_y)
+    /// Commit a Temporary entity called `name`; its wire reference when
+    /// it landed.
+    fn commit_temporary(&mut self, op: Op, name: &str) -> Option<String> {
+        self.core
+            .commit(vec![op], &Path::root())
+            .then(|| format!("{}~{name}", sqyre_domain::TEMPORARY_PROGRAM))
+    }
+
+    /// Where a new Temporary point or search area called `name` goes:
+    /// at the primary resolution. `None` without that program.
+    fn in_temporary<K: OfProgram<At = Resolution>>(
+        &self,
+        monitors: &[sqyre_ports::Monitor],
+        name: &str,
+    ) -> Option<InProgram<K>> {
+        let library = self.core.library.handle.library();
+        let id = library
+            .programs()
+            .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
+        Some(InProgram {
+            program: library.target::<kind::Program>(id)?,
+            at: self
+                .primary_resolution
+                .or_else(|| monitors.first().and_then(|m| m.resolution()))
+                .unwrap_or_else(seed::fallback_resolution),
+            name: EntityName::new(name),
+        })
+    }
+
+    /// The names the Temporary program's `held` have, at any resolution.
+    fn temporary_names<K: Kind, T>(
+        &self,
+        held: impl Fn(&Coordinates) -> &Entities<K, T>,
+    ) -> HashSet<String> {
+        let library = self.core.library.handle.library();
+        let program = library.program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM));
+        program
+            .into_iter()
+            .flat_map(|program| program.coordinates.values())
+            .flat_map(|at| held(at).entries())
+            .map(|(_, name, _)| name.as_str().to_string())
+            .collect()
     }
 
     /// Start recording a macro, unless a run has the input.
@@ -583,28 +555,6 @@ impl SqyreApp {
         }
     }
 
-    /// The names of the Temporary program's points.
-    fn temporary_points(&self) -> HashSet<String> {
-        self.core
-            .library
-            .handle
-            .library()
-            .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
-            .map(|program| {
-                program
-                    .coordinates
-                    .values()
-                    .flat_map(|bucket| {
-                        bucket
-                            .points
-                            .entries()
-                            .map(|(_, name, _)| name.as_str().to_string())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
     /// The actions a recording's events make, and the Temporary points
     /// they name: none of the `typed` names, which others have.
     fn recorded_actions(
@@ -618,7 +568,7 @@ impl SqyreApp {
             move_min_px: self.core.settings.value.runtime.record_move_min_distance,
             tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
         };
-        let mut used_names = self.temporary_points();
+        let mut used_names = self.temporary_names(|at| &at.points);
         used_names.extend(typed.iter().map(|name| (*name).to_string()));
         recorder::events_to_actions(events, started, &thresholds, &used_names)
     }
@@ -626,7 +576,6 @@ impl SqyreApp {
     /// Insert a recording's actions at the selected place, with their
     /// Temporary points, as one commit. Whether it landed.
     fn insert_recorded(&mut self, recording: &PendingRecording) -> bool {
-        use sqyre_domain::{MonitorSlot, ScalarValue};
         let Some(macro_id) = self.selected_macro else {
             return false;
         };
@@ -637,47 +586,18 @@ impl SqyreApp {
                 return false;
             }
         };
-        let library = self.core.library.handle.library();
-        let mut ops: Vec<Op> = Vec::new();
-        if !points.is_empty() {
-            let Some(temp_target) = library
-                .programs()
-                .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
-                .and_then(|id| library.target::<kind::Program>(id))
-            else {
-                self.core.report.error(
-                    Path::macro_(macro_id),
-                    "The Temporary program is missing, so the recording was not inserted",
-                );
-                return false;
-            };
-            let monitors = self.core.platform.adapters.monitors.monitors();
-            let resolution = self
-                .primary_resolution
-                .or_else(|| monitors.first().and_then(|m| m.resolution()))
-                .unwrap_or(sqyre_domain::Resolution::new(
-                    std::num::NonZeroU32::new(1920).expect("1920 nonzero"),
-                    std::num::NonZeroU32::new(1080).expect("1080 nonzero"),
-                ));
-            for point in &points {
-                let (index, rel_x, rel_y) = Self::monitor_relative(&monitors, point.x, point.y);
-                ops.push(Op::create::<sqyre_domain::Point>(
-                    sqyre_persist::InProgram {
-                        program: temp_target,
-                        at: resolution,
-                        name: EntityName::<kind::Point>::new(point.name.clone()),
-                    },
-                    sqyre_domain::Point {
-                        monitor: MonitorSlot::new(
-                            std::num::NonZeroU32::new(u32::try_from(index + 1).unwrap_or(1))
-                                .expect("monitor index is positive"),
-                        ),
-                        x: ScalarValue::Int(i64::from(rel_x)),
-                        y: ScalarValue::Int(i64::from(rel_y)),
-                    },
-                ));
-            }
-        }
+        let monitors = self.core.platform.adapters.monitors.monitors();
+        let created = points.iter().map(|point| {
+            let at = self.in_temporary(&monitors, &point.name)?;
+            Some(Op::create(at, monitor_point(&monitors, point.x, point.y)))
+        });
+        let Some(ops) = created.collect::<Option<Vec<Op>>>() else {
+            self.core.report.error(
+                Path::macro_(macro_id),
+                "The Temporary program is missing, so the recording was not inserted",
+            );
+            return false;
+        };
         self.insert_actions(ops, actions)
     }
 
@@ -695,7 +615,7 @@ impl SqyreApp {
             .collect();
         let (actions, points) = self.recorded_actions(recording.started, &recording.events, &typed);
         let mut taken: HashSet<NameKey> = self
-            .temporary_points()
+            .temporary_names(|at| &at.points)
             .iter()
             .map(|name| NameKey::of(name))
             .collect();
