@@ -11,17 +11,13 @@
 //! higher integrity than Sqyre (e.g. a game run as Administrator) — match
 //! elevation; extra poll/hotkey/raw-input sinks cannot bypass that.
 
-use crate::continue_wait::ContinueWaitBridge;
 use crate::error::HotkeyError;
-use crate::macro_hotkeys::MacroHotkeyBridge;
-use crate::macro_record::MacroRecordBridge;
-use crate::router::{Bridges, HookEvent, HookRouter};
-use crate::screen_click::ScreenClickBridge;
-use crate::service::{HotkeyBackend, HotkeyCallbacks, HotkeyService};
-use crate::HookTap;
+use crate::os_hooks::HotkeyBackend;
+use crate::tap::HookTap;
 use parking_lot::{Mutex, RwLock};
+use sqyre_bridges::HookEvent;
 use sqyre_domain::MouseButton;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -35,13 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-/// Who the hooks feed: the old bridges' router, or a tap.
-enum Sink {
-    Router(HookRouter),
-    Tap(HookTap),
-}
-
-static CTX: Mutex<Option<Sink>> = Mutex::new(None);
+/// Who the running hooks feed.
+static CTX: Mutex<Option<HookTap>> = Mutex::new(None);
 /// The tap's move filter, read lock-free on every `WM_MOUSEMOVE`.
 static TAP_WANTS_MOVES: RwLock<Option<Arc<dyn Fn() -> bool + Send + Sync>>> = RwLock::new(None);
 static KEY_HOOK: AtomicIsize = AtomicIsize::new(0);
@@ -60,69 +51,19 @@ fn take_hhook(slot: &AtomicIsize) -> HHOOK {
     HHOOK(slot.swap(0, Ordering::SeqCst) as *mut _)
 }
 
-/// The hook [`OsHotkeys`] watches.
+/// The hook watched in this session.
 pub(crate) fn session_backend() -> HotkeyBackend {
     HotkeyBackend::Win32LlHook
 }
 
-pub struct OsHotkeys {
-    stop: Arc<AtomicBool>,
-    join: Mutex<Option<JoinHandle<()>>>,
-    bridges: Bridges,
-}
-
-impl OsHotkeys {
-    pub fn new(
-        continue_wait: ContinueWaitBridge,
-        screen_click: ScreenClickBridge,
-        macro_record: MacroRecordBridge,
-        macro_hotkeys: MacroHotkeyBridge,
-    ) -> Self {
-        Self {
-            stop: Arc::new(AtomicBool::new(false)),
-            join: Mutex::new(None),
-            bridges: Bridges {
-                continue_wait,
-                screen_click,
-                macro_record,
-                macro_hotkeys,
-            },
-        }
-    }
-}
-
-impl HotkeyService for OsHotkeys {
-    fn start(&mut self, callbacks: HotkeyCallbacks) -> Result<(), HotkeyError> {
-        self.stop();
-        let stop = Arc::clone(&self.stop);
-        stop.store(false, Ordering::SeqCst);
-        let handle = spawn_hook_thread(Sink::Router(HookRouter::new(
-            stop,
-            callbacks,
-            self.bridges.clone(),
-        )))?;
-        *self.join.lock() = Some(handle);
-        Ok(())
-    }
-
-    fn backend(&self) -> HotkeyBackend {
-        session_backend()
-    }
-
-    fn stop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        stop_hook_thread(self.join.lock().take());
-    }
-}
-
-/// Install the LL hooks on a new thread feeding `sink`, and pump its
+/// Install the LL hooks on a new thread feeding `tap`, and pump its
 /// messages until [`stop_hook_thread`].
-fn spawn_hook_thread(sink: Sink) -> Result<JoinHandle<()>, HotkeyError> {
+fn spawn_hook_thread(tap: HookTap) -> Result<JoinHandle<()>, HotkeyError> {
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(), HotkeyError>>();
     let handle = thread::Builder::new()
         .name("sqyre-hotkeys".into())
         .spawn(move || {
-            *CTX.lock() = Some(sink);
+            *CTX.lock() = Some(tap);
 
             let install = (|| -> Result<(), HotkeyError> {
                 // SAFETY: LL hooks; callback is valid for the lifetime of this thread.
@@ -146,17 +87,22 @@ fn spawn_hook_thread(sink: Sink) -> Result<JoinHandle<()>, HotkeyError> {
             })();
 
             if let Err(e) = install {
-                clear_sink();
+                clear_tap();
                 let _ = ready_tx.send(Err(e));
                 return;
             }
             let _ = ready_tx.send(Ok(()));
 
             let mut msg = MSG::default();
+            let mut failed = None;
             loop {
                 // SAFETY: standard Win32 message pump for the hook thread.
                 let ret = unsafe { GetMessageW(&mut msg, None, 0, 0) };
-                if ret.0 == 0 || ret.0 == -1 {
+                if ret.0 == -1 {
+                    failed = Some(std::io::Error::last_os_error());
+                    break;
+                }
+                if ret.0 == 0 {
                     break;
                 }
                 // SAFETY: `msg` was filled by the successful GetMessageW above.
@@ -167,8 +113,12 @@ fn spawn_hook_thread(sink: Sink) -> Result<JoinHandle<()>, HotkeyError> {
             }
 
             unhook_all();
-            clear_sink();
+            let tap = CTX.lock().take();
+            clear_tap();
             HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+            if let (Some(tap), Some(e)) = (tap, failed) {
+                (tap.on_end)(TapError::Pump(e));
+            }
         })
         .map_err(|e| HotkeyError::ThreadSpawn(e.to_string()))?;
 
@@ -198,27 +148,28 @@ fn stop_hook_thread(join: Option<JoinHandle<()>>) {
         let _ = handle.join();
     }
     unhook_all();
-    clear_sink();
+    clear_tap();
     HOOK_THREAD_ID.store(0, Ordering::SeqCst);
 }
 
-fn clear_sink() {
+fn clear_tap() {
     *CTX.lock() = None;
     *TAP_WANTS_MOVES.write() = None;
 }
 
-/// Why a tap could not start. A Windows hook does not end on its own, so a
-/// tap's [`HookTap::on_end`] is never called here.
+/// Why a tap could not start, or ended before its handle was dropped.
 #[derive(Debug, thiserror::Error)]
 pub enum TapError {
     #[error("the OS hooks are already running")]
     Busy,
     #[error("cannot install the hooks")]
     Install(#[source] HotkeyError),
+    #[error("the hook thread's message loop failed")]
+    Pump(#[source] std::io::Error),
 }
 
 /// A running tap; dropping it unhooks and waits for the hook thread.
-pub struct TapHandle {
+pub(crate) struct TapHandle {
     join: Option<JoinHandle<()>>,
 }
 
@@ -228,28 +179,25 @@ impl Drop for TapHandle {
     }
 }
 
-impl OsHotkeys {
-    /// Watch the OS hooks and hand every event to `tap` instead of the
-    /// bridges, until the handle is dropped. One set of hooks runs at a
-    /// time.
-    pub fn tap(tap: HookTap) -> Result<TapHandle, TapError> {
-        if CTX.lock().is_some() {
-            return Err(TapError::Busy);
-        }
-        *TAP_WANTS_MOVES.write() = Some(Arc::clone(&tap.wants_moves));
-        match spawn_hook_thread(Sink::Tap(tap)) {
-            Ok(join) => Ok(TapHandle { join: Some(join) }),
-            Err(e) => {
-                *TAP_WANTS_MOVES.write() = None;
-                Err(TapError::Install(e))
-            }
+/// Watch the OS hooks, handing every event to `tap`, until the handle is
+/// dropped. One set of hooks runs at a time.
+pub(crate) fn start_tap(tap: HookTap) -> Result<TapHandle, TapError> {
+    if CTX.lock().is_some() {
+        return Err(TapError::Busy);
+    }
+    *TAP_WANTS_MOVES.write() = Some(Arc::clone(&tap.wants_moves));
+    match spawn_hook_thread(tap) {
+        Ok(join) => Ok(TapHandle { join: Some(join) }),
+        Err(e) => {
+            *TAP_WANTS_MOVES.write() = None;
+            Err(TapError::Install(e))
         }
     }
 }
 
-/// Whether a move is wanted: by the old bridges, or by a tap.
+/// Whether the tap wants a move.
 fn wants_moves() -> bool {
-    crate::router::wants_mouse_moves() || TAP_WANTS_MOVES.read().as_ref().is_some_and(|f| f())
+    TAP_WANTS_MOVES.read().as_ref().is_some_and(|f| f())
 }
 
 fn unhook_all() {
@@ -308,28 +256,19 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
 
-    // Work under the lock must stay tiny — Windows silently removes LL hooks that
-    // exceed ~300ms. Fire callbacks only after releasing CTX.
-    let event = HookEvent::Key {
+    deliver(HookEvent::Key {
         key,
         pressed: is_press,
-    };
-    let then = match CTX.lock().as_mut() {
-        Some(Sink::Router(r)) => r.route(event).map(Then::Effects),
-        Some(Sink::Tap(t)) => Some(Then::Tap(Arc::clone(&t.on_event))),
-        None => None,
-    };
-    match then {
-        Some(Then::Effects(effects)) => effects.run(),
-        Some(Then::Tap(on_event)) => on_event(event),
-        None => {}
-    }
+    });
 }
 
-/// What a key still does once `CTX` is released.
-enum Then {
-    Effects(crate::router::KeyEffects),
-    Tap(Arc<dyn Fn(HookEvent) + Send + Sync>),
+/// Hand `event` to the tap with `CTX` released: Windows silently removes a
+/// hook that runs past ~300ms, and another thread may hold the lock.
+fn deliver(event: HookEvent) {
+    let on_event = CTX.lock().as_ref().map(|tap| Arc::clone(&tap.on_event));
+    if let Some(on_event) = on_event {
+        on_event(event);
+    }
 }
 
 fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
@@ -346,7 +285,7 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
     let (x, y) = (mouse.pt.x, mouse.pt.y);
     let (button, pressed) = match msg {
         WM_MOUSEMOVE => {
-            route_pointer(HookEvent::Move { x, y });
+            deliver(HookEvent::Move { x, y });
             return;
         }
         WM_LBUTTONDOWN => (MouseButton::Left, true),
@@ -357,25 +296,9 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         WM_MBUTTONUP => (MouseButton::Middle, false),
         _ => return,
     };
-    route_pointer(HookEvent::Button {
+    deliver(HookEvent::Button {
         button,
         pressed,
         at: Some((x, y)),
     });
-}
-
-/// Pointer events act inside `route` and leave no callbacks to run later;
-/// a tap runs after `CTX` is released.
-fn route_pointer(event: HookEvent) {
-    let tap = match CTX.lock().as_mut() {
-        Some(Sink::Router(router)) => {
-            let _no_key_effects = router.route(event);
-            None
-        }
-        Some(Sink::Tap(t)) => Some(Arc::clone(&t.on_event)),
-        None => None,
-    };
-    if let Some(on_event) = tap {
-        on_event(event);
-    }
 }

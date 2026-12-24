@@ -32,7 +32,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
 - Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by a YAML Apply under a new name gets the same name checks, and its references and overlay buttons follow.
-- An icon variant is renamed from its row menu (Rename), and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
+- Enter in a name field renames; there is no Rename button beside it. Leaving the field renames nothing and keeps what was typed, which New may take. The field icon's tooltip says that Enter renames, or that renaming is unavailable, and then Enter does nothing.
+- An icon variant is renamed from its row menu (Rename), which opens its name field in the row, and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([shell.md](shell.md)).
 - Macros and programs are saved in `db.yaml` under their names only, as their keys, each name once: a macro entry that also writes `name:` inside does not load, and an entry whose name is another spelling of one written before it does not load, so the name stays the first one's.
 - A program's entities are saved under their names only, each name once, in name order. A program that holds one name twice, spelled the same way, does not load; one that holds two spellings of one name ("Bag" and "bag") loads both, for the library to report.
@@ -112,8 +113,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_point_and_a_search_area_may_share_a_name`
 - the one where db.yaml holds a macro that does not load named Bad → New "bad" lands as "bad 2", and renaming Good onto "bad" is refused
   `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_that_does_not_load_holds_its_name`
-- the one where a variant's row menu Rename is picked, the new name typed and confirmed → the variant is renamed and its file follows
+- the one where a variant's row menu Rename is picked, the new name typed and Enter pressed → the variant is renamed and its file follows; Enter in the item's own name field then renames the item
   `Test: crates/sqyre-app/src/data/entities/tests.rs::data_editor_variant_renames_from_its_row_menu`
+- the one where a new name is typed in a macro's name field, then Enter is pressed → typing renames nothing, Enter renames the macro, and it stays selected
+  `Test: crates/sqyre-app/src/confirms/tests.rs::rename_keeps_selection`
 - the one where General is renamed, deleted, or another program is renamed onto "general" → each is refused
   `Test: crates/sqyre-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  

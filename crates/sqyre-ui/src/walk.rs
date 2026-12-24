@@ -39,17 +39,30 @@ impl ShowCx<'_> {
         show_form_filtered(self, value, true);
     }
 
-    /// A key choice by name (the walk's Key picker): the chosen
-    /// key's wire name, when one was picked this frame.
+    /// A field's bordered pair (`layout.md`), for a field no form
+    /// walks: the icon of the field named `label`, the separator,
+    /// then `edit`. `help` joins the name on the icon's tooltip.
+    pub fn field_pair<R>(
+        &mut self,
+        label: &str,
+        help: &str,
+        edit: impl FnOnce(&mut ShowCx<'_>) -> R,
+    ) -> R {
+        form_pair(self, label, help, &[], edit)
+    }
+
+    /// A key choice by name (the walk's Key picker), shown inside a
+    /// [`Self::field_pair`]: the chosen key's wire name, when one was
+    /// picked this frame.
     pub fn key_choice(&mut self, label: &str, current: &str) -> Option<String> {
         let options = key_options();
         let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
-        widgets::picker(ui, textures, label, current, &options)
+        widgets::picker_frameless(ui, textures, label, current, &options)
     }
 
-    /// A reference choice by kind (the pickers' options `ViewCx`
-    /// derived): the chosen option's wire text, when one was picked
-    /// this frame.
+    /// A reference field's pair, choosing by kind (the pickers'
+    /// options `ViewCx` derived): the chosen option's wire text, when
+    /// one was picked this frame.
     pub fn ref_choice(
         &mut self,
         label: &str,
@@ -57,8 +70,10 @@ impl ShowCx<'_> {
         kind: sqyre_domain::EntityKind,
     ) -> Option<String> {
         let options = self.ref_options(kind);
-        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
-        widgets::picker(ui, textures, label, current, &options)
+        self.field_pair(label, "", |cx| {
+            let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
+            widgets::picker_frameless(ui, textures, label, current, &options)
+        })
     }
 
     /// Render only `section` of a saved value's form (a button's
@@ -191,10 +206,15 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
     show_form_dyn(cx, &mut action.kind);
 }
 
-/// One of an action's flags as a checkbox in a field's pair. Emits
+/// One flag as a checkbox in a field's pair. Emits
 /// `Edited` at the flag, as [`edit_field`] does at a field, and
 /// returns whether it was toggled.
-fn flag_edit(cx: &mut ShowCx<'_>, key: &'static str, label: &str, on: &mut bool) -> bool {
+pub(crate) fn flag_edit(
+    cx: &mut ShowCx<'_>,
+    key: &'static str,
+    label: &str,
+    on: &mut bool,
+) -> bool {
     let toggled = scoped(cx, Segment::Field(key), |cx| {
         form_pair(cx, label, "", &[], |row| {
             widgets::checkbox(row.ui(), "", on, label)
@@ -382,13 +402,13 @@ fn tag_filters_edit(
 
 /// One form field's bordered pair: the field icon, the pair's
 /// separator, then `edit`.
-fn form_pair(
+fn form_pair<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
     problems: &[crate::Problem],
-    edit: impl FnOnce(&mut ShowCx<'_>) -> bool,
-) -> bool {
+    edit: impl FnOnce(&mut ShowCx<'_>) -> R,
+) -> R {
     let path = cx.path().clone();
     let (ui, view_cx, intents, theme, place, textures) = cx.parts();
     widgets::form_pair_frame(ui, theme, |ui| {

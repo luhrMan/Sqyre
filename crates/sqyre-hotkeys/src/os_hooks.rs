@@ -1,13 +1,35 @@
 //! The OS hooks feeding the one router.
 
 #[cfg(target_os = "linux")]
-use crate::hooks::session_backend;
+use crate::hooks::{session_backend, start_tap, TapHandle};
+use crate::tap::HookTap;
 #[cfg(target_os = "windows")]
-use crate::win_hooks::session_backend;
-use crate::{HookEvent, HookTap, HotkeyBackend, OsHotkeys, TapError, TapHandle};
+use crate::win_hooks::{session_backend, start_tap, TapHandle};
+use crate::TapError;
 use parking_lot::Mutex;
-use sqyre_bridges::{Bridges, ContinueSource, Fired, Router};
+use sqyre_bridges::{Bridges, ContinueSource, Fired, HookEvent, Router};
 use std::sync::Arc;
+
+/// Which global hook a session uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HotkeyBackend {
+    /// Windows `WH_KEYBOARD_LL` / `WH_MOUSE_LL`.
+    Win32LlHook,
+    /// Wayland: `/dev/input` read without a grab.
+    Evdev,
+    /// X11: the RECORD extension.
+    X11Record,
+}
+
+impl HotkeyBackend {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Win32LlHook => "win32-llhook",
+            Self::Evdev => "evdev",
+            Self::X11Record => "x11-record",
+        }
+    }
+}
 
 /// Why the OS hooks did not start, or stopped on their own.
 #[derive(Debug, thiserror::Error)]
@@ -62,7 +84,7 @@ impl OsHooks {
     pub fn start(bridges: Bridges, sink: HookSink) -> Result<Self, HooksError> {
         let tap = Self::watch(bridges.clone(), Arc::clone(&sink.on_key), sink.on_end)?;
         #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
-        let shortcuts = crate::linux_uses_evdev_grab().then(|| {
+        let shortcuts = crate::hooks::linux_uses_evdev_grab().then(|| {
             crate::linux_portal_shortcuts::PortalShortcuts::spawn(
                 bridges,
                 sink.on_key,
@@ -96,7 +118,7 @@ impl OsHooks {
                 on_end(HooksError::Ended(e));
             }),
         };
-        OsHotkeys::tap(tap).map_err(HooksError::Start)
+        start_tap(tap).map_err(HooksError::Start)
     }
 
     /// The OS hook [`start`](Self::start) watches in this session.
@@ -124,28 +146,10 @@ impl OsHooks {
     }
 }
 
-/// The kept hook event, in the bridges' event type. Both speak the new keys.
-fn to_router(event: HookEvent) -> sqyre_bridges::HookEvent {
-    use sqyre_bridges::HookEvent as New;
-    match event {
-        HookEvent::Key { key, pressed } => New::Key { key, pressed },
-        HookEvent::Button {
-            button,
-            pressed,
-            at,
-        } => New::Button {
-            button,
-            pressed,
-            at,
-        },
-        HookEvent::Move { x, y } => New::Move { x, y },
-    }
-}
-
 /// Route one hook event, then run what it fired with the router released.
 fn deliver(feed: &Feed, event: HookEvent) {
     let is_key = matches!(event, HookEvent::Key { .. });
-    let effects = feed.router.lock().route(to_router(event));
+    let effects = feed.router.lock().route(event);
     let fired = effects.run();
     if is_key {
         (feed.on_key)(fired);

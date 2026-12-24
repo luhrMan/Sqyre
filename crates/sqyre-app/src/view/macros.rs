@@ -709,20 +709,21 @@ impl View for MacroCenterView<'_> {
             return;
         }
         let macro_path = self.macro_path.clone();
-        cx.horizontal(|cx| {
-            cx.text("Name:");
-            if cx.text_edit("Macro name", &mut *self.rename_text, 2) {
-                cx.intent(Intent::Edited(macro_path.clone()));
-            }
-            if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::PENCIL),
-                "Rename",
-                self.rename_enabled,
-                "A macro is running, or the library is read-only",
-            ) {
-                cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
-            }
-        });
+        let help = super::rename_help(self.rename_enabled);
+        cx.text_edit(
+            "Macro name",
+            help,
+            &mut *self.rename_text,
+            0,
+            |cx, entry| {
+                if entry.changed {
+                    cx.intent(Intent::Edited(macro_path.clone()));
+                }
+                if entry.submitted && self.rename_enabled {
+                    cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
+                }
+            },
+        );
         if let Some((path, message)) = &self.confirm_delete {
             cx.confirm_prompt(
                 path,

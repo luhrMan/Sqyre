@@ -1180,11 +1180,11 @@ mod tests {
 
     impl View for PromptRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Behind", self.behind, 0);
+            cx.text_edit("Message", "", self.behind, 0, |_, _| {});
             if self.open {
                 let id = cx.ui().make_persistent_id("recorder-prompt");
                 crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
-                    crate::widgets::singleline(ui, "Prompt keys", self.prompt_text, 0);
+                    crate::widgets::singleline_response(ui, "Prompt keys", self.prompt_text);
                 });
             }
         }
@@ -3335,11 +3335,8 @@ mod tests {
 
     impl View for LeafList {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.horizontal(|cx| {
-                cx.text("Label:");
-                let mut text = String::from("value");
-                cx.text_edit(self.0, &mut text, 0);
-            });
+            let mut text = String::from("value");
+            cx.text_edit(self.0, "", &mut text, 0, |_, _| {});
         }
     }
 
@@ -3367,9 +3364,9 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: RightPanelRoot {
-                    list: LeafList("List field"),
-                    form: LeafList("Form field"),
-                    center: LeafList("Center field"),
+                    list: LeafList("Tags"),
+                    form: LeafList("Value"),
+                    center: LeafList("Text"),
                 },
                 jobs: self.jobs.clone(),
                 theme: Theme::brand(),
@@ -3388,7 +3385,7 @@ mod tests {
     fn right_panel_rows_are_not_clipped() {
         let mut harness = Harness::new(RightPanelApp::new());
         harness.run();
-        assert!(harness.has_label("Form field"));
+        assert!(harness.has_label("Value"));
         if crate::env::audit_requested() {
             let kept =
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/audit");
@@ -3435,9 +3432,9 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: OutOfOrderRoot {
-                    center: LeafList("Center field"),
-                    form: LeafList("Form field"),
-                    list: LeafList("List field"),
+                    center: LeafList("Text"),
+                    form: LeafList("Value"),
+                    list: LeafList("Tags"),
                 },
                 jobs: self.jobs.clone(),
                 theme: Theme::brand(),
@@ -3456,11 +3453,21 @@ mod tests {
     fn derived_places_show_panel_safely_in_any_declaration_order() {
         let mut harness = Harness::new(OutOfOrderApp::new());
         harness.run();
-        let list = harness.label_rect("List field").expect("left panel label");
+        let list = harness
+            .label_rects("Tags")
+            .first()
+            .copied()
+            .expect("left panel label");
         let centre = harness
-            .label_rect("Center field")
+            .label_rects("Text")
+            .first()
+            .copied()
             .expect("centre panel label");
-        let form = harness.label_rect("Form field").expect("right panel label");
+        let form = harness
+            .label_rects("Value")
+            .first()
+            .copied()
+            .expect("right panel label");
         // Left panel hugs the left edge, centre starts after it,
         // the right panel sits at the right edge of the 960 harness.
         assert!(list[0] < 100.0, "left label at {list:?}");
@@ -3500,7 +3507,7 @@ mod tests {
 
     impl View for SlashRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Name", self.name, 0);
+            cx.text_edit("Name", "", self.name, 0, |_, _| {});
             cx.search_row("things", None, self.query, Some(self.sort), None);
         }
     }
@@ -3568,11 +3575,18 @@ mod tests {
 
         let mut harness = Harness::new(SlashApp::new());
         harness.run_steps(2);
-        harness.inner.get_by_label("Name").focus();
+        let name = (egui::accesskit::Role::TextInput, "Name");
+        harness.inner.get_by_role_and_label(name.0, name.1).focus();
         harness.run_steps(1);
         harness.press_test_key(TestKey::Slash);
         harness.run_steps(2);
-        assert!(harness.label_is_focused("Name"), "the field keeps focus");
+        assert!(
+            harness
+                .inner
+                .get_by_role_and_label(name.0, name.1)
+                .is_focused(),
+            "the field keeps focus"
+        );
         assert!(
             !harness.label_is_focused("Search things"),
             "the search does not take it"

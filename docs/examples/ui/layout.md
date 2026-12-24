@@ -70,6 +70,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::icon_marks_keep_their_size_at_every_density`
 - the one where a form's editor rows are measured → a short-named field's pair and a longer one's start at the same x, each field's icon sits inside its pair, and the icon shares its editor's vertical centre
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
+- the one where a macro is open → its name field is one pair led by its icon, with no text label, and the icon shares the text box's vertical centre
+  `Test: crates/sqyre-app/src/tests.rs::the_macro_name_field_is_a_pair_led_by_its_icon`
 - the one where a form field and a search field are drawn → one separator stands between each one's icon and its editor, one density gap from the editor
   `Test: crates/sqyre-ui/src/test.rs::a_separator_stands_between_a_pairs_icon_and_its_editor`
 - the one where every action type, a macro's settings and an Image Search with three items are shown → each field's editor and its trailing remove share one vertical centre, and a keys field's pairs share that centre

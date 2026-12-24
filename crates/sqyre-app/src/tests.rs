@@ -207,7 +207,6 @@ fn accessible_names_over_the_root_and_macros_page() {
         "Sorted macros A to Z",
         "New macros",
         "Macro name",
-        "Rename",
         "Blur",
         "Decrease Tolerance",
         "Increase Tolerance",
@@ -220,11 +219,11 @@ fn accessible_names_over_the_root_and_macros_page() {
             "{label} has an accessible name"
         );
     }
-    // "Name" is borne by both the macro name field's row and the
+    // "Name" is borne by both the icon and the text box of the
     // action form's name field; both must be named.
     assert!(
         harness.label_rects("Name").len() >= 2,
-        "both Name fields are named"
+        "the Name field's icon and text box are named"
     );
     // The Macros tab is labelled and clickable; selecting it keeps
     // the Macros page showing.
@@ -234,6 +233,27 @@ fn accessible_names_over_the_root_and_macros_page() {
     assert!(
         harness.has_label_contains("Farm"),
         "macros page still shows"
+    );
+}
+
+/// The macro's name field is one bordered pair, as a form's fields
+/// are (`layout.md`): its icon, then its text box, on one row.
+#[test]
+fn the_macro_name_field_is_a_pair_led_by_its_icon() {
+    let (app, _dir, _, _) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    assert!(!harness.has_label("Name:"), "no text label beside the box");
+    let mut name = harness.label_rects("Macro name");
+    name.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let [icon, editor] = name[..] else {
+        panic!("an icon and a text box: {name:?}");
+    };
+    assert!(icon[2] < editor[0], "icon, text box: {icon:?} {editor:?}");
+    let centre = |r: [f32; 4]| (r[1] + r[3]) / 2.0;
+    assert!(
+        (centre(icon) - centre(editor)).abs() < 1.0,
+        "one vertical centre: {icon:?} vs {editor:?}"
     );
 }
 

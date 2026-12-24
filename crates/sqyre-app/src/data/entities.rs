@@ -553,7 +553,7 @@ impl SqyreApp {
     /// Rename the entity `path` names to the name-row text, one
     /// commit (every reference and file follows in persist). A
     /// variant's rename is two-phase: the row menu's Rename only
-    /// opens its inline editor; the editor's Rename commits.
+    /// opens its inline editor; Enter in the editor commits.
     pub(crate) fn rename_data(&mut self, target: DataTarget) {
         match target {
             DataTarget::Variant(program, item, id) => {
@@ -623,10 +623,22 @@ impl SqyreApp {
     /// (through the rename door, `commit_rename`).
     fn rename_data_entity(&mut self, target: DataTarget) {
         let scope = target.path();
-        let pending = PendingRename::Entity {
-            target,
-            to: self.data_rename_text.trim().to_string(),
+        let to = self.data_rename_text.trim().to_string();
+        let library = self.core.library.handle.library();
+        let current = match target {
+            DataTarget::Item(_, id) => selection_name(library, DataSelection::Item(id)),
+            DataTarget::Point(_, id) => selection_name(library, DataSelection::Point(id)),
+            DataTarget::SearchArea(_, id) => selection_name(library, DataSelection::SearchArea(id)),
+            DataTarget::Mask(_, id) => selection_name(library, DataSelection::Mask(id)),
+            DataTarget::Atlas(_, id) => selection_name(library, DataSelection::Atlas(id)),
+            DataTarget::Program(_)
+            | DataTarget::Variant(_, _, _)
+            | DataTarget::OverlayButton(_, _) => None,
         };
+        if current.as_deref() == Some(to.as_str()) {
+            return;
+        }
+        let pending = PendingRename::Entity { target, to };
         self.commit_rename(&pending, &scope);
     }
 

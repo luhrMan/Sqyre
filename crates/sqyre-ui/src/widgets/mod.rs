@@ -39,10 +39,10 @@ pub(crate) use combo::{
 };
 pub(crate) use num_entry::{number, optional};
 pub(crate) use text_edit::{
-    list_entry, multiline, multiline_view, multiline_with_at_completion, singleline,
-    singleline_bounded_frameless, singleline_bounded_frameless_tinted,
-    singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
-    singleline_response,
+    list_entry, multiline, multiline_view, multiline_with_at_completion,
+    singleline_bounded_frameless, singleline_bounded_frameless_entry,
+    singleline_bounded_frameless_tinted, singleline_bounded_frameless_with_var_completion,
+    singleline_frameless_hinted_response, singleline_response,
 };
 
 /// The width a bare icon-only button takes (icon box plus button
