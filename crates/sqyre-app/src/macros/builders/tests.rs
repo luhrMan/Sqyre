@@ -90,6 +90,8 @@ fn yaml_builder_applies_the_edited_document() {
         // Identity is the name: the document replaced the macro
         // wholesale under the same name (a fresh internal id).
         let macro_ = state
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("Farm"))
@@ -124,6 +126,8 @@ fn yaml_apply_ignores_enter() {
     harness.run_steps(2);
     let state = harness.state();
     let macro_ = state
+        .core
+        .library
         .handle
         .library()
         .macro_(&NameKey::of("Farm"))
@@ -161,6 +165,8 @@ fn yaml_apply_under_a_new_name_renames() {
     let state = harness.state();
     assert!(
         state
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("Barn"))
@@ -169,6 +175,8 @@ fn yaml_apply_under_a_new_name_renames() {
     );
     assert!(
         state
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("Farm"))
@@ -217,10 +225,22 @@ fn yaml_builder_repairs_a_broken_macro() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        state.handle.library().broken_macros().is_empty(),
+        state
+            .core
+            .library
+            .handle
+            .library()
+            .broken_macros()
+            .is_empty(),
         "repaired"
     );
-    assert!(state.handle.library().macro_(&NameKey::of("Bad")).is_some());
+    assert!(state
+        .core
+        .library
+        .handle
+        .library()
+        .macro_(&NameKey::of("Bad"))
+        .is_some());
 }
 
 /// Invalid YAML is refused with a problem and commits nothing;
@@ -238,7 +258,14 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        state.handle.library().macros().by_id(macro_id).is_some(),
+        state
+            .core
+            .library
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .is_some(),
         "macro untouched"
     );
     let messages: Vec<String> = state
@@ -259,6 +286,8 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     .expect("encode");
     app2.apply(vec![Intent::Run(Path::root(), Command::Save)]);
     assert!(app2
+        .core
+        .library
         .handle
         .library()
         .macro_(&NameKey::of("Imported"))
@@ -292,7 +321,9 @@ fn ai_builder_generates_a_prompt_and_imports() {
         Path::root().child(Segment::Field("ai-import")),
     )]);
     assert!(
-        app.handle
+        app.core
+            .library
+            .handle
             .library()
             .macro_(&NameKey::of("Imported AI"))
             .is_some(),
@@ -310,12 +341,12 @@ fn ai_builder_generates_a_prompt_and_imports() {
     // A whole database is refused.
     app.macro_view = MacroCenterKind::AiBuilder;
     app.ai_import = "macros:\n  X: {}\nprograms: {}\n".to_string();
-    let before = app.handle.library().macros().len();
+    let before = app.core.library.handle.library().macros().len();
     app.apply(vec![Intent::Edited(
         Path::root().child(Segment::Field("ai-import")),
     )]);
     assert_eq!(
-        app.handle.library().macros().len(),
+        app.core.library.handle.library().macros().len(),
         before,
         "nothing imported"
     );

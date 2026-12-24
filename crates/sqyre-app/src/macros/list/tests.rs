@@ -19,7 +19,7 @@ fn sort_toggle_persists_the_choice() {
     harness.click_label("Sorted macros A to Z");
     harness.run_steps(2);
     let state = harness.state();
-    let loaded = Settings::load(&state.data_dir).expect("settings load");
+    let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
 }
 
@@ -189,7 +189,7 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
         let state = harness.state();
         state
             .selected_macro
-            .and_then(|id| state.handle.library().macros().by_id(id))
+            .and_then(|id| state.core.library.handle.library().macros().by_id(id))
             .map(|(name, _)| name.as_str().to_string())
     };
     harness.click_label("Barley");
@@ -477,7 +477,13 @@ fn a_broken_macro_lists_untagged_and_deletes() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        state.handle.library().broken_macros().is_empty(),
+        state
+            .core
+            .library
+            .handle
+            .library()
+            .broken_macros()
+            .is_empty(),
         "confirmed delete committed"
     );
     let saved = std::fs::read_to_string(data.db_file()).unwrap();
@@ -606,7 +612,13 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         let mut app = SqyreApp::load_headless(&data).expect("app loads");
         tagged_macro(&mut app, "Ash", &[]);
         let id = app.macro_names[0].0;
-        let target = app.handle.library().target::<kind::Macro>(id).expect("Ash");
+        let target = app
+            .core
+            .library
+            .handle
+            .library()
+            .target::<kind::Macro>(id)
+            .expect("Ash");
         let created = Op::create::<sqyre_domain::VariableDecl>(
             sqyre_persist::InMacro {
                 macro_: target,
@@ -623,7 +635,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         (app, dir)
     }
     fn shows(app: &SqyreApp, way: &str, name: &str) {
-        let library = app.handle.library();
+        let library = app.core.library.handle.library();
         let id = library.macros().id(&NameKey::of(name)).expect("the macro");
         assert_eq!(app.selected_macro, Some(id), "{way}: selected");
         assert_eq!(app.selected_broken, None, "{way}: no broken macro");
@@ -660,6 +672,8 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     let (mut app, _dir) = ash_selected();
     tagged_macro(&mut app, "Farm", &[]);
     let farm = app
+        .core
+        .library
         .handle
         .library()
         .macros()

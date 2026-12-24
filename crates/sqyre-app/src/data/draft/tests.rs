@@ -20,6 +20,8 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
         std::num::NonZeroU32::new(600).expect("600"),
     );
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -70,7 +72,7 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
     }
     harness.run_steps(2);
     let state = harness.state();
-    let library = state.handle.library().clone();
+    let library = state.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");
     let point = program
         .coordinates
@@ -86,6 +88,8 @@ fn data_editor_mask_form_edits_its_shape() {
     let (mut app, _dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -131,7 +135,7 @@ fn data_editor_mask_form_edits_its_shape() {
     let _ = mask_path;
     harness.run_steps(2);
     let state = harness.state();
-    let library = state.handle.library().clone();
+    let library = state.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");
     let (_, _, mask) = program
         .masks
@@ -218,7 +222,7 @@ fn atlas_member_remove_touches_only_the_draft() {
             _other => panic!("atlas draft open"),
         }
         assert!(state.data_dirty, "removing dirties the atlas draft");
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, _, atlas) = program
             .atlases
@@ -234,7 +238,7 @@ fn atlas_member_remove_touches_only_the_draft() {
     }
     harness.run_steps(2);
     let state = harness.state();
-    let library = state.handle.library().clone();
+    let library = state.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");
     let (_, _, atlas) = program
         .atlases
@@ -261,6 +265,8 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
         std::num::NonZeroU32::new(600).expect("600"),
     );
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -316,7 +322,7 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
     };
     harness.run_steps(2);
     let state = harness.state();
-    let library = state.handle.library().clone();
+    let library = state.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");
     let (_, _, atlas) = program
         .atlases

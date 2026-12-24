@@ -71,7 +71,7 @@ fn an_unusable_settings_value_loads_as_written_and_is_reported() {
 #[test]
 fn settings_save_failure_is_reported() {
     let (mut app, _dir) = fixture_app();
-    let file = app.data_dir.settings_file();
+    let file = app.core.library.data_dir.settings_file();
     let _ = std::fs::remove_file(&file);
     std::fs::create_dir(&file).expect("settings path blocked by a directory");
     app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
@@ -135,7 +135,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
     }
     harness.run_steps(1);
     let state = harness.state();
-    let text = std::fs::read_to_string(state.data_dir.settings_file()).expect("saved");
+    let text = std::fs::read_to_string(state.core.library.data_dir.settings_file()).expect("saved");
     assert!(text.contains("loop_limit: 5"), "{text}");
     // The panic row shows the stored key and can turn it off.
     assert!(harness.has_label_contains("Panic key"));
@@ -197,6 +197,8 @@ fn settings_search_and_reload() {
     assert!(
         harness
             .state()
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("External"))

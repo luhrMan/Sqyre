@@ -85,11 +85,11 @@ impl SqyreApp {
                 self.data_dirty = false;
                 self.selected_variant = None;
                 self.renaming_variant = None;
-                if let Some(name) = selection_name(self.handle.library(), selection) {
+                if let Some(name) = selection_name(self.core.library.handle.library(), selection) {
                     self.data_rename_text = name;
                 }
                 self.data_bucket = {
-                    let library = self.handle.library();
+                    let library = self.core.library.handle.library();
                     library
                         .programs()
                         .by_id(program_id)
@@ -119,7 +119,7 @@ impl SqyreApp {
                 let id = *id;
                 if self.selected_program != Some(id) || self.selected_broken_program.is_some() {
                     let (name, bucket) = {
-                        let library = self.handle.library();
+                        let library = self.core.library.handle.library();
                         match library.programs().by_id(id) {
                             Some((name, program)) => (
                                 Some(name.as_str().to_string()),
@@ -169,6 +169,8 @@ impl SqyreApp {
             loaded.reverse();
         }
         let mut broken: Vec<String> = self
+            .core
+            .library
             .handle
             .library()
             .broken_programs()
@@ -201,7 +203,7 @@ impl SqyreApp {
         };
         let index = self.data_tab.entity_index().expect("entity tab");
         let query = self.entity_queries[index].clone();
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some((_, program)) = library.programs().by_id(program_id) else {
             return;
         };

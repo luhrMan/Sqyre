@@ -259,7 +259,7 @@ impl SqyreApp {
     /// are), returning its wire reference.
     fn create_temp_point(&mut self, x: i32, y: i32) -> Option<String> {
         use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let temp_id = library
             .programs()
             .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
@@ -316,7 +316,7 @@ impl SqyreApp {
     /// over a picked rectangle, returning its wire reference.
     fn create_temp_area(&mut self, rect: sqyre_ports::DesktopRect) -> Option<String> {
         use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let temp_id = library
             .programs()
             .id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
@@ -416,7 +416,7 @@ impl SqyreApp {
             move_min_px: self.settings.runtime.record_move_min_distance,
             tap_max_ms: i64::from(self.settings.runtime.record_tap_max_ms),
         };
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let used_names: HashSet<String> = library
             .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))
             .map(|program| {

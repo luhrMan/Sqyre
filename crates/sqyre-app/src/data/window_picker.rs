@@ -339,6 +339,8 @@ impl SqyreApp {
         // (the library's meta, read here once per sync).
         let saved = self.selected_program.and_then(|program_id| {
             let saved_path = self
+                .core
+                .library
                 .handle
                 .library()
                 .programs()
@@ -351,7 +353,7 @@ impl SqyreApp {
                 .map(|(_, name)| NameKey::of(name));
             match (key, saved_path) {
                 (Some(key), Some(saved_path)) if saved_path == binding.0 => {
-                    self.program_icons.get(&key).cloned()
+                    self.core.library.program_icons.get(&key).cloned()
                 }
                 _ => None,
             }

@@ -17,6 +17,8 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     let (mut app, _dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -32,7 +34,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
         );
         assert!(app.commit_ops(vec![op], &Path::root()));
         app.refresh_derived();
-        let library = app.handle.library().clone();
+        let library = app.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let bag_id = program
             .items
@@ -44,6 +46,8 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     };
     {
         let item_target = app
+            .core
+            .library
             .handle
             .library()
             .target::<kind::Item>(bag)
@@ -60,6 +64,8 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
         app.refresh_derived();
     }
     let icon = app
+        .core
+        .library
         .data_dir
         .path()
         .join("images/icons/Game/Bag~Original.png");
@@ -104,7 +110,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, item) = program.items.by_id(new_item).expect("new item saved");
         assert_eq!(item.stack_max.get(), 3, "Save landed as one commit");
@@ -117,7 +123,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(1);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, item) = program.items.by_id(new_item).expect("item after undo");
         assert_eq!(item.stack_max.get(), 1, "undo restored the default");
@@ -142,7 +148,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         assert!(
             program.items.by_id(bag).is_none(),
@@ -150,7 +156,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
         );
     }
     assert!(!icon.is_file(), "the variant file left with the item");
-    let trash = harness.state().data_dir.path().join("trash");
+    let trash = harness.state().core.library.data_dir.path().join("trash");
     assert!(
         find_file(&trash, "Bag~Original.png").is_some(),
         "the file went to the trash"
@@ -162,7 +168,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         assert!(program.items.by_id(bag).is_some(), "undo brought Bag back");
     }
@@ -178,6 +184,8 @@ fn data_editor_variant_renames_from_its_row_menu() {
     let (mut app, dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -195,7 +203,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
     ));
     app.refresh_derived();
     let (bag_id, bag_target) = {
-        let library = app.handle.library().clone();
+        let library = app.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (id, _, _) = program
             .items
@@ -222,6 +230,8 @@ fn data_editor_variant_renames_from_its_row_menu() {
     }
     app.refresh_derived();
     let gold_id = app
+        .core
+        .library
         .handle
         .library()
         .variants(bag_id)
@@ -272,7 +282,13 @@ fn data_editor_variant_renames_from_its_row_menu() {
     }
     harness.run_steps(2);
     let state = harness.state();
-    let variants = state.handle.library().variants(bag_id).expect("variants");
+    let variants = state
+        .core
+        .library
+        .handle
+        .library()
+        .variants(bag_id)
+        .expect("variants");
     let names: Vec<String> = variants
         .iter()
         .map(|(name, ())| name.as_str().to_string())
@@ -315,7 +331,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         assert!(
             program.overlay_buttons.contains(&NameKey::of("Bake")),
@@ -326,7 +342,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     // must carry it over to be provable.
     {
         let state = harness.state_mut();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let button_id = library
             .program(&NameKey::of("Game"))
             .unwrap()
@@ -357,7 +373,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         assert!(
             !program.overlay_buttons.contains(&NameKey::of("Bake")),
@@ -378,7 +394,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         assert!(
             program.overlay_buttons.contains(&NameKey::of("Bake")),
@@ -459,7 +475,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
         state.pending_replace.is_none(),
         "Cancel dismissed the prompt"
     );
-    let library = state.handle.library().clone();
+    let library = state.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");
     assert!(
         program.overlay_buttons.contains(&NameKey::of("Farm")),
@@ -506,7 +522,7 @@ fn hub_button_can_be_disabled() {
         .as_ref()
         .expect("the overlay snapshot is built");
     assert!(snapshot.hub.is_empty(), "no hub reaches the overlay");
-    let library = state.handle.library().clone();
+    let library = state.core.library.handle.library().clone();
     let general = library.program(&NameKey::of("General")).expect("General");
     let (_, _, hub) = general
         .overlay_buttons
@@ -542,6 +558,8 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
 
     let program_id = commit_program(&mut app, "Game");
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -557,7 +575,7 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
     assert!(app.commit_ops(vec![item_op], &Path::root()));
     app.refresh_derived();
     let (bag_id, item_target) = {
-        let library = app.handle.library().clone();
+        let library = app.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (id, _, _) = program
             .items
@@ -577,6 +595,8 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
     assert!(app.commit_ops(vec![variant_op], &Path::root()));
     app.refresh_derived();
     let variant_id = app
+        .core
+        .library
         .handle
         .library()
         .variants(bag_id)

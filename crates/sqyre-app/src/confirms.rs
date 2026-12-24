@@ -78,7 +78,7 @@ impl SqyreApp {
             return;
         };
         let new_name = EntityName::<kind::Macro>::new(self.rename_text.trim().to_string());
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some((current, _)) = library.macros().by_id(id) else {
             return;
         };
@@ -99,7 +99,7 @@ impl SqyreApp {
                 .iter()
                 .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
         };
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         if has_field("broken-program") {
             let name = self.selected_broken_program.clone()?;
             return Some((
@@ -230,7 +230,7 @@ impl SqyreApp {
         let Some((op, first_line)) = self.delete_op_for(path) else {
             return;
         };
-        let Some(writer) = self.handle.writer() else {
+        let Some(writer) = self.core.library.handle.writer() else {
             self.report(
                 Path::root(),
                 "the library did not load, so nothing was saved".to_string(),
@@ -238,7 +238,7 @@ impl SqyreApp {
             return;
         };
         let live = LiveHolders {
-            hotkey_tag_filters: &mut self.live_filters,
+            hotkey_tag_filters: &mut self.core.library.live_filters,
         };
         match writer.preview(vec![op], &live) {
             Ok(checked) => {
@@ -306,7 +306,7 @@ impl SqyreApp {
         pending: &PendingRename,
         replace: Option<Replace>,
     ) -> Option<Vec<Op>> {
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         match pending {
             PendingRename::Macro { id, to } => Some(vec![Op::rename(
                 library.target::<kind::Macro>(*id)?,
@@ -427,7 +427,7 @@ impl SqyreApp {
             return false;
         };
         let taken = {
-            let Some(writer) = self.handle.writer() else {
+            let Some(writer) = self.core.library.handle.writer() else {
                 self.report(
                     Path::root(),
                     "the library did not load, so nothing was saved".to_string(),
@@ -435,7 +435,7 @@ impl SqyreApp {
                 return false;
             };
             let live = LiveHolders {
-                hotkey_tag_filters: &mut self.live_filters,
+                hotkey_tag_filters: &mut self.core.library.live_filters,
             };
             matches!(
                 writer.preview(ops.clone(), &live),
@@ -474,9 +474,9 @@ impl SqyreApp {
     /// The references `ops` would clear, one line each
     /// (`entities.md` prompt lines).
     fn cleared_lines(&mut self, ops: Vec<Op>) -> Option<Vec<String>> {
-        let writer = self.handle.writer()?;
+        let writer = self.core.library.handle.writer()?;
         let live = LiveHolders {
-            hotkey_tag_filters: &mut self.live_filters,
+            hotkey_tag_filters: &mut self.core.library.live_filters,
         };
         let checked = writer.preview(ops, &live).ok()?;
         Some(
@@ -559,7 +559,7 @@ impl SqyreApp {
                 program, picked, ..
             } => {
                 let key = sqyre_domain::NameKey::of(picked);
-                let library = self.handle.library().clone();
+                let library = self.core.library.handle.library().clone();
                 if let Some((_, program_value)) = library.programs().by_id(*program) {
                     if let Some(new_id) = program_value.overlay_buttons.id(&key) {
                         self.selected_data = Some(DataSelection::OverlayButton(new_id));
@@ -570,7 +570,14 @@ impl SqyreApp {
                 }
             }
             PendingRename::Yaml { decoded_name, .. } => {
-                if let Some(id) = self.handle.library().macros().id(decoded_name.key()) {
+                if let Some(id) = self
+                    .core
+                    .library
+                    .handle
+                    .library()
+                    .macros()
+                    .id(decoded_name.key())
+                {
                     self.select_macro(id);
                 }
                 self.yaml_source = None;

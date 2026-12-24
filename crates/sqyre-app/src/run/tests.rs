@@ -33,17 +33,23 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
     ));
     // Farm gets the same chord as Mine.
     let farm_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
         .id(&NameKey::of("Farm"))
         .expect("Farm");
     let farm_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(farm_id)
         .expect("target");
     let mut farm_draft = app
+        .core
+        .library
         .handle
         .library()
         .draft::<MacroMeta>(farm_target)
@@ -255,6 +261,8 @@ fn prompt_pickers_answer_every_kind() {
         std::num::NonZeroU32::new(600).expect("600"),
     );
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -387,6 +395,8 @@ fn selecting_another_macro_mid_run_keeps_the_running_mark() {
     ));
     app.refresh_derived();
     let mine_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -446,6 +456,8 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
             app.macro_names
         );
         let target = app
+            .core
+            .library
             .handle
             .library()
             .target::<kind::Macro>(macro_id)

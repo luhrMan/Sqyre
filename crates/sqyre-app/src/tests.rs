@@ -16,7 +16,7 @@ use crate::{env, SqyreApp};
 #[test]
 fn load_seeds_general_through_the_door() {
     let (app, _dir) = fixture_app();
-    let library = app.handle.library();
+    let library = app.core.library.handle.library();
     assert!(library.program(&NameKey::of("General")).is_some());
     let general = library.program(&NameKey::of("General")).expect("General");
     let coordinates = general
@@ -129,6 +129,8 @@ fn slice_page_renders_and_save_round_trips() {
             .collect::<Vec<_>>()
     );
     let saved = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -271,7 +273,8 @@ fn side_panels_close_and_their_open_state_is_saved() {
         harness.label_rects("Blur").is_empty(),
         "the closed panel stays closed across a derived refresh"
     );
-    let loaded = sqyre_persist::Settings::load(&harness.state().data_dir).expect("settings load");
+    let loaded = sqyre_persist::Settings::load(&harness.state().core.library.data_dir)
+        .expect("settings load");
     assert!(
         loaded.ui.left_panel_open && !loaded.ui.right_panel_open,
         "the open states persisted: left {} right {}",
@@ -479,7 +482,12 @@ fn reload_clears_undo() {
         "a reload starts with empty history"
     );
     assert!(
-        app.handle.library().macro_(&NameKey::of("Farm")).is_some(),
+        app.core
+            .library
+            .handle
+            .library()
+            .macro_(&NameKey::of("Farm"))
+            .is_some(),
         "the macro survives the reload"
     );
 }
@@ -605,6 +613,8 @@ fn shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not()
     assert!(
         harness
             .state()
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -715,7 +725,7 @@ fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
     let state = harness.state_mut();
     state.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     state.apply(vec![]);
-    let loaded = Settings::load(&state.data_dir).expect("settings load");
+    let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
     assert!(
         matches!(
             &loaded.runtime.panic_key,
@@ -826,12 +836,16 @@ fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Slow", &[]);
     let macro_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
         .id(&NameKey::of("Slow"))
         .expect("Slow");
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -904,6 +918,8 @@ fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
     tagged_macro(&mut app, "Bad", &[]);
     let macro_id = app.macro_names[0].0;
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(macro_id)

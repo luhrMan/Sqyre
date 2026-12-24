@@ -23,6 +23,8 @@ fn editing_and_saving_an_action_is_one_commit() {
     app.selected_macro = Some(macro_id);
     app.tree_rows = {
         let (_, macro_) = app
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -31,6 +33,8 @@ fn editing_and_saving_an_action_is_one_commit() {
         view::summary::build_tree_rows(&macro_.root)
     };
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -41,6 +45,8 @@ fn editing_and_saving_an_action_is_one_commit() {
         .id;
     // Insert an Image Search into the root loop through the door.
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(macro_id)
@@ -73,6 +79,8 @@ fn editing_and_saving_an_action_is_one_commit() {
     app.save_draft();
     assert!(!app.draft_dirty);
     let saved = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -98,6 +106,8 @@ fn large_macro_frames_from_cached_rows() {
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -147,6 +157,8 @@ fn an_actions_flags_make_its_form_dirty_and_save() {
     let saved = |h: &sqyre_ui::test::Harness<SqyreApp>| {
         let state = h.state();
         state
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -346,6 +358,8 @@ fn tree_rows_carry_field_pills_and_tips() {
 fn tree_pills_with_variable_references_paint_as_chips() {
     let (mut app, _dir, macro_id, _action_id) = app_with_macro();
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(macro_id)
@@ -362,6 +376,8 @@ fn tree_pills_with_variable_references_paint_as_chips() {
         decl,
     );
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -551,6 +567,8 @@ fn brace_completion_arrows_wrap_and_enter_picks() {
     tagged_macro(&mut app, "Farm", &[]);
     let macro_id = app.macro_names[0].0;
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(macro_id)
@@ -643,11 +661,19 @@ fn a_draft_rebases_when_its_action_changed_elsewhere() {
     // Commit a different blur through the door, as another change would.
     let scope = Path::root();
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Action>(action_id)
         .expect("target");
-    let mut other = app.handle.library().draft::<Action>(target).expect("draft");
+    let mut other = app
+        .core
+        .library
+        .handle
+        .library()
+        .draft::<Action>(target)
+        .expect("draft");
     if let ActionKind::ImageSearch(search) = &mut other.value.kind {
         search.blur = 7;
     }
@@ -686,6 +712,8 @@ fn keyboard_move_swaps_adjacent_actions() {
     // Add a second named Image Search after the first.
     let scope = Path::root();
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -730,6 +758,8 @@ fn dragging_an_action_before_another_moves_it() {
     let (mut app, _dir, macro_id, first_id) = app_with_macro();
     let scope = Path::root();
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -753,7 +783,9 @@ fn dragging_an_action_before_another_moves_it() {
     app.refresh_derived();
     let second_id = app.tree_rows[2].node.owner();
     let child_ids = |app: &SqyreApp| -> Vec<EntityId<kind::Action>> {
-        app.handle
+        app.core
+            .library
+            .handle
             .library()
             .macros()
             .by_id(macro_id)
@@ -813,6 +845,8 @@ fn alt_arrow_moves_the_selected_action() {
     let (mut app, _dir, macro_id, first_id) = app_with_macro();
     let scope = Path::root();
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -878,6 +912,8 @@ fn add_action_picker_inserts_a_mouse_move_and_saves_it() {
     harness.run_steps(2);
     let state = harness.state();
     let saved = state
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -937,6 +973,8 @@ fn flow_actions_insert_edit_and_save() {
     assert!(app.draft_dirty);
     app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     let saved = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -983,6 +1021,8 @@ fn detection_actions_insert_edit_and_save() {
     app.recompute_draft_dirty();
     app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     let saved = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -1032,6 +1072,8 @@ fn iteration_actions_insert_edit_and_save() {
     app.recompute_draft_dirty();
     app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     let saved = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -1064,6 +1106,8 @@ fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
     let saved_blur = |h: &sqyre_ui::test::Harness<SqyreApp>| {
         let state = h.state();
         let saved = state
+            .core
+            .library
             .handle
             .library()
             .macros()

@@ -270,7 +270,7 @@ impl SqyreApp {
             self.renaming_variant = None;
             self.data_rename_text = name;
             self.data_bucket = {
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 library
                     .programs()
                     .by_id(id)
@@ -295,7 +295,7 @@ impl SqyreApp {
             return;
         };
         let (target, before, first_free_macro, program_name) = {
-            let library = self.handle.library();
+            let library = self.core.library.handle.library();
             let Some((program_name, program)) = library.programs().by_id(program_id) else {
                 return;
             };
@@ -405,7 +405,7 @@ impl SqyreApp {
 
     /// Select the entity a commit just made (its id not in `before`).
     fn select_new_data_entity(&mut self, program_id: EntityId<kind::Program>, before: &DataIdSet) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some((_, program)) = library.programs().by_id(program_id) else {
             return;
         };
@@ -473,6 +473,8 @@ impl SqyreApp {
         let before = match target {
             DataTarget::Variant(_, item, _) => {
                 let ids: HashSet<EntityId<kind::Variant>> = self
+                    .core
+                    .library
                     .handle
                     .library()
                     .variants(item)
@@ -489,7 +491,7 @@ impl SqyreApp {
             | DataTarget::Mask(_, _)
             | DataTarget::Atlas(_, _)
             | DataTarget::OverlayButton(_, _) => {
-                let library = self.handle.library().clone();
+                let library = self.core.library.handle.library().clone();
                 let bucket = self.data_bucket;
                 let (_, program) = library
                     .programs()
@@ -504,7 +506,7 @@ impl SqyreApp {
             }
         };
         let op = {
-            let library = self.handle.library().clone();
+            let library = self.core.library.handle.library().clone();
             match target {
                 DataTarget::Program(id) => {
                     Op::duplicate(library.target::<kind::Program>(id).expect("program held"))
@@ -542,7 +544,7 @@ impl SqyreApp {
             DataIdSet::Program(ids) => self.select_new_program(&ids),
             DataIdSet::Variant(ids) => {
                 if let DataTarget::Variant(_, item, _) = target {
-                    let library = self.handle.library().clone();
+                    let library = self.core.library.handle.library().clone();
                     if let Some(variants) = library.variants(item) {
                         if let Some((id, _, ())) =
                             variants.entries().find(|(id, _, ())| !ids.contains(id))
@@ -566,6 +568,8 @@ impl SqyreApp {
                 if self.renaming_variant != Some(id) {
                     self.renaming_variant = Some(id);
                     self.variant_rename_text = self
+                        .core
+                        .library
                         .handle
                         .library()
                         .variants(item)
@@ -579,6 +583,8 @@ impl SqyreApp {
                 let to =
                     EntityName::<kind::Variant>::new(self.variant_rename_text.trim().to_string());
                 let current = self
+                    .core
+                    .library
                     .handle
                     .library()
                     .variants(item)
@@ -595,6 +601,8 @@ impl SqyreApp {
             DataTarget::Program(id) => {
                 let to = EntityName::<kind::Program>::new(self.data_rename_text.trim().to_string());
                 let current = self
+                    .core
+                    .library
                     .handle
                     .library()
                     .programs()
@@ -643,7 +651,11 @@ impl SqyreApp {
         else {
             return;
         };
-        if selection_name(self.handle.library(), DataSelection::OverlayButton(id)).as_deref()
+        if selection_name(
+            self.core.library.handle.library(),
+            DataSelection::OverlayButton(id),
+        )
+        .as_deref()
             == Some(picked)
         {
             return;
@@ -666,7 +678,7 @@ impl SqyreApp {
     /// (General, Original, the hub button) is neither renamed nor
     /// deleted, and an item keeps its last variant.
     pub(crate) fn data_command_may(&self, target: DataTarget, command: Command) -> bool {
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let name: Option<String> = match target {
             DataTarget::Program(id) => library
                 .programs()

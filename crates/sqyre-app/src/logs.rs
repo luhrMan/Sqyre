@@ -47,6 +47,8 @@ impl SqyreApp {
             self.logs_pinned = None;
             self.logs_hovered = None;
             self.logs_title = self
+                .core
+                .library
                 .handle
                 .library()
                 .macros()

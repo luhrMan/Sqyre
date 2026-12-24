@@ -391,6 +391,8 @@ fn screen_pick_area_writes_a_temporary_search_area() {
     harness.run_steps(2);
     let state = harness.state();
     let saved = state
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -575,6 +577,8 @@ fn recording_inserts_as_one_commit() {
     );
     assert!(labels.iter().any(|l| l.contains("Press")), "{labels:?}");
     let temporary = app
+        .core
+        .library
         .handle
         .library()
         .program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))

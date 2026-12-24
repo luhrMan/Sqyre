@@ -222,7 +222,10 @@ fn saving_a_binding_with_no_icon_drops_the_stale_program_icon() {
     std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
     app.refresh_derived();
     assert!(
-        app.program_icons.contains_key(&NameKey::of("Game")),
+        app.core
+            .library
+            .program_icons
+            .contains_key(&NameKey::of("Game")),
         "the stale icon is loaded before the rebind"
     );
     app.adapters.windows = Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![window(
@@ -247,7 +250,11 @@ fn saving_a_binding_with_no_icon_drops_the_stale_program_icon() {
         ("/games/zeta".to_string(), "Zeta Fish".to_string())
     );
     assert!(
-        !state.program_icons.contains_key(&NameKey::of("Game")),
+        !state
+            .core
+            .library
+            .program_icons
+            .contains_key(&NameKey::of("Game")),
         "no icon stands for the new binding"
     );
 }

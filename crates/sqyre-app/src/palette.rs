@@ -55,7 +55,7 @@ impl SqyreApp {
     /// run state (page-shell): on a commit, at launch and when a
     /// run ends — never per frame.
     pub(crate) fn rebuild_palette(&mut self) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let running = self.running.is_some();
         let mut entries: Vec<PaletteEntry> = Vec::new();
         let mut push = |label: String, hint: &str, icon: ButtonIcon, action: PaletteAction| {
@@ -151,7 +151,12 @@ impl SqyreApp {
             if *program_name.key() == temporary {
                 continue;
             }
-            let program_icon = self.program_icons.get(program_name.key()).cloned();
+            let program_icon = self
+                .core
+                .library
+                .program_icons
+                .get(program_name.key())
+                .cloned();
             entries.push(PaletteEntry {
                 label: program_name.as_str().to_string(),
                 hint: "Program".into(),
@@ -162,7 +167,9 @@ impl SqyreApp {
             });
             let mut entity = |tab: DataTab, selection: DataSelection| {
                 let icon = match selection {
-                    DataSelection::Item(id) => item_icon(&library, &self.item_icons, id),
+                    DataSelection::Item(id) => {
+                        item_icon(&library, &self.core.library.item_icons, id)
+                    }
                     _ => None,
                 };
                 entries.push(PaletteEntry {

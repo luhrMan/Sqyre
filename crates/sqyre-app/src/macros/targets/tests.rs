@@ -20,6 +20,8 @@ fn image_search_targets_tint_by_filter_inclusion() {
     for (name, tag) in [("Sword", "holy"), ("Gem", "rare")] {
         let state = harness.state_mut();
         let target = state
+            .core
+            .library
             .handle
             .library()
             .target::<kind::Program>(program_id)
@@ -123,6 +125,8 @@ fn tree_rows_carry_the_referenced_programs_icon() {
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()

@@ -33,6 +33,8 @@ impl SqyreApp {
         }
         let text = match &source {
             Some(YamlSource::Loaded(id)) => self
+                .core
+                .library
                 .handle
                 .library()
                 .macros()
@@ -42,6 +44,8 @@ impl SqyreApp {
                 })
                 .unwrap_or_default(),
             Some(YamlSource::Broken(name)) => self
+                .core
+                .library
                 .handle
                 .library()
                 .broken_macros()
@@ -87,6 +91,8 @@ impl SqyreApp {
         }
         let source_name: Option<EntityName<kind::Macro>> = match &source {
             Some(YamlSource::Loaded(id)) => self
+                .core
+                .library
                 .handle
                 .library()
                 .macros()
@@ -102,7 +108,13 @@ impl SqyreApp {
         // uniquified free by persist.
         if let Some(src) = &source_name {
             if decoded_name.key() != src.key() {
-                if let Some(holder) = self.handle.library().macro_holding(decoded_name.key()) {
+                if let Some(holder) = self
+                    .core
+                    .library
+                    .handle
+                    .library()
+                    .macro_holding(decoded_name.key())
+                {
                     if matches!(source, Some(YamlSource::Loaded(_))) {
                         let pending = PendingRename::Yaml {
                             source: source_name.clone(),
@@ -143,7 +155,7 @@ impl SqyreApp {
             let _ = writeln!(out, "- {}: {}", meta.label, meta.description);
         }
         let _ = writeln!(out, "\nPrograms and their entities (Program~Name):");
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         for (program_name, program) in library.programs().iter() {
             let mut entities: Vec<String> = Vec::new();
             for (name, _) in program.items.iter() {

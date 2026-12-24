@@ -34,7 +34,7 @@ impl SqyreApp {
         {
             return;
         }
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some(target) = library.target::<kind::Macro>(macro_id) else {
             self.meta_draft = None;
             self.meta_base = None;
@@ -90,7 +90,7 @@ impl SqyreApp {
                 self.ensure_meta_draft();
             }
             false => {
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 if let Some(target) = library.target::<kind::Macro>(macro_id) {
                     if let Some(mut fresh) = library.draft::<MacroMeta>(target) {
                         self.meta_base = Some(fresh.value.clone());

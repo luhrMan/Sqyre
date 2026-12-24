@@ -170,7 +170,7 @@ impl SqyreApp {
             {
                 Some(found) => Some(found),
                 None => {
-                    let library = self.handle.library();
+                    let library = self.core.library.handle.library();
                     self.selected_action.and_then(|id| {
                         library
                             .macros()
@@ -183,7 +183,7 @@ impl SqyreApp {
         };
         let looks = match picked {
             Some((targets, filters)) => {
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 targets
                     .iter()
                     .map(|target| match target {
@@ -193,16 +193,19 @@ impl SqyreApp {
                             let id = items.and_then(|items| items.id(found.item.name.key()));
                             let item = id.and_then(|id| items?.by_id(id));
                             let icon = id.and_then(|id| match &found.variant {
-                                Some(only) => variant_icon(library, &self.item_icons, id, only),
-                                None => item_icon(library, &self.item_icons, id),
+                                Some(only) => {
+                                    variant_icon(library, &self.core.library.item_icons, id, only)
+                                }
+                                None => item_icon(library, &self.core.library.item_icons, id),
                             });
                             TargetLook {
                                 tint: Self::tint_for_tags(
                                     item.map_or(&[], |(_, item)| item.tags.as_slice()),
                                     &filters,
                                 ),
-                                saved_icon: icon
-                                    .or_else(|| self.program_icons.get(program).cloned()),
+                                saved_icon: icon.or_else(|| {
+                                    self.core.library.program_icons.get(program).cloned()
+                                }),
                             }
                         }
                         _ => TargetLook::default(),
@@ -218,7 +221,7 @@ impl SqyreApp {
     /// from the saved macro (`action-tree.md`); called wherever
     /// the tree rows are rebuilt.
     pub(crate) fn fill_target_tips(&mut self) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some(macro_id) = self.selected_macro else {
             return;
         };
@@ -231,7 +234,7 @@ impl SqyreApp {
                     macro_.root.find_by_id(id).map(|action| &action.kind)
                 {
                     row.targets_tip =
-                        Self::image_search_targets(search, &library, &self.item_icons);
+                        Self::image_search_targets(search, &library, &self.core.library.item_icons);
                 }
             }
         }
@@ -243,7 +246,7 @@ impl SqyreApp {
     /// names; called wherever the tree rows are rebuilt, like
     /// [`Self::fill_target_tips`].
     pub(crate) fn fill_program_icons(&mut self) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some(macro_id) = self.selected_macro else {
             return;
         };
@@ -253,8 +256,11 @@ impl SqyreApp {
         for row in &mut self.tree_rows {
             if let TreeNode::Action(id) = row.node {
                 if let Some(action) = macro_.root.find_by_id(id) {
-                    row.program_icon =
-                        Self::action_program_icon(action, &library, &self.program_icons);
+                    row.program_icon = Self::action_program_icon(
+                        action,
+                        &library,
+                        &self.core.library.program_icons,
+                    );
                 }
             }
         }

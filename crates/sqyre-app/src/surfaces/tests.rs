@@ -44,8 +44,15 @@ fn shared_hotkey_app() -> (SqyreApp, tempfile::TempDir) {
         hotkey: hotkey.clone(),
         ..MacroMeta::default()
     };
-    let target = app.handle.library().target::<kind::Macro>(farm);
+    let target = app
+        .core
+        .library
+        .handle
+        .library()
+        .target::<kind::Macro>(farm);
     let mut draft = app
+        .core
+        .library
         .handle
         .library()
         .draft::<MacroMeta>(target.expect("Farm"))
@@ -196,7 +203,11 @@ fn a_run_prompt_closes_logs_and_cancels_a_waiting_delete() {
         open_one(&mut app, waiting);
         let job = ask_prompt(&mut app);
         assert_eq!(open(&app), [Surface::RunPrompt], "over {waiting:?}");
-        assert_eq!(app.handle.library().macros().len(), 2, "nothing deleted");
+        assert_eq!(
+            app.core.library.handle.library().macros().len(),
+            2,
+            "nothing deleted"
+        );
         app.apply(vec![
             Intent::Close(crate::view::overlays::run_prompt_path()),
         ]);
@@ -218,7 +229,7 @@ fn the_hotkey_chooser_closes_a_waiting_rename() {
     open_one(&mut app, Surface::ReplacePrompt);
     fire_shared_hotkey(&mut app);
     assert_eq!(open(&app), [Surface::Chooser]);
-    let names = app.handle.library().macros().len();
+    let names = app.core.library.handle.library().macros().len();
     assert_eq!(names, 2, "the rename was cancelled");
 }
 

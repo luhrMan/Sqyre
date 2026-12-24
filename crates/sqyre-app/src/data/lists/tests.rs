@@ -118,6 +118,8 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
     let mut app = SqyreApp::load_headless(&data).expect("reloads");
     app.refresh_derived();
     let variants: Vec<Vec<&[u8]>> = app
+        .core
+        .library
         .item_icons
         .values()
         .filter(|variants| !variants.is_empty())
@@ -141,7 +143,7 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
     let Some(DataSelection::Item(id)) = state.selected_data else {
         panic!("an item is selected");
     };
-    let library = state.handle.library();
+    let library = state.core.library.handle.library();
     let (_, program) = library.programs().by_id(game).expect("Game");
     assert_eq!(program.items.by_id(id).expect("item").0.as_str(), "Rope");
 }
@@ -185,7 +187,7 @@ fn data_editor_items_sort_toggle_persists_the_name_order() {
         sqyre_domain::CatalogItemSort::NameDesc,
         "the toggle folds back into the persisted choice"
     );
-    let loaded = Settings::load(&state.data_dir).expect("settings load");
+    let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
     assert_eq!(
         loaded.ui.data_editor_items_sort,
         state.settings.ui.data_editor_items_sort

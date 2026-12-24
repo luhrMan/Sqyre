@@ -21,7 +21,7 @@ impl SqyreApp {
     pub(crate) fn sync_variable_names(&mut self) {
         let names = match self
             .selected_macro
-            .and_then(|id| self.handle.library().macros().by_id(id))
+            .and_then(|id| self.core.library.handle.library().macros().by_id(id))
         {
             Some((_, macro_)) => {
                 let known = sqyre_domain::collect_known_variable_names(macro_);
@@ -48,7 +48,7 @@ impl SqyreApp {
         let desired: Vec<(Path, String)> = match self.selected_macro {
             None => Vec::new(),
             Some(macro_id) => {
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 match library.macros().by_id(macro_id) {
                     None => Vec::new(),
                     Some((_, macro_)) => {
@@ -102,7 +102,7 @@ impl SqyreApp {
     /// problem marked per row; a selected variable it does not
     /// declare is dropped.
     pub(crate) fn recompute_variable_rows(&mut self) {
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         self.variable_rows = self
             .selected_macro
             .and_then(|id| library.macros().by_id(id))
@@ -144,7 +144,7 @@ impl SqyreApp {
         {
             return;
         }
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some(target) = library.target::<kind::Variable>(variable_id) else {
             self.var_draft = None;
             self.var_base = None;
@@ -213,7 +213,7 @@ impl SqyreApp {
                 self.ensure_var_draft();
             }
             false => {
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 if let Some(target) = library.target::<kind::Variable>(variable_id) {
                     if let Some(mut fresh) = library.draft::<sqyre_domain::VariableDecl>(target) {
                         self.var_base = Some(fresh.value.clone());

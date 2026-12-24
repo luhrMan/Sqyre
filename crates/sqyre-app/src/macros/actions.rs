@@ -167,7 +167,7 @@ impl SqyreApp {
                 return;
             }
         }
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some(target) = library.target::<kind::Action>(id) else {
             return;
         };
@@ -194,7 +194,7 @@ impl SqyreApp {
                 return;
             }
         }
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some(target) = library.target::<kind::Action>(id) else {
             return;
         };
@@ -221,7 +221,7 @@ impl SqyreApp {
         {
             return;
         }
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some(target) = library.target::<kind::Action>(action_id) else {
             self.draft = None;
             self.draft_base = None;
@@ -257,7 +257,7 @@ impl SqyreApp {
     pub(crate) fn validate_draft_value(&self, value: &Action) -> Result<(), ValidateError> {
         let macro_ = self
             .selected_macro
-            .and_then(|id| self.handle.library().macros().by_id(id))
+            .and_then(|id| self.core.library.handle.library().macros().by_id(id))
             .map(|(_, macro_)| macro_);
         sqyre_validate::validate_action_tree_persist(value, macro_)
     }
@@ -291,7 +291,7 @@ impl SqyreApp {
             false => {
                 // Restore the edits onto a fresh draft over the
                 // unchanged library value.
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 if let Some(target) = library.target::<kind::Action>(action_id) {
                     if let Some(mut fresh) = library.draft::<Action>(target) {
                         self.draft_base = Some(fresh.value.clone());
@@ -325,7 +325,7 @@ impl SqyreApp {
         })?;
         let root = self
             .selected_macro
-            .and_then(|id| self.handle.library().macros().by_id(id))
+            .and_then(|id| self.core.library.handle.library().macros().by_id(id))
             .map(|(_, macro_)| &macro_.root)?;
         let (to, slot) = adjacent_slot(root, action_id, down)?;
         Some(sqyre_ui::TreeMove {
@@ -364,6 +364,8 @@ impl SqyreApp {
             return;
         };
         let Some(root) = self
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -392,7 +394,13 @@ impl SqyreApp {
     }
 
     pub(crate) fn move_action(&mut self, moved: sqyre_ui::TreeMove) {
-        let Some(target) = self.handle.library().target::<kind::Action>(moved.source) else {
+        let Some(target) = self
+            .core
+            .library
+            .handle
+            .library()
+            .target::<kind::Action>(moved.source)
+        else {
             return;
         };
         let scope = Path::action(moved.source);

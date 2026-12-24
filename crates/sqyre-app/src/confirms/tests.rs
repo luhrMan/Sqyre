@@ -25,6 +25,8 @@ fn rename_keeps_selection() {
         "selection survives rename"
     );
     let (name, _) = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -42,7 +44,13 @@ fn delete_asks_before_it_commits() {
     app.apply(vec![Intent::Run(macro_path.clone(), Command::Delete)]);
     assert!(app.pending_delete.is_some(), "pending after Delete");
     assert!(
-        app.handle.library().macros().by_id(macro_id).is_some(),
+        app.core
+            .library
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .is_some(),
         "nothing committed yet"
     );
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -56,7 +64,14 @@ fn delete_asks_before_it_commits() {
     let state = harness.state();
     assert!(state.pending_delete.is_none(), "cancel clears the pending");
     assert!(
-        state.handle.library().macros().by_id(macro_id).is_some(),
+        state
+            .core
+            .library
+            .handle
+            .library()
+            .macros()
+            .by_id(macro_id)
+            .is_some(),
         "cancel commits nothing"
     );
 }
@@ -74,7 +89,14 @@ fn delete_confirm_commits_one_step() {
         let state = harness.state();
         assert!(state.pending_delete.is_none());
         assert!(
-            state.handle.library().macros().by_id(macro_id).is_none(),
+            state
+                .core
+                .library
+                .handle
+                .library()
+                .macros()
+                .by_id(macro_id)
+                .is_none(),
             "confirmed delete committed"
         );
     }
@@ -115,6 +137,8 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
         .expect("Caller")
         .0;
     let caller_root = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -161,14 +185,21 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
         pending.lines
     );
     assert!(
-        state.handle.library().macros().by_id(bake_id).is_some(),
+        state
+            .core
+            .library
+            .handle
+            .library()
+            .macros()
+            .by_id(bake_id)
+            .is_some(),
         "nothing changed yet"
     );
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     let state = harness.state();
     assert!(state.pending_replace.is_none(), "Enter answered");
-    let library = state.handle.library();
+    let library = state.core.library.handle.library();
     assert_eq!(
         library.macros().id(&NameKey::of("bake")),
         Some(farm_id),
@@ -209,11 +240,15 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
         std::num::NonZeroU32::new(600).expect("600"),
     );
     let game_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(game_id)
         .expect("Game target");
     let other_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(other_id)
@@ -247,6 +282,8 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
     assert!(app.commit_ops(ops, &Path::root()));
     let farm_id = app.macro_names[0].0;
     let farm_root = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -320,7 +357,14 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
     let state = harness.state();
     assert!(state.pending_replace.is_none(), "Cancel dismissed it");
     assert!(
-        state.handle.library().programs().by_id(game_id).is_some(),
+        state
+            .core
+            .library
+            .handle
+            .library()
+            .programs()
+            .by_id(game_id)
+            .is_some(),
         "Cancel changed nothing"
     );
 }
@@ -347,6 +391,8 @@ fn deleting_a_macro_lists_its_overlay_buttons() {
         .0;
     let program_id = commit_program(&mut app, "Game");
     let caller_root = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -356,6 +402,8 @@ fn deleting_a_macro_lists_its_overlay_buttons() {
         .root
         .id;
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -429,6 +477,8 @@ fn yaml_apply_onto_a_taken_name_asks_before_landing() {
     assert!(state.pending_replace.is_some(), "the taken name asks first");
     assert!(
         state
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("Farm"))
@@ -441,6 +491,8 @@ fn yaml_apply_onto_a_taken_name_asks_before_landing() {
     assert!(state.pending_replace.is_none(), "the prompt answered");
     assert!(
         state
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("Barn"))
@@ -449,6 +501,8 @@ fn yaml_apply_onto_a_taken_name_asks_before_landing() {
     );
     assert!(
         state
+            .core
+            .library
             .handle
             .library()
             .macro_(&NameKey::of("Farm"))
@@ -485,7 +539,7 @@ fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
             _ => Intent::Edited(replace_path().child(Segment::Field("replace-overwrite"))),
         };
         app.apply(vec![intent]);
-        let library = app.handle.library();
+        let library = app.core.library.handle.library();
         let (_, program) = library.programs().by_id(game).expect("Game");
         assert_eq!(program.items.len(), kept, "{answer}: items left");
         let (name, _) = program.items.by_id(sword).expect("the renamed item");

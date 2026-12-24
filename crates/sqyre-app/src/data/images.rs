@@ -313,7 +313,7 @@ impl SqyreApp {
         picked: &PickedImage,
         scope: &Path,
     ) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some(item_target) = library.target::<kind::Item>(item) else {
             return;
         };
@@ -335,7 +335,7 @@ impl SqyreApp {
         }
         self.problems.lock().retain_not_at(scope);
         self.refresh_derived();
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         if let Some(variants) = library.variants(item) {
             if let Some((id, _, ())) = variants.entries().find(|(id, _, ())| !before.contains(id)) {
                 self.selected_variant = Some(id);
@@ -354,7 +354,7 @@ impl SqyreApp {
         picked: &PickedImage,
         scope: &Path,
     ) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some(mask_target) = library.target::<kind::Mask>(mask) else {
             return;
         };
@@ -387,7 +387,7 @@ impl SqyreApp {
             self.sync_program_icon();
             return;
         };
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let Some((program_name, program)) = library.programs().by_id(program_id) else {
             self.selected_variant = None;
             self.data_derived_for = Some(DataDerivationKey {
@@ -428,7 +428,7 @@ impl SqyreApp {
                 if let (Some(selected), Some((item_name, _))) =
                     (self.selected_variant, program.items.by_id(item_id))
                 {
-                    let files = self.catalog.variant_files(
+                    let files = self.core.library.catalog.variant_files(
                         program_name.key(),
                         &sqyre_domain::NameKey::of(item_name.as_str()),
                     );
@@ -444,7 +444,11 @@ impl SqyreApp {
             Some(DataSelection::Mask(mask_id)) => {
                 if let Some((mask_name, _)) = program.masks.by_id(mask_id) {
                     let mask_key = mask_name.key().clone();
-                    let path = self.catalog.mask_file(program_name.key(), &mask_key);
+                    let path = self
+                        .core
+                        .library
+                        .catalog
+                        .mask_file(program_name.key(), &mask_key);
                     self.mask_has_image = path.is_some();
                     if let Some(path) = path {
                         self.mask_image_bytes = std::fs::read(path).ok().map(Arc::from);
@@ -457,7 +461,11 @@ impl SqyreApp {
                         .find(|(_, _, item)| item.mask.key() == &mask_key)
                         .map(|(_, name, _)| name.key().clone());
                     if let Some(item_key) = preview_item {
-                        let files = self.catalog.variant_files(program_name.key(), &item_key);
+                        let files = self
+                            .core
+                            .library
+                            .catalog
+                            .variant_files(program_name.key(), &item_key);
                         for file in files {
                             if let Ok(bytes) = std::fs::read(&file) {
                                 self.mask_preview_bytes = Some(Arc::from(bytes));
@@ -530,9 +538,11 @@ impl SqyreApp {
                     .find_map(|coordinates| coordinates.search_areas.by_id(area_id))
                     .map(|(name, _)| name.key().clone());
                 if let Some(key) = area_key {
-                    if let Some(path) =
-                        library.search_area_file(&self.data_dir, program_name.key(), &key)
-                    {
+                    if let Some(path) = library.search_area_file(
+                        &self.core.library.data_dir,
+                        program_name.key(),
+                        &key,
+                    ) {
                         self.area_image_bytes = std::fs::read(path).ok().map(std::sync::Arc::from);
                     }
                 }
@@ -547,11 +557,13 @@ impl SqyreApp {
                 // reads, as at refresh.
                 if self.selected_data.is_none() {
                     if let Some(path) =
-                        library.process_icon_file(&self.data_dir, program_name.key())
+                        library.process_icon_file(&self.core.library.data_dir, program_name.key())
                     {
                         if let Ok(bytes) = std::fs::read(&path) {
                             let icon: Arc<[u8]> = Arc::from(bytes);
-                            self.program_icons
+                            self.core
+                                .library
+                                .program_icons
                                 .insert(program_name.key().clone(), icon.clone());
                             self.cx.set_program_icon(program_name.key(), icon);
                         }

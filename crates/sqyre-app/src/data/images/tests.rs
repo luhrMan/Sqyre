@@ -294,7 +294,7 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
         let state = harness.state();
         assert!(!state.mask_has_image, "the image is gone");
         assert_eq!(state.mask_image_bytes, None);
-        let library = state.handle.library().clone();
+        let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, mask) = program.masks.by_id(mask_id).expect("Round kept");
         assert_eq!(
@@ -486,6 +486,8 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
     let (mut app, dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -508,6 +510,8 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
     assert!(app.commit_ops(vec![created], &Path::root()));
     app.refresh_derived();
     let area_id = app
+        .core
+        .library
         .handle
         .library()
         .program(&NameKey::of("Game"))

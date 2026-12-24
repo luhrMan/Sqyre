@@ -27,6 +27,8 @@ fn macro_meta_saves_as_one_commit() {
     );
     app.apply(vec![Intent::Run(path, Command::Save)]);
     let (_, macro_) = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -82,7 +84,14 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(state.tree_popup, Some(TreePopup::Delays), "Save keeps it");
-    let (_, macro_) = state.handle.library().macros().by_id(macro_id).unwrap();
+    let (_, macro_) = state
+        .core
+        .library
+        .handle
+        .library()
+        .macros()
+        .by_id(macro_id)
+        .unwrap();
     assert!(macro_.meta.global_delay > before, "the edited delay saved");
 
     harness.click_button_label("Hotkey");

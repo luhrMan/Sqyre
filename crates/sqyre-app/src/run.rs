@@ -129,7 +129,13 @@ impl SqyreApp {
             return;
         }
         self.running = Some(active.job);
-        self.running_macro_id = self.handle.library().macros().id(active.name.key());
+        self.running_macro_id = self
+            .core
+            .library
+            .handle
+            .library()
+            .macros()
+            .id(active.name.key());
         self.running_macro = Some(active.name);
         self.sync_overlay_running_mark();
         self.rebuild_palette();
@@ -166,6 +172,8 @@ impl SqyreApp {
             return;
         };
         let Some(name) = self
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -188,11 +196,11 @@ impl SqyreApp {
                 &self.bridges,
                 &self.shared,
                 &self.prompt_service,
-                &self.data_dir,
+                &self.core.library.data_dir,
                 self.overlay.detection(),
             ),
-            self.lookup.clone(),
-            self.catalog.clone(),
+            self.core.library.lookup.clone(),
+            self.core.library.catalog.clone(),
         )
     }
 
@@ -204,7 +212,7 @@ impl SqyreApp {
     /// `&mut self`), then the next frame adopts its job as the
     /// running run.
     pub(crate) fn launch_named(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
-        let id = self.handle.library().macros().id(name.key());
+        let id = self.core.library.handle.library().macros().id(name.key());
         let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
         if self.running.is_some() || self.shell_events.is_running() {
             self.report(scope, format!("{} is already running", name.as_str()));
@@ -241,7 +249,10 @@ impl SqyreApp {
             }
         }
         if self.running.is_none() && !self.chooser_queue.is_empty() {
-            let pending = partition_pending(&self.chooser_queue, self.handle.library().macros());
+            let pending = partition_pending(
+                &self.chooser_queue,
+                self.core.library.handle.library().macros(),
+            );
             let mut launch: Vec<EntityName<kind::Macro>> = pending.direct;
             for group in &pending.groups {
                 if group.macros.len() == 1 {
@@ -266,7 +277,10 @@ impl SqyreApp {
             self.chooser_rows.clear();
             return;
         }
-        let pending = partition_pending(&self.chooser_queue, self.handle.library().macros());
+        let pending = partition_pending(
+            &self.chooser_queue,
+            self.core.library.handle.library().macros(),
+        );
         let mut rows = Vec::new();
         for group in &pending.groups {
             let trigger = match group.trigger {
@@ -295,7 +309,7 @@ impl SqyreApp {
             Some(pending) if self.prompt_seen_id != Some(pending.id) => {
                 self.opening(Surface::RunPrompt, None);
                 self.prompt_questions =
-                    build_prompt_questions(&pending.questions, self.handle.library());
+                    build_prompt_questions(&pending.questions, self.core.library.handle.library());
                 let count = pending.questions.len();
                 self.prompt_answers = vec![String::new(); count];
                 self.prompt_cells = vec![CellSelection::default(); count];

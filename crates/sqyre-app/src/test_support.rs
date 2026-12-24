@@ -32,6 +32,8 @@ pub(crate) fn app_with_macro() -> (
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
     let root_id = app
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -56,6 +58,8 @@ pub(crate) fn app_with_macro() -> (
     app.selected_macro = Some(macro_id);
     app.tree_rows = {
         let (_, macro_) = app
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -173,6 +177,8 @@ pub(crate) fn commit_item(
     name: &str,
 ) -> EntityId<kind::Item> {
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -187,7 +193,7 @@ pub(crate) fn commit_item(
     );
     assert!(app.commit_ops(vec![op], &Path::root()));
     app.refresh_derived();
-    let library = app.handle.library().clone();
+    let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("program");
     let id = program
         .items
@@ -207,6 +213,8 @@ pub(crate) fn commit_variant(
 ) {
     use sqyre_persist::VariantImage;
     let item_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Item>(item_id)
@@ -231,6 +239,8 @@ pub(crate) fn commit_mask(
     mask: Mask,
 ) -> EntityId<kind::Mask> {
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -245,7 +255,7 @@ pub(crate) fn commit_mask(
     );
     assert!(app.commit_ops(vec![op], &Path::root()));
     app.refresh_derived();
-    let library = app.handle.library().clone();
+    let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("program");
     let id = program
         .masks
@@ -272,6 +282,8 @@ pub(crate) fn commit_atlas_game(
         std::num::NonZeroU32::new(600).expect("600"),
     );
     let program_target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Program>(program_id)
@@ -316,7 +328,7 @@ pub(crate) fn commit_atlas_game(
     );
     assert!(app.commit_ops(vec![atlas_op], &Path::root()));
     app.refresh_derived();
-    let library = app.handle.library().clone();
+    let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(program_id).expect("Game");
     let bucket = program
         .coordinates

@@ -75,6 +75,8 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
     {
         let state = harness.state();
         let saved = state
+            .core
+            .library
             .handle
             .library()
             .macros()
@@ -121,6 +123,8 @@ fn variables_view_marks_and_gates_a_number_start() {
     tagged_macro(&mut app, "Farm", &[]);
     let macro_id = app.macro_names[0].0;
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(macro_id)
@@ -177,6 +181,8 @@ fn variables_view_marks_and_gates_a_number_start() {
     state.recompute_var_dirty();
     state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
     let saved = state
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -198,6 +204,8 @@ fn variables_view_marks_and_gates_a_number_start() {
     state.recompute_var_dirty();
     state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
     let saved = state
+        .core
+        .library
         .handle
         .library()
         .macros()
@@ -247,6 +255,8 @@ fn a_declared_variables_form_shows_on_the_right() {
     tagged_macro(&mut app, "Farm", &[]);
     let macro_id = app.macro_names[0].0;
     let target = app
+        .core
+        .library
         .handle
         .library()
         .target::<kind::Macro>(macro_id)

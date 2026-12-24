@@ -183,7 +183,7 @@ impl SqyreApp {
             return;
         }
         self.settings_attempted = self.settings.clone();
-        match self.settings.save(&self.data_dir) {
+        match self.settings.save(&self.core.library.data_dir) {
             Ok(()) => {
                 self.settings_saved = self.settings.clone();
                 self.push_detection_setting();

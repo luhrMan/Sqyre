@@ -36,7 +36,7 @@ impl SqyreApp {
         self.var_draft = None;
         self.var_base = None;
         self.var_dirty = false;
-        if let Some((name, macro_)) = self.handle.library().macros().by_id(id) {
+        if let Some((name, macro_)) = self.core.library.handle.library().macros().by_id(id) {
             self.rename_text = name.as_str().to_string();
             self.tree_rows = view::summary::build_tree_rows(&macro_.root);
         }
@@ -157,8 +157,8 @@ impl SqyreApp {
         // nothing from the library.
         let program_tag_icons: Vec<(Vec<NameKey>, Arc<[u8]>)> = {
             let mut out: Vec<(Vec<NameKey>, Arc<[u8]>)> = Vec::new();
-            for (name, program) in self.handle.library().programs().iter() {
-                let Some(icon) = self.program_icons.get(name.key()) else {
+            for (name, program) in self.core.library.handle.library().programs().iter() {
+                let Some(icon) = self.core.library.program_icons.get(name.key()) else {
                     continue;
                 };
                 let mut paths: Vec<Vec<NameKey>> = vec![vec![name.key().clone()]];
@@ -260,6 +260,8 @@ impl SqyreApp {
         // The trailing Untagged group, always last: untagged macros in
         // sort order, then the macros that do not load in name order.
         let mut broken: Vec<String> = self
+            .core
+            .library
             .handle
             .library()
             .broken_macros()
@@ -323,7 +325,7 @@ impl SqyreApp {
         else {
             return;
         };
-        let Some(target) = self.handle.library().target::<kind::Macro>(id) else {
+        let Some(target) = self.core.library.handle.library().target::<kind::Macro>(id) else {
             return;
         };
         let before = existing_macro_ids(self);

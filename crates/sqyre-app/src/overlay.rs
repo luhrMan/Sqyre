@@ -52,7 +52,8 @@ impl SqyreApp {
             self.overlay_snapshot = Some(self.build_overlay_snapshot());
             self.overlay_gen += 1;
             self.overlay_dirty = false;
-            let catalog: std::sync::Arc<dyn sqyre_ports::RunCatalog> = self.catalog.clone();
+            let catalog: std::sync::Arc<dyn sqyre_ports::RunCatalog> =
+                self.core.library.catalog.clone();
             self.overlay.set_gate_catalog(catalog);
         }
         let capturing = self.bridges.screen_click.is_armed() || self.bridges.recording.is_armed();
@@ -200,7 +201,7 @@ impl SqyreApp {
                 None => return,
             }
         };
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let Some(program) = library.program(&NameKey::of(&program_name)) else {
             return;
         };
@@ -242,7 +243,7 @@ impl SqyreApp {
                 else {
                     return;
                 };
-                let library = self.handle.library();
+                let library = self.core.library.handle.library();
                 let Some(program) = library.program(&NameKey::of(program_name)) else {
                     return;
                 };
@@ -269,7 +270,7 @@ impl SqyreApp {
     /// hub's rested satellites, and the editor preview while the
     /// Overlay Buttons tab shows a selected button.
     fn build_overlay_snapshot(&self) -> OverlaySnapshot {
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         let ctx = PlaceCtx {
             monitors: self.adapters.monitors.monitors(),
             primary: self.adapters.monitors.primary_resolution(),
@@ -359,7 +360,7 @@ impl SqyreApp {
         let Some(DataSelection::OverlayButton(id)) = self.selected_data else {
             return None;
         };
-        let library = self.handle.library();
+        let library = self.core.library.handle.library();
         for (program_name, program) in library.programs().iter() {
             if let Some((name, button)) = program.overlay_buttons.by_id(id) {
                 return Some((

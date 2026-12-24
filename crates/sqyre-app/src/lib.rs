@@ -11,6 +11,7 @@
 mod android;
 mod catalog;
 mod confirms;
+mod core;
 mod data;
 mod env;
 mod field_path;
@@ -36,13 +37,13 @@ mod view;
 
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::{Bridges, Chord, ChordBinding};
 use sqyre_domain::{
-    kind, Action, CellSelection, EntityId, EntityName, MacroMeta, NameKey, Resolution, TagName,
+    kind, Action, CellSelection, EntityId, EntityName, MacroMeta, Resolution, TagName,
 };
 use sqyre_executor::Launch;
 use sqyre_persist::{
@@ -55,6 +56,7 @@ use sqyre_ui::{
     PaletteRowView, Path, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
 };
 
+use crate::core::{Core, LibraryData};
 use catalog::{
     build_ref_options, collect_live_filters, load_item_icons, load_program_icons, ItemIcons,
     LibraryCatalog, LibraryLookup,
@@ -121,9 +123,7 @@ impl From<seed::SeedError> for StartupError {
 /// The slice app: the library door, the run wiring, and the Macros
 /// page's view state (selection, one action draft, derived caches).
 pub struct SqyreApp {
-    handle: LibraryHandle,
-    data_dir: DataDir,
-    live_filters: Vec<TagName>,
+    core: Core,
     bridges: Bridges,
     jobs: Jobs,
     /// The Android shell's slots (stop, continue, overlay runs,
@@ -154,8 +154,6 @@ pub struct SqyreApp {
     services: Arc<sqyre_ui::Services>,
     problems: Arc<Mutex<Problems>>,
     cx: FrameCx,
-    lookup: Arc<LibraryLookup>,
-    catalog: Arc<LibraryCatalog>,
     selected_macro: Option<EntityId<kind::Macro>>,
     selected_action: Option<EntityId<kind::Action>>,
     draft: Option<Draft<Action>>,
@@ -409,13 +407,6 @@ pub struct SqyreApp {
     /// The OS icon of the last listed or picked window for a
     /// binding, keyed by that binding's (path, title).
     program_window_icon: Option<(String, String, Option<ProcessIcon>)>,
-    /// Every bound program's saved process icon bytes, by name
-    /// key (derived at refresh; the selected program's entry may
-    /// freshen when its file derivation runs).
-    program_icons: std::collections::HashMap<NameKey, Arc<[u8]>>,
-    /// Every item's icon variants, for the icon grids (rebuilt at
-    /// commit).
-    item_icons: ItemIcons,
     /// The row's effective leading icon for the draft binding.
     program_icon: Option<ProgramIcon>,
 }
@@ -564,9 +555,17 @@ impl SqyreApp {
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.monitors.monitors().len();
         let mut app = Self {
-            handle,
-            data_dir: data_dir.clone(),
-            live_filters,
+            core: Core {
+                library: LibraryData {
+                    handle,
+                    data_dir: data_dir.clone(),
+                    live_filters,
+                    lookup,
+                    catalog,
+                    program_icons: HashMap::new(),
+                    item_icons: ItemIcons::new(),
+                },
+            },
             bridges,
             jobs,
             shell_events,
@@ -577,8 +576,6 @@ impl SqyreApp {
             services,
             problems,
             cx,
-            lookup,
-            catalog,
             overlay,
             overlay_running,
             overlay_snapshot: None,
@@ -721,11 +718,9 @@ impl SqyreApp {
             image_pick: None,
             window_picker_seen_open: false,
             program_window_icon: None,
-            program_icons: std::collections::HashMap::new(),
-            item_icons: ItemIcons::new(),
             program_icon: None,
         };
-        if let Some(error) = app.handle.load_error() {
+        if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
             app.problems.lock().error(Path::root(), message);
         }
@@ -762,7 +757,7 @@ impl SqyreApp {
     /// re-seeded, with selection, drafts and caches reset against it.
     /// A file that still does not load keeps the current library.
     fn reload_library(&mut self) {
-        let mut handle = LibraryHandle::load(&self.data_dir);
+        let mut handle = LibraryHandle::load(&self.core.library.data_dir);
         if let Some(error) = handle.load_error() {
             let message = error.to_string();
             self.report(
@@ -776,16 +771,17 @@ impl SqyreApp {
         let mut seed_error = seed::seed_general(
             &mut handle,
             &*self.adapters.monitors,
-            &mut self.live_filters,
+            &mut self.core.library.live_filters,
         )
         .err()
         .map(|error| error.to_string());
         if seed_error.is_none() {
-            seed_error = seed::ensure_temporary_program(&mut handle, &mut self.live_filters)
-                .err()
-                .map(|error| error.to_string());
+            seed_error =
+                seed::ensure_temporary_program(&mut handle, &mut self.core.library.live_filters)
+                    .err()
+                    .map(|error| error.to_string());
         }
-        self.handle = handle;
+        self.core.library.handle = handle;
         self.selected_macro = None;
         self.selected_action = None;
         self.selected_broken = None;
@@ -872,7 +868,7 @@ impl SqyreApp {
     fn refresh_derived(&mut self) {
         self.overlay_dirty = true;
         self.recomputes += 1;
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         self.macro_names = library
             .macros()
             .entries()
@@ -912,8 +908,8 @@ impl SqyreApp {
         // The saved program icons freshen first: the macro rows'
         // group icons and the tree rows' program icons below read
         // this refresh's map, not the last one's.
-        self.program_icons = load_program_icons(&library, &self.data_dir);
-        self.item_icons = load_item_icons(&library, &self.data_dir);
+        self.core.library.program_icons = load_program_icons(&library, &self.core.library.data_dir);
+        self.core.library.item_icons = load_item_icons(&library, &self.core.library.data_dir);
         self.recompute_macro_rows();
         self.tree_rows = self
             .selected_macro
@@ -1108,18 +1104,21 @@ impl SqyreApp {
         self.recompute_program_rows();
         self.recompute_data_rows();
 
-        self.live_filters = collect_live_filters(&library);
-        self.lookup = Arc::new(LibraryLookup::new(library.clone()));
-        self.catalog = Arc::new(LibraryCatalog::new(library.clone(), self.data_dir.clone()));
-        let program_icons = self.program_icons.clone();
+        self.core.library.live_filters = collect_live_filters(&library);
+        self.core.library.lookup = Arc::new(LibraryLookup::new(library.clone()));
+        self.core.library.catalog = Arc::new(LibraryCatalog::new(
+            library.clone(),
+            self.core.library.data_dir.clone(),
+        ));
+        let program_icons = self.core.library.program_icons.clone();
         let options = Arc::new(build_ref_options(
             &library,
             &program_icons,
-            &self.item_icons,
+            &self.core.library.item_icons,
         ));
         let geometries = Arc::new(build_coord_geometries(
             &library,
-            &self.data_dir,
+            &self.core.library.data_dir,
             self.primary_resolution,
         ));
         self.cx = FrameCx::with_geometries_and_program_icons(
@@ -1169,7 +1168,7 @@ impl SqyreApp {
         // commit (or reload) replaces it wholesale, a frame never
         // touches it.
         let kit = self.build_kit();
-        let lookup = Arc::clone(&self.lookup);
+        let lookup = Arc::clone(&self.core.library.lookup);
         let settings = self.settings.clone();
         self.shell_events.refresh(kit, lookup, settings);
     }
@@ -1243,7 +1242,7 @@ impl SqyreApp {
     /// save failure as a problem at `scope`. Returns whether the
     /// commit landed; callers refresh their derived caches on `true`.
     fn commit_ops(&mut self, ops: Vec<Op>, scope: &Path) -> bool {
-        let Some(writer) = self.handle.writer() else {
+        let Some(writer) = self.core.library.handle.writer() else {
             self.problems.lock().error(
                 scope.clone(),
                 "the library did not load, so nothing was saved",
@@ -1251,7 +1250,7 @@ impl SqyreApp {
             return false;
         };
         let live = LiveHolders {
-            hotkey_tag_filters: &mut self.live_filters,
+            hotkey_tag_filters: &mut self.core.library.live_filters,
         };
         let checked = match writer.preview(ops, &live) {
             Ok(checked) => checked,
@@ -1342,7 +1341,7 @@ impl SqyreApp {
     }
 
     fn undo_redo(&mut self, undo: bool) {
-        let Some(writer) = self.handle.writer() else {
+        let Some(writer) = self.core.library.handle.writer() else {
             self.report(
                 Path::root(),
                 "the library did not load, so nothing can be undone",
@@ -1350,7 +1349,7 @@ impl SqyreApp {
             return;
         };
         let live = LiveHolders {
-            hotkey_tag_filters: &mut self.live_filters,
+            hotkey_tag_filters: &mut self.core.library.live_filters,
         };
         let result = if undo {
             writer.undo(live)
@@ -1812,8 +1811,11 @@ impl SqyreApp {
                     .map(Path::macro_)
                     .unwrap_or_else(Path::root);
                 self.report(scope, "Stop the run to record");
-            } else if seed::ensure_temporary_program(&mut self.handle, &mut self.live_filters)
-                .is_ok()
+            } else if seed::ensure_temporary_program(
+                &mut self.core.library.handle,
+                &mut self.core.library.live_filters,
+            )
+            .is_ok()
                 && self.has_hooks()
             {
                 self.opening(Surface::Recording, None);
@@ -1902,11 +1904,13 @@ impl SqyreApp {
     }
 
     fn writable(&mut self) -> bool {
-        self.handle.writer().is_some()
+        self.core.library.handle.writer().is_some()
     }
 
     fn undo_state(&mut self) -> sqyre_persist::UndoState {
-        self.handle
+        self.core
+            .library
+            .handle
             .writer()
             .map(|writer| writer.undo_state())
             .unwrap_or_default()
@@ -1921,9 +1925,15 @@ impl SqyreApp {
                 if let Some(target) = data_target_at(path) {
                     return self.data_command_may(target, command) && self.writable() && !running;
                 }
-                self.macro_at(path)
-                    .is_some_and(|id| self.handle.library().macros().by_id(id).is_some())
-                    && self.writable()
+                self.macro_at(path).is_some_and(|id| {
+                    self.core
+                        .library
+                        .handle
+                        .library()
+                        .macros()
+                        .by_id(id)
+                        .is_some()
+                }) && self.writable()
                     && !running
             }
             Command::Delete => {
@@ -1951,7 +1961,9 @@ impl SqyreApp {
                 });
                 if let Some(action_id) = action_id {
                     let exists = self.selected_macro.is_some_and(|id| {
-                        self.handle
+                        self.core
+                            .library
+                            .handle
                             .library()
                             .macros()
                             .by_id(id)
@@ -1969,7 +1981,9 @@ impl SqyreApp {
                 });
                 if let Some(variable_id) = variable_id {
                     let exists = self.selected_macro.is_some_and(|id| {
-                        self.handle
+                        self.core
+                            .library
+                            .handle
                             .library()
                             .macros()
                             .by_id(id)
@@ -1979,9 +1993,15 @@ impl SqyreApp {
                     });
                     return exists && self.writable() && !running;
                 }
-                let loaded = self
-                    .macro_at(path)
-                    .is_some_and(|id| self.handle.library().macros().by_id(id).is_some());
+                let loaded = self.macro_at(path).is_some_and(|id| {
+                    self.core
+                        .library
+                        .handle
+                        .library()
+                        .macros()
+                        .by_id(id)
+                        .is_some()
+                });
                 let broken = path
                     .segments()
                     .iter()
@@ -2371,7 +2391,9 @@ impl App for SqyreApp {
             .as_ref()
             .map(|pending| (pending.path.clone(), pending.message.clone()));
         let broken = self.selected_broken.as_ref().and_then(|name| {
-            self.handle
+            self.core
+                .library
+                .handle
                 .library()
                 .broken_macros()
                 .iter()
@@ -2475,7 +2497,9 @@ impl App for SqyreApp {
                     _ => false,
                 };
                 let broken_program = self.selected_broken_program.as_ref().and_then(|name| {
-                    self.handle
+                    self.core
+                        .library
+                        .handle
                         .library()
                         .broken_programs()
                         .iter()
@@ -2687,7 +2711,7 @@ impl App for SqyreApp {
                     center: DataCenterView {
                         tab: self.data_tab,
                         rows: &self.data_rows,
-                        item_icons: &self.item_icons,
+                        item_icons: &self.core.library.item_icons,
                         selected_path: self
                             .selected_data
                             .zip(self.selected_program)
@@ -2988,7 +3012,7 @@ impl App for SqyreApp {
         // nothing.
         if !self.shell_events.kit_is_current(&self.settings) {
             let kit = self.build_kit();
-            let lookup = Arc::clone(&self.lookup);
+            let lookup = Arc::clone(&self.core.library.lookup);
             let settings = self.settings.clone();
             self.shell_events.refresh(kit, lookup, settings);
         }

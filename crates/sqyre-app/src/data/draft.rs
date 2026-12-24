@@ -165,7 +165,7 @@ impl SqyreApp {
         {
             return;
         }
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let built = build_data_draft(&library, &desired);
         match built {
             Some((draft, base, name)) => {
@@ -325,7 +325,7 @@ impl SqyreApp {
     /// Put refused edits back onto a fresh draft over the unchanged
     /// library value (the action/meta drafts' pattern).
     fn restore_data_draft(&mut self, edited: DataBase) {
-        let library = self.handle.library().clone();
+        let library = self.core.library.handle.library().clone();
         let restored = match edited {
             DataBase::Program(value) => self
                 .selected_program
