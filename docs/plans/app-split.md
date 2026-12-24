@@ -1,6 +1,6 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; Phases 0 and 1 are done, Phase 2 is
+Status: approved by the owner 2026-12-23; Phases 0 to 2 are done, Phase 3 is
 next. Scope: `crates/sqyre-app` only. No new crate, no change to `sqyre-ui`'s
 `App` trait, and no user-visible change except the fixes in Phase 2.
 
@@ -159,7 +159,7 @@ where the work would rest if it stopped partway.
 Result: `lib.rs` holds the struct, startup and the cross-area methods. Ownership
 has not changed yet. **This is a legitimate place to stop.**
 
-## Phase 2: Settle the drift
+## Phase 2: Settle the drift (done)
 
 The same thing is done in different ways in several places, so one shared path
 would change behaviour by accident. These are fixed before the split (owner,
@@ -195,6 +195,12 @@ found by reading; confirm each with a failing test first.
    it: Disable in an overlay button's desktop menu, or a screen pick armed
    earlier. After one of those, Overwrite or Clear closes the prompt and
    renames nothing.
+
+Found while doing these: `select` itself kept the previous macro's variables,
+so `select_macro` rebuilds them too, and leaving a page left a key recorder
+open. The surfaces and their one opening function are in `surfaces.rs`. Row
+menus and choice lists are egui's to hold, so `sqyre-ui` reports one opened
+from the page and closes them when asked.
 
 ## Phase 3: Foundations
 
