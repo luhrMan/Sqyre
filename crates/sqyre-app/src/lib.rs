@@ -17,6 +17,8 @@ mod overlay;
 mod recorder;
 mod seed;
 mod services;
+#[cfg(test)]
+mod test_support;
 mod tray;
 mod view;
 
@@ -8872,14 +8874,17 @@ mod tests {
         PromptQuestionKind, Resolution, SearchArea, TagName,
     };
     use sqyre_executor::Launch;
-    use sqyre_persist::{
-        DataDir, InItem, InProgram, LibraryHandle, ListSort, Op, Retained, Settings,
-    };
+    use sqyre_persist::{DataDir, InProgram, LibraryHandle, ListSort, Op, Retained, Settings};
     use sqyre_ports::{
         FileFilter, FilePickError, FocusError, PickOutcome, ProcessIcon, Tray, TrayCommand,
     };
     use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, SortDir, TargetLook, TreeNode};
 
+    use crate::test_support::{
+        app_with_macro, commit_atlas_game, commit_bound_program, commit_item, commit_mask,
+        commit_program, commit_variant, find_file, fixture_app, open_data_editor, problems_at,
+        select_program, tagged_macro, ONE_PIXEL_PNG,
+    };
     use crate::view::{
         broken_path, chooser_path, macro_settings_path, program_path, running_program_path,
         variable_path, ChooserRow, DataSelection, DataTab, LogDisplayRow, MacroCenterKind,
@@ -8889,13 +8894,6 @@ mod tests {
         env, mark_portal_revoked, view, DataDraft, DataTarget, KeyRecord, KeyRecordOrigin,
         PendingDelete, ProgramIcon, SqyreApp,
     };
-
-    fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let data = DataDir::at(dir.path().join("data"));
-        let app = SqyreApp::load_headless(&data).expect("app loads on an empty data dir");
-        (app, dir)
-    }
 
     #[test]
     fn load_seeds_general_through_the_door() {
@@ -9193,59 +9191,6 @@ mod tests {
             ActionKind::ImageSearch(search) => assert_eq!(search.blur, 42),
             other => panic!("expected ImageSearch, got {other:?}"),
         }
-    }
-
-    /// An app on a temp data dir with macro "Farm" holding one named
-    /// Image Search action, selected with its draft open.
-    fn app_with_macro() -> (
-        SqyreApp,
-        tempfile::TempDir,
-        EntityId<kind::Macro>,
-        EntityId<kind::Action>,
-    ) {
-        let (mut app, dir) = fixture_app();
-        let scope = Path::root();
-        let created =
-            Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
-        assert!(app.commit_ops(vec![created], &scope));
-        app.refresh_derived();
-        let macro_id = app.macro_names[0].0;
-        let root_id = app
-            .handle
-            .library()
-            .macros()
-            .by_id(macro_id)
-            .expect("macro")
-            .1
-            .root
-            .id;
-        let action = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
-            name: "Find".to_string(),
-            ..Default::default()
-        })));
-        let insert = Op::create::<Action>(
-            sqyre_persist::InTree {
-                parent: sqyre_domain::TreeNodeRef::Action(root_id),
-                slot: sqyre_domain::InsertSlot::Last,
-            },
-            action,
-        );
-        assert!(app.commit_ops(vec![insert], &scope));
-        app.refresh_derived();
-        app.selected_macro = Some(macro_id);
-        app.tree_rows = {
-            let (_, macro_) = app
-                .handle
-                .library()
-                .macros()
-                .by_id(macro_id)
-                .expect("macro");
-            view::build_tree_rows(&macro_.root)
-        };
-        let action_id = app.tree_rows[1].node.owner();
-        app.selected_action = Some(action_id);
-        app.ensure_draft();
-        (app, dir, macro_id, action_id)
     }
 
     #[test]
@@ -11360,16 +11305,6 @@ mod tests {
         );
     }
 
-    fn tagged_macro(app: &mut SqyreApp, name: &str, tags: &[&str]) {
-        let meta = MacroMeta {
-            tags: tags.iter().map(|t| TagName::new(*t)).collect(),
-            ..MacroMeta::default()
-        };
-        let created = Op::create::<MacroMeta>(EntityName::<kind::Macro>::new(name), meta);
-        assert!(app.commit_ops(vec![created], &Path::root()));
-        app.refresh_derived();
-    }
-
     /// The left panel's view-switch tabs are its pinned foot
     /// (`layout.md`): with a list far taller than the panel,
     /// the tabs still stand at the panel's bottom.
@@ -12839,39 +12774,6 @@ mod tests {
         );
     }
 
-    /// Owner-copy broken count for the 0d live gate: set
-    /// `SQYRE_OWNER_DATA_COPY` to a copied `~/.sqyre` data dir.
-    /// Create a program through the door and select its id.
-    fn commit_program(app: &mut SqyreApp, name: &str) -> EntityId<kind::Program> {
-        let op = Op::create::<ProgramMeta>(
-            EntityName::<kind::Program>::new(name),
-            ProgramMeta::default(),
-        );
-        assert!(app.commit_ops(vec![op], &Path::root()));
-        app.refresh_derived();
-        app.program_names
-            .iter()
-            .find(|(_, n)| n == name)
-            .map(|(id, _)| *id)
-            .expect("program created")
-    }
-
-    fn find_file(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
-        if dir.is_dir() {
-            for entry in std::fs::read_dir(dir).ok()? {
-                let path = entry.ok()?.path();
-                if path.is_dir() {
-                    if let Some(found) = find_file(&path, name) {
-                        return Some(found);
-                    }
-                } else if path.file_name().is_some_and(|f| f == name) {
-                    return Some(path);
-                }
-            }
-        }
-        None
-    }
-
     #[test]
     fn data_editor_new_program_and_tabs_render() {
         let (app, _dir) = fixture_app();
@@ -12919,53 +12821,6 @@ mod tests {
             state.data_rename_text, "New Program",
             "the new program is selected, its name in the row"
         );
-    }
-
-    /// Create a program bound to (`path`, `title`) through the
-    /// door and select it.
-    fn commit_bound_program(
-        app: &mut SqyreApp,
-        name: &str,
-        path: &str,
-        title: &str,
-    ) -> EntityId<kind::Program> {
-        let meta = ProgramMeta {
-            process_path: path.to_string(),
-            window_title: title.to_string(),
-            tags: Vec::new(),
-        };
-        let op = Op::create::<ProgramMeta>(EntityName::<kind::Program>::new(name), meta);
-        assert!(app.commit_ops(vec![op], &Path::root()));
-        app.refresh_derived();
-        let id = app
-            .program_names
-            .iter()
-            .find(|(_, n)| n == name)
-            .map(|(id, _)| *id)
-            .expect("program created");
-        select_program(app, id);
-        id
-    }
-
-    /// Open the Data Editor over `app` (its selected program's
-    /// Programs-tab form showing).
-    fn open_data_editor(app: SqyreApp) -> sqyre_ui::test::Harness<SqyreApp> {
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.click_label("Data Editor");
-        harness.run_steps(2);
-        harness
-    }
-
-    /// Select `id` as the Data Editor's program (its draft
-    /// rebuilds on the next frame).
-    fn select_program(app: &mut SqyreApp, id: EntityId<kind::Program>) {
-        app.selected_program = Some(id);
-        app.selected_broken_program = None;
-        app.selected_data = None;
-        app.data_draft = None;
-        app.data_base = None;
-        app.data_dirty = false;
     }
 
     /// The selected program draft's binding.
@@ -13717,98 +13572,6 @@ mod tests {
         );
     }
 
-    /// A 1x1 red RGBA PNG, the picked file's bytes.
-    const ONE_PIXEL_PNG: [u8; 70] = [
-        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
-        0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
-        31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
-    ];
-
-    /// Create item `name` in `program` through the door and select its id.
-    fn commit_item(
-        app: &mut SqyreApp,
-        program_id: EntityId<kind::Program>,
-        name: &str,
-    ) -> EntityId<kind::Item> {
-        let program_target = app
-            .handle
-            .library()
-            .target::<kind::Program>(program_id)
-            .expect("program target");
-        let op = Op::create::<Item>(
-            InProgram {
-                program: program_target,
-                at: (),
-                name: EntityName::<kind::Item>::new(name),
-            },
-            Item::default(),
-        );
-        assert!(app.commit_ops(vec![op], &Path::root()));
-        app.refresh_derived();
-        let library = app.handle.library().clone();
-        let (_, program) = library.programs().by_id(program_id).expect("program");
-        let id = program
-            .items
-            .entries()
-            .find(|(_, n, _)| n.as_str() == name)
-            .map(|(id, _, _)| id)
-            .expect("item created");
-        id
-    }
-
-    /// Give `item` a variant `name` holding `bytes`, through the door.
-    fn commit_variant(app: &mut SqyreApp, item_id: EntityId<kind::Item>, name: &str, bytes: &[u8]) {
-        use sqyre_persist::VariantImage;
-        let item_target = app
-            .handle
-            .library()
-            .target::<kind::Item>(item_id)
-            .expect("item target");
-        let op = Op::create::<VariantImage>(
-            InItem {
-                item: item_target,
-                name: EntityName::<kind::Variant>::new(name),
-                overwrite: false,
-            },
-            VariantImage::png(bytes.to_vec()),
-        );
-        assert!(app.commit_ops(vec![op], &Path::root()));
-        app.refresh_derived();
-    }
-
-    /// Create mask `name` with `mask` in `program` through the door.
-    fn commit_mask(
-        app: &mut SqyreApp,
-        program_id: EntityId<kind::Program>,
-        name: &str,
-        mask: Mask,
-    ) -> EntityId<kind::Mask> {
-        let program_target = app
-            .handle
-            .library()
-            .target::<kind::Program>(program_id)
-            .expect("program target");
-        let op = Op::create::<Mask>(
-            InProgram {
-                program: program_target,
-                at: (),
-                name: EntityName::<kind::Mask>::new(name),
-            },
-            mask,
-        );
-        assert!(app.commit_ops(vec![op], &Path::root()));
-        app.refresh_derived();
-        let library = app.handle.library().clone();
-        let (_, program) = library.programs().by_id(program_id).expect("program");
-        let id = program
-            .masks
-            .entries()
-            .find(|(_, n, _)| n.as_str() == name)
-            .map(|(id, _, _)| id)
-            .expect("mask created");
-        id
-    }
-
     /// A file a scripted pick can answer with, outside the data dir.
     fn write_pick(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
         let incoming = dir.path().join("incoming");
@@ -13854,15 +13617,6 @@ mod tests {
         harness.click_label(mask);
         harness.run_steps(2);
         harness
-    }
-
-    /// The problems reported exactly at `path`, as messages.
-    fn problems_at(app: &SqyreApp, path: &Path) -> Vec<String> {
-        app.problems
-            .lock()
-            .at(path)
-            .map(|problem| problem.message.clone())
-            .collect()
     }
 
     #[test]
@@ -14628,82 +14382,6 @@ mod tests {
             .map(|(_, point)| point)
             .expect("point saved in its bucket");
         assert_eq!(point.x, ScalarValue::Int(42));
-    }
-
-    /// Game with point Close and a 1x1 search area Tiny in one
-    /// bucket, and atlas Grid already holding Close.
-    fn commit_atlas_game(
-        app: &mut SqyreApp,
-    ) -> (
-        EntityId<kind::Program>,
-        Resolution,
-        EntityId<kind::Point>,
-        EntityId<kind::SearchArea>,
-    ) {
-        let program_id = commit_program(app, "Game");
-        let resolution = Resolution::new(
-            std::num::NonZeroU32::new(800).expect("800"),
-            std::num::NonZeroU32::new(600).expect("600"),
-        );
-        let program_target = app
-            .handle
-            .library()
-            .target::<kind::Program>(program_id)
-            .expect("program target");
-        let point_op = Op::create::<Point>(
-            InProgram {
-                program: program_target,
-                at: resolution,
-                name: EntityName::<kind::Point>::new("Close"),
-            },
-            Point::default(),
-        );
-        assert!(app.commit_ops(vec![point_op], &Path::root()));
-        let tiny = SearchArea {
-            left_x: sqyre_domain::ScalarValue::Int(0),
-            top_y: sqyre_domain::ScalarValue::Int(0),
-            right_x: sqyre_domain::ScalarValue::Int(1),
-            bottom_y: sqyre_domain::ScalarValue::Int(1),
-            ..SearchArea::default()
-        };
-        let area_op = Op::create::<SearchArea>(
-            InProgram {
-                program: program_target,
-                at: resolution,
-                name: EntityName::<kind::SearchArea>::new("Tiny"),
-            },
-            tiny,
-        );
-        assert!(app.commit_ops(vec![area_op], &Path::root()));
-        let atlas_op = Op::create::<Atlas>(
-            InProgram {
-                program: program_target,
-                at: (),
-                name: EntityName::<kind::Atlas>::new("Grid"),
-            },
-            Atlas {
-                members: vec![sqyre_domain::AtlasMember {
-                    target: sqyre_domain::AtlasTarget::Point(EntityName::<kind::Point>::new(
-                        "Close",
-                    )),
-                    enabled: true,
-                }],
-            },
-        );
-        assert!(app.commit_ops(vec![atlas_op], &Path::root()));
-        app.refresh_derived();
-        let library = app.handle.library().clone();
-        let (_, program) = library.programs().by_id(program_id).expect("Game");
-        let bucket = program
-            .coordinates
-            .get(&resolution)
-            .expect("the recorded bucket");
-        let point_id = bucket.points.id(&NameKey::of("Close")).expect("Close id");
-        let tiny_id = bucket
-            .search_areas
-            .id(&NameKey::of("Tiny"))
-            .expect("Tiny id");
-        (program_id, resolution, point_id, tiny_id)
     }
 
     /// The atlas add list offers every non-member of the active
