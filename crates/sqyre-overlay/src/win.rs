@@ -5,6 +5,7 @@
 //! detection, they are hidden for the whole macro (and excluded from capture
 //! with `WDA_EXCLUDEFROMCAPTURE` until the hide lands).
 
+use crate::context_menu::OverlayButtonContextAction;
 use crate::host_common::{
     layered_update, point_in_rounded_rect, HostQueues, OverlayButtonSpec, SpecDelta,
     TipRefreshInput,
@@ -14,7 +15,7 @@ use crate::host_core::{
     tick_hub_fan, HostCore, HubFanHost, Live, RelocateDrag, SpecHost,
 };
 use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
-use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
+use crate::popup_menu::{MenuEvent, PopupMenu};
 use crate::raster::{self, tip_corner_px, ButtonPaint};
 use parking_lot::Mutex;
 use sqyre_ports::diag::{mark_site, note};
@@ -218,12 +219,8 @@ fn host_loop(
                 Ok(HostCmd::SetHubFan { expanded, snap }) => {
                     apply_hub_fan_cmd(&mut state, expanded, snap);
                 }
-                // No X11 stacking, hotkey chooser, or command-driven capture omit here.
-                Ok(
-                    HostCmd::SetRelocateKeepAbove(_)
-                    | HostCmd::ShowChooser(_)
-                    | HostCmd::HideChooser,
-                ) => {}
+                // No X11 stacking or command-driven capture omit here.
+                Ok(HostCmd::SetRelocateKeepAbove(_)) => {}
                 Ok(HostCmd::Shutdown) => {
                     stop.store(true, Ordering::Relaxed);
                     break;
@@ -607,12 +604,8 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     if unsafe { GetCursorPos(&mut pt) }.is_err() {
         return;
     }
-    let purpose = MenuPurpose::Context {
-        button_id: id.to_string(),
-    };
-    let names = crate::context_menu_row_names();
     let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
-    let Some((menu, rgba)) = PopupMenu::open(purpose, title, names, pt.x, pt.y, &monitors) else {
+    let Some((menu, rgba)) = PopupMenu::open(id.to_string(), title, pt.x, pt.y, &monitors) else {
         note("overlay-win: context menu raster empty");
         return;
     };
@@ -662,8 +655,8 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     }
 }
 
-/// Destroy the context menu and hand `result` to the app.
-fn close_context_menu(state: &mut HostState, result: Option<MenuResult>) {
+/// Destroy the context menu and hand a picked action to the app.
+fn close_context_menu(state: &mut HostState, action: Option<OverlayButtonContextAction>) {
     if let Some(menu) = state.context.take() {
         // SAFETY: release capture taken in open_overlay_context_menu.
         unsafe {
@@ -675,8 +668,8 @@ fn close_context_menu(state: &mut HostState, result: Option<MenuResult>) {
         destroy_hwnd(state, menu.hwnd);
         sync_hwnd_list(state);
     }
-    if let Some(result) = result {
-        crate::host_core::deliver_menu_result(&state.core, result);
+    if let Some(action) = action {
+        crate::host_core::deliver_context_action(&state.core, action);
     }
 }
 
@@ -695,7 +688,7 @@ fn apply_menu_event(state: &mut HostState, event: MenuEvent) {
     match event {
         MenuEvent::None => {}
         MenuEvent::Repaint => repaint_context_menu(state),
-        MenuEvent::Close(result) => close_context_menu(state, Some(result)),
+        MenuEvent::Close(action) => close_context_menu(state, action),
     }
 }
 
@@ -714,8 +707,8 @@ fn poll_context_menu_escape(state: &mut HostState) {
     };
     // SAFETY: VK_ESCAPE is a valid virtual-key code for GetAsyncKeyState.
     let down = unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE.0)) } < 0;
-    if let Some(result) = ctx.menu.escape(down) {
-        close_context_menu(state, Some(result));
+    if ctx.menu.escape(down) {
+        close_context_menu(state, None);
     }
 }
 
@@ -727,12 +720,12 @@ fn poll_context_menu_outside_dismiss(state: &mut HostState) {
     let Some(ctx) = state.context.as_mut().filter(|m| m.mapped) else {
         return;
     };
-    let Some(result) = ctx.menu.outside_press(btn1, pos) else {
+    if !ctx.menu.outside_press(btn1, pos) {
         return;
-    };
+    }
     note("overlay-win: context menu dismiss (poll outside)");
     mark_site("overlay-win:context-dismiss=poll_outside");
-    close_context_menu(state, Some(result));
+    close_context_menu(state, None);
 }
 
 /// Global left button and cursor position for outside-press polling.

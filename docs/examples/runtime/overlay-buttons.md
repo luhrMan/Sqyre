@@ -98,7 +98,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ## Out of scope
 
-- Right-click context menu on Wayland and the hotkey chooser on Windows (follow-up)
+- Right-click context menu on Wayland (follow-up)
 - Android overlay buttons (own host)
 - Overlay relocate editor mode (Data Editor)
 - Recording suppressing the hub (see [../ui/recording-input.md](../ui/recording-input.md))

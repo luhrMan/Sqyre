@@ -174,7 +174,7 @@ pub(super) fn apply_face_chrome_bounding(
     apply_empty_input_shape(display, win);
 }
 
-pub(super) fn apply_chooser_input_shape(
+pub(super) fn apply_menu_input_shape(
     display: *mut Display,
     hit: Window,
     w: u32,

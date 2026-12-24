@@ -1,6 +1,6 @@
 //! Shared labels and action DTO for the overlay-button context menu.
 //!
-//! Desktop hosts paint a chooser at the cursor with `os_popup::place_cursor_popup`
+//! Desktop hosts paint a menu at the cursor with `os_popup::place_cursor_popup`
 //! (keeps the menu on-screen); Android uses a long-press `PopupMenu`. Outside
 //! click / Cancel / Esc dismiss without an action. Both enqueue
 //! [`OverlayButtonContextAction`] for the app to drain.
@@ -17,12 +17,12 @@ pub enum OverlayButtonContextAction {
     Disable { button_id: String },
 }
 
-/// Fixed row labels for [`crate::raster::rasterize_chooser`] (Cancel is separate).
+/// Fixed row labels for [`crate::raster::rasterize_menu`] (Cancel is separate).
 pub fn context_menu_row_names() -> Vec<String> {
     vec![CTX_OPEN_SETTINGS.into(), CTX_DISABLE.into()]
 }
 
-/// Map a chooser / PopupMenu pick to an action. Empty / Cancel → `None`.
+/// Map a menu pick to an action. Empty / Cancel → `None`.
 pub fn action_from_context_pick(
     button_id: &str,
     row_name: &str,

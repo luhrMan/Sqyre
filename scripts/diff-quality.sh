@@ -126,7 +126,7 @@ flag_added() {
 
 pub_use_as_statements() {
 	# Unconditional `pub use old as new` is a compat shim. A `#[cfg]`-gated
-	# alias is the platform public name (see NativeHotkeyChooserResult).
+	# alias is the platform public name.
 	awk '
 		function emit() {
 			gsub(/[[:space:]]+/, " ", buf)

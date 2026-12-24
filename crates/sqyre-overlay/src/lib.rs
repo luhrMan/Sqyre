@@ -48,8 +48,6 @@ mod assets;
 #[cfg(any(target_os = "android", test))]
 pub mod button_visibility;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub mod chooser_hit;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod click_fx;
 pub mod context_menu;
 mod env;
@@ -83,6 +81,8 @@ pub mod linux;
 pub mod macro_overlay;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod marks;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod menu_hit;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod os_popup;
 pub mod outline_geometry;
@@ -109,8 +109,8 @@ pub use gate_poll::{GateButton, GatePoller, GateTarget, GateWatch};
 pub use host_common::{
     button_should_show, place_hub_satellite_face, point_in_rounded_rect,
     prepare_hub_satellite_spec, spec_contains, spec_contains_rounded, spec_delta,
-    tip_refresh_decision, GateVisibilityCtx, HotkeyChooserResult, HotkeyChooserSpec,
-    OverlayButtonMove, OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
+    tip_refresh_decision, GateVisibilityCtx, OverlayButtonMove, OverlayButtonSpec, SpecDelta,
+    TipButtonView, TipRefreshInput,
 };
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
 pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};

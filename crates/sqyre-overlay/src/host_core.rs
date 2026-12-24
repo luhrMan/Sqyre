@@ -450,14 +450,9 @@ impl RelocateDrag {
     }
 }
 
-/// Hand a closed menu's outcome to the app and wake egui.
-pub fn deliver_menu_result<B>(core: &HostCore<B>, result: crate::popup_menu::MenuResult) {
-    use crate::popup_menu::MenuResult;
-    match result {
-        MenuResult::Chooser(r) => *core.queues.pending_chooser.lock() = Some(r),
-        MenuResult::Context(Some(action)) => core.queues.pending_context.lock().push(action),
-        MenuResult::Context(None) => {}
-    }
+/// Hand a context-menu pick to the app and wake egui.
+pub fn deliver_context_action<B>(core: &HostCore<B>, action: crate::OverlayButtonContextAction) {
+    core.queues.pending_context.lock().push(action);
     if let Some(wake) = &core.wake {
         wake();
     }

@@ -18,13 +18,9 @@ use crate::focus_gate::{
     suppress_over_sqyre, window_is_our_process, window_is_transient_shell_focus, FocusSlot,
 };
 use crate::gate_poll::{GatePoller, GateTarget, GateWatch};
-#[cfg(target_os = "linux")]
-use crate::host_common::HotkeyChooserSpec;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::host_common::OverlayButtonSpec;
-use crate::host_common::{
-    HostQueues, HotkeyChooserResult, OmitHook, OverlayButtonMove, StopFn, WakeFn,
-};
+use crate::host_common::{HostQueues, OmitHook, OverlayButtonMove, StopFn, WakeFn};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::host_handle::{HostHandle, HostStartError};
 use parking_lot::Mutex;
@@ -516,47 +512,6 @@ impl MacroOverlay {
     /// Context-menu picks from native overlay hosts (Open settings / Disable).
     pub fn drain_context_actions(&self) -> Vec<crate::OverlayButtonContextAction> {
         std::mem::take(&mut *self.queues.pending_context.lock())
-    }
-
-    /// Show the native near-cursor macro picker (Linux). Anchored where
-    /// the app resolved it. `false` off Linux or when no host runs.
-    pub fn show_hotkey_chooser(
-        &mut self,
-        title: impl Into<String>,
-        names: Vec<String>,
-        x: i32,
-        y: i32,
-    ) -> bool {
-        #[cfg(target_os = "linux")]
-        {
-            self.ensure_host();
-            let Some(host) = &self.host else {
-                return false;
-            };
-            *self.queues.pending_chooser.lock() = None;
-            host.show_chooser(HotkeyChooserSpec {
-                title: title.into(),
-                names,
-                x,
-                y,
-            })
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = (title.into(), names, x, y);
-            false
-        }
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub fn hide_hotkey_chooser(&self) {
-        if let Some(host) = &self.host {
-            host.hide_chooser();
-        }
-    }
-
-    pub fn take_hotkey_chooser_result(&self) -> Option<HotkeyChooserResult> {
-        self.queues.pending_chooser.lock().take()
     }
 
     /// Replace the gate's catalog snapshot (on commit). A poller that

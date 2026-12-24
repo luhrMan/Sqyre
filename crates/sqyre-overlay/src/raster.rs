@@ -22,7 +22,7 @@ fn chrome() -> OverlayChrome {
     Palette::brand().overlay
 }
 
-/// Tip panel fill as RGB, for window backing pixels (X11 tip/chooser,
+/// Tip panel fill as RGB, for window backing pixels (X11 tip/menu,
 /// Win32 regions share the painted panel colour).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn tip_bg_rgb() -> [u8; 3] {
@@ -64,10 +64,10 @@ impl Canvas<'_> {
     }
 }
 
-/// One selectable chooser row: `(name, x, y, w, h)` in window coordinates.
+/// One selectable menu row: `(name, x, y, w, h)` in window coordinates.
 /// An empty `name` marks the Cancel row.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub type ChooserRow = (String, i32, i32, u32, u32);
+pub type MenuRow = (String, i32, i32, u32, u32);
 
 /// Style + content needed to paint one button face.
 ///
@@ -238,15 +238,15 @@ pub fn rasterize_tip(text: &str, ui_scale: f32) -> (u32, u32, Vec<u8>) {
     downsample_box(&hi, hi_w, hi_h, m.tip_ssaa)
 }
 
-/// Opaque hotkey-conflict / overlay context menu: `(w, h, rgba, row_hits)` in physical pixels.
+/// Opaque overlay context menu: `(w, h, rgba, row_hits)` in physical pixels.
 /// `hover` / `pressed` are optional row indices (including Cancel).
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub fn rasterize_chooser(
+pub fn rasterize_menu(
     title: &str,
     names: &[String],
     hover: Option<usize>,
     pressed: Option<usize>,
-) -> (u32, u32, Vec<u8>, Vec<ChooserRow>) {
+) -> (u32, u32, Vec<u8>, Vec<MenuRow>) {
     if names.is_empty() {
         return (0, 0, Vec::new(), Vec::new());
     }
@@ -918,13 +918,13 @@ mod tip_tests {
     }
 
     #[test]
-    fn chooser_draws_row_chips_and_cancel_hit() {
-        let names = vec!["Macro A".into(), "Macro B".into()];
-        let (w, h, rgba, hits) = rasterize_chooser("Hotkey: f1", &names, None, None);
+    fn menu_draws_row_chips_and_cancel_hit() {
+        let names = vec!["Row A".into(), "Row B".into()];
+        let (w, h, rgba, hits) = rasterize_menu("Farm", &names, None, None);
         assert!(w >= 180 && h > 80, "w={w} h={h}");
-        assert_eq!(hits.len(), 3); // 2 macros + Cancel
-        assert_eq!(hits[0].0, "Macro A");
-        assert_eq!(hits[1].0, "Macro B");
+        assert_eq!(hits.len(), 3); // 2 rows + Cancel
+        assert_eq!(hits[0].0, "Row A");
+        assert_eq!(hits[1].0, "Row B");
         assert!(hits[2].0.is_empty(), "cancel sentinel");
         assert_eq!(rgba.len(), (w * h * 4) as usize);
         let bright = rgba
@@ -935,7 +935,7 @@ mod tip_tests {
             bright > 100,
             "expected row chip / text ink, bright={bright}"
         );
-        let (w2, _, rgba2, _) = rasterize_chooser("Hotkey: f1", &names, Some(0), None);
+        let (w2, _, rgba2, _) = rasterize_menu("Farm", &names, Some(0), None);
         assert_eq!(w, w2);
         let hover_gold = rgba2
             .chunks(4)

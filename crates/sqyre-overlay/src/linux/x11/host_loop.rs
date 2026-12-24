@@ -91,7 +91,7 @@ pub(super) fn host_loop(
         root,
         gc,
         tip: None,
-        chooser: None,
+        menu: None,
         shield: None,
         xfd,
         relocate_keep_above: false,
@@ -175,8 +175,6 @@ pub(super) fn host_loop(
                 Ok(HostCmd::SetHubFan { expanded, snap }) => {
                     apply_hub_fan_cmd(&mut state, expanded, snap);
                 }
-                Ok(HostCmd::ShowChooser(spec)) => show_chooser(&mut state, spec),
-                Ok(HostCmd::HideChooser) => close_menu(&mut state, None),
                 Ok(HostCmd::SetCaptureOmit(omit, ack)) => {
                     state.core.capture_omit = omit;
                     apply_gate_visibility(&mut state);
@@ -240,7 +238,7 @@ pub(super) fn host_loop(
                     }
                     last_btn1 = btn1;
                 }
-            } else if state.passthrough_hits && state.chooser.as_ref().is_none_or(|c| !c.mapped) {
+            } else if state.passthrough_hits && state.menu.as_ref().is_none_or(|c| !c.mapped) {
                 let (b1, b3) = poll_click_through(&mut state, last_btn1, last_btn3);
                 last_btn1 = b1;
                 last_btn3 = b3;
@@ -248,8 +246,8 @@ pub(super) fn host_loop(
                 last_btn1 = btn1;
                 last_btn3 = crate::host::right_button_down();
             }
-            if state.chooser.as_ref().is_some_and(|c| c.mapped) {
-                poll_chooser_outside_dismiss(&mut state, ptr);
+            if state.menu.as_ref().is_some_and(|c| c.mapped) {
+                poll_menu_outside_dismiss(&mut state, ptr);
             } else if state.core.hub_fan_dismiss {
                 poll_hub_fan_outside_dismiss(&mut state, ptr);
             }
@@ -274,15 +272,15 @@ pub(super) fn host_loop(
         // X queue goes quiet (no events at all — not only pointer). Never
         // MapRaised while click-through — that drops held buttons on XWayland.
         let any_busy = state.core.buttons.values().any(|b| b.spec.busy);
-        let chooser_open = state.chooser.as_ref().is_some_and(|c| c.mapped);
+        let menu_open = state.menu.as_ref().is_some_and(|c| c.mapped);
         let relocating = state.drag.is_some();
-        if chooser_open {
-            if let Some(ch) = state.chooser.as_ref() {
-                // SAFETY: HostState display invariant; chooser window still live.
+        if menu_open {
+            if let Some(open) = state.menu.as_ref() {
+                // SAFETY: HostState display invariant; menu window still live.
                 unsafe {
-                    XMapRaised(state.display.as_ptr(), ch.win);
+                    XMapRaised(state.display.as_ptr(), open.win);
                     if state.arrow_cursor != 0 {
-                        XDefineCursor(state.display.as_ptr(), ch.win, state.arrow_cursor);
+                        XDefineCursor(state.display.as_ptr(), open.win, state.arrow_cursor);
                     }
                     x_flush(state.display.as_ptr());
                 }

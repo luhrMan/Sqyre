@@ -1,12 +1,13 @@
-//! Hotkey chooser and right-click context menu window for the X11 overlay host.
+//! Right-click context menu window for the X11 overlay host.
 //!
 //! Rows, hover, press → release → pick, and outside dismiss live in
 //! [`PopupMenu`]; this module creates, paints, grabs, and destroys the window.
 
 use super::*;
-use crate::popup_menu::{MenuEvent, MenuPurpose, MenuResult, PopupMenu};
+use crate::context_menu::OverlayButtonContextAction;
+use crate::popup_menu::{MenuEvent, PopupMenu};
 
-pub(super) struct ChooserWindow {
+pub(super) struct MenuWindow {
     /// Painted panel that also takes input. Unlike overlay buttons there is no
     /// `InputOnly` hit cover: XWayland gives InputOnly windows no Wayland surface,
     /// so the compositor would only route clicks to it over another X window.
@@ -16,14 +17,14 @@ pub(super) struct ChooserWindow {
     pub(super) grab_active: bool,
 }
 
-pub(super) fn repaint_chooser(state: &mut HostState) {
-    let Some(ch) = state.chooser.as_mut().filter(|c| c.mapped) else {
+pub(super) fn repaint_menu(state: &mut HostState) {
+    let Some(open) = state.menu.as_mut().filter(|c| c.mapped) else {
         return;
     };
-    let Some(rgba) = ch.menu.paint() else {
+    let Some(rgba) = open.menu.paint() else {
         return;
     };
-    let (win, w, h) = (ch.win, ch.menu.w, ch.menu.h);
+    let (win, w, h) = (open.win, open.menu.w, open.menu.h);
     paint::blit_rgba(state, win, w, h, &rgba, false);
     // SAFETY: HostState display invariant: `state.display.as_ptr()` is open on this thread.
     unsafe {
@@ -35,36 +36,30 @@ pub(super) fn repaint_chooser(state: &mut HostState) {
 pub(super) fn apply_menu_event(state: &mut HostState, event: MenuEvent) {
     match event {
         MenuEvent::None => {}
-        MenuEvent::Repaint => repaint_chooser(state),
-        MenuEvent::Close(result) => {
-            note(&format!("overlay-x11: menu closed {result:?}"));
-            mark_site("overlay:chooser:close");
-            close_menu(state, Some(result));
+        MenuEvent::Repaint => repaint_menu(state),
+        MenuEvent::Close(action) => {
+            note(&format!("overlay-x11: menu closed {action:?}"));
+            mark_site("overlay:menu:close");
+            close_menu(state, action);
         }
     }
 }
 
 /// Pointer moved to panel-local `(x, y)`, or left the panel (`None`).
-pub(super) fn chooser_hover(state: &mut HostState, local: Option<(i32, i32)>) {
-    let Some(ch) = state.chooser.as_mut() else {
+pub(super) fn menu_hover(state: &mut HostState, local: Option<(i32, i32)>) {
+    let Some(open) = state.menu.as_mut() else {
         return;
     };
-    let event = ch.menu.hover_local(local);
+    let event = open.menu.hover_local(local);
     apply_menu_event(state, event);
 }
 
-/// Close the open menu as cancelled.
-pub(super) fn dismiss_menu(state: &mut HostState) {
-    let result = state.chooser.as_ref().map(|c| c.menu.dismissed());
-    close_menu(state, result);
-}
-
-/// Arrow cursor over the chooser (fullscreen games often blank theirs).
+/// Arrow cursor over the menu (fullscreen games often blank theirs).
 ///
 /// No XFixesShowCursor: it only undoes this client's own HideCursor, so it cannot
 /// reveal a game's hidden cursor, and the paired HideCursor on dismiss would hide
 /// the pointer over every X window (including Sqyre) until exit.
-pub(super) fn define_chooser_cursor(state: &HostState, win: Window) {
+pub(super) fn define_menu_cursor(state: &HostState, win: Window) {
     if state.arrow_cursor == 0 {
         return;
     }
@@ -87,48 +82,17 @@ pub(super) fn open_overlay_context_menu(state: &mut HostState, id: &str, root_x:
     note(&format!(
         "overlay-x11: context menu id={id} at {root_x},{root_y}"
     ));
-    show_menu(
-        state,
-        MenuPurpose::Context {
-            button_id: id.to_string(),
-        },
-        title,
-        crate::context_menu_row_names(),
-        root_x,
-        root_y,
-    );
-}
-
-pub(super) fn show_chooser(state: &mut HostState, spec: HotkeyChooserSpec) {
-    show_menu(
-        state,
-        MenuPurpose::Chooser,
-        spec.title,
-        spec.names,
-        spec.x,
-        spec.y,
-    );
-}
-
-fn show_menu(
-    state: &mut HostState,
-    purpose: MenuPurpose,
-    title: String,
-    names: Vec<String>,
-    anchor_x: i32,
-    anchor_y: i32,
-) {
     close_menu(state, None);
     hide_tip(state);
     let monitors = monitor_rects(state.monitors.as_ref());
-    let Some((menu, rgba)) = PopupMenu::open(purpose, title, names, anchor_x, anchor_y, &monitors)
+    let Some((menu, rgba)) = PopupMenu::open(id.to_string(), title, root_x, root_y, &monitors)
     else {
-        note("overlay-x11: chooser raster empty");
+        note("overlay-x11: menu raster empty");
         return;
     };
     let (x, y, w, h) = (menu.x, menu.y, menu.w, menu.h);
-    let Ok(win) = create_chooser_window(state, x, y, w, h) else {
-        note("overlay-x11: chooser create failed");
+    let Ok(win) = create_menu_window(state, x, y, w, h) else {
+        note("overlay-x11: menu create failed");
         return;
     };
     paint::blit_rgba(state, win, w, h, &rgba, false);
@@ -137,14 +101,14 @@ fn show_menu(
         XMapRaised(state.display.as_ptr(), win);
         XSync(state.display.as_ptr(), False);
     }
-    define_chooser_cursor(state, win);
+    define_menu_cursor(state, win);
     let grab_mask = (ButtonPressMask
         | ButtonReleaseMask
         | PointerMotionMask
         | EnterWindowMask
         | LeaveWindowMask) as c_uint;
     // Grab so outside clicks dismiss under fullscreen games. On Wayland the grab
-    // often fails — [`poll_chooser_outside_dismiss`] covers that path.
+    // often fails — [`poll_menu_outside_dismiss`] covers that path.
     // SAFETY: HostState display invariant; `win` was just created and mapped on it.
     let grab_status = unsafe {
         XGrabPointer(
@@ -161,7 +125,7 @@ fn show_menu(
     };
     let grab_ok = grab_status == Success as c_int;
     let row_n = menu.rows.len();
-    state.chooser = Some(ChooserWindow {
+    state.menu = Some(MenuWindow {
         win,
         menu,
         mapped: true,
@@ -173,11 +137,11 @@ fn show_menu(
         x_flush(state.display.as_ptr());
     }
     note(&format!(
-        "overlay-x11: chooser shown rows={} at {x},{y} (wanted {anchor_x},{anchor_y}) grab_status={grab_status} grab_ok={grab_ok}",
+        "overlay-x11: menu shown rows={} at {x},{y} (wanted {root_x},{root_y}) grab_status={grab_status} grab_ok={grab_ok}",
         row_n.saturating_sub(1),
     ));
     mark_site(&format!(
-        "overlay:chooser:shown:grab={grab_status}:ok={grab_ok}:n={}",
+        "overlay:menu:shown:grab={grab_status}:ok={grab_ok}:n={}",
         row_n.saturating_sub(1)
     ));
     if let Some(wake) = &state.core.wake {
@@ -185,28 +149,28 @@ fn show_menu(
     }
 }
 
-/// Destroy the menu window and hand `result` to the app.
-pub(super) fn close_menu(state: &mut HostState, result: Option<MenuResult>) {
-    if let Some(ch) = state.chooser.take() {
-        // SAFETY: matching XGrabPointer from show_menu; window live on this display.
+/// Destroy the menu window and hand a picked action to the app.
+pub(super) fn close_menu(state: &mut HostState, action: Option<OverlayButtonContextAction>) {
+    if let Some(open) = state.menu.take() {
+        // SAFETY: matching XGrabPointer from open_overlay_context_menu; window live on this display.
         unsafe {
-            if ch.grab_active {
+            if open.grab_active {
                 XUngrabPointer(state.display.as_ptr(), CurrentTime);
             }
-            if ch.mapped {
-                x_unmap(state.display.as_ptr(), ch.win);
+            if open.mapped {
+                x_unmap(state.display.as_ptr(), open.win);
             }
-            x_destroy_window(state.display.as_ptr(), ch.win);
+            x_destroy_window(state.display.as_ptr(), open.win);
             x_flush(state.display.as_ptr());
         }
     }
-    if let Some(result) = result {
-        crate::host_core::deliver_menu_result(&state.core, result);
+    if let Some(action) = action {
+        crate::host_core::deliver_context_action(&state.core, action);
     }
 }
 
-/// Painted, input-owning override-redirect panel (see [`ChooserWindow::win`]).
-pub(super) fn create_chooser_window(
+/// Painted, input-owning override-redirect panel (see [`MenuWindow::win`]).
+pub(super) fn create_menu_window(
     state: &HostState,
     x: i32,
     y: i32,
@@ -228,35 +192,35 @@ pub(super) fn create_chooser_window(
                     | EnterWindowMask
                     | LeaveWindowMask,
             )
-            .create(state.display.as_ptr(), "chooser")
-            .map_err(|_| OverlayError::CreateWindow("chooser"))?
+            .create(state.display.as_ptr(), "menu")
+            .map_err(|_| OverlayError::CreateWindow("menu"))?
             .window;
         register_overlay_window(state.display.as_ptr(), state.root, face, OVERLAY_WM_TITLE);
         let radius = tip_corner_px(1.0).round().max(0.0) as i32;
         let mut rects = paint::rounded_rect_xrectangles(w as i32, h as i32, radius);
         paint::apply_shape_region(state.display.as_ptr(), face, SHAPE_BOUNDING, &mut rects);
-        paint::apply_chooser_input_shape(state.display.as_ptr(), face, w, h, tip_corner_px(1.0));
+        paint::apply_menu_input_shape(state.display.as_ptr(), face, w, h, tip_corner_px(1.0));
         Ok(face)
     }
 }
 
-/// Dismiss the chooser / context menu on a left-press outside its rect.
+/// Dismiss the menu on a left-press outside its rect.
 ///
 /// Same cancel path as the Cancel row. Needed when `XGrabPointer` fails
 /// (common under Wayland) so click-away still works over games.
-pub(super) fn poll_chooser_outside_dismiss(state: &mut HostState, ptr: Option<(i32, i32, bool)>) {
-    if !state.chooser.as_ref().is_some_and(|c| c.mapped) {
+pub(super) fn poll_menu_outside_dismiss(state: &mut HostState, ptr: Option<(i32, i32, bool)>) {
+    if !state.menu.as_ref().is_some_and(|c| c.mapped) {
         return;
     }
     let (btn1, pos) = outside_press_sample(state, ptr);
-    let Some(result) = state
-        .chooser
+    if !state
+        .menu
         .as_mut()
-        .and_then(|c| c.menu.outside_press(btn1, pos))
-    else {
+        .is_some_and(|c| c.menu.outside_press(btn1, pos))
+    {
         return;
-    };
-    note("overlay-x11: chooser dismiss (poll outside)");
-    mark_site("overlay:chooser:dismiss=poll_outside");
-    close_menu(state, Some(result));
+    }
+    note("overlay-x11: menu dismiss (poll outside)");
+    mark_site("overlay:menu:dismiss=poll_outside");
+    close_menu(state, None);
 }

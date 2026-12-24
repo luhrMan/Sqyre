@@ -364,7 +364,7 @@ pub(super) fn overlay_owns_window(state: &HostState, win: Window) -> bool {
         return true;
     }
     state.tip.as_ref().is_some_and(|t| t.win == win)
-        || state.chooser.as_ref().is_some_and(|c| c.win == win)
+        || state.menu.as_ref().is_some_and(|c| c.win == win)
         || state.shield.as_ref().is_some_and(|s| s.win == win)
 }
 

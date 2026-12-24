@@ -1,4 +1,4 @@
-//! Shared placement for OS-composited overlay popups (tips, chooser, context menus).
+//! Shared placement for OS-composited overlay popups (tips, context menus).
 //!
 //! Hosts draw these outside egui; keep every popup fully inside the monitor that
 //! contains the anchor so edge-docked buttons never clip. Future OS menus should

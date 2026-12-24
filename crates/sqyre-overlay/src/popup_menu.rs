@@ -1,46 +1,31 @@
-//! OS-neutral model for the near-cursor menus native hosts paint: the hotkey
-//! chooser and a button's right-click context menu.
+//! OS-neutral model for a button's right-click context menu, which native
+//! hosts paint at the cursor.
 //!
 //! The model owns rows, hover/pressed state, and the press → release → pick,
 //! outside-press, and Esc rules. Hosts only create, paint, and destroy the
 //! window and feed it pointer samples.
 
-use crate::context_menu::{action_from_context_pick, OverlayButtonContextAction};
-use crate::host_common::HotkeyChooserResult;
-use crate::raster::{rasterize_chooser, ChooserRow};
+use crate::context_menu::{
+    action_from_context_pick, context_menu_row_names, OverlayButtonContextAction,
+};
+use crate::raster::{rasterize_menu, MenuRow};
 use sqyre_ports::DesktopRect;
-
-/// What the menu is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MenuPurpose {
-    /// Hotkey conflict chooser: picks go to the app's chooser slot.
-    Chooser,
-    /// Right-click menu for one overlay button.
-    Context { button_id: String },
-}
-
-/// Outcome of a closed menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MenuResult {
-    Chooser(HotkeyChooserResult),
-    /// `None` when the menu was cancelled.
-    Context(Option<OverlayButtonContextAction>),
-}
 
 /// What the host should do after feeding the menu an input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuEvent {
     None,
     Repaint,
-    Close(MenuResult),
+    /// The menu is done, with the picked action or `None` when cancelled.
+    Close(Option<OverlayButtonContextAction>),
 }
 
 pub struct PopupMenu {
-    pub purpose: MenuPurpose,
+    pub button_id: String,
     pub title: String,
     pub names: Vec<String>,
     /// `(name, x, y, w, h)` relative to the panel. Empty name = Cancel.
-    pub rows: Vec<ChooserRow>,
+    pub rows: Vec<MenuRow>,
     /// Desktop top-left after on-screen placement.
     pub x: i32,
     pub y: i32,
@@ -59,21 +44,21 @@ impl PopupMenu {
     /// monitor. Returns the menu and its first frame (RGBA), or `None` when
     /// there is nothing to paint.
     pub fn open(
-        purpose: MenuPurpose,
+        button_id: String,
         title: String,
-        names: Vec<String>,
         anchor_x: i32,
         anchor_y: i32,
         monitors: &[DesktopRect],
     ) -> Option<(Self, Vec<u8>)> {
-        let (w, h, rgba, rows) = rasterize_chooser(&title, &names, None, None);
+        let names = context_menu_row_names();
+        let (w, h, rgba, rows) = rasterize_menu(&title, &names, None, None);
         if w == 0 || h == 0 || rgba.is_empty() || rows.is_empty() {
             return None;
         }
         let (x, y) =
             crate::os_popup::place_cursor_popup(anchor_x, anchor_y, w as i32, h as i32, monitors);
         let menu = Self {
-            purpose,
+            button_id,
             title,
             names,
             rows,
@@ -91,8 +76,7 @@ impl PopupMenu {
 
     /// Re-rasterize with the current hover / pressed rows.
     pub fn paint(&mut self) -> Option<Vec<u8>> {
-        let (w, h, rgba, rows) =
-            rasterize_chooser(&self.title, &self.names, self.hover, self.pressed);
+        let (w, h, rgba, rows) = rasterize_menu(&self.title, &self.names, self.hover, self.pressed);
         if w == 0 || h == 0 || rgba.is_empty() {
             return None;
         }
@@ -104,7 +88,7 @@ impl PopupMenu {
 
     /// Row under panel-local `(lx, ly)`.
     pub fn row_at(&self, lx: i32, ly: i32) -> Option<usize> {
-        crate::chooser_hit::chooser_row_at(&self.rows, lx, ly)
+        crate::menu_hit::menu_row_at(&self.rows, lx, ly)
     }
 
     /// Desktop point inside the panel.
@@ -132,7 +116,7 @@ impl PopupMenu {
         }
         let outside = lx < 0 || ly < 0 || lx >= self.w as i32 || ly >= self.h as i32;
         if outside {
-            MenuEvent::Close(self.dismissed())
+            MenuEvent::Close(None)
         } else {
             MenuEvent::None
         }
@@ -152,39 +136,25 @@ impl PopupMenu {
     }
 
     /// Polled left button and desktop position: a new press outside the
-    /// panel cancels (covers lost grabs and games that eat mouse messages).
-    pub fn outside_press(&mut self, btn1: bool, pos: Option<(i32, i32)>) -> Option<MenuResult> {
+    /// panel cancels, reported as `true`. Covers lost grabs and games that eat
+    /// mouse messages.
+    pub fn outside_press(&mut self, btn1: bool, pos: Option<(i32, i32)>) -> bool {
         let (x, y, w, h) = (self.x, self.y, self.w as i32, self.h as i32);
         crate::hub_dismiss::outside_press(btn1, pos, &mut self.last_btn1, |px, py| {
             crate::os_popup::point_in_popup(px, py, x, y, w, h)
         })
-        .map(|_| self.dismissed())
+        .is_some()
     }
 
-    /// Polled Esc key: a new press cancels.
-    pub fn escape(&mut self, down: bool) -> Option<MenuResult> {
-        crate::hub_dismiss::rising_edge(down, &mut self.last_escape).then(|| self.dismissed())
+    /// Polled Esc key: a new press cancels, reported as `true`.
+    pub fn escape(&mut self, down: bool) -> bool {
+        crate::hub_dismiss::rising_edge(down, &mut self.last_escape)
     }
 
-    /// Result of closing without a pick.
-    pub fn dismissed(&self) -> MenuResult {
-        match &self.purpose {
-            MenuPurpose::Chooser => MenuResult::Chooser(HotkeyChooserResult::Dismissed),
-            MenuPurpose::Context { .. } => MenuResult::Context(None),
-        }
-    }
-
-    fn pick(&self, row: usize) -> MenuResult {
-        let name = self.rows.get(row).map(|(n, ..)| n.as_str()).unwrap_or("");
-        if name.is_empty() {
-            return self.dismissed();
-        }
-        match &self.purpose {
-            MenuPurpose::Chooser => MenuResult::Chooser(HotkeyChooserResult::Picked(name.into())),
-            MenuPurpose::Context { button_id } => {
-                MenuResult::Context(action_from_context_pick(button_id, name))
-            }
-        }
+    /// The action on `row`; `None` for Cancel.
+    fn pick(&self, row: usize) -> Option<OverlayButtonContextAction> {
+        let (name, ..) = self.rows.get(row)?;
+        action_from_context_pick(&self.button_id, name)
     }
 }
 
@@ -192,12 +162,8 @@ impl PopupMenu {
 mod tests {
     use super::*;
 
-    fn menu(purpose: MenuPurpose) -> PopupMenu {
-        let names = match purpose {
-            MenuPurpose::Chooser => vec!["Alpha".to_string(), "Beta".to_string()],
-            MenuPurpose::Context { .. } => crate::context_menu_row_names(),
-        };
-        PopupMenu::open(purpose, "Title".into(), names, 100, 100, &[])
+    fn menu() -> PopupMenu {
+        PopupMenu::open("b".into(), "Title".into(), 100, 100, &[])
             .expect("menu")
             .0
     }
@@ -208,21 +174,8 @@ mod tests {
     }
 
     #[test]
-    fn press_and_release_on_a_row_picks_it() {
-        let mut m = menu(MenuPurpose::Chooser);
-        let (x, y) = centre(&m, 1);
-        assert_eq!(m.press_local(x, y), MenuEvent::Repaint);
-        assert_eq!(
-            m.release_local(x, y),
-            MenuEvent::Close(MenuResult::Chooser(HotkeyChooserResult::Picked(
-                "Beta".into()
-            )))
-        );
-    }
-
-    #[test]
     fn releasing_on_another_row_does_not_pick() {
-        let mut m = menu(MenuPurpose::Chooser);
+        let mut m = menu();
         let (x0, y0) = centre(&m, 0);
         let (x1, y1) = centre(&m, 1);
         m.press_local(x0, y0);
@@ -232,63 +185,47 @@ mod tests {
 
     #[test]
     fn the_cancel_row_and_outside_presses_dismiss() {
-        let mut m = menu(MenuPurpose::Chooser);
+        let mut m = menu();
         let cancel = m.rows.len() - 1;
         assert!(m.rows[cancel].0.is_empty(), "last row is Cancel");
         let (x, y) = centre(&m, cancel);
         m.press_local(x, y);
-        assert_eq!(
-            m.release_local(x, y),
-            MenuEvent::Close(MenuResult::Chooser(HotkeyChooserResult::Dismissed))
-        );
-        assert_eq!(
-            m.press_local(-5, 3),
-            MenuEvent::Close(MenuResult::Chooser(HotkeyChooserResult::Dismissed))
-        );
+        assert_eq!(m.release_local(x, y), MenuEvent::Close(None));
+        assert_eq!(m.press_local(-5, 3), MenuEvent::Close(None));
         assert_eq!(m.press_local(2, 2), MenuEvent::None, "title press");
     }
 
     #[test]
     fn a_polled_press_outside_the_panel_dismisses_once_the_opening_press_lifts() {
-        let mut m = menu(MenuPurpose::Context {
-            button_id: "b".into(),
-        });
+        let mut m = menu();
         let far = Some((m.x + m.w as i32 + 50, m.y));
         assert!(m.contains(m.x + 1, m.y + 1));
         assert!(!m.contains(m.x + m.w as i32 + 50, m.y));
-        assert_eq!(m.outside_press(true, far), None, "opening press still held");
-        assert_eq!(m.outside_press(false, far), None);
-        assert_eq!(
-            m.outside_press(true, Some((m.x + 1, m.y + 1))),
-            None,
-            "inside"
-        );
+        assert!(!m.outside_press(true, far), "opening press still held");
+        assert!(!m.outside_press(false, far));
+        assert!(!m.outside_press(true, Some((m.x + 1, m.y + 1))), "inside");
         m.outside_press(false, far);
-        assert_eq!(m.outside_press(true, far), Some(MenuResult::Context(None)));
+        assert!(m.outside_press(true, far));
     }
 
     #[test]
     fn context_picks_map_to_actions_and_esc_cancels() {
-        let mut m = menu(MenuPurpose::Context {
-            button_id: "b".into(),
-        });
+        let mut m = menu();
         let (x, y) = centre(&m, 1);
         m.press_local(x, y);
         assert_eq!(
             m.release_local(x, y),
-            MenuEvent::Close(MenuResult::Context(Some(
-                OverlayButtonContextAction::Disable {
-                    button_id: "b".into()
-                }
-            )))
+            MenuEvent::Close(Some(OverlayButtonContextAction::Disable {
+                button_id: "b".into()
+            }))
         );
-        assert_eq!(m.escape(true), Some(MenuResult::Context(None)));
-        assert_eq!(m.escape(true), None, "held");
+        assert!(m.escape(true));
+        assert!(!m.escape(true), "held");
     }
 
     #[test]
     fn hover_repaints_only_on_change() {
-        let mut m = menu(MenuPurpose::Chooser);
+        let mut m = menu();
         let (x, y) = centre(&m, 0);
         assert_eq!(m.hover_local(Some((x, y))), MenuEvent::Repaint);
         assert_eq!(m.hover_local(Some((x, y))), MenuEvent::None);

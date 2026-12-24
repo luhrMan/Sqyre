@@ -3,7 +3,7 @@
 //! A backend supplies only its thread body and how it hides buttons from
 //! detection captures; the setters, shutdown, and `Drop` live here.
 
-use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec, WakeFn};
+use crate::host_common::{HostQueues, OverlayButtonSpec, WakeFn};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,8 +34,6 @@ pub enum HostCmd {
         expanded: bool,
         snap: bool,
     },
-    ShowChooser(HotkeyChooserSpec),
-    HideChooser,
     /// Unmap every button for a detection grab, then ack. `false` maps them again.
     #[cfg(target_os = "linux")]
     SetCaptureOmit(bool, Sender<()>),
@@ -159,8 +157,9 @@ impl HostHandle {
         self.backend
     }
 
-    fn send(&self, cmd: HostCmd) -> bool {
-        self.cmd_tx.send(cmd).is_ok()
+    /// A command to a host thread that is gone is dropped.
+    fn send(&self, cmd: HostCmd) {
+        let _ = self.cmd_tx.send(cmd);
     }
 
     pub fn set_buttons(&self, buttons: Vec<OverlayButtonSpec>) {
@@ -189,15 +188,6 @@ impl HostHandle {
 
     pub fn set_hub_fan(&self, expanded: bool, snap: bool) {
         self.send(HostCmd::SetHubFan { expanded, snap });
-    }
-
-    /// Returns false when the host thread is gone.
-    pub fn show_chooser(&self, spec: HotkeyChooserSpec) -> bool {
-        self.send(HostCmd::ShowChooser(spec))
-    }
-
-    pub fn hide_chooser(&self) {
-        self.send(HostCmd::HideChooser);
     }
 
     /// Stop the thread.

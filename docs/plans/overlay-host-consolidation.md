@@ -35,7 +35,8 @@ handling, its tooltip, and its menu. Several copies have drifted apart:
   not a button click.
 - Wayland matches X11 and Windows: opening the fan arms outside-click dismiss.
 - The menu step only unifies the chooser / context-menu logic. Adding
-  Wayland's context menu and a Windows chooser is a follow-up.
+  Wayland's context menu is a follow-up. (The hotkey chooser has since moved
+  into Sqyre's own window, so `PopupMenu` is only the context menu.)
 
 ## Rules for every commit
 
@@ -200,5 +201,5 @@ first.
 
 ## Follow-up (out of scope)
 
-- Wire a right-click context menu on Wayland and a hotkey chooser on Windows
-  through `PopupMenu`.
+- Wire a right-click context menu on Wayland through `PopupMenu`; its layer
+  surface went with the native chooser, so the host needs a new one.

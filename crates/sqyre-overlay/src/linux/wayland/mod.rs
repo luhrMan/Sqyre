@@ -1,7 +1,7 @@
 //! Native Wayland layer-shell overlay buttons on a dedicated event thread.
 
 use crate::host::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
-use crate::host_common::{HostQueues, HotkeyChooserSpec, OverlayButtonSpec};
+use crate::host_common::{HostQueues, OverlayButtonSpec};
 use crate::host_core::{HostCore, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, ButtonPaint};
@@ -54,16 +54,6 @@ struct TipSurface {
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
 }
 
-struct ChooserSurface {
-    menu: crate::popup_menu::PopupMenu,
-    surface: wl_surface::WlSurface,
-    layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-    /// Output and logical size the panel was configured on, for repaints.
-    geom: OutputGeom,
-    lw: u32,
-    lh: u32,
-}
-
 struct HostState {
     conn: LayerShellConn,
     pointer: Option<wl_pointer::WlPointer>,
@@ -71,12 +61,11 @@ struct HostState {
     core: HostCore<WlButton>,
     /// Capture session the desktop cursor samples go through.
     session: Arc<dyn CaptureSession>,
-    /// Monitor layout tooltip and chooser placement picks from.
+    /// Monitor layout tooltip placement picks from.
     monitors: Arc<dyn MonitorLayout>,
     /// wl_surface id → button id
     surface_to_button: HashMap<u32, String>,
     tip: Option<TipSurface>,
-    chooser: Option<ChooserSurface>,
     relocate_keep_above: bool,
     drag: Option<RelocateDrag>,
     last_ptr: (i32, i32),

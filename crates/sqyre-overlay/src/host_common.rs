@@ -47,22 +47,6 @@ pub struct OverlayButtonMove {
     pub y: i32,
 }
 
-/// Result of a native hotkey conflict menu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HotkeyChooserResult {
-    Picked(String),
-    Dismissed,
-}
-
-/// Spec for a near-cursor macro picker (physical root / desktop coordinates).
-#[derive(Debug, Clone)]
-pub struct HotkeyChooserSpec {
-    pub title: String,
-    pub names: Vec<String>,
-    pub x: i32,
-    pub y: i32,
-}
-
 /// Queues and flags shared between the app and a native button host thread.
 ///
 /// Every field is an `Arc`, so a clone hands the host the same slots the app drains.
@@ -77,8 +61,6 @@ pub struct HostQueues {
     /// the run session's own mark, updated by the app on launch/finish.
     /// Never a list selection (overlay-buttons.md).
     pub running_macro: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
-    /// Outcome of the native hotkey chooser.
-    pub pending_chooser: Arc<Mutex<Option<HotkeyChooserResult>>>,
     /// Context-menu picks (Open settings / Disable).
     pub pending_context: Arc<Mutex<Vec<OverlayButtonContextAction>>>,
     /// Image-gate found map (id → show). The app may swap in a new Arc.
@@ -97,7 +79,6 @@ impl HostQueues {
             pending: Arc::default(),
             pending_moves: Arc::default(),
             running_macro: Arc::default(),
-            pending_chooser: Arc::default(),
             pending_context: Arc::default(),
             visibility: Arc::default(),
             stop_raiser: Arc::new(|| {}),

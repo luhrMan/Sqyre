@@ -13,10 +13,10 @@
       "note": "overlay hub dismiss policy (OS-neutral)"
     },
     {
-      "name": "chooser_hit",
-      "path": "chooser_hit.rs",
+      "name": "menu_hit",
+      "path": "menu_hit.rs",
       "floor": 90.0,
-      "note": "overlay chooser row hit-test (OS-neutral)"
+      "note": "overlay menu row hit-test (OS-neutral)"
     },
     {
       "name": "search_cache",
@@ -235,10 +235,10 @@
       "note": "which Android overlay buttons show; measured-2pp 2026-12-14"
     },
     {
-      "name": "next-overlay-chooser-hit",
-      "path": "sqyre-overlay/src/chooser_hit.rs",
+      "name": "next-overlay-menu-hit",
+      "path": "sqyre-overlay/src/menu_hit.rs",
       "floor": 98.0,
-      "note": "chooser row hit-test; measured-2pp 2026-12-14"
+      "note": "menu row hit-test; measured-2pp 2026-12-14"
     },
     {
       "name": "next-overlay-context-menu",
@@ -322,13 +322,13 @@
       "name": "next-overlay-popup-menu",
       "path": "sqyre-overlay/src/popup_menu.rs",
       "floor": 85.4,
-      "note": "chooser/context menu model; measured-2pp 2026-12-14"
+      "note": "context menu model; measured-2pp 2026-12-14"
     },
     {
       "name": "next-overlay-raster",
       "path": "sqyre-overlay/src/raster.rs",
       "floor": 88.9,
-      "note": "CPU face/tip/chooser raster; measured-2pp 2026-12-14"
+      "note": "CPU face/tip/menu raster; measured-2pp 2026-12-14"
     },
     {
       "name": "next-overlay-fps-diag",
@@ -367,10 +367,10 @@
       "note": "X11 host state runs only live; measured 2026-12-14 (commit 2)"
     },
     {
-      "name": "next-overlay-x11-chooser",
-      "path": "sqyre-overlay/src/linux/x11/chooser.rs",
+      "name": "next-overlay-x11-menu",
+      "path": "sqyre-overlay/src/linux/x11/menu.rs",
       "floor": 0.0,
-      "note": "X11 chooser window runs only live; measured 2026-12-14 (commit 2)"
+      "note": "X11 menu window runs only live; measured 2026-12-14 (commit 2)"
     },
     {
       "name": "next-overlay-x11-events",

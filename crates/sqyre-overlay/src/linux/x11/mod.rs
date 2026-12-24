@@ -32,8 +32,8 @@
 use crate::focus_gate::{OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 use crate::host::{OverlayWindow, RootPointer, XDisplay};
 use crate::host_common::{
-    monitor_rects, spec_contains, spec_contains_rounded, HostQueues, HotkeyChooserSpec,
-    OverlayButtonSpec, SpecDelta, TipRefreshInput,
+    monitor_rects, spec_contains, spec_contains_rounded, HostQueues, OverlayButtonSpec, SpecDelta,
+    TipRefreshInput,
 };
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
@@ -66,17 +66,17 @@ use x11::xlib::{
     XVisualInfo, XWindowChanges, ZPixmap, XA_WINDOW,
 };
 
-mod chooser;
 mod events;
 mod geometry;
 mod host_loop;
+mod menu;
 mod paint;
 mod passthrough;
 mod relocate;
 mod visibility;
 
-use chooser::*;
 use events::*;
+use menu::*;
 use passthrough::*;
 use relocate::*;
 
@@ -204,7 +204,7 @@ struct HostState {
     /// Monitor layout tooltip and menu placement picks from.
     monitors: Arc<dyn MonitorLayout>,
     tip: Option<TipWindow>,
-    chooser: Option<ChooserWindow>,
+    menu: Option<MenuWindow>,
     /// Wayland click-absorb + fleur cursor while Overlay relocate is on.
     shield: Option<RelocateShield>,
     xfd: RawFd,
@@ -212,7 +212,7 @@ struct HostState {
     relocate_keep_above: bool,
     drag: Option<DragState>,
     move_cursor: c_ulong,
-    /// Normal arrow for the hotkey chooser (visible over games that hide the cursor).
+    /// Normal arrow for the context menu (visible over games that hide the cursor).
     arrow_cursor: c_ulong,
     /// Skip Enter/Leave tip logic while mapping/stacking tip (avoids leave↔show loops).
     suppress_crossing: bool,
