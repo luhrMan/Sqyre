@@ -29,12 +29,7 @@ pub(crate) fn combo(
     current_label: &str,
     choices: &[Choice],
 ) -> Option<&'static str> {
-    let button_text = if current_label.is_empty() {
-        "Not set".to_string()
-    } else {
-        current_label.to_string()
-    };
-    let response = ui.add(egui::Button::new(button_text));
+    let response = ui.add(egui::Button::new(picker_button_text(current_label)));
     super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-combo", label));
     let mut picked = None;
@@ -116,8 +111,8 @@ fn option_row(
     })
 }
 
-/// The text the picker button shows for `current`.
-pub(crate) fn picker_button_text(current: &str) -> String {
+/// The text a choice or picker button shows for `current`.
+fn picker_button_text(current: &str) -> String {
     if current.is_empty() {
         "Not set".to_string()
     } else {
