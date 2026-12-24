@@ -29,6 +29,7 @@ crates/sqyre-lite/Cargo.lock
 scripts/convert-next-data/target/
 scripts/convert-next-data/Cargo.lock
 **/*.rs.bk
+*.profraw
 
 # Linux packaging build artifacts
 /appimage-build/

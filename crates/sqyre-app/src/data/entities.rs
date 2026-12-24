@@ -569,7 +569,6 @@ impl SqyreApp {
                         .map(|(name, ())| name.as_str().to_string())
                         .unwrap_or_default();
                     self.selected_variant = Some(id);
-                    let _ = program;
                     return;
                 }
                 let to =

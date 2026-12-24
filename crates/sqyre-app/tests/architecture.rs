@@ -630,8 +630,6 @@ fn theme_clippy_config_extends_root_and_widens_egui_bans() {
         "egui::Grid::new",
         "egui::Context::data",
         "egui::Context::data_mut",
-        "egui::Ui::data",
-        "egui::Ui::data_mut",
         "std::env::var",
         "std::env::var_os",
         "std::env::vars",

@@ -825,13 +825,9 @@ impl View for ShellOverlaysView<'_> {
             cx.prompt_dialog(&replace_path(), |cx| {
                 cx.text(&message);
                 if !lines.is_empty() {
-                    cx.text("It also changes:");
-                    for line in lines.iter().take(12) {
-                        cx.text(&format!("• {line}"));
-                    }
-                    if lines.len() > 12 {
-                        cx.text(&format!("…and {} more", lines.len() - 12));
-                    }
+                    let mut changes = "It also changes:".to_string();
+                    push_listed(&mut changes, &lines);
+                    cx.text(&changes);
                 }
                 // Enter chooses Overwrite (surfaces.md, entities.md).
                 if cx.take_enter() {

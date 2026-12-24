@@ -12,7 +12,7 @@ use sqyre_ui::{Path, Segment};
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
 use crate::surfaces::Surface;
 use crate::view::data::DataSelection;
-use crate::view::overlays::replace_path;
+use crate::view::overlays::{push_listed, replace_path};
 use crate::SqyreApp;
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -140,40 +140,34 @@ impl SqyreApp {
                         format!("Delete program {}?", name.as_str()),
                     ))
                 }
-                DataTarget::Item(program, id) => {
+                DataTarget::Item(_, id) => {
                     let name = selection_name(library, DataSelection::Item(id))?;
                     let target = library.target::<kind::Item>(id)?;
-                    let _ = program;
                     Some((Op::delete(target), format!("Delete item {name}?")))
                 }
-                DataTarget::Point(program, id) => {
+                DataTarget::Point(_, id) => {
                     let name = selection_name(library, DataSelection::Point(id))?;
                     let target = library.target::<kind::Point>(id)?;
-                    let _ = program;
                     Some((Op::delete(target), format!("Delete point {name}?")))
                 }
-                DataTarget::SearchArea(program, id) => {
+                DataTarget::SearchArea(_, id) => {
                     let name = selection_name(library, DataSelection::SearchArea(id))?;
                     let target = library.target::<kind::SearchArea>(id)?;
-                    let _ = program;
                     Some((Op::delete(target), format!("Delete search area {name}?")))
                 }
-                DataTarget::Mask(program, id) => {
+                DataTarget::Mask(_, id) => {
                     let name = selection_name(library, DataSelection::Mask(id))?;
                     let target = library.target::<kind::Mask>(id)?;
-                    let _ = program;
                     Some((Op::delete(target), format!("Delete mask {name}?")))
                 }
-                DataTarget::Atlas(program, id) => {
+                DataTarget::Atlas(_, id) => {
                     let name = selection_name(library, DataSelection::Atlas(id))?;
                     let target = library.target::<kind::Atlas>(id)?;
-                    let _ = program;
                     Some((Op::delete(target), format!("Delete atlas {name}?")))
                 }
-                DataTarget::OverlayButton(program, id) => {
+                DataTarget::OverlayButton(_, id) => {
                     let name = selection_name(library, DataSelection::OverlayButton(id))?;
                     let target = library.target::<kind::OverlayButton>(id)?;
-                    let _ = program;
                     Some((Op::delete(target), format!("Delete overlay button {name}?")))
                 }
                 DataTarget::Variant(_, item, id) => {
@@ -261,12 +255,7 @@ impl SqyreApp {
                     }
                 }
                 let mut text = first_line;
-                for line in lines.iter().take(12) {
-                    text.push_str(&format!("\n{line}"));
-                }
-                if lines.len() > 12 {
-                    text.push_str(&format!("\n…and {} more", lines.len() - 12));
-                }
+                push_listed(&mut text, &lines);
                 self.opening(Surface::DeletePrompt, None);
                 self.pending_delete = Some(PendingDelete {
                     path: path.clone(),

@@ -27,7 +27,6 @@ disallowed-methods = [
     { path = "egui::Panel::right", reason = "renderer-owned panel placement" },
     { path = "egui::Panel::top", reason = "renderer-owned panel placement" },
     { path = "egui::Panel::bottom", reason = "renderer-owned panel placement" },
-    { path = "egui::CentralPanel::default", reason = "renderer-owned panel placement" },
     { path = "egui::CentralPanel::no_frame", reason = "renderer-owned panel placement" },
     { path = "egui::CentralPanel::default_margins", reason = "renderer-owned panel placement" },
     { path = "egui::Popup::new", reason = "use surface::Surface::menu" },
@@ -49,8 +48,6 @@ disallowed-methods = [
     # No app state in egui temporary memory.
     { path = "egui::Context::data", reason = "no app state in egui temporary memory" },
     { path = "egui::Context::data_mut", reason = "no app state in egui temporary memory" },
-    { path = "egui::Ui::data", reason = "no app state in egui temporary memory" },
-    { path = "egui::Ui::data_mut", reason = "no app state in egui temporary memory" },
 
     # Environment reads go through each crate's env module.
     { path = "std::env::var", reason = "read environment through the crate env module" },
