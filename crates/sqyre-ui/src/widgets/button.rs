@@ -277,7 +277,7 @@ fn icon_row(
     match icon {
         RowIcon::Spec(spec) => paint(ui.painter(), icon_rect, &spec, color),
         RowIcon::Texture(tex) => {
-            let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE);
+            let uv = super::image_view::full_uv();
             Pen::new(ui.painter()).image(tex, icon_rect, uv, egui::Color32::WHITE);
         }
     }
@@ -394,7 +394,7 @@ pub(crate) fn brand_button(
 ) -> bool {
     let (response, icon_rect) = button_chrome(ui, true, false);
     let tex = brand_texture(ui, textures, running);
-    let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE);
+    let uv = super::image_view::full_uv();
     Pen::new(ui.painter()).image(tex.id(), icon_rect, uv, egui::Color32::WHITE);
     if running {
         // The S's region in the shield SVG's shared `0 0 128 128`

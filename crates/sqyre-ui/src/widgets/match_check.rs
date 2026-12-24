@@ -642,7 +642,7 @@ impl View for MatchCheckView<'_> {
         let available = ui.available_width();
         let box_size = super::image_view::preview_size(available);
         let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Match check"));
+        super::labeled(&response, egui::Role::Label, true, "Match check");
         let underlay = built.underlay.clone();
         let content = super::image_view::paint_image(
             ui.painter(),
@@ -685,15 +685,7 @@ impl View for MatchCheckView<'_> {
             );
         }
         if underlay.is_some() {
-            super::image_view::handle_scroll_zoom(
-                ui,
-                rect,
-                image_size,
-                self.zoom,
-                response.hovered(),
-            );
-            super::image_view::handle_pan_drag(&response, rect, image_size, self.zoom);
-            super::image_view::handle_middle_pan(ui, &response, rect, image_size, self.zoom);
+            super::image_view::handle_zoom_and_pan(ui, &response, rect, image_size, self.zoom);
         }
         paint_legend(
             ui,

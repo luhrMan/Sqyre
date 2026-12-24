@@ -186,7 +186,7 @@ pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId) -> egui::Ve
 pub(crate) fn texture_icon(ui: &mut egui::Ui, tex: egui::TextureId) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
-    let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ONE);
+    let uv = super::image_view::full_uv();
     let image = egui::Rect::from_center_size(rect.center(), fitted_size(ui.ctx(), tex));
     Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
     response

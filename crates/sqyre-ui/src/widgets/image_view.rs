@@ -289,13 +289,8 @@ pub(crate) fn paint_image(
             viewport
         }
         Some(tex) => {
-            let [w, h] = tex.resolution();
-            let content = image_content_rect(
-                viewport,
-                egui::Vec2::new(w as f32, h as f32),
-                state.zoom,
-                state.pan,
-            );
+            let content =
+                image_content_rect(viewport, tex.resolution_vec2(), state.zoom, state.pan);
             paint_checkered_image(&pen, textures, theme, content, tex.id());
             content
         }
@@ -306,7 +301,7 @@ pub(crate) fn paint_image(
 
 /// Wheel-zoom at the cursor (consumes the scroll delta so parents
 /// do not also scroll). Call while `hovered`.
-pub(crate) fn handle_scroll_zoom(
+fn handle_scroll_zoom(
     ui: &egui::Ui,
     viewport: egui::Rect,
     image_size: egui::Vec2,
@@ -330,17 +325,14 @@ pub(crate) fn handle_scroll_zoom(
     ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
 }
 
-/// Primary-drag pans when zoomed. Returns true if it consumed the drag.
-pub(crate) fn handle_pan_drag(
+/// Move the pan with a drag: held from where it started, clamped to
+/// the image, over when it stops.
+fn drag_pan(
     resp: &egui::Response,
     viewport: egui::Rect,
     image_size: egui::Vec2,
     view: &mut ImageViewState,
-) -> bool {
-    if !view.is_zoomed() {
-        view.pan_drag = None;
-        return false;
-    }
+) {
     if resp.drag_started() {
         if let Some(pos) = resp.interact_pointer_pos() {
             view.pan_drag = Some((pos, view.pan));
@@ -354,51 +346,87 @@ pub(crate) fn handle_pan_drag(
     if resp.drag_stopped() {
         view.pan_drag = None;
     }
+}
+
+/// Primary-drag pans when zoomed.
+fn handle_pan_drag(
+    resp: &egui::Response,
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    view: &mut ImageViewState,
+) {
+    if !view.is_zoomed() {
+        view.pan_drag = None;
+        return;
+    }
+    drag_pan(resp, viewport, image_size, view);
     if resp.hovered() {
         resp.ctx.set_cursor_icon(egui::CursorIcon::Grab);
     }
-    true
 }
 
-/// Middle-drag pans when zoomed. Returns true while that pan owns
-/// the pointer, so a selection drag can use primary/secondard.
-pub(crate) fn handle_middle_pan(
+/// Middle-drag pans when zoomed; a drag begun with another button
+/// drops the pan.
+fn handle_middle_pan(
     ui: &egui::Ui,
     resp: &egui::Response,
     viewport: egui::Rect,
     image_size: egui::Vec2,
     view: &mut ImageViewState,
-) -> bool {
-    if !view.is_zoomed() {
+) {
+    let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle));
+    if !view.is_zoomed() || (resp.drag_started() && !middle) {
         view.pan_drag = None;
-        return false;
+        return;
     }
-    if resp.drag_started() && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
-        view.pan_drag = None;
-        return false;
+    drag_pan(resp, viewport, image_size, view);
+}
+
+/// The input every zoomable image takes: wheel zoom at the cursor,
+/// and panning while zoomed.
+pub(crate) fn handle_zoom_and_pan(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    viewport: egui::Rect,
+    image_size: egui::Vec2,
+    view: &mut ImageViewState,
+) {
+    handle_scroll_zoom(ui, viewport, image_size, view, resp.hovered());
+    handle_pan_drag(resp, viewport, image_size, view);
+    handle_middle_pan(ui, resp, viewport, image_size, view);
+}
+
+/// A zoomable image as it was shown.
+struct ShownImage {
+    response: egui::Response,
+    viewport: egui::Rect,
+    /// Where the image was painted, which can reach past `viewport`.
+    content: egui::Rect,
+}
+
+/// What [`image_view`] and [`log_image_view`] share: allocate
+/// `box_size`, paint `tex` fitted and zoomed in it, take its input
+/// and name it `alt`.
+fn zoomable_image(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    state: &mut ImageViewState,
+    tex: Option<&egui::TextureHandle>,
+    box_size: egui::Vec2,
+    alt: &str,
+    theme: &Theme,
+) -> ShownImage {
+    let (viewport, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
+    let content = paint_image(ui.painter(), textures, theme, viewport, tex, state);
+    if let Some(tex) = tex {
+        handle_zoom_and_pan(ui, &response, viewport, tex.resolution_vec2(), state);
     }
-    let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle))
-        || resp.dragged_by(egui::PointerButton::Middle);
-    if !middle && view.pan_drag.is_none() {
-        return false;
+    super::labeled(&response, egui::Role::Label, true, alt);
+    ShownImage {
+        response,
+        viewport,
+        content,
     }
-    if resp.drag_started() && ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle)) {
-        if let Some(pos) = resp.interact_pointer_pos() {
-            view.pan_drag = Some((pos, view.pan));
-        }
-    }
-    if view.pan_drag.is_none() {
-        return false;
-    }
-    if resp.dragged() {
-        if let (Some((start, base)), Some(pos)) = (view.pan_drag, resp.interact_pointer_pos()) {
-            view.pan = clamp_image_pan(viewport, image_size, view.zoom, base + (pos - start));
-        }
-    }
-    if resp.drag_stopped() {
-        view.pan_drag = None;
-    }
-    true
 }
 
 /// The zoomable image preview widget: allocates `box_size`, paints
@@ -415,18 +443,9 @@ pub(crate) fn image_view(
     alt: &str,
     theme: &Theme,
 ) -> (egui::Response, egui::Rect) {
-    let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
     let tex = textures.bytes(ui.ctx(), "image-view", bytes);
-    let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
-    if let Some(tex) = &tex {
-        let [w, h] = tex.resolution();
-        let image_size = egui::Vec2::new(w as f32, h as f32);
-        handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
-        handle_pan_drag(&response, rect, image_size, state);
-        handle_middle_pan(ui, &response, rect, image_size, state);
-    }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, alt));
-    (response, content)
+    let shown = zoomable_image(ui, textures, state, tex.as_ref(), box_size, alt, theme);
+    (shown.response, shown.content)
 }
 
 /// Stroke `marks` (rectangles in the image's own pixels) over the
@@ -464,6 +483,23 @@ fn stroke_rects(
     }
 }
 
+/// Stroke a log image's `rest` marks, then its `hot` ones (the
+/// hovered or pinned find) on top in the heavier line
+/// (`action-logs.md`).
+fn stroke_marks(
+    pen: &Pen<'_>,
+    theme: &Theme,
+    image_size: egui::Vec2,
+    content: egui::Rect,
+    clip: egui::Rect,
+    rest: &[sqyre_ports::DesktopRect],
+    hot: &[sqyre_ports::DesktopRect],
+) {
+    use sqyre_theme::Line;
+    stroke_rects(pen, theme, image_size, content, clip, rest, Line::Mark);
+    stroke_rects(pen, theme, image_size, content, clip, hot, Line::Focus);
+}
+
 /// The largest a hover tooltip's image gets: the old logs' hover
 /// box, in points.
 const HOVER_BOX_W: f32 = 360.0;
@@ -491,8 +527,7 @@ pub(crate) fn paint_hover_image(
     ) else {
         return egui::Rect::NOTHING;
     };
-    let [w, h] = tex.resolution();
-    let image_size = egui::Vec2::new(w as f32, h as f32);
+    let image_size = tex.resolution_vec2();
     let scale = fit_scale(
         image_size.x,
         image_size.y,
@@ -504,33 +539,10 @@ pub(crate) fn paint_hover_image(
     let pen = Pen::new(ui.painter());
     paint_checkered_image(&pen, textures, theme, rect, tex.id());
     paint_border(&pen, theme, rect, rect);
-    stroke_rects(
-        &pen,
-        theme,
-        image_size,
-        rect,
-        rect,
-        rest,
-        sqyre_theme::Line::Mark,
-    );
-    stroke_rects(
-        &pen,
-        theme,
-        image_size,
-        rect,
-        rect,
-        hot,
-        sqyre_theme::Line::Focus,
-    );
+    stroke_marks(&pen, theme, image_size, rect, rect, rest, hot);
     rect
 }
 
-/// A run log's kept frame (`image`): fitted and zoomable like
-/// [`image_view`], with `marks` (rectangles in the image's own
-/// pixels: its annotations and the finds shown on it) outlined over
-/// the painted content. Returns whether it was clicked (the caller
-/// expands it to its zoom view) and its response (the caller's
-/// hover anchor).
 /// A log image's marks to draw: every find's rect, plus the
 /// hovered or pinned find's own rect stroked on top
 /// (`action-logs.md`).
@@ -539,6 +551,12 @@ pub(crate) struct LogImageMarks<'a> {
     pub hot: Option<&'a sqyre_ports::DesktopRect>,
 }
 
+/// A run log's kept frame (`image`): fitted and zoomable like
+/// [`image_view`], with `marks` (rectangles in the image's own
+/// pixels: its annotations and the finds shown on it) outlined over
+/// the painted content. Returns whether it was clicked (the caller
+/// expands it to its zoom view) and its response (the caller's
+/// hover anchor).
 pub(crate) fn log_image_view(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -548,7 +566,6 @@ pub(crate) fn log_image_view(
     box_size: egui::Vec2,
     theme: &Theme,
 ) -> (bool, egui::Response) {
-    let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
     let tex = textures.rgba(
         ui.ctx(),
         "log-image",
@@ -556,40 +573,27 @@ pub(crate) fn log_image_view(
         image.height,
         &image.rgba,
     );
-    let content = paint_image(ui.painter(), textures, theme, rect, tex.as_ref(), state);
+    let shown = zoomable_image(
+        ui,
+        textures,
+        state,
+        tex.as_ref(),
+        box_size,
+        &image.label,
+        theme,
+    );
     if let Some(tex) = &tex {
-        let [w, h] = tex.resolution();
-        let image_size = egui::Vec2::new(w as f32, h as f32);
-        handle_scroll_zoom(ui, rect, image_size, state, response.hovered());
-        handle_pan_drag(&response, rect, image_size, state);
-        handle_middle_pan(ui, &response, rect, image_size, state);
-        let pen = Pen::new(ui.painter());
-        stroke_rects(
-            &pen,
+        stroke_marks(
+            &Pen::new(ui.painter()),
             theme,
-            image_size,
-            content,
-            rect,
+            tex.resolution_vec2(),
+            shown.content,
+            shown.viewport,
             marks.marks,
-            sqyre_theme::Line::Mark,
+            marks.hot.map_or(&[], std::slice::from_ref),
         );
-        // The hovered or pinned find strokes on top of its
-        // marks in the heavier line (`action-logs.md`).
-        if let Some(hot) = marks.hot {
-            stroke_rects(
-                &pen,
-                theme,
-                image_size,
-                content,
-                rect,
-                std::slice::from_ref(hot),
-                sqyre_theme::Line::Focus,
-            );
-        }
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &image.label));
-    let clicked = response.clicked();
-    (clicked, response)
+    (shown.response.clicked(), shown.response)
 }
 
 /// The zoomable image view as a walk node: the same fitted,

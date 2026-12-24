@@ -97,7 +97,7 @@ impl<'a> Pill<'a> {
         pen.rect_filled(rect, Points::from(Radius::Md), fill);
         let galley = pen.layout_no_wrap(self.text.to_owned(), font, fg);
         pen.galley(egui::pos2(rect.min.x + pad, rect.min.y + pad), galley, fg);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, self.text));
+        super::labeled(&response, egui::Role::Label, true, self.text);
         response
     }
 }

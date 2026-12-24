@@ -586,7 +586,7 @@ fn area_canvas(
             update_rect_drag(ui, &response, &map, rect, on.monitor_size)
         }
     };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, alt));
+    super::labeled(&response, egui::Role::Label, true, alt);
     changed
 }
 
@@ -732,7 +732,7 @@ fn point_canvas(
         ],
         stroke,
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, alt));
+    super::labeled(&response, egui::Role::Label, true, alt);
     if response.clicked() || response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
             let next = map.to_recorded(pos);
