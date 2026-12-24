@@ -14,11 +14,13 @@ use sqyre_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
 use sqyre_ports::HighlightSnapshot;
 use sqyre_theme::{ActionPastels, Color, Line, Radius, Theme};
 
+use super::button::ButtonKind;
 use super::drawn::{Pen, Points};
+use super::list::MenuItem;
 use super::texture::TextureStore;
 use crate::path::Path;
 use crate::shell::to_egui_color;
-use crate::widgets::icon::{self, ActionIconSpec};
+use crate::widgets::icon::{self, glyph, ActionIconSpec, ButtonIcon};
 
 /// One tree-view node id: an action, or an action's Else folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -154,8 +156,7 @@ struct Rows {
     icon_side: Points,
     pastels: ActionPastels,
     text_color: egui::Color32,
-    danger_color: egui::Color32,
-    /// The palette's success green, for a menu's add entry.
+    /// The palette's success green, for a run's highlight.
     success_color: egui::Color32,
     /// The pill fill (the palette's accent).
     pill_fill: Color,
@@ -201,13 +202,10 @@ impl Rows {
         let side = self.icon_side;
         let pastels = self.pastels;
         let text = self.text_color;
-        let danger = self.danger_color;
-        let success = self.success_color;
         let disabled = row.disabled;
         let problem = row.problem.clone();
         let node = row.node;
-        let has_else = row.has_else;
-        let else_visible = row.else_visible;
+        let menu_items = menu_items(row);
         let is_selected = self.selected == Some(node.owner());
         let menu_pick = self.menu_pick.clone();
         let pills = row.pills.clone();
@@ -371,100 +369,14 @@ impl Rows {
             // Read, not sensed: a click area over the row would keep
             // its left clicks from the tree.
             let secondary = sense.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked());
-            let keyed = is_selected
-                && tree_focused
-                && ui.input(|i| {
-                    i.events.iter().any(|event| {
-                        matches!(
-                            event,
-                            egui::Event::Key {
-                                key: egui::Key::F10,
-                                pressed: true,
-                                modifiers,
-                                ..
-                            } if modifiers.shift
-                        )
-                    })
-                });
-            let anchor = if secondary {
-                egui::PopupAnchor::PointerFixed
-            } else {
-                egui::PopupAnchor::ParentRect(rect)
-            };
+            let (open_now, anchor) =
+                super::list::row_menu_open(ui, rect, secondary, is_selected && tree_focused);
             let menu_id = ui.make_persistent_id(("tree-row-menu", node));
-            crate::surface::Surface::context_menu(menu_id, anchor, secondary || keyed).show(
-                ui,
-                |ui| {
-                    let owner = node.owner();
-                    let items: Vec<(super::icon::ButtonIcon, &str, TreeMenuPick, egui::Color32)> =
-                        match node {
-                            TreeNode::Action(_) => {
-                                let mut items = vec![(
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::PENCIL),
-                                    "Edit",
-                                    TreeMenuPick::Edit(owner),
-                                    text,
-                                )];
-                                if has_else && !else_visible {
-                                    items.push((
-                                        super::icon::ButtonIcon::Glyph(super::icon::glyph::PLUS),
-                                        "Add else",
-                                        TreeMenuPick::AddElse(owner),
-                                        success,
-                                    ));
-                                }
-                                items.push(if disabled {
-                                    (
-                                        super::icon::ButtonIcon::Glyph(super::icon::glyph::PLAY),
-                                        "Enable",
-                                        TreeMenuPick::ToggleDisabled(owner),
-                                        text,
-                                    )
-                                } else {
-                                    (
-                                        super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
-                                        "Disable",
-                                        TreeMenuPick::ToggleDisabled(owner),
-                                        text,
-                                    )
-                                });
-                                items.push((
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::COPY),
-                                    "Copy",
-                                    TreeMenuPick::Copy(owner),
-                                    text,
-                                ));
-                                items.push((
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::SCISSORS),
-                                    "Cut",
-                                    TreeMenuPick::Cut(owner),
-                                    text,
-                                ));
-                                items.push((
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::TRASH),
-                                    "Delete",
-                                    TreeMenuPick::Delete(owner),
-                                    danger,
-                                ));
-                                items
-                            }
-                            TreeNode::Else(_) => {
-                                vec![(
-                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::STOP),
-                                    "Disable",
-                                    TreeMenuPick::HideElse(owner),
-                                    text,
-                                )]
-                            }
-                        };
-                    for (icon, label, pick, tint) in items {
-                        if super::icon_button_tinted(ui, &icon, label, tint, true, "") {
-                            *menu_pick.borrow_mut() = Some(pick);
-                            crate::surface::close_popups(ui.ctx());
-                        }
-                    }
-                },
-            );
+            if let Some(pick) =
+                super::list::menu_pick(ui, theme, menu_id, anchor, open_now, &menu_items)
+            {
+                *menu_pick.borrow_mut() = Some(pick);
+            }
             // Hovering the row shows its fields in a tooltip
             // (`fields.md` pills and tips), anchored on the row;
             // an Image Search row's item grids follow
@@ -484,6 +396,41 @@ impl Rows {
             }
         }
     }
+}
+
+/// The row menu of `row` (`action-tree.md`).
+fn menu_items(row: &TreeRow) -> Vec<MenuItem<TreeMenuPick>> {
+    let item = |command, label, icon, kind| MenuItem {
+        command,
+        label,
+        icon: ButtonIcon::Glyph(icon),
+        kind,
+    };
+    let neutral = |command, label, icon| item(command, label, icon, ButtonKind::Neutral);
+    let owner = match row.node {
+        TreeNode::Action(id) => id,
+        TreeNode::Else(id) => {
+            return vec![neutral(TreeMenuPick::HideElse(id), "Disable", glyph::STOP)];
+        }
+    };
+    let mut items = vec![neutral(TreeMenuPick::Edit(owner), "Edit", glyph::PENCIL)];
+    if row.has_else && !row.else_visible {
+        let add = TreeMenuPick::AddElse(owner);
+        items.push(item(add, "Add else", glyph::PLUS, ButtonKind::Create));
+    }
+    let (label, icon) = if row.disabled {
+        ("Enable", glyph::PLAY)
+    } else {
+        ("Disable", glyph::STOP)
+    };
+    let delete = TreeMenuPick::Delete(owner);
+    items.extend([
+        neutral(TreeMenuPick::ToggleDisabled(owner), label, icon),
+        neutral(TreeMenuPick::Copy(owner), "Copy", glyph::COPY),
+        neutral(TreeMenuPick::Cut(owner), "Cut", glyph::SCISSORS),
+        item(delete, "Delete", glyph::TRASH, ButtonKind::Danger),
+    ]);
+    items
 }
 
 /// The pastel type badge: a rounded category fill with a hairline
@@ -1031,7 +978,6 @@ pub(crate) fn tree_view(
         icon_side,
         pastels: palette.action_pastels,
         text_color: ui.visuals().text_color(),
-        danger_color: to_egui_color(palette.danger),
         success_color: to_egui_color(palette.success),
         pill_fill: palette.accent,
         var_ref: palette.var_ref,

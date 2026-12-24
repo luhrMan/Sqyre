@@ -30,8 +30,8 @@ pub mod tree;
 
 pub use button::ButtonKind;
 pub(crate) use button::{
-    brand_button, icon_button, icon_button_enabled, icon_button_kind, icon_button_tinted,
-    icon_response, popup_button, record_button, run_button, save_button, tab_button, RowIcon,
+    brand_button, icon_button, icon_button_enabled, icon_button_kind, icon_response, popup_button,
+    record_button, run_button, save_button, tab_button, RowIcon,
 };
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;

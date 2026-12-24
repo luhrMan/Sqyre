@@ -413,10 +413,11 @@ pub(crate) fn search_row(
 }
 
 /// One entry of a row menu, built by the renderer from the row
-/// kind's ops.
+/// kind's ops: picking it gives its `command` (the action tree's
+/// menu has picks of its own).
 #[derive(Clone, Debug)]
-pub(crate) struct MenuItem {
-    pub command: Command,
+pub(crate) struct MenuItem<P = Command> {
+    pub command: P,
     pub label: &'static str,
     pub icon: ButtonIcon,
     pub kind: ButtonKind,
@@ -452,17 +453,18 @@ pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
     kind.ops().iter().filter_map(|&op| item(op)).collect()
 }
 
-/// Open on a secondary click on the row, or Shift+F10 while the
-/// row holds the keys (`keyed_focus`: the row widget's own focus,
-/// or the tree view's focus with this row selected — a tree row's
-/// keys live on the view, not the row). The anchor is the pointer
-/// for a click, the row's rect for the keyboard.
-fn row_menu_open(
+/// Whether a row's menu opens now, and where: on a `secondary`
+/// click on the row, or Shift+F10 while the row holds the keys
+/// (`keyed_focus`: the row widget's own focus, or the tree view's
+/// focus with this row selected — a tree row's keys live on the
+/// view, not the row). The anchor is the pointer for a click, the
+/// row's `rect` for the keyboard.
+pub(crate) fn row_menu_open(
     ui: &egui::Ui,
-    row: &egui::Response,
+    rect: egui::Rect,
+    secondary: bool,
     keyed_focus: bool,
 ) -> (bool, egui::PopupAnchor) {
-    let secondary = row.secondary_clicked();
     // The event itself, not the modifiers snapshot: a pressed
     // Shift+F10 key event is the chord, wherever it is seen.
     let keyed = keyed_focus
@@ -482,7 +484,7 @@ fn row_menu_open(
     let anchor = if secondary {
         egui::PopupAnchor::PointerFixed
     } else {
-        egui::PopupAnchor::ParentRect(row.rect)
+        egui::PopupAnchor::ParentRect(rect)
     };
     (secondary || keyed, anchor)
 }
@@ -528,22 +530,35 @@ pub(crate) fn with_row_menu(
     response: &egui::Response,
     items: &[MenuItem],
 ) -> RowOutcome {
-    let (open_now, anchor) = row_menu_open(ui, response, response.has_focus());
-    let id = ui.make_persistent_id(path);
-    let picked = menu_pick(ui, theme, id, anchor, open_now, items);
+    let picked = row_menu(ui, theme, path, response, response.has_focus(), items);
     RowOutcome::of(response, picked)
+}
+
+/// The menu of the row at `path`, opened as [`row_menu_open`] says:
+/// the picked command, if any.
+fn row_menu(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    path: &Path,
+    row: &egui::Response,
+    keyed_focus: bool,
+    items: &[MenuItem],
+) -> Option<Command> {
+    let (open_now, anchor) = row_menu_open(ui, row.rect, row.secondary_clicked(), keyed_focus);
+    let id = ui.make_persistent_id(path);
+    menu_pick(ui, theme, id, anchor, open_now, items)
 }
 
 /// The row menu itself, anchored and opened as [`row_menu_open`]
 /// decided: a pick is the chosen command.
-fn menu_pick(
+pub(crate) fn menu_pick<P: Copy>(
     ui: &mut egui::Ui,
     theme: &Theme,
     id: egui::Id,
     anchor: egui::PopupAnchor,
     open_now: bool,
-    items: &[MenuItem],
-) -> Option<Command> {
+    items: &[MenuItem<P>],
+) -> Option<P> {
     let mut picked = None;
     surface::Surface::context_menu(id, anchor, open_now).show(ui, |ui| {
         for item in items {
@@ -685,29 +700,21 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         }
         let is_selected = self.selected == Some(&row.id);
         let leaf_icon = self.icons[index].first().copied();
-        let (clicked, command, focused) = match &row.menu {
-            Some(menu) => {
-                let response = list_row_icon_response(ui, label, is_selected, leaf_icon);
-                let items = row_menu_items(menu.kind);
-                let (open_now, anchor) =
-                    row_menu_open(ui, &response, response.has_focus() || tree_focused);
-                let id = ui.make_persistent_id(&menu.path);
-                let command = menu_pick(ui, self.theme, id, anchor, open_now, &items);
-                (response.clicked(), command, response.has_focus())
-            }
-            None => {
-                let response = list_row_icon_response(ui, label, is_selected, leaf_icon);
-                (response.clicked(), None, response.has_focus())
-            }
-        };
-        if focused {
+        let response = list_row_icon_response(ui, label, is_selected, leaf_icon);
+        if response.has_focus() {
             self.focused.set(true);
         }
-        if clicked {
+        if response.clicked() {
             *self.clicked.borrow_mut() = Some(row.id.clone());
         }
-        if let (Some(command), Some(menu)) = (command, &row.menu) {
-            *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
+        if let Some(menu) = &row.menu {
+            let keyed_focus = response.has_focus() || tree_focused;
+            let items = row_menu_items(menu.kind);
+            if let Some(command) =
+                row_menu(ui, self.theme, &menu.path, &response, keyed_focus, &items)
+            {
+                *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
+            }
         }
     }
 }

@@ -134,10 +134,8 @@ pub(crate) fn record_button(ui: &mut egui::Ui, label: &str, enabled: bool, tip: 
     icon_button_tinted(ui, &icon, label, ui.visuals().error_fg_color, enabled, tip)
 }
 
-/// An icon-only button in an already-resolved tint, for callers
-/// that hold theme colours as values (the tree's chrome) rather
-/// than the theme itself.
-pub(crate) fn icon_button_tinted(
+/// An icon-only button in an already-resolved tint.
+fn icon_button_tinted(
     ui: &mut egui::Ui,
     icon: &ButtonIcon,
     label: &str,
