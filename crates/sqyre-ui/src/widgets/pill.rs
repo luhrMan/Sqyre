@@ -55,8 +55,9 @@ pub(crate) fn pill_size(text: Measured, theme: &Theme) -> egui::Vec2 {
     )
 }
 
-/// Paint pill chrome at `rect` with `galley` inside, for labels
-/// placed with a painter over a canvas rather than laid out in a `Ui`.
+/// Paint pill chrome at `rect` with `galley` inside: [`Pill`]'s own
+/// painting, and that of labels placed with a painter over a canvas
+/// rather than laid out in a `Ui`.
 pub(crate) fn paint_pill_galley(
     pen: &Pen<'_>,
     rect: egui::Rect,
@@ -89,14 +90,10 @@ impl<'a> Pill<'a> {
         let font = egui::TextStyle::Small.resolve(ui.style());
         let fill = to_egui_color(self.fill);
         let fg = to_egui_color(self.fill.readable_on());
-        let text = Measured::text(ui, self.text, font.clone(), fg);
-        let size = pill_size(text, theme);
-        let pad = pad(theme).get();
+        let galley = ui.painter().layout_no_wrap(self.text.to_owned(), font, fg);
+        let size = pill_size(Measured::from_size(galley.size()), theme);
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-        let pen = Pen::new(ui.painter());
-        pen.rect_filled(rect, Points::from(Radius::Md), fill);
-        let galley = pen.layout_no_wrap(self.text.to_owned(), font, fg);
-        pen.galley(egui::pos2(rect.min.x + pad, rect.min.y + pad), galley, fg);
+        paint_pill_galley(&Pen::new(ui.painter()), rect, fill, galley, fg, theme);
         super::labeled(&response, egui::Role::Label, true, self.text);
         response
     }
