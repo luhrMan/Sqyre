@@ -11,6 +11,7 @@
 mod android;
 mod catalog;
 mod env;
+mod field_path;
 mod files;
 mod overlay;
 mod recorder;
@@ -27,9 +28,9 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::{partition_pending, Bridges, Chord, ChordBinding};
 use sqyre_domain::{
-    kind, Action, ActionKind, Atlas, CellSelection, EntityId, EntityKind, EntityName, FieldMut,
-    FieldRef, Item, ItemRef, Macro, MacroMeta, Mask, NameKey, OverlayButton, Point,
-    ProgramEntityKind, ProgramMeta, PromptQuestionKind, Resolution, SearchArea, TagName,
+    kind, Action, ActionKind, Atlas, CellSelection, EntityId, EntityKind, EntityName, Item,
+    ItemRef, Macro, MacroMeta, Mask, NameKey, OverlayButton, Point, ProgramEntityKind, ProgramMeta,
+    PromptQuestionKind, Resolution, SearchArea, TagName,
 };
 use sqyre_executor::{Launch, RunError, RunKit};
 use sqyre_persist::{
@@ -52,6 +53,9 @@ use sqyre_validate::{ValidateError, WarningSeg};
 use catalog::{
     build_ref_options, collect_live_filters, item_icon, load_item_icons, load_program_icons,
     variant_icon, ItemIcons, LibraryCatalog, LibraryLookup,
+};
+use field_path::{
+    coord_target_at, key_field_at, ref_field_at, set_coord_field, set_key_field, set_ref_field,
 };
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
@@ -1591,111 +1595,6 @@ impl SqyreApp {
         self.reported_settings = desired;
     }
 
-    /// The reference field at `segments` (the walk path below its
-    /// action: field keys and row indexes) in `fields`: its kind,
-    /// its form label and its current wire text, for the picker.
-    fn ref_field_at(
-        fields: &dyn sqyre_domain::Visit,
-        segments: &[Segment],
-    ) -> Option<(EntityKind, &'static str, String)> {
-        let (first, rest) = segments.split_first()?;
-        let Segment::Field(key) = first else {
-            return None;
-        };
-        let mut found: Option<(EntityKind, &'static str, String)> = None;
-        fields.visit(&mut |spec, value| {
-            if found.is_some() || spec.key != *key {
-                return;
-            }
-            if rest.is_empty() {
-                if let FieldRef::Ref(name, kind) = value {
-                    found = Some((kind, spec.label, name.to_string()));
-                }
-                return;
-            }
-            match value {
-                FieldRef::Rows(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        if *i < rows.len() {
-                            found = Self::ref_field_at(rows.row(*i), &rest[1..]);
-                        }
-                    }
-                }
-                FieldRef::Keyed(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        if *i < rows.len() {
-                            found = Self::ref_field_at(rows.row(*i), &rest[1..]);
-                        }
-                    }
-                }
-                FieldRef::Nested(inner) => {
-                    found = Self::ref_field_at(inner, rest);
-                }
-                FieldRef::Toggle(Some(inner)) => {
-                    found = Self::ref_field_at(inner, rest);
-                }
-                _ => {}
-            }
-        });
-        found
-    }
-
-    /// Write `wire` into the reference field at `segments` in
-    /// `fields`. Returns whether the field was found.
-    fn set_ref_field(
-        fields: &mut dyn sqyre_domain::Visit,
-        segments: &[Segment],
-        wire: &str,
-    ) -> bool {
-        let Some((first, rest)) = segments.split_first() else {
-            return false;
-        };
-        let Segment::Field(key) = first else {
-            return false;
-        };
-        let mut done = false;
-        fields.visit_mut(&mut |spec, value| {
-            if done || spec.key != *key {
-                return;
-            }
-            if rest.is_empty() {
-                if let FieldMut::Ref(mut name, _) = value {
-                    name.set(wire.to_string());
-                    done = true;
-                }
-                return;
-            }
-            match value {
-                FieldMut::Rows(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        let i = *i;
-                        if i < rows.len() {
-                            done = Self::set_ref_field(rows.row_mut(i), &rest[1..], wire);
-                        }
-                    }
-                }
-                FieldMut::Keyed(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        let i = *i;
-                        if i < rows.len() {
-                            done = Self::set_ref_field(rows.row_mut(i), &rest[1..], wire);
-                        }
-                    }
-                }
-                FieldMut::Nested(inner) => {
-                    done = Self::set_ref_field(inner, rest, wire);
-                }
-                FieldMut::Toggle(toggled) => {
-                    if let Some(inner) = toggled.on_mut() {
-                        done = Self::set_ref_field(inner, rest, wire);
-                    }
-                }
-                _ => {}
-            }
-        });
-        done
-    }
-
     /// The picker view for the open reference field, when it
     /// still resolves in the selected action's draft (`shell.md`).
     fn ref_picker_view(&mut self) -> Option<view::RefPickerView> {
@@ -1707,7 +1606,7 @@ impl SqyreApp {
         }
         let resolved = {
             let draft = self.draft.as_ref()?;
-            Self::ref_field_at(&draft.value.kind, &picker.segments)
+            ref_field_at(&draft.value.kind, &picker.segments)
         };
         let (kind, label, current) = resolved?;
         let options = self.cx.ref_options(kind);
@@ -1788,12 +1687,12 @@ impl SqyreApp {
         let resolved = if let Some(rest) = macro_setting_segments(field_path) {
             self.meta_draft
                 .as_ref()
-                .and_then(|draft| Self::key_field_at(&draft.value, rest))
+                .and_then(|draft| key_field_at(&draft.value, rest))
                 .map(|single| (KeyRecordOrigin::Meta(rest.to_vec()), single))
         } else if let Some(rest) = field_path.strip_prefix(form_prefix) {
             self.draft
                 .as_ref()
-                .and_then(|draft| Self::key_field_at(&draft.value.kind, rest))
+                .and_then(|draft| key_field_at(&draft.value.kind, rest))
                 .map(|single| (KeyRecordOrigin::Action(rest.to_vec()), single))
         } else {
             None
@@ -1830,14 +1729,14 @@ impl SqyreApp {
         match &record.origin {
             KeyRecordOrigin::Action(segments) => {
                 if let Some(draft) = self.draft.as_mut() {
-                    if Self::set_key_field(&mut draft.value.kind, segments, &record.chord) {
+                    if set_key_field(&mut draft.value.kind, segments, &record.chord) {
                         self.recompute_draft_dirty();
                     }
                 }
             }
             KeyRecordOrigin::Meta(segments) => {
                 if let Some(draft) = self.meta_draft.as_mut() {
-                    if Self::set_key_field(&mut draft.value, segments, &record.chord) {
+                    if set_key_field(&mut draft.value, segments, &record.chord) {
                         self.recompute_meta_dirty();
                     }
                 }
@@ -1876,153 +1775,6 @@ impl SqyreApp {
         }
     }
 
-    /// Whether the field at `segments` in `fields` is a key field
-    /// (`Some(true)` single key, `Some(false)` chord list), for
-    /// the recorder's capture mode.
-    fn key_field_at(fields: &dyn sqyre_domain::Visit, segments: &[Segment]) -> Option<bool> {
-        let (first, rest) = segments.split_first()?;
-        let Segment::Field(key) = first else {
-            return None;
-        };
-        let mut found: Option<bool> = None;
-        fields.visit(&mut |spec, value| {
-            if found.is_some() || spec.key != *key {
-                return;
-            }
-            if rest.is_empty() {
-                found = match value {
-                    FieldRef::Key(_) | FieldRef::OptionalKey(_) => Some(true),
-                    FieldRef::Keys(_) => Some(false),
-                    FieldRef::OneOf(chosen) => match chosen.chosen().1 {
-                        FieldRef::Key(_) | FieldRef::OptionalKey(_) => Some(true),
-                        FieldRef::Keys(_) => Some(false),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                return;
-            }
-            match value {
-                FieldRef::Rows(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        if *i < rows.len() {
-                            found = Self::key_field_at(rows.row(*i), &rest[1..]);
-                        }
-                    }
-                }
-                FieldRef::Keyed(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        if *i < rows.len() {
-                            found = Self::key_field_at(rows.row(*i), &rest[1..]);
-                        }
-                    }
-                }
-                FieldRef::Nested(inner) => {
-                    found = Self::key_field_at(inner, rest);
-                }
-                FieldRef::Toggle(Some(inner)) => {
-                    found = Self::key_field_at(inner, rest);
-                }
-                FieldRef::OneOf(chosen) => {
-                    let _ = chosen;
-                }
-                _ => {}
-            }
-        });
-        found
-    }
-
-    /// Write `chord` into the key field at `segments` in
-    /// `fields` (a single-key field takes its first key).
-    fn set_key_field(
-        fields: &mut dyn sqyre_domain::Visit,
-        segments: &[Segment],
-        chord: &[sqyre_domain::Key],
-    ) -> bool {
-        let Some((first, rest)) = segments.split_first() else {
-            return false;
-        };
-        let Segment::Field(key) = first else {
-            return false;
-        };
-        let mut done = false;
-        fields.visit_mut(&mut |spec, value| {
-            if done || spec.key != *key {
-                return;
-            }
-            if rest.is_empty() {
-                match value {
-                    FieldMut::Key(slot) => {
-                        if let Some(key) = chord.first() {
-                            *slot = *key;
-                            done = true;
-                        }
-                    }
-                    FieldMut::OptionalKey(slot) => {
-                        *slot = chord.first().copied();
-                        done = true;
-                    }
-                    FieldMut::Keys(slots) => {
-                        slots.clear();
-                        slots.extend_from_slice(chord);
-                        done = true;
-                    }
-                    FieldMut::OneOf(chosen) => {
-                        let (_alt_spec, alt) = chosen.chosen_mut();
-                        match alt {
-                            FieldMut::Key(slot) => {
-                                if let Some(key) = chord.first() {
-                                    *slot = *key;
-                                    done = true;
-                                }
-                            }
-                            FieldMut::OptionalKey(slot) => {
-                                *slot = chord.first().copied();
-                                done = true;
-                            }
-                            FieldMut::Keys(slots) => {
-                                slots.clear();
-                                slots.extend_from_slice(chord);
-                                done = true;
-                            }
-                            _ => {}
-                        }
-                    }
-                    _ => {}
-                }
-                return;
-            }
-            match value {
-                FieldMut::Rows(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        let i = *i;
-                        if i < rows.len() {
-                            done = Self::set_key_field(rows.row_mut(i), &rest[1..], chord);
-                        }
-                    }
-                }
-                FieldMut::Keyed(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        let i = *i;
-                        if i < rows.len() {
-                            done = Self::set_key_field(rows.row_mut(i), &rest[1..], chord);
-                        }
-                    }
-                }
-                FieldMut::Nested(inner) => {
-                    done = Self::set_key_field(inner, rest, chord);
-                }
-                FieldMut::Toggle(toggled) => {
-                    if let Some(inner) = toggled.on_mut() {
-                        done = Self::set_key_field(inner, rest, chord);
-                    }
-                }
-                _ => {}
-            }
-        });
-        done
-    }
-
     /// Arm a screen pick for the coord/color field at `path`
     /// (its last segment is the pick button's `pick-screen`),
     /// in the selected action's form (`recording-input.md`):
@@ -2041,7 +1793,7 @@ impl SqyreApp {
         let target = self
             .draft
             .as_ref()
-            .and_then(|draft| Self::coord_target_at(&draft.value.kind, &rest));
+            .and_then(|draft| coord_target_at(&draft.value.kind, &rest));
         let Some(target) = target else {
             return;
         };
@@ -2095,7 +1847,7 @@ impl SqyreApp {
 
     fn set_picked_coord(&mut self, pick: &ScreenPick, wire: &str) {
         if let Some(draft) = self.draft.as_mut() {
-            if Self::set_coord_field(&mut draft.value.kind, &pick.segments, wire) {
+            if set_coord_field(&mut draft.value.kind, &pick.segments, wire) {
                 self.recompute_draft_dirty();
             }
         }
@@ -2233,148 +1985,6 @@ impl SqyreApp {
         } else {
             None
         }
-    }
-
-    /// What a pick at `segments` in `fields` would take: a point,
-    /// an area or a color, by its field kind.
-    fn coord_target_at(
-        fields: &dyn sqyre_domain::Visit,
-        segments: &[Segment],
-    ) -> Option<sqyre_bridges::ClickTarget> {
-        use sqyre_bridges::ClickTarget;
-        let (first, rest) = segments.split_first()?;
-        let Segment::Field(key) = first else {
-            return None;
-        };
-        let mut found: Option<ClickTarget> = None;
-        fields.visit(&mut |spec, value| {
-            if found.is_some() || spec.key != *key {
-                return;
-            }
-            if rest.is_empty() {
-                found = match value {
-                    FieldRef::Point(_) => Some(ClickTarget::Point),
-                    FieldRef::Area(_) => Some(ClickTarget::Area),
-                    FieldRef::Color(_) => Some(ClickTarget::Color),
-                    FieldRef::OneOf(chosen) => match chosen.chosen().1 {
-                        FieldRef::Point(_) => Some(ClickTarget::Point),
-                        FieldRef::Area(_) => Some(ClickTarget::Area),
-                        FieldRef::Color(_) => Some(ClickTarget::Color),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                return;
-            }
-            match value {
-                FieldRef::Rows(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        if *i < rows.len() {
-                            found = Self::coord_target_at(rows.row(*i), &rest[1..]);
-                        }
-                    }
-                }
-                FieldRef::Keyed(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        if *i < rows.len() {
-                            found = Self::coord_target_at(rows.row(*i), &rest[1..]);
-                        }
-                    }
-                }
-                FieldRef::Nested(inner) => {
-                    found = Self::coord_target_at(inner, rest);
-                }
-                FieldRef::Toggle(Some(inner)) => {
-                    found = Self::coord_target_at(inner, rest);
-                }
-                _ => {}
-            }
-        });
-        found
-    }
-
-    /// Write `wire` into the coord/color field at `segments`.
-    fn set_coord_field(
-        fields: &mut dyn sqyre_domain::Visit,
-        segments: &[Segment],
-        wire: &str,
-    ) -> bool {
-        let Some((first, rest)) = segments.split_first() else {
-            return false;
-        };
-        let Segment::Field(key) = first else {
-            return false;
-        };
-        let mut done = false;
-        fields.visit_mut(&mut |spec, value| {
-            if done || spec.key != *key {
-                return;
-            }
-            if rest.is_empty() {
-                match value {
-                    FieldMut::Point(slot) => {
-                        *slot = sqyre_domain::CoordRef::parse(wire);
-                        done = true;
-                    }
-                    FieldMut::Area(slot) => {
-                        *slot = sqyre_domain::CoordRef::parse(wire);
-                        done = true;
-                    }
-                    FieldMut::Color(slot) => {
-                        *slot = sqyre_domain::ColorSource::parse(wire);
-                        done = true;
-                    }
-                    FieldMut::OneOf(chosen) => {
-                        let (_alt_spec, alt) = chosen.chosen_mut();
-                        match alt {
-                            FieldMut::Point(slot) => {
-                                *slot = sqyre_domain::CoordRef::parse(wire);
-                                done = true;
-                            }
-                            FieldMut::Area(slot) => {
-                                *slot = sqyre_domain::CoordRef::parse(wire);
-                                done = true;
-                            }
-                            FieldMut::Color(slot) => {
-                                *slot = sqyre_domain::ColorSource::parse(wire);
-                                done = true;
-                            }
-                            _ => {}
-                        }
-                    }
-                    _ => {}
-                }
-                return;
-            }
-            match value {
-                FieldMut::Rows(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        let i = *i;
-                        if i < rows.len() {
-                            done = Self::set_coord_field(rows.row_mut(i), &rest[1..], wire);
-                        }
-                    }
-                }
-                FieldMut::Keyed(rows) => {
-                    if let Some(Segment::Index(i)) = rest.first() {
-                        let i = *i;
-                        if i < rows.len() {
-                            done = Self::set_coord_field(rows.row_mut(i), &rest[1..], wire);
-                        }
-                    }
-                }
-                FieldMut::Nested(inner) => {
-                    done = Self::set_coord_field(inner, rest, wire);
-                }
-                FieldMut::Toggle(toggled) => {
-                    if let Some(inner) = toggled.on_mut() {
-                        done = Self::set_coord_field(inner, rest, wire);
-                    }
-                }
-                _ => {}
-            }
-        });
-        done
     }
 
     /// Tint one item by a filter list (`action-tree.md`): an
@@ -6486,7 +6096,7 @@ impl SqyreApp {
                         use sqyre_ui::ViewCx as _;
                         let draft = self.draft.as_ref();
                         draft
-                            .and_then(|draft| Self::ref_field_at(&draft.value.kind, &segments))
+                            .and_then(|draft| ref_field_at(&draft.value.kind, &segments))
                             .and_then(|(kind, _, _)| {
                                 self.cx
                                     .ref_options(kind)
@@ -6496,7 +6106,7 @@ impl SqyreApp {
                             })
                     };
                     if let (Some(wire), Some(draft)) = (wire, self.draft.as_mut()) {
-                        if Self::set_ref_field(&mut draft.value.kind, &segments, &wire) {
+                        if set_ref_field(&mut draft.value.kind, &segments, &wire) {
                             self.recompute_draft_dirty();
                         }
                     }
@@ -9253,9 +8863,32 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use sqyre_domain::{ActionKind, ImageSearch, NameKey};
     use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use sqyre_domain::{
+        kind, Action, ActionKind, Atlas, EntityId, EntityKind, EntityName, ImageSearch, Item,
+        ItemRef, MacroMeta, Mask, NameKey, OverlayButton, Point, ProgramEntityKind, ProgramMeta,
+        PromptQuestionKind, Resolution, SearchArea, TagName,
+    };
+    use sqyre_executor::Launch;
+    use sqyre_persist::{
+        DataDir, InItem, InProgram, LibraryHandle, ListSort, Op, Retained, Settings,
+    };
+    use sqyre_ports::{
+        FileFilter, FilePickError, FocusError, PickOutcome, ProcessIcon, Tray, TrayCommand,
+    };
+    use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, SortDir, TargetLook, TreeNode};
+
+    use crate::view::{
+        broken_path, chooser_path, macro_settings_path, program_path, running_program_path,
+        variable_path, ChooserRow, DataSelection, DataTab, LogDisplayRow, MacroCenterKind,
+        MacroListRow, PageKind, ProgramListRow, SettingsSection, TreePopup,
+    };
+    use crate::{
+        env, mark_portal_revoked, view, DataDraft, DataTarget, KeyRecord, KeyRecordOrigin,
+        PendingDelete, ProgramIcon, SqyreApp,
+    };
 
     fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");
