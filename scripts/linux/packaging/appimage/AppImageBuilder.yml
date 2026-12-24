@@ -37,23 +37,23 @@ script:
       fi
     done
     if [ "${SQYRE_APPIMAGE_SKIP_BUILD:-}" != "1" ]; then
-      (cd "$ROOT" && cargo build __SQYRE_PACKAGES__ --profile dist __SQYRE_FEATURES__)
+      (cd "$ROOT" && cargo build -p sqyre-app --bin sqyre --profile dist)
     fi
-    if [ ! -x "$TARGET_DIR/dist/__SQYRE_BINARY__" ]; then
-      echo "ERROR: missing $TARGET_DIR/dist/__SQYRE_BINARY__ (cargo build or SQYRE_APPIMAGE_SKIP_BUILD input)" >&2
+    if [ ! -x "$TARGET_DIR/dist/sqyre" ]; then
+      echo "ERROR: missing $TARGET_DIR/dist/sqyre (cargo build or SQYRE_APPIMAGE_SKIP_BUILD input)" >&2
       exit 1
     fi
     "$SOURCE_DIR/../generate-app-icon.sh" 256
     ICON="$ROOT/crates/sqyre-app/assets/icons/sqyre.png"
-    install -Dm00755 "$TARGET_DIR/dist/__SQYRE_BINARY__" "$TARGET_APPDIR/usr/bin/__SQYRE_BINARY__"
+    install -Dm00755 "$TARGET_DIR/dist/sqyre" "$TARGET_APPDIR/usr/bin/sqyre"
     # Strip only the AppDir copy — leave cargo target/ symbols for local debugging.
-    strip --strip-unneeded "$TARGET_APPDIR/usr/bin/__SQYRE_BINARY__"
+    strip --strip-unneeded "$TARGET_APPDIR/usr/bin/sqyre"
     install -Dm00644 "$ICON" "$TARGET_APPDIR/usr/share/icons/hicolor/256x256/apps/com.sqyre.app.png"
     # Also place icon at AppDir root name expected by app_info.icon
     install -Dm00644 "$ICON" "$TARGET_APPDIR/com.sqyre.app.png"
     install -Dm00644 "$SOURCE_DIR/com.sqyre.app.desktop" "$TARGET_APPDIR/usr/share/applications/com.sqyre.app.desktop"
     install -Dm00644 "$SOURCE_DIR/com.sqyre.app.desktop" "$TARGET_APPDIR/com.sqyre.app.desktop"
-    sed -i "s/^Exec=.*/Exec=__SQYRE_BINARY__/" \
+    sed -i "s/^Exec=.*/Exec=sqyre/" \
       "$TARGET_APPDIR/usr/share/applications/com.sqyre.app.desktop" \
       "$TARGET_APPDIR/com.sqyre.app.desktop"
 
@@ -65,7 +65,7 @@ AppDir:
     name: Sqyre
     icon: com.sqyre.app
     version: "__APP_VERSION__"
-    exec: usr/bin/__SQYRE_BINARY__
+    exec: usr/bin/sqyre
     exec_args: "$@"
   files:
     exclude:

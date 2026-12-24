@@ -49,7 +49,7 @@ The recipe requires `assets/ocr-models/text-detection.onnx` + `text-recognition.
 
 ## Flatpak (Flathub-ready)
 
-Manifest: [`flatpak/com.sqyre.app.yml`](flatpak/com.sqyre.app.yml) — Freedesktop **25.08**, Rust SDK extension, `portal-capture` build. AppStream: [`com.sqyre.app.metainfo.xml`](flatpak/com.sqyre.app.metainfo.xml).
+Manifest: [`flatpak/com.sqyre.app.yml`](flatpak/com.sqyre.app.yml) — Freedesktop **25.08**, Rust SDK extension. AppStream: [`com.sqyre.app.metainfo.xml`](flatpak/com.sqyre.app.metainfo.xml).
 
 ### Prerequisites
 
@@ -136,16 +136,6 @@ make dev
 ./bin/sqyre-dev/sqyre
 ```
 
-**Heap-profile variant** (local leak hunts only — slower allocator, not for shipping):
-
-```bash
-make release-bundle-dhat
-cd /tmp && SQYRE_MEM=1 /path/to/bin/sqyre-bundle-dhat/sqyre
-# quit cleanly → dhat-heap.json in cwd; view at https://nnethercote.github.io/dh_view/dh_view.html
-```
-
-Uses a separate Cargo target dir (`target-dhat/`) so it does not overwrite `target/release/sqyre`.
-
 Requires **patchelf** (installed in the devcontainer). Build on the target glibc family you intend to ship against (same constraint as AppImage). Does **not** run `make check` (unlike `make appimage` / `make flatpak`); run `make check` yourself before shipping.
 
 **Wayland portal capture:** `libpipewire` / `libspa-*` are **not** bundled — the host PipeWire stack (GNOME/KDE already ship it) must provide SPA plugins. Bundling breaks with `can't make support.system handle`.
@@ -160,6 +150,5 @@ Requires **patchelf** (installed in the devcontainer). Build on the target glibc
 |--------|---------|------------------|
 | **Bundled dir** | `make release-bundle` | Rust + patchelf |
 | **Dev bundle** | `make dev` | Same layout as bundled dir; `--release` (no LTO) → `bin/sqyre-dev/` |
-| **Bundled + dhat** | `make release-bundle-dhat` | Same; `dhat-heap` for allocation profiles (not shipping) |
 | **AppImage** | `make appimage` | Rust + appimage-builder |
 | **Flatpak** | `make flatpak` | flatpak-builder + Freedesktop 25.08 (+ Docker privileged fallback) |

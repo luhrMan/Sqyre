@@ -5,8 +5,6 @@
 # Otherwise re-run inside a privileged Flatpak builder container when Docker
 # is available (typical Devcontainer: tools installed, but userns blocked).
 #
-# Env: SQYRE_PACKAGE=sqyre-app builds the sqyre binary (default).
-#
 # Output: bin/com.sqyre.app.flatpak (single-file bundle)
 set -euo pipefail
 
@@ -35,21 +33,6 @@ flatpak_build_jobs() {
   fi
   echo "$half"
 }
-
-# Portal capture is enabled on the crates selected alongside the app.
-SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
-case "$SQYRE_PACKAGE" in
-  sqyre-app)
-    SQYRE_BINARY="sqyre"
-    SQYRE_PACKAGES="-p sqyre-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys"
-    SQYRE_FEATURES="--features portal-capture,portal-shortcuts"
-    ;;
-  *)
-    echo "SQYRE_PACKAGE must be sqyre-app (got $SQYRE_PACKAGE)" >&2
-    exit 1
-    ;;
-esac
-export SQYRE_PACKAGE SQYRE_BINARY SQYRE_PACKAGES SQYRE_FEATURES
 
 APP_ID="com.sqyre.app"
 BUILD_JOBS="$(flatpak_build_jobs)"
@@ -164,9 +147,6 @@ run_native() {
   trap cleanup EXIT
 
   sed -e "s#__APP_VERSION__#${APP_VERSION}#g" \
-      -e "s#__SQYRE_PACKAGES__#$SQYRE_PACKAGES#g" \
-      -e "s#__SQYRE_FEATURES__#$SQYRE_FEATURES#g" \
-      -e "s#__SQYRE_BINARY__#$SQYRE_BINARY#g" \
       "$MANIFEST_SRC" > "$RECIPE_TMP"
 
   OUT_DIR="$REPO_ROOT/bin"
@@ -235,7 +215,6 @@ run_docker() {
     -e XDG_DATA_HOME=/flatpak-home/.local/share \
     -e XDG_CACHE_HOME=/flatpak-home/.cache \
     -e RELEASE_VERSION="$APP_VERSION" \
-    -e SQYRE_PACKAGE="$SQYRE_PACKAGE" \
     -e SQYRE_FLATPAK_FORCE_NATIVE=1 \
     -e SQYRE_FLATPAK_JOBS="$BUILD_JOBS" \
     "$IMAGE" \

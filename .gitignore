@@ -21,13 +21,9 @@ notes.md
 /AppDir/
 /VERSION
 /target/
-/target-dhat/
 # Standalone sqyre-lite crate: own target dir + own lockfile (not a workspace member)
 crates/sqyre-lite/target/
 crates/sqyre-lite/Cargo.lock
-# Standalone gate-3 converter script: own target dir + own lockfile (not a workspace member)
-scripts/convert-next-data/target/
-scripts/convert-next-data/Cargo.lock
 **/*.rs.bk
 *.profraw
 
@@ -74,7 +70,6 @@ db.migrated.yaml
 # Local update-signing private key (never commit)
 .secrets/
 mem.log
-dhat-heap.json
 
 docs/blog
 .cursor/cli.json

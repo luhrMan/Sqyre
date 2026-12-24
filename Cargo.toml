@@ -48,7 +48,7 @@ lto = "thin"
 inherits = "release"
 lto = false
 
-# Shipping artifacts only (AppImage, Flatpak, Windows, WASM, release-bundle).
+# Shipping artifacts only (AppImage, Flatpak, Windows, release-bundle).
 # Single codegen unit on top of thin LTO shrinks binaries further but slows links.
 [profile.dist]
 inherits = "release"

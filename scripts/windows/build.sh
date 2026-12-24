@@ -6,7 +6,6 @@
 # Override with SQYRE_CARGO_PROFILE=release for faster local iteration.
 #
 # Env:
-#   SQYRE_PACKAGE                    cargo package to build (default: sqyre-app)
 #   SQYRE_WINDOWS_IMAGE            image tag (default: sqyre-windows-cross:latest)
 #   SQYRE_WINDOWS_REGISTRY_IMAGE   GHCR (or other) image to pull when local tag is missing
 #   SQYRE_WINDOWS_SKIP_PULL=1      never docker pull; build locally if needed
@@ -27,17 +26,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/../lib/repo-root.sh"
 # shellcheck source=scripts/lib/docker-host-path.sh
 . "$SCRIPT_DIR/../lib/docker-host-path.sh"
-
-# The binary name follows the package.
-SQYRE_PACKAGE="${SQYRE_PACKAGE:-sqyre-app}"
-case "$SQYRE_PACKAGE" in
-  sqyre-app) SQYRE_BINARY="sqyre" ;;
-  *)
-    echo "SQYRE_PACKAGE must be sqyre-app (got $SQYRE_PACKAGE)" >&2
-    exit 1
-    ;;
-esac
-export SQYRE_PACKAGE SQYRE_BINARY
 
 have_cmd() { command -v "$1" >/dev/null 2>&1; }
 
@@ -164,29 +152,29 @@ run_native() {
   local cargo_incremental="${CARGO_INCREMENTAL:-1}"
   local profile="${SQYRE_CARGO_PROFILE:-dist}"
   mkdir -p "$REPO_ROOT/bin"
-  echo "Building Windows $profile ($SQYRE_PACKAGE, native, CARGO_INCREMENTAL=$cargo_incremental)…"
+  echo "Building Windows $profile (sqyre-app, native, CARGO_INCREMENTAL=$cargo_incremental)…"
   (
     cd "$REPO_ROOT"
     export CARGO_INCREMENTAL="$cargo_incremental"
     # shellcheck disable=SC2086
-    cargo build -p "$SQYRE_PACKAGE" --profile "$profile" ${CARGO_FLAGS:-}
+    cargo build -p sqyre-app --profile "$profile" ${CARGO_FLAGS:-}
   )
   local src
-  if [ -f "$target_dir/$profile/$SQYRE_BINARY.exe" ]; then
-    src="$target_dir/$profile/$SQYRE_BINARY.exe"
-  elif [ -f "$target_dir/x86_64-pc-windows-gnu/$profile/$SQYRE_BINARY.exe" ]; then
-    src="$target_dir/x86_64-pc-windows-gnu/$profile/$SQYRE_BINARY.exe"
+  if [ -f "$target_dir/$profile/sqyre.exe" ]; then
+    src="$target_dir/$profile/sqyre.exe"
+  elif [ -f "$target_dir/x86_64-pc-windows-gnu/$profile/sqyre.exe" ]; then
+    src="$target_dir/x86_64-pc-windows-gnu/$profile/sqyre.exe"
   else
     echo "Built binary not found under $target_dir ($profile)" >&2
     exit 1
   fi
-  cp -f "$src" "$REPO_ROOT/bin/$SQYRE_BINARY.exe"
+  cp -f "$src" "$REPO_ROOT/bin/sqyre.exe"
   if have_cmd strip; then
-    strip --strip-unneeded "$REPO_ROOT/bin/$SQYRE_BINARY.exe" || true
+    strip --strip-unneeded "$REPO_ROOT/bin/sqyre.exe" || true
   elif have_cmd x86_64-w64-mingw32-strip; then
-    x86_64-w64-mingw32-strip --strip-unneeded "$REPO_ROOT/bin/$SQYRE_BINARY.exe" || true
+    x86_64-w64-mingw32-strip --strip-unneeded "$REPO_ROOT/bin/sqyre.exe" || true
   fi
-  echo "Windows binary: $REPO_ROOT/bin/$SQYRE_BINARY.exe"
+  echo "Windows binary: $REPO_ROOT/bin/sqyre.exe"
 }
 
 run_docker() {
@@ -319,8 +307,6 @@ run_docker() {
     -e PATH=/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin \
     -e "CARGO_FLAGS=${CARGO_FLAGS:-}" \
     -e "RELEASE_VERSION=${RELEASE_VERSION:-}" \
-    -e "SQYRE_PACKAGE=$SQYRE_PACKAGE" \
-    -e "SQYRE_BINARY=$SQYRE_BINARY" \
     -e "SQYRE_RUST_CHANNEL=$rust_channel" \
     -e "SQYRE_CARGO_PROFILE=$profile" \
     "$image" \
@@ -348,22 +334,22 @@ run_docker() {
         exit 1
       fi
       profile="${SQYRE_CARGO_PROFILE:-dist}"
-      echo "Compiling $SQYRE_PACKAGE for x86_64-pc-windows-gnu (profile=$profile)…"
+      echo "Compiling sqyre-app for x86_64-pc-windows-gnu (profile=$profile)…"
       # shellcheck disable=SC2086
-      cargo build -p "$SQYRE_PACKAGE" --profile "$profile" --target x86_64-pc-windows-gnu ${CARGO_FLAGS:-}
-      cp -f "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/${profile}/${SQYRE_BINARY}.exe" "/workspace/bin/${SQYRE_BINARY}.exe"
+      cargo build -p sqyre-app --profile "$profile" --target x86_64-pc-windows-gnu ${CARGO_FLAGS:-}
+      cp -f "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/${profile}/sqyre.exe" "/workspace/bin/sqyre.exe"
       # Strip only the shipped copy — leave cargo target/ symbols for debugging.
-      x86_64-w64-mingw32-strip --strip-unneeded "/workspace/bin/${SQYRE_BINARY}.exe" || true
+      x86_64-w64-mingw32-strip --strip-unneeded "/workspace/bin/sqyre.exe" || true
       if command -v sccache >/dev/null && [ -n "${RUSTC_WRAPPER:-}" ]; then
         sccache --show-stats || true
       fi
     '
 
-  if [ ! -f "$REPO_ROOT/bin/$SQYRE_BINARY.exe" ]; then
-    echo "Docker Windows build finished but bin/$SQYRE_BINARY.exe is missing" >&2
+  if [ ! -f "$REPO_ROOT/bin/sqyre.exe" ]; then
+    echo "Docker Windows build finished but bin/sqyre.exe is missing" >&2
     exit 1
   fi
-  echo "Windows binary: $REPO_ROOT/bin/$SQYRE_BINARY.exe"
+  echo "Windows binary: $REPO_ROOT/bin/sqyre.exe"
 }
 
 if [ "${SQYRE_WINDOWS_FORCE_NATIVE:-}" = "1" ]; then

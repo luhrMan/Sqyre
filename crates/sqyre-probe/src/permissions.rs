@@ -62,8 +62,8 @@ pub fn collect_hints(
             && session.capture_backend.as_deref() == Some("xwayland")
         {
             hints.push(
-                "GNOME/KDE Wayland + XWayland: rebuild sqyre-probe with portal-capture \
-                 (make probe) — XGetImage root capture returns BadMatch."
+                "GNOME/KDE Wayland + XWayland: XGetImage root capture returns BadMatch; \
+                 capture needs the ScreenCast portal."
                     .into(),
             );
             hints.push(screen_recording_hint(session.desktop.as_deref()));

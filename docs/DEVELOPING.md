@@ -29,7 +29,7 @@ make bench      # criterion: match, vision (no OCR), serialize (not in CI)
 make coverage   # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors  # line-% gates for pure crates (needs cargo-llvm-cov)
 make clean-sweep # delete superseded sqyre-* builds, keeping the current and previous (ends every make check)
-make docs-media # regenerate docs/images screenshots
+make docs-media # render the audit scenes to target/audit
 make appimage   # fmt + check, then bin/*.AppImage (Linux)
 make flatpak    # fmt + check, then bin/com.sqyre.app.flatpak (Linux; Docker fallback if needed)
 make windows    # fmt + check, then bin/sqyre.exe (Docker MinGW cross / native on Windows)
@@ -39,21 +39,19 @@ make android-emulator  # boot an x86_64 emulator (needs /dev/kvm), install and l
 make ocr-models # fetch the ocrs ONNX models embedded into the binary at compile time
 make release-bundle  # portable bin/sqyre-bundle/ (dist/LTO shipping; no check gate — see scripts/linux/packaging/PACKAGING.md)
 make dev            # fast prototype of release-bundle → bin/sqyre-dev/ ([profile.proto], no LTO)
-make release-bundle-dhat  # same + dhat-heap → bin/sqyre-bundle-dhat/ (leak hunts; not for shipping)
 ```
 
-Release builds (`make release`, `make release-bundle`, `make release-bundle-dhat`, `make dev`) need **≥4 GiB** container RAM on a cold `target/`; if rustc is SIGKILL'd, raise Docker memory or set `CARGO_BUILD_JOBS=1`. Make defaults `CARGO_BUILD_JOBS` to 16 on hosts with ≥16 CPUs, otherwise 4; an explicit `CARGO_BUILD_JOBS` in the environment or on the command line wins. With a warm `target/` cache, `make release-bundle` / `make dev` are much faster and lighter than before (they no longer run clippy/deny first). Prefer `make dev` for day-to-day bundled iteration; it uses `[profile.proto]` (release opts, no LTO), `[profile.release]` uses thin LTO (default codegen-units), and `release-bundle` uses `[profile.dist]` (`codegen-units = 1`). Do not set `RUSTFLAGS='-C target-cpu=native'` for AppImage/Windows shipping artifacts. `release-bundle-dhat` uses a separate `target-dhat/` so it does not overwrite the normal release binary.
+Release builds (`make release`, `make release-bundle`, `make dev`) need **≥4 GiB** container RAM on a cold `target/`; if rustc is SIGKILL'd, raise Docker memory or set `CARGO_BUILD_JOBS=1`. Make defaults `CARGO_BUILD_JOBS` to 16 on hosts with ≥16 CPUs, otherwise 4; an explicit `CARGO_BUILD_JOBS` in the environment or on the command line wins. With a warm `target/` cache, `make release-bundle` / `make dev` are much faster and lighter than before (they no longer run clippy/deny first). Prefer `make dev` for day-to-day bundled iteration; it uses `[profile.proto]` (release opts, no LTO), `[profile.release]` uses thin LTO (default codegen-units), and `release-bundle` uses `[profile.dist]` (`codegen-units = 1`). Do not set `RUSTFLAGS='-C target-cpu=native'` for AppImage/Windows shipping artifacts.
 
 Run `make help` for the full target list. Workspace layout: [RUST.md](./RUST.md).
 
-Linux `make` targets add `--features portal-capture` (Wayland capture and input); a plain `cargo build` / `cargo clippy -p sqyre-app` skips that code. New shared dependencies go in `[workspace.dependencies]` (`default-features = false` when the defaults are heavy). Features unify across the workspace, so a native-only dependency goes under a target `cfg`.
+On Linux, `sqyre-app` and `sqyre-probe` turn on the portal features of `sqyre-capture` and `sqyre-hotkeys` (Wayland capture, input and shortcuts), so a plain `cargo build` or `cargo clippy --workspace` covers that code; `-p sqyre-capture` or `-p sqyre-hotkeys` alone does not. New shared dependencies go in `[workspace.dependencies]` (`default-features = false` when the defaults are heavy). Features unify across the workspace, so a native-only dependency goes under a target `cfg`.
 
 Build caches (all gitignored):
 
 | Path | Role |
 |------|------|
 | `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Trimmed by `make clean-sweep`. |
-| `target-dhat/` | Separate release artifacts for `make release-bundle-dhat` (avoids clobbering normal `target/release`). Trimmed the same way. |
 | `.cargo-home/` | Optional workspace-local cargo/rustup install |
 | `.cache/cargo/` | Cargo registry/git cache used by CI and docker AppImage / Windows builds |
 | `.cache/sccache/` | sccache disk fallback in CI containers (primary cache is the GitHub Actions backend) |
@@ -84,14 +82,13 @@ Build caches (all gitignored):
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
 | `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `path_confine`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
-| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/` and `target-dhat/`; keeps the current and previous copy of each, what they were built against, and all dependencies, whatever their age. `scripts/clean-sweep.sh --dry-run target` lists what would go |
+| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/`; keeps the current and previous copy of each, what they were built against, and all dependencies, whatever their age. `scripts/clean-sweep.sh --dry-run target` lists what would go |
 | `run` | `cargo run -p sqyre-app` |
-| `docs-media` | Regenerate `docs/images/` screenshots |
+| `docs-media` | Render the audit scenes to `target/audit/` |
 | `appimage` | `bin/Sqyre-*.AppImage` |
 | `flatpak` | `bin/com.sqyre.app.flatpak` |
 | `release-bundle` | `bin/sqyre-bundle/` (portable Linux; dist/LTO; no check gate) |
 | `dev` | `bin/sqyre-dev/` (same layout; `--release` / no LTO; fast prototyping) |
-| `release-bundle-dhat` | `bin/sqyre-bundle-dhat/` (same + `dhat-heap`; local leak hunts only) |
 | `windows` | `bin/sqyre.exe` (Docker MinGW cross on Linux; native on Windows) |
 | `android-check` | `cargo ndk check` of `sqyre-app` and the Android backends for `arm64-v8a` |
 | `android` | Sideload APK → `bin/sqyre-debug.apk` (`ANDROID_PROFILE`, `ANDROID_ABIS`; [ANDROID.md](./ANDROID.md)) |
@@ -108,18 +105,18 @@ OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtim
 
 ### CI and GitHub Releases
 
-Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), an `android-check` job on the Android image, and a Windows job that tests OS-agnostic crates (`sqyre-domain`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`) — **not** a GitHub Release. Capture, hotkeys, and GPU UI tests stay Linux-only. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
+Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), a `check-android` job on the Android image, and a `test-windows` job that runs clippy, the whole workspace's tests and a launch smoke test on native MSVC — **not** a GitHub Release. Pull requests also run `windows-mingw`, a compile check in the image that builds the shipped `sqyre.exe`. Changes only to `docs/` or `*.md` skip CI, except under `docs/examples/`, whose citations the tests check. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
 
 Releases come from [`.github/workflows/main.yml`](../.github/workflows/main.yml) on **schedule** or **manual dispatch** only:
 
 | Trigger | When |
 |---------|------|
 | Cron | Daily at **23:00 UTC** (`0 23 * * *`) |
-| Manual | Actions → **Build and Release** → Run workflow, or `gh workflow run "Build and Release" --ref main` |
+| Manual | Actions → **Build and Release** → Run workflow. Builds every release artifact and publishes nothing unless **publish** is ticked: `gh workflow run "Build and Release" --ref main -f publish=true` |
 
-The `gate` job sets `should_release=true` only when there is no prior `v*` tag, or the released ref (`main` on schedule, the dispatched ref on manual runs) has changed since the latest `v*` tag **excluding** `docs/**` and `*.md`. It also fails fast if `crates/sqyre-update/update_pubkey.hex` is unconfigured, before any build job spins up. Docs-only / markdown-only changes do not publish. If nothing releasable changed, release jobs are skipped.
+The `gate` job sets `should_release=true` only when there is no prior `v*` tag, or the released ref (`main` on schedule, the dispatched ref on manual runs) has changed since the latest `v*` tag **excluding** `docs/**` and `*.md`. It also fails fast if `crates/sqyre-update/update_pubkey.hex` is unconfigured, before any build job spins up. Docs-only / markdown-only changes do not publish. If nothing releasable changed, release jobs are skipped. A manual run without **publish** is a dry run: it builds the artifacts whatever changed, and `publish` stays `false`, so the `release` job is skipped.
 
-Release build jobs set `SQYRE_SKIP_GATE=1` so `make android` skips `release-gate` (fmt + check) — the `check` job already gated the exact same commit, and `release` itself requires `check` to succeed.
+Release build jobs set `SQYRE_SKIP_GATE=1` so `make android` skips `release-gate` (fmt + check) — the `check` job gates the exact same commit. `release` requires `check`, `test`, `test-windows` and `check-android` to succeed, and tags the commit that was built.
 
 **Tag shape:** `vYYYY.MM.DD` (UTC date). If that tag already exists, CI uses `vYYYY.MM.DD.HHMM`.
 
@@ -146,7 +143,7 @@ CI caches (shared where possible):
 | sccache | All containerized jobs | GitHub Actions cache backend: per-compilation content-addressed blobs, no save steps; `.cache/sccache` is only the in-container disk fallback |
 | Linux build image (`base` stage) | `check`, `test`, `build-linux` (+AppImage) | Slim: no Android toolchain. Content-hash tag on GHCR + Buildx layers |
 | Android build image (`android` stage) | `check-android`, `build-android` | `base` + SDK/NDK/Gradle/emulator/scrcpy; builds `FROM base` inline in one Buildx invocation — no dependency on the pushed base image, so it runs in parallel with `linux-image` |
-| Windows cross image | `build-windows` (+ local `make windows`) | Content-hash tag on GHCR + Buildx layers |
+| Windows cross image | `windows-mingw`, `build-windows` (+ local `make windows`) | Content-hash tag on GHCR + Buildx layers |
 | Flatpak runtimes + builder state | `build-flatpak` | Weekly-epoch key on the manifest — bounded staleness instead of a multi-GB re-save every release |
 | OCR models / AppImage runtime / Gradle / rustup toolchains | Across runs | Keyed on the inputs that pin their versions |
 
@@ -205,48 +202,11 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 
 `make coverage-floors` fails when line coverage drops below the floors in [`scripts/coverage-floors.json`](../scripts/coverage-floors.json):
 
-| Target | Scope | Default floor |
-|--------|-------|---------------|
-| `sqyre-domain` | whole crate | 83% |
-| `varref` | `sqyre-domain` variable-reference grammar | 93% |
-| `path_confine` | `sqyre-executor` path confinement | 90% |
-| `sqyre-serialize` | whole crate | 93% |
-| `sqyre-validate` | whole crate | 84% |
-| `sqyre-persist` | whole crate | 77% |
-| `sqyre-executor` | whole crate | 85% |
+The file lists whole crates (paths like `/sqyre-domain/`) and single modules, including the OS-neutral modules of `sqyre-capture`, `sqyre-input`, `sqyre-vision` and `sqyre-overlay`. OS-specific code is **not** gated. By default floors run a smaller instrumented pass over the crates it lists. After `make coverage`, pass `COVERAGE_REPORT_LCOV=target/coverage/lcov.info` to reuse that report (no second instrumented build) — CI does this. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
 
-OS-specific crates (`sqyre-capture`, etc.) are intentionally **not** gated. By default floors run a smaller instrumented pass over pure crates only. After `make coverage`, pass `COVERAGE_REPORT_JSON=target/coverage/summary.json` to reuse that report (no second instrumented build) — CI does this. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
+### Audit scenes
 
-### README screenshots
-
-In-memory egui goldens live under `docs/images/` (test: `cargo test -p sqyre-app --test docs_screenshots`):
-
-| Asset | Surface |
-|-------|---------|
-| `main-window.png` | Macro tree + Macros sidebar |
-| `add-action-picker.png` | Add Action catalog |
-| `data-editor.png` | Data Editor → Coordinates / Points |
-| `settings.png` | Settings → Appearance (sidebar layout) |
-| `command-palette.png` | Ctrl+K command palette |
-
-```bash
-make docs-media
-# or: SQYRE_UPDATE_SCREENSHOTS=1 ./scripts/generate-docs-media.sh
-```
-
-Needs wgpu (lavapipe in the dev container / CI image).
-
-### Layout sweep
-
-The `layout_sweep` integration test exercises docs-only UI scenes at `1920x1080`, `1280x720`, `1024x640`, `800x600`, `640x480`, `480x360`, and phone sizes `412x915` and `915x412`. Zoom cases model a 1280x720 physical window at 1.5× and 2×.
-It checks `word_split`, `clipped_h`/`clipped_screen_*`, `offscreen`, `overlap`, `window_overflow`, `ratchet`, and `no_settle`.
-
-```bash
-cargo nextest run -p sqyre-app -E 'binary(layout_sweep)'
-SQYRE_LAYOUT_AUDIT=1 cargo nextest run -p sqyre-app -E 'binary(layout_sweep)'
-```
-
-Audit mode writes scene PNGs, annotated PNGs, and `findings.jsonl` under `target/layout-audit/`. The known-findings list is `crates/sqyre-app/tests/layout_baseline.txt`; update it with `SQYRE_UPDATE_LAYOUT_BASELINE=1` before the same nextest command. The list should only shrink as findings are fixed.
+`make docs-media` runs the `sqyre-ui` and `sqyre-app` tests with `SQYRE_AUDIT=1`, which writes a screenshot of each audit scene to `target/audit/`. Needs wgpu (lavapipe in the dev container / CI image).
 
 ---
 
@@ -259,15 +219,14 @@ Logs live in `~/.sqyre/logs` (one over 4 MB is set aside as `*.old` at startup):
 | `last_site.txt` | Always (`mark_site`) | Hard abort or hang: the last code site reached |
 | `crash.log` | On panic | Location, payload, backtrace, last site |
 | `diag.log` | With `SQYRE_DIAG=1` or Settings → General → Diagnostic logging | Timeline of `note` / `event_log` / `cap_log` lines |
-| `mem.log` | With `SQYRE_MEM=1` or Settings → Diagnostics (`SQYRE_MEM_INTERVAL_MS`, default 5000) | RSS and search-cache samples; `SQYRE_MEM=grow` marks growth |
 
-Stderr always carries `sqyre: …` diag lines. Macro and action problems show in the app's action log, not `diag.log`. Allocation stacks: `make release-bundle-dhat`, run `SQYRE_MEM=1 ./bin/sqyre-bundle-dhat/sqyre`, quit cleanly, and open the `dhat-heap.json` written to the working directory in [dh_view](https://nnethercote.github.io/dh_view/dh_view.html).
+Stderr always carries `sqyre: …` diag lines. Macro and action problems show in the app's action log, not `diag.log`.
 
 Desktop, capture, input or hotkey problems on Linux: run the probe first (see Linux desktops below).
 
 ## Linux desktops
 
-`make probe` builds `./bin/sqyre-probe` with `portal-capture` (a plain `cargo build -p sqyre-probe` leaves the portal capabilities `pending`). `./bin/sqyre-probe --json` reports `parity_tier`, each capability's status and backend, and `permissions_needed`; `--human` adds a stderr summary, `--wait-permissions <secs>` waits for grants, and `--require a,b` replaces the required list (default: `capture.open`, `capture.rect`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`).
+`make probe` builds `./bin/sqyre-probe`. `./bin/sqyre-probe --json` reports `parity_tier`, each capability's status and backend, and `permissions_needed`; `--human` adds a stderr summary, `--wait-permissions <secs>` waits for grants, and `--require a,b` replaces the required list (default: `capture.open`, `capture.rect`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`).
 
 Exit `0` means every required capability is `ok` or `skip`, `1` that one failed, `2` a probe error. Exit `0` alone does not prove parity: check that each capability the change touches is `ok` (for GlobalShortcuts, `portal.global_shortcuts`, since `hotkeys.start` can pass through evdev). Headless smoke tests passing is not evidence either; on a graphical session run `cargo test -p sqyre-probe --test linux_desktop_parity -- --ignored --nocapture`.
 

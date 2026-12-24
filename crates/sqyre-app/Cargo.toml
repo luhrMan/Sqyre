@@ -53,6 +53,9 @@ sqyre-update = { path = "../sqyre-update" }
 resvg = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Wayland capture, input and shortcuts go through the desktop portals.
+sqyre-capture = { path = "../sqyre-capture", features = ["portal-capture"] }
+sqyre-hotkeys = { path = "../sqyre-hotkeys", features = ["portal-shortcuts"] }
 ksni = { workspace = true }
 # rodio's own cpal, with the PulseAudio host sound.rs plays through.
 cpal = { version = "0.18", default-features = false, features = ["pulseaudio"] }

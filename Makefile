@@ -1,7 +1,7 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
-.PHONY: all sqyre probe overlay-hold-check release release-bundle release-bundle-dhat dev windows test doctest smoke bench \
+.PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test doctest smoke bench \
 	coverage coverage-floors check check-fmt check-no-test-support diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-image android-emulator android-emulator-headless android-emulator-stop help
 
@@ -91,7 +91,6 @@ help:
 	@echo "  release      - fmt + check, then cargo build --release (thin LTO) -> $(BIN)/sqyre$(BIN_EXT)"
 	@echo "  release-bundle - Linux: dist profile + OCR embedded -> $(BIN)/sqyre-bundle/ (shipping)"
 	@echo "  dev          - Linux: fast release-bundle prototype -> $(BIN)/sqyre-dev/ (no LTO / no check gate)"
-	@echo "  release-bundle-dhat - same + dhat-heap profiler -> $(BIN)/sqyre-bundle-dhat/ (local leak hunts)"
 	@echo "  windows      - fmt + check, then Windows release -> $(BIN)/sqyre.exe"
 	@echo "                 (Docker MinGW cross on Linux; native on Windows)"
 	@echo "  test         - cargo nextest (fallback: cargo test) + doctest"
@@ -101,7 +100,7 @@ help:
 	@echo "  android-check - cargo ndk check sqyre-app for arm64-v8a (devcontainer)"
 	@echo "  check-fmt    - cargo fmt --check"
 	@echo "  fmt          - cargo fmt --all (write)"
-	@echo "  clippy       - cargo clippy --workspace --all-targets (-D warnings; + portal-capture on Linux)"
+	@echo "  clippy       - cargo clippy --workspace --all-targets (-D warnings)"
 	@echo "  deny         - cargo deny check (licenses / advisories / bans / sources)"
 	@echo "  machete      - cargo machete (unused path/crate deps)"
 	@echo "  diff-quality - diff-scoped architecture and gate checks"
@@ -113,7 +112,7 @@ help:
 	@echo "  clean-sweep  - delete superseded sqyre-* builds, keeping the current and previous; ends every check"
 	@echo "  run          - cargo run -p sqyre-app --bin sqyre"
 	@echo "  ocr-models   - scripts/download-ocr-models.sh"
-	@echo "  docs-media   - regenerate docs/images screenshots"
+	@echo "  docs-media   - render the audit scenes -> target/audit"
 	@echo "  appimage     - fmt + check, then AppImage -> $(BIN)/ (Docker fallback if tools missing)"
 	@echo "  flatpak      - fmt + check, then Flatpak bundle -> $(BIN)/com.sqyre.app.flatpak"
 	@echo "                 (RELEASE_VERSION=…; SQYRE_APPIMAGE_FORCE_NATIVE=1)"
@@ -130,24 +129,15 @@ help:
 $(BIN):
 	mkdir -p $(BIN)
 
-# Portal capture is enabled on the crates selected alongside the app.
-ifeq ($(HOST_OS),linux)
-  SQYRE_APP_PACKAGES := -p sqyre-app -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys
-  SQYRE_APP_FEATURES := --features portal-capture,portal-shortcuts
-else
-  SQYRE_APP_PACKAGES := -p sqyre-app
-  SQYRE_APP_FEATURES :=
-endif
-
-sqyre probe release dev release-bundle release-bundle-dhat test doctest coverage bench run \
+sqyre probe release dev release-bundle test doctest coverage bench run \
 	windows appimage flatpak clippy: $(OCR_MODELS)
 
 sqyre: $(BIN)
-	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	$(CARGO) build -p sqyre-app --bin sqyre $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/debug/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 probe: $(BIN)
-	$(CARGO) build -p sqyre-probe --features portal-capture $(CARGO_FLAGS)
+	$(CARGO) build -p sqyre-probe $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/debug/sqyre-probe$(BIN_EXT) $(BIN)/sqyre-probe$(BIN_EXT)
 
 # Live Mutter/XWayland regression: held Button1 must survive the overlay stall-raise
@@ -167,7 +157,7 @@ else
 endif
 
 release: release-gate $(BIN)
-	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --release $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	$(CARGO) build -p sqyre-app --bin sqyre --release $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/release/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 # Portable Linux directory with bundled .so deps (needs patchelf).
@@ -177,7 +167,7 @@ release-bundle: $(BIN)
 		echo "make release-bundle requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --profile dist $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	$(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
 	SQYRE_BUNDLE_SKIP_BUILD=1 SQYRE_CARGO_PROFILE=dist ./scripts/linux/packaging/bundle-release.sh
 
 # Fast prototyping twin of release-bundle: proto profile (release without LTO), separate output dir.
@@ -186,26 +176,10 @@ dev: $(BIN)
 		echo "make dev requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --profile proto $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+	$(CARGO) build -p sqyre-app --bin sqyre --profile proto $(CARGO_FLAGS)
 	SQYRE_BUNDLE_SKIP_BUILD=1 \
 		SQYRE_CARGO_PROFILE=proto \
 		SQYRE_BUNDLE_NAME=sqyre-dev \
-		./scripts/linux/packaging/bundle-release.sh
-
-# Same layout as release-bundle, but with dhat-heap (allocation stacks → dhat-heap.json on quit).
-# Uses a separate Cargo target dir so it does not overwrite the normal release binary.
-# Local leak hunts use --release (thin LTO, faster than dist); not a shipping profile.
-release-bundle-dhat: $(BIN)
-	@if [ "$(HOST_OS)" != "linux" ]; then \
-		echo "make release-bundle-dhat requires a Linux host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	$(CARGO) build $(SQYRE_APP_PACKAGES) --bin sqyre --release $(SQYRE_APP_FEATURES) \
-		--target-dir $(TARGET_DIR)-dhat $(CARGO_FLAGS)
-	SQYRE_BUNDLE_SKIP_BUILD=1 \
-		CARGO_TARGET_DIR=$(TARGET_DIR)-dhat \
-		SQYRE_CARGO_PROFILE=release \
-		SQYRE_BUNDLE_NAME=sqyre-bundle-dhat \
 		./scripts/linux/packaging/bundle-release.sh
 
 # Windows release binary (no MSI). Docker MinGW cross from Linux; native on Windows.
@@ -220,22 +194,6 @@ test:
 		echo "  Install: cargo install cargo-nextest --locked"; \
 		$(CARGO) test --workspace $(CARGO_FLAGS); \
 	fi
-ifeq ($(HOST_OS),linux)
-	@# Portal FrameCache release/refill unit tests need the portal-capture feature
-	@# (not on by default for the capture crate alone).
-	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) nextest run -p sqyre-capture --features portal-capture $(CARGO_FLAGS); \
-	else \
-		$(CARGO) test -p sqyre-capture --features portal-capture $(CARGO_FLAGS); \
-	fi
-	@# OsHooks and portal tests live in sqyre-hotkeys; its default features omit
-	@# both (portal-shortcuts turns on hooks).
-	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) nextest run -p sqyre-hotkeys --features portal-shortcuts $(CARGO_FLAGS); \
-	else \
-		$(CARGO) test -p sqyre-hotkeys --features portal-shortcuts $(CARGO_FLAGS); \
-	fi
-endif
 	$(MAKE) doctest
 
 # nextest skips doctests; run them separately.
@@ -284,11 +242,6 @@ fmt:
 
 clippy:
 	$(CARGO) clippy --workspace --all-targets $(CARGO_FLAGS) -- -D warnings
-ifeq ($(HOST_OS),linux)
-	@# Shipped Linux builds enable portal-capture; lint that code too.
-	$(CARGO) clippy -p sqyre-capture -p sqyre-probe -p sqyre-hotkeys --all-targets \
-		--features portal-capture,portal-shortcuts $(CARGO_FLAGS) -- -D warnings
-endif
 
 deny:
 	@if ! $(CARGO) deny --version >/dev/null 2>&1; then \
@@ -308,7 +261,7 @@ machete:
 
 # Delete superseded builds of our own crates; the current and previous copies stay.
 clean-sweep:
-	@./scripts/clean-sweep.sh "$(TARGET_DIR)" "$(TARGET_DIR)-dhat"
+	@./scripts/clean-sweep.sh "$(TARGET_DIR)"
 
 diff-quality:
 	./scripts/diff-quality-test.sh
@@ -339,14 +292,6 @@ coverage:
 		echo "cargo-nextest not found; falling back to cargo llvm-cov (cargo test)"; \
 		$(CARGO) llvm-cov --workspace --no-report $(CARGO_FLAGS); \
 	fi
-ifeq ($(HOST_OS),linux)
-	@# Portal FrameCache tests need portal-capture (mirrors `make test`).
-	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) llvm-cov nextest -p sqyre-capture --features portal-capture --no-report $(CARGO_FLAGS); \
-	else \
-		$(CARGO) llvm-cov -p sqyre-capture --features portal-capture --no-report $(CARGO_FLAGS); \
-	fi
-endif
 	$(CARGO) llvm-cov report --html --output-dir $(TARGET_DIR)/coverage
 	$(CARGO) llvm-cov report --lcov --output-path $(TARGET_DIR)/coverage/lcov.info
 	$(CARGO) llvm-cov report --json --summary-only --output-path $(TARGET_DIR)/coverage/summary.json

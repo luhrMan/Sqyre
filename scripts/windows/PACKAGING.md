@@ -22,7 +22,7 @@ make windows          # Docker MinGW cross from Linux; native on Windows
 2. Else try `docker pull` of `SQYRE_WINDOWS_REGISTRY_IMAGE`, or `ghcr.io/<owner>/<repo>-windows-cross:latest` (from `GITHUB_REPOSITORY` / `origin`).
 3. Else `docker build`.
 
-CI pushes the runnable image to GHCR on main (content-hash tag + `:latest`). **Rebuild the local image** after Dockerfile or `mingw-lld-link.sh` changes (`docker build -f scripts/windows/Dockerfile -t sqyre-windows-cross:latest scripts/windows`), or delete the tag so the next `make windows` pulls/rebuilds.
+The `windows-image` CI job pushes the runnable image to GHCR (content-hash tag + `:latest`). **Rebuild the local image** after Dockerfile or `mingw-lld-link.sh` changes (`docker build -f scripts/windows/Dockerfile -t sqyre-windows-cross:latest scripts/windows`), or delete the tag so the next `make windows` pulls/rebuilds.
 
 ### Compile caches
 

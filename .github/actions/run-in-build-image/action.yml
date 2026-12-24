@@ -9,7 +9,7 @@ description: >
   cache URL the container uses the mounted local dir — degraded, never broken.
 inputs:
   image:
-    description: Local image tag (sqyre-linux-build / sqyre-android-build)
+    description: Local image tag (sqyre-linux-build / sqyre-android-build / sqyre-windows-cross)
     required: false
     default: sqyre-linux-build
   path-prefix:

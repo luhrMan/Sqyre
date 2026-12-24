@@ -64,7 +64,7 @@ sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
   - org.freedesktop.Sdk.Extension.llvm21
-command: __SQYRE_BINARY__
+command: sqyre
 
 finish-args:
   - --share=ipc
@@ -131,9 +131,9 @@ modules:
         cp -a --reflink=auto "${FLATPAK_DEST}/lib/sqyre-cargo" cargo
         # One cargo invocation builds both bins (shared deps compile once).
         # -j: cargo ignores make -j; use flatpak-builder's job budget.
-        cargo --offline build __SQYRE_PACKAGES__ --profile dist __SQYRE_FEATURES__ \
+        cargo --offline build -p sqyre-app -p sqyre-probe --profile dist \
           -j"$FLATPAK_BUILDER_N_JOBS"
-      - install -Dm755 target/dist/__SQYRE_BINARY__ ${FLATPAK_DEST}/bin/__SQYRE_BINARY__
+      - install -Dm755 target/dist/sqyre ${FLATPAK_DEST}/bin/sqyre
       - install -Dm755 target/dist/sqyre-probe ${FLATPAK_DEST}/bin/sqyre-probe
       - |
         set -euo pipefail
@@ -146,14 +146,14 @@ modules:
       - |
         set -euo pipefail
         install -d "${FLATPAK_DEST}/share/applications"
-        sed "s/^Exec=.*/Exec=__SQYRE_BINARY__/" com.sqyre.app.desktop > "${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop"
+        sed "s/^Exec=.*/Exec=sqyre/" com.sqyre.app.desktop > "${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop"
       - |
         set -euo pipefail
         META=com.sqyre.app.metainfo.xml
         META_OUT="${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml"
         mkdir -p "$(dirname "$META_OUT")"
         # Stamp release version into AppStream when building a release Flatpak.
-        sed -e "s/version=\"0.0.0-dev\"/version=\"${RELEASE_VERSION:-0.0.0-dev}\"/" -e "s|<binary>sqyre</binary>|<binary>__SQYRE_BINARY__</binary>|" "$META" > "$META_OUT"
+        sed -e "s/version=\"0.0.0-dev\"/version=\"${RELEASE_VERSION:-0.0.0-dev}\"/" "$META" > "$META_OUT"
       - |
         set -euo pipefail
         # OCR models are embedded via include_bytes! — needed at compile time.
