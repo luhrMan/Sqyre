@@ -1,0 +1,328 @@
+//! The macro list: its rows and groups, and new and duplicated macros.
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, TagName};
+use sqyre_persist::Op;
+use sqyre_ui::{name_matches, Path, Segment, SortDir};
+
+use crate::view::MacroListRow;
+use crate::{view, SqyreApp};
+
+fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
+    app.macro_names.iter().map(|(id, _, _, _)| *id).collect()
+}
+
+fn select_new_macro(app: &mut SqyreApp, before: &HashSet<EntityId<kind::Macro>>) {
+    if let Some((id, _, _, _)) = app
+        .macro_names
+        .iter()
+        .find(|(id, _, _, _)| !before.contains(id))
+    {
+        app.selected_macro = Some(*id);
+        app.selected_action = None;
+        app.draft = None;
+        app.draft_base = None;
+        app.draft_dirty = false;
+        if let Some((name, macro_)) = app.handle.library().macros().by_id(*id) {
+            app.rename_text = name.as_str().to_string();
+            app.tree_rows = view::build_tree_rows(&macro_.root);
+        }
+    }
+}
+
+impl SqyreApp {
+    /// Rebuild the macro list's display rows: grouped by tag path
+    /// (one row per tag — tags are keywords), nested as the path
+    /// nests, filtered by name, tag or group title, ordered by the
+    /// sort (reversing reverses groups too), with untagged and
+    /// broken macros in the trailing Untagged group. Called on a
+    /// commit, a search-row edit and a group toggle, never per frame.
+    pub(crate) fn recompute_macro_rows(&mut self) {
+        use sqyre_domain::NameKey;
+        use std::collections::BTreeMap;
+        struct Node {
+            label: String,
+            here: Vec<usize>,
+            children: BTreeMap<NameKey, Node>,
+        }
+        impl Node {
+            fn new(label: String) -> Self {
+                Self {
+                    label,
+                    here: Vec::new(),
+                    children: BTreeMap::new(),
+                }
+            }
+            fn insert(&mut self, keys: &[NameKey], spellings: &[&str], at: usize) {
+                if keys.is_empty() {
+                    self.here.push(at);
+                    return;
+                }
+                let child = self
+                    .children
+                    .entry(keys[0].clone())
+                    .or_insert_with(|| Node::new(spellings[0].to_string()));
+                if spellings[0] < child.label.as_str() {
+                    child.label = spellings[0].to_string();
+                }
+                child.insert(&keys[1..], &spellings[1..], at);
+            }
+            fn count(&self) -> usize {
+                // Distinct macros in this subtree: a macro tagged at
+                // several levels counts once per header.
+                let mut ids = std::collections::HashSet::new();
+                let mut stack = vec![self];
+                while let Some(node) = stack.pop() {
+                    ids.extend(node.here.iter().copied());
+                    stack.extend(node.children.values());
+                }
+                ids.len()
+            }
+        }
+        let visible = |index: usize, app: &SqyreApp| -> bool {
+            let (_, name, _, tags) = &app.macro_names[index];
+            let query = &app.macro_query;
+            if query.trim().is_empty() || name_matches(query, name) {
+                return true;
+            }
+            tags.iter().any(|tag| {
+                name_matches(query, tag.as_str())
+                    || tag
+                        .segments()
+                        .scan(String::new(), |prefix, segment| {
+                            if !prefix.is_empty() {
+                                prefix.push('/');
+                            }
+                            prefix.push_str(segment);
+                            Some(name_matches(query, prefix.as_str()))
+                        })
+                        .any(|hit| hit)
+            })
+        };
+        let mut root = Node::new(String::new());
+        let mut untagged: Vec<usize> = Vec::new();
+        for index in 0..self.macro_names.len() {
+            if !visible(index, self) {
+                continue;
+            }
+            let tags: Vec<TagName> = self.macro_names[index].3.clone();
+            let mut placed = false;
+            let mut seen: Vec<sqyre_domain::TagKey> = Vec::new();
+            for tag in &tags {
+                if tag.key().is_empty() || seen.contains(tag.key()) {
+                    continue;
+                }
+                seen.push(tag.key().clone());
+                placed = true;
+                let keys: Vec<NameKey> = tag.key().segments().to_vec();
+                let spellings: Vec<&str> = tag.segments().collect();
+                if keys.len() == spellings.len() {
+                    root.insert(&keys, &spellings, index);
+                }
+            }
+            if !placed {
+                untagged.push(index);
+            }
+        }
+        let descending = self.macro_sort == SortDir::Descending;
+        // Each bound program's name-or-tag paths with its saved
+        // icon: a group header at one of those paths leads with
+        // the icon (`lists.md`). Built owned so the rows borrow
+        // nothing from the library.
+        let program_tag_icons: Vec<(Vec<NameKey>, Arc<[u8]>)> = {
+            let mut out: Vec<(Vec<NameKey>, Arc<[u8]>)> = Vec::new();
+            for (name, program) in self.handle.library().programs().iter() {
+                let Some(icon) = self.program_icons.get(name.key()) else {
+                    continue;
+                };
+                let mut paths: Vec<Vec<NameKey>> = vec![vec![name.key().clone()]];
+                for tag in &program.meta.tags {
+                    let path = tag.key().segments().to_vec();
+                    if !path.is_empty() && !paths.contains(&path) {
+                        paths.push(path);
+                    }
+                }
+                for path in paths {
+                    out.push((path, icon.clone()));
+                }
+            }
+            out
+        };
+        fn flatten(
+            node: &Node,
+            prefix: &mut Vec<NameKey>,
+            depth: usize,
+            app: &SqyreApp,
+            descending: bool,
+            program_tag_icons: &[(Vec<NameKey>, Arc<[u8]>)],
+            out: &mut Vec<MacroListRow>,
+        ) {
+            let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
+                let (id, name, runnable, _) = &app.macro_names[index];
+                out.push(MacroListRow::Macro {
+                    id: *id,
+                    name: name.clone(),
+                    runnable: *runnable,
+                    problem: false,
+                    // `depth` is this node's children's level (the
+                    // root's direct macros sit at the top level).
+                    depth,
+                });
+            };
+            let mut here = node.here.clone();
+            if descending {
+                here.reverse();
+            }
+            for index in here {
+                macro_row(index, out);
+            }
+            let children: Vec<(&NameKey, &Node)> = if descending {
+                node.children.iter().rev().collect()
+            } else {
+                node.children.iter().collect()
+            };
+            for (key, child) in children {
+                prefix.push(key.clone());
+                let group_key = prefix
+                    .iter()
+                    .map(|k| format!("{k:?}"))
+                    .collect::<Vec<_>>()
+                    .join("/");
+                // A filter opens the groups that hold a match
+                // (lists.md); the collapse itself is kept and returns
+                // when the query clears.
+                let collapsed =
+                    app.macro_query.trim().is_empty() && app.collapsed_groups.contains(&group_key);
+                let icons = program_tag_icons
+                    .iter()
+                    .filter(|(path, _)| path == prefix)
+                    .map(|(_, icon)| icon.clone())
+                    .collect();
+                out.push(MacroListRow::Group {
+                    key: group_key,
+                    label: child.label.clone(),
+                    depth,
+                    count: child.count(),
+                    collapsed,
+                    icons,
+                });
+                // Every row is listed, collapsed or not: the tree
+                // view hides a closed group's subtree, and a filter
+                // reopens it by deriving `collapsed: false` above.
+                flatten(
+                    child,
+                    prefix,
+                    depth + 1,
+                    app,
+                    descending,
+                    program_tag_icons,
+                    out,
+                );
+                prefix.pop();
+            }
+        }
+        let mut rows: Vec<MacroListRow> = Vec::new();
+        flatten(
+            &root,
+            &mut Vec::new(),
+            0,
+            self,
+            descending,
+            &program_tag_icons,
+            &mut rows,
+        );
+        // The trailing Untagged group, always last: untagged macros in
+        // sort order, then the macros that do not load in name order.
+        let mut broken: Vec<String> = self
+            .handle
+            .library()
+            .broken_macros()
+            .iter()
+            .map(|b| b.name().as_str().to_string())
+            .filter(|name| {
+                self.macro_query.trim().is_empty() || name_matches(&self.macro_query, name)
+            })
+            .collect();
+        broken.sort();
+        if !untagged.is_empty() || !broken.is_empty() {
+            if descending {
+                untagged.reverse();
+            }
+            let filtering = !self.macro_query.trim().is_empty();
+            let untagged_collapsed = !filtering && self.collapsed_groups.contains("");
+            rows.push(MacroListRow::Group {
+                key: String::new(),
+                label: "Untagged".to_string(),
+                depth: 0,
+                count: untagged.len() + broken.len(),
+                collapsed: untagged_collapsed,
+                icons: Vec::new(),
+            });
+            for index in untagged {
+                let (id, name, runnable, _) = &self.macro_names[index];
+                rows.push(MacroListRow::Macro {
+                    id: *id,
+                    name: name.clone(),
+                    runnable: *runnable,
+                    problem: false,
+                    depth: 1,
+                });
+            }
+            for name in broken {
+                rows.push(MacroListRow::Broken { name, depth: 1 });
+            }
+        }
+        self.macro_rows = rows;
+    }
+
+    pub(crate) fn macro_at(&self, path: &Path) -> Option<EntityId<kind::Macro>> {
+        path.segments()
+            .iter()
+            .find_map(|segment| match segment {
+                Segment::Macro(id) => Some(*id),
+                _ => None,
+            })
+            .or(self.selected_macro)
+    }
+
+    pub(crate) fn duplicate_selected(&mut self, path: &Path) {
+        let Some(id) = path
+            .segments()
+            .iter()
+            .find_map(|segment| match segment {
+                Segment::Macro(id) => Some(*id),
+                _ => None,
+            })
+            .or(self.selected_macro)
+        else {
+            return;
+        };
+        let Some(target) = self.handle.library().target::<kind::Macro>(id) else {
+            return;
+        };
+        let before = existing_macro_ids(self);
+        let scope = Path::macro_(id);
+        if self.commit_ops(vec![Op::duplicate(target)], &scope) {
+            self.refresh_derived();
+            select_new_macro(self, &before);
+        }
+    }
+
+    pub(crate) fn new_macro(&mut self) {
+        let before = existing_macro_ids(self);
+        let scope = Path::root();
+        let created = Op::create::<MacroMeta>(
+            EntityName::<kind::Macro>::new("New Macro"),
+            MacroMeta::default(),
+        );
+        if self.commit_ops(vec![created], &scope) {
+            self.refresh_derived();
+            select_new_macro(self, &before);
+        }
+    }
+}

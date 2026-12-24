@@ -70,9 +70,9 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Order
 
 - the one where a grouped macro list is reversed with a macro selected → the named groups reverse their order, the trailing Untagged group stays at the end, and the selection stays on the same macro
-  `Test: crates/sqyre-app/src/lib.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
 - the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
-  `Test: crates/sqyre-app/src/lib.rs::runtime_variables_keep_their_snapshot_order`  
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::runtime_variables_keep_their_snapshot_order`  
   `Test: crates/sqyre-domain/src/action/meta.rs::table_is_every_type_in_order`
 - the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order with no sort
   `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
@@ -87,22 +87,22 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a search row holds a query → its Clear button empties the query
   `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
-  `Test: crates/sqyre-app/src/lib.rs::search_row_expand_and_collapse_all_toggle_every_group`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::search_row_expand_and_collapse_all_toggle_every_group`
 - the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
-  `Test: crates/sqyre-app/src/lib.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
 - the one where the settings search is given "advanced" → sections holding advanced settings stay (Sound and Permissions go), General stands selected, and its Worker threads knob shows in the right panel
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_for_advanced_finds_sections_holding_advanced_knobs`
 
 ### Groups
 
 - the one where macros are tagged Farm/Wheat → nested group headers show their counts, and collapsing a group hides its subtree for the session
-  `Test: crates/sqyre-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_groups_by_tag_path_and_collapses`
 - the one where macros have no tag → they gather in a trailing Untagged group at the end of the list
-  `Test: crates/sqyre-app/src/lib.rs::macro_list_groups_by_tag_path_and_collapses`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_groups_by_tag_path_and_collapses`
 - the one where a group is collapsed and the app is reopened over the same data → the group is expanded again, its open state never saved
-  `Test: crates/sqyre-app/src/lib.rs::collapsed_groups_are_not_saved`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::collapsed_groups_are_not_saved`
 - the one where Game is bound with a saved icon and tagged Farm, and macros are tagged Game, Game/raid and Farm → the Game and Farm group headers lead with Game's icon, and raid's header carries none
-  `Test: crates/sqyre-app/src/lib.rs::macro_list_group_headers_carry_their_programs_icon`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_group_headers_carry_their_programs_icon`
 
 ### Nesting
 
@@ -114,17 +114,17 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Selection and keys
 
 - the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
-  `Test: crates/sqyre-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
-  `Test: crates/sqyre-app/src/lib.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where seven items stand three to a grid row and ↓, ↑, → and ← are pressed → ↓ and ↑ stay in the column and wrap within it, → from the last item reaches the first, and ← goes back
   `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_and_wrap`
 - the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window
-  `Test: crates/sqyre-app/src/lib.rs::an_outside_selection_scrolls_into_view`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::an_outside_selection_scrolls_into_view`
 - the one where the palette stands on its last row and ↓ is pressed, then ↑ → the selection wraps to the first row and back to the last
   `Test: crates/sqyre-ui/src/test.rs::palette_arrows_move_and_enter_picks`
 - the one where a `{sco` field offers scone and score, and ↓ ↓ ↑ Enter are pressed → the highlight wraps down to score, back to scone, up to score, and Enter picks it, leaving "plus {score}"
-  `Test: crates/sqyre-app/src/lib.rs::brace_completion_arrows_wrap_and_enter_picks`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_arrows_wrap_and_enter_picks`
 
 ## Out of scope
 

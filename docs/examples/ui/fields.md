@@ -69,14 +69,14 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where a field is emptied after holding a value → only the default writes nothing; the emptied value saves as it is and reloads the same
   `Test: crates/sqyre-domain/tests/wire_defaults.rs::every_default_writes_only_the_keys_without_one`
 - the one where an action's Disabled is checked, unchecked, then checked and saved, and Add else is checked and saved → the form is dirty, clean, then dirty until Save; each save lands
-  `Test: crates/sqyre-app/src/lib.rs::an_actions_flags_make_its_form_dirty_and_save`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_actions_flags_make_its_form_dirty_and_save`
 - the one where an action's output variable is left empty → running the action writes no variable
   `Test: crates/sqyre-executor/src/text/tests.rs::an_empty_output_writes_nothing`
 - the one where a field references a variable the macro does not know → the field warns and shows its mark, saving still lands, and fixing the text clears the warning
-  `Test: crates/sqyre-app/src/lib.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
-  `Test: crates/sqyre-app/src/lib.rs::tree_rows_carry_field_pills_and_tips`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_carry_field_pills_and_tips`
 - the one where a form's fields are measured across name lengths → each field pair starts at the same x, and the field's icon names the field
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
@@ -90,13 +90,13 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
   `Test: crates/sqyre-app/src/lib.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
-  `Test: crates/sqyre-app/src/lib.rs::brace_completion_replaces_just_the_token`
-  `Test: crates/sqyre-app/src/lib.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_replaces_just_the_token`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
 - the one where a field ends in a dollar brace or a double brace → no suggestion opens
   `Test: crates/sqyre-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
 - the one where a Set row's pill reads "{score} + {missing}" with score declared → score chips as a known reference and missing in the warning colour, the pill's own text unchanged
   `Test: crates/sqyre-ui/src/widgets/pill.rs::pill_runs_split_references_and_mark_the_unknown`
-  `Test: crates/sqyre-app/src/lib.rs::tree_pills_with_variable_references_paint_as_chips`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_pills_with_variable_references_paint_as_chips`
 
 ## Out of scope
 

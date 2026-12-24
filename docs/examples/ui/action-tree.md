@@ -39,7 +39,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ## Examples
 
 - the one where an action's name is clicked in the tree → the action is selected and its form shows, and no row stands for the root  
-  `Test: crates/sqyre-app/src/lib.rs::clicking_an_actions_name_selects_it`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::clicking_an_actions_name_selects_it`
 - the one where an action that holds others is selected → its form names neither its actions nor its Else actions
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
 
@@ -84,14 +84,14 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - the one where a running macro calls a macro that will not run on its own → the run stops with an error naming it, before any of its actions
   `Test: crates/sqyre-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
 - the one where Second is dropped before Find at the head of the tree → the rows swap and the saved tree swaps with them, and one Undo puts the drag back
-  `Test: crates/sqyre-app/src/lib.rs::dragging_an_action_before_another_moves_it`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::dragging_an_action_before_another_moves_it`
 
 ### Else
 
 - the one where every action type is asked whether it has an Else branch → exactly If, Image Search, OCR and Find Pixel do
   `Test: crates/sqyre-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
 - the one where an Image Search row is right-clicked → its menu offers Edit, Add else, Disable and Delete; Add else shows the Else folder, whose own menu offers Disable but not Delete, and Disable on the row marks the action disabled
-  `Test: crates/sqyre-app/src/lib.rs::tree_row_menu_adds_else_and_toggles_disabled`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_row_menu_adds_else_and_toggles_disabled`
 - the one where a saved conditional's Else already holds an action, and a conditional holding one is deleted → the saved one's Else folder shows enabled; the deleted one's Else actions go with it
   `Test: crates/sqyre-domain/src/action/children.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
   `Test: crates/sqyre-domain/src/action/tree.rs::deleting_a_parent_takes_its_else_children_with_it`
@@ -101,7 +101,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
   `Test: crates/sqyre-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
 - the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → Sword's form row tints excluded, and the tree tooltip shows a `-holy` grid of Sword, a `+rare` grid of Gem, then both in search order, Gem included and Sword excluded
-  `Test: crates/sqyre-app/src/lib.rs::image_search_targets_tint_by_filter_inclusion`
+  `Test: crates/sqyre-app/src/macros/targets/tests.rs::image_search_targets_tint_by_filter_inclusion`
 
 ### Unused fields
 
@@ -113,7 +113,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### Program icons
 
 - the one where a macro holds a Move to Game~Spawn, a Navigate Select in Game, an Image Search targeting Game~Bag and a Focus Window bound as Game → each row carries Game's saved icon; the loop, a Wait and a blank search's own Move to unbound General carry none
-  `Test: crates/sqyre-app/src/lib.rs::tree_rows_carry_the_referenced_programs_icon`
+  `Test: crates/sqyre-app/src/macros/targets/tests.rs::tree_rows_carry_the_referenced_programs_icon`
 - the one where a tree row leads with a program icon → its label still renders in the tree
   `Test: crates/sqyre-ui/src/test.rs::a_tree_row_with_a_program_icon_still_renders_its_label`
 

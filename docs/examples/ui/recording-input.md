@@ -15,28 +15,28 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where a point pick is armed and the grab reports a press at (50, 60) → the pick finishes there, the grab disarms, and input returns to the hook  
   `Test: crates/sqyre-overlay/src/recording.rs::the_grab_feeds_the_bridge_and_disarms_when_the_pick_finishes`
 - the one where the macro hotkey's Record is pressed, Ctrl+A goes down, and Save is clicked → the prompt shows the chord, Save writes it to the meta form with hotkeys suspended until the chord is released, and a later Cancel changes nothing
-  `Test: crates/sqyre-app/src/lib.rs::key_recorder_records_the_hotkey_and_resumes_on_release`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_recorder_records_the_hotkey_and_resumes_on_release`
 - the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
-  `Test: crates/sqyre-app/src/lib.rs::screen_pick_area_writes_a_temporary_search_area`
-  `Test: crates/sqyre-app/src/lib.rs::screen_pick_point_writes_a_temporary_point`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_area_writes_a_temporary_search_area`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_point_writes_a_temporary_point`
 - the one where a pick is armed with hide-during-recording on → the window hides for the capture and shows again when it finishes; with the setting off it stays
-  `Test: crates/sqyre-app/src/lib.rs::hide_during_recording_follows_the_setting_and_the_arm`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::hide_during_recording_follows_the_setting_and_the_arm`
   `Test: crates/sqyre-ui/src/test.rs::a_hidden_shell_shows_no_panels`
 - the one where macro recording is armed with the hub fan open → the fan snaps shut that frame, and syncing the empty snapshot clears every shown overlay button
   `Test: crates/sqyre-app/src/lib.rs::capturing_snaps_the_hub_fan_shut`  
   `Test: crates/sqyre-overlay/src/macro_overlay.rs::an_empty_snapshot_clears_every_shown_button`
 - the one where Save is clicked before anything is pressed, then again after Ctrl+A → the first click does nothing and the recorder stays open; the second saves and closes it
-  `Test: crates/sqyre-app/src/lib.rs::key_recorder_save_stays_disabled_until_a_key_is_pressed`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_recorder_save_stays_disabled_until_a_key_is_pressed`
 - the one where a single-key recording presses A, then A with B, then releases both → it shows only B, and keeps showing B after the release
-  `Test: crates/sqyre-app/src/lib.rs::key_record_single_key_keeps_only_the_newest`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_record_single_key_keeps_only_the_newest`
 - the one where Esc is pressed, then Enter with it, in a chord recording, then both are released → the chord holds Esc and Enter throughout, the release included
-  `Test: crates/sqyre-app/src/lib.rs::key_record_records_esc_and_enter_and_keeps_the_chord_on_release`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_record_records_esc_and_enter_and_keeps_the_chord_on_release`
 - the one where the macro hotkey recorder holds Ctrl+A and the selected action's continue-key recorder opens → the first chord is dropped, the second recorder waits, and saving writes only its chord into the action's form
-  `Test: crates/sqyre-app/src/lib.rs::a_later_key_recorder_takes_the_chord_from_the_first`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_later_key_recorder_takes_the_chord_from_the_first`
 - the one where a Find Pixel's Target color pick lands where no capture can sample → the pick finishes, hotkeys resume, the field keeps its color, and "Could not sample the color" is reported on that field
-  `Test: crates/sqyre-app/src/lib.rs::a_failed_color_sample_is_reported_on_its_form`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_failed_color_sample_is_reported_on_its_form`
 - the one where the Hotkey popup's Record is clicked with an action selected, Ctrl+B is pressed, then Esc, and Save is clicked → the chord lands in the macro's hotkey, the popup is still open, and the action's draft is untouched
-  `Test: crates/sqyre-app/src/lib.rs::the_hotkey_popup_records_into_the_macro_and_stays_open`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::the_hotkey_popup_records_into_the_macro_and_stays_open`
 
 ## Out of scope
 

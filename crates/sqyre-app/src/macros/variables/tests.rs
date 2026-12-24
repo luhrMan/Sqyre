@@ -1,0 +1,319 @@
+//! Tests of the Variables view: the declared variable's draft, and warnings about
+
+use sqyre_domain::{kind, ActionKind, EntityName};
+use sqyre_persist::Op;
+use sqyre_ui::{App, Command, Intent, Path, Segment};
+
+use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::view::{variable_path, MacroCenterKind};
+use crate::SqyreApp;
+
+/// A field referencing a variable the macro does not know
+/// warns on the field (fields.md), and the warning never
+/// blocks the save; fixing the text clears it.
+#[test]
+fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        tagged_macro(state, "Farm", &[]);
+        state.apply(vec![Intent::Run(
+            Path::root().child(Segment::Named("Set")),
+            Command::New,
+        )]);
+        state.ensure_draft();
+    }
+    let action_id = harness.state().selected_action.expect("inserted");
+    let value_path = Path::action(action_id)
+        .child(Segment::Field("assignments"))
+        .child(Segment::Index(0))
+        .child(Segment::Field("value"));
+    let set_value = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, text: &str| {
+        {
+            let state = harness.state_mut();
+            let draft = state.draft.as_mut().expect("draft");
+            match &mut draft.value.kind {
+                ActionKind::SetVariable(set) => {
+                    set.assignments[0].variable_name = EntityName::<kind::Variable>::new("out");
+                    set.assignments[0].value = sqyre_domain::ScalarValue::String(text.to_string());
+                }
+                other => panic!("expected Set Variable, got {other:?}"),
+            }
+            state.recompute_draft_dirty();
+        }
+        harness.run_steps(1);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Edited(value_path.clone())]);
+        harness.run_steps(2);
+    };
+    set_value(&mut harness, "{missing}");
+    {
+        let state = harness.state();
+        let problems = state.problems.lock();
+        assert!(
+            problems.iter().any(|p| {
+                p.severity == sqyre_ui::Severity::Warning
+                    && p.scope == value_path
+                    && p.message.contains("missing")
+            }),
+            "the unknown variable warns on its field: {:?}",
+            problems.iter().collect::<Vec<_>>()
+        );
+    }
+    assert!(
+        !harness.rects_containing("⚠").is_empty(),
+        "the field shows its warning mark"
+    );
+    // Saving keeps the draft's text despite the warning.
+    harness
+        .state_mut()
+        .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
+    harness.run_steps(2);
+    {
+        let state = harness.state();
+        let saved = state
+            .handle
+            .library()
+            .macros()
+            .by_id(state.selected_macro.expect("macro"))
+            .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
+            .expect("saved action");
+        match &saved.kind {
+            ActionKind::SetVariable(set) => assert_eq!(
+                set.assignments[0].value.as_display(),
+                "{missing}",
+                "the warning never blocked the save"
+            ),
+            other => panic!("expected Set Variable, got {other:?}"),
+        }
+        assert!(
+            state
+                .problems
+                .lock()
+                .iter()
+                .any(|p| p.scope == value_path && p.message.contains("missing")),
+            "the warning stays on the saved field"
+        );
+    }
+    set_value(&mut harness, "plain text");
+    assert!(
+        harness
+            .state()
+            .problems
+            .lock()
+            .iter()
+            .all(|p| p.scope != value_path),
+        "fixing the text clears the warning"
+    );
+}
+
+/// The Variables view: declared rows (a bad Number start marked),
+/// runtime values, built-ins; editing the start to a number saves,
+/// while a non-number is refused at the strip.
+#[test]
+fn variables_view_marks_and_gates_a_number_start() {
+    use sqyre_domain::VariableType;
+    use sqyre_ports::RuntimeVars as _;
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    let macro_id = app.macro_names[0].0;
+    let target = app
+        .handle
+        .library()
+        .target::<kind::Macro>(macro_id)
+        .expect("target");
+    let decl = sqyre_domain::VariableDecl {
+        type_: VariableType::Number,
+        initial_value: "abc".to_string(),
+        ..sqyre_domain::VariableDecl::default()
+    };
+    let created = Op::create::<sqyre_domain::VariableDecl>(
+        sqyre_persist::InMacro {
+            macro_: target,
+            name: EntityName::<kind::Variable>::new("count"),
+        },
+        decl,
+    );
+    assert!(app.commit_ops(vec![created], &Path::root()));
+    app.refresh_derived();
+    let row = &app.variable_rows[0];
+    assert_eq!(row.name, "count");
+    assert!(row.problem, "a non-number Number start is marked");
+    let variable_id = row.id;
+    // Publish a runtime value, as a run would.
+    app.shared
+        .live_vars
+        .publish(&[(EntityName::<kind::Variable>::new("count"), "41".to_string())]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    assert_eq!(harness.state().macro_view, MacroCenterKind::Variables);
+    assert!(
+        harness.has_label_contains("count: Number"),
+        "declared row shows"
+    );
+    assert!(
+        harness.has_label_contains("count = 41"),
+        "runtime row shows"
+    );
+    assert!(
+        harness.has_label_contains("foundX") || harness.has_label_contains("CellX"),
+        "built-ins show"
+    );
+    harness.click_label("count: Number ⚠");
+    harness.run_steps(2);
+    let state = harness.state_mut();
+    assert_eq!(state.selected_variable, Some(variable_id));
+    state.ensure_var_draft();
+    // A non-number start is refused at Save; fixing it saves.
+    {
+        let draft = state.var_draft.as_mut().expect("var draft");
+        draft.value.initial_value = "xyz".to_string();
+    }
+    state.recompute_var_dirty();
+    state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
+    let saved = state
+        .handle
+        .library()
+        .macros()
+        .by_id(macro_id)
+        .expect("macro")
+        .1
+        .variable_decls
+        .by_id(variable_id)
+        .map(|(_, decl)| decl.initial_value.clone());
+    assert_eq!(
+        saved.as_deref(),
+        Some("abc"),
+        "refused save kept the stored value"
+    );
+    {
+        let draft = state.var_draft.as_mut().expect("var draft");
+        draft.value.initial_value = "42".to_string();
+    }
+    state.recompute_var_dirty();
+    state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
+    let saved = state
+        .handle
+        .library()
+        .macros()
+        .by_id(macro_id)
+        .expect("macro")
+        .1
+        .variable_decls
+        .by_id(variable_id)
+        .map(|(_, decl)| decl.initial_value.clone());
+    assert_eq!(saved.as_deref(), Some("42"), "fixed start saved");
+}
+
+/// A list with its own order keeps it: runtime variables show
+/// in snapshot order, not name order (lists.md).
+#[test]
+fn runtime_variables_keep_their_snapshot_order() {
+    use sqyre_ports::RuntimeVars as _;
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    app.shared.live_vars.publish(&[
+        (EntityName::<kind::Variable>::new("zeta"), "1".to_string()),
+        (EntityName::<kind::Variable>::new("alpha"), "2".to_string()),
+        (EntityName::<kind::Variable>::new("mid"), "3".to_string()),
+    ]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    let zeta = harness.rects_containing("zeta =");
+    let alpha = harness.rects_containing("alpha =");
+    let mid = harness.rects_containing("mid =");
+    assert_eq!(zeta.len(), 1, "zeta row renders");
+    assert_eq!(alpha.len(), 1, "alpha row renders");
+    assert_eq!(mid.len(), 1, "mid row renders");
+    assert!(
+        zeta[0][1] < alpha[0][1] && alpha[0][1] < mid[0][1],
+        "snapshot order kept, not A-Z ({zeta:?} {alpha:?} {mid:?})"
+    );
+}
+
+/// Selecting a declared variable edits it on the right
+/// (shell.md): before the pick the right panel asks for a
+/// selection; after it, the variable's form shows instead.
+#[test]
+fn a_declared_variables_form_shows_on_the_right() {
+    use sqyre_domain::VariableType;
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    let macro_id = app.macro_names[0].0;
+    let target = app
+        .handle
+        .library()
+        .target::<kind::Macro>(macro_id)
+        .expect("target");
+    let decl = sqyre_domain::VariableDecl {
+        type_: VariableType::Text,
+        initial_value: "3".to_string(),
+        ..sqyre_domain::VariableDecl::default()
+    };
+    let created = Op::create::<sqyre_domain::VariableDecl>(
+        sqyre_persist::InMacro {
+            macro_: target,
+            name: EntityName::<kind::Variable>::new("count"),
+        },
+        decl,
+    );
+    assert!(app.commit_ops(vec![created], &Path::root()));
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    assert_eq!(harness.state().macro_view, MacroCenterKind::Variables);
+    assert!(
+        harness.has_label("Select a variable"),
+        "the right panel waits for a selection"
+    );
+    assert!(
+        harness.rects_containing("Initial value").is_empty(),
+        "no variable form yet"
+    );
+    harness.click_label("count: Text");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(
+        state.selected_variable.is_some(),
+        "the declared row selected the variable"
+    );
+    let draft = state.var_draft.as_ref().expect("variable draft");
+    assert_eq!(
+        draft.value.initial_value, "3",
+        "the form edits the declaration"
+    );
+    assert!(
+        !harness.has_label("Select a variable"),
+        "the form replaced the prompt"
+    );
+    assert!(
+        !harness.rects_containing("Initial value").is_empty(),
+        "the variable's form shows on the right"
+    );
+}
+
+/// A Built-in row reads `name — description` (shell.md).
+#[test]
+fn builtin_rows_read_name_dash_description() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    assert!(
+        harness.has_label("StackMax — Max stack depth for the matched image (Image Search)"),
+        "the built-in row reads name, dash, description"
+    );
+    assert!(
+        harness.has_label("monitor1Width — Display width in pixels (set at macro start)"),
+        "monitor built-ins read the same way"
+    );
+}

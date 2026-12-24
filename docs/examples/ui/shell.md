@@ -43,9 +43,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 ## Examples
 
 - the one where Add action, Hotkey, Tags and Delays are pressed in turn with an action selected → each opens its popup over the tree with the action's form still showing, Save macro saves an edited delay and leaves Delays open, and pressing Hotkey then takes Delays' place  
-  `Test: crates/sqyre-app/src/lib.rs::the_tree_toolbar_opens_one_popup_at_a_time_and_saves`
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_opens_one_popup_at_a_time_and_saves`
 - the one where a trigger is chosen in the Hotkey popup and a tag typed in the Tags popup, each then closed by Esc or a press outside → the choice does not close its popup, Esc closes an open choice list before the popup, and both edits wait unsaved  
-  `Test: crates/sqyre-app/src/lib.rs::a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed`
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed`
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
   `Test: crates/sqyre-app/src/lib.rs::command_enablement_table`
 - the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  
@@ -79,22 +79,22 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the left panel is hidden from the toolbar, then shown, and the right panel is hidden → the list and the form leave their panels, and the saved settings reopen with the same open states
   `Test: crates/sqyre-app/src/lib.rs::side_panels_close_and_their_open_state_is_saved`
 - the one where a Run Macro's Macro picker button is clicked → the picker takes the right panel in place of the form, and picking Barn writes it into the field and shows the form again
-  `Test: crates/sqyre-app/src/lib.rs::reference_picker_shows_in_the_right_panel_and_picks`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::reference_picker_shows_in_the_right_panel_and_picks`
 - the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
   `Test: crates/sqyre-app/src/lib.rs::slice_page_renders_and_save_round_trips`  
-  `Test: crates/sqyre-app/src/lib.rs::variables_view_marks_and_gates_a_number_start`  
-  `Test: crates/sqyre-app/src/lib.rs::yaml_builder_applies_the_edited_document`
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
 - the one where the Data Editor opens → the program list with New program in its search row is left, the seven editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
   `Test: crates/sqyre-app/src/lib.rs::data_editor_new_program_and_tabs_render`
 - the one where Settings opens → its sections and search are left, the selected section's basic settings are centre, and its advanced settings are right
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
-  `Test: crates/sqyre-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
-  `Test: crates/sqyre-app/src/lib.rs::yaml_builder_refuses_invalid_and_imports_new`  
-  `Test: crates/sqyre-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_refuses_invalid_and_imports_new`  
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`
 - the one where the YAML builder's document is renamed Farm to Barn and applied → the macro is Barn and Farm is gone, in one undo step
-  `Test: crates/sqyre-app/src/lib.rs::yaml_apply_under_a_new_name_renames`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_apply_under_a_new_name_renames`
 - the one where a change is made and the library is reloaded, and where its saves are moved to another folder → history starts empty either way
   `Test: crates/sqyre-app/src/lib.rs::reload_clears_undo`
   `Test: crates/sqyre-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
@@ -105,13 +105,13 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/sqyre-app/src/lib.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and the Temporary search area lands in the asking field
-  `Test: crates/sqyre-app/src/lib.rs::capture_polling_keeps_running_on_another_page`
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::capture_polling_keeps_running_on_another_page`
 - the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
-  `Test: crates/sqyre-app/src/lib.rs::ai_builder_tab_click_shows_the_ai_view`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_tab_click_shows_the_ai_view`
 - the one where the Variables view's Built-ins list is read → each row reads "name — description"
-  `Test: crates/sqyre-app/src/lib.rs::builtin_rows_read_name_dash_description`
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::builtin_rows_read_name_dash_description`
 - the one where the Variables view shows with nothing selected, then the declared row "count: Text" is clicked → the right panel asks for a selection first, then shows count's form (its Initial value) over a draft of the declaration
-  `Test: crates/sqyre-app/src/lib.rs::a_declared_variables_form_shows_on_the_right`
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::a_declared_variables_form_shows_on_the_right`
 - the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_query_jumps_to_a_program_entity`
 - the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon

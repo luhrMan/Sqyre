@@ -52,11 +52,11 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - the one where a reference field's picker shows as the field's selected part → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
-  `Test: crates/sqyre-app/src/lib.rs::form_rows_fit_the_window`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::form_rows_fit_the_window`
 - the one where the palette, the chooser, Add Action, a delete confirm and a row menu are open and another page tab is clicked → every surface of the page left closes first, and coming back reopens none
   `Test: crates/sqyre-app/src/lib.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
 - the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
-  `Test: crates/sqyre-app/src/lib.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
 - the one where a tooltip's anchor is hovered, clicked, then left → the tip shows on hover, clicking does not pin it, and it is gone once the pointer leaves
   `Test: crates/sqyre-ui/src/test.rs::tooltip_surface_shows_on_hover`
 
@@ -86,13 +86,13 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where `/` is pressed with no field holding focus → the page's search takes focus; with a field holding focus, the slash goes to that field instead
   `Test: crates/sqyre-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
 - the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is applied, and the edit stays unapplied
-  `Test: crates/sqyre-app/src/lib.rs::yaml_apply_ignores_enter`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_apply_ignores_enter`
 - the one where a confirm prompt shows with nothing focused, then again with its Cancel button focused → Enter confirms the first, and belongs to Cancel in the second
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where an action's form and the Delays popup over it both hold unsaved edits, and Delete, Ctrl+A, then Enter are pressed → neither shortcut acts, and Enter saves the popup, not the form
-  `Test: crates/sqyre-app/src/lib.rs::a_tree_popup_takes_the_shortcuts_and_enter`
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_takes_the_shortcuts_and_enter`
 - the one where an action form is dirty and Enter is pressed with the macro search holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
-  `Test: crates/sqyre-app/src/lib.rs::enter_saves_a_dirty_form_when_no_field_holds_the_keyboard`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::enter_saves_a_dirty_form_when_no_field_holds_the_keyboard`
 
 ### Accessible names
 

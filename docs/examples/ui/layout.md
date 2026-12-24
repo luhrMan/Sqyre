@@ -85,7 +85,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - the one where a pair's editor holds text → the text sits at the editor's vertical centre
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::a_pair_editors_text_sits_at_its_vertical_centre`
 - the one where a long list stands in its panel → the panel's view-switch tabs still render at the panel's bottom, pinned in its foot
-  `Test: crates/sqyre-app/src/lib.rs::panel_foot_tabs_stay_visible_with_a_long_list`
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::panel_foot_tabs_stay_visible_with_a_long_list`
 - the one where the left, centre and right panels each have a foot strip → the three separators stand at one height and meet at the panel edges, crossing the whole window
   `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
 - the one where a bounded editor stands in an auto-sized window or modal → its width settles instead of drifting frame after frame
