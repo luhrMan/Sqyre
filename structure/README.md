@@ -22,7 +22,7 @@ app (root value, view state, intent dispatcher, builds Services; no UI code)
 |-------|------|
 | `sqyre-app` | Root value, view state, intent dispatcher, services |
 | `sqyre-ui` | The renderer; the only egui crate besides overlay |
-| `sqyre-theme` | Look as data; names no egui type |
+| `sqyre-theme` | Look as data, and the app icon; names no egui type |
 | `sqyre-overlay` | Overlay buttons and marks |
 | `sqyre-persist` | Data folder, library door, settings |
 | `sqyre-serialize` | YAML codecs |

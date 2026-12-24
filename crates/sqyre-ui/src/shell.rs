@@ -334,7 +334,7 @@ pub fn run_android<A: App + 'static>(
 /// The native window icon (title bar, taskbar, Alt-Tab) from the
 /// brand SVG, at the old app's 256px.
 fn window_icon() -> egui::IconData {
-    match crate::assets::app_icon_rgba(256) {
+    match sqyre_theme::app_icon::app_icon_rgba(256) {
         Some((rgba, width, height)) => egui::IconData {
             rgba,
             width,

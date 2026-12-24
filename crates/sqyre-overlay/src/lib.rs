@@ -44,7 +44,6 @@ pub struct ButtonFace {
 #[cfg(target_os = "android")]
 pub mod android;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
-mod assets;
 #[cfg(any(target_os = "android", test))]
 pub mod button_visibility;
 #[cfg(any(target_os = "linux", target_os = "windows"))]

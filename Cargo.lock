@@ -4816,7 +4816,6 @@ dependencies = [
  "image",
  "ksni",
  "parking_lot 0.13.0",
- "resvg",
  "rfd",
  "rodio",
  "serde",
@@ -4973,7 +4972,6 @@ dependencies = [
  "fontdue",
  "libc",
  "parking_lot 0.13.0",
- "resvg",
  "sqyre-android",
  "sqyre-bridges",
  "sqyre-capture",
@@ -5047,6 +5045,9 @@ dependencies = [
 [[package]]
 name = "sqyre-theme"
 version = "3.0.0"
+dependencies = [
+ "resvg",
+]
 
 [[package]]
 name = "sqyre-ui"
@@ -5059,7 +5060,6 @@ dependencies = [
  "egui_ltreeview",
  "image",
  "parking_lot 0.13.0",
- "resvg",
  "sqyre-domain",
  "sqyre-fields-derive",
  "sqyre-ports",

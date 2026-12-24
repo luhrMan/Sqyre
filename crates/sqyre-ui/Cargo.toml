@@ -24,7 +24,6 @@ egui_ltreeview = "0.11"
 image = { workspace = true }
 egui_kittest = { version = "0.38", optional = true, features = ["snapshot", "wgpu"] }
 parking_lot = { workspace = true }
-resvg = { workspace = true }
 thiserror = { workspace = true }
 sqyre-fields-derive = { path = "../sqyre-fields-derive" }
 sqyre-theme = { path = "../sqyre-theme" }

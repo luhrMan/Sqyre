@@ -1,24 +1,21 @@
-//! The embedded brand shield SVG, rasterized for the window icon
-//! and the toolbar's brand button.
-//!
-//! Copied from `sqyre-overlay`'s `assets.rs` (itself copied
-//! from `sqyre-ui` at `f40e66e1`).
+//! The app icon (the brand shield), rasterized for the window icon, the
+//! toolbar's brand button, the overlay's button faces and the tray.
 
 /// Sqyre app icon (shield + S).
-pub(crate) const APP_ICON_SVG: &[u8] = include_bytes!("../assets/sqyre.svg");
+pub const APP_ICON_SVG: &[u8] = include_bytes!("../assets/sqyre.svg");
 
 /// Rasterize [`APP_ICON_SVG`] to unpremultiplied RGBA at `size`×`size`.
-pub(crate) fn app_icon_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
+pub fn app_icon_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
     svg_rgba(APP_ICON_SVG, size)
 }
 
 /// The shield with the S knocked out (its coverage subtracted), so
 /// the trace spinner can paint an animated S back into the hollow
 /// while a macro runs.
-pub(crate) fn brand_shell_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
+pub fn brand_shell_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
     let (mut rgba, w, h) = app_icon_rgba(size)?;
     debug_assert_eq!(w, h, "brand shell coverage assumes a square app icon");
-    let cov = sqyre_theme::brand_s::s_shield_coverage(w);
+    let cov = crate::brand_s::s_shield_coverage(w);
     for (px, &c) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(cov.iter()) {
         px[3] = px[3].saturating_sub(c);
     }
@@ -26,7 +23,7 @@ pub(crate) fn brand_shell_rgba(size: u32) -> Option<(Vec<u8>, u32, u32)> {
 }
 
 /// Rasterize an SVG to unpremultiplied RGBA fitted inside `size`×`size`.
-pub(crate) fn svg_rgba(svg: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
+fn svg_rgba(svg: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
     if size == 0 {
         return None;
     }
@@ -47,7 +44,7 @@ pub(crate) fn svg_rgba(svg: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
     Some((rgba, size, size))
 }
 
-/// tiny-skia stores premultiplied RGBA; native faces and egui expect straight alpha.
+/// tiny-skia stores premultiplied RGBA; egui, the native faces and the tray expect straight alpha.
 fn unpremultiply_rgba(rgba: &mut [u8]) {
     for px in rgba.as_chunks_mut::<4>().0 {
         let a = px[3];

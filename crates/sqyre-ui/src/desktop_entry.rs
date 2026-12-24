@@ -29,7 +29,7 @@ pub(crate) fn install(app_id: &str, title: &str) {
             desktop,
             desktop_entry_text(app_id, title, &exec).into_bytes(),
         ),
-        (icon, crate::assets::APP_ICON_SVG.to_vec()),
+        (icon, sqyre_theme::app_icon::APP_ICON_SVG.to_vec()),
     ] {
         if let Err(error) = write_if_changed(&path, &contents) {
             sqyre_ports::diag::note(&format!("desktop entry: {}: {error}", path.display()));

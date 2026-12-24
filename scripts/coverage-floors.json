@@ -223,10 +223,10 @@
       "note": "the Android kit snapshot; measured−2pp 2026-12-14"
     },
     {
-      "name": "next-overlay-assets",
-      "path": "sqyre-overlay/src/assets.rs",
+      "name": "next-theme-app-icon",
+      "path": "sqyre-theme/src/app_icon.rs",
       "floor": 92.6,
-      "note": "brand shield SVG raster for button faces; measured-2pp 2026-12-14"
+      "note": "app icon raster for the window, overlay faces and tray; measured-2pp 2026-12-14"
     },
     {
       "name": "next-overlay-button-visibility",

@@ -782,7 +782,7 @@ fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4]) {
             None => {
                 // `None` (SVG failed to render) is cached too, so a bad asset
                 // is not re-parsed every repaint; the face just stays blank.
-                let rgba = crate::assets::app_icon_rgba(side).map(|(rgba, _, _)| rgba);
+                let rgba = sqyre_theme::app_icon::app_icon_rgba(side).map(|(rgba, _, _)| rgba);
                 cache.push((side, rgba));
                 &cache[cache.len() - 1].1
             }

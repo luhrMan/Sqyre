@@ -5,6 +5,7 @@
 //! `sqyre-ui` builds the one `egui::Style` and font definitions
 //! from a [`Theme`].
 
+pub mod app_icon;
 /// Brand-"S" spinner geometry, owned here as data (Decision 7).
 pub mod brand_s;
 mod color;

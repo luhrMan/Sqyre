@@ -10,7 +10,6 @@
 #[cfg(test)]
 extern crate self as sqyre_ui;
 
-pub(crate) mod assets;
 pub(crate) mod layout;
 pub(crate) mod surface;
 pub(crate) mod widgets;

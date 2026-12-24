@@ -368,9 +368,9 @@ pub(super) fn brand_texture(
     };
     textures.get_or_load(ui.ctx(), key, name, egui::TextureOptions::LINEAR, || {
         let raster = if shell {
-            crate::assets::brand_shell_rgba(BRAND_PX)
+            sqyre_theme::app_icon::brand_shell_rgba(BRAND_PX)
         } else {
-            crate::assets::app_icon_rgba(BRAND_PX)
+            sqyre_theme::app_icon::app_icon_rgba(BRAND_PX)
         };
         match raster {
             Some((rgba, w, h)) => {
