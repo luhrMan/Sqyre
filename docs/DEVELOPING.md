@@ -6,7 +6,7 @@ Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) i
 
 Nested `docker run -v` mounts use the host path via `LOCAL_WORKSPACE_FOLDER` (`${localWorkspaceFolder}`). Rebuild the container after pulling that change so the env var is set.
 
-If Cursor reports **“container is not running”** during attach, stale containers are usually the cause — remove them (`docker ps -a` → `docker rm -f <id>`) and **Rebuild Container**. Large `target/` trees are excluded from file watchers (see `.devcontainer/desktop/devcontainer.json`; the Android config matches). Prefer `make clean-sweep` to keep `target/` (and `target-dhat/` when present) under ~20 GiB; use `cargo clean` only if you need a full cold rebuild.
+If Cursor reports **“container is not running”** during attach, stale containers are usually the cause — remove them (`docker ps -a` → `docker rm -f <id>`) and **Rebuild Container**. Large `target/` trees are excluded from file watchers (see `.devcontainer/desktop/devcontainer.json`; the Android config matches). Cargo never deletes old artifacts, so `make check` ends with `make clean-sweep`, which deletes superseded builds of the `sqyre-*` crates and keeps the current and previous ones; use `cargo clean` only if you need a full cold rebuild.
 
 `shutdownAction` is set to `none` so Cursor does not stop the container when an Agents window closes or a secondary attach ends (a known Cursor Dev Containers bug). Stop it yourself when finished: `docker stop <id>` or Docker Desktop. After pulling this change, **Rebuild Container** once so the setting takes effect.
 
@@ -28,7 +28,7 @@ make test       # cargo nextest (falls back to cargo test)
 make bench      # criterion: match, vision (no OCR), serialize (not in CI)
 make coverage   # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors  # line-% gates for pure crates (needs cargo-llvm-cov)
-make clean-sweep # cargo-sweep target/ (+ target-dhat/) down to 20GB (SWEEP_MAXSIZE=…)
+make clean-sweep # delete superseded sqyre-* builds, keeping the current and previous (ends every make check)
 make docs-media # regenerate docs/images screenshots
 make appimage   # fmt + check, then bin/*.AppImage (Linux)
 make flatpak    # fmt + check, then bin/com.sqyre.app.flatpak (Linux; Docker fallback if needed)
@@ -52,8 +52,8 @@ Build caches (all gitignored):
 
 | Path | Role |
 |------|------|
-| `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Cap with `make clean-sweep` (~20 GB). |
-| `target-dhat/` | Separate release artifacts for `make release-bundle-dhat` (avoids clobbering normal `target/release`). Also swept by `make clean-sweep`. |
+| `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Trimmed by `make clean-sweep`. |
+| `target-dhat/` | Separate release artifacts for `make release-bundle-dhat` (avoids clobbering normal `target/release`). Trimmed the same way. |
 | `.cargo-home/` | Optional workspace-local cargo/rustup install |
 | `.cache/cargo/` | Cargo registry/git cache used by CI and docker AppImage / Windows builds |
 | `.cache/sccache/` | sccache disk fallback in CI containers (primary cache is the GitHub Actions backend) |
@@ -78,13 +78,13 @@ Build caches (all gitignored):
 | `machete` | `cargo machete` (unused dependencies) |
 | `diff-quality` | Diff-scoped checks: wrong-layer imports, compat shims, `cfg!(target_os/windows/unix)`, lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation |
 | `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
-| `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete` (CI quality gates) |
+| `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
 | `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `path_confine`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
-| `clean-sweep` | `cargo-sweep --maxsize 20GB` on `target/` (and `target-dhat/` if present); override with `SWEEP_MAXSIZE=` |
+| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/` and `target-dhat/`; keeps the current and previous copy of each, what they were built against, and all dependencies, whatever their age. `scripts/clean-sweep.sh --dry-run target` lists what would go |
 | `run` | `cargo run -p sqyre-app` |
 | `docs-media` | Regenerate `docs/images/` screenshots |
 | `appimage` | `bin/Sqyre-*.AppImage` |

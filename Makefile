@@ -18,8 +18,6 @@ ifneq (,$(findstring cursor-sandbox-cache,$(CARGO_TARGET_DIR)))
   override CARGO_TARGET_DIR :=
 endif
 TARGET_DIR := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(ROOT)/target)
-# cargo-sweep --maxsize unit default is MB; prefer an explicit unit (e.g. 20GB).
-SWEEP_MAXSIZE ?= 20GB
 
 # Host OS for native binary targets (Windows_NT / Linux / MinGW / MSYS).
 ifeq ($(OS),Windows_NT)
@@ -112,7 +110,7 @@ help:
 	@echo "  release-gate - fmt then check (used by release/packaging targets)"
 	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
 	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
-	@echo "  clean-sweep  - cargo-sweep target dirs down to SWEEP_MAXSIZE ($(SWEEP_MAXSIZE))"
+	@echo "  clean-sweep  - delete superseded sqyre-* builds, keeping the current and previous; ends every check"
 	@echo "  run          - cargo run -p sqyre-app --bin sqyre"
 	@echo "  ocr-models   - scripts/download-ocr-models.sh"
 	@echo "  docs-media   - regenerate docs/images screenshots"
@@ -302,21 +300,9 @@ machete:
 	fi
 	$(CARGO) machete
 
-# Shrink Cargo target dirs without a full `cargo clean`. Requires cargo-sweep.
-# Default cap: 20GB (override with SWEEP_MAXSIZE=…). Also sweeps target-dhat/ when present.
+# Delete superseded builds of our own crates; the current and previous copies stay.
 clean-sweep:
-	@if ! $(CARGO) sweep --help >/dev/null 2>&1; then \
-		echo "cargo-sweep not found. Install with:"; \
-		echo "  cargo install cargo-sweep --locked"; \
-		exit 1; \
-	fi
-	@echo "Sweeping $(TARGET_DIR) to $(SWEEP_MAXSIZE)…"
-	CARGO_TARGET_DIR=$(TARGET_DIR) $(CARGO) sweep --maxsize $(SWEEP_MAXSIZE) $(ROOT)
-	@if [ -d "$(TARGET_DIR)-dhat" ]; then \
-		echo "Sweeping $(TARGET_DIR)-dhat to $(SWEEP_MAXSIZE)…"; \
-		CARGO_TARGET_DIR=$(TARGET_DIR)-dhat $(CARGO) sweep --maxsize $(SWEEP_MAXSIZE) $(ROOT); \
-	fi
-	@du -sh $(TARGET_DIR) $(TARGET_DIR)-dhat 2>/dev/null || true
+	@./scripts/clean-sweep.sh "$(TARGET_DIR)" "$(TARGET_DIR)-dhat"
 
 diff-quality:
 	./scripts/diff-quality-test.sh
@@ -327,6 +313,7 @@ agent-review:
 	./scripts/agent-review.sh
 
 check: diff-quality check-fmt clippy deny machete check-no-test-support
+	@$(MAKE) --no-print-directory clean-sweep
 
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.
