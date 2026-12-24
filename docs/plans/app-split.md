@@ -1,8 +1,8 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; not started. Scope: `crates/sqyre-app` only. No new crate, no change to
-`sqyre-ui`'s `App` trait, and no user-visible change except the fixes in
-Phase 2.
+Status: approved by the owner 2026-12-23; Phases 0 and 1 are done, Phase 2 is
+next. Scope: `crates/sqyre-app` only. No new crate, no change to `sqyre-ui`'s
+`App` trait, and no user-visible change except the fixes in Phase 2.
 
 ## Why
 
@@ -133,13 +133,13 @@ where the work would rest if it stopped partway.
 - `make coverage-floors` passes at the end of each phase (`sqyre-app` has a
   floor of 58.6).
 
-## Phase 0: Prep
+## Phase 0: Prep (done)
 
 1. Land the uncommitted `lib.rs` and `view.rs` work first. Moving code under
    it would make conflicts nearly certain.
 2. ~~Link this plan from `structure/README.md`.~~ Done.
 
-## Phase 1: Files (move-only)
+## Phase 1: Files (move-only, done)
 
 3. Move methods into one module per area, still as `impl SqyreApp` (as
    `overlay.rs` does now), one area per commit. Free functions, private types
