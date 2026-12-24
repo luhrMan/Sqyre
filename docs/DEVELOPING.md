@@ -207,6 +207,22 @@ For AppImage on the host, also install `appimage-builder`, `patchelf`, and `squa
 
 ---
 
+## Reuse first
+
+Look here before writing something new. Search by what it does, not only by the name you would give it (`rg 'fn .*menu' crates/`), and read the module it would live in.
+
+| Writing | Look in |
+|---------|---------|
+| A control, row, menu, picker, tooltip or empty-list text | `ShowCx`'s methods (`sqyre-ui/src/view.rs`), then `sqyre-ui/src/widgets/` |
+| A popup, prompt, menu or window | `Surface` (`sqyre-ui/src/surface/`) |
+| A form field | the walk's editor for its field kind (`sqyre-ui/src/walk.rs`) |
+| Spacing, size or colour | the theme's steps (`sqyre-theme`), `sqyre-ui/src/layout/` |
+| A piece two pages show | `sqyre-app/src/view/mod.rs` |
+| A match over entity kinds, or what a path names | `DataTarget` and `DataSelection` (`sqyre-app/src/data/entities.rs`), `kinds!` (`sqyre-domain/src/names.rs`) |
+| A read or write of an action's field by path | `sqyre-app/src/field_path.rs` |
+
+When nothing in the crate fits, check whether egui already ships it, in the source of the version `Cargo.lock` names. Two places that do the same thing become one function in the change that adds the second. Two that only look alike stay apart: if merging needs a flag that switches behaviour, name the difference and ask.
+
 ## Tests
 
 ```bash

@@ -35,7 +35,8 @@ Report which gates ran and their results.
 
 ## Working rules
 
-- Do not infer choices. When goals, scope, approach, destructive actions or inputs are unclear, ask.
+- Reuse before writing. Before adding a function, widget, view piece, type, match over kinds or constant, search for one that already does it or nearly does ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Reuse first). Use it, or extend it and move its callers over; never add a second version beside it. Say in your report what you searched for and reused, and why anything new had to be new.
+- Do not infer choices. When goals, scope, approach, destructive actions or inputs are ambiguous, or a decision is the user's (behaviour, look, wording, where shared code lives, a new dependency), stop and ask before building it: name the options and recommend one. Work that does not depend on the answer goes on.
 - No backwards compatibility: change APIs, call sites and on-disk formats directly; no shims or dual code paths. Keep old behavior only when the user asks for it.
 - No silent exceptions to a shared rule (an excluded type, a skipped test, a special-case branch, an `#[allow]`). First change the code so the case fits, usually by splitting the concept that doesn't; if that's impossible, stop and ask, naming the exception and why.
 - Version: raise MINOR in the root `Cargo.toml` in the commit that adds a user-visible feature, unless it was already raised since the last release; raise MAJOR when saved data breaks. Never PATCH: CI picks it ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Versions).
