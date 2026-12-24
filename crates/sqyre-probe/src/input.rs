@@ -86,6 +86,15 @@ pub(crate) fn probe_input(
             // SendInput needs no connection: there is nothing to open.
             #[cfg(target_os = "windows")]
             let (open, backend) = (Ok::<(), sqyre_capture::AutomationError>(()), "sendinput");
+            // The app links this crate on Android but never runs the desktop
+            // probe there (`settings::probe_permissions` is unavailable).
+            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+            let (open, backend) = (
+                Err::<(), _>(sqyre_capture::AutomationError::Message(
+                    "the desktop probe does not check input on this platform".into(),
+                )),
+                "none",
+            );
             match open {
                 Ok(_) => {
                     cap_log("INPUT", "ok", &format!("backend={backend}"));
