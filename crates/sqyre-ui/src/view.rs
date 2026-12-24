@@ -648,6 +648,31 @@ pub struct ShowCx<'a> {
     textures: &'a mut crate::widgets::texture::TextureStore,
 }
 
+/// What a [`ShowCx`] holds beside its `Ui` and path: this frame's
+/// services, theme, textures and intent sink.
+pub(crate) struct Rest<'a> {
+    pub(crate) cx: &'a dyn ViewCx,
+    pub(crate) intents: &'a mut Vec<Intent>,
+    pub(crate) theme: &'a Theme,
+    pub(crate) place: Place,
+    pub(crate) textures: &'a mut crate::widgets::texture::TextureStore,
+}
+
+impl Rest<'_> {
+    /// A context for the node at `path`, on a child `Ui`.
+    pub(crate) fn at<'b>(&'b mut self, ui: &'b mut egui::Ui, path: Path) -> ShowCx<'b> {
+        ShowCx {
+            ui,
+            path,
+            cx: self.cx,
+            intents: self.intents,
+            theme: self.theme,
+            place: self.place,
+            textures: self.textures,
+        }
+    }
+}
+
 impl<'a> ShowCx<'a> {
     pub(crate) fn new(
         ui: &'a mut egui::Ui,
@@ -681,28 +706,6 @@ impl<'a> ShowCx<'a> {
         self.theme
     }
 
-    /// A context on an existing `Ui` (a panel body or a pushed scope),
-    /// sharing this frame's services, theme and intent sink.
-    pub(crate) fn new_for_walk(
-        ui: &'a mut egui::Ui,
-        path: Path,
-        cx: &'a dyn ViewCx,
-        intents: &'a mut Vec<Intent>,
-        theme: &'a Theme,
-        place: Place,
-        textures: &'a mut crate::widgets::texture::TextureStore,
-    ) -> Self {
-        Self {
-            ui,
-            path,
-            cx,
-            intents,
-            theme,
-            place,
-            textures,
-        }
-    }
-
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -717,6 +720,20 @@ impl<'a> ShowCx<'a> {
 
     pub(crate) fn ui(&mut self) -> &mut egui::Ui {
         self.ui
+    }
+
+    /// The `Ui`, and the rest of the context beside it: a container
+    /// runs on the one while [`Rest::at`] opens a context on the child
+    /// `Ui` it gives.
+    pub(crate) fn split(&mut self) -> (&mut egui::Ui, Rest<'_>) {
+        let rest = Rest {
+            cx: self.cx,
+            intents: self.intents,
+            theme: self.theme,
+            place: self.place,
+            textures: self.textures,
+        };
+        (self.ui, rest)
     }
 
     /// The pieces a descendant context needs, so callers can build one
@@ -744,32 +761,26 @@ impl<'a> ShowCx<'a> {
     /// Run `f` on a context wrapping a horizontal row's child `Ui`.
     pub fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place, textures) = self.parts();
-        crate::layout::centred_row(ui, |ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
-            f(&mut inner)
-        })
+        let (ui, mut rest) = self.split();
+        crate::layout::centred_row(ui, |ui| f(&mut rest.at(ui, path)))
     }
 
     /// [`Self::horizontal`] that wraps onto the next line when the
     /// row is full.
     pub fn horizontal_wrapped<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place, textures) = self.parts();
-        crate::layout::centred_wrapped_row(ui, |ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
-            f(&mut inner)
-        })
+        let (ui, mut rest) = self.split();
+        crate::layout::centred_wrapped_row(ui, |ui| f(&mut rest.at(ui, path)))
     }
 
     /// The rest of a row, filled from its right end. Text in it is cut
     /// short to fit.
     pub fn trailing<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place, textures) = self.parts();
+        let (ui, mut rest) = self.split();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
+            let mut inner = rest.at(ui, path);
             f(&mut inner)
         })
         .inner
@@ -778,12 +789,8 @@ impl<'a> ShowCx<'a> {
     /// Run `f` on a context wrapping a vertical stack's child `Ui`.
     pub fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place, textures) = self.parts();
-        ui.vertical(|ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
-            f(&mut inner)
-        })
-        .inner
+        let (ui, mut rest) = self.split();
+        ui.vertical(|ui| f(&mut rest.at(ui, path))).inner
     }
 
     /// Queue an intent for the app to apply after this frame.
@@ -852,39 +859,24 @@ impl<'a> ShowCx<'a> {
         let was_open = side.is_none_or(|side| self.cx.panel_open(side));
         let mut open = was_open;
         let path = self.path.child(segment);
-        let (ui, cx, intents, theme, _current, textures) = self.parts();
+        let (ui, mut rest) = self.split();
+        rest.place = place;
         layout::show_place(ui, place, &path, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {
-                let mut child =
-                    ShowCx::new_for_walk(ui, path.clone(), cx, intents, theme, place, textures);
+                let mut child = rest.at(ui, path.clone());
                 view.show(&mut child);
             });
         });
         if let Some(side) = side.filter(|_| open != was_open) {
-            intents.push(side.toggle());
+            rest.intents.push(side.toggle());
         }
     }
 
     /// Show a child view in the current container, under its segment.
     pub fn show_child<V: View>(&mut self, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
-        let cx = self.cx;
-        let intents = &mut *self.intents;
-        let theme = self.theme;
-        let place = self.place;
-        let textures = &mut *self.textures;
-        self.ui.push_id(path.clone(), |ui| {
-            let mut child = ShowCx {
-                ui,
-                path,
-                cx,
-                intents,
-                theme,
-                place,
-                textures,
-            };
-            view.show(&mut child);
-        });
+        let (ui, mut rest) = self.split();
+        ui.push_id(path.clone(), |ui| view.show(&mut rest.at(ui, path)));
     }
 
     /// A plain text label.
@@ -1017,17 +1009,15 @@ impl<'a> ShowCx<'a> {
         open: &mut bool,
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) {
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
-        let anchor = widgets::popup_button(ui, &icon, label, kind, theme, *open);
+        let (ui, mut rest) = self.split();
+        let anchor = widgets::popup_button(ui, &icon, label, kind, rest.theme, *open);
         if anchor.clicked() {
             *open = !*open;
         }
         let id = ui.make_persistent_id(path);
         crate::surface::Surface::form(id, &anchor, open).show(ui, |ui| {
             let path = path.clone();
-            contents(&mut ShowCx::new_for_walk(
-                ui, path, view_cx, intents, theme, place, textures,
-            ));
+            contents(&mut rest.at(ui, path));
         });
     }
 
@@ -1044,22 +1034,17 @@ impl<'a> ShowCx<'a> {
     /// reserves its height first.
     pub fn panel_foot(&mut self, segment: Segment, contents: impl FnOnce(&mut ShowCx<'_>)) {
         let path = self.child_path(segment);
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let (ui, mut rest) = self.split();
         layout::foot(ui, &ui.make_persistent_id(path.clone()), |ui| {
-            let mut inner =
-                ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-            contents(&mut inner);
+            contents(&mut rest.at(ui, path))
         });
     }
 
     /// Run `f` inside a vertical scroll area in this node's scope.
     pub fn scroll_vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
-        let (ui, cx, intents, theme, place, textures) = self.parts();
-        widgets::list::scroll_vertical(ui, |ui| {
-            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
-            f(&mut inner)
-        })
+        let (ui, mut rest) = self.split();
+        widgets::list::scroll_vertical(ui, |ui| f(&mut rest.at(ui, path)))
     }
 
     /// A text field's pair (`layout.md`): the icon of the field
@@ -1165,12 +1150,8 @@ impl<'a> ShowCx<'a> {
         row: impl FnOnce(&mut ShowCx<'_>) -> R,
     ) -> R {
         let path = self.path.clone();
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
-        widgets::problem_mark::marked_row(ui, theme, mark, |ui| {
-            row(&mut ShowCx::new_for_walk(
-                ui, path, view_cx, intents, theme, place, textures,
-            ))
-        })
+        let (ui, mut rest) = self.split();
+        widgets::problem_mark::marked_row(ui, rest.theme, mark, |ui| row(&mut rest.at(ui, path)))
     }
 
     /// One selectable list row; `true` when clicked.
@@ -1196,9 +1177,9 @@ impl<'a> ShowCx<'a> {
         selected: bool,
         icon: Option<&[u8]>,
     ) -> RowOutcome {
-        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let tex = icon
-            .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+            .and_then(|bytes| rest.textures.bytes(ui.ctx(), "program-icon", bytes))
             .map(|tex| tex.id());
         let response = widgets::list::list_row_icon_response(ui, label, selected, tex);
         RowOutcome::of(&response, None)
@@ -1215,18 +1196,16 @@ impl<'a> ShowCx<'a> {
         actions: impl FnOnce(&mut ShowCx<'_>),
     ) {
         let path = self.path.clone();
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
-        widgets::heading::section_heading(ui, theme, title, count, help, |ui| {
-            let mut inner =
-                ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-            actions(&mut inner);
+        let (ui, mut rest) = self.split();
+        widgets::heading::section_heading(ui, rest.theme, title, count, help, |ui| {
+            actions(&mut rest.at(ui, path))
         });
     }
 
     /// A group's title inside a section (`layout.md`): bold small.
     pub fn group_heading(&mut self, title: &str) {
-        let (ui, _view_cx, _intents, theme, _place, _textures) = self.parts();
-        widgets::heading::group_heading(ui, theme, title);
+        let (ui, rest) = self.split();
+        widgets::heading::group_heading(ui, rest.theme, title);
     }
 
     /// A list's search row (lists.md): filter field, sort toggle
@@ -1302,14 +1281,14 @@ impl<'a> ShowCx<'a> {
         icon: Option<&[u8]>,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
-        let (ui, _cx, intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let tex = icon
-            .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+            .and_then(|bytes| rest.textures.bytes(ui.ctx(), "program-icon", bytes))
             .map(|tex| tex.id());
         let outcome =
-            widgets::list::menu_row_with_icon(ui, theme, path, label, selected, &items, tex);
+            widgets::list::menu_row_with_icon(ui, rest.theme, path, label, selected, &items, tex);
         if let Some(command) = outcome.command {
-            intents.push(Intent::Run(path.clone(), command));
+            rest.intents.push(Intent::Run(path.clone(), command));
         }
         outcome
     }
@@ -1340,7 +1319,7 @@ impl<'a> ShowCx<'a> {
         mut render: impl FnMut(&mut ShowCx<'_>, usize) -> bool,
     ) -> Option<usize> {
         let path = self.path.clone();
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let (ui, mut rest) = self.split();
         let row_height = ui.spacing().interact_size.y;
         let step = widgets::list::virtual_list(
             ui,
@@ -1348,15 +1327,7 @@ impl<'a> ShowCx<'a> {
             widgets::drawn::Points::measured(row_height),
             selected,
             |ui, index| {
-                let mut inner = ShowCx::new_for_walk(
-                    ui,
-                    path.child(Segment::Index(index)),
-                    view_cx,
-                    intents,
-                    theme,
-                    place,
-                    textures,
-                );
+                let mut inner = rest.at(ui, path.child(Segment::Index(index)));
                 render(&mut inner, index)
             },
         );
@@ -1376,7 +1347,7 @@ impl<'a> ShowCx<'a> {
         use widgets::icon_grid;
         let items =
             widgets::list::row_menu_items(EntityKind::Of(sqyre_domain::ProgramEntityKind::Item));
-        let (ui, _cx, intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let side = sqyre_theme::Size::GridCell.points();
         let scroll = &ui.spacing().scroll;
         let width = ui.available_width() - scroll.bar_width - scroll.bar_inner_margin;
@@ -1400,15 +1371,22 @@ impl<'a> ShowCx<'a> {
                             egui::Sense::click(),
                         );
                         let is_selected = selected == Some(index);
-                        icon_grid::paint_cell(ui, textures, theme, &response, &cell, is_selected);
-                        icon_grid::cell_tip(ui, textures, &response, &cell);
+                        icon_grid::paint_cell(
+                            ui,
+                            rest.textures,
+                            rest.theme,
+                            &response,
+                            &cell,
+                            is_selected,
+                        );
+                        icon_grid::cell_tip(ui, rest.textures, &response, &cell);
                         let outcome =
-                            widgets::list::with_row_menu(ui, theme, path, &response, &items);
+                            widgets::list::with_row_menu(ui, rest.theme, path, &response, &items);
                         if outcome.clicked {
                             picked = Some(index);
                         }
                         if let Some(command) = outcome.command {
-                            intents.push(Intent::Run(path.clone(), command));
+                            rest.intents.push(Intent::Run(path.clone(), command));
                         }
                         row_focused |= outcome.focused;
                     }
@@ -1446,7 +1424,7 @@ impl<'a> ShowCx<'a> {
         Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
     {
         let path = self.path.clone();
-        let (ui, _cx, _intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let row_height = ui.spacing().interact_size.y;
         let shell_rows: Vec<widgets::tree::ShellRow<Id>> = rows
             .iter()
@@ -1457,7 +1435,7 @@ impl<'a> ShowCx<'a> {
                 selectable: !row.group,
                 open: row.group.then_some(row.open),
                 hidden: false,
-                guide: theme.palette().accent,
+                guide: rest.theme.palette().accent,
             })
             .collect();
         // Rows' stamped program icons, decoded once for the
@@ -1467,7 +1445,7 @@ impl<'a> ShowCx<'a> {
             .map(|row| {
                 row.icons
                     .iter()
-                    .filter_map(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
+                    .filter_map(|bytes| rest.textures.bytes(ui.ctx(), "program-icon", bytes))
                     .map(|tex| tex.id())
                     .collect()
             })
@@ -1481,7 +1459,7 @@ impl<'a> ShowCx<'a> {
             switched: switched.clone(),
             rows,
             icons: &icons,
-            theme,
+            theme: rest.theme,
             selected: selected.as_ref(),
             clicked: clicked.clone(),
             toggled: toggled.clone(),
@@ -1716,13 +1694,10 @@ impl<'a> ShowCx<'a> {
     /// key to record or what ends the recording
     /// (recording-input.md).
     pub fn recorder_dialog(&mut self, path: &Path, contents: impl FnOnce(&mut ShowCx<'_>)) {
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let (ui, mut rest) = self.split();
         let id = ui.make_persistent_id(path);
-        crate::surface::Surface::recorder(id).show(ui, |ui| {
-            let mut cx =
-                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
-            contents(&mut cx);
-        });
+        crate::surface::Surface::recorder(id)
+            .show(ui, |ui| contents(&mut rest.at(ui, path.clone())));
     }
 
     /// A closable window surface at `path` (the Window kind):
@@ -1735,12 +1710,10 @@ impl<'a> ShowCx<'a> {
         open: &mut bool,
         view: &mut V,
     ) -> bool {
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let (ui, mut rest) = self.split();
         let id = ui.make_persistent_id(path);
         crate::surface::Surface::window_open(id, title, open).show(ui, |ui| {
-            let mut cx =
-                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
-            view.show(&mut cx);
+            view.show(&mut rest.at(ui, path.clone()));
         })
     }
 
@@ -1793,7 +1766,7 @@ impl<'a> ShowCx<'a> {
             egui::pos2(content.center().x - width / 2.0, top),
             egui::vec2(width, 0.0),
         );
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let (ui, mut rest) = self.split();
         let id = ui.make_persistent_id(path);
         let mut picked = None;
         let mut changed = false;
@@ -1803,18 +1776,16 @@ impl<'a> ShowCx<'a> {
             open_now || escape_clear,
         )
         .show(ui, |ui| {
-            let mut cx =
-                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
             let (response, cleared) =
-                widgets::list::search_field(cx.ui(), theme, "Search commands", query);
+                widgets::list::search_field(ui, rest.theme, "Search commands", query);
             if open_now {
                 response.request_focus();
             }
             changed = response.changed() || cleared;
             if rows.is_empty() {
-                cx.empty_list(query, "No commands");
+                rest.at(ui, path.clone()).empty_list(query, "No commands");
             } else {
-                picked = widgets::palette::palette_rows(ui, rows, *selected, textures);
+                picked = widgets::palette::palette_rows(ui, rows, *selected, rest.textures);
             }
         });
         if let Some(index) = picked {
@@ -1865,19 +1836,21 @@ impl<'a> ShowCx<'a> {
         } else {
             title.to_string()
         };
-        let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let tex = match icon {
-            Some(ProcessIconView::Rgba(icon)) => textures.rgba(
+            Some(ProcessIconView::Rgba(icon)) => rest.textures.rgba(
                 ui.ctx(),
                 "process-icon",
                 icon.width,
                 icon.height,
                 &icon.rgba,
             ),
-            Some(ProcessIconView::Bytes(bytes)) => textures.bytes(ui.ctx(), "process-icon", bytes),
+            Some(ProcessIconView::Bytes(bytes)) => {
+                rest.textures.bytes(ui.ctx(), "process-icon", bytes)
+            }
             None => None,
         };
-        let accent = crate::shell::to_egui_color(theme.palette().accent);
+        let accent = crate::shell::to_egui_color(rest.theme.palette().accent);
         let mut outcome = RunningProgramOutcome::default();
         let anchor = crate::layout::centred_row(ui, |ui| {
             let icon = match tex {
@@ -1895,7 +1868,7 @@ impl<'a> ShowCx<'a> {
                 &ButtonIcon::Glyph(glyph::ERASER),
                 "Clear",
                 widgets::ButtonKind::Danger,
-                theme,
+                rest.theme,
                 has_binding,
                 "",
             ) {
@@ -1909,7 +1882,7 @@ impl<'a> ShowCx<'a> {
                          program's overlay buttons to show.",
             );
             if let Some(problem) = &problem {
-                widgets::problem_mark::problem_mark(ui, theme, problem);
+                widgets::problem_mark::problem_mark(ui, rest.theme, problem);
             }
             if !path.is_empty() {
                 let icon = glyph::FOLDER.into();
@@ -1936,7 +1909,7 @@ impl<'a> ShowCx<'a> {
                 )
                 .show(ui, |ui| {
                     let (response, cleared) =
-                        widgets::list::search_field(ui, theme, "Search windows", picker.query);
+                        widgets::list::search_field(ui, rest.theme, "Search windows", picker.query);
                     if picker.fresh {
                         response.request_focus();
                     }
@@ -1945,7 +1918,7 @@ impl<'a> ShowCx<'a> {
                         crate::layout::centred_row(ui, |ui| {
                             widgets::spinner::spinner(
                                 ui,
-                                textures,
+                                rest.textures,
                                 widgets::drawn::Points::from(sqyre_theme::Size::Icon),
                                 accent,
                             );
@@ -1963,7 +1936,7 @@ impl<'a> ShowCx<'a> {
                             .icon
                             .as_ref()
                             .and_then(|icon| {
-                                textures.rgba(
+                                rest.textures.rgba(
                                     ui.ctx(),
                                     "process-icon",
                                     icon.width,
@@ -2007,7 +1980,7 @@ impl<'a> ShowCx<'a> {
         marks: &[sqyre_ports::DesktopRect],
         hot: Option<&sqyre_ports::DesktopRect>,
     ) -> bool {
-        let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let available = ui.available_width();
         let box_size = if expanded {
             egui::vec2(available, (available * 1.5).clamp(240.0, 480.0))
@@ -2016,19 +1989,26 @@ impl<'a> ShowCx<'a> {
         };
         let (clicked, response) = widgets::image_view::log_image_view(
             ui,
-            textures,
+            rest.textures,
             state,
             image,
             widgets::image_view::LogImageMarks { marks, hot },
             box_size,
-            theme,
+            rest.theme,
         );
         if response.hovered() && !expanded {
             // Hovering a thumbnail shows it larger in its tooltip,
             // marks drawn (`action-logs.md`) — the shared preview
             // `log_find_row` uses for a find's context.
             crate::surface::Surface::tooltip(&response).show(ui, |ui| {
-                widgets::image_view::paint_hover_image(ui, textures, theme, image, marks, &[]);
+                widgets::image_view::paint_hover_image(
+                    ui,
+                    rest.textures,
+                    rest.theme,
+                    image,
+                    marks,
+                    &[],
+                );
                 ui.label(&image.label);
             });
         }
@@ -2037,7 +2017,7 @@ impl<'a> ShowCx<'a> {
 
     /// One Logs-window find row (`action-logs.md`): a selectable
     /// row that pins on click. Hovering it shows its tooltip: the
-    /// find's context image (when it has one) with its `rest`
+    /// find's context image (when it has one) with its `others`
     /// marks and its own `hot` rect stroked on top, and its screen
     /// rect in words. The outcome reports the click (pin) and
     /// the hover (its desktop outline, the caller's to sync).
@@ -2046,18 +2026,25 @@ impl<'a> ShowCx<'a> {
         label: &str,
         pinned: bool,
         image: Option<&sqyre_ports::LogImage>,
-        rest: &[sqyre_ports::DesktopRect],
+        others: &[sqyre_ports::DesktopRect],
         hot: Option<&sqyre_ports::DesktopRect>,
         screen_text: &str,
     ) -> LogFindOutcome {
-        let (ui, _view_cx, _intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         let response = widgets::list::list_row_response(ui, label, pinned);
         let hovered = response.hovered();
         if hovered {
             crate::surface::Surface::tooltip(&response).show(ui, |ui| {
                 if let Some(image) = image {
                     let hot: &[sqyre_ports::DesktopRect] = hot.map_or(&[], std::slice::from_ref);
-                    widgets::image_view::paint_hover_image(ui, textures, theme, image, rest, hot);
+                    widgets::image_view::paint_hover_image(
+                        ui,
+                        rest.textures,
+                        rest.theme,
+                        image,
+                        others,
+                        hot,
+                    );
                 }
                 ui.label(screen_text);
             });
@@ -2084,7 +2071,7 @@ impl<'a> ShowCx<'a> {
                 .into_iter()
                 .map(sqyre_domain::EntityName::<sqyre_domain::kind::Variable>::new),
         );
-        let (ui, _cx, _intents, theme, _place, textures) = self.parts();
+        let (ui, rest) = self.split();
         ui.push_id(path.clone(), |ui| {
             let tree = widgets::tree::TreeShown {
                 rows,
@@ -2092,7 +2079,7 @@ impl<'a> ShowCx<'a> {
                 known: &known,
                 run,
             };
-            widgets::tree_view(ui, textures, theme, &path, tree)
+            widgets::tree_view(ui, rest.textures, rest.theme, &path, tree)
         })
         .inner
     }

@@ -56,8 +56,8 @@ impl ShowCx<'_> {
     /// picked this frame.
     pub fn key_choice(&mut self, label: &str, current: &str) -> Option<String> {
         let options = key_options();
-        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
-        widgets::picker_frameless(ui, textures, label, current, &options)
+        let (ui, rest) = self.split();
+        widgets::picker_frameless(ui, rest.textures, label, current, &options)
     }
 
     /// A field's pair choosing among `options`, showing `current`: the
@@ -69,8 +69,8 @@ impl ShowCx<'_> {
         options: &[crate::RefOption],
     ) -> Option<String> {
         self.field_pair(label, "", |cx| {
-            let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
-            widgets::picker_frameless(ui, textures, label, current, options)
+            let (ui, rest) = cx.split();
+            widgets::picker_frameless(ui, rest.textures, label, current, options)
         })
     }
 
@@ -103,12 +103,9 @@ impl ShowCx<'_> {
 /// stack, so widget state keys by path.
 fn scoped<T>(cx: &mut ShowCx<'_>, segment: Segment, f: impl FnOnce(&mut ShowCx<'_>) -> T) -> T {
     let path = cx.child_path(segment);
-    let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-    ui.push_id(path.clone(), |ui| {
-        let mut inner = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-        f(&mut inner)
-    })
-    .inner
+    let (ui, mut rest) = cx.split();
+    ui.push_id(path.clone(), |ui| f(&mut rest.at(ui, path)))
+        .inner
 }
 
 fn ignored_keys(value: &dyn Visit) -> HashSet<&'static str> {
@@ -136,11 +133,9 @@ fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
     value.visit(&mut |spec, _| has_advanced |= is_shown(spec, &ignored, true));
     if has_advanced {
         let path = cx.path().clone();
-        let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+        let (ui, mut rest) = cx.split();
         ui.collapsing("Advanced", |ui| {
-            let mut inner =
-                ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
-            show_form_filtered(&mut inner, value, true);
+            show_form_filtered(&mut rest.at(ui, path), value, true);
         });
     }
 }
@@ -188,11 +183,9 @@ fn show_section(
 /// Run `f` inside one card (`layout.md`).
 fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
     let path = cx.path().clone();
-    let (ui, view_cx, intents, theme, place, textures) = cx.parts();
-    widgets::card::card(ui, theme, |ui| {
-        f(&mut ShowCx::new_for_walk(
-            ui, path, view_cx, intents, theme, place, textures,
-        ));
+    let (ui, mut rest) = cx.split();
+    widgets::card::card(ui, rest.theme, |ui| {
+        f(&mut rest.at(ui, path));
     });
 }
 
@@ -297,11 +290,11 @@ fn generic_edit(
             // The field's icon stands beside its first pair, its
             // problem mark between them.
             let path = row.path().clone();
-            let (ui, view_cx, intents, theme, place, textures) = row.parts();
+            let (ui, mut rest) = row.split();
+            let theme = rest.theme;
             let height = widgets::pair_height(ui, theme);
             ui.allocate_ui(egui::vec2(0.0, height), |ui| {
-                let mut lead =
-                    ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+                let mut lead = rest.at(ui, path);
                 field_mark(&mut lead, spec.label, spec.help);
                 if let Some(problem) = problem {
                     widgets::problem_mark::problem_mark(lead.ui(), theme, problem);
@@ -371,10 +364,11 @@ fn form_pair<R>(
     edit: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
     let path = cx.path().clone();
-    let (ui, view_cx, intents, theme, place, textures) = cx.parts();
+    let (ui, mut rest) = cx.split();
+    let theme = rest.theme;
     widgets::form_pair_frame(ui, theme, problem, |ui| {
         crate::layout::centred_row(ui, |ui| {
-            let mut row = ShowCx::new_for_walk(ui, path, view_cx, intents, theme, place, textures);
+            let mut row = rest.at(ui, path);
             field_mark(&mut row, label, help);
             widgets::pair_separator(row.ui(), theme);
             edit(&mut row)
@@ -503,9 +497,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let changed;
             let open;
             {
-                let (ui, view_cx, _intents, _theme, _place, textures) = cx.parts();
+                let (ui, rest) = cx.split();
                 if let Some(program) = &program {
-                    paint_program_icon(ui, textures, view_cx, program);
+                    paint_program_icon(ui, rest.textures, rest.cx, program);
                 }
                 let reserve = widgets::bare_icon_width(ui);
                 changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
@@ -659,10 +653,14 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let mut changed = false;
             let record;
             {
-                let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
-                if let Some(wire) =
-                    widgets::picker_frameless(ui, textures, spec.label, value.as_str(), &options)
-                {
+                let (ui, rest) = cx.split();
+                if let Some(wire) = widgets::picker_frameless(
+                    ui,
+                    rest.textures,
+                    spec.label,
+                    value.as_str(),
+                    &options,
+                ) {
                     if let Some(key) = Key::try_parse(&wire) {
                         *value = key;
                         changed = true;
@@ -682,9 +680,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let mut changed = false;
             let record;
             {
-                let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
+                let (ui, rest) = cx.split();
                 if let Some(wire) =
-                    widgets::picker_frameless(ui, textures, spec.label, current, &options)
+                    widgets::picker_frameless(ui, rest.textures, spec.label, current, &options)
                 {
                     *value = if wire.is_empty() {
                         None
@@ -757,15 +755,15 @@ fn coord_edit(
     let slot;
     let pick;
     {
-        let (ui, view_cx, _intents, _theme, _place, textures) = cx.parts();
+        let (ui, rest) = cx.split();
         // A reference into a program leads its editor
         // with that program's saved icon (`fields.md`).
         if let Some(program) = &program {
-            paint_program_icon(ui, textures, view_cx, program);
+            paint_program_icon(ui, rest.textures, rest.cx, program);
         }
         let reserve = widgets::bare_icon_width(ui) * 2.0;
         changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-        slot = widgets::picker_slot(ui, textures, spec.label, &options);
+        slot = widgets::picker_slot(ui, rest.textures, spec.label, &options);
         pick = widgets::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MAP_PIN),
@@ -810,13 +808,13 @@ fn item_refs_edit(
                 crate::TargetTint::None => None,
             };
             {
-                let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
-                widgets::pair_frame(ui, theme, |ui| {
+                let (ui, rest) = cx.split();
+                widgets::pair_frame(ui, rest.theme, |ui| {
                     crate::layout::centred_row(ui, |ui| {
                         // An item reference leads its editor with
                         // the item's saved icon (`fields.md`).
                         if let Some(bytes) = &look.saved_icon {
-                            paint_saved_icon(ui, textures, bytes);
+                            paint_saved_icon(ui, rest.textures, bytes);
                         }
                         let reserve = widgets::bare_icon_width(ui);
                         let edited = match tint {
@@ -836,7 +834,7 @@ fn item_refs_edit(
                             &ButtonIcon::Glyph(glyph::TRASH),
                             &format!("Remove {row_label}"),
                             widgets::ButtonKind::Danger,
-                            theme,
+                            rest.theme,
                             true,
                             "",
                         ) {
@@ -851,8 +849,8 @@ fn item_refs_edit(
             changed = true;
         }
         let options = cx.ref_options(sqyre_domain::EntityKind::Of(ProgramEntityKind::Item));
-        let (ui, _cx, _intents, _theme, _place, textures) = cx.parts();
-        if let Some(wire) = widgets::picker(ui, textures, spec.label, "", &options) {
+        let (ui, rest) = cx.split();
+        if let Some(wire) = widgets::picker(ui, rest.textures, spec.label, "", &options) {
             value.push(sqyre_domain::ItemRef::parse(&wire));
             changed = true;
         }
@@ -865,16 +863,16 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
     let mut remove_at = None;
     let mut record = false;
     {
-        let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
+        let (ui, rest) = cx.split();
         widgets::keys_row(ui, |ui| {
             for (index, key) in value.iter().enumerate() {
                 let row_label = format!("{} {}", spec.label, index + 1);
-                if widgets::key_pair(ui, theme, &row_label, key.as_str()) {
+                if widgets::key_pair(ui, rest.theme, &row_label, key.as_str()) {
                     remove_at = Some(index);
                 }
             }
             let options = key_options();
-            if let Some(wire) = widgets::picker(ui, textures, spec.label, "", &options) {
+            if let Some(wire) = widgets::picker(ui, rest.textures, spec.label, "", &options) {
                 if let Some(key) = Key::try_parse(&wire) {
                     value.push(key);
                     changed = true;
