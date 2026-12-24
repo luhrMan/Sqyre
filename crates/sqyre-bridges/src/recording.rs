@@ -47,6 +47,9 @@ struct State {
     started_at: Option<Instant>,
     /// The keys held at the last sync, so a held key records one press.
     held: HashSet<Key>,
+    /// Keys down since before the recording: letting go of one is not part
+    /// of it.
+    carried: HashSet<Key>,
 }
 
 struct Shared {
@@ -80,10 +83,19 @@ impl Recording {
 
     /// Start a recording from nothing (the pointer is kept).
     pub fn arm(&self) {
+        self.arm_over([]);
+    }
+
+    /// [`arm`](Self::arm) with `held` keys still down from whatever started
+    /// the recording; they are not recorded until pressed again.
+    pub fn arm_over(&self, held: impl IntoIterator<Item = Key>) {
+        let held: HashSet<Key> = held.into_iter().collect();
         let mut g = self.0.state.lock();
         *g = State {
             pointer: g.pointer,
             started_at: Some(Instant::now()),
+            carried: held.clone(),
+            held,
             ..State::default()
         };
         self.set_armed(&mut g, true);
@@ -168,6 +180,26 @@ impl Recording {
         true
     }
 
+    /// The record shortcut ends an armed recording; `true` when it did. The
+    /// presses still held are the shortcut's own, so they are dropped.
+    pub fn end_from_shortcut(&self) -> bool {
+        let mut g = self.0.state.lock();
+        if !g.armed {
+            return false;
+        }
+        for held in std::mem::take(&mut g.held) {
+            let press = g.events.iter().rposition(
+                |e| matches!(e, RecordEvent::Key { key, pressed: true, .. } if *key == held),
+            );
+            if let Some(i) = press.filter(|_| !g.carried.contains(&held)) {
+                g.events.remove(i);
+            }
+        }
+        g.finished = true;
+        self.set_armed(&mut g, false);
+        true
+    }
+
     /// The pressed set now: each key that went down or up since the last
     /// sync is recorded once. Esc, which ends the recording, never is. The
     /// hook calls this on every key, and the UI each frame, so a press is
@@ -184,6 +216,7 @@ impl Recording {
         let mut up: Vec<Key> = held.difference(pressed).copied().collect();
         down.sort();
         up.sort();
+        up.retain(|key| !g.carried.remove(key));
         let changes = down
             .into_iter()
             .map(|key| (key, true))

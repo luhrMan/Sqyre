@@ -31,9 +31,24 @@ impl HooksError {
     }
 }
 
+/// What the app does with what the hooks report.
+pub struct HookSink {
+    /// Runs after every key has reached the bridges, with the stop and macro
+    /// chords it fired (often none), and for each shortcut the desktop
+    /// delivers.
+    pub on_key: Arc<dyn Fn(Fired) + Send + Sync>,
+    /// Gets why the watch ended early.
+    pub on_end: Arc<dyn Fn(HooksError) + Send + Sync>,
+    /// Gets lines for the app's log.
+    pub on_note: Arc<dyn Fn(String) + Send + Sync>,
+}
+
 /// The running OS hooks; dropping it stops them.
 pub struct OsHooks {
     _tap: TapHandle,
+    /// Wayland's desktop shortcuts, over the same bridges.
+    #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
+    _shortcuts: Option<crate::linux_portal_shortcuts::PortalShortcuts>,
 }
 
 /// Where a hook event goes: the router, then whoever acts on a key.
@@ -43,14 +58,30 @@ struct Feed {
 }
 
 impl OsHooks {
-    /// Route the OS hooks' events over `bridges`. `on_key` runs after
-    /// every key has reached them, with the stop and macro chords it
-    /// fired (often none); `on_end` gets why the watch ended early.
-    pub fn start(
+    /// Route the OS hooks' events over `bridges`, reporting to `sink`.
+    pub fn start(bridges: Bridges, sink: HookSink) -> Result<Self, HooksError> {
+        let tap = Self::watch(bridges.clone(), Arc::clone(&sink.on_key), sink.on_end)?;
+        #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
+        let shortcuts = crate::linux_uses_evdev_grab().then(|| {
+            crate::linux_portal_shortcuts::PortalShortcuts::spawn(
+                bridges,
+                sink.on_key,
+                sink.on_note,
+            )
+        });
+        Ok(Self {
+            _tap: tap,
+            #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
+            _shortcuts: shortcuts,
+        })
+    }
+
+    /// The key and button watch alone.
+    fn watch(
         bridges: Bridges,
         on_key: Arc<dyn Fn(Fired) + Send + Sync>,
         on_end: Arc<dyn Fn(HooksError) + Send + Sync>,
-    ) -> Result<Self, HooksError> {
+    ) -> Result<TapHandle, HooksError> {
         let moves = bridges.clone();
         let pointer = bridges.pointer.clone();
         let feed = Arc::new(Feed {
@@ -65,8 +96,7 @@ impl OsHooks {
                 on_end(HooksError::Ended(e));
             }),
         };
-        let tap = OsHotkeys::tap(tap).map_err(HooksError::Start)?;
-        Ok(Self { _tap: tap })
+        OsHotkeys::tap(tap).map_err(HooksError::Start)
     }
 
     /// The OS hook [`start`](Self::start) watches in this session.
@@ -74,21 +104,21 @@ impl OsHooks {
         session_backend()
     }
 
-    /// Start the hooks, stop them, and report why they could not watch.
+    /// Start the watch, stop it, and report why they could not watch.
     ///
-    /// On Linux the watch opens its devices on its own thread, so `start`
+    /// On Linux the watch opens its devices on its own thread, so starting
     /// alone says nothing about them. It opens them before it first looks
-    /// for a stop, and dropping the hooks waits for that thread, so a
+    /// for a stop, and dropping it waits for that thread, so a
     /// failure to open is always in by then.
     pub fn check() -> Result<(), HooksError> {
         let ended = Arc::new(Mutex::new(None));
         let slot = Arc::clone(&ended);
-        let hooks = Self::start(
+        let tap = Self::watch(
             Bridges::new(ContinueSource::Keys),
             Arc::new(|_| {}),
             Arc::new(move |e| *slot.lock() = Some(e)),
         )?;
-        drop(hooks);
+        drop(tap);
         let ended = ended.lock().take();
         ended.map_or(Ok(()), Err)
     }

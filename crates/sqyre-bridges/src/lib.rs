@@ -11,6 +11,7 @@
 
 mod chord;
 mod continue_wait;
+mod desktop_shortcuts;
 mod macro_chords;
 mod pending;
 mod pointer;
@@ -21,6 +22,7 @@ mod stop;
 
 pub use chord::Chord;
 pub use continue_wait::{ContinueSource, ContinueWait};
+pub use desktop_shortcuts::{is_macro_offer, shortcut_offers, DesktopShortcuts, ShortcutOffer};
 pub use macro_chords::{ChordBinding, MacroChords, ShortcutEdge};
 pub use pending::{partition_pending, ChordGroup, Pending};
 pub use pointer::{PanicKey, PointerButtons};

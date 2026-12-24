@@ -1,11 +1,11 @@
-//! Wayland macro chords through `org.freedesktop.portal.GlobalShortcuts`.
+//! Desktop shortcuts through `org.freedesktop.portal.GlobalShortcuts` (Wayland).
 //!
 //! BindShortcuts makes GNOME / KDE show their own "add shortcuts" dialog; the
 //! compositor then owns those keys (the user can rebind them) and reports
 //! Activated / Deactivated. ConfigureShortcuts (portal v2) reopens that editor.
-//! Chords the desktop did not accept stay on the evdev matcher.
+//! Chords the desktop did not accept stay with the hook. What is offered, and
+//! what a delivered shortcut does, is `sqyre_bridges`' to decide.
 
-use crate::macro_hotkeys::{MacroHotkeyBinding, MacroHotkeyBridge, ShortcutEdge};
 use crate::system_shortcuts::SystemShortcutsStatus;
 use ashpd::desktop::global_shortcuts::{
     BindShortcutsOptions, ConfigureShortcutsOptions, GlobalShortcuts, NewShortcut,
@@ -13,8 +13,11 @@ use ashpd::desktop::global_shortcuts::{
 use ashpd::desktop::{ResponseError, Session};
 use futures_util::{stream, StreamExt};
 use parking_lot::Mutex;
+use sqyre_bridges::{
+    is_macro_offer, shortcut_offers, Bridges, Chord, DesktopShortcuts, Fired, ShortcutEdge,
+    ShortcutOffer,
+};
 use sqyre_domain::Key;
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,7 +25,8 @@ use std::time::{Duration, Instant};
 /// Same id as `sqyre-app` / `sqyre-capture` (`com.sqyre.app.desktop`).
 const PORTAL_APP_ID: &str = "com.sqyre.app";
 const TICK: Duration = Duration::from_millis(250);
-/// Bindings must stay unchanged this long before the session is rebound.
+/// The offers must stay unchanged this long before the desktop is asked, so
+/// an edit, or the app still loading, does not show its dialog twice.
 const REBIND_QUIET: Duration = Duration::from_millis(750);
 
 static STATUS: Mutex<SystemShortcutsStatus> = Mutex::new(SystemShortcutsStatus::Unavailable);
@@ -76,38 +80,39 @@ async fn register_host_app() -> Result<(), crate::HotkeyError> {
     ))
 }
 
-/// Start the portal backend (replaces any previous run).
-pub(crate) fn spawn(
-    bridge: MacroHotkeyBridge,
-    on_fire: Arc<dyn Fn(String) + Send + Sync>,
-    on_warn: Arc<dyn Fn(String) + Send + Sync>,
-) {
-    let run = Run(RUN.fetch_add(1, Ordering::SeqCst) + 1);
-    let on_warn_spawn = Arc::clone(&on_warn);
-    let spawned = std::thread::Builder::new()
-        .name("sqyre-shortcuts".into())
-        .spawn(move || pollster::block_on(run.main(&bridge, &*on_fire, &*on_warn_spawn)));
-    if let Err(e) = spawned {
-        (on_warn)(format!("sqyre-hotkeys: portal shortcuts thread: {e}"));
+/// The running portal backend; dropping it hands every chord back to the hook.
+pub(crate) struct PortalShortcuts {
+    bridges: Bridges,
+}
+
+impl PortalShortcuts {
+    /// Start the backend (replaces any previous run). `on_fire` gets what
+    /// each delivered shortcut did, and `on_note` lines for the log.
+    pub(crate) fn spawn(
+        bridges: Bridges,
+        on_fire: Arc<dyn Fn(Fired) + Send + Sync>,
+        on_note: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Self {
+        let note = Arc::clone(&on_note);
+        let run = Run(RUN.fetch_add(1, Ordering::SeqCst) + 1);
+        let shared = bridges.clone();
+        let spawned = std::thread::Builder::new()
+            .name("sqyre-shortcuts".into())
+            .spawn(move || pollster::block_on(run.main(&shared, &*on_fire, &*note)));
+        if let Err(e) = spawned {
+            on_note(format!("shortcuts: portal thread: {e}"));
+        }
+        Self { bridges }
     }
 }
 
-/// Stop the backend and hand every chord back to the evdev matcher.
-pub(crate) fn stop(bridge: &MacroHotkeyBridge) {
-    RUN.fetch_add(1, Ordering::SeqCst);
-    bridge.set_system_owned(HashSet::new());
-    *STATUS.lock() = SystemShortcutsStatus::Unavailable;
-    CONFIGURABLE.store(false, Ordering::SeqCst);
-}
-
-/// What the portal sees of a binding; trigger mode only matters when firing.
-type BindKey = Vec<(String, Vec<Key>)>;
-
-fn bind_key(bindings: &[MacroHotkeyBinding]) -> BindKey {
-    bindings
-        .iter()
-        .map(|b| (b.macro_name.clone(), b.chord.clone()))
-        .collect()
+impl Drop for PortalShortcuts {
+    fn drop(&mut self) {
+        RUN.fetch_add(1, Ordering::SeqCst);
+        DesktopShortcuts::new(self.bridges.clone()).set_owned([]);
+        *STATUS.lock() = SystemShortcutsStatus::Unavailable;
+        CONFIGURABLE.store(false, Ordering::SeqCst);
+    }
 }
 
 enum Outcome {
@@ -134,34 +139,25 @@ impl Run {
         }
     }
 
-    fn set_owned(self, bridge: &MacroHotkeyBridge, owned: HashSet<String>) {
+    fn set_owned<'a>(self, desktop: &DesktopShortcuts, ids: impl IntoIterator<Item = &'a str>) {
         if self.alive() {
-            bridge.set_system_owned(owned);
+            desktop.set_owned(ids);
         }
     }
 
-    async fn main(
-        self,
-        bridge: &MacroHotkeyBridge,
-        on_fire: &dyn Fn(String),
-        on_warn: &dyn Fn(String),
-    ) {
+    async fn main(self, bridges: &Bridges, on_fire: &dyn Fn(Fired), note: &dyn Fn(String)) {
         // Register must be the first method on the shared portal connection.
         // A failed register does not cache an id; the next method (here,
         // GlobalShortcuts) would cache an empty one and the macro permission
         // dialog stays "unknown application".
         if let Err(e) = register_host_app().await {
-            on_warn(format!(
-                "sqyre-hotkeys: portal app id not registered ({e}); using evdev"
-            ));
+            note(format!("shortcuts: portal app id not registered ({e})"));
             return;
         }
         let proxy = match GlobalShortcuts::new().await {
             Ok(proxy) => proxy,
             Err(e) => {
-                on_warn(format!(
-                    "sqyre-hotkeys: GlobalShortcuts portal unavailable ({e}); using evdev"
-                ));
+                note(format!("shortcuts: GlobalShortcuts unavailable ({e})"));
                 return;
             }
         };
@@ -169,35 +165,42 @@ impl Run {
         if self.alive() {
             CONFIGURABLE.store(version >= 2, Ordering::SeqCst);
         }
+        note(format!("shortcuts: GlobalShortcuts version {version}"));
 
-        let mut declined: Option<BindKey> = None;
+        let mut desktop = DesktopShortcuts::new(bridges.clone());
+        let mut asked = false;
+        let mut declined: Option<Vec<ShortcutOffer>> = None;
         while self.alive() {
-            let bindings = bridge.bindings();
-            let key = bind_key(&bindings);
+            let offers = settled_offers(bridges).await;
             let reask = OPEN_REQUESTED.swap(false, Ordering::SeqCst);
-            if bindings.is_empty() || (declined.as_ref() == Some(&key) && !reask) {
-                if bindings.is_empty() {
-                    self.set_owned(bridge, HashSet::new());
-                    self.set_status(SystemShortcutsStatus::Active { bound: 0 });
-                }
+            asked |= reask;
+            // The desktop may show a dialog, so wait for a reason to ask.
+            if !asked && !offers.iter().any(is_macro_offer) {
+                self.set_status(SystemShortcutsStatus::Idle);
                 async_io::Timer::after(TICK).await;
                 continue;
             }
-            match self
-                .bind_and_listen(&proxy, bridge, on_fire, on_warn, &bindings)
-                .await
-            {
+            // From here on stop and record stay offered, macros or not.
+            asked = true;
+            if declined.as_ref() == Some(&offers) && !reask {
+                async_io::Timer::after(TICK).await;
+                continue;
+            }
+            let outcome = self
+                .bind_and_listen(&proxy, bridges, &mut desktop, on_fire, note, &offers)
+                .await;
+            // No session delivers anything now: the hook takes the chords
+            // back while the desktop asks again.
+            self.set_owned(&desktop, []);
+            match outcome {
                 Ok(Outcome::Rebind) => declined = None,
                 Ok(Outcome::Declined) => {
-                    self.set_owned(bridge, HashSet::new());
+                    note("shortcuts: the desktop's dialog was dismissed".into());
                     self.set_status(SystemShortcutsStatus::Declined);
-                    declined = Some(key);
+                    declined = Some(offers);
                 }
                 Err(e) => {
-                    on_warn(format!(
-                        "sqyre-hotkeys: GlobalShortcuts failed ({e}); using evdev"
-                    ));
-                    self.set_owned(bridge, HashSet::new());
+                    note(format!("shortcuts: GlobalShortcuts failed ({e})"));
                     self.set_status(SystemShortcutsStatus::Failed(e.to_string()));
                     return;
                 }
@@ -208,21 +211,22 @@ impl Run {
     async fn bind_and_listen(
         self,
         proxy: &GlobalShortcuts,
-        bridge: &MacroHotkeyBridge,
-        on_fire: &dyn Fn(String),
-        on_warn: &dyn Fn(String),
-        bindings: &[MacroHotkeyBinding],
+        bridges: &Bridges,
+        desktop: &mut DesktopShortcuts,
+        on_fire: &dyn Fn(Fired),
+        note: &dyn Fn(String),
+        offers: &[ShortcutOffer],
     ) -> Result<Outcome, ashpd::Error> {
         let activated = proxy.receive_activated().await?;
         let deactivated = proxy.receive_deactivated().await?;
         let session = proxy
             .create_session(ashpd::desktop::CreateSessionOptions::default())
             .await?;
-        let shortcuts: Vec<NewShortcut> = bindings
+        let shortcuts: Vec<NewShortcut> = offers
             .iter()
-            .map(|b| {
-                NewShortcut::new(&b.macro_name, format!("Run macro “{}”", b.macro_name))
-                    .preferred_trigger(xdg_trigger(&b.chord).as_deref())
+            .map(|o| {
+                NewShortcut::new(&o.id, &o.description)
+                    .preferred_trigger(o.chord.as_ref().and_then(xdg_trigger).as_deref())
             })
             .collect();
         self.set_status(SystemShortcutsStatus::Waiting);
@@ -241,18 +245,20 @@ impl Run {
                 return Err(e);
             }
         };
-        let owned: HashSet<String> = bound
+        // One listed with no keys was not given any, so it stays with the hook.
+        let owned: Vec<&str> = bound
             .shortcuts()
             .iter()
-            .map(|s| s.id().to_string())
+            .filter(|s| !s.trigger_description().is_empty())
+            .map(|s| s.id())
             .collect();
-        on_warn(format!(
-            "sqyre-hotkeys: GlobalShortcuts bound {}/{} macro hotkeys",
+        note(format!(
+            "shortcuts: the desktop delivers {} of {}",
             owned.len(),
-            bindings.len()
+            offers.len()
         ));
         self.set_status(SystemShortcutsStatus::Active { bound: owned.len() });
-        self.set_owned(bridge, owned);
+        self.set_owned(desktop, owned);
 
         let events = stream::select(
             stream::select(
@@ -264,14 +270,13 @@ impl Run {
             async_io::Timer::interval(TICK).map(|_| Event::Tick),
         );
         let mut events = std::pin::pin!(events);
-        let bound_key = bind_key(bindings);
         let mut changed_since: Option<Instant> = None;
         let outcome = loop {
             let Some(event) = events.next().await else {
                 break Outcome::Rebind;
             };
             match event {
-                Event::Edge(id, edge) => bridge.on_system_shortcut(&id, edge, on_fire),
+                Event::Edge(id, edge) => on_fire(desktop.on_shortcut(&id, edge)),
                 Event::Tick => {
                     if !self.alive() {
                         break Outcome::Rebind;
@@ -281,10 +286,10 @@ impl Run {
                             break Outcome::Rebind;
                         }
                         if let Err(e) = configure(proxy, &session).await {
-                            on_warn(format!("sqyre-hotkeys: ConfigureShortcuts failed ({e})"));
+                            note(format!("shortcuts: ConfigureShortcuts failed ({e})"));
                         }
                     }
-                    if bind_key(&bridge.bindings()) == bound_key {
+                    if shortcut_offers(bridges) == offers {
                         changed_since = None;
                     } else if changed_since.get_or_insert_with(Instant::now).elapsed()
                         >= REBIND_QUIET
@@ -299,6 +304,19 @@ impl Run {
     }
 }
 
+/// The offers, once unchanged for [`REBIND_QUIET`].
+async fn settled_offers(bridges: &Bridges) -> Vec<ShortcutOffer> {
+    let mut offers = shortcut_offers(bridges);
+    loop {
+        async_io::Timer::after(REBIND_QUIET).await;
+        let now = shortcut_offers(bridges);
+        if now == offers {
+            return offers;
+        }
+        offers = now;
+    }
+}
+
 async fn configure(
     proxy: &GlobalShortcuts,
     session: &Session<GlobalShortcuts>,
@@ -310,10 +328,10 @@ async fn configure(
 
 /// Sqyre chord → XDG "shortcuts" trigger (`CTRL+SHIFT+a`). `None` when the
 /// chord has no single non-modifier key; the desktop then asks the user for one.
-fn xdg_trigger(chord: &[Key]) -> Option<String> {
+fn xdg_trigger(chord: &Chord) -> Option<String> {
     let mut mods: Vec<&str> = Vec::new();
     let mut key: Option<&str> = None;
-    for &k in chord {
+    for &k in chord.keys() {
         let modifier = match k {
             Key::Ctrl | Key::RCtrl => Some("CTRL"),
             Key::Alt | Key::RAlt => Some("ALT"),
@@ -450,10 +468,12 @@ fn xkb_keysym(key: Key) -> &'static str {
 mod tests {
     use super::*;
 
-    fn chord(keys: &[&str]) -> Vec<Key> {
-        keys.iter()
+    fn chord(keys: &[&str]) -> Chord {
+        let keys: Vec<Key> = keys
+            .iter()
             .map(|k| Key::try_parse(k).expect("known key"))
-            .collect()
+            .collect();
+        Chord::new(&keys)
     }
 
     #[test]

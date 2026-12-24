@@ -202,14 +202,6 @@ impl HotkeyService for OsHotkeys {
         self.stop();
         let stop = Arc::clone(&self.stop);
         stop.store(false, Ordering::SeqCst);
-        #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
-        if linux_uses_evdev_grab() {
-            crate::linux_portal_shortcuts::spawn(
-                self.bridges.macro_hotkeys.clone(),
-                Arc::clone(&callbacks.on_macro_hotkey),
-                Arc::clone(&callbacks.on_warn),
-            );
-        }
         let on_warn = Arc::clone(&callbacks.on_warn);
         let router = HookRouter::new(Arc::clone(&stop), callbacks, self.bridges.clone());
         let handle = thread::Builder::new()
@@ -226,8 +218,6 @@ impl HotkeyService for OsHotkeys {
 
     fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
-        crate::linux_portal_shortcuts::stop(&self.bridges.macro_hotkeys);
         // Both watches poll with a short timeout, so the thread ends soon after `stop`.
         if let Some(handle) = self.join.lock().take() {
             let _ = handle.join();

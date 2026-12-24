@@ -43,7 +43,7 @@ pub use router::HookEvent;
 mod os_hooks;
 
 #[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
-pub use os_hooks::{HooksError, OsHooks};
+pub use os_hooks::{HookSink, HooksError, OsHooks};
 
 #[cfg(all(feature = "hooks", any(target_os = "linux", target_os = "windows")))]
 mod tap;

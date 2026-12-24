@@ -283,7 +283,7 @@ Exit `0` means every required capability is `ok` or `skip`, `1` that one failed,
 | Capture | portal ScreenCast + PipeWire (`portal-capture`) | — |
 | Window list / focus | foreign-toplevel, AT-SPI fallback | GNOME has no foreign-toplevel |
 | Input | portal RemoteDesktop EIS | needs Allow Remote Interaction; no uinput fallback |
-| Hotkeys | portal GlobalShortcuts, evdev fallback | evdev needs `/dev/input` access |
+| Hotkeys | evdev; portal GlobalShortcuts where offered (`portal-shortcuts`) | evdev needs `/dev/input` access; the portal cannot record keys |
 | Outline / grab | wlr-layer-shell | not on GNOME |
 
 Portal grants persist through restore tokens; the app id `com.sqyre.app` must match the Flatpak id.
