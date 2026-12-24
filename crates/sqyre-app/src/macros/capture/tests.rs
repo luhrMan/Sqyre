@@ -776,11 +776,17 @@ fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
     assert!(says(&app, "Add or cancel the last recording first"));
 
     app.apply(vec![Intent::Close(recorded_path())]);
-    app.launch_selected();
+    // A run job parked until released below, so the run is still going
+    // in the frame that takes the press.
+    let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();
+    app.running = Some(app.core.platform.jobs.spawn(move || {
+        let _ = released_rx.recv();
+    }));
     press(&mut app);
     assert!(says(&app, "Stop the run to record"));
 
     app.running = None;
+    drop(released_tx);
     app.selected_macro = None;
     press(&mut app);
     assert!(says(&app, "Select a macro to record into"));
