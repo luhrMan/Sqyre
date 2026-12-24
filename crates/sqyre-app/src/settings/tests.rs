@@ -1,0 +1,252 @@
+//! Tests of the Settings page: its sections and search, saving settings when they
+
+use sqyre_domain::NameKey;
+use sqyre_persist::DataDir;
+use sqyre_ui::{App, Intent, Path, Segment, SortDir};
+
+use crate::test_support::fixture_app;
+use crate::view::{PageKind, SettingsSection};
+use crate::SqyreApp;
+
+#[test]
+fn settings_save_only_when_they_change() {
+    let (mut app, dir) = fixture_app();
+    let file = dir.path().join("data/settings.yaml");
+    app.apply(vec![]);
+    app.apply(vec![]);
+    assert!(!file.exists(), "an unchanged settings writes nothing");
+    app.macro_sort = SortDir::Descending;
+    app.apply(vec![]);
+    let text = std::fs::read_to_string(&file).expect("settings saved");
+    assert!(text.contains("macro_sort: descending"), "{text}");
+    assert_eq!(app.settings, app.settings_saved);
+    app.apply(vec![]);
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        text,
+        "a second unchanged batch rewrites nothing"
+    );
+}
+
+#[test]
+fn the_panic_key_reaches_the_bridges_on_change() {
+    let (mut app, _dir) = fixture_app();
+    assert_eq!(
+        app.bridges.panic_key.get(),
+        Some(sqyre_domain::Key::Esc),
+        "the default panic key is synced at load"
+    );
+    app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    app.apply(vec![]);
+    assert_eq!(
+        app.bridges.panic_key.get(),
+        None,
+        "an unknown panic key is no panic key"
+    );
+}
+
+#[test]
+fn an_unusable_settings_value_loads_as_written_and_is_reported() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(
+        data.settings_file(),
+        "runtime:\n  loop_limit: 0\n  panic_key: nonsensekey\n",
+    )
+    .expect("settings file");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    assert_eq!(app.settings.runtime.loop_limit, 0);
+    let problems = app.problems.lock();
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert!(
+        messages.iter().any(|m| m.contains("loop limit is 0")),
+        "per-field problem at its walk path: {messages:?}"
+    );
+}
+
+/// A settings save that fails says so, instead of dropping
+/// the error (settings-preferences.md).
+#[test]
+fn settings_save_failure_is_reported() {
+    let (mut app, _dir) = fixture_app();
+    let file = app.data_dir.settings_file();
+    let _ = std::fs::remove_file(&file);
+    std::fs::create_dir(&file).expect("settings path blocked by a directory");
+    app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    app.apply(vec![]);
+    let problems = app.problems.lock();
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("Failed to save settings")),
+        "the failed save is reported: {messages:?}"
+    );
+}
+
+/// The panic key row shows its error until a usable key is
+/// recorded or it is turned off (settings-preferences.md).
+#[test]
+fn unknown_panic_key_row_says_so() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(data.settings_file(), "runtime:\n  panic_key: nonsensekey\n")
+        .expect("settings file");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    assert!(
+        harness.has_label_contains("Unknown key \"nonsensekey\""),
+        "the panic key row shows why it cannot be used"
+    );
+}
+
+/// The Settings page: sections left, basic centre, advanced
+/// right; edits are live and save when settled.
+#[test]
+fn settings_page_edits_live_and_saves_when_settled() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    assert_eq!(harness.state().page, PageKind::Settings);
+    for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
+        assert!(harness.has_label(label), "section {label} in nav");
+    }
+    assert!(
+        !harness.rects_containing("Loop limit").is_empty(),
+        "basic field in the centre"
+    );
+    assert!(
+        !harness.rects_containing("Worker threads").is_empty(),
+        "advanced field on the right"
+    );
+    // A live edit saves after the batch, with no draft in between.
+    {
+        let state = harness.state_mut();
+        state.settings.runtime.loop_limit = 5;
+        state.apply(vec![]);
+    }
+    harness.run_steps(1);
+    let state = harness.state();
+    let text = std::fs::read_to_string(state.data_dir.settings_file()).expect("saved");
+    assert!(text.contains("loop_limit: 5"), "{text}");
+    // The panic row shows the stored key and can turn it off.
+    assert!(harness.has_label_contains("Panic key"));
+    harness.click_label("Turn off");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(state.settings.runtime.panic_key, None);
+    assert_eq!(state.bridges.panic_key.get(), None);
+}
+
+/// An unusable stored value marks its row on the Settings page.
+#[test]
+fn settings_page_marks_an_unusable_value() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(data.settings_file(), "runtime:\n  loop_limit: 0\n").expect("settings");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    assert!(
+        !harness.rects_containing("⚠").is_empty(),
+        "the unusable loop limit is marked"
+    );
+}
+
+/// Settings search filters sections by everyday words; the Data
+/// section's reload reads the library from disk again.
+#[test]
+fn settings_search_and_reload() {
+    let (app, dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "backup");
+    harness.run_steps(2);
+    assert!(harness.has_label("Data"), "backup finds Data");
+    assert!(!harness.has_label("Appearance"), "others filtered out");
+    harness.click_label("Data");
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().selected_section,
+        SettingsSection::Data,
+        "section selected"
+    );
+    // External edit on disk, then reload.
+    let data_dir = DataDir::at(dir.path().join("data"));
+    std::fs::write(
+        data_dir.db_file(),
+        "macros:\n  External:\n    root:\n      type: loop\n      name: root\nprograms: {}\n",
+    )
+    .unwrap();
+    harness.state_mut().apply(vec![Intent::Edited(
+        Path::root().child(Segment::Field("settings-reload")),
+    )]);
+    assert!(
+        harness
+            .state()
+            .handle
+            .library()
+            .macro_(&NameKey::of("External"))
+            .is_some(),
+        "reloaded from disk"
+    );
+}
+
+/// The settings search's "advanced" names every Advanced knob
+/// (lists.md): sections holding one stay — General first, so
+/// selected — sections with none go, and the knob itself
+/// shows in the right panel, which never collapses it.
+#[test]
+fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "advanced");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(
+        state.settings_sections.contains(&SettingsSection::General),
+        "General holds advanced knobs"
+    );
+    assert!(
+        state.settings_sections.contains(&SettingsSection::Data),
+        "Data holds advanced knobs"
+    );
+    assert!(
+        !state.settings_sections.contains(&SettingsSection::Sound),
+        "Sound holds none"
+    );
+    assert!(
+        !state
+            .settings_sections
+            .contains(&SettingsSection::Permissions),
+        "Permissions holds none"
+    );
+    assert_eq!(
+        state.selected_section,
+        SettingsSection::General,
+        "the first match is selected"
+    );
+    assert!(
+        !harness.rects_containing("Worker threads").is_empty(),
+        "the advanced knob shows in the right panel"
+    );
+    assert!(
+        !harness.has_label("Sound"),
+        "Sound's nav row is filtered out"
+    );
+}

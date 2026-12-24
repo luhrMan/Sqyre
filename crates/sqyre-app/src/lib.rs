@@ -14,9 +14,11 @@ mod env;
 mod field_path;
 mod files;
 mod overlay;
+mod permissions;
 mod recorder;
 mod seed;
 mod services;
+mod settings;
 #[cfg(test)]
 mod test_support;
 mod tray;
@@ -43,7 +45,6 @@ use sqyre_ports::{
     FileFilter, FilePickError, FilePickRequest, FocusError, InputError, PickOutcome, ProcessIcon,
     RunCatalog, Tray, TrayCommand, WindowInfo,
 };
-use sqyre_theme::{Palette, Theme};
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, App, ButtonIcon, Command, Frame, FrameCx, ImageViewState,
     Intent, JobId, Jobs, MaskScrimState, PaletteRowView, Path, Problems, ProcessIconView, Segment,
@@ -59,6 +60,7 @@ use catalog::{
 use field_path::{
     coord_target_at, key_field_at, ref_field_at, set_coord_field, set_key_field, set_ref_field,
 };
+use permissions::mark_portal_revoked;
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
     broken_path, broken_program_path, build_log_rows, chooser_path, macro_settings_path,
@@ -1436,167 +1438,6 @@ impl SqyreApp {
         self.problems.lock().error(scope, message);
     }
 
-    /// Push the settings' panic key to the bridges, but only when it
-    /// changed: settings reach runtime objects on change, never per frame.
-    fn sync_panic_key(&mut self) {
-        let effective = self.settings.runtime.panic_key_effective();
-        if self.pushed_panic != Some(effective) {
-            self.bridges.panic_key.set(effective);
-            self.pushed_panic = Some(effective);
-        }
-    }
-
-    /// The app's look, built from the persisted appearance preferences:
-    /// font sizes clamped at this point of use, the accent colour when
-    /// it parses, else the brand palette.
-    fn current_theme(&self) -> Theme {
-        use sqyre_persist::settings::bounds;
-        let ui = &self.settings.ui;
-        let palette = match sqyre_domain::parse_hex_color(ui.accent_color.trim()) {
-            Some([r, g, b, _]) => Palette::new(sqyre_theme::Color::rgb(r, g, b)),
-            None => Palette::brand(),
-        };
-        let base = bounds::UI_FONT_SIZE.clamp(ui.ui_font_size) as f32;
-        let mono = bounds::MONO_FONT_SIZE.clamp(ui.mono_font_size) as f32;
-        let density = match ui.density.effective() {
-            sqyre_persist::UiDensity::Compact => sqyre_theme::Density::Compact,
-            sqyre_persist::UiDensity::Normal => sqyre_theme::Density::Normal,
-            sqyre_persist::UiDensity::Spacious => sqyre_theme::Density::Spacious,
-        };
-        Theme::new(palette, base, mono, density)
-    }
-
-    /// Recompute the visible settings sections from the search query
-    /// (section label/keywords, or any field's label/help in it).
-    fn recompute_settings_sections(&mut self) {
-        fn specs(section: SettingsSection) -> &'static [sqyre_domain::FieldSpec] {
-            match section {
-                SettingsSection::General => {
-                    <sqyre_persist::RuntimeSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Appearance => {
-                    <sqyre_persist::UiSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Overlay => {
-                    <sqyre_persist::OverlaySettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Sound => {
-                    <sqyre_persist::SoundSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Permissions => &[],
-                SettingsSection::Data => {
-                    <sqyre_persist::DataSettings as sqyre_domain::Fields>::FIELDS
-                }
-            }
-        }
-        let query = self.settings_query.clone();
-        self.settings_sections = SettingsSection::ALL
-            .iter()
-            .copied()
-            .filter(|section| {
-                query.trim().is_empty()
-                    || name_matches(&query, section.label())
-                    || section.keywords().iter().any(|k| name_matches(&query, k))
-                    || specs(*section).iter().any(|spec| {
-                        name_matches(&query, spec.label) || name_matches(&query, spec.help)
-                    })
-                    // "advanced" names every Advanced knob
-                    // (lists.md): a section holding one stays,
-                    // its advanced panel showing them unwrapped.
-                    || (name_matches(&query, "advanced")
-                        && specs(*section).iter().any(|spec| spec.advanced))
-            })
-            .collect();
-        if !self.settings_sections.contains(&self.selected_section) {
-            if let Some(first) = self.settings_sections.first() {
-                self.selected_section = *first;
-            }
-        }
-    }
-
-    /// Keep the settings problems in sync with the stored values:
-    /// one problem per unusable row, at its field's walk path,
-    /// removed when the value is fixed.
-    fn sync_settings_problems(&mut self) {
-        fn spec_for(
-            section: SettingsSection,
-            key: &str,
-        ) -> Option<&'static sqyre_domain::FieldSpec> {
-            let specs: &'static [sqyre_domain::FieldSpec] = match section {
-                SettingsSection::General => {
-                    <sqyre_persist::RuntimeSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Appearance => {
-                    <sqyre_persist::UiSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Overlay => {
-                    <sqyre_persist::OverlaySettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Sound => {
-                    <sqyre_persist::SoundSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Permissions => &[],
-                SettingsSection::Data => {
-                    <sqyre_persist::DataSettings as sqyre_domain::Fields>::FIELDS
-                }
-            };
-            let _ = key;
-            specs.iter().find(|spec| spec.key == key)
-        }
-        let desired: Vec<(Path, String)> = self
-            .settings
-            .unusable_rows()
-            .iter()
-            .filter_map(|row| {
-                let (group, key) = row.field.split_once('.')?;
-                let section = match group {
-                    "runtime" => SettingsSection::General,
-                    "ui" => SettingsSection::Appearance,
-                    "overlay" => SettingsSection::Overlay,
-                    "sound" => SettingsSection::Sound,
-                    "data" => SettingsSection::Data,
-                    _ => return None,
-                };
-                let advanced = spec_for(section, key).is_some_and(|spec| spec.advanced);
-                let panel = if advanced { "advanced" } else { "basic" };
-                // The walk path's field segment is the spec key; for
-                // skipped fields (the panic key) it is the field name.
-                let field_key: &'static str = spec_for(section, key)
-                    .map(|spec| spec.key)
-                    .unwrap_or_else(|| match key {
-                        "panic_key" => "panic_key",
-                        _ => "",
-                    });
-                if field_key.is_empty() {
-                    return None;
-                }
-                Some((
-                    Path::named("page")
-                        .child(Segment::Named(panel))
-                        .child(Segment::Field(field_key)),
-                    row.message.clone(),
-                ))
-            })
-            .collect();
-        let mut problems = self.problems.lock();
-        for (path, message) in &self.reported_settings {
-            if !desired.contains(&(path.clone(), message.clone())) {
-                problems.retain_not_at(path);
-            }
-        }
-        for (path, message) in &desired {
-            if !self
-                .reported_settings
-                .iter()
-                .any(|(p, m)| p == path && m == message)
-            {
-                problems.retain_not_at(path);
-                problems.error(path.clone(), message.clone());
-            }
-        }
-        self.reported_settings = desired;
-    }
-
     /// The picker view for the open reference field, when it
     /// still resolves in the selected action's draft (`shell.md`).
     fn ref_picker_view(&mut self) -> Option<view::RefPickerView> {
@@ -2413,27 +2254,6 @@ impl SqyreApp {
                 .error(Path::root(), format!("Could not seed General: {message}"));
         }
         self.refresh_derived();
-    }
-
-    /// Save the settings when they settled: after an applied intent
-    /// batch, only when they differ from the last save — and once per
-    /// distinct value, so a failing save is reported once, not per frame.
-    fn save_settings_if_changed(&mut self) {
-        if self.settings_blocked
-            || self.settings == self.settings_saved
-            || self.settings == self.settings_attempted
-        {
-            return;
-        }
-        self.settings_attempted = self.settings.clone();
-        match self.settings.save(&self.data_dir) {
-            Ok(()) => {
-                self.settings_saved = self.settings.clone();
-                self.push_detection_setting();
-                self.overlay_dirty = true;
-            }
-            Err(error) => self.report(Path::root(), format!("Failed to save settings: {error}")),
-        }
     }
 
     /// Adopt an overlay button's run (launched from the kit
@@ -4384,47 +4204,6 @@ impl SqyreApp {
             .count();
         self.logs_zoom_states
             .resize_with(images, ImageViewState::default);
-    }
-
-    /// Poll a finished permissions probe job into its rows.
-    fn poll_permissions(&mut self) {
-        let Some(id) = self.permissions_job else {
-            return;
-        };
-        if !self.jobs.is_done(id) {
-            return;
-        }
-        self.permissions_job = None;
-        self.permissions_probing = false;
-        match self
-            .jobs
-            .drain::<Result<Vec<sqyre_probe::PermissionRow>, sqyre_probe::ProbeError>>(id)
-        {
-            Some(Ok(rows)) => {
-                self.permission_rows = rows;
-                self.permissions_error = None;
-            }
-            Some(Err(error)) => {
-                self.permissions_error = Some(error.to_string());
-            }
-            None => {
-                self.permissions_error = Some("the permissions probe result was lost".into());
-            }
-        }
-    }
-
-    /// Start a probe off the UI thread (Jobs is the only way the
-    /// UI starts background work), unless one is already running.
-    /// The first visit probes on its own; Refresh re-probes.
-    fn maybe_start_permissions_probe(&mut self) {
-        if self.permissions_probing {
-            return;
-        }
-        self.permissions_tried = true;
-        self.permissions_probing = true;
-        self.permissions_error = None;
-        let job = self.jobs.spawn(sqyre_probe::probe_permissions);
-        self.permissions_job = Some(job);
     }
 
     /// Drop the window picker when the form it opened from is no
@@ -7947,18 +7726,6 @@ fn log_section_count(entries: &[sqyre_ports::LogEntry]) -> usize {
         + usize::from(has_start)
 }
 
-/// Revoking the portal grants marks the portal rows needed
-/// again (settings-preferences.md), before the re-probe lands.
-fn mark_portal_revoked(rows: &mut [sqyre_probe::PermissionRow]) {
-    for row in rows.iter_mut() {
-        if row.revoked_to_needed() {
-            row.status = sqyre_probe::PermStatus::Needed;
-            row.detail = Some("Portal grant revoked.".into());
-            row.setup_steps.clear();
-        }
-    }
-}
-
 fn build_coord_geometries(
     library: &sqyre_persist::Library,
     data: &sqyre_persist::DataDir,
@@ -8888,11 +8655,11 @@ mod tests {
     use crate::view::{
         broken_path, chooser_path, macro_settings_path, program_path, running_program_path,
         variable_path, ChooserRow, DataSelection, DataTab, LogDisplayRow, MacroCenterKind,
-        MacroListRow, PageKind, ProgramListRow, SettingsSection, TreePopup,
+        MacroListRow, PageKind, ProgramListRow, TreePopup,
     };
     use crate::{
-        env, mark_portal_revoked, view, DataDraft, DataTarget, KeyRecord, KeyRecordOrigin,
-        PendingDelete, ProgramIcon, SqyreApp,
+        env, view, DataDraft, DataTarget, KeyRecord, KeyRecordOrigin, PendingDelete, ProgramIcon,
+        SqyreApp,
     };
 
     #[test]
@@ -8909,26 +8676,6 @@ mod tests {
         assert!(coordinates
             .search_areas
             .contains(&NameKey::of(sqyre_domain::DEFAULT_SEARCH_AREA)));
-    }
-
-    #[test]
-    fn settings_save_only_when_they_change() {
-        let (mut app, dir) = fixture_app();
-        let file = dir.path().join("data/settings.yaml");
-        app.apply(vec![]);
-        app.apply(vec![]);
-        assert!(!file.exists(), "an unchanged settings writes nothing");
-        app.macro_sort = SortDir::Descending;
-        app.apply(vec![]);
-        let text = std::fs::read_to_string(&file).expect("settings saved");
-        assert!(text.contains("macro_sort: descending"), "{text}");
-        assert_eq!(app.settings, app.settings_saved);
-        app.apply(vec![]);
-        assert_eq!(
-            std::fs::read_to_string(&file).unwrap(),
-            text,
-            "a second unchanged batch rewrites nothing"
-        );
     }
 
     /// The tray's Hide toggle hides and shows (each time syncing the
@@ -9002,107 +8749,6 @@ mod tests {
         let state = harness.state();
         let loaded = Settings::load(&state.data_dir).expect("settings load");
         assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
-    }
-
-    #[test]
-    fn the_panic_key_reaches_the_bridges_on_change() {
-        let (mut app, _dir) = fixture_app();
-        assert_eq!(
-            app.bridges.panic_key.get(),
-            Some(sqyre_domain::Key::Esc),
-            "the default panic key is synced at load"
-        );
-        app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
-        app.apply(vec![]);
-        assert_eq!(
-            app.bridges.panic_key.get(),
-            None,
-            "an unknown panic key is no panic key"
-        );
-    }
-
-    #[test]
-    fn an_unusable_settings_value_loads_as_written_and_is_reported() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let data = DataDir::at(dir.path().join("data"));
-        data.create().expect("data dir");
-        std::fs::write(
-            data.settings_file(),
-            "runtime:\n  loop_limit: 0\n  panic_key: nonsensekey\n",
-        )
-        .expect("settings file");
-        let app = SqyreApp::load_headless(&data).expect("app loads");
-        assert_eq!(app.settings.runtime.loop_limit, 0);
-        let problems = app.problems.lock();
-        let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
-        assert!(
-            messages.iter().any(|m| m.contains("loop limit is 0")),
-            "per-field problem at its walk path: {messages:?}"
-        );
-    }
-
-    /// A settings save that fails says so, instead of dropping
-    /// the error (settings-preferences.md).
-    #[test]
-    fn settings_save_failure_is_reported() {
-        let (mut app, _dir) = fixture_app();
-        let file = app.data_dir.settings_file();
-        let _ = std::fs::remove_file(&file);
-        std::fs::create_dir(&file).expect("settings path blocked by a directory");
-        app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
-        app.apply(vec![]);
-        let problems = app.problems.lock();
-        let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
-        assert!(
-            messages
-                .iter()
-                .any(|m| m.contains("Failed to save settings")),
-            "the failed save is reported: {messages:?}"
-        );
-    }
-
-    /// The panic key row shows its error until a usable key is
-    /// recorded or it is turned off (settings-preferences.md).
-    #[test]
-    fn unknown_panic_key_row_says_so() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let data = DataDir::at(dir.path().join("data"));
-        data.create().expect("data dir");
-        std::fs::write(data.settings_file(), "runtime:\n  panic_key: nonsensekey\n")
-            .expect("settings file");
-        let app = SqyreApp::load_headless(&data).expect("app loads");
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.click_label("Settings");
-        harness.run_steps(2);
-        assert!(
-            harness.has_label_contains("Unknown key \"nonsensekey\""),
-            "the panic key row shows why it cannot be used"
-        );
-    }
-
-    /// Permissions default to not-running and not-all-granted
-    /// until the probes say otherwise (settings-preferences.md).
-    #[test]
-    fn permissions_default_to_nothing_granted_until_probed() {
-        let (mut app, _dir) = fixture_app();
-        app.apply(vec![
-            Intent::Select(PageKind::Settings.path()),
-            Intent::Select(SettingsSection::Permissions.path()),
-        ]);
-        // Drop the probe the visit started: nothing has reported yet.
-        app.permissions_job = None;
-        app.permissions_probing = false;
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(3);
-        assert!(
-            harness.has_label("No permission data yet"),
-            "no probe has spoken yet"
-        );
-        assert!(
-            !harness.has_label_contains("Granted"),
-            "nothing is shown granted by default"
-        );
     }
 
     #[test]
@@ -12625,152 +12271,6 @@ mod tests {
             labels,
             ["Loop"],
             "one undo removes the recording: {labels:?}"
-        );
-    }
-
-    /// The Settings page: sections left, basic centre, advanced
-    /// right; edits are live and save when settled.
-    #[test]
-    fn settings_page_edits_live_and_saves_when_settled() {
-        let (app, _dir) = fixture_app();
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.click_label("Settings");
-        harness.run_steps(2);
-        assert_eq!(harness.state().page, PageKind::Settings);
-        for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
-            assert!(harness.has_label(label), "section {label} in nav");
-        }
-        assert!(
-            !harness.rects_containing("Loop limit").is_empty(),
-            "basic field in the centre"
-        );
-        assert!(
-            !harness.rects_containing("Worker threads").is_empty(),
-            "advanced field on the right"
-        );
-        // A live edit saves after the batch, with no draft in between.
-        {
-            let state = harness.state_mut();
-            state.settings.runtime.loop_limit = 5;
-            state.apply(vec![]);
-        }
-        harness.run_steps(1);
-        let state = harness.state();
-        let text = std::fs::read_to_string(state.data_dir.settings_file()).expect("saved");
-        assert!(text.contains("loop_limit: 5"), "{text}");
-        // The panic row shows the stored key and can turn it off.
-        assert!(harness.has_label_contains("Panic key"));
-        harness.click_label("Turn off");
-        harness.run_steps(2);
-        let state = harness.state();
-        assert_eq!(state.settings.runtime.panic_key, None);
-        assert_eq!(state.bridges.panic_key.get(), None);
-    }
-
-    /// An unusable stored value marks its row on the Settings page.
-    #[test]
-    fn settings_page_marks_an_unusable_value() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let data = DataDir::at(dir.path().join("data"));
-        data.create().expect("data dir");
-        std::fs::write(data.settings_file(), "runtime:\n  loop_limit: 0\n").expect("settings");
-        let app = SqyreApp::load_headless(&data).expect("app loads");
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.click_label("Settings");
-        harness.run_steps(2);
-        assert!(
-            !harness.rects_containing("⚠").is_empty(),
-            "the unusable loop limit is marked"
-        );
-    }
-
-    /// Settings search filters sections by everyday words; the Data
-    /// section's reload reads the library from disk again.
-    #[test]
-    fn settings_search_and_reload() {
-        let (app, dir) = fixture_app();
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.click_label("Settings");
-        harness.run_steps(2);
-        harness.type_into_label("Search settings", "backup");
-        harness.run_steps(2);
-        assert!(harness.has_label("Data"), "backup finds Data");
-        assert!(!harness.has_label("Appearance"), "others filtered out");
-        harness.click_label("Data");
-        harness.run_steps(2);
-        assert_eq!(
-            harness.state().selected_section,
-            SettingsSection::Data,
-            "section selected"
-        );
-        // External edit on disk, then reload.
-        let data_dir = DataDir::at(dir.path().join("data"));
-        std::fs::write(
-            data_dir.db_file(),
-            "macros:\n  External:\n    root:\n      type: loop\n      name: root\nprograms: {}\n",
-        )
-        .unwrap();
-        harness.state_mut().apply(vec![Intent::Edited(
-            Path::root().child(Segment::Field("settings-reload")),
-        )]);
-        assert!(
-            harness
-                .state()
-                .handle
-                .library()
-                .macro_(&NameKey::of("External"))
-                .is_some(),
-            "reloaded from disk"
-        );
-    }
-
-    /// The settings search's "advanced" names every Advanced knob
-    /// (lists.md): sections holding one stay — General first, so
-    /// selected — sections with none go, and the knob itself
-    /// shows in the right panel, which never collapses it.
-    #[test]
-    fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
-        let (app, _dir) = fixture_app();
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.click_label("Settings");
-        harness.run_steps(2);
-        harness.type_into_label("Search settings", "advanced");
-        harness.run_steps(2);
-        let state = harness.state();
-        assert!(
-            state.settings_sections.contains(&SettingsSection::General),
-            "General holds advanced knobs"
-        );
-        assert!(
-            state.settings_sections.contains(&SettingsSection::Data),
-            "Data holds advanced knobs"
-        );
-        assert!(
-            !state.settings_sections.contains(&SettingsSection::Sound),
-            "Sound holds none"
-        );
-        assert!(
-            !state
-                .settings_sections
-                .contains(&SettingsSection::Permissions),
-            "Permissions holds none"
-        );
-        assert_eq!(
-            state.selected_section,
-            SettingsSection::General,
-            "the first match is selected"
-        );
-        assert!(
-            !harness.rects_containing("Worker threads").is_empty(),
-            "the advanced knob shows in the right panel"
-        );
-        assert!(
-            !harness.has_label("Sound"),
-            "Sound's nav row is filtered out"
         );
     }
 
@@ -16797,106 +16297,6 @@ mod tests {
         assert!(
             harness.state().bridges.recording.is_armed(),
             "the frame did not consume the recording"
-        );
-    }
-
-    /// Revoking the portal grants marks the portal rows needed
-    /// again (settings-preferences.md).
-    #[test]
-    fn revoke_marks_portal_rows_needed() {
-        let mut rows = vec![
-            sqyre_probe::PermissionRow {
-                id: "screen_recording".into(),
-                title: "Screen recording".into(),
-                summary: String::new(),
-                status: sqyre_probe::PermStatus::Granted,
-                detail: None,
-                setup_steps: vec!["step".into()],
-                copy_command: None,
-            },
-            sqyre_probe::PermissionRow {
-                id: "global_hotkeys".into(),
-                title: "Global hotkeys".into(),
-                summary: String::new(),
-                status: sqyre_probe::PermStatus::Granted,
-                detail: None,
-                setup_steps: Vec::new(),
-                copy_command: None,
-            },
-        ];
-        mark_portal_revoked(&mut rows);
-        assert_eq!(rows[0].status, sqyre_probe::PermStatus::Needed);
-        assert_eq!(
-            rows[1].status,
-            sqyre_probe::PermStatus::Granted,
-            "non-portal rows are untouched"
-        );
-    }
-
-    /// The Permissions section shows the probe's rows, warns in
-    /// the nav while one is needed, and "Only needed" filters to
-    /// the rows still requiring action (settings-preferences.md).
-    #[test]
-    fn permissions_section_rows_and_only_needed() {
-        let (mut app, _dir) = fixture_app();
-        app.apply(vec![
-            Intent::Select(PageKind::Settings.path()),
-            Intent::Select(SettingsSection::Permissions.path()),
-        ]);
-        // The visit started a real probe; drop its job so this
-        // test's injected rows are the ones that show.
-        app.permissions_job = None;
-        app.permissions_probing = false;
-        app.permission_rows = vec![
-            sqyre_probe::PermissionRow {
-                id: "screen_recording".into(),
-                title: "Screen recording".into(),
-                summary: "Capture the desktop.".into(),
-                status: sqyre_probe::PermStatus::Granted,
-                detail: None,
-                setup_steps: Vec::new(),
-                copy_command: None,
-            },
-            sqyre_probe::PermissionRow {
-                id: "automation_input".into(),
-                title: "Desktop automation".into(),
-                summary: "Move the mouse.".into(),
-                status: sqyre_probe::PermStatus::Needed,
-                detail: Some("Allow Remote Interaction.".into()),
-                setup_steps: Vec::new(),
-                copy_command: None,
-            },
-        ];
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(3);
-        assert!(
-            harness.has_label("Screen recording — Granted"),
-            "the granted row shows"
-        );
-        assert!(
-            harness.has_label("Desktop automation — Needed"),
-            "the needed row shows"
-        );
-        assert!(
-            harness.has_label_contains("Permissions ⚠"),
-            "the nav row warns while one is needed"
-        );
-        if env::audit_requested() {
-            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join("settings-permissions.png"))
-                .expect("page renders to a screenshot");
-        }
-        harness.click_label("Only needed");
-        harness.run_steps(2);
-        assert!(
-            !harness.has_label("Screen recording — Granted"),
-            "Only needed hid the granted row"
-        );
-        assert!(
-            harness.has_label("Desktop automation — Needed"),
-            "the needed row stayed"
         );
     }
 

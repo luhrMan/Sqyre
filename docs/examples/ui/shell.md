@@ -87,7 +87,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the Data Editor opens → the program list with New program in its search row is left, the seven editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
   `Test: crates/sqyre-app/src/lib.rs::data_editor_new_program_and_tabs_render`
 - the one where Settings opens → its sections and search are left, the selected section's basic settings are centre, and its advanced settings are right
-  `Test: crates/sqyre-app/src/lib.rs::settings_page_edits_live_and_saves_when_settled`
+  `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
   `Test: crates/sqyre-app/src/lib.rs::ai_builder_generates_a_prompt_and_imports`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
