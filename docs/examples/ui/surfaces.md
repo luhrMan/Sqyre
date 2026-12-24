@@ -18,7 +18,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
 - A reference field's picker and an action's form are not surfaces: they show in the page's panels ([shell.md](shell.md)).
 - Opening a popup, prompt or window closes every other one that is open, except the one it was opened from inside of. This holds for what opens by itself too: a run's Prompt and the hotkey chooser close a waiting question, which cancels it. A tooltip opens nothing and closes nothing.
-- When another page shows, whatever asked for it (a tab, the palette, the overlay hub, an overlay button's menu), every surface of the page it leaves closes first, and coming back does not reopen them.
+- When another page shows, whatever asked for it (a tab, the palette, the overlay hub, an overlay button's menu), every surface of the page it leaves closes first, and coming back does not reopen them. Loading the library again closes them too.
 
 ### Keys
 
@@ -69,6 +69,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/surfaces/tests.rs::the_hotkey_chooser_closes_a_waiting_rename`
 - the one where a surface of the Macros page is open and another page shows → it closes first, and coming back reopens none
   `Test: crates/sqyre-app/src/surfaces/tests.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
+- the one where a surface of the page is open and the library is loaded again → it closes
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::loading_the_library_again_closes_what_was_open`
 - the one where a tree popup and Logs are open and the overlay hub's New Point or New Search Area, or a button's Open Settings, is picked → both close, and the page that shows lists the rows of the tab it landed on; an open key recorder is cancelled the same way
   `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_leaves_the_page_as_its_tabs_do`
   `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_cancels_an_open_key_recorder`

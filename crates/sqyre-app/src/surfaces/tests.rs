@@ -193,6 +193,17 @@ fn opening_any_surface_closes_the_one_that_was_open() {
     }
 }
 
+#[test]
+fn loading_the_library_again_closes_what_was_open() {
+    for surface in ON_THE_MACROS_PAGE.into_iter().filter(|s| s.of_page()) {
+        let (mut app, _dir) = shared_hotkey_app();
+        open_one(&mut app, surface);
+        assert_eq!(open(&app), [surface]);
+        app.reload_library();
+        assert_eq!(open(&app), [], "{surface:?}");
+    }
+}
+
 /// The recorder opened from inside the Hotkey popup stands over it,
 /// and the popup is there when it closes.
 #[test]

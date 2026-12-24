@@ -775,16 +775,7 @@ impl SqyreApp {
         self.data_draft = None;
         self.selected_variant = None;
         self.renaming_variant = None;
-        self.pending_delete = None;
-        self.pending_recording = None;
-        self.logs_action = None;
-        self.logs_open = false;
-        self.logs_for = None;
-        self.chooser_queue.clear();
-        self.chooser_rows.clear();
-        self.palette_open = false;
-        self.window_picker = None;
-        self.window_picker_seen_open = false;
+        self.close_page_surfaces();
         self.program_window_icon = None;
         self.program_icon = None;
         self.yaml_source = None;
