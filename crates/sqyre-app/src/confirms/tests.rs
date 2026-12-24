@@ -36,20 +36,6 @@ fn rename_keeps_selection() {
 }
 
 #[test]
-fn esc_cancels_a_delete() {
-    let (mut app, _dir, macro_id, _action_id) = app_with_macro();
-    app.apply(vec![Intent::Run(Path::macro_(macro_id), Command::Delete)]);
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
-    harness.run_steps(2);
-    let state = harness.state();
-    assert!(state.pending_delete.is_none());
-    let library = state.core.library.handle.library();
-    assert!(library.macros().by_id(macro_id).is_some());
-}
-
-#[test]
 fn a_run_refuses_the_answer_to_a_waiting_delete_or_rename() {
     let (mut app, _dir, macro_id, _action_id) = app_with_macro();
     let path = Path::macro_(macro_id);

@@ -1351,8 +1351,16 @@ mod tests {
             harness.state().intents
         );
 
-        // Esc cancels (surfaces.md).
+        // A lone Esc cancels (surfaces.md); one pressed while
+        // another key is down does not.
         let mut harness = Harness::new(ConfirmApp::new());
+        harness.run();
+        harness.inner.key_down(egui::Key::A);
+        harness.run();
+        harness.press_test_key(TestKey::Escape);
+        harness.run();
+        assert!(harness.state().intents.is_empty(), "A+Esc is a chord");
+        harness.inner.key_up(egui::Key::A);
         harness.run();
         harness.press_test_key(TestKey::Escape);
         harness.run();

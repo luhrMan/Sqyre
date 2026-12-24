@@ -1371,24 +1371,10 @@ impl<'a> ShowCx<'a> {
     /// clicked this frame; Esc ends the recording in the bridges
     /// before it reaches here.
     pub fn recorder_prompt(&mut self, message: &str) -> bool {
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
-        let id = ui.make_persistent_id("recorder");
-        let message = message.to_string();
         let mut stopped = false;
-        crate::surface::Surface::recorder(id).show(ui, |ui| {
-            let mut cx = ShowCx::new_for_walk(
-                ui,
-                Path::named("recorder"),
-                view_cx,
-                intents,
-                theme,
-                place,
-                textures,
-            );
-            cx.text(&message);
-            if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop recording") {
-                stopped = true;
-            }
+        self.recorder_dialog(&Path::named("recorder"), |cx| {
+            cx.text(message);
+            stopped = cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop recording");
         });
         stopped
     }
@@ -1407,35 +1393,34 @@ impl<'a> ShowCx<'a> {
         icon: ButtonIcon,
         kind: crate::widgets::ButtonKind,
     ) {
-        let (ui, view_cx, intents, theme, place, textures) = self.parts();
-        let path = path.clone();
-        let message = message.to_string();
-        let confirm_label = confirm_label.to_string();
-        let id = ui.make_persistent_id(&path);
-        crate::surface::Surface::prompt(id).show(ui, |ui| {
-            let mut cx =
-                ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
-            cx.text(&message);
-            // Enter confirms (surfaces.md) while no widget in
-            // the prompt holds the keyboard.
-            if cx.take_enter() {
+        self.prompt_dialog(path, |cx| {
+            cx.confirm_body(path, message, confirm_label, icon, kind);
+        });
+    }
+
+    /// What [`Self::confirm_prompt`] shows, for a dialog that is
+    /// closed another way.
+    pub fn confirm_body(
+        &mut self,
+        path: &Path,
+        message: &str,
+        confirm_label: &str,
+        icon: ButtonIcon,
+        kind: crate::widgets::ButtonKind,
+    ) {
+        self.text(message);
+        // Enter confirms (surfaces.md) while no widget in
+        // the prompt holds the keyboard.
+        if self.take_enter() {
+            self.intent(Intent::Confirm(path.clone()));
+        }
+        self.horizontal(|cx| {
+            if cx.icon_button_kind(icon, confirm_label, kind, true, "") {
                 cx.intent(Intent::Confirm(path.clone()));
             }
-            // Esc cancels (surfaces.md), whatever holds the keyboard.
-            if cx
-                .ui
-                .input_mut(|i| take_key(&mut i.events, egui::Key::Escape))
-            {
+            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
                 cx.intent(Intent::Close(path.clone()));
             }
-            cx.horizontal(|cx| {
-                if cx.icon_button_kind(icon, &confirm_label, kind, true, "") {
-                    cx.intent(Intent::Confirm(path.clone()));
-                }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
-                    cx.intent(Intent::Close(path.clone()));
-                }
-            });
         });
     }
 
@@ -1496,13 +1481,25 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A blocking prompt surface at `path` (the Prompt kind)
-    /// whose body `contents` paints, buttons included: the run
-    /// Prompt and the hotkey chooser. Opening and closing are the
-    /// caller's state, as in [`Self::confirm_prompt`].
+    /// whose body `contents` paints, buttons included. Opening and
+    /// closing are the caller's state; a lone Esc is its Cancel
+    /// (surfaces.md) and emits `Intent::Close(path)`.
     pub fn prompt_dialog(&mut self, path: &Path, contents: impl FnOnce(&mut ShowCx<'_>)) {
+        self.recorder_dialog(path, |cx| {
+            contents(cx);
+            if cx.ui.input_mut(take_lone_escape) {
+                cx.intent(Intent::Close(path.clone()));
+            }
+        });
+    }
+
+    /// A prompt that leaves Esc alone: a recorder's, where Esc is a
+    /// key to record or what ends the recording
+    /// (recording-input.md).
+    pub fn recorder_dialog(&mut self, path: &Path, contents: impl FnOnce(&mut ShowCx<'_>)) {
         let (ui, view_cx, intents, theme, place, textures) = self.parts();
         let id = ui.make_persistent_id(path);
-        crate::surface::Surface::prompt(id).show(ui, |ui| {
+        crate::surface::Surface::recorder(id).show(ui, |ui| {
             let mut cx =
                 ShowCx::new_for_walk(ui, path.clone(), view_cx, intents, theme, place, textures);
             contents(&mut cx);
@@ -1998,6 +1995,25 @@ fn take_enter_for_layer(ui: &mut egui::Ui, cx: &dyn ViewCx, layer: egui::LayerId
         return false;
     }
     ui.input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
+}
+
+/// Take an Esc pressed on its own: with another key it belongs to a
+/// chord (the failsafe), and one held from before is not a press.
+fn take_lone_escape(input: &mut egui::InputState) -> bool {
+    let lone = input.keys_down.iter().all(|key| *key == egui::Key::Escape)
+        && input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } if modifiers.is_none()
+            )
+        });
+    lone && take_key(&mut input.events, egui::Key::Escape)
 }
 
 pub(crate) fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {

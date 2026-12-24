@@ -695,11 +695,6 @@ impl View for ShellOverlaysView<'_> {
                 cx.intent(Intent::Open(palette_path()));
             }
         }
-        // Esc cancels the replace prompt (surfaces.md): its
-        // own step of the cascade, above the page-leaving one.
-        if presses.escape && self.replace.is_some() {
-            cx.intent(Intent::Close(replace_path()));
-        }
         if self.palette_open && !blocked {
             let outcome = cx.palette(
                 &palette_path(),
@@ -773,7 +768,7 @@ impl View for ShellOverlaysView<'_> {
             });
         }
         if let Some(record) = &self.key_record {
-            cx.prompt_dialog(&key_recorder_path(), |cx| {
+            cx.recorder_dialog(&key_recorder_path(), |cx| {
                 if record.chord_text.is_empty() {
                     cx.text("Press keys…");
                 } else {
@@ -795,28 +790,15 @@ impl View for ShellOverlaysView<'_> {
             });
         }
         if let Some(message) = self.recorded {
-            // Not a `confirm_prompt`, which Esc cancels: the Esc that
-            // ended the recording must not drop it
-            // (recording-input.md).
-            cx.prompt_dialog(&recorded_path(), |cx| {
-                cx.text(message);
-                if cx.take_enter() {
-                    cx.intent(Intent::Confirm(recorded_path()));
-                }
-                cx.horizontal(|cx| {
-                    if cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::PLUS),
-                        "Add",
-                        sqyre_ui::ButtonKind::Create,
-                        true,
-                        "",
-                    ) {
-                        cx.intent(Intent::Confirm(recorded_path()));
-                    }
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
-                        cx.intent(Intent::Close(recorded_path()));
-                    }
-                });
+            // Esc ended the recording, so it must not drop it too.
+            cx.recorder_dialog(&recorded_path(), |cx| {
+                cx.confirm_body(
+                    &recorded_path(),
+                    message,
+                    "Add",
+                    ButtonIcon::Glyph(glyph::PLUS),
+                    sqyre_ui::ButtonKind::Create,
+                );
             });
         }
         if let Some(replace) = &self.replace {

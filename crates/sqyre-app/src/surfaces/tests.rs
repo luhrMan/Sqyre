@@ -4,7 +4,7 @@
 use sqyre_domain::{kind, EntityName, MacroMeta, PromptQuestionKind};
 use sqyre_persist::Op;
 use sqyre_ports::{PromptError, PromptOutcome, RunPrompt as _, StopSignal};
-use sqyre_ui::test::Harness;
+use sqyre_ui::test::{Harness, TestKey};
 use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
 
 use super::Surface;
@@ -201,6 +201,36 @@ fn loading_the_library_again_closes_what_was_open() {
         assert_eq!(open(&app), [surface]);
         app.reload_library();
         assert_eq!(open(&app), [], "{surface:?}");
+    }
+}
+
+/// A lone Esc is every prompt's Cancel; one pressed with another key,
+/// as in the failsafe chord, is not.
+#[test]
+fn a_lone_esc_cancels_a_prompt() {
+    for surface in [
+        Surface::DeletePrompt,
+        Surface::ReplacePrompt,
+        Surface::Chooser,
+        Surface::RunPrompt,
+    ] {
+        let (mut app, _dir) = shared_hotkey_app();
+        open_one(&mut app, surface);
+        let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.press_command_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        assert_eq!(open(harness.state()), [surface], "Ctrl+Esc");
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        if surface == Surface::RunPrompt {
+            prompt_gone(harness.state());
+        }
+        assert_eq!(open(harness.state()), [], "{surface:?}");
+        assert_eq!(
+            harness.state().core.library.handle.library().macros().len(),
+            2
+        );
     }
 }
 

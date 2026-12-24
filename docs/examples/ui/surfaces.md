@@ -34,7 +34,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - Every blocking question is one untitled prompt: its body says what it asks and ends in its buttons.
 - Anything that destroys or replaces saved data asks first: deleting a macro, program, program entity, icon variant or mask image; renaming onto a taken name; overwrite, move data and restore. A finished macro recording asks before it is added ([recording-input.md](recording-input.md)). Nothing else asks: other renames, and edits undo or Cancel can take back (a deleted action, a removed atlas member), do not. A delete, or a rename onto a taken name, lists the references it changes ([entities.md](entities.md)).
-- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel. Esc does nothing in a finished recording's prompt ([recording-input.md](recording-input.md)).
+- A button names its action (**Delete**, **Overwrite**; **Overwrite** / **Clear** for a taken name; **Overwrite** / **Merge** for an import), never "Confirm" — as its accessible name and hover tooltip, since every button is icon-only ([layout.md](layout.md)). The destructive one is tinted danger-red. Enter picks the default; Esc and **Cancel** cancel. Esc pressed while another key is down is part of a chord (the failsafe) and does not cancel. Esc does nothing in a finished recording's prompt ([recording-input.md](recording-input.md)).
 
 ### Text that does not fit
 
@@ -92,8 +92,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
   `Test: crates/sqyre-app/src/confirms/tests.rs::delete_asks_before_it_commits`
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
-- the one where Esc is pressed at a delete confirm → the delete is cancelled
-  `Test: crates/sqyre-app/src/confirms/tests.rs::esc_cancels_a_delete`
+- the one where Ctrl+Esc, then Esc alone, is pressed at a delete confirm, a taken-name prompt, the hotkey chooser or a run's Prompt → Ctrl+Esc leaves it open, and Esc alone cancels it
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::a_lone_esc_cancels_a_prompt`
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where Farm is renamed onto Bake's held name and Enter is pressed at the Overwrite/Clear prompt → Overwrite is chosen and the rename lands
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
