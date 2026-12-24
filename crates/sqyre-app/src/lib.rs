@@ -55,18 +55,27 @@ use catalog::{
 };
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
-    broken_path, broken_program_path, build_log_rows, chooser_path, palette_path, program_path,
-    replace_path, run_prompt_path, running_program_path, variable_path, window_picker_path,
-    ActionFormView, AiBuilderView, AtlasCandidateRow, AtlasFormView, ChooserRow, DataCenterView,
-    DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection, DataTab, ItemFormView,
-    LogDisplayRow, LogsWindowView, MacroCenterKind, MacroCenterView, MacroListRow, MacroListView,
-    MacroPageView, MaskFormView, MetaFormView, NameRowView, OverlayButtonFormView, PageKind,
-    PageView, PermissionRowView, PermissionsView, PointFormView, ProgramFormView, ProgramListRow,
-    ProgramListView, PromptDisplayQuestion, PromptOptionRow, ReplacePromptView, RightFormView,
-    RunPromptView, SearchAreaFormView, SettingsPageView, SettingsSection, ShellOverlaysView,
-    ShellRootView, SqyreRoot, StatusView, ToolbarView, VariableFormView, VariableRow,
-    VariablesCenterView, VariantRow, YamlBuilderView,
+    broken_path, broken_program_path, build_log_rows, chooser_path, macro_settings_path,
+    palette_path, program_path, replace_path, run_prompt_path, running_program_path, variable_path,
+    window_picker_path, ActionFormView, AiBuilderView, AtlasCandidateRow, AtlasFormView,
+    ChooserRow, DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView,
+    DataSelection, DataTab, ItemFormView, LogDisplayRow, LogsWindowView, MacroCenterKind,
+    MacroCenterView, MacroListRow, MacroListView, MacroPageView, MaskFormView, NameRowView,
+    OverlayButtonFormView, PageKind, PageView, PermissionRowView, PermissionsView, PointFormView,
+    ProgramFormView, ProgramListRow, ProgramListView, PromptDisplayQuestion, PromptOptionRow,
+    ReplacePromptView, RightFormView, RunPromptView, SearchAreaFormView, SettingsPageView,
+    SettingsSection, ShellOverlaysView, ShellRootView, SqyreRoot, StatusView, ToolbarView,
+    TreePopup, VariableFormView, VariableRow, VariablesCenterView, VariantRow, YamlBuilderView,
 };
+
+/// The walk segments of a macro setting's field below its section,
+/// when `segments` is one's path.
+fn macro_setting_segments(segments: &[Segment]) -> Option<&[Segment]> {
+    let (_section, field) = segments
+        .strip_prefix(macro_settings_path().segments())?
+        .split_first()?;
+    Some(field)
+}
 
 /// What the YAML Builder's text was loaded from.
 #[derive(Clone, PartialEq)]
@@ -853,8 +862,8 @@ pub struct SqyreApp {
     selected_broken: Option<EntityName<kind::Macro>>,
     /// List groups collapsed for this session, by joined segment keys.
     collapsed_groups: HashSet<String>,
-    /// Whether the Add Action picker is open.
-    add_action_open: bool,
+    /// The open popup of the action tree's toolbar, if any.
+    tree_popup: Option<TreePopup>,
     /// Which centre view shows now.
     macro_view: MacroCenterKind,
     /// The declared variable selected in the Variables view.
@@ -1022,10 +1031,6 @@ pub struct SqyreApp {
     /// The reference field whose picker shows in the right panel
     /// (`shell.md`); `None` shows the form.
     ref_picker: Option<RefPicker>,
-    /// The selected action whose form the macro's settings stand in
-    /// for in the right panel (`shell.md`). Selecting another action
-    /// leaves it stale, so that action's form shows.
-    settings_over: Option<EntityId<kind::Action>>,
     /// An open key/hotkey record (`recording-input.md`); while
     /// open (and until a saved chord is released) macro hotkeys
     /// stay suspended.
@@ -1321,7 +1326,7 @@ impl SqyreApp {
             meta_dirty: false,
             selected_broken: None,
             collapsed_groups: HashSet::new(),
-            add_action_open: false,
+            tree_popup: None,
             macro_view: MacroCenterKind::Tree,
             selected_variable: None,
             var_draft: None,
@@ -1357,7 +1362,6 @@ impl SqyreApp {
             chooser_rows: Vec::new(),
             palette_open: false,
             ref_picker: None,
-            settings_over: None,
             key_record: None,
             record_release: None,
             screen_pick: None,
@@ -1773,7 +1777,7 @@ impl SqyreApp {
     /// Open the key recorder for the field at `path` (its last
     /// segment is the Record button's `record`): the action
     /// form's fields resolve in the action draft, the macro
-    /// meta form's in the meta draft (`recording-input.md`).
+    /// settings' in the meta draft (`recording-input.md`).
     /// Macro hotkeys suspend while it is open.
     fn open_key_record(&mut self, path: &Path) {
         let segments = path.segments();
@@ -1781,47 +1785,23 @@ impl SqyreApp {
             return;
         };
         let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
-        if !field_path.starts_with(form_prefix) {
-            return;
-        }
-        let rest = field_path[form_prefix.len()..].to_vec();
-        let resolved = if self.settings_shown() {
+        let resolved = if let Some(rest) = macro_setting_segments(field_path) {
             self.meta_draft
                 .as_ref()
-                .and_then(|draft| Self::key_field_at(&draft.value, &rest))
-                .map(|single| (KeyRecordOrigin::Meta(rest), single))
-        } else {
+                .and_then(|draft| Self::key_field_at(&draft.value, rest))
+                .map(|single| (KeyRecordOrigin::Meta(rest.to_vec()), single))
+        } else if let Some(rest) = field_path.strip_prefix(form_prefix) {
             self.draft
                 .as_ref()
-                .and_then(|draft| Self::key_field_at(&draft.value.kind, &rest))
-                .map(|single| (KeyRecordOrigin::Action(rest), single))
+                .and_then(|draft| Self::key_field_at(&draft.value.kind, rest))
+                .map(|single| (KeyRecordOrigin::Action(rest.to_vec()), single))
+        } else {
+            None
         };
         let Some((origin, single)) = resolved else {
             return;
         };
         self.begin_key_record(origin, single);
-    }
-
-    /// Open the key recorder for the selected macro's hotkey,
-    /// started from no editor (the toolbar's record entry,
-    /// `recording-input.md`): it goes to the macro meta form's
-    /// hotkey, never into an open action draft, and that form
-    /// shows so the chord can be saved. Macro hotkeys suspend
-    /// while it is open.
-    fn open_meta_key_record(&mut self) {
-        self.ensure_meta_draft();
-        self.show_settings();
-        let Some(single) = self
-            .meta_draft
-            .as_ref()
-            .and_then(|draft| Self::key_field_at(&draft.value, &[Segment::Field("hotkey")]))
-        else {
-            return;
-        };
-        self.begin_key_record(
-            KeyRecordOrigin::Meta(vec![Segment::Field("hotkey")]),
-            single,
-        );
     }
 
     /// Begin waiting on a chord for `origin` (see
@@ -2976,25 +2956,6 @@ impl SqyreApp {
             (Some(draft), Some(base)) => wire_bytes(&draft.value) != wire_bytes(base),
             _ => false,
         };
-    }
-
-    /// Whether the right panel shows the selected macro's settings
-    /// (`shell.md`): no action is selected, or they stand in for the
-    /// selected one's form.
-    fn settings_shown(&self) -> bool {
-        self.macro_view == MacroCenterKind::Tree
-            && self.meta_draft.is_some()
-            && (self.selected_action.is_none() || self.settings_over == self.selected_action)
-    }
-
-    /// Show the macro's settings in the right panel, opening it when
-    /// closed; the selected action and its draft stay.
-    fn show_settings(&mut self) {
-        self.macro_view = MacroCenterKind::Tree;
-        self.settings_over = self.selected_action;
-        self.ref_picker = None;
-        self.settings.ui.right_panel_open = true;
-        self.cx.set_panels(self.settings.ui.left_panel_open, true);
     }
 
     fn ensure_meta_draft(&mut self) {
@@ -4641,7 +4602,7 @@ impl SqyreApp {
                 self.show_page(PageKind::Macros);
                 self.macro_view = MacroCenterKind::Tree;
                 if self.selected_macro.is_some() && self.running.is_none() {
-                    self.add_action_open = true;
+                    self.tree_popup = Some(TreePopup::AddAction);
                 }
             }
             PaletteAction::AddAction(action_type) => {
@@ -5348,7 +5309,7 @@ impl SqyreApp {
                 && self.selected_macro.is_some()
                 && self.running.is_none()
             {
-                self.add_action_open = true;
+                self.tree_popup = Some(TreePopup::AddAction);
             }
             return;
         }
@@ -5527,6 +5488,7 @@ impl SqyreApp {
     /// not a page surface: it belongs to the run, and the page
     /// cannot change under its modal.
     fn close_page_surfaces(&mut self) {
+        self.tree_popup = None;
         self.logs_action = None;
         self.logs_open = false;
         self.logs_for = None;
@@ -5536,7 +5498,6 @@ impl SqyreApp {
         self.recompute_palette_rows();
         self.chooser_queue.clear();
         self.chooser_rows.clear();
-        self.add_action_open = false;
         self.pending_delete = None;
         self.pending_replace = None;
         self.ref_picker = None;
@@ -5561,6 +5522,7 @@ impl SqyreApp {
             Some(Segment::Macro(id)) => {
                 let id = *id;
                 if self.selected_macro != Some(id) || self.selected_broken.is_some() {
+                    self.tree_popup = None;
                     self.selected_macro = Some(id);
                     self.selected_broken = None;
                     self.selected_action = None;
@@ -5576,7 +5538,6 @@ impl SqyreApp {
                 }
             }
             Some(Segment::Action(id)) => {
-                self.settings_over = None;
                 if self.selected_action != Some(*id) {
                     self.selected_action = Some(*id);
                     self.draft = None;
@@ -6342,6 +6303,14 @@ impl SqyreApp {
                 Segment::Index(index) => Some(*index),
                 _ => None,
             });
+        if macro_setting_segments(path.segments()).is_some() {
+            if field("record") {
+                self.open_key_record(path);
+            } else {
+                self.recompute_meta_dirty();
+            }
+            return;
+        }
         if named("palette") {
             if field("search") {
                 self.palette_selected = 0;
@@ -6465,23 +6434,6 @@ impl SqyreApp {
                 self.settings.ui.left_panel_open,
                 self.settings.ui.right_panel_open,
             );
-            return;
-        }
-        // The Macro settings button (`shell.md`): show them, or go
-        // back to the form they stand in for. A closed panel opens.
-        if field("macro-settings") {
-            if self.settings_shown() && self.settings.ui.right_panel_open {
-                self.settings_over = None;
-            } else {
-                self.show_settings();
-            }
-            return;
-        }
-        // The toolbar's macro-hotkey record entry
-        // (`recording-input.md`): no editor started it, so it
-        // goes to the selected macro's hotkey form.
-        if field("toolbar-record-hotkey") {
-            self.open_meta_key_record();
             return;
         }
         // The tree row menu's mutations (`action-tree.md`): Add
@@ -6737,14 +6689,9 @@ impl SqyreApp {
             }
             return;
         }
-        // The right panel's form fields: the macro's settings or the
-        // selected action's form, whichever shows (`shell.md`).
+        // The right panel's form fields: the selected action's.
         let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
         if !path.segments().starts_with(form_prefix) {
-            return;
-        }
-        if self.settings_shown() {
-            self.recompute_meta_dirty();
             return;
         }
         let Some(draft) = &self.draft else {
@@ -8034,7 +7981,7 @@ impl SqyreApp {
             {
                 self.selected_action = Some(row.node.owner());
             }
-            self.add_action_open = false;
+            self.tree_popup = None;
         }
     }
 
@@ -8606,6 +8553,14 @@ impl App for SqyreApp {
             self.derive_data_images();
         }
         self.ensure_yaml_loaded();
+        // The popups go with the toolbar they hang from.
+        if self.page != PageKind::Macros
+            || self.macro_view != MacroCenterKind::Tree
+            || self.selected_macro.is_none()
+            || self.bridges.recording.status().is_some()
+        {
+            self.tree_popup = None;
+        }
         let undo = if self.running.is_some() {
             sqyre_persist::UndoState::default()
         } else {
@@ -8637,7 +8592,6 @@ impl App for SqyreApp {
                 .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
         let dirty = self.draft_dirty;
-        let settings_shown = self.settings_shown();
         let (errors, warnings, first, newest_since) = {
             let problems = self.problems.lock();
             let errors = problems
@@ -9028,6 +8982,7 @@ impl App for SqyreApp {
                 || self.pending_delete.is_some()
                 || self.pending_replace.is_some()
                 || self.key_record.is_some(),
+            popup_open: self.tree_popup.is_some(),
             selected_path,
             page: self.page,
         };
@@ -9077,10 +9032,11 @@ impl App for SqyreApp {
                                 rename_text: &mut self.rename_text,
                                 rename_enabled,
                                 confirm_delete,
-                                settings_shown,
                                 broken,
                                 broken_delete_enabled,
-                                add_open: &mut self.add_action_open,
+                                popup: &mut self.tree_popup,
+                                meta: self.meta_draft.as_mut(),
+                                meta_dirty: self.meta_dirty,
                                 view: self.macro_view,
                                 yaml: YamlBuilderView {
                                     text: &mut self.yaml_text,
@@ -9110,14 +9066,6 @@ impl App for SqyreApp {
                                     draft: self.var_draft.as_mut(),
                                     variable_id: self.selected_variable,
                                     dirty: self.var_dirty,
-                                })
-                            } else if let Some(draft) =
-                                self.meta_draft.as_mut().filter(|_| settings_shown)
-                            {
-                                RightFormView::Settings(MetaFormView {
-                                    draft,
-                                    path: macro_path.clone().unwrap_or_default(),
-                                    dirty: self.meta_dirty,
                                 })
                             } else if let Some(picker) = ref_picker {
                                 RightFormView::RefPicker(picker)
@@ -10532,7 +10480,7 @@ mod tests {
         let (app, _dir, _macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
-        harness.click_button_label("Macro settings");
+        harness.click_button_label("Hotkey");
         harness.run_steps(2);
         harness.click_button_label("Record Hotkey");
         harness.run_steps(2);
@@ -10629,7 +10577,7 @@ mod tests {
         let (app, _dir, _macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
-        harness.click_button_label("Macro settings");
+        harness.click_button_label("Hotkey");
         harness.run_steps(2);
         harness.click_button_label("Record Hotkey");
         harness.run_steps(2);
@@ -10753,10 +10701,8 @@ mod tests {
                 .on_pressed_keys(&keys.iter().copied().collect());
             app.poll_key_record();
         };
-        app.show_settings();
-        let meta_record = Path::root()
-            .child(Segment::Named("page"))
-            .child(Segment::Named("form"))
+        let meta_record = macro_settings_path()
+            .child(Segment::Named("Trigger"))
             .child(Segment::Field("hotkey"))
             .child(Segment::Field("record"));
         app.open_key_record(&meta_record);
@@ -10811,13 +10757,12 @@ mod tests {
         );
     }
 
-    /// The toolbar's macro-hotkey record entry
-    /// (recording-input.md): started from no editor, the chord
-    /// goes to the selected macro's hotkey form — never into
-    /// the open action draft — and the entry leaves the toolbar
-    /// off the Macros page.
+    /// The Hotkey popup's recorder writes the macro's hotkey, never
+    /// the open action draft, and the popup waits open under the
+    /// recorder's prompt, Esc and Save presses included
+    /// (`recording-input.md`, `shell.md`).
     #[test]
-    fn toolbar_record_hotkey_goes_to_the_selected_macros_hotkey() {
+    fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
         use sqyre_domain::Key;
         let (app, _dir, _macro_id, action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -10826,24 +10771,11 @@ mod tests {
             .state_mut()
             .apply(vec![Intent::Select(Path::action(action_id))]);
         harness.run_steps(2);
-        assert!(
-            harness.has_label("Record macro hotkey"),
-            "the toolbar entry shows for the selected macro"
-        );
-        harness.click_label("Record macro hotkey");
-        harness.run_steps(2);
-        assert!(
-            harness.state().key_record.is_some(),
-            "the recorder opened from the toolbar"
-        );
-        assert!(
-            harness.state().bridges.chords.is_suspended(),
-            "hotkeys suspend while it waits"
-        );
-        assert!(
-            harness.has_label("Save macro"),
-            "the macro's settings show, so the chord can be saved"
-        );
+        harness.click_button_label("Hotkey");
+        harness.run_steps(3);
+        harness.click_button_label("Record Hotkey");
+        harness.run_steps(3);
+        assert!(harness.state().key_record.is_some(), "the recorder opened");
         {
             let state = harness.state_mut();
             state
@@ -10851,28 +10783,21 @@ mod tests {
                 .chords
                 .on_pressed_keys(&std::collections::HashSet::from([Key::Ctrl, Key::B]));
         }
+        harness.run_steps(1);
+        harness.press_test_key(sqyre_ui::test::TestKey::Escape);
         harness.run_steps(2);
+        harness.pointer_click_largest_label_containing("ctrl + b");
+        harness.run_steps(2);
+        assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
         harness.click_button_label("Save");
-        harness.run_steps(2);
+        harness.run_steps(3);
         let state = harness.state();
+        assert!(state.key_record.is_none(), "Save closed the recorder");
+        assert_eq!(state.tree_popup, Some(TreePopup::Hotkey));
         let meta = state.meta_draft.as_ref().expect("meta draft");
-        assert_eq!(
-            meta.value.hotkey,
-            vec![Key::Ctrl, Key::B],
-            "the chord went to the selected macro's hotkey form"
-        );
-        let draft = state.draft.as_ref().expect("action draft");
-        assert!(
-            matches!(&draft.value.kind, ActionKind::ImageSearch(_)),
-            "the open action draft was never the target: {:?}",
-            draft.value.kind
-        );
-        harness.click_label("Settings");
-        harness.run_steps(2);
-        assert!(
-            !harness.has_label("Record macro hotkey"),
-            "the entry is a Macros page command"
-        );
+        assert_eq!(meta.value.hotkey, vec![Key::Ctrl, Key::B]);
+        assert!(state.meta_dirty, "the chord is there to save");
+        assert!(!state.draft_dirty, "the action draft was never the target");
     }
 
     /// A search-area field's pick button arms a screen pick;
@@ -12180,67 +12105,151 @@ mod tests {
         assert!(!app.meta_dirty, "clean after save");
     }
 
-    /// With no action selected the right panel is the macro's
-    /// settings, and editing one there saves it (`shell.md`).
+    /// Each of the tree toolbar's buttons opens its own popup, one at
+    /// a time, over the action's form, and Save in one saves the
+    /// macro's settings (`shell.md`).
     #[test]
-    fn macro_settings_show_on_the_right_with_no_action_selected() {
-        let (mut app, _dir, macro_id, _action_id) = app_with_macro();
-        app.selected_action = None;
-        app.draft = None;
-        let before = MacroMeta::default().global_delay;
+    fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
+        let (app, _dir, macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
-        assert!(!harness.has_label("Save action"), "no action form shows");
-        if env::audit_requested() {
-            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join("macro-settings.png"))
-                .expect("page renders to a screenshot");
+        for (button, inside) in [
+            ("Add action", "Mouse Move"),
+            ("Hotkey", "Record Hotkey"),
+            ("Tags", "Save macro"),
+            ("Delays", "Increase Global delay"),
+        ] {
+            assert!(!harness.has_label(inside), "{button} is closed");
+            harness.click_button_label(button);
+            harness.run_steps(3);
+            assert!(harness.has_label(inside), "{button} opened");
+            assert!(harness.has_label("Save action"), "the form still shows");
+            let popup = harness.label_rect(inside).expect("popup content");
+            let foot = harness.label_rect("Record").expect("the toolbar");
+            assert!(popup[3] <= foot[1], "{button} opens over the tree");
+            if let Some(save) = harness.label_rect("Save macro") {
+                assert!(save[3] <= foot[1], "{button} shows its whole Save");
+            }
+            if env::audit_requested() {
+                let kept =
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+                std::fs::create_dir_all(&kept).expect("audit dir");
+                harness
+                    .screenshot(&kept.join(format!("tree-popup-{button}.png")))
+                    .expect("page renders to a screenshot");
+            }
+            if button != "Delays" {
+                harness.click_button_label(button);
+                harness.run_steps(2);
+                assert!(!harness.has_label(inside), "{button} closed again");
+            }
         }
+        let before = MacroMeta::default().global_delay;
         harness.click_label("Increase Global delay");
         harness.run_steps(2);
         assert!(harness.state().meta_dirty, "the edit marks the settings");
         harness.click_label("Save macro");
         harness.run_steps(2);
-        let library = harness.state().handle.library();
-        let (_, macro_) = library.macros().by_id(macro_id).expect("macro");
+        let state = harness.state();
+        assert_eq!(state.tree_popup, Some(TreePopup::Delays), "Save keeps it");
+        let (_, macro_) = state.handle.library().macros().by_id(macro_id).unwrap();
         assert!(macro_.meta.global_delay > before, "the edited delay saved");
+
+        harness.click_button_label("Hotkey");
+        harness.run_steps(3);
+        assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+        assert!(
+            !harness.has_label("Increase Global delay"),
+            "Delays gave way"
+        );
     }
 
-    /// Macro settings opens a closed right panel on the settings;
-    /// pressing it again, or clicking the still-selected action,
-    /// shows the action's form with its unsaved edits (`shell.md`).
+    /// A press outside closes a popup and keeps its unsaved edits; a
+    /// choice made in a list the popup opened does not close it, and
+    /// Esc closes that list first (`shell.md`, `surfaces.md`).
     #[test]
-    fn the_macro_settings_button_swaps_the_right_panel_and_keeps_the_action_draft() {
-        let (app, _dir, _macro_id, action_id) = app_with_macro();
+    fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
+        use sqyre_domain::HotkeyTrigger;
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        app.selected_action = None;
+        app.draft = None;
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        harness.click_button_label("Hotkey");
+        harness.run_steps(3);
+        harness.pointer_click_largest_label_containing("Hotkey trigger");
+        harness.run_steps(3);
+        assert!(harness.has_label("On release"), "the choices opened");
+        harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+        harness.run_steps(3);
+        assert!(!harness.has_label("On release"), "Esc closed the choices");
+        assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+        harness.pointer_click_largest_label_containing("Hotkey trigger");
+        harness.run_steps(3);
+        harness.pointer_click_largest_label_containing("On release");
+        harness.run_steps(3);
+        assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+        let trigger = |h: &sqyre_ui::test::Harness<SqyreApp>| {
+            h.state().meta_draft.as_ref().unwrap().value.hotkey_trigger
+        };
+        assert_eq!(trigger(&harness), HotkeyTrigger::Release);
+        harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+        harness.run_steps(3);
+        assert_eq!(harness.state().tree_popup, None, "Esc closed the popup");
+
+        harness.click_button_label("Tags");
+        harness.run_steps(3);
+        harness.type_into_text_box("Tags", "farm");
+        harness.run_steps(2);
+        harness.pointer_click_largest_label_containing("Find");
+        harness.run_steps(3);
+        let state = harness.state();
+        assert_eq!(state.tree_popup, None, "a press outside closed it");
+        let meta = &state.meta_draft.as_ref().unwrap().value;
+        assert_eq!(meta.tags, vec![sqyre_domain::TagName::new("farm")]);
+        assert!(state.meta_dirty, "the edits wait to be saved");
+        assert_eq!(trigger(&harness), HotkeyTrigger::Release);
+
+        // A form that grows while open grows its popup.
+        harness.state_mut().selected_action = None;
+        harness.state_mut().draft = None;
+        harness.run_steps(2);
+        harness.click_button_label("Tags");
+        harness.run_steps(3);
+        for n in 0..12 {
+            harness.type_into_text_box("Tags", &format!("a long tag {n},"));
+            harness.run_steps(3);
+        }
+        let save = harness.label_rect("Save macro").expect("the strip");
+        let foot = harness.label_rect("Record").expect("the toolbar");
+        assert!(save[3] <= foot[1], "the strip stays in view: {save:?}");
+    }
+
+    /// Delete and Ctrl/Cmd+A wait while a toolbar popup is open, and
+    /// Enter saves in the popup, not the form under it
+    /// (`surfaces.md`).
+    #[test]
+    fn a_tree_popup_takes_the_shortcuts_and_enter() {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
         harness.click_label("Increase Tolerance");
         harness.run_steps(2);
-        assert!(harness.state().draft_dirty, "the edit marks the action");
-        harness.click_label("Hide right panel");
+        harness.click_button_label("Delays");
+        harness.run_steps(3);
+        harness.click_label("Increase Global delay");
         harness.run_steps(2);
-
-        harness.click_label_after_steps("Macro settings", 2);
+        assert!(harness.state().draft_dirty && harness.state().meta_dirty);
+        harness.press_test_key(sqyre_ui::test::TestKey::Delete);
         harness.run_steps(2);
-        assert!(harness.state().settings.ui.right_panel_open);
-        assert!(harness.has_label("Save macro"), "the settings show");
-        assert!(!harness.has_label("Save action"), "in the form's place");
-
-        harness.click_button_label("Macro settings");
+        assert!(harness.state().pending_delete.is_none(), "Delete waits");
+        harness.press_command_test_key(sqyre_ui::test::TestKey::A);
         harness.run_steps(2);
-        assert!(harness.has_label("Save action"), "the form is back");
-        assert!(!harness.has_label("Save macro"));
-
-        harness.click_button_label("Macro settings");
+        assert_eq!(harness.state().tree_popup, Some(TreePopup::Delays));
+        harness.press_test_key(sqyre_ui::test::TestKey::Enter);
         harness.run_steps(2);
-        assert!(harness.has_label("Save macro"));
-        harness.pointer_click_largest_label_containing("Find");
-        harness.run_steps(6);
-        assert!(harness.has_label("Save action"), "the click shows its form");
-        assert_eq!(harness.state().selected_action, Some(action_id));
-        assert!(harness.state().draft_dirty, "the unsaved edit is kept");
+        assert!(!harness.state().meta_dirty, "Enter saved the popup");
+        assert!(harness.state().draft_dirty, "and not the form under it");
     }
 
     /// A left click on an action's name selects it, like one beside
@@ -16682,7 +16691,7 @@ mod tests {
         {
             let state = harness.state_mut();
             state.palette_open = true;
-            state.add_action_open = true;
+            state.tree_popup = Some(TreePopup::AddAction);
             state
                 .chooser_queue
                 .push(EntityName::<kind::Macro>::new("Farm"));
@@ -16701,7 +16710,7 @@ mod tests {
         {
             let state = harness.state();
             assert!(!state.palette_open, "leaving closed the palette");
-            assert!(!state.add_action_open, "leaving closed Add Action");
+            assert!(state.tree_popup.is_none(), "leaving closed Add Action");
             assert!(
                 state.chooser_queue.is_empty() && state.chooser_rows.is_empty(),
                 "leaving closed the chooser"
@@ -16721,7 +16730,7 @@ mod tests {
         );
         let state = harness.state();
         assert!(
-            !state.palette_open && !state.add_action_open && state.pending_delete.is_none(),
+            !state.palette_open && state.tree_popup.is_none() && state.pending_delete.is_none(),
             "no surface reopened on return"
         );
     }

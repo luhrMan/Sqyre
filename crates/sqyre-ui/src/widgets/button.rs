@@ -107,19 +107,36 @@ pub(crate) fn tab_button(
     label: &str,
     selected: bool,
 ) -> bool {
-    let response = icon_row(
-        ui,
-        RowIcon::Spec(icon.spec()),
-        label,
-        true,
-        selected,
-        enabled_color(ui),
-    );
+    toggle_response(ui, icon, label, enabled_color(ui), selected).clicked()
+}
+
+/// The button a popup hangs from, tinted by what it does: it keeps
+/// its frame while the popup is `open`, as a tab does while selected.
+pub(crate) fn popup_button(
+    ui: &mut egui::Ui,
+    icon: &ButtonIcon,
+    label: &str,
+    kind: ButtonKind,
+    theme: &Theme,
+    open: bool,
+) -> egui::Response {
+    toggle_response(ui, icon, label, kind.color(ui, theme), open)
+}
+
+fn toggle_response(
+    ui: &mut egui::Ui,
+    icon: &ButtonIcon,
+    label: &str,
+    color: egui::Color32,
+    selected: bool,
+) -> egui::Response {
+    let row = RowIcon::Spec(icon.spec());
+    let response = icon_row(ui, row, label, true, selected, color);
     super::selected(&response, egui::Role::Button, true, selected, label);
     crate::surface::Surface::tooltip(&response).show(ui, |ui| {
         ui.label(label);
     });
-    response.clicked()
+    response
 }
 
 /// A bare icon-only button's response, for callers that anchor a

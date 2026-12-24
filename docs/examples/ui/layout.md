@@ -19,7 +19,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 
 - The split S on a number ([fields.md](fields.md)) is part of its editor, not a button beside it: one column at the mark size, as tall as the editor.
 - Every button is icon-only and one widget at one size: no text is drawn on a button, because its words live in its accessible name and hover tooltip. A button that deletes or clears is danger-red; one that adds or creates is success-green; every other button is neutral. A button that records is one filled danger-red circle. The tint is the widget's, from the button's kind — a call site never picks a presentation.
-- Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) in spaced clusters and is always visible; a panel's view switches sit in a pinned foot strip at the panel's bottom, always visible while its list scrolls; a form's Save/Revert (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom; the action tree's Add/Record sits in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
+- Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) in spaced clusters and is always visible; a panel's view switches sit in a pinned foot strip at the panel's bottom, always visible while its list scrolls; a form's Save/Revert (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom, or under a popup's form; the action tree's Add action, Record, Delays, Hotkey and Tags sit in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
 
@@ -37,9 +37,10 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 
 - A section of a page or panel has a bold body-size title; a group inside a section has a bold small title. No other heading size titles a section; the large title is only for what a prompt asks.
 - A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
-- A form's related fields stand together in titled sections, each one card as wide as the form, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
+- A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
 - A framed group is one card; nothing frames a group any other way.
+- A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
 
 ## Examples
@@ -56,6 +57,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
 - the one where every action type's form is shown → each section's title shows once over its fields
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
+- the one where a popup holds a section's card, a long tag is typed in it, then erased → the popup is wider than the entry box only by its padding, grows with the box, and shrinks back
+  `Test: crates/sqyre-ui/src/test.rs::a_popup_is_as_wide_as_the_card_it_holds`
 - the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row
   `Test: crates/sqyre-ui/src/test.rs::section_heading_shows_count_help_and_actions`
 - the one where buttons of every kind and form are drawn → glyph and painted buttons, neutral, danger and create alike, measure one same box

@@ -7,7 +7,7 @@ use sqyre_theme::{Line, Radius, Theme};
 
 use crate::shell::to_egui_color;
 
-/// Full-width framed card for grouped fields.
+/// Framed card for grouped fields, as wide as they are (`layout.md`).
 pub(crate) fn card(ui: &mut egui::Ui, theme: &Theme, contents: impl FnOnce(&mut egui::Ui)) {
     card_frame(ui, theme).show(ui, contents);
 }

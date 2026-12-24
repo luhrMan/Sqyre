@@ -14,7 +14,7 @@
 pub(crate) enum SurfaceKind {
     /// Hovering help, elided text, or an action's view tip.
     Tooltip,
-    /// A choice, a suggestion list, a row menu.
+    /// A choice, a suggestion list, a row menu, a button's form.
     Popup,
     /// A command that asks first, or a recorder.
     Prompt,
@@ -82,6 +82,22 @@ impl<'a> Surface<'a> {
             anchor: Some(anchor),
             disabled_tip: false,
             open: None,
+            context: None,
+        }
+    }
+
+    /// A popup hanging from its button `anchor` that holds a form or
+    /// a picker. `open` is the caller's view state, so a choice list
+    /// or a prompt opened from inside stands over it without taking
+    /// its place: while one does, presses and Esc are that one's.
+    pub(crate) fn form(id: egui::Id, anchor: &'a egui::Response, open: &'a mut bool) -> Self {
+        Self {
+            kind: SurfaceKind::Popup,
+            id: Some(id),
+            title: "",
+            anchor: Some(anchor),
+            disabled_tip: false,
+            open: Some(open),
             context: None,
         }
     }
@@ -200,6 +216,30 @@ impl<'a> Surface<'a> {
                 // egui's popup does not scroll, so a menu taller than
                 // half the window does.
                 let height = ui.ctx().content_rect().height() / 2.0;
+                if let Some(open) = self.open.as_deref_mut() {
+                    let covered = egui::Popup::is_any_open(ui.ctx())
+                        || ui.memory(|m| m.top_modal_layer().is_some());
+                    let cap = content_cap(ui);
+                    let mut stays = *open;
+                    let shown = egui::Popup::from_response(anchor)
+                        .id(id)
+                        .open_bool(&mut stays)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .show(|ui| {
+                            ui.set_max_width(cap);
+                            // The popup's last height would cap a
+                            // form that has grown since.
+                            ui.set_max_height(height);
+                            egui::ScrollArea::vertical()
+                                .max_height(height)
+                                .show(ui, contents)
+                        })
+                        .is_some();
+                    if !covered {
+                        *open = stays;
+                    }
+                    return shown;
+                }
                 egui::Popup::menu(anchor)
                     .id(id)
                     .show(|ui| {
@@ -216,11 +256,9 @@ impl<'a> Surface<'a> {
                 // A modal sizes to its content, so content
                 // deriving widths from the container feeds back
                 // frame after frame (`layout.md`). Cap the
-                // content at one form row's width — the field
-                // icon, the widest editor, its icon slots, gaps —
-                // from theme steps, so every allocation inside
-                // is stable whatever the modal does.
-                let cap = ui.spacing().text_edit_width + crate::widgets::bare_icon_width(ui) * 3.0;
+                // content, so every allocation inside is stable
+                // whatever the modal does.
+                let cap = content_cap(ui);
                 egui::Modal::new(id).show(ui.ctx(), |ui| {
                     ui.set_max_width(cap);
                     contents(ui);
@@ -239,6 +277,13 @@ impl<'a> Surface<'a> {
             }
         }
     }
+}
+
+/// The widest content of a surface that sizes to what it holds: one
+/// form row — the field icon, the widest editor, its icon slots,
+/// gaps — from theme steps.
+fn content_cap(ui: &egui::Ui) -> f32 {
+    ui.spacing().text_edit_width + crate::widgets::bare_icon_width(ui) * 3.0
 }
 
 /// Close every popup (a pick in a menu closes it, egui's own rule

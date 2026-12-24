@@ -25,6 +25,7 @@ struct Fixture<A: App> {
 /// (the app crate names no egui type, I19).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TestKey {
+    A,
     K,
     Z,
     Slash,
@@ -38,6 +39,7 @@ pub enum TestKey {
 impl TestKey {
     fn egui_key(self) -> egui::Key {
         match self {
+            TestKey::A => egui::Key::A,
             TestKey::K => egui::Key::K,
             TestKey::Z => egui::Key::Z,
             TestKey::Slash => egui::Key::Slash,
@@ -1466,6 +1468,110 @@ mod tests {
         harness.click_label("Choice A");
         harness.run();
         assert_eq!(harness.state().picked, Some("a"));
+    }
+
+    struct SectionPopupRoot<'a> {
+        meta: &'a mut sqyre_domain::MacroMeta,
+        open: &'a mut bool,
+    }
+
+    impl View for SectionPopupRoot<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let meta = &mut *self.meta;
+            cx.popup_button(
+                &Path::named("section-popup"),
+                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::TAG),
+                "Open tags",
+                crate::widgets::ButtonKind::Neutral,
+                self.open,
+                |cx| cx.form_section(meta, "Grouping"),
+            );
+        }
+    }
+
+    struct SectionPopupApp {
+        meta: sqyre_domain::MacroMeta,
+        open: bool,
+        jobs: Jobs,
+        cx: crate::view::FrameCx,
+    }
+
+    impl App for SectionPopupApp {
+        type Root<'a> = SectionPopupRoot<'a>;
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            Frame {
+                root: SectionPopupRoot {
+                    meta: &mut self.meta,
+                    open: &mut self.open,
+                },
+                jobs: self.jobs.clone(),
+                cx: &self.cx,
+                theme: Theme::brand(),
+            }
+        }
+
+        fn apply(&mut self, _intents: Vec<Intent>) {}
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    /// A popup holding a section's card hugs it, and follows its
+    /// entry box as the text in it grows and goes (`layout.md`).
+    #[test]
+    fn a_popup_is_as_wide_as_the_card_it_holds() {
+        let mut harness = Harness::new(SectionPopupApp {
+            meta: sqyre_domain::MacroMeta::default(),
+            open: true,
+            jobs: Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+                std::sync::Arc::new(RefOptions::default()),
+            ),
+        });
+        // The popup's width, and its entry box's.
+        let widths = |harness: &Harness<SectionPopupApp>| {
+            let popup = harness.inner.ctx.memory(|m| {
+                m.layer_ids()
+                    .filter(|layer| layer.order == egui::Order::Foreground)
+                    .find_map(|layer| m.area_rect(layer.id))
+                    .expect("the popup shows")
+            });
+            let entry = harness
+                .inner
+                .query_all_by_role(egui::accesskit::Role::TextInput)
+                .next()
+                .expect("the entry box shows")
+                .rect();
+            (popup.width(), entry.width())
+        };
+        harness.run_steps(4);
+        let (empty, empty_box) = widths(&harness);
+        // The field's icon and separator, and the frames' padding.
+        let around = empty - empty_box;
+        assert!(
+            around < 80.0,
+            "slack around the box: {empty} vs {empty_box}"
+        );
+
+        harness.type_into_text_box("Tags", "Game Inventory Slots");
+        harness.run_steps(4);
+        audit_shot(&mut harness, "section-popup");
+        let (long, long_box) = widths(&harness);
+        assert!(long_box > empty_box, "the box grew: {long_box}");
+        assert!(
+            (long - long_box - around).abs() < 1.0,
+            "{long} vs {long_box}"
+        );
+
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(4);
+        harness.click_label("Remove Game Inventory Slots");
+        harness.run_steps(4);
+        assert_eq!(widths(&harness), (empty, empty_box), "it shrank back");
     }
 
     struct TooltipRoot;

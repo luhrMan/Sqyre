@@ -579,21 +579,6 @@ impl View for ToolbarView<'_> {
                     }
                 }
             }
-            // The toolbar's macro-hotkey record entry
-            // (recording-input.md): on the Macros page, for the
-            // selected macro, while no macro runs.
-            if self.current == PageKind::Macros && self.selected_macro.is_some() {
-                let running = self.running_macro.is_some();
-                if cx.record_button(
-                    "Record macro hotkey",
-                    !running,
-                    "Stop the run to record a hotkey",
-                ) {
-                    cx.intent(Intent::Edited(
-                        Path::root().child(Segment::Field("toolbar-record-hotkey")),
-                    ));
-                }
-            }
             cx.space(Space::Lg);
             let left_label = if self.left_open {
                 "Hide left panel"
@@ -747,14 +732,11 @@ pub struct MacroPageView<'a> {
     pub form: RightFormView<'a>,
 }
 
-/// Right: the selected action's form, the macro's settings, or — in
+/// Right: the selected action's form, or — in
 /// the Variables view — the selected declared variable's form.
 #[derive(View)]
 pub enum RightFormView<'a> {
     Action(ActionFormView<'a>),
-    /// The macro's settings (`shell.md`): with no action selected,
-    /// or shown over the selected one.
-    Settings(MetaFormView<'a>),
     Variable(VariableFormView<'a>),
     /// A reference field's picker, its selected part (`shell.md`):
     /// shown in place of the form while it is open; picking or
@@ -1056,14 +1038,15 @@ pub struct MacroCenterView<'a> {
     pub rename_enabled: bool,
     /// A delete awaiting confirmation: its path and prompt message.
     pub confirm_delete: Option<(Path, String)>,
-    /// Whether the right panel shows the macro's settings.
-    pub settings_shown: bool,
     /// A selected macro that does not load: its name and load error.
     pub broken: Option<(String, String)>,
     /// Whether deleting the broken macro may run.
     pub broken_delete_enabled: bool,
-    /// Whether the Add Action picker is open.
-    pub add_open: &'a mut bool,
+    /// The open popup of the bottom toolbar, if any.
+    pub popup: &'a mut Option<TreePopup>,
+    /// The macro's settings, which those popups edit.
+    pub meta: Option<&'a mut Draft<MacroMeta>>,
+    pub meta_dirty: bool,
     /// Which centre view shows now.
     pub view: MacroCenterKind,
     /// The Variables view's centre content.
@@ -1231,21 +1214,81 @@ impl View for VariableFormView<'_> {
     }
 }
 
-/// The macro's own form (delays, hotkey, tags) over its draft, with
-/// the Save/Revert strip naming what it saves.
-pub struct MetaFormView<'a> {
-    pub draft: &'a mut Draft<MacroMeta>,
-    pub path: Path,
-    pub dirty: bool,
+/// The popups on the action tree's bottom toolbar (`shell.md`), at
+/// most one open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreePopup {
+    AddAction,
+    Delays,
+    Hotkey,
+    Tags,
 }
 
-impl View for MetaFormView<'_> {
-    fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&self.path, "macro", self.dirty);
-        });
-        cx.scroll_vertical(|cx| cx.form(&mut self.draft.value));
+impl TreePopup {
+    /// The macro settings popups, in toolbar order, each with the
+    /// section of the macro's settings it edits.
+    const SETTINGS: [(TreePopup, &'static str); 3] = [
+        (TreePopup::Delays, "Delays"),
+        (TreePopup::Hotkey, "Trigger"),
+        (TreePopup::Tags, "Grouping"),
+    ];
+
+    /// The button's name.
+    fn label(self) -> &'static str {
+        match self {
+            TreePopup::AddAction => "Add action",
+            TreePopup::Delays => "Delays",
+            TreePopup::Hotkey => "Hotkey",
+            TreePopup::Tags => "Tags",
+        }
     }
+
+    fn icon(self) -> ButtonIcon {
+        ButtonIcon::Glyph(match self {
+            TreePopup::AddAction => glyph::PLUS,
+            TreePopup::Delays => glyph::TIMER,
+            TreePopup::Hotkey => glyph::COMMAND,
+            TreePopup::Tags => glyph::TAG,
+        })
+    }
+
+    fn kind(self) -> sqyre_ui::ButtonKind {
+        match self {
+            TreePopup::AddAction => sqyre_ui::ButtonKind::Create,
+            TreePopup::Delays | TreePopup::Hotkey | TreePopup::Tags => {
+                sqyre_ui::ButtonKind::Neutral
+            }
+        }
+    }
+
+    /// The button at `path` and, while it is the `open` one, its popup.
+    fn show(
+        self,
+        cx: &mut ShowCx<'_>,
+        path: &Path,
+        open: &mut Option<TreePopup>,
+        contents: impl FnOnce(&mut ShowCx<'_>),
+    ) {
+        let was = *open == Some(self);
+        let mut now = was;
+        cx.popup_button(
+            path,
+            self.icon(),
+            self.label(),
+            self.kind(),
+            &mut now,
+            contents,
+        );
+        if now != was {
+            *open = now.then_some(self);
+        }
+    }
+}
+
+/// The path the macro's settings are edited at: below it, the section
+/// a popup shows, then its fields.
+pub fn macro_settings_path() -> Path {
+    Path::named("macro-settings")
 }
 
 impl View for MacroCenterView<'_> {
@@ -1303,18 +1346,6 @@ impl View for MacroCenterView<'_> {
             ) {
                 cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
             }
-            if self.view == MacroCenterKind::Tree
-                && !macro_path.is_root()
-                && cx.tab_button(
-                    ButtonIcon::Glyph(glyph::GEAR),
-                    "Macro settings",
-                    self.settings_shown,
-                )
-            {
-                cx.intent(Intent::Edited(
-                    macro_path.child(Segment::Field("macro-settings")),
-                ));
-            }
         });
         if let Some((path, message)) = &self.confirm_delete {
             cx.confirm_prompt(
@@ -1332,41 +1363,51 @@ impl View for MacroCenterView<'_> {
         // The tree's own button area (`layout.md`): pinned at
         // the centre's foot, shown before the tree's scroll
         // area fills the panel, so Add/Record are always
-        // visible. The picker list stands above the tree.
+        // visible. Its popups open over the tree.
         if !macro_path.is_root() {
+            let popup = &mut *self.popup;
+            let meta = &mut self.meta;
+            let dirty = self.meta_dirty;
+            let base = match self.selected_action {
+                Some(id) => Path::action(id),
+                None => macro_path.clone(),
+            };
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
                 cx.horizontal(|cx| {
-                    if cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::PLUS),
-                        "Add action",
-                        sqyre_ui::ButtonKind::Create,
-                        true,
-                        "",
-                    ) {
-                        *self.add_open = !*self.add_open;
+                    let mut picked = false;
+                    let add = cx.child_path(Segment::Field("add-action"));
+                    TreePopup::AddAction.show(cx, &add, popup, |cx| {
+                        cx.horizontal_wrapped(|cx| {
+                            for meta in sqyre_domain::action_type_table() {
+                                let icon =
+                                    ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
+                                if cx.icon_button(icon, meta.label) {
+                                    let path = base.child(Segment::Named(meta.label));
+                                    cx.intent(Intent::Run(path, Command::New));
+                                    picked = true;
+                                }
+                            }
+                        });
+                    });
+                    if picked {
+                        *popup = None;
                     }
                     if cx.record_button("Record", true, "") {
                         let path = cx.child_path(Segment::Field("record-start"));
                         cx.intent(Intent::Edited(path));
                     }
-                });
-            });
-            if *self.add_open {
-                let base = match self.selected_action {
-                    Some(id) => Path::action(id),
-                    None => macro_path.clone(),
-                };
-                cx.horizontal_wrapped(|cx| {
-                    for meta in sqyre_domain::action_type_table() {
-                        let icon = ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
-                        if cx.icon_button(icon, meta.label) {
-                            let path = base.child(Segment::Named(meta.label));
-                            cx.intent(Intent::Run(path, Command::New));
-                            *self.add_open = false;
+                    cx.space(Space::Lg);
+                    if let Some(draft) = meta {
+                        for (setting, section) in TreePopup::SETTINGS {
+                            let id = macro_settings_path().child(Segment::Named(section));
+                            setting.show(cx, &id, popup, |cx| {
+                                cx.form_section(&mut draft.value, section);
+                                cx.update_strip(&macro_path, "macro", dirty);
+                            });
                         }
                     }
                 });
-            }
+            });
         }
         let rows = self.rows;
         let selected = self.selected_action;
@@ -1411,8 +1452,6 @@ impl View for MacroCenterView<'_> {
                 }
             }
         }
-        // The Add Action picker and its foot buttons moved to
-        // the pinned foot above the tree (`layout.md`).
     }
 }
 
@@ -2081,6 +2120,9 @@ pub struct ShellOverlaysView<'a> {
     pub prompt: Option<RunPromptView<'a>>,
     /// A recorder prompt or a delete confirm owns the keys.
     pub suspended: bool,
+    /// A popup of the action tree's toolbar is open: it owns the
+    /// keys the shortcuts would take.
+    pub popup_open: bool,
     pub selected_path: Option<Path>,
     pub page: PageKind,
 }
@@ -2127,7 +2169,7 @@ impl View for ShellOverlaysView<'_> {
                 }
                 sqyre_ui::PaletteOutcome::Moved | sqyre_ui::PaletteOutcome::Open => {}
             }
-        } else if !blocked && !cx.text_focused() {
+        } else if !blocked && !self.popup_open && !cx.text_focused() {
             if presses.undo {
                 cx.intent(Intent::Run(Path::root(), Command::Undo));
             } else if presses.redo {

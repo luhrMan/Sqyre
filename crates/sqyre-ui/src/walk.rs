@@ -61,6 +61,13 @@ impl ShowCx<'_> {
         widgets::picker(ui, textures, label, current, &options)
     }
 
+    /// Render only `section` of a saved value's form (a button's
+    /// popup holds one section, `shell.md`).
+    pub fn form_section(&mut self, value: &mut dyn Visit, section: &str) {
+        let ignored = ignored_keys(value);
+        show_section(self, value, &ignored, section, false);
+    }
+
     /// Render one macro action: its flags, then its kind's fields.
     pub fn action_form(&mut self, action: &mut Action) {
         show_action_form(self, action);
@@ -125,19 +132,31 @@ fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool
         }
     });
     for section in sections {
-        let mut fields = |cx: &mut ShowCx<'_>| {
-            value.visit_mut(&mut |spec, field| {
-                if spec.section == section && is_shown(spec, &ignored, advanced) {
-                    edit_field(cx, spec, field);
-                }
-            });
-        };
-        if section.is_empty() {
-            fields(cx);
-        } else {
-            cx.group_heading(section);
-            card(cx, fields);
-        }
+        show_section(cx, value, &ignored, section, advanced);
+    }
+}
+
+/// One section's fields in a card under its title, or bare when they
+/// are in none.
+fn show_section(
+    cx: &mut ShowCx<'_>,
+    value: &mut dyn Visit,
+    ignored: &HashSet<&'static str>,
+    section: &str,
+    advanced: bool,
+) {
+    let mut fields = |cx: &mut ShowCx<'_>| {
+        value.visit_mut(&mut |spec, field| {
+            if spec.section == section && is_shown(spec, ignored, advanced) {
+                edit_field(cx, spec, field);
+            }
+        });
+    };
+    if section.is_empty() {
+        fields(cx);
+    } else {
+        cx.group_heading(section);
+        card(cx, fields);
     }
 }
 
@@ -146,7 +165,6 @@ fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
     let path = cx.path().clone();
     let (ui, view_cx, intents, theme, place, textures) = cx.parts();
     widgets::card::card(ui, theme, |ui| {
-        ui.take_available_width();
         f(&mut ShowCx::new_for_walk(
             ui, path, view_cx, intents, theme, place, textures,
         ));

@@ -11,12 +11,12 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 | Kind | Opened by | Closes on |
 |------|-----------|-----------|
 | Tooltip | hovering help, elided text, or an action (its view tip) | the pointer leaving |
-| Popup | a choice, a suggestion list, a row menu (right-click or Shift+F10 on a focused row) | a pick, Esc, a press outside it and its children |
+| Popup | a choice, a suggestion list, a row menu (right-click or Shift+F10 on a focused row), a button of the action tree's bottom toolbar ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
 | Prompt | a command that asks first, a recorder | its buttons |
 | Window | a node deeper than the right panel | Esc, ✕ |
 
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
-- Pickers and editors are not surfaces: a reference field's picker and an action's form show in the page's panels ([shell.md](shell.md)).
+- A reference field's picker and an action's form are not surfaces: they show in the page's panels ([shell.md](shell.md)).
 - When another page shows, every surface of the page it leaves closes first, and coming back does not reopen them.
 
 ### Keys
@@ -89,6 +89,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/lib.rs::yaml_apply_ignores_enter`
 - the one where a confirm prompt shows with nothing focused, then again with its Cancel button focused → Enter confirms the first, and belongs to Cancel in the second
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
+- the one where an action's form and the Delays popup over it both hold unsaved edits, and Delete, Ctrl+A, then Enter are pressed → neither shortcut acts, and Enter saves the popup, not the form
+  `Test: crates/sqyre-app/src/lib.rs::a_tree_popup_takes_the_shortcuts_and_enter`
 - the one where an action form is dirty and Enter is pressed with the macro search holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
   `Test: crates/sqyre-app/src/lib.rs::enter_saves_a_dirty_form_when_no_field_holds_the_keyboard`
 

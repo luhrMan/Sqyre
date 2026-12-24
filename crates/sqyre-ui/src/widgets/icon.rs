@@ -74,6 +74,7 @@ pub mod glyph {
     pub const CARET_DOWN: &str = regular::CARET_DOWN;
     pub const CARET_RIGHT: &str = regular::CARET_RIGHT;
     pub const CHECK: &str = regular::CHECK;
+    pub const COMMAND: &str = regular::COMMAND;
     pub const COPY: &str = regular::COPY;
     pub const ERASER: &str = regular::ERASER;
     pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
@@ -90,6 +91,8 @@ pub mod glyph {
     pub const SORT_DESCENDING: &str = regular::SORT_DESCENDING;
     pub const SPARKLE: &str = regular::SPARKLE;
     pub const STOP: &str = regular::STOP;
+    pub const TAG: &str = regular::TAG;
+    pub const TIMER: &str = regular::TIMER;
     pub const TREE_STRUCTURE: &str = regular::TREE_STRUCTURE;
     pub const SQUARE_SPLIT_VERTICAL: &str = regular::SQUARE_SPLIT_VERTICAL;
     pub const TRASH: &str = regular::TRASH;

@@ -841,6 +841,32 @@ impl<'a> ShowCx<'a> {
         widgets::record_button(self.ui, label, enabled, tip)
     }
 
+    /// A button with a popup hanging from it at `path`, holding what
+    /// `contents` shows (`surfaces.md`). A click toggles `open`, the
+    /// caller's view state; a press outside or Esc clears it.
+    pub fn popup_button(
+        &mut self,
+        path: &Path,
+        icon: ButtonIcon,
+        label: &str,
+        kind: crate::widgets::ButtonKind,
+        open: &mut bool,
+        contents: impl FnOnce(&mut ShowCx<'_>),
+    ) {
+        let (ui, view_cx, intents, theme, place, textures) = self.parts();
+        let anchor = widgets::popup_button(ui, &icon, label, kind, theme, *open);
+        if anchor.clicked() {
+            *open = !*open;
+        }
+        let id = ui.make_persistent_id(path);
+        crate::surface::Surface::form(id, &anchor, open).show(ui, |ui| {
+            let path = path.clone();
+            contents(&mut ShowCx::new_for_walk(
+                ui, path, view_cx, intents, theme, place, textures,
+            ));
+        });
+    }
+
     /// Horizontal space between button clusters (a toolbar's
     /// groups, `layout.md`): one theme step, never a raw number.
     pub fn space(&mut self, step: sqyre_theme::Space) {
@@ -1286,9 +1312,10 @@ impl<'a> ShowCx<'a> {
         self.horizontal(|cx| {
             let save_label = format!("Save {what}");
             // Enter saves (surfaces.md): only while dirty, no
-            // surface stands above the panels, and no widget
-            // here holds the keyboard.
-            let enter_saves = dirty && !surface_above_panels(cx.ui.ctx()) && cx.take_enter();
+            // surface stands above this one, and no widget here
+            // holds the keyboard.
+            let covered = surface_above(cx.ui.ctx(), cx.ui.layer_id());
+            let enter_saves = dirty && !covered && cx.take_enter();
             if enter_saves
                 || cx.icon_button_enabled(
                     ButtonIcon::Glyph(glyph::FLOPPY_DISK),
@@ -1908,16 +1935,20 @@ fn focused_in_layer(ctx: &egui::Context, cx: &dyn ViewCx, layer: egui::LayerId) 
 }
 
 /// Whether a window, prompt or popup stands in its own layer
-/// above the panels (surfaces.md): a panel's Save must not take
-/// Enter then. Sublayers of the panels belong to the panel's
+/// above `base` (surfaces.md), a panel's layer or a surface's: a
+/// Save there must not take Enter then. Sublayers belong to their
 /// own surface and do not count.
-fn surface_above_panels(ctx: &egui::Context) -> bool {
+fn surface_above(ctx: &egui::Context, base: egui::LayerId) -> bool {
     ctx.memory(|m| {
-        m.layer_ids().any(|layer| {
-            matches!(layer.order, egui::Order::Middle | egui::Order::Foreground)
-                && m.areas().visible_last_frame(&layer)
-                && m.areas().parent_layer(layer).is_none()
-        })
+        let from = m.layer_ids().position(|layer| layer == base);
+        // Layers come back to front.
+        m.layer_ids()
+            .skip(from.map_or(0, |at| at + 1))
+            .any(|layer| {
+                matches!(layer.order, egui::Order::Middle | egui::Order::Foreground)
+                    && m.areas().visible_last_frame(&layer)
+                    && m.areas().parent_layer(layer).is_none()
+            })
     })
 }
 

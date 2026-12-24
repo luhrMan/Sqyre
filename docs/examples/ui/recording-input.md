@@ -7,7 +7,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 ## Rules
 
 - Key and hotkey record are one prompt; single-key record records one key. It shows the chord last pressed — the keys down when a key last went down; for single-key record, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released.
-- A chord or color recorded from an action editor goes back to the form that started it: an action's form, Add Action's defaults, or the record review. If two started one, the later one gets it and the other stops waiting. A recording no editor started (the toolbar's macro hotkey record) goes to the selected macro's hotkey, never into an open draft, and shows the macro's settings ([shell.md](shell.md)) so it can be saved. A failed color sample shows its error on the form that asked.
+- A chord or color recorded from an action editor goes back to the form that started it: an action's form, Add Action's defaults, or the record review. If two started one, the later one gets it and the other stops waiting. One started in the Hotkey popup ([shell.md](shell.md)) goes to the macro's hotkey, and the popup stays open under the prompt so it can be saved. A failed color sample shows its error on the form that asked.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
 ## Examples
@@ -35,8 +35,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-app/src/lib.rs::a_later_key_recorder_takes_the_chord_from_the_first`
 - the one where a Find Pixel's Target color pick lands where no capture can sample → the pick finishes, hotkeys resume, the field keeps its color, and "Could not sample the color" is reported on that field
   `Test: crates/sqyre-app/src/lib.rs::a_failed_color_sample_is_reported_on_its_form`
-- the one where the toolbar's Record macro hotkey is clicked with an action selected, Ctrl+B is pressed and Save is clicked → the chord lands in the selected macro's hotkey form, the macro's settings show, the open action draft is untouched, and the entry is gone from the Settings page
-  `Test: crates/sqyre-app/src/lib.rs::toolbar_record_hotkey_goes_to_the_selected_macros_hotkey`
+- the one where the Hotkey popup's Record is clicked with an action selected, Ctrl+B is pressed, then Esc, and Save is clicked → the chord lands in the macro's hotkey, the popup is still open, and the action's draft is untouched
+  `Test: crates/sqyre-app/src/lib.rs::the_hotkey_popup_records_into_the_macro_and_stays_open`
 
 ## Out of scope
 
