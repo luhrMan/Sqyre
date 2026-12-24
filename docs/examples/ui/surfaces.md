@@ -54,7 +54,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::form_rows_fit_the_window`
 - the one where the palette, the chooser, Add Action, a delete confirm and a row menu are open and another page tab is clicked → every surface of the page left closes first, and coming back reopens none
-  `Test: crates/sqyre-app/src/lib.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
+  `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
 - the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
 - the one where a tooltip's anchor is hovered, clicked, then left → the tip shows on hover, clicking does not pin it, and it is gone once the pointer leaves
@@ -66,9 +66,9 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-bridges/src/router/tests.rs::esc_goes_to_the_first_taker`
   `Test: crates/sqyre-ui/src/test.rs::prompt_surface_shows_takes_typing_and_closes_with_its_state`
 - the one where Esc is pressed on the Settings page with nothing open → it returns to the macro page
-  `Test: crates/sqyre-app/src/lib.rs::esc_on_a_page_with_nothing_open_returns_to_the_macros_page`
+  `Test: crates/sqyre-app/src/tests.rs::esc_on_a_page_with_nothing_open_returns_to_the_macros_page`
 - the one where the macro search holds "wheat", then the Settings and program searches hold typed queries, and Esc is pressed on each page in turn → each press clears that page's query and stays on the page, and the next Esc on Settings (query empty) returns to the macro page
-  `Test: crates/sqyre-app/src/lib.rs::esc_clears_the_page_list_query_before_leaving_the_page`
+  `Test: crates/sqyre-app/src/tests.rs::esc_clears_the_page_list_query_before_leaving_the_page`
   `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
   `Test: crates/sqyre-app/src/confirms/tests.rs::delete_asks_before_it_commits`
@@ -76,9 +76,9 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where Farm is renamed onto Bake's held name and Enter is pressed at the Overwrite/Clear prompt → Overwrite is chosen and the rename lands
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
 - the one where Ctrl+Z, then Delete, is pressed while the macro search field holds focus → neither shortcut acts; the change stays undoable and no delete confirm opens
-  `Test: crates/sqyre-app/src/lib.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
+  `Test: crates/sqyre-app/src/tests.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
 - the one where Ctrl+K is pressed while the macro search field holds focus → the palette opens anyway, and pressing it again closes the palette from its own search field
-  `Test: crates/sqyre-app/src/lib.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
+  `Test: crates/sqyre-app/src/tests.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
 - the one where the command palette opens → its search holds focus, ready to type
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_search_is_focused_when_it_appears`
 - the one where a run prompt is answered and the next prompt replaces it on the same surface → the new prompt's first answer field holds focus again, untouched

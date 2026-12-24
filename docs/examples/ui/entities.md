@@ -199,7 +199,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where Game's process icon is set, replaced and removed → each step is one undo step, the replaced bytes wait in the trash, and undoing walks every step back
   `Test: crates/sqyre-persist/src/handle/tests.rs::a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it`
 - the one where the trash holds an entry older and one younger than thirty days at startup → the old entry is emptied and the recent one stays
-  `Test: crates/sqyre-app/src/lib.rs::load_prunes_old_trash_and_keeps_recent`
+  `Test: crates/sqyre-app/src/tests.rs::load_prunes_old_trash_and_keeps_recent`
 
 ### Renaming onto a taken name
 

@@ -52,7 +52,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 - the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too
-  `Test: crates/sqyre-app/src/lib.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
+  `Test: crates/sqyre-app/src/tests.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`
   `Test: crates/sqyre-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`
@@ -83,7 +83,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`
 - the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
-  `Test: crates/sqyre-app/src/lib.rs::empty_and_no_match_states_say_so`
+  `Test: crates/sqyre-app/src/tests.rs::empty_and_no_match_states_say_so`
 - the one where a search row holds a query → its Clear button empties the query
   `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group

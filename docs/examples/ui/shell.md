@@ -47,12 +47,12 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where a trigger is chosen in the Hotkey popup and a tag typed in the Tags popup, each then closed by Esc or a press outside → the choice does not close its popup, Esc closes an open choice list before the popup, and both edits wait unsaved  
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed`
 - the one where a command is offered while a macro runs, the library is read-only, or the draft is clean → it is disabled from every place it is offered, and dispatching it does nothing  
-  `Test: crates/sqyre-app/src/lib.rs::command_enablement_table`
+  `Test: crates/sqyre-app/src/tests.rs::command_enablement_table`
 - the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`  
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_opens_filters_and_picks`
 - the one where Delete is pressed on the selected action, then Ctrl/Cmd+Z → the delete asks first, Cancel keeps it, and undo undoes the last change  
-  `Test: crates/sqyre-app/src/lib.rs::shell_shortcuts_delete_and_undo`
+  `Test: crates/sqyre-app/src/tests.rs::shell_shortcuts_delete_and_undo`
 - the one where a declared Number variable starts with a non-number → its row is marked, the macro does not run, and saving elsewhere does not rewrite it; an empty start is allowed  
   `Test: crates/sqyre-validate/src/lib.rs::a_number_variable_start_must_be_a_number`
 - the one where db.yaml holds a macro that does not load → it stays in the library and is saved back as written  
@@ -77,11 +77,11 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where a page shows → the left panel holds its lists, the middle the selected thing and the right panel its selected part, each panel-safely in any declaration order
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
 - the one where the left panel is hidden from the toolbar, then shown, and the right panel is hidden → the list and the form leave their panels, and the saved settings reopen with the same open states
-  `Test: crates/sqyre-app/src/lib.rs::side_panels_close_and_their_open_state_is_saved`
+  `Test: crates/sqyre-app/src/tests.rs::side_panels_close_and_their_open_state_is_saved`
 - the one where a Run Macro's Macro picker button is clicked → the picker takes the right panel in place of the form, and picking Barn writes it into the field and shows the form again
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::reference_picker_shows_in_the_right_panel_and_picks`
 - the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
-  `Test: crates/sqyre-app/src/lib.rs::slice_page_renders_and_save_round_trips`  
+  `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
 - the one where the Data Editor opens → the program list with New program in its search row is left, the seven editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
@@ -96,14 +96,14 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the YAML builder's document is renamed Farm to Barn and applied → the macro is Barn and Farm is gone, in one undo step
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_apply_under_a_new_name_renames`
 - the one where a change is made and the library is reloaded, and where its saves are moved to another folder → history starts empty either way
-  `Test: crates/sqyre-app/src/lib.rs::reload_clears_undo`
+  `Test: crates/sqyre-app/src/tests.rs::reload_clears_undo`
   `Test: crates/sqyre-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line under the toolbar shows the newest problem
-  `Test: crates/sqyre-app/src/lib.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
+  `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
-  `Test: crates/sqyre-app/src/lib.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
+  `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and the Temporary search area lands in the asking field
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::capture_polling_keeps_running_on_another_page`
 - the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
@@ -117,9 +117,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown
-  `Test: crates/sqyre-app/src/lib.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
+  `Test: crates/sqyre-app/src/tests.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
-  `Test: crates/sqyre-app/src/lib.rs::tray_quit_requests_close_without_showing_the_window`
+  `Test: crates/sqyre-app/src/tests.rs::tray_quit_requests_close_without_showing_the_window`
 
 ## Out of scope
 
