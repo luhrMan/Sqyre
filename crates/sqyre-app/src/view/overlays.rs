@@ -775,7 +775,7 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
         for (index, point) in review.points.iter_mut().enumerate() {
             cx.horizontal(|cx| {
                 cx.text(&format!("Point {}", index + 1));
-                cx.text_edit(&format!("Point {} name", index + 1), &mut point.name, 0);
+                cx.text_edit("Point name", "", &mut point.name, 0, |_, _| {});
             });
             if let Some(near) = &mut point.near {
                 cx.checkbox(&near.label, &mut near.used);

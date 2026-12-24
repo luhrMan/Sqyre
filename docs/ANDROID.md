@@ -84,7 +84,7 @@ The activity stops drawing while another app is in front, so a host thread (not 
 
 ### Stop and Continue
 
-The screen-recording notification has Continue and Stop macro actions. Stop calls `nativeOnStopRequested`, which reaches the same `StopFlag` the desktop Esc hook uses (`sqyre_android::set_stop_handler`, installed in `SqyreApp::load`). Continue calls `nativeOnContinueRequested`, which signals `ContinueWaitBridge` (`ContinueSource::Signal`) and ends a waiting Pause step.
+The screen-recording notification has Continue and Stop macro actions. Stop calls `nativeOnStopRequested`, which reaches the same `StopFlag` the desktop Esc hook uses (`sqyre_android::set_stop_handler`, installed in `SqyreApp::load`). Continue calls `nativeOnContinueRequested`, which signals `ContinueWait` (`ContinueSource::Signal`) and ends a waiting Pause step.
 
 ### File picks
 

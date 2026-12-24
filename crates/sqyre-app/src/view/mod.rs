@@ -252,3 +252,13 @@ impl View for ShellRootView<'_> {
         self.overlays.show(cx);
     }
 }
+
+/// What a name field's icon says of renaming, which Enter in the
+/// field does (`entities.md`).
+fn rename_help(enabled: bool) -> &'static str {
+    if enabled {
+        "Press Enter to rename"
+    } else {
+        "Renaming is unavailable: a macro is running, the library is read-only, or this name is fixed"
+    }
+}

@@ -982,11 +982,25 @@ impl<'a> ShowCx<'a> {
         })
     }
 
-    /// One-line text entry bound to `value`, named by `label`, that
-    /// leaves room for the `trailing` icon buttons after it on its
-    /// row. Returns whether the text changed (callers emit `Edited`).
-    pub fn text_edit(&mut self, label: &str, value: &mut String, trailing: usize) -> bool {
-        widgets::singleline(self.ui, label, value, trailing)
+    /// A text field's pair (`layout.md`): the icon of the field
+    /// named `label`, a one-line entry bound to `value`, then `rest`,
+    /// which draws the pair's `trailing` icon buttons and is told
+    /// whether the text changed (callers emit `Edited`) or was
+    /// submitted with Enter. `help` joins the name on the icon's
+    /// tooltip.
+    pub fn text_edit(
+        &mut self,
+        label: &str,
+        help: &str,
+        value: &mut String,
+        trailing: usize,
+        rest: impl FnOnce(&mut ShowCx<'_>, widgets::text_edit::TextEntry),
+    ) {
+        self.field_pair(label, help, |cx| {
+            let reserve = widgets::bare_icon_width(cx.ui) * trailing as f32;
+            let entry = widgets::singleline_bounded_frameless_entry(cx.ui, label, value, reserve);
+            rest(cx, entry);
+        });
     }
 
     /// A checkbox carrying `label`. Returns whether it was toggled.
@@ -1000,9 +1014,10 @@ impl<'a> ShowCx<'a> {
         crate::walk::tags_edit(self, label, "", &[], tags)
     }
 
-    /// [`Self::text_edit`] that takes the keyboard focus when
-    /// `focus` (a surface whose content was just replaced
-    /// focuses its first field again, surfaces.md).
+    /// A bare one-line text entry for the answer to a question the
+    /// user wrote, shown under that question's own text. It takes the
+    /// keyboard focus when `focus` (a surface whose content was just
+    /// replaced focuses its first field again, surfaces.md).
     pub fn focused_text_edit(&mut self, label: &str, value: &mut String, focus: bool) -> bool {
         let response = widgets::singleline_response(self.ui, label, value);
         if focus {

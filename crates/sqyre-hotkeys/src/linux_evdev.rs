@@ -4,7 +4,7 @@
 //! the pointer for seconds on start/stop, and portal dialogs ignore the synthetic
 //! clicks (so ScreenCast Share does nothing).
 
-use crate::router::HookEvent;
+use sqyre_bridges::HookEvent;
 use sqyre_domain::MouseButton;
 use std::fs::{read_dir, File};
 use std::os::unix::fs::FileTypeExt;
@@ -14,13 +14,6 @@ use std::sync::Arc;
 
 const DEV_PATH: &str = "/dev/input";
 const EPOLL_TIMEOUT_MS: i32 = 100;
-
-static WATCHING: AtomicBool = AtomicBool::new(false);
-
-/// True while [`watch_events`] is reading devices.
-pub fn watching() -> bool {
-    WATCHING.load(Ordering::SeqCst)
-}
 
 pub fn watch_events(
     stop: Arc<AtomicBool>,
@@ -57,7 +50,6 @@ pub fn watch_events(
     }
 
     let mut buf = [epoll::Event::new(epoll::Events::empty(), 0); 8];
-    WATCHING.store(true, Ordering::SeqCst);
     while !stop.load(Ordering::SeqCst) {
         let n = match epoll::wait(epoll_fd, EPOLL_TIMEOUT_MS, &mut buf) {
             Ok(n) => n,
@@ -79,7 +71,6 @@ pub fn watch_events(
             }
         }
     }
-    WATCHING.store(false, Ordering::SeqCst);
 
     let _ = epoll::close(epoll_fd);
     Ok(())

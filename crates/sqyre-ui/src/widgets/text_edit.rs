@@ -17,22 +17,10 @@ enum Width {
     Hug(f32),
 }
 
-/// Edit `value` in one line, leaving room for the `trailing` icon
-/// buttons after it. `label` names the field for assistive tech;
-/// the visible label is drawn by the caller. Returns whether the
-/// text changed.
-pub(crate) fn singleline(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    trailing: usize,
-) -> bool {
-    let reserve = super::bare_icon_width(ui) * trailing as f32;
-    singleline_sized(ui, label, value, Width::Hug(reserve), None, None, true).changed()
-}
-
-/// [`singleline`] returning its response: completion anchors its
-/// popup to the editor, which needs the response (`fields.md`).
+/// Edit `value` in one line, in a box of its own. `label` names the
+/// entry for assistive tech; the visible label is drawn by the
+/// caller. A field's editor stands frameless in its pair instead
+/// ([`singleline_bounded_frameless`]).
 pub(crate) fn singleline_response(
     ui: &mut egui::Ui,
     label: &str,
@@ -53,6 +41,30 @@ pub(crate) fn singleline_bounded_frameless(
     reserve: f32,
 ) -> bool {
     singleline_sized(ui, label, value, Width::Hug(reserve), None, None, false).changed()
+}
+
+/// What happened to a one-line entry this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextEntry {
+    /// The text changed.
+    pub changed: bool,
+    /// Enter was pressed in the box, which gives up the keyboard.
+    pub submitted: bool,
+}
+
+/// [`singleline_bounded_frameless`], also telling when Enter
+/// submits the text.
+pub(crate) fn singleline_bounded_frameless_entry(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut String,
+    reserve: f32,
+) -> TextEntry {
+    let response = singleline_sized(ui, label, value, Width::Hug(reserve), None, None, false);
+    TextEntry {
+        changed: response.changed(),
+        submitted: response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)),
+    }
 }
 
 /// [`singleline_bounded_frameless`] with `{variable}`
@@ -149,19 +161,15 @@ pub(crate) fn singleline_frameless_hinted_response(
 }
 
 /// The width `width` gives a one-line editor holding `value`.
-fn editor_width(ui: &egui::Ui, width: Width, value: &str, hint: Option<&str>, framed: bool) -> f32 {
-    let widest = ui.spacing().text_edit_width;
+fn editor_width(ui: &egui::Ui, width: Width, value: &str, hint: Option<&str>) -> f32 {
     let (Width::Fill(reserve) | Width::Hug(reserve)) = width else {
-        return widest;
+        return ui.spacing().text_edit_width;
     };
     // The room derives from this editor's allocation — a pair's
     // capped allocation ([`super::pair_frame`]) or a panel's width,
     // both stable — never from an auto-sized container alone
     // (`layout.md`).
-    let mut room = (ui.available_width() - reserve).max(Size::ScrollMin.points());
-    if framed {
-        room = room.min(widest);
-    }
+    let room = (ui.available_width() - reserve).max(Size::ScrollMin.points());
     if matches!(width, Width::Fill(_)) {
         return room;
     }
@@ -192,7 +200,7 @@ fn singleline_sized(
     text_color: Option<egui::Color32>,
     framed: bool,
 ) -> egui::Response {
-    let desired = editor_width(ui, width, value, hint, framed);
+    let desired = editor_width(ui, width, value, hint);
     // The text sits at the editor's vertical centre (`layout.md`).
     let mut edit = egui::TextEdit::singleline(value)
         .align(egui::Align2::LEFT_CENTER)
@@ -346,48 +354,53 @@ mod tests {
     }
 
     /// A one-line entry box is as wide as its text, between the
-    /// theme's smallest and widest editors, framed or in a pair
+    /// theme's smallest and widest editors, inside its pair
     /// (`layout.md`).
     #[test]
     fn an_entry_box_is_as_wide_as_its_text() {
         let theme = sqyre_theme::Theme::brand();
         let ctx = egui::Context::default();
         crate::shell::install(&ctx, &theme);
-        for framed in [true, false] {
-            let measure = |text: &str| {
-                let mut value = text.to_string();
-                let mut widths = (0.0, 0.0, 0.0);
-                ctx.run_ui(egui::RawInput::default(), |ui| {
-                    let font = egui::TextStyle::Body.resolve(ui.style());
-                    let color = ui.visuals().text_color();
-                    let text = crate::widgets::drawn::Measured::text(ui, text, font, color);
-                    let width = super::Width::Hug(0.0);
-                    let editor =
-                        super::singleline_sized(ui, "box", &mut value, width, None, None, framed);
-                    widths = (
-                        editor.rect.width(),
-                        text.width().get(),
-                        ui.spacing().text_edit_width,
-                    );
+        let measure = |text: &str| {
+            let mut value = text.to_string();
+            let mut widths = (0.0, 0.0, 0.0);
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let color = ui.visuals().text_color();
+                let text = crate::widgets::drawn::Measured::text(ui, text, font, color);
+                // The pair's own room for its two icon buttons.
+                let reserve = super::super::bare_icon_width(ui) * 2.0;
+                let width = super::Width::Hug(reserve);
+                let editor = super::super::pair_frame(ui, &theme, |ui| {
+                    super::singleline_sized(ui, "box", &mut value, width, None, None, false)
                 })
-                .drop_without_applying_deltas();
-                widths
-            };
-            let smallest = sqyre_theme::Size::EditorMin.points();
-            let (empty, ..) = measure("");
-            assert!((empty - smallest).abs() < 1.0, "empty: {empty}");
-            let (short, ..) = measure("ab");
-            assert!((short - smallest).abs() < 1.0, "short: {short}");
-            let (fits, text, widest) = measure("Game~Inventory~Slots");
-            assert!(
-                fits > text && fits < text + smallest / 2.0 && fits < widest,
-                "the box hugs its text: {fits} vs {text}"
-            );
-            if framed {
-                let (long, _, widest) = measure(&"long text ".repeat(40));
-                assert!((long - widest).abs() < 1.0, "long: {long} vs {widest}");
-            }
-        }
+                .inner;
+                widths = (
+                    editor.rect.width(),
+                    text.width().get(),
+                    ui.spacing().text_edit_width,
+                );
+            })
+            .drop_without_applying_deltas();
+            widths
+        };
+        let smallest = sqyre_theme::Size::EditorMin.points();
+        let (empty, ..) = measure("");
+        assert!((empty - smallest).abs() < 1.0, "empty: {empty}");
+        let (short, ..) = measure("ab");
+        assert!((short - smallest).abs() < 1.0, "short: {short}");
+        let (fits, text, widest) = measure("Game~Inventory~Slots");
+        assert!(
+            fits > text && fits < text + smallest / 2.0 && fits < widest,
+            "the box hugs its text: {fits} vs {text}"
+        );
+        // The widest box gives up only the pair's own padding.
+        let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
+        let (long, _, widest) = measure(&"long text ".repeat(40));
+        assert!(
+            (long - (widest - edge * 2.0)).abs() < 1.0,
+            "long: {long} vs {widest}"
+        );
     }
 
     /// A pair's frameless editor centres its text in the editor

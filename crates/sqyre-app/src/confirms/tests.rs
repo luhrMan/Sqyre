@@ -15,8 +15,16 @@ use crate::view::PageKind;
 fn rename_keeps_selection() {
     let (app, _dir, macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.type_into_label("Macro name", "2");
-    harness.click_label("Rename");
+    harness.type_into_text_box("Macro name", "2");
+    harness.run();
+    let name_of = |app: &crate::SqyreApp| {
+        let library = app.core.library.handle.library();
+        let (name, _) = library.macros().by_id(macro_id).expect("macro still there");
+        name.as_str().to_string()
+    };
+    assert_eq!(name_of(harness.state()), "Farm", "typing renames nothing");
+    assert!(!harness.has_label("Rename"), "no Rename button");
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run();
     let app = harness.state();
     assert_eq!(

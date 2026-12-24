@@ -1224,7 +1224,6 @@ fn form_rows_fit_the_window() {
         "Disabled",
         "Add else",
         "Macro name",
-        "Rename",
     ] {
         let rects = harness.label_rects(label);
         assert!(!rects.is_empty(), "{label} renders");

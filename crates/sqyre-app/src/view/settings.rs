@@ -511,41 +511,35 @@ pub struct PanicKeyRowView<'a> {
 
 impl View for PanicKeyRowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.text("Panic key");
-        match &self.setting {
-            None => {
-                cx.text("N/A");
-            }
-            Some(sqyre_persist::PanicKey::Key(key)) => {
-                cx.text(key.as_str());
-            }
-            Some(sqyre_persist::PanicKey::Unknown(word)) => {
-                cx.text(&format!(
-                    "Unknown key {word:?}: record a key or turn it off"
-                ));
-            }
-        }
-        if *self.capturing {
-            cx.text("Choose the panic key");
-            let current = self.captured.as_deref().unwrap_or("");
-            if let Some(wire) = cx.key_choice("Panic key", current) {
-                *self.captured = Some(wire);
-            }
-            if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::CHECK),
-                "Save",
-                self.captured.is_some(),
-                "",
-            ) {
-                let path = cx.child_path(Segment::Field("panic-save"));
-                cx.intent(Intent::Edited(path));
-            }
-            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
-                *self.capturing = false;
-                *self.captured = None;
-            }
-        } else {
-            cx.horizontal(|cx| {
+        let unknown = match &self.setting {
+            Some(sqyre_persist::PanicKey::Unknown(word)) => Some(word),
+            _ => None,
+        };
+        cx.field_pair("Panic key", "", |cx| {
+            cx.text(match &self.setting {
+                None => "N/A",
+                Some(sqyre_persist::PanicKey::Key(key)) => key.as_str(),
+                Some(sqyre_persist::PanicKey::Unknown(word)) => word,
+            });
+            if *self.capturing {
+                let current = self.captured.as_deref().unwrap_or("");
+                if let Some(wire) = cx.key_choice("Panic key", current) {
+                    *self.captured = Some(wire);
+                }
+                if cx.icon_button_enabled(
+                    ButtonIcon::Glyph(glyph::CHECK),
+                    "Save",
+                    self.captured.is_some(),
+                    "",
+                ) {
+                    let path = cx.child_path(Segment::Field("panic-save"));
+                    cx.intent(Intent::Edited(path));
+                }
+                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                    *self.capturing = false;
+                    *self.captured = None;
+                }
+            } else {
                 if cx.record_button("Record key", true, "") {
                     *self.capturing = true;
                 }
@@ -554,7 +548,15 @@ impl View for PanicKeyRowView<'_> {
                     let path = cx.child_path(Segment::Field("panic-off"));
                     cx.intent(Intent::Edited(path));
                 }
-            });
+            }
+        });
+        if let Some(word) = unknown {
+            cx.text(&format!(
+                "Unknown key {word:?}: record a key or turn it off"
+            ));
+        }
+        if *self.capturing {
+            cx.text("Choose the panic key");
         }
     }
 }

@@ -267,8 +267,8 @@ fn data_editor_variant_renames_from_its_row_menu() {
     harness.run_steps(2);
     assert!(harness.has_label("Rename"), "the row menu offers Rename");
 
-    // The menu's Rename only opens the inline editor; its Rename
-    // commits (the same intent the editor's button emits).
+    // The menu's Rename only opens the inline editor; Enter in it
+    // commits.
     {
         let state = harness.state_mut();
         state.apply(vec![Intent::Run(variant_path.clone(), Command::Rename)]);
@@ -278,11 +278,11 @@ fn data_editor_variant_renames_from_its_row_menu() {
         harness.has_label("Variant name"),
         "the inline rename editor opened"
     );
-    {
-        let state = harness.state_mut();
-        state.variant_rename_text = "Shiny".to_string();
-        state.apply(vec![Intent::Run(variant_path.clone(), Command::Rename)]);
-    }
+    harness.state_mut().variant_rename_text.clear();
+    harness.run_steps(1);
+    harness.type_into_text_box("Variant name", "Shiny");
+    harness.run_steps(1);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     let state = harness.state();
     let variants = state
@@ -306,6 +306,24 @@ fn data_editor_variant_renames_from_its_row_menu() {
             .join("data/images/icons/Game/Bag~Shiny.png")
             .is_file(),
         "the file followed the rename"
+    );
+
+    // The item's own name field renames on Enter too.
+    harness.state_mut().data_rename_text.clear();
+    harness.run_steps(1);
+    harness.type_into_text_box("Name", "Sack");
+    harness.run_steps(1);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    let library = harness.state().core.library.handle.library();
+    assert_eq!(
+        crate::data::entities::selection_name(
+            library,
+            crate::view::data::DataSelection::Item(bag_id)
+        )
+        .as_deref(),
+        Some("Sack"),
+        "Enter in the name field renamed the item"
     );
 }
 

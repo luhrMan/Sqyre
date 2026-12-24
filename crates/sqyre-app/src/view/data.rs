@@ -588,18 +588,13 @@ impl<'a> NameRowView<'a> {
 
 impl View for NameRowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.horizontal(|cx| {
-            cx.text("Name:");
-            if cx.text_edit("Name", &mut *self.text, 1) {
+        let help = super::rename_help(self.rename_enabled);
+        cx.text_edit("Name", help, &mut *self.text, 0, |cx, entry| {
+            if entry.changed {
                 let path = cx.child_path(Segment::Field("entity-name"));
                 cx.intent(Intent::Edited(path));
             }
-            if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::PENCIL),
-                "Rename",
-                self.rename_enabled,
-                "A macro is running, or the library is read-only",
-            ) {
+            if entry.submitted && self.rename_enabled {
                 cx.intent(Intent::Run(self.path.clone(), Command::Rename));
             }
         });
@@ -762,10 +757,7 @@ impl View for ScreenCapView<'_> {
                 );
             });
         });
-        cx.horizontal(|cx| {
-            cx.text("Name:");
-            cx.text_edit("Picture name", &mut self.cap.name, 1);
-        });
+        cx.text_edit("Picture name", "", &mut self.cap.name, 0, |_, _| {});
         if !self.area {
             cx.text("Select a search area, or pick two corners on the screen");
         }
@@ -918,23 +910,25 @@ impl View for ItemFormView<'_> {
             }
             for row in self.variants {
                 if *self.renaming == Some(row.id) {
-                    cx.horizontal(|cx| {
-                        if cx.text_edit("Variant name", &mut *self.rename_text, 2) {
-                            let path = cx.child_path(Segment::Field("variant-name"));
-                            cx.intent(Intent::Edited(path));
-                        }
-                        if cx.icon_button_enabled(
-                            ButtonIcon::Glyph(glyph::PENCIL),
-                            "Rename",
-                            self.variant_rename_enabled,
-                            "A macro is running, or the library is read-only",
-                        ) {
-                            cx.intent(Intent::Run(row.path.clone(), Command::Rename));
-                        }
-                        if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel rename") {
-                            *self.renaming = None;
-                        }
-                    });
+                    let help = super::rename_help(self.variant_rename_enabled);
+                    cx.text_edit(
+                        "Variant name",
+                        help,
+                        &mut *self.rename_text,
+                        1,
+                        |cx, entry| {
+                            if entry.changed {
+                                let path = cx.child_path(Segment::Field("variant-name"));
+                                cx.intent(Intent::Edited(path));
+                            }
+                            if entry.submitted && self.variant_rename_enabled {
+                                cx.intent(Intent::Run(row.path.clone(), Command::Rename));
+                            }
+                            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel rename") {
+                                *self.renaming = None;
+                            }
+                        },
+                    );
                 } else {
                     let outcome = cx.menu_row(
                         &row.path,

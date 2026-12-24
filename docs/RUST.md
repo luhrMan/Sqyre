@@ -30,7 +30,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `sqyre-vision` | RGB load, match façade, find-pixel, OCR preprocess / ocrs |
 | `sqyre-input` | Input ports: XTest on X11, portal EIS on Wayland, SendInput on Windows, arboard |
 | `sqyre-capture` | Capture / focus / selection outline (Linux X11, Windows GDI, Android MediaProjection) |
-| `sqyre-hotkeys` | Esc stop / failsafe / macro hotkeys (`hooks` feature; stub default) |
+| `sqyre-hotkeys` | OS key and button hooks (`hooks`), desktop shortcuts on Wayland (`portal-shortcuts`) |
 | `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported) |
 | `sqyre-overlay` | Floating macro overlay buttons |
 | `sqyre-android` | JNI boundary for the Kotlin shell |

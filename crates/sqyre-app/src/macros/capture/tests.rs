@@ -913,6 +913,7 @@ fn the_recording_prompt_shows_and_adds() {
     harness.run_steps(2);
     assert!(harness.has_label_contains("Add 2 recorded actions?"));
     assert!(harness.has_label_contains("Point 1"));
+    assert!(harness.has_label("Point name"));
     harness.click_label("Add");
     harness.run_steps(2);
     assert_eq!(tree_labels(harness.state()).len(), 3);

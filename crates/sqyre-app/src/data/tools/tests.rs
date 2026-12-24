@@ -53,6 +53,7 @@ fn item_count(app: &SqyreApp) -> usize {
 #[test]
 fn a_picked_area_is_selected_and_its_picture_shown() {
     let (harness, _dir) = with_a_shot();
+    assert!(harness.has_label("Picture name"), "its name can be typed");
     let app = harness.state();
     assert_eq!(app.data_tab, DataTab::ScreenCap, "the tab stays");
     assert_eq!(app.screen_cap.name, "Rec001");
@@ -214,6 +215,21 @@ fn match_check_looks_again_and_again_until_held() {
         3,
         "a new setting, on the held picture"
     );
+}
+
+#[test]
+fn match_check_shows_its_fields_and_settings() {
+    let (app, _search, _dir) = matching(vec![Ok(one_hit()); 8]);
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for field in [
+        "Search area",
+        "Icon variant",
+        "Tolerance",
+        "Hold the picture",
+    ] {
+        assert!(harness.has_label(field), "{field} shows");
+    }
 }
 
 #[test]
