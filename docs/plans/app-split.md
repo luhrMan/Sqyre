@@ -1,6 +1,6 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; Phases 0 to 2 are done, Phase 3 is
+Status: approved by the owner 2026-12-23; Phases 0 to 3 are done, Phase 4 is
 next. Scope: `crates/sqyre-app` only. No new crate, no change to `sqyre-ui`'s
 `App` trait, and no user-visible change except the fixes in Phase 2.
 
@@ -202,7 +202,7 @@ open. The surfaces and their one opening function are in `surfaces.rs`. Row
 menus and choice lists are egui's to hold, so `sqyre-ui` reports one opened
 from the page and closes them when asked.
 
-## Phase 3: Foundations
+## Phase 3: Foundations (done)
 
 10. Extract `Core` and its parts, one part per commit. Saving settings also
     pushes the detection setting and marks the overlay for sync, so
@@ -225,6 +225,16 @@ from the page and closes them when asked.
     each operation, so use one local dispatch macro rather than seven-arm
     matches throughout.
 16. Add `Gate` and convert `command_enabled` to it, still on `SqyreApp`.
+
+As built: `Core` is in `core.rs`, `Gate` in `gate.rs`, and `draft_slot.rs` holds
+`OpenDraft<E>` (a draft, its base and whether they differ) with `DraftSlot<E>`
+over it for a form that may have none open. `DataDraft` is an enum of
+`OpenDraft`s, so an open Data Editor draft is never an empty one.
+
+Two things to know when moving code: a selection made after a commit must drop
+the draft it leaves, or the refresh takes the new entity for the old one changed
+elsewhere; and an action gets a new id when it is committed, so find it by
+comparing the tree before and after.
 
 Phase 3 also stands on its own: one commit path and one draft implementation.
 **This is the second legitimate place to stop.**
