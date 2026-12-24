@@ -1,14 +1,15 @@
-//! Parse and compare Sqyre release tags (`vYYYY.MM.DD` or `vYYYY.MM.DD.HHMM`).
+//! Parse and compare Sqyre versions (`MAJOR.MINOR.PATCH`, tagged `vMAJOR.MINOR.PATCH`).
 
-/// Dev sentinel embedded when neither `RELEASE_VERSION` nor a `VERSION` file is present.
-pub const DEV_SENTINEL: &str = "0.0.0-dev";
+/// `(major, minor, patch)`.
+pub type VersionParts = (u32, u32, u32);
 
-/// `(year, month, day, hhmm)` — `hhmm` is `0` when the tag has no time suffix.
-pub type VersionParts = (u32, u32, u32, u32);
+/// Releases before 3.0 are tagged with their date, which is not a version: `2026`
+/// would otherwise be the newest major.
+const FIRST_YEAR: u32 = 2000;
 
-pub fn is_dev_sentinel(version: &str) -> bool {
-    let v = strip_v(version);
-    v == DEV_SENTINEL || v.ends_with("-dev")
+/// A build that is not a release: `3.0.0-dev`.
+pub fn is_dev_build(version: &str) -> bool {
+    version.ends_with("-dev")
 }
 
 pub fn strip_v(tag: &str) -> &str {
@@ -17,27 +18,11 @@ pub fn strip_v(tag: &str) -> &str {
         .unwrap_or(tag)
 }
 
-/// Parse `YYYY.MM.DD` or `YYYY.MM.DD.HHMM` (optional leading `v`).
+/// Parse `MAJOR.MINOR.PATCH` (optional leading `v`).
 pub fn parse_release_version(tag: &str) -> Option<VersionParts> {
-    let s = strip_v(tag);
-    if is_dev_sentinel(s) {
-        return None;
-    }
-    let mut parts = s.split('.');
-    let year: u32 = parts.next()?.parse().ok()?;
-    let month: u32 = parts.next()?.parse().ok()?;
-    let day: u32 = parts.next()?.parse().ok()?;
-    let hhmm: u32 = match parts.next() {
-        Some(t) => t.parse().ok()?,
-        None => 0,
-    };
-    if parts.next().is_some() {
-        return None;
-    }
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    Some((year, month, day, hhmm))
+    let mut parts = strip_v(tag).split('.').map(|part| part.parse().ok());
+    let version = (parts.next()??, parts.next()??, parts.next()??);
+    (parts.next().is_none() && version.0 < FIRST_YEAR).then_some(version)
 }
 
 /// True when `remote` is strictly newer than `current`.
@@ -50,32 +35,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_date_and_datetime() {
-        assert_eq!(parse_release_version("v2026.07.23"), Some((2026, 7, 23, 0)));
-        assert_eq!(
-            parse_release_version("2026.07.23.1430"),
-            Some((2026, 7, 23, 1430))
-        );
-        assert!(parse_release_version("0.0.0-dev").is_none());
-        assert!(parse_release_version("v1.2").is_none());
+    fn only_three_numbers_are_a_version() {
+        assert_eq!(parse_release_version("v3.0.0"), Some((3, 0, 0)));
+        assert_eq!(parse_release_version("3.12.4"), Some((3, 12, 4)));
+        for not_a_version in ["3.0.0-dev", "v3.1", "3.0.0.1", "3..0", ""] {
+            assert_eq!(
+                parse_release_version(not_a_version),
+                None,
+                "{not_a_version}"
+            );
+        }
     }
 
     #[test]
-    fn compares_versions() {
-        let a = parse_release_version("v2026.07.22").unwrap();
-        let b = parse_release_version("v2026.07.23").unwrap();
-        let c = parse_release_version("v2026.07.23.0100").unwrap();
-        assert!(version_newer(&b, &a));
-        assert!(!version_newer(&a, &b));
-        assert!(version_newer(&c, &b));
-        assert!(!version_newer(&b, &c));
-        assert!(!version_newer(&b, &b));
+    fn versions_compare_number_by_number_and_dates_are_never_newer() {
+        let version = |tag| parse_release_version(tag).expect(tag);
+        assert!(version_newer(&version("v3.0.1"), &version("3.0.0")));
+        assert!(version_newer(&version("v3.10.0"), &version("3.9.2")));
+        assert!(version_newer(&version("v4.0.0"), &version("3.10.7")));
+        assert!(!version_newer(&version("v3.0.0"), &version("3.0.0")));
+        assert!(!version_newer(&version("v3.0.9"), &version("3.1.0")));
+        for dated in ["v2026.11.26", "v2026.07.28.2359"] {
+            assert_eq!(parse_release_version(dated), None, "{dated}");
+        }
     }
 
     #[test]
-    fn detects_dev() {
-        assert!(is_dev_sentinel("0.0.0-dev"));
-        assert!(is_dev_sentinel("v0.0.0-dev"));
-        assert!(!is_dev_sentinel("2026.07.23"));
+    fn detects_dev_builds() {
+        assert!(is_dev_build("3.0.0-dev"));
+        assert!(!is_dev_build("3.0.0"));
     }
 }

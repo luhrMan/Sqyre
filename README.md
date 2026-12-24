@@ -115,7 +115,7 @@ make run        # cargo run -p sqyre-app
 | Windows `sqyre.exe` | Portable; no MSI installer |
 | Android APK | Sideload build; see [docs/ANDROID.md](docs/ANDROID.md) |
 
-Shipped Linux/Windows builds can check GitHub Releases for updates (Ed25519-signed checksums). Local `0.0.0-dev` builds skip update checks.
+Shipped Linux/Windows builds can check GitHub Releases for updates (Ed25519-signed checksums). Local `-dev` builds skip update checks.
 
 ### From source
 
@@ -178,7 +178,7 @@ Most options are edited under **Settings** in the app. Notable areas:
 |----------|---------|
 | `SQYRE_OCR_MODELS` | Directory containing `text-detection.onnx` + `text-recognition.onnx` |
 | `SQYRE_DIAG=1` | Write diagnostic timeline to `diag.log` under the data dir |
-| `RELEASE_VERSION` / `VERSION` file | Stamp release builds for auto-update (maintainers) |
+| `RELEASE_VERSION` | Stamp release builds for auto-update (maintainers) |
 
 The ocrs ONNX models are embedded into the binary at compile time (`include_bytes!` from `assets/ocr-models/`); `SQYRE_OCR_MODELS` overrides them with a directory containing both files — useful for testing different weights without a rebuild.
 

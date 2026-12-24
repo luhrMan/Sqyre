@@ -26,12 +26,12 @@ From the repo root:
 
 ```bash
 make appimage
-# or: RELEASE_VERSION=1.2.3 scripts/linux/packaging/appimage/build-appimage.sh
+# or: RELEASE_VERSION=3.0.0 scripts/linux/packaging/appimage/build-appimage.sh
 ```
 
 If `appimage-builder` / `mksquashfs` / `patchelf` are not on the host, the script **falls back to Docker** using [`.devcontainer/Dockerfile`](../../../.devcontainer/Dockerfile) (same image CI uses). Force a native-only attempt with `SQYRE_APPIMAGE_FORCE_NATIVE=1`. Set `SQYRE_APPIMAGE_SKIP_BUILD=1` to package an existing `$CARGO_TARGET_DIR/dist/sqyre` instead of running cargo (CI reuses the `build-linux` binary this way).
 
-Version resolution order: `RELEASE_VERSION` env → `VERSION` file → `crates/sqyre-app/Cargo.toml`.
+Version: `RELEASE_VERSION`, else the root `Cargo.toml` version marked `-dev` ([Versions](../../../docs/DEVELOPING.md#versions)).
 
 Output: **`bin/*.AppImage`**. `sqyre.AppDir` and build artifacts stay under `scripts/linux/packaging/appimage/`.
 
@@ -78,7 +78,7 @@ left root-owned files under `.flatpak-builder/`, the script reclaims them with
 
 ```bash
 make flatpak
-# or: RELEASE_VERSION=1.2.3 scripts/linux/packaging/flatpak/build-flatpak.sh
+# or: RELEASE_VERSION=3.0.0 scripts/linux/packaging/flatpak/build-flatpak.sh
 ```
 
 Output: **`bin/com.sqyre.app.flatpak`**.

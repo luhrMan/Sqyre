@@ -59,4 +59,4 @@ SQYRE_WINDOWS_SCCACHE=1 make windows   # sccache (CI / cold caches)
 
 Output: `bin/sqyre.exe`.
 
-Set `RELEASE_VERSION` (or a `VERSION` file) before `make windows` so the binary embeds `SQYRE_VERSION` for in-app auto-update. Local builds without either default to `0.0.0-dev` (update checks disabled). See [DEVELOPING.md](../../docs/DEVELOPING.md).
+`make windows` embeds the version and writes it into the file details. Without `RELEASE_VERSION` it is a `-dev` build, which never updates itself ([Versions](../../docs/DEVELOPING.md#versions)).

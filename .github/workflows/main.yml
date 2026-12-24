@@ -2,7 +2,8 @@
 # A manual run is a dry run (artifacts only) unless `publish` is ticked.
 # Releases: Linux binary + AppImage + Flatpak, Windows .exe (MinGW cross),
 # signed Android APK (arm64).
-# Release tag / artifact names: vYYYY.MM.DD (e.g. v2026.03.03); HHMM suffix if that tag exists.
+# Release tag / artifact names: vMAJOR.MINOR.PATCH — MAJOR.MINOR from Cargo.toml, the next
+# free PATCH from the tags (scripts/lib/version.sh).
 #
 # `gate` always runs first and emits `ci` (push/PR, or release artifacts will be
 # built), `should_release` (build them), `publish` (and release them), `version`,
@@ -116,12 +117,13 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
         run: |
           set -euo pipefail
+          export REPO_ROOT="$PWD"
+          . scripts/lib/version.sh
           SHOULD_RELEASE=false
           PUBLISH=false
           VERSION=""
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            # Latest SemVer-ish / date tag (vYYYY.MM.DD or vYYYY.MM.DD.HHMM).
-            LATEST_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1 || true)"
+            LATEST_TAG="$(latest_release_tag)"
             if [ -z "$LATEST_TAG" ]; then
               echo "No prior release tag; releasing HEAD."
               SHOULD_RELEASE=true
@@ -144,11 +146,8 @@ jobs:
               PUBLISH="$SHOULD_RELEASE"
             fi
             if [ "$SHOULD_RELEASE" = true ]; then
-              VERSION="$(date -u +%Y.%m.%d)"
-              if git rev-parse "refs/tags/v${VERSION}" >/dev/null 2>&1; then
-                VERSION="$(date -u +%Y.%m.%d.%H%M)"
-                echo "Tag v$(date -u +%Y.%m.%d) already exists; using v${VERSION}."
-              fi
+              VERSION="$(next_release_version)"
+              echo "Next version: ${VERSION}"
             fi
           fi
           # `ci`: run the quality-gate/image jobs — every push/PR, plus release runs.
@@ -543,9 +542,6 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
-
       - name: Ensure Linux build image
         uses: ./.github/actions/ensure-linux-image
         with:
@@ -664,9 +660,6 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
-
       - name: Setup OCR model cache
         uses: ./.github/actions/setup-rust-caches
         with:
@@ -745,9 +738,6 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
-
       - name: Ensure Windows cross image
         uses: ./.github/actions/ensure-windows-image
         with:
@@ -822,9 +812,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
 
       - name: Decode Android release keystore
         env:
@@ -991,6 +978,8 @@ jobs:
           tag_name: v${{ needs.gate.outputs.version }}
           # Tag the commit that was built; the default is wherever main is now.
           target_commitish: ${{ needs.gate.outputs.sha }}
+          # Not left to GitHub: it may rank the old date tags (v2026.x) above v3.
+          make_latest: "true"
           name: Release v${{ needs.gate.outputs.version }}
           files: release/*
           generate_release_notes: true

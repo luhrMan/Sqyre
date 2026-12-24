@@ -117,13 +117,13 @@ fn a_check_that_fails_is_quiet_and_tried_again_an_hour_later() {
 #[test]
 fn an_update_is_offered_then_installed_then_started_after_quitting() {
     let (mut app, _feed, _dir) = app_with(Feed {
-        newer: Some("2027.01.02"),
+        newer: Some("3.1.0"),
         ..quiet()
     });
     poll(&mut app, at(0));
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    assert!(harness.has_label("Sqyre 2027.01.02 is available"));
+    assert!(harness.has_label("Sqyre 3.1.0 is available"));
     harness.click_label("Download and install");
     harness.run_steps(1);
     let app = harness.state_mut();
@@ -151,7 +151,7 @@ fn an_update_is_offered_then_installed_then_started_after_quitting() {
 #[test]
 fn a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks() {
     let (mut app, _feed, _dir) = app_with(Feed {
-        newer: Some("2027.01.02"),
+        newer: Some("3.1.0"),
         ..quiet()
     });
     poll(&mut app, at(0));

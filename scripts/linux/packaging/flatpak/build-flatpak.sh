@@ -13,6 +13,8 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=scripts/lib/repo-root.sh
 . "$SCRIPT_DIR/../../../lib/repo-root.sh"
+# shellcheck source=scripts/lib/version.sh
+. "$SCRIPT_DIR/../../../lib/version.sh"
 # shellcheck source=scripts/lib/docker-host-path.sh
 . "$SCRIPT_DIR/../../../lib/docker-host-path.sh"
 
@@ -41,19 +43,7 @@ BUILD_DIR="$SCRIPT_DIR/build-dir"
 REPO_DIR="$SCRIPT_DIR/repo"
 STATE_DIR="$SCRIPT_DIR/.flatpak-builder"
 
-# Version: RELEASE_VERSION env (CI), else VERSION file, else Cargo.toml.
-APP_VERSION="${RELEASE_VERSION:-}"
-if [ -z "$APP_VERSION" ] && [ -f "$REPO_ROOT/VERSION" ]; then
-  APP_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
-fi
-if [ -z "$APP_VERSION" ]; then
-  APP_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
-    "$REPO_ROOT/crates/sqyre-app/Cargo.toml" | head -1)"
-fi
-if [ -z "$APP_VERSION" ]; then
-  echo "Could not determine app version (set RELEASE_VERSION or write VERSION)" >&2
-  exit 1
-fi
+APP_VERSION="$(build_version)"
 export RELEASE_VERSION="$APP_VERSION"
 
 need_native_tools() {

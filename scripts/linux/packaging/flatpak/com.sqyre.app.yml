@@ -152,8 +152,8 @@ modules:
         META=com.sqyre.app.metainfo.xml
         META_OUT="${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml"
         mkdir -p "$(dirname "$META_OUT")"
-        # Stamp release version into AppStream when building a release Flatpak.
-        sed -e "s/version=\"0.0.0-dev\"/version=\"${RELEASE_VERSION:-0.0.0-dev}\"/" "$META" > "$META_OUT"
+        # Stamp the version into AppStream.
+        sed -e "s/version=\"0.0.0-dev\"/version=\"${RELEASE_VERSION}\"/" "$META" > "$META_OUT"
       - |
         set -euo pipefail
         # OCR models are embedded via include_bytes! — needed at compile time.

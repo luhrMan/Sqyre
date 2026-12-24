@@ -19,7 +19,6 @@ notes.md
 /bin/
 /out/
 /AppDir/
-/VERSION
 /target/
 # Standalone sqyre-lite crate: own target dir + own lockfile (not a workspace member)
 crates/sqyre-lite/target/

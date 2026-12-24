@@ -81,7 +81,7 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/updates/tests.rs::updates_are_looked_for_once_a_launch_or_as_often_as_the_setting_says`
 - the one where there is no network → Data says so, no problem shows, and an hour later it looks again  
   `Test: crates/sqyre-app/src/updates/tests.rs::a_check_that_fails_is_quiet_and_tried_again_an_hour_later`
-- the one where 2027.01.02 is found and installed, and Restart is pressed during a run, then after it → refused; then Sqyre quits and the new one starts  
+- the one where 3.1.0 is found and installed, and Restart is pressed during a run, then after it → refused; then Sqyre quits and the new one starts  
   `Test: crates/sqyre-app/src/updates/tests.rs::an_update_is_offered_then_installed_then_started_after_quitting`
 - the one where the offer is closed, and the one in a Flatpak → Data still offers it; Data says where updates come from and never looks  
   `Test: crates/sqyre-app/src/updates/tests.rs::a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks`

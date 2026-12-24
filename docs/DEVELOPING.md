@@ -95,13 +95,27 @@ Build caches (all gitignored):
 | `android-emulator` / `android-emulator-headless` / `android-emulator-stop` | x86_64 API 35 emulator (window or headless) that installs and launches `bin/sqyre-debug.apk`; needs `/dev/kvm` and an APK that includes x86_64, which `make android` builds by default ([ANDROID.md](./ANDROID.md#emulator)) |
 | `ocr-models` | ocrs detection/recognition ONNX models via `scripts/download-ocr-models.sh` |
 
-Set `CARGO_FLAGS` for extra cargo args. Set `RELEASE_VERSION` (or write a `VERSION` file) before `make appimage` / `make flatpak` / `make release` / `make windows` to stamp package names and embed `SQYRE_VERSION` in the binary for auto-update checks (Flatpak disables in-app self-replace — use `flatpak update`). Local builds without either default to `0.0.0-dev` (update checks disabled).
+Set `CARGO_FLAGS` for extra cargo args. Set `RELEASE_VERSION` to build as a release; without it every build is a `-dev` build ([Versions](#versions)).
 
 ### OCR models (`assets/ocr-models/`)
 
 OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtime) with two ONNX models — `text-detection.onnx` + `text-recognition.onnx` (~12 MB). They are **embedded into the binary at compile time** via `include_bytes!`, so `assets/ocr-models/` must be populated before any target that compiles `sqyre-vision` — `make` targets that need it fetch them automatically (file prerequisite on `assets/ocr-models/*.onnx`; `make ocr-models` runs the download script directly, SHA-256 verified).
 
 `SQYRE_OCR_MODELS=<dir>` overrides the embedded pair with a directory containing both files — for testing different weights without a rebuild.
+
+### Versions
+
+The root `Cargo.toml` holds the one version, `MAJOR.MINOR.PATCH`; every crate, package and binary takes it from there.
+
+| Part | Raised | When |
+|------|--------|------|
+| MAJOR | By hand | A change that breaks saved data or needs a manual step from users |
+| MINOR | By hand, in the commit that adds the feature, once per release | A new feature users can see |
+| PATCH | By CI | Every other release: the next number no tag has |
+
+Raising a part sets the ones after it to 0. The `gate` job works out the release's number (`next_release_version` in [`scripts/lib/version.sh`](../scripts/lib/version.sh)) and passes it to the builds as `RELEASE_VERSION`. A build without `RELEASE_VERSION` calls itself `3.0.0-dev` and never updates itself.
+
+Releases before 3.0 were tagged with their date (`v2026.11.26`). Those tags are not versions: CI and the updater ignore them, and copies that old cannot update to 3.0 by themselves.
 
 ### CI and GitHub Releases
 
@@ -118,11 +132,11 @@ The `gate` job sets `should_release=true` only when there is no prior `v*` tag, 
 
 Release build jobs set `SQYRE_SKIP_GATE=1` so `make android` skips `release-gate` (fmt + check) — the `check` job gates the exact same commit. `release` requires `check`, `test`, `test-windows` and `check-android` to succeed, and tags the commit that was built.
 
-**Tag shape:** `vYYYY.MM.DD` (UTC date). If that tag already exists, CI uses `vYYYY.MM.DD.HHMM`.
+**Tag shape:** `vMAJOR.MINOR.PATCH` ([Versions](#versions)).
 
 **Artifacts:** Linux binary + AppImage + Flatpak (`com.sqyre.app.flatpak`), Windows `.exe` (MinGW cross via [`scripts/windows/`](../scripts/windows/PACKAGING.md)), and the Android APK (`make android`). MSI packaging is not shipped yet.
 
-Shipped Linux AppImage/Windows builds embed `SQYRE_VERSION` so the in-app updater can compare against GitHub Releases (local `0.0.0-dev` builds skip update checks). Flatpak installs use `flatpak update` instead of in-app self-replace.
+Shipped Linux AppImage/Windows builds embed `SQYRE_VERSION` so the in-app updater can compare against GitHub Releases (local `-dev` builds skip update checks). Flatpak installs use `flatpak update` instead of in-app self-replace.
 
 **Signed updates:** Releases must publish `SHA256SUMS` and `SHA256SUMS.sig` (Ed25519 over a version-bound manifest — `sqyre-update-manifest-v1\n<version>\n<SHA256SUMS bytes>` — so an older signed manifest cannot be replayed under a newer tag). The client verifies the signature with the public key in `crates/sqyre-update/update_pubkey.hex` before trusting hashes.
 

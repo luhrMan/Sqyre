@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use thiserror::Error;
-use version::{is_dev_sentinel, parse_release_version, version_newer};
+use version::{is_dev_build, parse_release_version, version_newer};
 
 const USER_AGENT: &str = "Sqyre-Updater";
 /// Lowercase process/app-id name used for staged update payloads.
@@ -386,7 +386,7 @@ fn fetch_candidate_release(include_prerelease: bool) -> Result<GhRelease, Update
 
 /// Why the running copy, stamped `current`, cannot update itself.
 pub fn unavailable(current: &str) -> Option<UpdateError> {
-    if is_dev_sentinel(current) {
+    if is_dev_build(current) {
         return Some(UpdateError::DevBuild(current.to_string()));
     }
     InstallKind::detect().err()
@@ -778,17 +778,17 @@ mod tests {
     fn pick_asset_by_suffix() {
         let assets = vec![
             GhAsset {
-                name: "sqyre-v2026.07.23-linux-amd64.zip".into(),
+                name: "sqyre-v3.0.1-linux-amd64.zip".into(),
                 size: 1,
                 browser_download_url: "https://example/linux".into(),
             },
             GhAsset {
-                name: "Sqyre-v2026.07.23-x86_64.AppImage.zip".into(),
+                name: "Sqyre-v3.0.1-x86_64.AppImage.zip".into(),
                 size: 2,
                 browser_download_url: "https://example/appimage".into(),
             },
             GhAsset {
-                name: "sqyre-v2026.07.23-windows-amd64.zip".into(),
+                name: "sqyre-v3.0.1-windows-amd64.zip".into(),
                 size: 3,
                 browser_download_url: "https://example/win".into(),
             },
@@ -797,19 +797,19 @@ mod tests {
             InstallKind::LinuxBinary
                 .pick_asset(&assets)
                 .map(|a| a.name.as_str()),
-            Some("sqyre-v2026.07.23-linux-amd64.zip")
+            Some("sqyre-v3.0.1-linux-amd64.zip")
         );
         assert_eq!(
             InstallKind::LinuxAppImage
                 .pick_asset(&assets)
                 .map(|a| a.name.as_str()),
-            Some("Sqyre-v2026.07.23-x86_64.AppImage.zip")
+            Some("Sqyre-v3.0.1-x86_64.AppImage.zip")
         );
         assert_eq!(
             InstallKind::WindowsExe
                 .pick_asset(&assets)
                 .map(|a| a.name.as_str()),
-            Some("sqyre-v2026.07.23-windows-amd64.zip")
+            Some("sqyre-v3.0.1-windows-amd64.zip")
         );
     }
 
@@ -915,7 +915,7 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
 
     #[test]
     fn windows_install_path_is_sqyre_exe() {
-        let versioned = PathBuf::from("/tmp/Downloads/sqyre-v2026.07.26-windows-amd64.exe");
+        let versioned = PathBuf::from("/tmp/Downloads/sqyre-v3.0.1-windows-amd64.exe");
         assert_eq!(
             windows_install_path(&versioned).unwrap(),
             PathBuf::from("/tmp/Downloads/sqyre.exe")
