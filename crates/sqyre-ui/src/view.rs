@@ -61,6 +61,16 @@ pub enum SidePanel {
     Right,
 }
 
+impl SidePanel {
+    /// Close this panel when it is open, open it when it is closed.
+    pub fn toggle(self) -> Intent {
+        Intent::Edited(Path::root().child(Segment::Field(match self {
+            Self::Left => "left-panel-toggle",
+            Self::Right => "right-panel-toggle",
+        })))
+    }
+}
+
 pub trait ViewCx: Send + Sync {
     fn unavailable(&self, capability: Capability) -> Option<&'static str> {
         let _ = capability;
@@ -696,6 +706,19 @@ impl<'a> ShowCx<'a> {
         })
     }
 
+    /// The rest of a row, filled from its right end. Text in it is cut
+    /// short to fit.
+    pub fn trailing<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, cx, intents, theme, place, textures) = self.parts();
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            let mut inner = ShowCx::new_for_walk(ui, path, cx, intents, theme, place, textures);
+            f(&mut inner)
+        })
+        .inner
+    }
+
     /// Run `f` on a context wrapping a vertical stack's child `Ui`.
     pub fn vertical<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
@@ -760,27 +783,25 @@ impl<'a> ShowCx<'a> {
     /// Show a child view in the container `place` picks, under its
     /// path segment.
     pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
-        // A closed side panel shows nothing (`shell.md`): its
-        // fields are not walked at all this frame.
-        let closed = match place {
+        let side = match place {
             Place::Left => Some(SidePanel::Left),
             Place::Right => Some(SidePanel::Right),
-            Place::Toolbar | Place::Status | Place::Center | Place::Window => None,
+            Place::Toolbar | Place::Center | Place::Window => None,
         };
-        if let Some(side) = closed {
-            if !self.cx.panel_open(side) {
-                return;
-            }
-        }
+        let was_open = side.is_none_or(|side| self.cx.panel_open(side));
+        let mut open = was_open;
         let path = self.path.child(segment);
         let (ui, cx, intents, theme, _current, textures) = self.parts();
-        layout::show_place(ui, place, &path, |ui| {
+        layout::show_place(ui, place, &path, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child =
                     ShowCx::new_for_walk(ui, path.clone(), cx, intents, theme, place, textures);
                 view.show(&mut child);
             });
         });
+        if let Some(side) = side.filter(|_| open != was_open) {
+            intents.push(side.toggle());
+        }
     }
 
     /// Show a child view in the current container, under its segment.

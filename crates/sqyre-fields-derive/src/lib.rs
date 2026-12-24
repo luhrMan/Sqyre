@@ -133,8 +133,8 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     ));
                 }
             }
-            // Panel-safe order: side panels first (toolbar, status,
-            // left, right), then unplaced fields (their placed
+            // Panel-safe order: side panels first (toolbar, left,
+            // right), then unplaced fields (their placed
             // descendants still land before the centre), then the
             // centre panel, then windows. Declaration order only
             // breaks ties within one rank.
@@ -205,7 +205,7 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
     })
 }
 
-const VIEW_PLACES: &str = "Toolbar, Status, Left, Center, Right, Window";
+const VIEW_PLACES: &str = "Toolbar, Left, Center, Right, Window";
 
 /// A validated `place` name, with its panel-safe show rank: side
 /// panels in outermost-first order, then the centre, then windows.
@@ -214,7 +214,6 @@ const VIEW_PLACES: &str = "Toolbar, Status, Left, Center, Right, Window";
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum ViewPlace {
     Toolbar,
-    Status,
     Left,
     Center,
     Right,
@@ -225,7 +224,6 @@ impl ViewPlace {
     fn from_ident(place: &Ident) -> Option<Self> {
         match place.to_string().as_str() {
             "Toolbar" => Some(Self::Toolbar),
-            "Status" => Some(Self::Status),
             "Left" => Some(Self::Left),
             "Center" => Some(Self::Center),
             "Right" => Some(Self::Right),
@@ -237,18 +235,16 @@ impl ViewPlace {
     const fn rank(self) -> u8 {
         match self {
             Self::Toolbar => 0,
-            Self::Status => 1,
-            Self::Left => 2,
-            Self::Right => 3,
-            Self::Center => 4,
-            Self::Window => 5,
+            Self::Left => 1,
+            Self::Right => 2,
+            Self::Center => 3,
+            Self::Window => 4,
         }
     }
 
     const fn name(self) -> &'static str {
         match self {
             Self::Toolbar => "Toolbar",
-            Self::Status => "Status",
             Self::Left => "Left",
             Self::Center => "Center",
             Self::Right => "Right",

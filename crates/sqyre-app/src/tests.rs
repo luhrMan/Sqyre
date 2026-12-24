@@ -308,6 +308,58 @@ fn side_panels_close_and_their_open_state_is_saved() {
     );
 }
 
+/// A double click on a side panel's edge closes it like its toggle,
+/// saved open state included (shell.md).
+#[test]
+fn a_double_click_on_a_side_panels_edge_closes_it() {
+    let (app, _dir, _, _) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let mut edges = harness.label_rects("Resize panel");
+    edges.retain(|edge| edge[3] - edge[1] > edge[2] - edge[0]);
+    edges.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let [left, right] = edges[..] else {
+        panic!("one edge per side panel: {edges:?}");
+    };
+    let middle = |r: [f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+    harness.double_click_at(middle(left));
+    harness.run_steps(4);
+    assert!(!harness.has_label("Search macros"), "the left panel closed");
+    assert!(harness.has_label("Show left panel"), "its toggle says so");
+    harness.double_click_at(middle(right));
+    harness.run_steps(4);
+    assert!(harness.has_label("Show right panel"));
+    let loaded = sqyre_persist::Settings::load(&harness.state().core.library.data_dir)
+        .expect("settings load");
+    assert!(!loaded.ui.left_panel_open && !loaded.ui.right_panel_open);
+}
+
+/// The toolbar is two rows: the tabs, then the commands with each
+/// panel toggle at its panel's end, however long the status line's
+/// text is (shell.md).
+#[test]
+fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
+    let (app, _dir, _, _) = app_with_macro();
+    app.core
+        .report
+        .problems
+        .lock()
+        .error(Path::root(), "too long to fit ".repeat(40));
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let rect = |label: &str| harness.label_rect(label).expect(label);
+    let (left, run, right) = (
+        rect("Hide left panel"),
+        rect("Run"),
+        rect("Hide right panel"),
+    );
+    assert!(left[0] < 20.0 && right[2] > 1180.0, "{left:?} {right:?}");
+    assert!((left[1] - run[1]).abs() < 1.0 && (run[1] - right[1]).abs() < 1.0);
+    assert!(rect("Data Editor")[3] <= run[1], "the tabs stand above");
+    let status = harness.rects_containing("too long to fit");
+    assert!(status[0][2] <= right[0], "{status:?} before {right:?}");
+}
+
 /// A problem at a deep action marks its tree ancestors and its
 /// macro's list row; clearing it unmarks both (I17).
 #[test]
@@ -711,7 +763,7 @@ fn empty_and_no_match_states_say_so() {
 }
 
 /// The toolbar's page tabs stand in page order on one row,
-/// and the status line under it shows the newest problem
+/// and the status line in the row under them shows the newest problem
 /// (shell.md).
 #[test]
 fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
@@ -745,12 +797,12 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
     assert_eq!(status.len(), 1, "the status line shows the newest problem");
     assert!(
         status[0][1] > macros[3],
-        "the status line sits under the toolbar"
+        "the status line sits under the tabs"
     );
     assert!(
         status[0][3] < macros[3] + 40.0,
-        "the status line is the strip directly under the toolbar, \
-         not a bottom panel ({status:?} vs toolbar bottom {})",
+        "the status line is in the row directly under the tabs, \
+         not a bottom panel ({status:?} vs tabs bottom {})",
         macros[3]
     );
 }

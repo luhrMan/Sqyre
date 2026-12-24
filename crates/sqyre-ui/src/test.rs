@@ -254,6 +254,25 @@ impl<A: App> Harness<A> {
         events.push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
     }
 
+    /// Double click at `pos` with the pointer: a panel's edge takes
+    /// presses, not AccessKit clicks.
+    pub fn double_click_at(&mut self, pos: [f32; 2]) {
+        let pos = egui::Pos2::from(pos);
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::PointerMoved(pos));
+        self.run_steps(1);
+        for pressed in [true, false, true, false] {
+            let events = &mut self.inner.input_mut().events;
+            events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        self.run_steps(1);
+    }
+
     /// Click the node labelled `label` after a bounded number of
     /// frames, for surfaces that never settle (several scroll
     /// areas repainting): scrolls into view, runs `steps` frames,

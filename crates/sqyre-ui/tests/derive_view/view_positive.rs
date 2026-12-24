@@ -28,8 +28,6 @@ struct OutOfOrder {
     form: LeafView,
     #[field(place = Left)]
     list: LeafView,
-    #[field(place = Status)]
-    status: LeafView,
     #[field(place = Toolbar)]
     toolbar: LeafView,
     #[field(place = Window)]

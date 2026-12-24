@@ -25,6 +25,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Key presses and mouse clicks are one action, Press.
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.
+- The toolbar is two rows: pages, then commands with a button at each end for the panel on that side. The side panels slide open and shut, and a double click on a panel's edge closes it.
 
 ### Removed
 

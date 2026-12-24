@@ -1,4 +1,4 @@
-error: unknown place `Centre`; expected one of: Toolbar, Status, Left, Center, Right, Window
+error: unknown place `Centre`; expected one of: Toolbar, Left, Center, Right, Window
   --> tests/derive_view/view_rejects_bad_place.rs:11:21
    |
 11 |     #[field(place = Centre)]

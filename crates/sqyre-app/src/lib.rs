@@ -1563,30 +1563,27 @@ impl SqyreApp {
         if field("update-dismiss") {
             return self.dismiss_update();
         }
-        // The toolbar's panel toggles (`shell.md`): flip the saved
-        // open state and tell the walk; the settled save at the end
-        // of apply() persists it.
         for press in [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset] {
             if field(view::overlays::zoom_field(press)) {
                 return self.zoom(press);
             }
         }
-        if field("left-panel-toggle") {
-            self.core.settings.value.ui.left_panel_open =
-                !self.core.settings.value.ui.left_panel_open;
-            self.core.cx.set_panels(
-                self.core.settings.value.ui.left_panel_open,
-                self.core.settings.value.ui.right_panel_open,
-            );
-            return;
-        }
-        if field("right-panel-toggle") {
-            self.core.settings.value.ui.right_panel_open =
-                !self.core.settings.value.ui.right_panel_open;
-            self.core.cx.set_panels(
-                self.core.settings.value.ui.left_panel_open,
-                self.core.settings.value.ui.right_panel_open,
-            );
+        // The panel toggles (`shell.md`): flip the saved
+        // open state and tell the walk; the settled save at the end
+        // of apply() persists it.
+        let ui = &mut self.core.settings.value.ui;
+        let panel = if field("left-panel-toggle") {
+            Some(&mut ui.left_panel_open)
+        } else if field("right-panel-toggle") {
+            Some(&mut ui.right_panel_open)
+        } else {
+            None
+        };
+        if let Some(open) = panel {
+            *open = !*open;
+            self.core
+                .cx
+                .set_panels(ui.left_panel_open, ui.right_panel_open);
             return;
         }
         // The tree row menu's mutations (`action-tree.md`): Add
@@ -2870,14 +2867,14 @@ impl App for SqyreApp {
                         undo,
                         left_open: self.core.settings.value.ui.left_panel_open,
                         right_open: self.core.settings.value.ui.right_panel_open,
-                    },
-                    status: StatusView {
-                        errors,
-                        warnings,
-                        first,
-                        newest_since,
-                        seen_since: &mut self.status_seen,
-                        update: update_notice,
+                        status: StatusView {
+                            errors,
+                            warnings,
+                            first,
+                            newest_since,
+                            seen_since: &mut self.status_seen,
+                            update: update_notice,
+                        },
                     },
                     page: match self.page {
                         PageKind::Macros => PageView::Macros(Box::new(MacroPageView {

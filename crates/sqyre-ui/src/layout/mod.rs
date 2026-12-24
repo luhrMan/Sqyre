@@ -2,9 +2,8 @@
 
 //! Panel placement (I15 depth → place): the only module that names
 //! egui panels. This is a thin match over egui's native panels —
-//! top (the toolbar, with the status strip under it), left, right,
-//! then the centre panel last — with no machinery of our own around
-//! them. The `View` derive emits a view's placed fields in that
+//! top (the toolbar), left, right, then the centre panel last —
+//! with no machinery of our own around them. The `View` derive emits a view's placed fields in that
 //! order, so panels show from the root `Ui` panel-safely whatever
 //! the declaration order; egui's own panel state does the rest.
 
@@ -57,7 +56,9 @@ pub(crate) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) 
     centred_wrapped_row(ui, add)
 }
 
-/// Show `contents` in the container `place` picks.
+/// Show `contents` in the container `place` picks. Only a side panel
+/// reads `open`, and egui clears it when the panel's edge is double
+/// clicked or dragged shut.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
@@ -66,28 +67,23 @@ pub(crate) fn show_place(
     ui: &mut egui::Ui,
     place: Place,
     path: &Path,
+    open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
     match place {
         Place::Toolbar => {
             egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
         }
-        Place::Status => {
-            // The status line is part of the toolbar (`shell.md`): a
-            // second top strip, shown after the toolbar panel, so it
-            // stacks directly under it rather than at the window foot.
-            egui::Panel::top(ui.make_persistent_id("sqyre-status"))
-                .resizable(false)
-                .show(ui, contents);
-        }
         Place::Left => side_panel(
             ui,
             egui::Panel::left(ui.make_persistent_id("sqyre-left")),
+            open,
             contents,
         ),
         Place::Right => side_panel(
             ui,
             egui::Panel::right(ui.make_persistent_id("sqyre-right")),
+            open,
             contents,
         ),
         Place::Center => {
@@ -105,14 +101,19 @@ pub(crate) fn show_place(
     }
 }
 
-fn side_panel(ui: &mut egui::Ui, panel: egui::Panel, contents: impl FnOnce(&mut egui::Ui)) {
+fn side_panel(
+    ui: &mut egui::Ui,
+    panel: egui::Panel,
+    open: &mut bool,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
     // Sizing is egui's: its default width and persisted panel state
     // decide, with no range of our own to fight them. Neither side
     // panel scrolls as a whole: each view owns its scrolling (a
     // list's virtual rows, a form's scroll area) above its pinned
     // foot via [`foot`], so navigation and form actions stay
     // visible (`layout.md`).
-    panel.show(ui, |ui| {
+    panel.show_collapsible(ui, open, |ui| {
         // egui remembers a panel at its content's width, so content
         // narrower than the panel would shrink it.
         ui.take_available_width();
@@ -186,7 +187,7 @@ mod tests {
                     (Place::Right, "right"),
                     (Place::Center, "centre"),
                 ] {
-                    show_place(ui, place, &Path::root(), |ui| {
+                    show_place(ui, place, &Path::root(), &mut true, |ui| {
                         // A view's node nests its own `Ui` in the panel's.
                         ui.push_id("node", |ui| {
                             foot(ui, &ui.make_persistent_id(name), |ui| {

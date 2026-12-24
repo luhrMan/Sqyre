@@ -10,7 +10,9 @@ pub mod summary;
 
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
-use sqyre_ui::{glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, Segment, ShowCx, View};
+use sqyre_ui::{
+    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, Segment, ShowCx, SidePanel, View,
+};
 
 use crate::updates::UpdateNotice;
 use crate::view::data::DataPageView;
@@ -18,13 +20,11 @@ use crate::view::macros::MacroPageView;
 use crate::view::overlays::{palette_path, ShellOverlaysView};
 use crate::view::settings::SettingsPageView;
 
-/// The root value: toolbar, status line, and the current page.
+/// The root value: the toolbar and the current page.
 #[derive(View)]
 pub struct SqyreRoot<'a> {
     #[field(place = Toolbar)]
     pub toolbar: ToolbarView<'a>,
-    #[field(place = Status)]
-    pub status: StatusView<'a>,
     pub page: PageView<'a>,
 }
 
@@ -87,7 +87,8 @@ impl PageKind {
     }
 }
 
-/// Page tabs, Run/Stop and Undo/Redo, from the toolbar.
+/// Two rows of buttons: the page tabs, then the commands between the
+/// panel toggles, with the status line in the space they leave.
 pub struct ToolbarView<'a> {
     /// Landed pages, in tab order.
     pub pages: &'a [PageKind],
@@ -104,6 +105,21 @@ pub struct ToolbarView<'a> {
     pub left_open: bool,
     /// Whether the right panel shows.
     pub right_open: bool,
+    pub status: StatusView<'a>,
+}
+
+impl ToolbarView<'_> {
+    fn panel_toggle(cx: &mut ShowCx<'_>, side: SidePanel, open: bool) {
+        let (icon, label) = match (side, open) {
+            (SidePanel::Left, true) => (ActionIconSpec::PanelLeft, "Hide left panel"),
+            (SidePanel::Left, false) => (ActionIconSpec::PanelLeft, "Show left panel"),
+            (SidePanel::Right, true) => (ActionIconSpec::PanelRight, "Hide right panel"),
+            (SidePanel::Right, false) => (ActionIconSpec::PanelRight, "Show right panel"),
+        };
+        if cx.icon_button(ButtonIcon::Painted(icon), label) {
+            cx.intent(side.toggle());
+        }
+    }
 }
 
 impl View for ToolbarView<'_> {
@@ -120,16 +136,16 @@ impl View for ToolbarView<'_> {
                     cx.intent(Intent::Select(page.path()));
                 }
             }
-            // Button areas (`layout.md`): navigation, then the
-            // run cluster, then panel/undo chrome — spaced
-            // clusters, never one undifferentiated row.
+            cx.window_buttons();
+        });
+        cx.horizontal(|cx| {
+            Self::panel_toggle(cx, SidePanel::Left, self.left_open);
             cx.space(Space::Lg);
-            if let Some(name) = &self.running_macro {
+            if self.running_macro.is_some() {
                 let path = self.selected_macro.clone().unwrap_or_else(Path::root);
                 if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop") {
                     cx.intent(Intent::Run(path, Command::StopRun));
                 }
-                cx.text(&format!("Running {name}"));
             } else {
                 let tip = "Select a runnable macro";
                 if cx.run_button(self.can_run, self.run_glow, tip) {
@@ -137,17 +153,6 @@ impl View for ToolbarView<'_> {
                         cx.intent(Intent::Run(path.clone(), Command::RunMacro));
                     }
                 }
-            }
-            cx.space(Space::Lg);
-            let left_label = if self.left_open {
-                "Hide left panel"
-            } else {
-                "Show left panel"
-            };
-            if cx.icon_button(ButtonIcon::Painted(ActionIconSpec::PanelLeft), left_label) {
-                cx.intent(Intent::Edited(
-                    Path::root().child(Segment::Field("left-panel-toggle")),
-                ));
             }
             if cx.icon_button_enabled(
                 ButtonIcon::Glyph(glyph::ARROW_COUNTER_CLOCKWISE),
@@ -165,17 +170,16 @@ impl View for ToolbarView<'_> {
             ) {
                 cx.intent(Intent::Run(Path::root(), Command::Redo));
             }
-            let right_label = if self.right_open {
-                "Hide right panel"
-            } else {
-                "Show right panel"
-            };
-            if cx.icon_button(ButtonIcon::Painted(ActionIconSpec::PanelRight), right_label) {
-                cx.intent(Intent::Edited(
-                    Path::root().child(Segment::Field("right-panel-toggle")),
-                ));
-            }
-            cx.window_buttons();
+            cx.space(Space::Lg);
+            cx.trailing(|cx| {
+                Self::panel_toggle(cx, SidePanel::Right, self.right_open);
+                cx.horizontal(|cx| {
+                    if let Some(name) = &self.running_macro {
+                        cx.text(&format!("Running {name}"));
+                    }
+                    self.status.show(cx);
+                });
+            });
         });
     }
 }
@@ -183,6 +187,7 @@ impl View for ToolbarView<'_> {
 /// The one status line: problem counts, newest first. A new
 /// problem pops its tooltip once (I17); warnings dismiss here,
 /// errors stay while their cause holds.
+/// Its buttons lead, so a long text never pushes them out of reach.
 pub struct StatusView<'a> {
     pub errors: usize,
     pub warnings: usize,
@@ -204,12 +209,10 @@ impl View for StatusView<'_> {
             let first = self.first.clone();
             cx.show_problem_once(self.newest_since, self.seen_since, &first);
             let warnings = self.warnings;
-            cx.horizontal(|cx| {
-                cx.text(&format!("{warnings} warning(s)"));
-                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Dismiss warnings") {
-                    cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
-                }
-            });
+            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Dismiss warnings") {
+                cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
+            }
+            cx.text(&format!("{warnings} warning(s)"));
         } else if let Some(update) = &self.update {
             let (text, action) = match update {
                 UpdateNotice::Available(version) => (
@@ -225,24 +228,22 @@ impl View for StatusView<'_> {
                     (glyph::ARROW_CLOCKWISE, "Restart Sqyre", "update-restart"),
                 ),
             };
-            cx.horizontal(|cx| {
-                cx.text(&text);
-                for (icon, label, field) in [
-                    (glyph::NEWSPAPER, "What's new", "update-notes"),
-                    action,
-                    (glyph::X, "Later", "update-dismiss"),
-                ] {
-                    if cx.icon_button(ButtonIcon::Glyph(icon), label) {
-                        cx.intent(Intent::Edited(Path::root().child(Segment::Field(field))));
-                    }
+            for (icon, label, field) in [
+                (glyph::NEWSPAPER, "What's new", "update-notes"),
+                action,
+                (glyph::X, "Later", "update-dismiss"),
+            ] {
+                if cx.icon_button(ButtonIcon::Glyph(icon), label) {
+                    cx.intent(Intent::Edited(Path::root().child(Segment::Field(field))));
                 }
-            });
+            }
+            cx.text(&text);
         }
     }
 }
 
-/// The root the shell shows: the derived root (toolbar, status,
-/// page) first, then the page-shell overlays over it.
+/// The root the shell shows: the derived root (toolbar, page) first,
+/// then the page-shell overlays over it.
 pub struct ShellRootView<'a> {
     pub root: SqyreRoot<'a>,
     pub overlays: ShellOverlaysView<'a>,
