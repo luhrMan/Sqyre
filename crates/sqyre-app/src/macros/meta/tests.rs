@@ -16,11 +16,11 @@ fn macro_meta_saves_as_one_commit() {
     let (mut app, _dir, macro_id, _action_id) = app_with_macro();
     app.ensure_meta_draft();
     {
-        let draft = app.meta_draft.as_mut().expect("meta draft");
+        let draft = app.meta_draft.get_mut().expect("meta draft");
         draft.value.global_delay = 42;
     }
-    app.recompute_meta_dirty();
-    assert!(app.meta_dirty);
+    app.meta_draft.measure();
+    assert!(app.meta_draft.is_dirty());
     let path = Path::macro_(macro_id);
     assert!(
         app.command_enabled(&path, Command::Save),
@@ -36,7 +36,7 @@ fn macro_meta_saves_as_one_commit() {
         .by_id(macro_id)
         .expect("macro");
     assert_eq!(macro_.meta.global_delay, 42);
-    assert!(!app.meta_dirty, "clean after save");
+    assert!(!app.meta_draft.is_dirty(), "clean after save");
 }
 
 /// Each of the tree toolbar's buttons opens its own popup, one at
@@ -80,7 +80,10 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     let before = MacroMeta::default().global_delay;
     harness.click_label("Increase Global delay");
     harness.run_steps(2);
-    assert!(harness.state().meta_dirty, "the edit marks the settings");
+    assert!(
+        harness.state().meta_draft.is_dirty(),
+        "the edit marks the settings"
+    );
     harness.click_label("Save macro");
     harness.run_steps(2);
     let state = harness.state();
@@ -130,7 +133,7 @@ fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
     harness.run_steps(3);
     assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
     let trigger = |h: &sqyre_ui::test::Harness<SqyreApp>| {
-        h.state().meta_draft.as_ref().unwrap().value.hotkey_trigger
+        h.state().meta_draft.get().unwrap().value.hotkey_trigger
     };
     assert_eq!(trigger(&harness), HotkeyTrigger::Release);
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
@@ -145,9 +148,9 @@ fn a_tree_popup_outlives_its_own_choices_and_keeps_edits_when_closed() {
     harness.run_steps(3);
     let state = harness.state();
     assert_eq!(state.tree_popup, None, "a press outside closed it");
-    let meta = &state.meta_draft.as_ref().unwrap().value;
+    let meta = &state.meta_draft.get().unwrap().value;
     assert_eq!(meta.tags, vec![sqyre_domain::TagName::new("farm")]);
-    assert!(state.meta_dirty, "the edits wait to be saved");
+    assert!(state.meta_draft.is_dirty(), "the edits wait to be saved");
     assert_eq!(trigger(&harness), HotkeyTrigger::Release);
 
     // A form that grows while open grows its popup.
@@ -179,7 +182,7 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     harness.run_steps(3);
     harness.click_label("Increase Global delay");
     harness.run_steps(2);
-    assert!(harness.state().draft_dirty && harness.state().meta_dirty);
+    assert!(harness.state().draft_dirty && harness.state().meta_draft.is_dirty());
     harness.press_test_key(sqyre_ui::test::TestKey::Delete);
     harness.run_steps(2);
     assert!(harness.state().pending_delete.is_none(), "Delete waits");
@@ -188,7 +191,10 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     assert_eq!(harness.state().tree_popup, Some(TreePopup::Delays));
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
-    assert!(!harness.state().meta_dirty, "Enter saved the popup");
+    assert!(
+        !harness.state().meta_draft.is_dirty(),
+        "Enter saved the popup"
+    );
     assert!(harness.state().draft_dirty, "and not the form under it");
 }
 
@@ -197,10 +203,10 @@ fn a_refused_save_keeps_the_macro_settings_edits() {
     let (mut app, _dir, farm, _) = app_with_macro();
     app.ensure_meta_draft();
     let tag = sqyre_domain::TagName::new("night");
-    app.meta_draft.as_mut().expect("draft").value.tags = vec![tag.clone()];
-    app.recompute_meta_dirty();
+    app.meta_draft.get_mut().expect("draft").value.tags = vec![tag.clone()];
+    app.meta_draft.measure();
     assert_refused_save_keeps_edits(&mut app, &Path::macro_(farm), |app| {
-        let draft = app.meta_draft.as_ref().expect("draft");
-        (app.meta_dirty, draft.value.tags == [tag.clone()])
+        let draft = app.meta_draft.get().expect("draft");
+        (app.meta_draft.is_dirty(), draft.value.tags == [tag.clone()])
     });
 }

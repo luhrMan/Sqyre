@@ -52,7 +52,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
         "Save closed the recorder"
     );
     {
-        let draft = harness.state().meta_draft.as_ref().expect("meta draft");
+        let draft = harness.state().meta_draft.get().expect("meta draft");
         assert_eq!(
             draft.value.hotkey.len(),
             2,
@@ -104,7 +104,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
         harness
             .state()
             .meta_draft
-            .as_ref()
+            .get()
             .expect("meta draft")
             .value
             .hotkey
@@ -302,7 +302,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
         ),
         other => panic!("expected Wait, got {other:?}"),
     }
-    let meta = app.meta_draft.as_ref().expect("meta draft");
+    let meta = app.meta_draft.get().expect("meta draft");
     assert!(
         meta.value.hotkey.is_empty(),
         "the first form got nothing: {:?}",
@@ -349,9 +349,9 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     let state = harness.state();
     assert!(state.key_record.is_none(), "Save closed the recorder");
     assert_eq!(state.tree_popup, Some(TreePopup::Hotkey));
-    let meta = state.meta_draft.as_ref().expect("meta draft");
+    let meta = state.meta_draft.get().expect("meta draft");
     assert_eq!(meta.value.hotkey, vec![Key::Ctrl, Key::B]);
-    assert!(state.meta_dirty, "the chord is there to save");
+    assert!(state.meta_draft.is_dirty(), "the chord is there to save");
     assert!(!state.draft_dirty, "the action draft was never the target");
 }
 

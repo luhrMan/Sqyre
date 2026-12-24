@@ -33,9 +33,7 @@ impl SqyreApp {
         self.draft = None;
         self.draft_base = None;
         self.draft_dirty = false;
-        self.meta_draft = None;
-        self.meta_base = None;
-        self.meta_dirty = false;
+        self.meta_draft.clear();
         self.selected_variable = None;
         self.var_draft = None;
         self.var_base = None;

@@ -13,6 +13,7 @@ mod catalog;
 mod confirms;
 mod core;
 mod data;
+mod draft_slot;
 mod env;
 mod field_path;
 mod files;
@@ -66,6 +67,7 @@ use data::entities::{data_target_at, DataTarget};
 use data::images::{DataDerivationKey, PendingImagePick};
 use data::lists::{active_bucket, selection_exists};
 use data::window_picker::{ProgramIcon, WindowPicker};
+use draft_slot::DraftSlot;
 use field_path::{ref_field_at, set_ref_field};
 use macros::actions::RefPicker;
 use macros::builders::YamlSource;
@@ -172,10 +174,8 @@ pub struct SqyreApp {
     /// group toggle. A macro row's problem flag is its mark (I17),
     /// refreshed per problems generation.
     macro_rows: Vec<MacroListRow>,
-    /// The selected macro's meta draft and the base it edits.
-    meta_draft: Option<Draft<MacroMeta>>,
-    meta_base: Option<MacroMeta>,
-    meta_dirty: bool,
+    /// The selected macro's settings being edited.
+    meta_draft: DraftSlot<MacroMeta>,
     /// A selected macro that does not load, by its typed name.
     selected_broken: Option<EntityName<kind::Macro>>,
     /// List groups collapsed for this session, by joined segment keys.
@@ -630,9 +630,7 @@ impl SqyreApp {
             item_zoom: ImageViewState::default(),
             mask_zoom: ImageViewState::default(),
             mask_scrim: MaskScrimState::default(),
-            meta_draft: None,
-            meta_base: None,
-            meta_dirty: false,
+            meta_draft: DraftSlot::default(),
             selected_broken: None,
             collapsed_groups: HashSet::new(),
             tree_popup: None,
@@ -773,9 +771,7 @@ impl SqyreApp {
         self.draft = None;
         self.draft_base = None;
         self.draft_dirty = false;
-        self.meta_draft = None;
-        self.meta_base = None;
-        self.meta_dirty = false;
+        self.meta_draft.clear();
         self.var_draft = None;
         self.var_base = None;
         self.var_dirty = false;
@@ -947,31 +943,12 @@ impl SqyreApp {
             }
         }
         // The meta draft rebases like the action draft when its base moved.
-        if self.meta_draft.is_some() {
-            if let Some(current) = self
-                .selected_macro
-                .and_then(|id| library.macros().by_id(id))
-                .map(|(_, macro_)| macro_.meta.clone())
-            {
-                if self.meta_base.as_ref().is_some_and(|base| base != &current) {
-                    let macro_path = Path::macro_(
-                        self.meta_draft
-                            .as_ref()
-                            .expect("draft checked above")
-                            .target()
-                            .id(),
-                    );
-                    self.meta_base = Some(current);
-                    self.recompute_meta_dirty();
-                    self.core.report.problems.lock().warning(
-                        macro_path,
-                        "This macro's settings changed elsewhere; your edits still apply on top of the new version",
-                    );
-                }
-            } else {
-                self.meta_draft = None;
-                self.meta_base = None;
-                self.meta_dirty = false;
+        if self.meta_draft.rebase(&library) {
+            if let Some(draft) = self.meta_draft.get() {
+                self.core.report.problems.lock().warning(
+                    Path::macro_(draft.target().id()),
+                    "This macro's settings changed elsewhere; your edits still apply on top of the new version",
+                );
             }
         }
         self.recompute_variable_rows();
@@ -1442,7 +1419,7 @@ impl SqyreApp {
             if field("record") {
                 self.open_key_record(path);
             } else {
-                self.recompute_meta_dirty();
+                self.meta_draft.measure();
             }
             return;
         }
@@ -1993,7 +1970,7 @@ impl SqyreApp {
                 } else if has_variable {
                     self.var_draft.is_some() && self.var_dirty && self.writable() && !running
                 } else {
-                    self.meta_draft.is_some() && self.meta_dirty && self.writable() && !running
+                    self.meta_draft.is_dirty() && self.writable() && !running
                 }
             }
             Command::Revert => {
@@ -2013,7 +1990,7 @@ impl SqyreApp {
                 } else if has_variable {
                     self.var_draft.is_some()
                 } else {
-                    self.meta_draft.is_some()
+                    self.meta_draft.get().is_some()
                 }
             }
             Command::Undo => {
@@ -2118,9 +2095,7 @@ impl SqyreApp {
                             .retain_not_at(&variable_path(id));
                     }
                 } else {
-                    self.meta_draft = None;
-                    self.meta_base = None;
-                    self.meta_dirty = false;
+                    self.meta_draft.clear();
                     if let Some(id) = self.selected_macro {
                         self.core
                             .report
@@ -2839,8 +2814,8 @@ impl App for SqyreApp {
                                 broken,
                                 broken_delete_enabled,
                                 popup: &mut self.tree_popup,
-                                meta: self.meta_draft.as_mut(),
-                                meta_dirty: self.meta_dirty,
+                                meta_dirty: self.meta_draft.is_dirty(),
+                                meta: self.meta_draft.get_mut(),
                                 view: self.macro_view,
                                 yaml: YamlBuilderView {
                                     text: &mut self.yaml_text,

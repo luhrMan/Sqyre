@@ -58,7 +58,7 @@ impl SqyreApp {
         let form_prefix: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
         let resolved = if let Some(rest) = macro_setting_segments(field_path) {
             self.meta_draft
-                .as_ref()
+                .get()
                 .and_then(|draft| key_field_at(&draft.value, rest))
                 .map(|single| (KeyRecordOrigin::Meta(rest.to_vec()), single))
         } else if let Some(rest) = field_path.strip_prefix(form_prefix) {
@@ -121,9 +121,9 @@ impl SqyreApp {
                 }
             }
             KeyRecordOrigin::Meta(segments) => {
-                if let Some(draft) = self.meta_draft.as_mut() {
+                if let Some(draft) = self.meta_draft.get_mut() {
                     if set_key_field(&mut draft.value, segments, &record.chord) {
-                        self.recompute_meta_dirty();
+                        self.meta_draft.measure();
                     }
                 }
             }
