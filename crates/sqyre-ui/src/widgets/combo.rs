@@ -67,8 +67,8 @@ pub(crate) fn picker_slot(
         }
     });
     // Another frame when it moved on, for what the app shows about it.
-    if super::coord::temp_state::<Option<String>>(ui.ctx(), id) != hovered {
-        super::coord::set_temp_state(ui.ctx(), id, hovered.clone());
+    if super::temp::temp_state::<Option<String>>(ui.ctx(), id) != hovered {
+        super::temp::set_temp_state(ui.ctx(), id, hovered.clone());
         ui.ctx().request_repaint();
     }
     PickerSlot { picked, hovered }
@@ -282,7 +282,7 @@ fn completion_menu(
     // ↑/↓ move the highlighted suggestion, wrapping (lists.md);
     // Enter picks it. The editor keeps its focus either way —
     // the keys are taken here, above its caret's own handling.
-    let mut selected: usize = super::coord::temp_state(ui.ctx(), id.with("selected"));
+    let mut selected: usize = super::temp::temp_state(ui.ctx(), id.with("selected"));
     if selected >= suggestions.len() {
         selected = suggestions.len() - 1;
     }
@@ -291,7 +291,7 @@ fn completion_menu(
         step.and_then(|s| super::list::stepped(Some(selected), s, suggestions.len()))
     {
         selected = next;
-        super::coord::set_temp_state(ui.ctx(), id.with("selected"), selected);
+        super::temp::set_temp_state(ui.ctx(), id.with("selected"), selected);
     }
     let mut picked: Option<String> = None;
     if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter)) {

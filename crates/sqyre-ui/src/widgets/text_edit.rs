@@ -4,7 +4,7 @@
 
 use sqyre_theme::{Line, Size};
 
-use super::coord::{set_temp_state, temp_state};
+use super::temp::{set_temp_state, temp_state};
 
 /// How wide a one-line editor stands (`layout.md`).
 #[derive(Clone, Copy)]

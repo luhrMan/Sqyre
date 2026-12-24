@@ -24,6 +24,7 @@ pub mod palette;
 pub mod pill;
 pub(crate) mod problem_mark;
 pub mod spinner;
+pub(crate) mod temp;
 pub mod text_edit;
 pub mod texture;
 pub mod tree;

@@ -570,13 +570,13 @@ where
     // The row to follow is shown when it changes, and only then: the user
     // may scroll away from it.
     let followed = follow.and_then(|id| by_id.get(id)).copied();
-    let last_followed: Option<usize> = super::coord::temp_state(ui.ctx(), id.with("followed"));
+    let last_followed: Option<usize> = super::temp::temp_state(ui.ctx(), id.with("followed"));
     if followed.is_some() && followed != last_followed {
         reveal = follow.cloned();
     }
-    super::coord::set_temp_state(ui.ctx(), id.with("followed"), followed);
+    super::temp::set_temp_state(ui.ctx(), id.with("followed"), followed);
     let tree_focused = ui.memory(|m| m.has_focus(id))
-        || super::coord::temp_state::<bool>(ui.ctx(), id.with("row-focused"));
+        || super::temp::temp_state::<bool>(ui.ctx(), id.with("row-focused"));
     // Plain ↑/↓ while this tree holds the keys: step over the
     // selectable rows, wrapping (`lists.md`) — the view's own
     // stepping neither wraps nor skips group headers, and it must
@@ -619,7 +619,7 @@ where
             .position(|&index| &rows[index].id == target);
         if let Some(visible_index) = visible_index {
             let viewport = ui.available_height();
-            let last_offset: f32 = super::coord::temp_state(ui.ctx(), id.with("scroll-offset"));
+            let last_offset: f32 = super::temp::temp_state(ui.ctx(), id.with("scroll-offset"));
             let top = visible_index as f32 * stride;
             let offset = if top < last_offset {
                 top
@@ -685,8 +685,8 @@ where
             }
         }
     }
-    super::coord::set_temp_state(ui.ctx(), id.with("row-focused"), focused.get());
-    super::coord::set_temp_state(
+    super::temp::set_temp_state(ui.ctx(), id.with("row-focused"), focused.get());
+    super::temp::set_temp_state(
         ui.ctx(),
         id.with("scroll-offset"),
         output.state.clamped_offset().y,

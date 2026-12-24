@@ -102,8 +102,8 @@ pub(crate) fn virtual_list(
 ) -> Option<i32> {
     let scroll_id = ui.make_persistent_id("virtual-list-scroll");
     let prev_selected: Option<usize> =
-        super::coord::temp_state(ui.ctx(), scroll_id.with("selected"));
-    let viewport: f32 = super::coord::temp_state(ui.ctx(), scroll_id.with("viewport"));
+        super::temp::temp_state(ui.ctx(), scroll_id.with("selected"));
+    let viewport: f32 = super::temp::temp_state(ui.ctx(), scroll_id.with("viewport"));
     // A selection made from outside the list scrolls into view once
     // (lists.md): centre the offset on it. The offset is known before
     // the rows lay out, so the builder carries it this frame (the
@@ -118,7 +118,7 @@ pub(crate) fn virtual_list(
             let offset = (index as f32 * stride - (viewport - row_height.get()) / 2.0).max(0.0);
             area = area.vertical_scroll_offset(offset);
         }
-        super::coord::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
+        super::temp::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
     }
     let mut any_focused = false;
     let output = area.show_rows(ui, row_height.get(), total_rows, |ui, range| {
@@ -128,7 +128,7 @@ pub(crate) fn virtual_list(
             }
         }
     });
-    super::coord::set_temp_state(
+    super::temp::set_temp_state(
         ui.ctx(),
         scroll_id.with("viewport"),
         output.inner_rect.height(),
@@ -328,7 +328,7 @@ pub(crate) fn search_row(
         // so only the previous frame still knows this field held
         // the keyboard when the Esc press lands.
         let focus_key = ui.make_persistent_id(("search-row-focus", list));
-        let was_focused: Option<egui::Id> = super::coord::temp_state(ui.ctx(), focus_key);
+        let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
         let mut field = None;
         ui.allocate_ui(egui::vec2(pair_width, ui.spacing().interact_size.y), |ui| {
             field = Some(search_field(ui, theme, &label, query));
@@ -370,7 +370,7 @@ pub(crate) fn search_row(
             query.clear();
             outcome.changed = true;
         }
-        super::coord::set_temp_state(
+        super::temp::set_temp_state(
             ui.ctx(),
             focus_key,
             response.has_focus().then_some(response.id),

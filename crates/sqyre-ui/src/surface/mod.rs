@@ -326,14 +326,14 @@ fn menu_pass_id() -> egui::Id {
 fn note_menu(ui: &egui::Ui, shown: bool) {
     if shown && ui.layer_id().order == egui::Order::Background {
         let pass = ui.ctx().cumulative_pass_nr();
-        crate::widgets::coord::set_temp_state(ui.ctx(), menu_pass_id(), Some(pass));
+        crate::widgets::temp::set_temp_state(ui.ctx(), menu_pass_id(), Some(pass));
     }
 }
 
 /// Whether a menu opened from the page's panels showed this pass.
 pub(crate) fn menu_over_page(ctx: &egui::Context) -> bool {
     let pass = ctx.cumulative_pass_nr();
-    crate::widgets::coord::temp_state::<Option<u64>>(ctx, menu_pass_id()) == Some(pass)
+    crate::widgets::temp::temp_state::<Option<u64>>(ctx, menu_pass_id()) == Some(pass)
 }
 
 #[cfg(test)]

@@ -899,7 +899,7 @@ impl<'a> ShowCx<'a> {
     pub fn show_problem_once(&mut self, newest_since: u64, seen_since: &mut u64, message: &str) {
         let response = self.ui.label("");
         let pop_id = response.id.with("problem-pop");
-        let popping: bool = crate::widgets::coord::temp_state(&response.ctx, pop_id);
+        let popping: bool = crate::widgets::temp::temp_state(&response.ctx, pop_id);
         let fresh = newest_since > 0 && newest_since > *seen_since;
         if fresh {
             *seen_since = newest_since;
@@ -907,7 +907,7 @@ impl<'a> ShowCx<'a> {
         if fresh || popping {
             response.show_tooltip_text(message.to_string());
         }
-        crate::widgets::coord::set_temp_state(&response.ctx, pop_id, fresh);
+        crate::widgets::temp::set_temp_state(&response.ctx, pop_id, fresh);
     }
 
     /// The brand loading spinner at icon size, in the theme accent:

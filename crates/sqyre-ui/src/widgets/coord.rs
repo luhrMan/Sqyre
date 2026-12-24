@@ -5,9 +5,8 @@
 //! collection cell picker semantics: left adds/unions, right
 //! removes/subtracts). A place is drawn close up, over the
 //! screen as the app last looked at it ([`MonitorLook`]): the
-//! canvas asks for a look, the app takes it. Widget drag state lives in
-//! egui's memory under the canvas's `Id` (typed, by path) — the
-//! one sanctioned use of temp memory (not app state).
+//! canvas asks for a look, the app takes it. The drag in flight is
+//! widget state ([`super::temp`]).
 
 use std::collections::HashMap;
 
@@ -20,6 +19,7 @@ use sqyre_theme::{Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
 use super::image_view::{fit_scale, full_uv};
+use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
 use crate::view::{ShowCx, View};
@@ -289,31 +289,6 @@ fn paint_monitor(pen: &Pen<'_>, theme: &Theme, map: &CanvasMap) {
         ),
         egui::StrokeKind::Inside,
     );
-}
-
-/// Typed widget state in egui's memory under the canvas `Id`:
-/// the drag in flight (never app state).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "widget drag state by path lives in egui memory (widgets/ is a permitted site)"
-)]
-pub(crate) fn temp_state<S: Clone + Default + Send + Sync + 'static>(
-    ctx: &egui::Context,
-    id: egui::Id,
-) -> S {
-    ctx.data_mut(|d| d.get_temp::<S>(id)).unwrap_or_default()
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "widget drag state by path lives in egui memory (widgets/ is a permitted site)"
-)]
-pub(crate) fn set_temp_state<S: Clone + Send + Sync + 'static>(
-    ctx: &egui::Context,
-    id: egui::Id,
-    state: S,
-) {
-    ctx.data_mut(|d| d.insert_temp(id, state));
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
