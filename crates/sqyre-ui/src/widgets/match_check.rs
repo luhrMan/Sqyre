@@ -15,7 +15,7 @@ use super::drawn::{Measured, Pen, Points};
 use super::image_view::{full_uv, ImageViewState};
 use super::texture::shrunk;
 use crate::shell::to_egui_color;
-use crate::view::{ShowCx, View};
+use crate::view::{Rest, ShowCx, View};
 
 /// How a raw score is judged: the method's direction plus tolerance.
 #[derive(Clone, Copy, Debug)]
@@ -626,7 +626,7 @@ pub struct MatchCheckView<'a> {
 impl View for MatchCheckView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let theme: &Theme = cx.theme();
-        let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
+        let (ui, Rest { textures, .. }) = cx.split();
         self.stamp = self.stamp.within(ui.ctx().input(|i| i.max_texture_side));
         let built = self.state.ensure(
             ui.ctx(),

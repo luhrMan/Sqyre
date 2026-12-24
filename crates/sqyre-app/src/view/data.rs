@@ -6,7 +6,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ButtonIcon, Command, HeatmapStampMap, ImageView, ImageViewState, Intent, MaskEditor,
+    glyph, ActionIconSpec, Command, HeatmapStampMap, ImageView, ImageViewState, Intent, MaskEditor,
     MatchCheckView, Path, PointEditor, ProblemMark, ProcessIconView, RefOption, Scoring,
     SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
 };
@@ -64,17 +64,17 @@ impl DataTab {
     }
 
     /// The tab's icon.
-    pub fn icon(self) -> ButtonIcon {
+    pub fn icon(self) -> ActionIconSpec {
         match self {
-            DataTab::Programs => ButtonIcon::Glyph(glyph::APP_WINDOW),
-            DataTab::Items => ButtonIcon::Glyph(glyph::STACK),
-            DataTab::Points => ButtonIcon::Glyph(glyph::MAP_PIN),
-            DataTab::SearchAreas => ButtonIcon::Glyph(glyph::SQUARES_FOUR),
-            DataTab::Masks => ButtonIcon::Glyph(glyph::CIRCLE),
-            DataTab::Atlases => ButtonIcon::Glyph(glyph::MAP_TRIFOLD),
-            DataTab::OverlayButtons => ButtonIcon::Glyph(glyph::PLAY_CIRCLE),
-            DataTab::ScreenCap => ButtonIcon::Glyph(glyph::CAMERA),
-            DataTab::MatchCheck => ButtonIcon::Glyph(glyph::CROSSHAIR),
+            DataTab::Programs => ActionIconSpec::Glyph(glyph::APP_WINDOW),
+            DataTab::Items => ActionIconSpec::Glyph(glyph::STACK),
+            DataTab::Points => ActionIconSpec::Glyph(glyph::MAP_PIN),
+            DataTab::SearchAreas => ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
+            DataTab::Masks => ActionIconSpec::Glyph(glyph::CIRCLE),
+            DataTab::Atlases => ActionIconSpec::Glyph(glyph::MAP_TRIFOLD),
+            DataTab::OverlayButtons => ActionIconSpec::Glyph(glyph::PLAY_CIRCLE),
+            DataTab::ScreenCap => ActionIconSpec::Glyph(glyph::CAMERA),
+            DataTab::MatchCheck => ActionIconSpec::Glyph(glyph::CROSSHAIR),
         }
     }
 
@@ -698,7 +698,7 @@ pub struct ScreenCapView<'a> {
 impl View for ScreenCapView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let button = |cx: &mut ShowCx<'_>, icon, label, enabled, tip, field| {
-            if cx.icon_button_enabled(ButtonIcon::Glyph(icon), label, enabled, tip) {
+            if cx.icon_button_enabled(ActionIconSpec::Glyph(icon), label, enabled, tip) {
                 let path = screen_cap_path().child(Segment::Field(field));
                 cx.intent(Intent::Edited(path));
             }
@@ -718,7 +718,7 @@ impl View for ScreenCapView<'_> {
                 button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
                 let taken = self.cap.shot.is_some();
                 let none = "There is no picture yet";
-                let icon = ButtonIcon::Glyph(glyph::FLOPPY_DISK);
+                let icon = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
                 if cx.save_button(icon, "Save picture", taken, none) {
                     let path = screen_cap_path().child(Segment::Field("save"));
                     cx.intent(Intent::Edited(path));
@@ -793,7 +793,7 @@ impl View for MatchCheckToolView<'_> {
         } else {
             (glyph::PAUSE, "Hold the picture", "pause")
         };
-        if cx.icon_button(ButtonIcon::Glyph(icon), label) {
+        if cx.icon_button(ActionIconSpec::Glyph(icon), label) {
             let path = match_check_path().child(Segment::Field(field));
             cx.intent(Intent::Edited(path));
         }
@@ -909,7 +909,7 @@ impl View for ItemFormView<'_> {
                             if entry.submitted && self.variant_rename_enabled {
                                 cx.intent(Intent::Run(row.path.clone(), Command::Rename));
                             }
-                            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel rename") {
+                            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel rename") {
                                 cancelled = true;
                             }
                         },
@@ -930,7 +930,7 @@ impl View for ItemFormView<'_> {
                 }
             }
             if cx.icon_button_kind(
-                ButtonIcon::Glyph(glyph::PLUS),
+                ActionIconSpec::Glyph(glyph::PLUS),
                 "Pick variant image",
                 sqyre_ui::ButtonKind::Create,
                 self.pick_enabled,
@@ -1031,7 +1031,7 @@ impl View for MaskFormView<'_> {
                 Some(editor) => {
                     cx.horizontal(|cx| {
                         if cx.icon_button_enabled(
-                            ButtonIcon::Glyph(glyph::IMAGE),
+                            ActionIconSpec::Glyph(glyph::IMAGE),
                             "Pick mask image",
                             self.image_actions_enabled,
                             CHANGE_BLOCKED,
@@ -1041,7 +1041,7 @@ impl View for MaskFormView<'_> {
                         }
                         if self.has_image
                             && cx.icon_button_kind(
-                                ButtonIcon::Glyph(glyph::ERASER),
+                                ActionIconSpec::Glyph(glyph::ERASER),
                                 "Remove mask image",
                                 sqyre_ui::ButtonKind::Danger,
                                 self.image_actions_enabled,
@@ -1063,7 +1063,7 @@ impl View for MaskFormView<'_> {
                     path,
                     message,
                     "Remove",
-                    ButtonIcon::Glyph(glyph::ERASER),
+                    ActionIconSpec::Glyph(glyph::ERASER),
                     sqyre_ui::ButtonKind::Danger,
                 );
             }
@@ -1120,20 +1120,21 @@ impl View for AtlasFormView<'_> {
                 cx.horizontal(|cx| {
                     cx.text(&label);
                     let toggle = if member.enabled { "Disable" } else { "Enable" };
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::CHECK), toggle) {
+                    if cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), toggle) {
                         member.enabled = !member.enabled;
                         let path = cx.child_path(Segment::Field("atlas-toggle"));
                         cx.intent(Intent::Edited(path));
                     }
                     if let Some(path) = &edit_path {
-                        if cx
-                            .icon_button(ButtonIcon::Glyph(glyph::PENCIL), &format!("Edit {label}"))
-                        {
+                        if cx.icon_button(
+                            ActionIconSpec::Glyph(glyph::PENCIL),
+                            &format!("Edit {label}"),
+                        ) {
                             cx.intent(Intent::Select(path.clone()));
                         }
                     }
                     if cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::TRASH),
+                        ActionIconSpec::Glyph(glyph::TRASH),
                         &format!("Remove {label}"),
                         sqyre_ui::ButtonKind::Danger,
                         true,
@@ -1157,7 +1158,7 @@ impl View for AtlasFormView<'_> {
                 cx.horizontal(|cx| {
                     cx.text(&candidate.label);
                     if cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::PLUS),
+                        ActionIconSpec::Glyph(glyph::PLUS),
                         &format!("Add {}", candidate.label),
                         sqyre_ui::ButtonKind::Create,
                         true,
@@ -1166,7 +1167,7 @@ impl View for AtlasFormView<'_> {
                         added = Some(candidate.target.clone());
                     }
                     if cx.icon_button(
-                        ButtonIcon::Glyph(glyph::PENCIL),
+                        ActionIconSpec::Glyph(glyph::PENCIL),
                         &format!("Edit {}", candidate.label),
                     ) {
                         cx.intent(Intent::Select(candidate.entity_path.clone()));

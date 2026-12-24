@@ -609,7 +609,7 @@ pub struct ImageView<'a> {
 impl crate::view::View for ImageView<'_> {
     fn show(&mut self, cx: &mut crate::view::ShowCx<'_>) {
         let theme: &Theme = cx.theme();
-        let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
+        let (ui, crate::view::Rest { textures, .. }) = cx.split();
         let available = ui.available_width();
         let box_size = preview_size(available);
         image_view(

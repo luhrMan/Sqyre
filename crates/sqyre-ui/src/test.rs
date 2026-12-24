@@ -552,7 +552,7 @@ mod tests {
     use crate::path::Path;
     use crate::problem::Problems;
     use crate::services::Services;
-    use crate::view::{Frame, RefOptions, ShowCx, View};
+    use crate::view::{Frame, RefOptions, Rest, ShowCx, View};
     use sqyre_theme::Theme;
 
     struct ButtonRoot;
@@ -560,31 +560,21 @@ mod tests {
     impl View for ButtonRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             if cx.icon_button(
-                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLAY),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::PLAY),
                 "Press me",
             ) {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
-            if cx.icon_button(
-                crate::widgets::icon::ButtonIcon::Painted(
-                    crate::widgets::icon::ActionIconSpec::MouseDrag,
-                ),
-                "Paint me",
-            ) {
+            if cx.icon_button(crate::widgets::icon::ActionIconSpec::MouseDrag, "Paint me") {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
             if cx.icon_button(
-                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::STOP),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::STOP),
                 "Stop here",
             ) {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
-            if cx.icon_button(
-                crate::widgets::icon::ButtonIcon::Painted(
-                    crate::widgets::icon::ActionIconSpec::Grid,
-                ),
-                "Grid icon",
-            ) {
+            if cx.icon_button(crate::widgets::icon::ActionIconSpec::Grid, "Grid icon") {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
         }
@@ -887,19 +877,19 @@ mod tests {
                 crate::PaletteRowView {
                     label: "Farm".into(),
                     hint: "Macro".into(),
-                    icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                    icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
                 },
                 crate::PaletteRowView {
                     label: "Fish".into(),
                     hint: "Macro".into(),
-                    icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                    icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
                 },
                 crate::PaletteRowView {
                     label: "Feed".into(),
                     hint: "Macro".into(),
-                    icon: crate::ButtonIcon::Glyph(crate::glyph::PLAY),
+                    icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
                 },
             ];
@@ -1175,7 +1165,12 @@ mod tests {
                 rgba: std::sync::Arc::new(vec![255; 720 * 540 * 4]),
                 annotations: Vec::new(),
             };
-            let (ui, _cx, _intents, theme, _place, textures) = cx.parts();
+            let (
+                ui,
+                Rest {
+                    theme, textures, ..
+                },
+            ) = cx.split();
             *self.painted = Some(crate::widgets::image_view::paint_hover_image(
                 ui,
                 textures,
@@ -1334,7 +1329,7 @@ mod tests {
                 &Path::root(),
                 "Delete Farm?",
                 "Delete",
-                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::TRASH),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::TRASH),
                 crate::widgets::ButtonKind::Danger,
             );
         }
@@ -1483,7 +1478,9 @@ mod tests {
             crate::surface::Surface::menu(id, &anchor).show(cx.ui(), |ui| {
                 if crate::widgets::icon_button(
                     ui,
-                    &crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::CHECK),
+                    &crate::widgets::icon::ActionIconSpec::Glyph(
+                        crate::widgets::icon::glyph::CHECK,
+                    ),
                     "Choice A",
                 ) {
                     *self.picked = Some("a");
@@ -1560,7 +1557,7 @@ mod tests {
             let meta = &mut *self.meta;
             cx.popup_button(
                 &Path::named("section-popup"),
-                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::TAG),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::TAG),
                 "Open tags",
                 crate::widgets::ButtonKind::Neutral,
                 self.open,
@@ -2863,7 +2860,12 @@ mod tests {
 
     impl View for ImageViewRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
+            let (
+                ui,
+                Rest {
+                    theme, textures, ..
+                },
+            ) = cx.split();
             crate::widgets::image_view::image_view(
                 ui,
                 textures,
@@ -3903,7 +3905,7 @@ mod tests {
     impl View for SlashRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.text_edit("Name", "", self.name, 0, |_, _| {});
-            cx.icon_button(crate::ButtonIcon::Glyph(crate::glyph::PLUS), "Other");
+            cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
             cx.search_row("things", None, self.query, Some(self.sort), None);
         }
     }
@@ -4076,7 +4078,7 @@ mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.section_heading("Attempts", Some(3), "Every try, in order", |cx| {
                 if cx.icon_button(
-                    crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLUS),
+                    crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::PLUS),
                     "New attempt",
                 ) {
                     cx.intent(Intent::Run(Path::root(), Command::New));
@@ -4165,7 +4167,7 @@ mod tests {
 
     impl View for HintRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let (ui, _cx, _intents, theme, _place, _textures) = cx.parts();
+            let (ui, Rest { theme, .. }) = cx.split();
             crate::widgets::list::search_field(ui, theme, "Search things", self.query);
         }
     }
@@ -4289,12 +4291,12 @@ mod tests {
             // whose naming carries the selection.
             let _ = (self.farm, self.mine);
             cx.tab_button(
-                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::PLAY),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::PLAY),
                 "Farm",
                 true,
             );
             cx.tab_button(
-                crate::widgets::icon::ButtonIcon::Glyph(crate::widgets::icon::glyph::STOP),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::STOP),
                 "Mine",
                 false,
             );

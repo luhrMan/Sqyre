@@ -1,7 +1,7 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
 use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Visit};
-use sqyre_ui::{glyph, ButtonIcon, Intent, Path, ProblemMark, Segment, ShowCx, View};
+use sqyre_ui::{glyph, ActionIconSpec, Intent, Path, ProblemMark, Segment, ShowCx, View};
 
 use crate::changelog::VersionNotes;
 use crate::view::macros::RefPickerView;
@@ -360,7 +360,7 @@ impl View for DefaultFormView<'_> {
         };
         let reset = cx.child_path(Segment::Field("default-reset"));
         cx.panel_foot(Segment::Field("actions"), |cx| {
-            let icon = ButtonIcon::Glyph(glyph::ERASER);
+            let icon = ActionIconSpec::Glyph(glyph::ERASER);
             if cx.icon_button_enabled(icon, "Reset to blank", changed, "It is blank") {
                 cx.intent(Intent::Edited(reset));
             }
@@ -409,7 +409,7 @@ impl View for PermissionsView<'_> {
         );
         cx.horizontal(|cx| {
             if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+                ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
                 "Refresh permissions",
                 !self.probing,
                 "",
@@ -418,7 +418,7 @@ impl View for PermissionsView<'_> {
                 cx.intent(Intent::Edited(path));
             }
             if cx.tab_button(
-                ButtonIcon::Glyph(glyph::LIST_BULLETS),
+                ActionIconSpec::Glyph(glyph::LIST_BULLETS),
                 "Only needed",
                 *self.only_needed,
             ) {
@@ -459,7 +459,7 @@ impl View for PermissionsView<'_> {
                 if let Some(command) = &row.copy_command {
                     cx.horizontal(|cx| {
                         cx.text(command);
-                        if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
+                        if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
                             cx.copy_text(command);
                         }
                     });
@@ -467,13 +467,13 @@ impl View for PermissionsView<'_> {
                 let base = cx.path().child(Segment::Index(index));
                 cx.horizontal(|cx| {
                     if let Some(label) = view.share_label {
-                        if cx.icon_button(ButtonIcon::Glyph(glyph::PLAY), label) {
+                        if cx.icon_button(ActionIconSpec::Glyph(glyph::PLAY), label) {
                             cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
                         }
                     }
                     if view.show_revoke
                         && cx.icon_button_kind(
-                            ButtonIcon::Glyph(glyph::TRASH),
+                            ActionIconSpec::Glyph(glyph::TRASH),
                             "Revoke",
                             sqyre_ui::ButtonKind::Danger,
                             true,
@@ -483,7 +483,7 @@ impl View for PermissionsView<'_> {
                         cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
                     }
                     if let Some(label) = view.shortcuts_label {
-                        if cx.icon_button(ButtonIcon::Glyph(glyph::GEAR), label) {
+                        if cx.icon_button(ActionIconSpec::Glyph(glyph::GEAR), label) {
                             cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
                         }
                     }
@@ -529,7 +529,7 @@ fn tool_button(
     field: &'static str,
 ) {
     let why = blocked.unwrap_or("");
-    if cx.icon_button_enabled(ButtonIcon::Glyph(icon), label, blocked.is_none(), why) {
+    if cx.icon_button_enabled(ActionIconSpec::Glyph(icon), label, blocked.is_none(), why) {
         let path = cx.child_path(Segment::Field(field));
         cx.intent(Intent::Edited(path));
     }
@@ -675,7 +675,7 @@ impl View for PanicKeyRowView<'_> {
                     *self.captured = Some(wire);
                 }
                 if cx.save_button(
-                    ButtonIcon::Glyph(glyph::CHECK),
+                    ActionIconSpec::Glyph(glyph::CHECK),
                     "Save",
                     self.captured.is_some(),
                     "",
@@ -683,7 +683,7 @@ impl View for PanicKeyRowView<'_> {
                     let path = cx.child_path(Segment::Field("panic-save"));
                     cx.intent(Intent::Edited(path));
                 }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
                     *self.capturing = false;
                     *self.captured = None;
                 }
@@ -691,7 +691,8 @@ impl View for PanicKeyRowView<'_> {
                 if cx.record_button("Record key", true, "") {
                     *self.capturing = true;
                 }
-                if self.setting.is_some() && cx.icon_button(ButtonIcon::Glyph(glyph::X), "Turn off")
+                if self.setting.is_some()
+                    && cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Turn off")
                 {
                     let path = cx.child_path(Segment::Field("panic-off"));
                     cx.intent(Intent::Edited(path));

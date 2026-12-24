@@ -4,7 +4,7 @@
 use crate::macros::capture::Review;
 use crate::startup::IntroItem;
 use sqyre_ui::{
-    glyph, name_matches, ButtonIcon, ClipboardPress, Command, ImageViewState, Intent, Path,
+    glyph, name_matches, ActionIconSpec, ClipboardPress, Command, ImageViewState, Intent, Path,
     Segment, ShowCx, View, ZoomPress,
 };
 
@@ -83,7 +83,7 @@ pub struct ChoicePromptView {
 
 struct Choice {
     label: &'static str,
-    icon: ButtonIcon,
+    icon: ActionIconSpec,
     /// The field its `Edited` intent names under the prompt's path.
     field: &'static str,
     /// Whether it saves; the others replace or drop something.
@@ -113,13 +113,13 @@ impl ChoicePromptView {
             choices: [
                 Choice {
                     label: "Overwrite",
-                    icon: ButtonIcon::Glyph(glyph::WARNING),
+                    icon: ActionIconSpec::Glyph(glyph::WARNING),
                     field: "replace-overwrite",
                     saves: false,
                 },
                 Choice {
                     label: "Clear",
-                    icon: ButtonIcon::Glyph(glyph::ERASER),
+                    icon: ActionIconSpec::Glyph(glyph::ERASER),
                     field: "replace-clear",
                     saves: false,
                 },
@@ -145,13 +145,13 @@ impl ChoicePromptView {
             choices: [
                 Choice {
                     label: "Merge",
-                    icon: ButtonIcon::Glyph(glyph::PLUS),
+                    icon: ActionIconSpec::Glyph(glyph::PLUS),
                     field: "restore-merge",
                     saves: false,
                 },
                 Choice {
                     label: "Replace all",
-                    icon: ButtonIcon::Glyph(glyph::WARNING),
+                    icon: ActionIconSpec::Glyph(glyph::WARNING),
                     field: "restore-overwrite",
                     saves: false,
                 },
@@ -168,13 +168,13 @@ impl ChoicePromptView {
             choices: [
                 Choice {
                     label: "Save",
-                    icon: ButtonIcon::Glyph(glyph::FLOPPY_DISK),
+                    icon: ActionIconSpec::Glyph(glyph::FLOPPY_DISK),
                     field: "unsaved-save",
                     saves: true,
                 },
                 Choice {
                     label: "Discard",
-                    icon: ButtonIcon::Glyph(glyph::TRASH),
+                    icon: ActionIconSpec::Glyph(glyph::TRASH),
                     field: "unsaved-discard",
                     saves: false,
                 },
@@ -194,13 +194,13 @@ impl ChoicePromptView {
             choices: [
                 Choice {
                     label: "Overwrite",
-                    icon: ButtonIcon::Glyph(glyph::WARNING),
+                    icon: ActionIconSpec::Glyph(glyph::WARNING),
                     field: "yaml-overwrite",
                     saves: false,
                 },
                 Choice {
                     label: "Reload",
-                    icon: ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+                    icon: ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
                     field: "yaml-reload",
                     saves: false,
                 },
@@ -227,7 +227,7 @@ impl ChoicePromptView {
                     chosen = Some(choice.field);
                 }
             }
-            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
                 cx.intent(Intent::Close(self.path.clone()));
             }
         });
@@ -246,14 +246,14 @@ fn show_intro(cx: &mut ShowCx<'_>, items: &[IntroItem]) {
         if let Some(command) = item.command {
             cx.horizontal(|cx| {
                 cx.text(command);
-                if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
                     cx.copy_text(command);
                 }
             });
         }
     }
     cx.text("Settings → Permissions shows them any time.");
-    let clicked = cx.icon_button(ButtonIcon::Glyph(glyph::CHECK), "Continue");
+    let clicked = cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), "Continue");
     if clicked || cx.take_enter() {
         cx.intent(Intent::Edited(
             Path::named("intro").child(Segment::Field("intro-done")),
@@ -392,14 +392,14 @@ impl RunPromptView<'_> {
         }
         cx.horizontal(|cx| {
             if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::CHECK),
+                ActionIconSpec::Glyph(glyph::CHECK),
                 "Confirm",
                 ready,
                 "Answer every question first",
             ) {
                 cx.intent(Intent::Confirm(run_prompt_path()));
             }
-            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
                 cx.intent(Intent::Close(run_prompt_path()));
             }
         });
@@ -639,7 +639,7 @@ impl View for LogsWindowView<'_> {
         cx.horizontal(|cx| {
             cx.search_row("logs", None, self.query, None, None);
             if cx.icon_button_kind(
-                ButtonIcon::Glyph(glyph::ERASER),
+                ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear log",
                 sqyre_ui::ButtonKind::Danger,
                 true,
@@ -667,9 +667,9 @@ impl View for LogsWindowView<'_> {
                     } => {
                         hidden = *is_collapsed;
                         let icon = if *is_collapsed {
-                            ButtonIcon::Glyph(glyph::CARET_RIGHT)
+                            ActionIconSpec::Glyph(glyph::CARET_RIGHT)
                         } else {
-                            ButtonIcon::Glyph(glyph::CARET_DOWN)
+                            ActionIconSpec::Glyph(glyph::CARET_DOWN)
                         };
                         let header_clicked = cx.horizontal(|cx| {
                             let clicked = cx.icon_button(icon, &format!("{label} ({count})"));
@@ -1015,7 +1015,7 @@ impl View for ShellOverlaysView<'_> {
                         }
                     }
                 }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
                     cx.intent(Intent::Close(chooser_path()));
                 }
             });
@@ -1027,11 +1027,16 @@ impl View for ShellOverlaysView<'_> {
                 } else {
                     cx.text(&record.chord_text);
                 }
-                if cx.save_button(ButtonIcon::Glyph(glyph::CHECK), "Save", record.can_save, "") {
+                if cx.save_button(
+                    ActionIconSpec::Glyph(glyph::CHECK),
+                    "Save",
+                    record.can_save,
+                    "",
+                ) {
                     let path = cx.child_path(Segment::Field("key-record-save"));
                     cx.intent(Intent::Edited(path));
                 }
-                if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
                     let path = cx.child_path(Segment::Field("key-record-cancel"));
                     cx.intent(Intent::Edited(path));
                 }
@@ -1044,7 +1049,7 @@ impl View for ShellOverlaysView<'_> {
                     &recorded_path(),
                     message,
                     "Add",
-                    ButtonIcon::Glyph(glyph::PLUS),
+                    ActionIconSpec::Glyph(glyph::PLUS),
                     sqyre_ui::ButtonKind::Create,
                 );
                 show_review(cx, review);

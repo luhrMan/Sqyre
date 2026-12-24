@@ -4,7 +4,7 @@
 //! [`super::super::view::ShowCx::palette`]'s; this paints the list.
 
 use super::drawn::Points;
-use super::icon::{action_icon, texture_icon, ActionIconSpec, ButtonIcon};
+use super::icon::{action_icon, texture_icon};
 use super::texture::TextureStore;
 use crate::view::PaletteRowView;
 
@@ -52,13 +52,9 @@ pub(crate) fn palette_rows(
                     texture_icon(ui, tex.id());
                 }
                 None => {
-                    let spec = match &row.icon {
-                        ButtonIcon::Glyph(glyph) => ActionIconSpec::Glyph(glyph),
-                        ButtonIcon::Painted(spec) => spec.clone(),
-                    };
                     action_icon(
                         ui,
-                        &spec,
+                        &row.icon,
                         Points::from(sqyre_theme::Size::Icon),
                         ui.visuals().weak_text_color(),
                     );

@@ -18,7 +18,7 @@ use crate::path::Segment;
 use crate::problem::ProblemMark;
 use crate::shell::to_egui_color;
 use crate::view::{RefOption, ShowCx};
-use crate::widgets::icon::{glyph, ButtonIcon};
+use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::{self, Choice};
 
 impl ShowCx<'_> {
@@ -411,7 +411,7 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                         let cells_on = target.cells.is_some();
                         let mut toggled = false;
                         if cx.tab_button(
-                            ButtonIcon::Glyph(glyph::SQUARES_FOUR),
+                            ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
                             "Cells grid",
                             cells_on,
                         ) {
@@ -505,7 +505,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
                 open = widgets::icon_button(
                     ui,
-                    &ButtonIcon::Glyph(glyph::MAGNIFYING_GLASS),
+                    &ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
                     spec.label,
                 );
             }
@@ -537,7 +537,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             if value.is_some()
                 && widgets::icon_button_kind(
                     row.ui(),
-                    &ButtonIcon::Glyph(glyph::X),
+                    &ActionIconSpec::Glyph(glyph::X),
                     "Clear",
                     widgets::ButtonKind::Danger,
                     theme,
@@ -596,7 +596,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 );
                 pick = widgets::icon_button(
                     ui,
-                    &ButtonIcon::Glyph(glyph::MAP_PIN),
+                    &ActionIconSpec::Glyph(glyph::MAP_PIN),
                     &format!("Sample {} on screen", spec.label),
                 );
             }
@@ -766,7 +766,7 @@ fn coord_edit(
         slot = widgets::picker_slot(ui, rest.textures, spec.label, &options);
         pick = widgets::icon_button(
             ui,
-            &ButtonIcon::Glyph(glyph::MAP_PIN),
+            &ActionIconSpec::Glyph(glyph::MAP_PIN),
             &format!("Pick {} on screen", spec.label),
         );
     }
@@ -831,7 +831,7 @@ fn item_refs_edit(
                         }
                         if widgets::icon_button_kind(
                             ui,
-                            &ButtonIcon::Glyph(glyph::TRASH),
+                            &ActionIconSpec::Glyph(glyph::TRASH),
                             &format!("Remove {row_label}"),
                             widgets::ButtonKind::Danger,
                             rest.theme,
@@ -921,7 +921,7 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
                 let theme = row.theme();
                 widgets::icon_button_kind(
                     row.ui(),
-                    &ButtonIcon::Glyph(glyph::TRASH),
+                    &ActionIconSpec::Glyph(glyph::TRASH),
                     &format!("Remove {} {}", spec.label, index + 1),
                     widgets::ButtonKind::Danger,
                     theme,

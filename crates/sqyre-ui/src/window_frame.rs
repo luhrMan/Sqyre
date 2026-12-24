@@ -7,7 +7,7 @@ use sqyre_theme::{Line, Radius, Space, Theme};
 
 use crate::shell::to_egui_color;
 use crate::widgets::drawn::{Pen, Points};
-use crate::widgets::icon::{glyph, ButtonIcon};
+use crate::widgets::icon::{glyph, ActionIconSpec};
 
 /// How far in from an edge a press resizes the window.
 fn grip(theme: &Theme) -> f32 {
@@ -119,7 +119,7 @@ pub(crate) fn window_buttons(ui: &mut egui::Ui, theme: &Theme) {
             (sized, name, ViewportCommand::Maximized(to)),
             (glyph::MINUS, "Minimize", ViewportCommand::Minimized(true)),
         ] {
-            if crate::widgets::icon_button(ui, &ButtonIcon::Glyph(icon), name) {
+            if crate::widgets::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
                 ui.ctx().send_viewport_cmd(command);
             }
         }

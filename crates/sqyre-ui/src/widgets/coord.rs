@@ -22,8 +22,8 @@ use super::image_view::{fit_scale, full_uv};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
-use crate::view::{ShowCx, View};
-use crate::widgets::icon::{glyph, ButtonIcon};
+use crate::view::{Rest, ShowCx, View};
+use crate::widgets::icon::{glyph, ActionIconSpec};
 
 /// `(left, top, right, bottom)` in recorded pixels.
 type Edges = (i32, i32, i32, i32);
@@ -266,7 +266,7 @@ fn look_at(cx: &mut ShowCx<'_>, monitor: MonitorSlot) -> MonitorLook {
 fn look_again(cx: &mut ShowCx<'_>, monitor: MonitorSlot, look: &MonitorLook) {
     cx.horizontal(|cx| {
         if cx.icon_button(
-            ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+            ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
             "Look at the screen again",
         ) {
             cx.intent(Intent::Look(monitor));
@@ -469,7 +469,12 @@ pub(crate) fn area_preview(
             .any(|(row, col)| !within(row, rows) || !within(col, cols))
     });
     let look = look_at(cx, monitor);
-    let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
+    let (
+        ui,
+        Rest {
+            theme, textures, ..
+        },
+    ) = cx.split();
     let changed = area_canvas(
         ui,
         textures,
@@ -667,7 +672,12 @@ fn update_cell_selection(
 /// click or drag. Returns whether it moved.
 fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), alt: &str) -> bool {
     let look = look_at(cx, on.monitor);
-    let (ui, _view_cx, _intents, theme, _place, textures) = cx.parts();
+    let (
+        ui,
+        Rest {
+            theme, textures, ..
+        },
+    ) = cx.split();
     let moved = point_canvas(ui, textures, theme, on, point, look.picture.as_ref(), alt);
     look_again(cx, on.monitor, &look);
     moved

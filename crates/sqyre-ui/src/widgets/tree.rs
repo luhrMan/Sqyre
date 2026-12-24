@@ -20,7 +20,7 @@ use super::list::MenuItem;
 use super::texture::TextureStore;
 use crate::path::Path;
 use crate::shell::to_egui_color;
-use crate::widgets::icon::{self, glyph, ActionIconSpec, ButtonIcon};
+use crate::widgets::icon::{self, glyph, ActionIconSpec};
 
 /// One tree-view node id: an action, or an action's Else folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -403,7 +403,7 @@ fn menu_items(row: &TreeRow) -> Vec<MenuItem<TreeMenuPick>> {
     let item = |command, label, icon, kind| MenuItem {
         command,
         label,
-        icon: ButtonIcon::Glyph(icon),
+        icon: ActionIconSpec::Glyph(icon),
         kind,
     };
     let neutral = |command, label, icon| item(command, label, icon, ButtonKind::Neutral);

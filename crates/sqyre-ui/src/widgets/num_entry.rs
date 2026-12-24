@@ -10,7 +10,7 @@ use sqyre_theme::{brand_s, Radius, Size};
 
 use super::drawn::{Pen, Points};
 use super::texture::{TextureKey, TextureStore};
-use crate::view::ShowCx;
+use crate::view::{Rest, ShowCx};
 
 /// One click's move: a hundredth of the range, in whole units for a
 /// whole number.
@@ -39,7 +39,12 @@ pub(crate) fn number<N: Numeric>(
     let step = step::<N>(range);
     let bounds = range.map_or(N::MIN.to_f64()..=N::MAX.to_f64(), |r| r.min..=r.max);
     let suffix = spec.unit.map_or_else(String::new, |u| format!(" {u}"));
-    let (ui, _, _, theme, _, textures) = cx.parts();
+    let (
+        ui,
+        Rest {
+            theme, textures, ..
+        },
+    ) = cx.split();
     crate::layout::centred_row(ui, |ui| {
         // The field's pair is the box, so the value rests bare in it.
         let rest = &mut ui.visuals_mut().widgets.inactive;

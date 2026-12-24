@@ -17,7 +17,7 @@ use super::drawn::Pen;
 use super::image_view::ImageViewState;
 use super::texture::decode_rgba;
 use crate::shell::to_egui_color;
-use crate::view::{ShowCx, View};
+use crate::view::{Rest, ShowCx, View};
 
 /// Shape geometry of a mask with no image, in percents (today's
 /// `MaskShapeParams`): centre and size as percentages of the
@@ -258,7 +258,7 @@ impl View for MaskEditor<'_> {
             return;
         };
         let theme: &Theme = cx.theme();
-        let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
+        let (ui, Rest { textures, .. }) = cx.split();
         let available = ui.available_width();
         let box_size = super::image_view::preview_size(available);
         let params = MaskShapeParams::from_mask(self.mask);

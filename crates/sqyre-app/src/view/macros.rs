@@ -5,8 +5,8 @@ use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
 use sqyre_persist::Draft;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, ButtonIcon, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent,
-    Path, ProblemMark, RefOption, Segment, ShowCx, TreeRow, View,
+    glyph, ActionIconSpec, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent, Path,
+    ProblemMark, RefOption, Segment, ShowCx, TreeRow, View,
 };
 
 /// What the macro page's middle shows (`shell.md`): one of the
@@ -40,12 +40,12 @@ impl MacroCenterKind {
     }
 
     /// The tab's icon.
-    pub fn icon(self) -> ButtonIcon {
+    pub fn icon(self) -> ActionIconSpec {
         match self {
-            MacroCenterKind::Tree => ButtonIcon::Glyph(glyph::TREE_STRUCTURE),
-            MacroCenterKind::Variables => ButtonIcon::Glyph(glyph::BRACKETS_SQUARE),
-            MacroCenterKind::AiBuilder => ButtonIcon::Glyph(glyph::SPARKLE),
-            MacroCenterKind::YamlBuilder => ButtonIcon::Glyph(glyph::BRACKETS_CURLY),
+            MacroCenterKind::Tree => ActionIconSpec::Glyph(glyph::TREE_STRUCTURE),
+            MacroCenterKind::Variables => ActionIconSpec::Glyph(glyph::BRACKETS_SQUARE),
+            MacroCenterKind::AiBuilder => ActionIconSpec::Glyph(glyph::SPARKLE),
+            MacroCenterKind::YamlBuilder => ActionIconSpec::Glyph(glyph::BRACKETS_CURLY),
         }
     }
 
@@ -117,7 +117,7 @@ impl View for RefPickerView {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let path = self.path.clone();
         cx.panel_foot(Segment::Field("actions"), |cx| {
-            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Close picker") {
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Close picker") {
                 cx.intent(Intent::Close(path));
             }
         });
@@ -209,7 +209,7 @@ impl HotkeySwitch {
     /// The header button showing it, on the group named `label`.
     fn button(&self, label: &str) -> GroupSwitch {
         GroupSwitch {
-            icon: ButtonIcon::Glyph(glyph::COMMAND),
+            icon: ActionIconSpec::Glyph(glyph::COMMAND),
             label: format!("Hotkeys of {label}"),
             on: self.state != HotkeySwitchState::Off,
             blocked: if self.follows {
@@ -532,7 +532,7 @@ impl View for AiBuilderView<'_> {
             cx.intent(Intent::Edited(path));
         }
         if cx.icon_button_enabled(
-            ButtonIcon::Glyph(glyph::SPARKLE),
+            ActionIconSpec::Glyph(glyph::SPARKLE),
             "Generate prompt",
             !self.draft.trim().is_empty(),
             "",
@@ -549,7 +549,7 @@ impl View for AiBuilderView<'_> {
             cx.intent(Intent::Edited(path));
         }
         if cx.icon_button_kind(
-            ButtonIcon::Glyph(glyph::TRAY_ARROW_DOWN),
+            ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
             "Import",
             sqyre_ui::ButtonKind::Create,
             !self.import.trim().is_empty(),
@@ -583,14 +583,14 @@ impl View for YamlBuilderView<'_> {
         let blocked = "Nothing changed, a macro is running, or the library is read-only";
         let pressed = if self.imports {
             cx.icon_button_kind(
-                ButtonIcon::Glyph(glyph::TRAY_ARROW_DOWN),
+                ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
                 "Import",
                 sqyre_ui::ButtonKind::Create,
                 self.can_save,
                 blocked,
             )
         } else {
-            let disk = ButtonIcon::Glyph(glyph::FLOPPY_DISK);
+            let disk = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
             cx.save_button(disk, "Save macro", self.can_save, blocked)
         };
         if pressed {
@@ -723,8 +723,8 @@ impl TreePopup {
         }
     }
 
-    fn icon(self) -> ButtonIcon {
-        ButtonIcon::Glyph(match self {
+    fn icon(self) -> ActionIconSpec {
+        ActionIconSpec::Glyph(match self {
             TreePopup::AddAction => glyph::PLUS,
             TreePopup::Delays => glyph::TIMER,
             TreePopup::Hotkey => glyph::COMMAND,
@@ -840,8 +840,7 @@ impl View for MacroCenterView<'_> {
                     TreePopup::AddAction.show(cx, &add, popup, |cx| {
                         cx.horizontal_wrapped(|cx| {
                             for meta in sqyre_domain::action_type_table() {
-                                let icon =
-                                    ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type));
+                                let icon = ActionIconSpec::for_type(meta.action_type);
                                 if cx.icon_button(icon, meta.label) {
                                     let path = base.child(Segment::Named(meta.label));
                                     cx.intent(Intent::Run(path, Command::New));
@@ -853,7 +852,7 @@ impl View for MacroCenterView<'_> {
                     if picked {
                         *popup = None;
                     }
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::CLIPBOARD), "Paste") {
+                    if cx.icon_button(ActionIconSpec::Glyph(glyph::CLIPBOARD), "Paste") {
                         cx.request_paste();
                     }
                     if cx.record_button("Record", true, "") {
@@ -946,7 +945,7 @@ impl View for ActionFormView<'_> {
         cx.panel_foot(Segment::Field("actions"), |cx| {
             cx.horizontal(|cx| {
                 cx.update_strip(&path, "action", dirty);
-                if cx.icon_button(ButtonIcon::Glyph(glyph::LIST_BULLETS), "Logs") {
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::LIST_BULLETS), "Logs") {
                     cx.intent(Intent::Open(path.child(Segment::Named("logs"))));
                 }
             });

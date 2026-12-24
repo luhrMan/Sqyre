@@ -165,7 +165,7 @@ pub(crate) fn key_pair(
                 labeled(&name, egui::Role::Label, true, &format!("{label}: {key}"));
                 icon_button_kind(
                     ui,
-                    &icon::ButtonIcon::Glyph(icon::glyph::TRASH),
+                    &icon::ActionIconSpec::Glyph(icon::glyph::TRASH),
                     &format!("Remove {label}"),
                     ButtonKind::Danger,
                     theme,

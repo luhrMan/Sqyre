@@ -12,7 +12,7 @@ use sqyre_theme::Theme;
 
 use super::button::ButtonKind;
 use super::drawn::Points;
-use super::icon::{glyph, ButtonIcon};
+use super::icon::{glyph, ActionIconSpec};
 use crate::intent::Command;
 use crate::path::Path;
 use crate::surface;
@@ -273,7 +273,7 @@ pub(crate) fn search_field(
                     super::bare_icon_width(ui) - ui.spacing().item_spacing.x,
                     ui.spacing().interact_size.y,
                 ));
-            } else if super::icon_button(ui, &ButtonIcon::Glyph(glyph::X), "Clear search") {
+            } else if super::icon_button(ui, &ActionIconSpec::Glyph(glyph::X), "Clear search") {
                 query.clear();
                 cleared = true;
             }
@@ -377,7 +377,7 @@ pub(crate) fn search_row(
         );
         if let Some(sort) = sort {
             let name = sort.name_for(list);
-            if super::icon_button(ui, &ButtonIcon::Glyph(sort.glyph()), &name) {
+            if super::icon_button(ui, &ActionIconSpec::Glyph(sort.glyph()), &name) {
                 *sort = sort.toggled();
                 outcome.changed = true;
             }
@@ -391,14 +391,14 @@ pub(crate) fn search_row(
             } else {
                 (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
             };
-            if super::icon_button(ui, &ButtonIcon::Glyph(icon), name) {
+            if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
                 outcome.expand_clicked = true;
             }
         }
         if show_new
             && super::icon_button_kind(
                 ui,
-                &ButtonIcon::Glyph(glyph::PLUS),
+                &ActionIconSpec::Glyph(glyph::PLUS),
                 &format!("New {list}"),
                 ButtonKind::Create,
                 theme,
@@ -419,7 +419,7 @@ pub(crate) fn search_row(
 pub(crate) struct MenuItem<P = Command> {
     pub command: P,
     pub label: &'static str,
-    pub icon: ButtonIcon,
+    pub icon: ActionIconSpec,
     pub kind: ButtonKind,
 }
 
@@ -446,7 +446,7 @@ pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
         Some(MenuItem {
             command,
             label,
-            icon: ButtonIcon::Glyph(icon),
+            icon: ActionIconSpec::Glyph(icon),
             kind,
         })
     }
@@ -599,7 +599,7 @@ pub struct GroupedListRow<Id> {
 /// not open or close the group.
 #[derive(Clone, Debug)]
 pub struct GroupSwitch {
-    pub icon: ButtonIcon,
+    pub icon: ActionIconSpec,
     pub label: String,
     pub on: bool,
     /// Why it cannot be pressed now, if it cannot.

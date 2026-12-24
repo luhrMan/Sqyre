@@ -6,9 +6,7 @@ mod tests;
 use std::sync::Arc;
 
 use sqyre_domain::{kind, EntityId, ProgramEntityKind};
-use sqyre_ui::{
-    glyph, name_matches, ActionIconSpec, ButtonIcon, Command, PaletteRowView, Path, Segment,
-};
+use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
 use crate::catalog::item_icon;
 use crate::data::entities::entities_of;
@@ -42,7 +40,7 @@ pub(crate) enum PaletteAction {
 pub(crate) struct PaletteEntry {
     pub(crate) label: String,
     pub(crate) hint: String,
-    pub(crate) icon: ButtonIcon,
+    pub(crate) icon: ActionIconSpec,
     /// The saved icon of the item this entry names, or else of the
     /// program it names or reaches into.
     pub(crate) saved_icon: Option<Arc<[u8]>>,
@@ -58,7 +56,7 @@ impl SqyreApp {
         let library = self.core.library.handle.library().clone();
         let running = self.running.is_some();
         let mut entries: Vec<PaletteEntry> = Vec::new();
-        let mut push = |label: String, hint: &str, icon: ButtonIcon, action: PaletteAction| {
+        let mut push = |label: String, hint: &str, icon: ActionIconSpec, action: PaletteAction| {
             entries.push(PaletteEntry {
                 label,
                 hint: hint.to_string(),
@@ -100,13 +98,13 @@ impl SqyreApp {
             push(
                 "New Macro".into(),
                 "New",
-                ButtonIcon::Glyph(glyph::PLUS),
+                ActionIconSpec::Glyph(glyph::PLUS),
                 PaletteAction::NewMacro,
             );
             push(
                 "New Program".into(),
                 "New",
-                ButtonIcon::Glyph(glyph::PLUS),
+                ActionIconSpec::Glyph(glyph::PLUS),
                 PaletteAction::NewProgram,
             );
             for tab in DataTab::ALL.iter().filter(|tab| !tab.is_tool()) {
@@ -114,7 +112,7 @@ impl SqyreApp {
                     push(
                         format!("New {}", kind.spec().title),
                         "New",
-                        ButtonIcon::Glyph(glyph::PLUS),
+                        ActionIconSpec::Glyph(glyph::PLUS),
                         PaletteAction::NewEntity(*tab),
                     );
                 }
@@ -123,14 +121,14 @@ impl SqyreApp {
                 push(
                     "Add Action".into(),
                     "Action",
-                    ButtonIcon::Glyph(glyph::PLUS),
+                    ActionIconSpec::Glyph(glyph::PLUS),
                     PaletteAction::OpenAddAction,
                 );
                 for meta in sqyre_domain::action_type_table() {
                     push(
                         format!("Add {}", meta.label),
                         "Action",
-                        ButtonIcon::Painted(ActionIconSpec::for_type(meta.action_type)),
+                        ActionIconSpec::for_type(meta.action_type),
                         PaletteAction::AddAction(meta.action_type),
                     );
                 }
@@ -141,7 +139,7 @@ impl SqyreApp {
             entries.push(PaletteEntry {
                 label: name.as_str().to_string(),
                 hint: "Macro".into(),
-                icon: ButtonIcon::Glyph(glyph::PLAY),
+                icon: ActionIconSpec::Glyph(glyph::PLAY),
                 saved_icon: None,
                 action: PaletteAction::Macro(id),
                 jump: true,

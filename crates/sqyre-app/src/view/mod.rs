@@ -11,8 +11,7 @@ pub mod summary;
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, ProblemMark, Segment, ShowCx,
-    SidePanel, View,
+    glyph, ActionIconSpec, Command, Intent, Path, ProblemMark, Segment, ShowCx, SidePanel, View,
 };
 
 use crate::updates::UpdateNotice;
@@ -60,11 +59,11 @@ impl PageKind {
     }
 
     /// The tab's icon.
-    pub fn icon(self) -> ButtonIcon {
+    pub fn icon(self) -> ActionIconSpec {
         match self {
-            PageKind::Macros => ButtonIcon::Glyph(glyph::HOUSE),
-            PageKind::Data => ButtonIcon::Glyph(glyph::DATABASE),
-            PageKind::Settings => ButtonIcon::Glyph(glyph::GEAR),
+            PageKind::Macros => ActionIconSpec::Glyph(glyph::HOUSE),
+            PageKind::Data => ActionIconSpec::Glyph(glyph::DATABASE),
+            PageKind::Settings => ActionIconSpec::Glyph(glyph::GEAR),
         }
     }
 
@@ -117,7 +116,7 @@ impl ToolbarView<'_> {
             (SidePanel::Right, true) => (ActionIconSpec::PanelRight, "Hide right panel"),
             (SidePanel::Right, false) => (ActionIconSpec::PanelRight, "Show right panel"),
         };
-        if cx.icon_button(ButtonIcon::Painted(icon), label) {
+        if cx.icon_button(icon, label) {
             cx.intent(side.toggle());
         }
     }
@@ -144,7 +143,7 @@ impl View for ToolbarView<'_> {
             cx.space(Space::Lg);
             if self.running_macro.is_some() {
                 let path = self.selected_macro.clone().unwrap_or_else(Path::root);
-                if cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop") {
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop") {
                     cx.intent(Intent::Run(path, Command::StopRun));
                 }
             } else {
@@ -156,7 +155,7 @@ impl View for ToolbarView<'_> {
                 }
             }
             if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::ARROW_COUNTER_CLOCKWISE),
+                ActionIconSpec::Glyph(glyph::ARROW_COUNTER_CLOCKWISE),
                 "Undo",
                 self.undo.can_undo,
                 "",
@@ -164,7 +163,7 @@ impl View for ToolbarView<'_> {
                 cx.intent(Intent::Run(Path::root(), Command::Undo));
             }
             if cx.icon_button_enabled(
-                ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE),
+                ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
                 "Redo",
                 self.undo.can_redo,
                 "",
@@ -221,7 +220,7 @@ impl View for StatusView<'_> {
             let first = self.first.clone();
             cx.show_problem_once(self.newest_since, self.seen_since, &first);
             let warnings = self.warnings;
-            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Dismiss warnings") {
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Dismiss warnings") {
                 cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
             }
             self.show_mark(cx);
@@ -246,7 +245,7 @@ impl View for StatusView<'_> {
                 action,
                 (glyph::X, "Later", "update-dismiss"),
             ] {
-                if cx.icon_button(ButtonIcon::Glyph(icon), label) {
+                if cx.icon_button(ActionIconSpec::Glyph(icon), label) {
                     cx.intent(Intent::Edited(Path::root().child(Segment::Field(field))));
                 }
             }
@@ -278,7 +277,7 @@ fn show_broken(cx: &mut ShowCx<'_>, name: &str, error: &str, path: Path, may_del
     cx.text(&format!("{name} does not load"));
     cx.text(error);
     if cx.icon_button_kind(
-        ButtonIcon::Glyph(glyph::TRASH),
+        ActionIconSpec::Glyph(glyph::TRASH),
         "Delete",
         sqyre_ui::ButtonKind::Danger,
         may_delete,

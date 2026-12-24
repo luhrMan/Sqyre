@@ -8,7 +8,12 @@ use sqyre_domain::{ActionType, MouseButton};
 
 use super::drawn::{Pen, Points};
 
-/// What an action row paints: a font glyph or a painted form.
+/// What an action row or a button leads with: a font glyph or a
+/// painted form. Every button requires one (`ShowCx::button` and
+/// friends, and the walk's own row buttons), so a button cannot be
+/// built text-only; only menu choice rows are plain text, because the
+/// text is the choice. The icon is decorative: the button's label
+/// stays its accessible name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionIconSpec {
     Glyph(&'static str),
@@ -39,26 +44,6 @@ impl ActionIconSpec {
             ActionType::ForEachCell => Self::Grid,
             other => Self::Glyph(other.icon()),
         }
-    }
-}
-
-/// What a button leads with: a Phosphor glyph or a hand-painted form.
-/// Every button requires one (`ShowCx::button` and friends, and the
-/// walk's own row buttons), so a button cannot be built text-only;
-/// only menu choice rows are plain text, because the text is the
-/// choice. The glyph is decorative — the button's label stays its
-/// accessible name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ButtonIcon {
-    /// A Phosphor (or other font) glyph shown before the label.
-    Glyph(&'static str),
-    /// A hand-painted action form shown before the label.
-    Painted(ActionIconSpec),
-}
-
-impl From<ActionIconSpec> for ButtonIcon {
-    fn from(spec: ActionIconSpec) -> Self {
-        Self::Painted(spec)
     }
 }
 

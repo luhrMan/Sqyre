@@ -15,7 +15,7 @@
 use sqyre_theme::{Line, Size, Theme};
 
 use super::drawn::{Pen, Points};
-use super::icon::{paint, ActionIconSpec, ButtonIcon};
+use super::icon::{paint, ActionIconSpec};
 use super::texture::{TextureKey, TextureStore};
 
 /// What a button does to saved or draft data, as its tint
@@ -44,7 +44,7 @@ impl ButtonKind {
 }
 
 /// A neutral icon-only button; `true` when clicked this frame.
-pub(crate) fn icon_button(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> bool {
+pub(crate) fn icon_button(ui: &mut egui::Ui, icon: &ActionIconSpec, label: &str) -> bool {
     icon_button_enabled(ui, icon, label, true, "")
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn icon_button(ui: &mut egui::Ui, icon: &ButtonIcon, label: &str) -> 
 /// disabled reason, or the label itself when empty.
 pub(crate) fn icon_button_enabled(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     enabled: bool,
     tip: &str,
@@ -65,7 +65,7 @@ pub(crate) fn icon_button_enabled(
 /// when empty.
 pub(crate) fn icon_button_kind(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     kind: ButtonKind,
     theme: &Theme,
@@ -85,9 +85,16 @@ pub(crate) fn run_button(
     tip: &str,
 ) -> bool {
     let under = ui.painter().add(egui::Shape::Noop);
-    let icon = ButtonIcon::Glyph(super::icon::glyph::PLAY);
+    let icon = ActionIconSpec::Glyph(super::icon::glyph::PLAY);
     let color = enabled_color(ui);
-    let response = icon_row(ui, RowIcon::Spec(icon.spec()), "Run", enabled, false, color);
+    let response = icon_row(
+        ui,
+        RowIcon::Spec(icon.clone()),
+        "Run",
+        enabled,
+        false,
+        color,
+    );
     if enabled && glow {
         let green = crate::shell::to_egui_color(theme.palette().run_start);
         let peak = if response.hovered() { 0.14 } else { 0.08 };
@@ -104,7 +111,7 @@ pub(crate) fn run_button(
 pub(crate) fn save_button(
     ui: &mut egui::Ui,
     theme: &Theme,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     enabled: bool,
     tip: &str,
@@ -113,7 +120,7 @@ pub(crate) fn save_button(
     let yellow = crate::shell::to_egui_color(theme.palette().save_ready);
     let response = icon_row(
         ui,
-        RowIcon::Spec(icon.spec()),
+        RowIcon::Spec(icon.clone()),
         label,
         enabled,
         false,
@@ -130,20 +137,27 @@ pub(crate) fn save_button(
 
 /// The one record button (`layout.md`): a filled red circle.
 pub(crate) fn record_button(ui: &mut egui::Ui, label: &str, enabled: bool, tip: &str) -> bool {
-    let icon = ButtonIcon::Painted(ActionIconSpec::Record);
+    let icon = ActionIconSpec::Record;
     icon_button_tinted(ui, &icon, label, ui.visuals().error_fg_color, enabled, tip)
 }
 
 /// An icon-only button in an already-resolved tint.
 fn icon_button_tinted(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     color: egui::Color32,
     enabled: bool,
     tip: &str,
 ) -> bool {
-    let response = icon_row(ui, RowIcon::Spec(icon.spec()), label, enabled, false, color);
+    let response = icon_row(
+        ui,
+        RowIcon::Spec(icon.clone()),
+        label,
+        enabled,
+        false,
+        color,
+    );
     finish_tip(ui, &response, label, enabled, tip);
     response.clicked()
 }
@@ -154,7 +168,7 @@ fn icon_button_tinted(
 /// selected state. `true` when clicked.
 pub(crate) fn tab_button(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     selected: bool,
 ) -> bool {
@@ -187,7 +201,7 @@ pub(crate) fn switch_button(
 /// its frame while the popup is `open`, as a tab does while selected.
 pub(crate) fn popup_button(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     kind: ButtonKind,
     theme: &Theme,
@@ -198,12 +212,12 @@ pub(crate) fn popup_button(
 
 fn toggle_response(
     ui: &mut egui::Ui,
-    icon: &ButtonIcon,
+    icon: &ActionIconSpec,
     label: &str,
     color: egui::Color32,
     selected: bool,
 ) -> egui::Response {
-    let row = RowIcon::Spec(icon.spec());
+    let row = RowIcon::Spec(icon.clone());
     let response = icon_row(ui, row, label, true, selected, color);
     super::selected(&response, egui::Role::Button, true, selected, label);
     crate::surface::tip(ui, &response, label);
@@ -419,15 +433,6 @@ pub(crate) fn brand_button(
     response.clicked()
 }
 
-impl ButtonIcon {
-    fn spec(&self) -> ActionIconSpec {
-        match self {
-            Self::Glyph(glyph) => ActionIconSpec::Glyph(glyph),
-            Self::Painted(spec) => spec.clone(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,7 +487,7 @@ mod tests {
             sqyre_theme::Density::Normal,
         );
         let halo_rings = |enabled: bool| {
-            let icon = ButtonIcon::Glyph(glyph::FLOPPY_DISK);
+            let icon = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
             let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
                 save_button(ui, &theme, &icon, "Save", enabled, "");
             });

@@ -19,7 +19,7 @@ use crate::path::{Path, Segment};
 use crate::problem::Problem;
 use crate::services::{Capability, Services};
 use crate::widgets;
-use crate::widgets::icon::{glyph, ButtonIcon};
+use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::list::SortDir;
 
 /// One view in the walk. Derived for view-state types
@@ -736,28 +736,6 @@ impl<'a> ShowCx<'a> {
         (self.ui, rest)
     }
 
-    /// The pieces a descendant context needs, so callers can build one
-    /// on a child `Ui` without holding a borrow of this context.
-    pub(crate) fn parts(
-        &mut self,
-    ) -> (
-        &mut egui::Ui,
-        &'a dyn ViewCx,
-        &mut Vec<Intent>,
-        &'a Theme,
-        Place,
-        &mut crate::widgets::texture::TextureStore,
-    ) {
-        (
-            &mut *self.ui,
-            self.cx,
-            &mut *self.intents,
-            self.theme,
-            self.place,
-            &mut *self.textures,
-        )
-    }
-
     /// Run `f` on a context wrapping a horizontal row's child `Ui`.
     pub fn horizontal<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
         let path = self.path.clone();
@@ -934,7 +912,7 @@ impl<'a> ShowCx<'a> {
     /// The one button (`layout.md`): icon-only, so `label` is
     /// required as its accessible name and hover tip — never
     /// unnamed, and never drawn. `true` when clicked.
-    pub fn icon_button(&mut self, icon: ButtonIcon, label: &str) -> bool {
+    pub fn icon_button(&mut self, icon: ActionIconSpec, label: &str) -> bool {
         widgets::icon_button(self.ui, &icon, label)
     }
 
@@ -942,7 +920,7 @@ impl<'a> ShowCx<'a> {
     /// ([`ButtonKind`]: red deletes/clears, green adds/creates).
     pub fn icon_button_kind(
         &mut self,
-        icon: ButtonIcon,
+        icon: ActionIconSpec,
         label: &str,
         kind: crate::widgets::ButtonKind,
         enabled: bool,
@@ -953,7 +931,7 @@ impl<'a> ShowCx<'a> {
 
     /// An icon-only toggle tab (a page tab): keeps its frame while
     /// `selected`, and its accessible name says so. `true` when clicked.
-    pub fn tab_button(&mut self, icon: ButtonIcon, label: &str, selected: bool) -> bool {
+    pub fn tab_button(&mut self, icon: ActionIconSpec, label: &str, selected: bool) -> bool {
         widgets::tab_button(self.ui, &icon, label, selected)
     }
 
@@ -961,7 +939,7 @@ impl<'a> ShowCx<'a> {
     /// disabled reason, or the label itself when empty.
     pub fn icon_button_enabled(
         &mut self,
-        icon: ButtonIcon,
+        icon: ActionIconSpec,
         label: &str,
         enabled: bool,
         tip: &str,
@@ -976,7 +954,13 @@ impl<'a> ShowCx<'a> {
 
     /// A button that saves: it glows while there is something to save.
     /// `tip` says why it is off, or is empty.
-    pub fn save_button(&mut self, icon: ButtonIcon, label: &str, enabled: bool, tip: &str) -> bool {
+    pub fn save_button(
+        &mut self,
+        icon: ActionIconSpec,
+        label: &str,
+        enabled: bool,
+        tip: &str,
+    ) -> bool {
         widgets::save_button(self.ui, self.theme, &icon, label, enabled, tip)
     }
 
@@ -1003,7 +987,7 @@ impl<'a> ShowCx<'a> {
     pub fn popup_button(
         &mut self,
         path: &Path,
-        icon: ButtonIcon,
+        icon: ActionIconSpec,
         label: &str,
         kind: crate::widgets::ButtonKind,
         open: &mut bool,
@@ -1513,7 +1497,7 @@ impl<'a> ShowCx<'a> {
             let enter_saves = dirty && !covered && cx.take_enter();
             if enter_saves
                 || cx.save_button(
-                    ButtonIcon::Glyph(glyph::FLOPPY_DISK),
+                    ActionIconSpec::Glyph(glyph::FLOPPY_DISK),
                     &save_label,
                     dirty,
                     "No changes to save",
@@ -1541,7 +1525,7 @@ impl<'a> ShowCx<'a> {
         let mut stopped = false;
         self.recorder_dialog(&Path::named("recorder"), |cx| {
             cx.text(message);
-            stopped = cx.icon_button(ButtonIcon::Glyph(glyph::STOP), "Stop recording");
+            stopped = cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop recording");
         });
         stopped
     }
@@ -1557,7 +1541,7 @@ impl<'a> ShowCx<'a> {
         path: &Path,
         message: &str,
         confirm_label: &str,
-        icon: ButtonIcon,
+        icon: ActionIconSpec,
         kind: crate::widgets::ButtonKind,
     ) {
         self.prompt_dialog(path, |cx| {
@@ -1567,7 +1551,7 @@ impl<'a> ShowCx<'a> {
 
     /// The prompt that asks before `path` is deleted.
     pub fn delete_prompt(&mut self, path: &Path, message: &str) {
-        let icon = ButtonIcon::Glyph(glyph::TRASH);
+        let icon = ActionIconSpec::Glyph(glyph::TRASH);
         let danger = crate::widgets::ButtonKind::Danger;
         self.confirm_prompt(path, message, "Delete", icon, danger);
     }
@@ -1579,7 +1563,7 @@ impl<'a> ShowCx<'a> {
         path: &Path,
         message: &str,
         confirm_label: &str,
-        icon: ButtonIcon,
+        icon: ActionIconSpec,
         kind: crate::widgets::ButtonKind,
     ) {
         self.text(message);
@@ -1592,7 +1576,7 @@ impl<'a> ShowCx<'a> {
             if cx.icon_button_kind(icon, confirm_label, kind, true, "") {
                 cx.intent(Intent::Confirm(path.clone()));
             }
-            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
                 cx.intent(Intent::Close(path.clone()));
             }
         });
@@ -1865,7 +1849,7 @@ impl<'a> ShowCx<'a> {
             let has_binding = !path.is_empty() || !title.is_empty();
             if widgets::icon_button_kind(
                 ui,
-                &ButtonIcon::Glyph(glyph::ERASER),
+                &ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear",
                 widgets::ButtonKind::Danger,
                 rest.theme,
@@ -2215,7 +2199,7 @@ pub(crate) fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {
 pub struct PaletteRowView {
     pub label: String,
     pub hint: String,
-    pub icon: ButtonIcon,
+    pub icon: ActionIconSpec,
     /// The saved icon of the item this jump names, or else of the
     /// program it names or reaches into: painted in place of the
     /// glyph icon.
