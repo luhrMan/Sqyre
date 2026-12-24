@@ -122,10 +122,10 @@ impl HookRouter {
         None
     }
 
-    /// Esc goes to the first taker: macro recording, then screen-click, then an
-    /// open popup, then the failsafe chord, then the panic key — unless a Pause
-    /// waits on a lone Esc, which then resumes it instead. This is decided before
-    /// the continue wait sees the key.
+    /// Esc goes to the first taker: macro recording, then screen-click, then the
+    /// failsafe chord, then the panic key — unless a Pause waits on a lone Esc,
+    /// which then resumes it instead. This is decided before the continue wait
+    /// sees the key.
     fn on_key(&mut self, key: Key, pressed: bool) -> KeyEffects {
         if pressed {
             self.pressed.insert(key);
@@ -153,10 +153,7 @@ impl HookRouter {
         if key != Key::Esc {
             return if is_panic { panic() } else { None };
         }
-        if b.macro_record.on_escape()
-            || b.screen_click.on_escape()
-            || crate::popup_escape::on_escape()
-        {
+        if b.macro_record.on_escape() || b.screen_click.on_escape() {
             None
         } else if crate::failsafe_modifiers_held(&self.pressed) {
             Some(Arc::clone(&self.callbacks.on_failsafe))
@@ -265,7 +262,6 @@ mod tests {
 
     #[test]
     fn esc_stops_a_run_when_it_is_the_panic_key() {
-        let _serial = crate::popup_escape::TEST_LOCK.lock();
         let (mut r, fired) = router(Some(Key::Esc));
         press(&mut r, &[Key::Esc]);
         assert_eq!(stops(&fired), 1);
@@ -273,7 +269,6 @@ mod tests {
 
     #[test]
     fn esc_does_nothing_without_a_panic_key() {
-        let _serial = crate::popup_escape::TEST_LOCK.lock();
         let (mut r, fired) = router(None);
         press(&mut r, &[Key::Esc]);
         assert_eq!(stops(&fired), 0);
@@ -314,18 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn an_open_popup_takes_esc_before_the_panic_key() {
-        let _serial = crate::popup_escape::TEST_LOCK.lock();
-        let (mut r, fired) = router(Some(Key::Esc));
-        crate::claim_popup_escape(true);
-        press(&mut r, &[Key::Esc]);
-        crate::claim_popup_escape(false);
-        assert_eq!(stops(&fired), 0);
-    }
-
-    #[test]
     fn the_failsafe_chord_fires_the_failsafe_not_the_panic_key() {
-        let _serial = crate::popup_escape::TEST_LOCK.lock();
         let (mut r, fired) = router(Some(Key::Esc));
         press(&mut r, &[Key::Ctrl, Key::RAlt, Key::Shift, Key::Esc]);
         assert_eq!(fired.failsafes.load(Ordering::SeqCst), 1);
@@ -334,7 +318,6 @@ mod tests {
 
     #[test]
     fn esc_resumes_a_pause_on_esc_instead_of_stopping() {
-        let _serial = crate::popup_escape::TEST_LOCK.lock();
         let (mut r, fired) = router(Some(Key::Esc));
         let wait = r.bridges.continue_wait.clone();
         let never = Arc::new(AtomicBool::new(false));

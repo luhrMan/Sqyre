@@ -2,8 +2,8 @@
 //! (`docs/examples/runtime/global-keys.md`).
 
 use crate::{
-    ContinueSource, ContinueWait, MacroChords, PanicKey, PointerButtons, PopupEscape, Recording,
-    ScreenClick, StopFlag,
+    ContinueSource, ContinueWait, MacroChords, PanicKey, PointerButtons, Recording, ScreenClick,
+    StopFlag,
 };
 use sqyre_domain::{failsafe_modifiers_held, kind, EntityName, Key, MouseButton};
 use std::collections::HashSet;
@@ -45,7 +45,6 @@ pub struct Bridges {
     pub chords: MacroChords,
     pub recording: Recording,
     pub screen_click: ScreenClick,
-    pub popup: PopupEscape,
     pub pointer: PointerButtons,
 }
 
@@ -58,7 +57,6 @@ impl Bridges {
             chords: MacroChords::new(),
             recording: Recording::new(),
             screen_click: ScreenClick::new(),
-            popup: PopupEscape::new(),
             pointer: PointerButtons::new(),
         }
     }
@@ -166,9 +164,9 @@ impl Router {
         }))
     }
 
-    /// Esc goes to the first taker: the recording, the screen click, an open
-    /// popup, the failsafe chord, then the panic key, unless a Pause waits
-    /// on a lone Esc, which Esc then resumes. Another panic key stops the
+    /// Esc goes to the first taker: the recording, the screen click, the
+    /// failsafe chord, then the panic key, unless a Pause waits on a lone
+    /// Esc, which Esc then resumes. Another panic key stops the
     /// run when pressed without Ctrl or Shift.
     fn stop_for(&self, key: Key) -> Option<Stop> {
         let b = &self.bridges;
@@ -177,7 +175,7 @@ impl Router {
         if key != Key::Esc {
             return panic.then_some(Stop::PanicKey);
         }
-        if b.recording.on_escape() || b.screen_click.on_escape() || b.popup.on_escape() {
+        if b.recording.on_escape() || b.screen_click.on_escape() {
             None
         } else if failsafe_modifiers_held(&self.pressed) {
             Some(Stop::Failsafe)

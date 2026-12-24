@@ -56,18 +56,12 @@ fn esc_goes_to_the_first_taker() {
 
     b.recording.arm();
     b.screen_click.arm(ClickTarget::Point);
-    b.popup.claim(true);
     assert_eq!(tap(&mut r, Key::Esc).stop, None);
     assert!(b.recording.take_finished().is_some(), "recording took it");
     assert!(b.screen_click.is_armed(), "the screen click did not see it");
 
     assert_eq!(tap(&mut r, Key::Esc).stop, None);
     assert_eq!(b.screen_click.take(), Some(Picked::Cancelled));
-    assert!(!b.popup.take(), "the popup did not see it");
-
-    assert_eq!(tap(&mut r, Key::Esc).stop, None);
-    assert!(b.popup.take(), "the popup took it");
-    b.popup.claim(false);
 
     for m in [Key::RCtrl, Key::Alt, Key::RShift] {
         key(&mut r, m, true);

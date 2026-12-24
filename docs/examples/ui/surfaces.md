@@ -81,7 +81,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 ### Keys
 
-- the one where a macro recording, a point pick and the chooser all wait on Esc → the first Esc finishes the recording, the second cancels the pick, the third goes to the chooser; a prompt surface meanwhile takes the typing its field holds
+- the one where a macro recording and a point pick both wait on Esc → the first Esc finishes the recording and the second cancels the pick; a prompt surface meanwhile takes the typing its field holds
   `Test: crates/sqyre-bridges/src/router/tests.rs::esc_goes_to_the_first_taker`
   `Test: crates/sqyre-ui/src/test.rs::prompt_surface_shows_takes_typing_and_closes_with_its_state`
 - the one where Esc is pressed on the Settings page with nothing open → it returns to the macro page
