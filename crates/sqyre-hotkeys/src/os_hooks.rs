@@ -19,24 +19,25 @@ pub struct OsHooks {
     _tap: TapHandle,
 }
 
-/// Where a hook event goes: the router, then whoever acts on what fired.
+/// Where a hook event goes: the router, then whoever acts on a key.
 struct Feed {
     router: Mutex<Router>,
-    on_fired: Arc<dyn Fn(Fired) + Send + Sync>,
+    on_key: Arc<dyn Fn(Fired) + Send + Sync>,
 }
 
 impl OsHooks {
-    /// Route the OS hooks' events over `bridges`. `on_fired` gets each
-    /// key's stop and macro chords; `on_end`, why the watch ended early.
+    /// Route the OS hooks' events over `bridges`. `on_key` runs after
+    /// every key has reached them, with the stop and macro chords it
+    /// fired (often none); `on_end` gets why the watch ended early.
     pub fn start(
         bridges: Bridges,
-        on_fired: Arc<dyn Fn(Fired) + Send + Sync>,
+        on_key: Arc<dyn Fn(Fired) + Send + Sync>,
         on_end: Arc<dyn Fn(HooksError) + Send + Sync>,
     ) -> Result<Self, HooksError> {
         let moves = bridges.clone();
         let feed = Arc::new(Feed {
             router: Mutex::new(Router::new(bridges)),
-            on_fired,
+            on_key,
         });
         let tap = HookTap {
             on_event: Arc::new(move |event| deliver(&feed, event)),
@@ -68,10 +69,11 @@ fn to_router(event: HookEvent) -> sqyre_bridges::HookEvent {
 
 /// Route one hook event, then run what it fired with the router released.
 fn deliver(feed: &Feed, event: HookEvent) {
+    let is_key = matches!(event, HookEvent::Key { .. });
     let effects = feed.router.lock().route(to_router(event));
     let fired = effects.run();
-    if fired != Fired::default() {
-        (feed.on_fired)(fired);
+    if is_key {
+        (feed.on_key)(fired);
     }
 }
 
@@ -88,7 +90,7 @@ mod tests {
         let sink = Arc::clone(&fired);
         let feed = Arc::new(Feed {
             router: Mutex::new(Router::new(bridges.clone())),
-            on_fired: Arc::new(move |f| sink.lock().push(f)),
+            on_key: Arc::new(move |f| sink.lock().push(f)),
         });
         (feed, bridges, fired)
     }
@@ -112,9 +114,12 @@ mod tests {
         key(&feed, Key::F12, true);
         key(&feed, Key::F12, false);
         let fired = fired.lock();
-        assert_eq!(fired.len(), 2, "{fired:?}");
-        assert_eq!(fired[0].macros, vec![EntityName::new("Farm")]);
-        assert_eq!(fired[1].stop, Some(Stop::PanicKey));
+        assert_eq!(fired.len(), 6, "every key is reported: {fired:?}");
+        assert_eq!(fired[1].macros, vec![EntityName::new("Farm")]);
+        assert_eq!(fired[4].stop, Some(Stop::PanicKey));
+        for quiet in [0, 2, 3, 5] {
+            assert_eq!(fired[quiet], Fired::default(), "key {quiet}");
+        }
         assert!(bridges.stop.is_raised());
     }
 

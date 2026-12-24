@@ -6,6 +6,7 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 
 ## Rules
 
+- The hook runs from when Sqyre opens until it quits, so macro hotkeys, the panic key and every recorder work without anything else being used first. If it cannot start or it stops early, the status bar says hotkeys and key recording are off, and why.
 - Every hook backend (X11 listen, Wayland evdev watch, Windows LL hook) only turns its native events into Sqyre keys and buttons; one router decides what they do.
 - Esc goes to the first taker: macro recording, then screen-click recording, then an open popup (the hotkey chooser), then the failsafe chord (Esc+Ctrl+Alt+Shift, either side of each modifier), then the panic key.
 - When a Pause waits on a lone Esc, Esc resumes it and does not stop the run. That is decided before the wait sees the key.

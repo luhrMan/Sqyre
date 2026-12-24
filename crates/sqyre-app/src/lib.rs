@@ -291,6 +291,19 @@ enum ImagePickError {
     },
 }
 
+/// Show a global hook failure with its cause, and log it.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn report_hooks_error(problems: &Mutex<Problems>, error: &sqyre_hotkeys::HooksError) {
+    let mut message = format!("Hotkeys and key recording are off: {error}");
+    let mut cause = std::error::Error::source(error);
+    while let Some(source) = cause {
+        message.push_str(&format!(": {source}"));
+        cause = source.source();
+    }
+    sqyre_ports::diag::note(&format!("hooks: {message}"));
+    problems.lock().error(Path::root(), message);
+}
+
 /// The size a picked image may be before it is refused rather than
 /// decoded: today's bounded-decode cap, in bytes.
 const MAX_PICKED_IMAGE_BYTES: usize = 32 * 1024 * 1024;
@@ -866,13 +879,12 @@ pub struct SqyreApp {
     ai_draft: String,
     ai_prompt: String,
     ai_import: String,
-    /// The OS hooks feeding the bridges, started lazily (recording
-    /// is their first caller; dropping stops them). Platforms
-    /// without global hooks (Android) have no hooks to hold.
+    /// The OS hooks feeding the bridges, started with the app
+    /// (`global-keys.md`; dropping stops them). `None` when they did
+    /// not start, and in tests. Platforms without global hooks
+    /// (Android) have no hooks to hold.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     hooks: Option<sqyre_hotkeys::OsHooks>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    hooks_tried: bool,
     /// The system tray icon, when the platform installed one; its
     /// picks are drained in `frame` (`poll_tray`).
     tray: Option<std::rc::Rc<dyn Tray>>,
@@ -1085,7 +1097,10 @@ impl SqyreApp {
         let jobs = Jobs::new();
         let wake_jobs = jobs.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || wake_jobs.wake());
-        Self::build(data_dir, jobs, AdapterSet::new(wake)?)
+        let app = Self::build(data_dir, jobs, AdapterSet::new(wake)?)?;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        let app = app.with_hooks();
+        Ok(app)
     }
 
     /// The app this crate's tests run: the same build over the fake
@@ -1324,8 +1339,6 @@ impl SqyreApp {
             ai_import: String::new(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            hooks_tried: false,
             selected_section: SettingsSection::General,
             settings_query: String::new(),
             settings_sections: SettingsSection::ALL.to_vec(),
@@ -1855,7 +1868,7 @@ impl SqyreApp {
 
     /// Track the open record's chord from the hook's pressed set
     /// and lift a saved record's suspend once its chord is
-    /// released (`recording-input.md`). Runs per intent batch.
+    /// released (`recording-input.md`). Runs every frame.
     fn poll_key_record(&mut self) {
         if let Some(record) = &mut self.key_record {
             let pressed = self.bridges.chords.pressed_keys();
@@ -3520,43 +3533,54 @@ impl SqyreApp {
         self.commit_rename(&pending, &scope);
     }
 
-    /// Start the OS hooks over the bridges, once, lazily (recording
-    /// is their first caller here; macro chords drain in step 4).
+    /// Whether global hooks can feed a recording.
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    fn ensure_hooks(&mut self) -> bool {
+    fn has_hooks(&self) -> bool {
         false
     }
 
-    /// Start the OS hooks over the bridges, once, lazily (recording
-    /// is their first caller here; macro chords drain in step 4).
+    /// Whether global hooks can feed a recording.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    fn ensure_hooks(&mut self) -> bool {
-        if self.hooks.is_some() {
-            return true;
-        }
-        if self.hooks_tried {
-            return false;
-        }
-        self.hooks_tried = true;
+    fn has_hooks(&self) -> bool {
+        self.hooks.is_some()
+    }
+
+    /// Start the OS hooks over the bridges: macro hotkeys, the panic
+    /// key and every recorder read keys from them. A hook that does
+    /// not start, or ends early, is a problem on the status bar.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn with_hooks(mut self) -> Self {
         // Fired macro chords queue here for the frame to drain
         // (direct fires launch, shared chords open the chooser).
         let fired_queue = self.fired_queue.clone();
-        match sqyre_hotkeys::OsHooks::start(
+        let chords = self.bridges.chords.clone();
+        let key_jobs = self.jobs.clone();
+        let end_jobs = self.jobs.clone();
+        let problems = Arc::clone(&self.problems);
+        let started = sqyre_hotkeys::OsHooks::start(
             self.bridges.clone(),
             Arc::new(move |fired| {
+                // Other keys leave the UI asleep: most are typed
+                // into some other window.
+                let wakes = !fired.macros.is_empty() || chords.is_suspended();
                 fired_queue.lock().extend(fired.macros);
+                if wakes {
+                    key_jobs.wake();
+                }
             }),
-            Arc::new(|_error| {}),
-        ) {
+            Arc::new(move |error| {
+                report_hooks_error(&problems, &error);
+                end_jobs.wake();
+            }),
+        );
+        match started {
             Ok(hooks) => {
+                sqyre_ports::diag::note("hooks: global key watch started");
                 self.hooks = Some(hooks);
-                true
             }
-            Err(error) => {
-                self.report(Path::root(), format!("Global hooks did not start: {error}"));
-                false
-            }
+            Err(error) => report_hooks_error(&self.problems, &error),
         }
+        self
     }
 
     /// Absolute desktop pixels to the monitor-relative point the
@@ -6643,7 +6667,7 @@ impl SqyreApp {
                 self.report(scope, "Stop the run to record");
             } else if seed::ensure_temporary_program(&mut self.handle, &mut self.live_filters)
                 .is_ok()
-                && self.ensure_hooks()
+                && self.has_hooks()
             {
                 self.bridges.recording.arm();
             }
@@ -8544,6 +8568,10 @@ impl App for SqyreApp {
         self.adopt_overlay_run();
         self.poll_jobs();
         self.poll_tray();
+        // Here, not in `apply`: keys and picks arrive from the hook
+        // and the grab, in frames that raise no intent.
+        self.poll_key_record();
+        self.poll_screen_pick();
         if let Some((started, events)) = self.bridges.recording.take_finished() {
             self.insert_recorded(started, &events);
         }
@@ -9205,8 +9233,6 @@ impl App for SqyreApp {
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
         self.sync_target_looks();
-        self.poll_key_record();
-        self.poll_screen_pick();
         // Hide the window while a capture is armed
         // (`recording-input.md`): off on Android, whose one
         // window is the pick's surface.
@@ -10524,7 +10550,6 @@ mod tests {
                     sqyre_domain::Key::Ctrl,
                     sqyre_domain::Key::A,
                 ]));
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         assert!(
@@ -10558,8 +10583,8 @@ mod tests {
                 .bridges
                 .chords
                 .on_pressed_keys(&std::collections::HashSet::new());
-            state.apply(vec![]);
         }
+        harness.run_steps(1);
         assert!(
             !harness.state().bridges.chords.is_suspended(),
             "releasing the chord resumes hotkeys"
@@ -10573,8 +10598,8 @@ mod tests {
                 .bridges
                 .chords
                 .on_pressed_keys(&std::collections::HashSet::from([sqyre_domain::Key::F9]));
-            state.apply(vec![]);
         }
+        harness.run_steps(1);
         harness.click_button_label("Cancel");
         harness.run_steps(2);
         assert!(harness.state().key_record.is_none(), "Cancel closed it");
@@ -10624,7 +10649,6 @@ mod tests {
                     sqyre_domain::Key::Ctrl,
                     sqyre_domain::Key::A,
                 ]));
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         harness.click_button_label("Save");
@@ -10826,7 +10850,6 @@ mod tests {
                 .bridges
                 .chords
                 .on_pressed_keys(&std::collections::HashSet::from([Key::Ctrl, Key::B]));
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         harness.click_button_label("Save");
@@ -10878,7 +10901,6 @@ mod tests {
             let state = harness.state_mut();
             state.bridges.screen_click.left_press_at(10, 20);
             state.bridges.screen_click.left_press_at(110, 70);
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         assert!(
@@ -10944,7 +10966,6 @@ mod tests {
         {
             let state = harness.state_mut();
             state.bridges.screen_click.left_press_at(5, 6);
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         assert!(
@@ -11036,7 +11057,6 @@ mod tests {
             let state = harness.state_mut();
             state.bridges.screen_click.left_press_at(10, 20);
             state.bridges.screen_click.left_press_at(110, 70);
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         assert!(
@@ -11058,8 +11078,12 @@ mod tests {
             let state = harness.state_mut();
             state.bridges.screen_click.left_press_at(10, 20);
             state.bridges.screen_click.left_press_at(110, 70);
-            state.apply(vec![]);
         }
+        harness.run_steps(2);
+        assert!(
+            harness.state().screen_pick.is_none(),
+            "a pick finishes in a visible window too"
+        );
     }
 
     /// An Image Search's picked Sword (tagged holy, excluded by
@@ -16562,7 +16586,6 @@ mod tests {
             let state = harness.state_mut();
             state.bridges.screen_click.left_press_at(10, 20);
             state.bridges.screen_click.left_press_at(110, 70);
-            state.apply(vec![]);
         }
         harness.run_steps(2);
         let state = harness.state();
