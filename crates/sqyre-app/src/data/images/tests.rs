@@ -123,12 +123,13 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     {
         let state = harness.state_mut();
         match &mut state.data_draft {
-            Some(DataDraft::Item(draft)) => {
-                draft.value.stack_max = StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
+            Some(DataDraft::Item(open)) => {
+                open.draft.value.stack_max =
+                    StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
             }
             _other => panic!("item draft open"),
         }
-        state.recompute_data_dirty();
+        state.measure_data();
         state.apply(vec![Intent::Run(item_path.clone(), Command::Save)]);
     }
     harness.run_steps(2);
@@ -242,12 +243,12 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
     {
         let state = harness.state_mut();
         match &mut state.data_draft {
-            Some(DataDraft::Mask(draft)) => {
-                draft.value.base = Percent(ScalarValue::Int(25));
+            Some(DataDraft::Mask(open)) => {
+                open.draft.value.base = Percent(ScalarValue::Int(25));
             }
             _other => panic!("mask draft open"),
         }
-        state.recompute_data_dirty();
+        state.measure_data();
         state.apply(vec![Intent::Run(mask_path.clone(), Command::Save)]);
     }
     harness.run_steps(2);

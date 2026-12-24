@@ -8,17 +8,79 @@ use serde::Serialize;
 use sqyre_domain::EntityId;
 use sqyre_persist::{Draft, Entity, Library};
 
-/// The entity one form edits, while it edits one.
-pub(crate) struct DraftSlot<E: Entity> {
-    open: Option<Open<E>>,
-}
-
-struct Open<E: Entity> {
-    draft: Draft<E>,
+/// The edits of one entity.
+pub(crate) struct OpenDraft<E: Entity> {
+    /// The draft to edit; `measure` after.
+    pub(crate) draft: Draft<E>,
     /// The entity as the library last held it.
     base: E,
     /// Kept by `measure`, never encoded per frame.
     dirty: bool,
+}
+
+/// What a library change did to an open draft's entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rebased {
+    /// It is as it was.
+    Same,
+    /// It changed; the edits stay, over its new value.
+    Moved,
+    /// The library no longer holds it.
+    Gone,
+}
+
+impl<E: Entity + PartialEq + Serialize> OpenDraft<E> {
+    /// Edit entity `id`, when `library` holds it.
+    pub(crate) fn new(library: &Library, id: EntityId<E::Kind>) -> Option<Self> {
+        let draft = library.draft::<E>(library.target::<E::Kind>(id)?)?;
+        Some(Self {
+            base: draft.value.clone(),
+            draft,
+            dirty: false,
+        })
+    }
+
+    pub(crate) fn id(&self) -> EntityId<E::Kind> {
+        self.draft.target().id()
+    }
+
+    /// The entity as the library last held it.
+    pub(crate) fn base(&self) -> &E {
+        &self.base
+    }
+
+    /// Whether the draft holds edits to save.
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    /// Compare the edited draft with its base, as written, so a
+    /// case-only rename counts as a change.
+    pub(crate) fn measure(&mut self) {
+        self.dirty = written(&self.draft.value) != written(&self.base);
+    }
+
+    /// Follow a library change under the draft.
+    pub(crate) fn rebase(&mut self, library: &Library) -> Rebased {
+        match library.draft::<E>(self.draft.target()) {
+            None => Rebased::Gone,
+            Some(current) if current.value == self.base => Rebased::Same,
+            Some(current) => {
+                self.base = current.value;
+                self.measure();
+                Rebased::Moved
+            }
+        }
+    }
+}
+
+fn written<E: Serialize>(value: &E) -> String {
+    serde_yaml::to_string(value).unwrap_or_default()
+}
+
+/// The entity one form edits, while it edits one.
+pub(crate) struct DraftSlot<E: Entity> {
+    open: Option<OpenDraft<E>>,
 }
 
 impl<E: Entity> Default for DraftSlot<E> {
@@ -31,17 +93,9 @@ impl<E: Entity + PartialEq + Serialize> DraftSlot<E> {
     /// Edit entity `id`, keeping the edits when it is already the one
     /// open. Whether the library holds it; the slot is empty when not.
     pub(crate) fn open(&mut self, library: &Library, id: EntityId<E::Kind>) -> bool {
-        if self.get().is_some_and(|draft| draft.target().id() == id) {
-            return true;
+        if self.open.as_ref().is_none_or(|open| open.id() != id) {
+            self.open = OpenDraft::new(library, id);
         }
-        self.open = library
-            .target::<E::Kind>(id)
-            .and_then(|target| library.draft::<E>(target))
-            .map(|draft| Open {
-                base: draft.value.clone(),
-                draft,
-                dirty: false,
-            });
         self.open.is_some()
     }
 
@@ -61,39 +115,25 @@ impl<E: Entity + PartialEq + Serialize> DraftSlot<E> {
 
     /// Whether the draft holds edits to save.
     pub(crate) fn is_dirty(&self) -> bool {
-        self.open.as_ref().is_some_and(|open| open.dirty)
+        self.open.as_ref().is_some_and(OpenDraft::is_dirty)
     }
 
-    /// Compare the edited draft with its base, as written, so a
-    /// case-only rename counts as a change.
     pub(crate) fn measure(&mut self) {
         if let Some(open) = &mut self.open {
-            open.dirty = written(&open.draft.value) != written(&open.base);
+            open.measure();
         }
     }
 
-    /// Follow a library change under the open draft: its edits stay, over
-    /// the entity's new value. Whether the entity changed; one that is
-    /// gone takes the draft with it.
+    /// Follow a library change under the open draft. Whether its entity
+    /// changed; one that is gone takes the draft with it.
     pub(crate) fn rebase(&mut self, library: &Library) -> bool {
-        let Some(open) = &mut self.open else {
-            return false;
-        };
-        match library.draft::<E>(open.draft.target()) {
-            None => {
+        match self.open.as_mut().map(|open| open.rebase(library)) {
+            Some(Rebased::Moved) => true,
+            Some(Rebased::Gone) => {
                 self.open = None;
                 false
             }
-            Some(current) if current.value == open.base => false,
-            Some(current) => {
-                open.base = current.value;
-                self.measure();
-                true
-            }
+            Some(Rebased::Same) | None => false,
         }
     }
-}
-
-fn written<E: Serialize>(value: &E) -> String {
-    serde_yaml::to_string(value).unwrap_or_default()
 }

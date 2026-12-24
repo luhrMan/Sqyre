@@ -268,8 +268,6 @@ impl SqyreApp {
             self.selected_broken_program = None;
             self.selected_data = None;
             self.data_draft = None;
-            self.data_base = None;
-            self.data_dirty = false;
             self.selected_variant = None;
             self.renaming_variant = None;
             self.data_rename_text = name;
@@ -452,8 +450,6 @@ impl SqyreApp {
             self.selected_data = Some(selection);
             self.data_tab = selection.tab();
             self.data_draft = None;
-            self.data_base = None;
-            self.data_dirty = false;
             self.selected_variant = None;
             self.renaming_variant = None;
         }

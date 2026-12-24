@@ -73,7 +73,7 @@ impl SqyreApp {
                 .window_picker
                 .as_ref()
                 .is_some_and(|picker| Some(picker.program) == self.selected_program)
-            && matches!(&self.data_draft, Some(DataDraft::Program(draft)) if Some(draft.target().id()) == self.selected_program);
+            && matches!(&self.data_draft, Some(DataDraft::Program(open)) if Some(open.id()) == self.selected_program);
         if !valid {
             self.window_picker = None;
             self.window_picker_seen_open = false;
@@ -150,17 +150,16 @@ impl SqyreApp {
         match result {
             Some(Ok(windows)) => {
                 self.recompute_window_rows();
-                if let Some(DataDraft::Program(draft)) = &self.data_draft {
-                    if draft.target().id() == program && !draft.value.process_path.trim().is_empty()
-                    {
+                if let Some(DataDraft::Program(open)) = &self.data_draft {
+                    if open.id() == program && !open.draft.value.process_path.trim().is_empty() {
                         let binding = sqyre_ports::WindowBinding {
-                            process_path: draft.value.process_path.clone(),
-                            window_title: draft.value.window_title.clone(),
+                            process_path: open.draft.value.process_path.clone(),
+                            window_title: open.draft.value.window_title.clone(),
                         };
                         if let Some(window) = binding.pick(&windows) {
                             self.program_window_icon = Some((
-                                draft.value.process_path.clone(),
-                                draft.value.window_title.clone(),
+                                open.draft.value.process_path.clone(),
+                                open.draft.value.window_title.clone(),
                                 window.icon.clone(),
                             ));
                         }
@@ -192,9 +191,9 @@ impl SqyreApp {
             return;
         };
         let binding = match &self.data_draft {
-            Some(DataDraft::Program(draft)) => Some(sqyre_ports::WindowBinding {
-                process_path: draft.value.process_path.clone(),
-                window_title: draft.value.window_title.clone(),
+            Some(DataDraft::Program(open)) => Some(sqyre_ports::WindowBinding {
+                process_path: open.draft.value.process_path.clone(),
+                window_title: open.draft.value.window_title.clone(),
             }),
             _ => None,
         };
@@ -244,19 +243,19 @@ impl SqyreApp {
         if self.selected_program != Some(program) {
             return;
         }
-        if let Some(DataDraft::Program(draft)) = &mut self.data_draft {
-            if draft.target().id() != program {
+        if let Some(DataDraft::Program(open)) = &mut self.data_draft {
+            if open.id() != program {
                 return;
             }
-            draft.value.process_path = window.process_key().to_string();
-            draft.value.window_title = window.title.clone();
+            open.draft.value.process_path = window.process_key().to_string();
+            open.draft.value.window_title = window.title.clone();
             self.program_window_icon = Some((
-                draft.value.process_path.clone(),
-                draft.value.window_title.clone(),
+                open.draft.value.process_path.clone(),
+                open.draft.value.window_title.clone(),
                 window.icon.clone(),
             ));
         }
-        self.recompute_data_dirty();
+        self.measure_data();
         self.sync_program_icon();
         self.core
             .report
@@ -268,12 +267,12 @@ impl SqyreApp {
     /// The row's eraser: empty the draft binding (unsaved until
     /// Save, like every draft edit), and drop its icon.
     pub(crate) fn clear_running_program(&mut self) {
-        if let Some(DataDraft::Program(draft)) = &mut self.data_draft {
-            draft.value.process_path.clear();
-            draft.value.window_title.clear();
+        if let Some(DataDraft::Program(open)) = &mut self.data_draft {
+            open.draft.value.process_path.clear();
+            open.draft.value.window_title.clear();
         }
         self.program_window_icon = None;
-        self.recompute_data_dirty();
+        self.measure_data();
         self.sync_program_icon();
         if let Some(program) = self.selected_program {
             self.core
@@ -293,8 +292,8 @@ impl SqyreApp {
             return;
         };
         let path = match &self.data_draft {
-            Some(DataDraft::Program(draft)) if draft.target().id() == program => {
-                draft.value.process_path.trim().to_string()
+            Some(DataDraft::Program(open)) if open.id() == program => {
+                open.draft.value.process_path.trim().to_string()
             }
             _ => return,
         };
@@ -328,14 +327,10 @@ impl SqyreApp {
     /// path is the saved path, else the window glyph (`None`).
     pub(crate) fn sync_program_icon(&mut self) {
         let binding = match &self.data_draft {
-            Some(DataDraft::Program(draft))
-                if Some(draft.target().id()) == self.selected_program =>
-            {
-                (
-                    draft.value.process_path.clone(),
-                    draft.value.window_title.clone(),
-                )
-            }
+            Some(DataDraft::Program(open)) if Some(open.id()) == self.selected_program => (
+                open.draft.value.process_path.clone(),
+                open.draft.value.window_title.clone(),
+            ),
             _ => {
                 self.program_icon = None;
                 return;

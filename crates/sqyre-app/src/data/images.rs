@@ -481,7 +481,7 @@ impl SqyreApp {
             }
             Some(DataSelection::Atlas(atlas_id)) => {
                 let members: Vec<sqyre_domain::AtlasMember> = match &self.data_draft {
-                    Some(DataDraft::Atlas(draft)) => draft.value.members.clone(),
+                    Some(DataDraft::Atlas(open)) => open.draft.value.members.clone(),
                     _ => program
                         .atlases
                         .by_id(atlas_id)

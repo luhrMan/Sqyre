@@ -159,8 +159,6 @@ pub(crate) fn select_program(app: &mut SqyreApp, id: EntityId<kind::Program>) {
     app.selected_broken_program = None;
     app.selected_data = None;
     app.data_draft = None;
-    app.data_base = None;
-    app.data_dirty = false;
 }
 
 /// A 1x1 red RGBA PNG, the picked file's bytes.

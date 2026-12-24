@@ -560,8 +560,6 @@ impl SqyreApp {
                     if let Some(new_id) = program_value.overlay_buttons.id(&key) {
                         self.selected_data = Some(DataSelection::OverlayButton(new_id));
                         self.data_draft = None;
-                        self.data_base = None;
-                        self.data_dirty = false;
                     }
                 }
             }

@@ -66,12 +66,12 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
     {
         let state = harness.state_mut();
         match &mut state.data_draft {
-            Some(DataDraft::Point(draft)) => {
-                draft.value.x = ScalarValue::Int(42);
+            Some(DataDraft::Point(open)) => {
+                open.draft.value.x = ScalarValue::Int(42);
             }
             _other => panic!("point draft open"),
         }
-        state.recompute_data_dirty();
+        state.measure_data();
         state.apply(vec![Intent::Run(point_path, Command::Save)]);
     }
     harness.run_steps(2);
@@ -126,12 +126,12 @@ fn data_editor_mask_form_edits_its_shape() {
     let mask_path = {
         let state = harness.state_mut();
         match &mut state.data_draft {
-            Some(DataDraft::Mask(draft)) => {
-                draft.value.inverse = true;
+            Some(DataDraft::Mask(open)) => {
+                open.draft.value.inverse = true;
             }
             _other => panic!("mask draft open"),
         }
-        state.recompute_data_dirty();
+        state.measure_data();
         let path = state.data_scope();
         state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
         path
@@ -217,15 +217,15 @@ fn atlas_member_remove_touches_only_the_draft() {
     {
         let state = harness.state();
         match &state.data_draft {
-            Some(DataDraft::Atlas(draft)) => {
+            Some(DataDraft::Atlas(open)) => {
                 assert!(
-                    draft.value.members.is_empty(),
+                    open.draft.value.members.is_empty(),
                     "the draft no longer holds the member"
                 );
             }
             _other => panic!("atlas draft open"),
         }
-        assert!(state.data_dirty, "removing dirties the atlas draft");
+        assert!(state.data_dirty(), "removing dirties the atlas draft");
         let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, _, atlas) = program
@@ -314,9 +314,13 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
     let atlas_path = {
         let state = harness.state_mut();
         match &state.data_draft {
-            Some(DataDraft::Atlas(draft)) => {
-                assert_eq!(draft.value.members.len(), 1, "member added to the draft");
-                assert!(state.data_dirty, "adding dirties the atlas draft");
+            Some(DataDraft::Atlas(open)) => {
+                assert_eq!(
+                    open.draft.value.members.len(),
+                    1,
+                    "member added to the draft"
+                );
+                assert!(state.data_dirty(), "adding dirties the atlas draft");
             }
             _other => panic!("atlas draft open"),
         }
@@ -355,10 +359,10 @@ fn enter_adds_each_of_a_programs_tags() {
         harness.press_test_key(sqyre_ui::test::TestKey::Enter);
         harness.run_steps(2);
     }
-    let Some(DataDraft::Program(draft)) = &harness.state().data_draft else {
+    let Some(DataDraft::Program(open)) = &harness.state().data_draft else {
         panic!("the program draft stays open");
     };
-    let tags: Vec<&str> = draft.value.tags.iter().map(TagName::as_str).collect();
+    let tags: Vec<&str> = open.draft.value.tags.iter().map(TagName::as_str).collect();
     assert_eq!(tags, ["Big Farm", "raid"]);
 }
 
@@ -366,26 +370,26 @@ fn enter_adds_each_of_a_programs_tags() {
 fn edit(draft: &mut DataDraft) {
     use sqyre_domain::ScalarValue;
     match draft {
-        DataDraft::Program(draft) => draft.value.window_title = "Lobby".to_string(),
-        DataDraft::Item(draft) => draft.value.tags = vec![TagName::new("ore")],
-        DataDraft::Point(draft) => draft.value.x = ScalarValue::Int(7),
-        DataDraft::SearchArea(draft) => draft.value.right_x = ScalarValue::Int(70),
-        DataDraft::Mask(draft) => draft.value.shape = sqyre_domain::MaskShape::Circle,
-        DataDraft::Atlas(draft) => draft.value.members[0].enabled = false,
-        DataDraft::OverlayButton(draft) => draft.value.icon = "lightning".to_string(),
+        DataDraft::Program(open) => open.draft.value.window_title = "Lobby".to_string(),
+        DataDraft::Item(open) => open.draft.value.tags = vec![TagName::new("ore")],
+        DataDraft::Point(open) => open.draft.value.x = ScalarValue::Int(7),
+        DataDraft::SearchArea(open) => open.draft.value.right_x = ScalarValue::Int(70),
+        DataDraft::Mask(open) => open.draft.value.shape = sqyre_domain::MaskShape::Circle,
+        DataDraft::Atlas(open) => open.draft.value.members[0].enabled = false,
+        DataDraft::OverlayButton(open) => open.draft.value.icon = "lightning".to_string(),
     }
 }
 
 /// The open draft's value as written.
 fn text(draft: &DataDraft) -> String {
     match draft {
-        DataDraft::Program(draft) => serde_yaml::to_string(&draft.value),
-        DataDraft::Item(draft) => serde_yaml::to_string(&draft.value),
-        DataDraft::Point(draft) => serde_yaml::to_string(&draft.value),
-        DataDraft::SearchArea(draft) => serde_yaml::to_string(&draft.value),
-        DataDraft::Mask(draft) => serde_yaml::to_string(&draft.value),
-        DataDraft::Atlas(draft) => serde_yaml::to_string(&draft.value),
-        DataDraft::OverlayButton(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::Program(open) => serde_yaml::to_string(&open.draft.value),
+        DataDraft::Item(open) => serde_yaml::to_string(&open.draft.value),
+        DataDraft::Point(open) => serde_yaml::to_string(&open.draft.value),
+        DataDraft::SearchArea(open) => serde_yaml::to_string(&open.draft.value),
+        DataDraft::Mask(open) => serde_yaml::to_string(&open.draft.value),
+        DataDraft::Atlas(open) => serde_yaml::to_string(&open.draft.value),
+        DataDraft::OverlayButton(open) => serde_yaml::to_string(&open.draft.value),
     }
     .expect("encode")
 }
@@ -438,10 +442,10 @@ fn a_refused_save_keeps_every_data_editor_edit() {
         edit(draft);
         let after = text(draft);
         assert_ne!(before, after);
-        app.recompute_data_dirty();
+        app.measure_data();
         assert_refused_save_keeps_edits(&mut app, &path, |app| {
             let draft = app.data_draft.as_ref().expect("draft");
-            (app.data_dirty, text(draft) == after)
+            (app.data_dirty(), text(draft) == after)
         });
     }
 }

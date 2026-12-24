@@ -1,5 +1,4 @@
-//! The Data Editor draft: the open program or entity, its save, and what a
-//! refused save restores.
+//! The Data Editor draft: the open program or entity, and its save.
 
 #[cfg(test)]
 mod tests;
@@ -7,135 +6,127 @@ mod tests;
 use sqyre_domain::{
     kind, Atlas, EntityId, Item, Mask, OverlayButton, Point, ProgramMeta, SearchArea,
 };
-use sqyre_persist::{Draft, Op, ProgramIconImage};
+use sqyre_persist::{Library, Op, ProgramIconImage};
 
 use crate::data::entities::selection_name;
 use crate::data::window_picker::process_icon_png;
+use crate::draft_slot::{OpenDraft, Rebased};
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::SqyreApp;
-
-/// One Data Editor entity's wire bytes, for its draft-dirty measure
-/// (a case-only rename counts, as everywhere).
-fn value_wire_bytes<T: serde::Serialize>(value: &T) -> Vec<u8> {
-    serde_yaml::to_string(value)
-        .map(String::into_bytes)
-        .unwrap_or_default()
-}
 
 /// The Data Editor's one open draft: a program's meta or one program
 /// entity, edited on the right (or, for a program, the centre).
 pub(crate) enum DataDraft {
-    Program(Draft<ProgramMeta>),
-    Item(Draft<Item>),
-    Point(Draft<Point>),
-    SearchArea(Draft<SearchArea>),
-    Mask(Draft<Mask>),
-    Atlas(Draft<Atlas>),
-    OverlayButton(Box<Draft<OverlayButton>>),
+    Program(OpenDraft<ProgramMeta>),
+    Item(OpenDraft<Item>),
+    Point(OpenDraft<Point>),
+    SearchArea(OpenDraft<SearchArea>),
+    Mask(OpenDraft<Mask>),
+    Atlas(OpenDraft<Atlas>),
+    OverlayButton(Box<OpenDraft<OverlayButton>>),
+}
+
+/// The one expression for whichever kind of draft is open.
+macro_rules! each {
+    ($draft:expr, $open:ident => $do:expr) => {
+        match $draft {
+            DataDraft::Program($open) => $do,
+            DataDraft::Item($open) => $do,
+            DataDraft::Point($open) => $do,
+            DataDraft::SearchArea($open) => $do,
+            DataDraft::Mask($open) => $do,
+            DataDraft::Atlas($open) => $do,
+            DataDraft::OverlayButton($open) => $do,
+        }
+    };
+}
+
+impl DataDraft {
+    /// Edit what `desired` names, when `library` holds it.
+    fn open(library: &Library, desired: DataDesired) -> Option<Self> {
+        Some(match desired {
+            DataDesired::Program(id) => Self::Program(OpenDraft::new(library, id)?),
+            DataDesired::Entity(selection) => match selection {
+                DataSelection::Item(id) => Self::Item(OpenDraft::new(library, id)?),
+                DataSelection::Point(id) => Self::Point(OpenDraft::new(library, id)?),
+                DataSelection::SearchArea(id) => Self::SearchArea(OpenDraft::new(library, id)?),
+                DataSelection::Mask(id) => Self::Mask(OpenDraft::new(library, id)?),
+                DataSelection::Atlas(id) => Self::Atlas(OpenDraft::new(library, id)?),
+                DataSelection::OverlayButton(id) => {
+                    Self::OverlayButton(Box::new(OpenDraft::new(library, id)?))
+                }
+            },
+        })
+    }
+
+    /// What it edits.
+    fn edits(&self) -> DataDesired {
+        DataDesired::Entity(match self {
+            Self::Program(open) => return DataDesired::Program(open.id()),
+            Self::Item(open) => DataSelection::Item(open.id()),
+            Self::Point(open) => DataSelection::Point(open.id()),
+            Self::SearchArea(open) => DataSelection::SearchArea(open.id()),
+            Self::Mask(open) => DataSelection::Mask(open.id()),
+            Self::Atlas(open) => DataSelection::Atlas(open.id()),
+            Self::OverlayButton(open) => DataSelection::OverlayButton(open.id()),
+        })
+    }
+
+    /// Its kind, as a message names it.
+    pub(crate) fn noun(&self) -> &'static str {
+        match self {
+            Self::Program(_) => "program",
+            Self::Item(_) => "item",
+            Self::Point(_) => "point",
+            Self::SearchArea(_) => "search area",
+            Self::Mask(_) => "mask",
+            Self::Atlas(_) => "atlas",
+            Self::OverlayButton(_) => "overlay button",
+        }
+    }
+
+    /// Whether it holds edits to save.
+    pub(crate) fn is_dirty(&self) -> bool {
+        each!(self, open => open.is_dirty())
+    }
+
+    /// Remeasure `is_dirty` after an edit.
+    pub(crate) fn measure(&mut self) {
+        each!(self, open => open.measure())
+    }
+
+    /// Follow a library change under the draft.
+    pub(crate) fn rebase(&mut self, library: &Library) -> Rebased {
+        each!(self, open => open.rebase(library))
+    }
+
+    /// The op that saves it.
+    fn update(&self) -> Op {
+        each!(self, open => Op::update(open.draft.clone()))
+    }
 }
 
 /// What the Data Editor draft should hold right now.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum DataDesired {
     Program(EntityId<kind::Program>),
     Entity(DataSelection),
 }
 
-/// Whether `draft` already edits what `desired` names.
-fn draft_matches(draft: &DataDraft, desired: &DataDesired) -> bool {
-    match (draft, desired) {
-        (DataDraft::Program(d), DataDesired::Program(id)) => d.target().id() == *id,
-        (DataDraft::Item(d), DataDesired::Entity(DataSelection::Item(id))) => {
-            d.target().id() == *id
-        }
-        (DataDraft::Point(d), DataDesired::Entity(DataSelection::Point(id))) => {
-            d.target().id() == *id
-        }
-        (DataDraft::SearchArea(d), DataDesired::Entity(DataSelection::SearchArea(id))) => {
-            d.target().id() == *id
-        }
-        (DataDraft::Mask(d), DataDesired::Entity(DataSelection::Mask(id))) => {
-            d.target().id() == *id
-        }
-        (DataDraft::Atlas(d), DataDesired::Entity(DataSelection::Atlas(id))) => {
-            d.target().id() == *id
-        }
-        (DataDraft::OverlayButton(d), DataDesired::Entity(DataSelection::OverlayButton(id))) => {
-            d.target().id() == *id
-        }
-        _ => false,
-    }
-}
-
-/// Build the draft `desired` needs from `library`, with its base
-/// value and the entity's name as spelled.
-pub(crate) fn build_data_draft(
-    library: &sqyre_persist::Library,
-    desired: &DataDesired,
-) -> Option<(DataDraft, DataBase, String)> {
-    match *desired {
-        DataDesired::Program(id) => {
-            let (name, _) = library.programs().by_id(id)?;
-            let draft = library.draft::<ProgramMeta>(library.target::<kind::Program>(id)?)?;
-            let base = DataBase::Program(draft.value.clone());
-            Some((DataDraft::Program(draft), base, name.as_str().to_string()))
-        }
-        DataDesired::Entity(selection) => {
-            let name = selection_name(library, selection)?;
-            match selection {
-                DataSelection::Item(id) => {
-                    let draft = library.draft::<Item>(library.target::<kind::Item>(id)?)?;
-                    let base = DataBase::Item(draft.value.clone());
-                    Some((DataDraft::Item(draft), base, name))
-                }
-                DataSelection::Point(id) => {
-                    let draft = library.draft::<Point>(library.target::<kind::Point>(id)?)?;
-                    let base = DataBase::Point(draft.value.clone());
-                    Some((DataDraft::Point(draft), base, name))
-                }
-                DataSelection::SearchArea(id) => {
-                    let draft =
-                        library.draft::<SearchArea>(library.target::<kind::SearchArea>(id)?)?;
-                    let base = DataBase::SearchArea(draft.value.clone());
-                    Some((DataDraft::SearchArea(draft), base, name))
-                }
-                DataSelection::Mask(id) => {
-                    let draft = library.draft::<Mask>(library.target::<kind::Mask>(id)?)?;
-                    let base = DataBase::Mask(draft.value.clone());
-                    Some((DataDraft::Mask(draft), base, name))
-                }
-                DataSelection::Atlas(id) => {
-                    let draft = library.draft::<Atlas>(library.target::<kind::Atlas>(id)?)?;
-                    let base = DataBase::Atlas(draft.value.clone());
-                    Some((DataDraft::Atlas(draft), base, name))
-                }
-                DataSelection::OverlayButton(id) => {
-                    let draft = library
-                        .draft::<OverlayButton>(library.target::<kind::OverlayButton>(id)?)?;
-                    let base = DataBase::OverlayButton(Box::new(draft.value.clone()));
-                    Some((DataDraft::OverlayButton(Box::new(draft)), base, name))
-                }
+impl DataDesired {
+    /// Its name as spelled, when `library` holds it.
+    pub(crate) fn name(self, library: &Library) -> Option<String> {
+        match self {
+            Self::Program(id) => {
+                let (name, _) = library.programs().by_id(id)?;
+                Some(name.as_str().to_string())
             }
+            Self::Entity(selection) => selection_name(library, selection),
         }
     }
-}
-
-/// What a `DataDraft` edits, as the library last held it.
-#[derive(Clone, PartialEq)]
-pub(crate) enum DataBase {
-    Program(ProgramMeta),
-    Item(Item),
-    Point(Point),
-    SearchArea(SearchArea),
-    Mask(Mask),
-    Atlas(Atlas),
-    OverlayButton(Box<OverlayButton>),
 }
 
 impl SqyreApp {
-    /// Load the YAML Builder's text for the current selection when it
-    /// changed (a loaded macro's document, a broken macro as written,
-    /// or a blank document to import).
     /// What the Data Editor draft should hold: the selected
     /// program's meta on the Programs tab, else the selected entity.
     pub(crate) fn desired_data(&self) -> Option<DataDesired> {
@@ -154,30 +145,20 @@ impl SqyreApp {
     pub(crate) fn ensure_data_draft(&mut self) {
         let Some(desired) = self.desired_data() else {
             self.data_draft = None;
-            self.data_base = None;
-            self.data_dirty = false;
             return;
         };
         if self
             .data_draft
             .as_ref()
-            .is_some_and(|draft| draft_matches(draft, &desired))
+            .is_some_and(|draft| draft.edits() == desired)
         {
             return;
         }
-        let library = self.core.library.handle.library().clone();
-        let built = build_data_draft(&library, &desired);
-        match built {
-            Some((draft, base, name)) => {
-                self.data_draft = Some(draft);
-                self.data_base = Some(base);
-                self.data_rename_text = name;
-                self.recompute_data_dirty();
-            }
-            None => {
-                self.data_draft = None;
-                self.data_base = None;
-                self.data_dirty = false;
+        let library = self.core.library.handle.library();
+        self.data_draft = DataDraft::open(library, desired);
+        match desired.name(library) {
+            Some(name) if self.data_draft.is_some() => self.data_rename_text = name,
+            _ => {
                 if matches!(desired, DataDesired::Entity(_)) {
                     self.selected_data = None;
                 }
@@ -185,103 +166,47 @@ impl SqyreApp {
         }
     }
 
-    /// Whether the data draft's wire bytes differ from its base's.
-    pub(crate) fn recompute_data_dirty(&mut self) {
-        self.data_dirty = match (&self.data_draft, &self.data_base) {
-            (Some(DataDraft::Program(d)), Some(DataBase::Program(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b)
-            }
-            (Some(DataDraft::Item(d)), Some(DataBase::Item(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b)
-            }
-            (Some(DataDraft::Point(d)), Some(DataBase::Point(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b)
-            }
-            (Some(DataDraft::SearchArea(d)), Some(DataBase::SearchArea(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b)
-            }
-            (Some(DataDraft::Mask(d)), Some(DataBase::Mask(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b)
-            }
-            (Some(DataDraft::Atlas(d)), Some(DataBase::Atlas(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b)
-            }
-            (Some(DataDraft::OverlayButton(d)), Some(DataBase::OverlayButton(b))) => {
-                value_wire_bytes(&d.value) != value_wire_bytes(b.as_ref())
-            }
-            _ => false,
-        };
+    /// Whether the Data Editor's form holds edits to save.
+    pub(crate) fn data_dirty(&self) -> bool {
+        self.data_draft.as_ref().is_some_and(DataDraft::is_dirty)
     }
 
-    /// Save the data draft as one `Update` commit (I1), restoring the
-    /// edits onto a fresh draft when the commit is refused.
-    pub(crate) fn save_data(&mut self) {
-        if !self.data_dirty {
-            return;
+    /// Remeasure `data_dirty` after an edit.
+    pub(crate) fn measure_data(&mut self) {
+        if let Some(draft) = &mut self.data_draft {
+            draft.measure();
         }
-        let Some(draft) = self.data_draft.take() else {
+    }
+
+    /// Save the data draft as one commit (I1); a refused one leaves it
+    /// as it is.
+    pub(crate) fn save_data(&mut self) {
+        let Some(draft) = self.data_draft.as_ref().filter(|draft| draft.is_dirty()) else {
             return;
         };
-        let (ops, scope, edited) = match draft {
-            DataDraft::Program(d) => {
-                let id = d.target().id();
-                let edited = DataBase::Program(d.value.clone());
-                let prev_path = match &self.data_base {
-                    Some(DataBase::Program(base)) => base.process_path.clone(),
-                    _ => String::new(),
-                };
+        let mut ops = vec![draft.update()];
+        let scope = match draft {
+            DataDraft::Program(open) => {
                 // The icon the picked window handed over rides
                 // the binding's save in the same commit; a new
                 // binding with no icon drops the stale one.
-                let icon_op = self.program_icon_op(d.target(), &d.value, &prev_path);
-                let mut ops = vec![Op::update(d)];
-                if let Some(icon_op) = icon_op {
-                    ops.push(icon_op);
-                }
-                (ops, program_path(id), edited)
+                ops.extend(self.program_icon_op(
+                    open.draft.target(),
+                    &open.draft.value,
+                    &open.base().process_path,
+                ));
+                program_path(open.id())
             }
-            DataDraft::Item(d) => {
-                let scope = self.data_scope();
-                let edited = DataBase::Item(d.value.clone());
-                (vec![Op::update(d)], scope, edited)
-            }
-            DataDraft::Point(d) => {
-                let scope = self.data_scope();
-                let edited = DataBase::Point(d.value.clone());
-                (vec![Op::update(d)], scope, edited)
-            }
-            DataDraft::SearchArea(d) => {
-                let scope = self.data_scope();
-                let edited = DataBase::SearchArea(d.value.clone());
-                (vec![Op::update(d)], scope, edited)
-            }
-            DataDraft::Mask(d) => {
-                let scope = self.data_scope();
-                let edited = DataBase::Mask(d.value.clone());
-                (vec![Op::update(d)], scope, edited)
-            }
-            DataDraft::Atlas(d) => {
-                let scope = self.data_scope();
-                let edited = DataBase::Atlas(d.value.clone());
-                (vec![Op::update(d)], scope, edited)
-            }
-            DataDraft::OverlayButton(d) => {
-                let scope = self.data_scope();
-                let edited = DataBase::OverlayButton(Box::new(d.value.clone()));
-                (vec![Op::update(*d)], scope, edited)
-            }
+            _ => self.data_scope(),
         };
-        match self.core.commit(ops, &scope) {
-            true => {
-                self.core.report.problems.lock().retain_not_at(&scope);
-                self.data_base = None;
-                // The saved value moved: file-derived state (the
-                // saved process icon's gate included) re-derives
-                // on the next frame.
-                self.data_derived_for = None;
-                self.ensure_data_draft();
-            }
-            false => self.restore_data_draft(edited),
+        if self.core.commit(ops, &scope) {
+            self.core.report.problems.lock().retain_not_at(&scope);
+            self.data_draft = None;
+            // The saved value moved: file-derived state (the
+            // saved process icon's gate included) re-derives
+            // on the next frame.
+            self.data_derived_for = None;
+            self.ensure_data_draft();
         }
     }
 
@@ -319,93 +244,5 @@ impl SqyreApp {
             }
         }
         (prev_path.trim() != path).then(|| Op::set_program_icon(target, None))
-    }
-
-    /// Put refused edits back onto a fresh draft over the unchanged
-    /// library value (the action/meta drafts' pattern).
-    fn restore_data_draft(&mut self, edited: DataBase) {
-        let library = self.core.library.handle.library().clone();
-        let restored = match edited {
-            DataBase::Program(value) => self
-                .selected_program
-                .and_then(|id| library.target::<kind::Program>(id))
-                .and_then(|target| library.draft::<ProgramMeta>(target))
-                .map(|mut fresh| {
-                    let base = DataBase::Program(fresh.value.clone());
-                    fresh.value = value;
-                    (DataDraft::Program(fresh), base)
-                }),
-            DataBase::Item(value) => match self.selected_data {
-                Some(DataSelection::Item(id)) => library
-                    .target::<kind::Item>(id)
-                    .and_then(|target| library.draft::<Item>(target))
-                    .map(|mut fresh| {
-                        let base = DataBase::Item(fresh.value.clone());
-                        fresh.value = value;
-                        (DataDraft::Item(fresh), base)
-                    }),
-                _ => None,
-            },
-            DataBase::Point(value) => match self.selected_data {
-                Some(DataSelection::Point(id)) => library
-                    .target::<kind::Point>(id)
-                    .and_then(|target| library.draft::<Point>(target))
-                    .map(|mut fresh| {
-                        let base = DataBase::Point(fresh.value.clone());
-                        fresh.value = value;
-                        (DataDraft::Point(fresh), base)
-                    }),
-                _ => None,
-            },
-            DataBase::SearchArea(value) => match self.selected_data {
-                Some(DataSelection::SearchArea(id)) => library
-                    .target::<kind::SearchArea>(id)
-                    .and_then(|target| library.draft::<SearchArea>(target))
-                    .map(|mut fresh| {
-                        let base = DataBase::SearchArea(fresh.value.clone());
-                        fresh.value = value;
-                        (DataDraft::SearchArea(fresh), base)
-                    }),
-                _ => None,
-            },
-            DataBase::Mask(value) => match self.selected_data {
-                Some(DataSelection::Mask(id)) => library
-                    .target::<kind::Mask>(id)
-                    .and_then(|target| library.draft::<Mask>(target))
-                    .map(|mut fresh| {
-                        let base = DataBase::Mask(fresh.value.clone());
-                        fresh.value = value;
-                        (DataDraft::Mask(fresh), base)
-                    }),
-                _ => None,
-            },
-            DataBase::Atlas(value) => match self.selected_data {
-                Some(DataSelection::Atlas(id)) => library
-                    .target::<kind::Atlas>(id)
-                    .and_then(|target| library.draft::<Atlas>(target))
-                    .map(|mut fresh| {
-                        let base = DataBase::Atlas(fresh.value.clone());
-                        fresh.value = value;
-                        (DataDraft::Atlas(fresh), base)
-                    }),
-                _ => None,
-            },
-            DataBase::OverlayButton(value) => match self.selected_data {
-                Some(DataSelection::OverlayButton(id)) => library
-                    .target::<kind::OverlayButton>(id)
-                    .and_then(|target| library.draft::<OverlayButton>(target))
-                    .map(|mut fresh| {
-                        let base = DataBase::OverlayButton(Box::new(fresh.value.clone()));
-                        fresh.value = *value;
-                        (DataDraft::OverlayButton(Box::new(fresh)), base)
-                    }),
-                _ => None,
-            },
-        };
-        if let Some((draft, base)) = restored {
-            self.data_draft = Some(draft);
-            self.data_base = Some(base);
-            self.recompute_data_dirty();
-        }
     }
 }

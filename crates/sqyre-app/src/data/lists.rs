@@ -81,8 +81,6 @@ impl SqyreApp {
             self.data_tab = selection.tab();
             if changed {
                 self.data_draft = None;
-                self.data_base = None;
-                self.data_dirty = false;
                 self.selected_variant = None;
                 self.renaming_variant = None;
                 if let Some(name) = selection_name(self.core.library.handle.library(), selection) {
@@ -132,8 +130,6 @@ impl SqyreApp {
                     self.selected_broken_program = None;
                     self.selected_data = None;
                     self.data_draft = None;
-                    self.data_base = None;
-                    self.data_dirty = false;
                     self.selected_variant = None;
                     self.renaming_variant = None;
                     if let Some(name) = name {

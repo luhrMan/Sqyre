@@ -324,7 +324,7 @@ impl SqyreApp {
             self.selected_overlay_button()
                 .map(|(program_name, name, stored)| {
                     let button = match &self.data_draft {
-                        Some(DataDraft::OverlayButton(draft)) => draft.value.clone(),
+                        Some(DataDraft::OverlayButton(open)) => open.draft.value.clone(),
                         _ => stored,
                     };
                     let program = library

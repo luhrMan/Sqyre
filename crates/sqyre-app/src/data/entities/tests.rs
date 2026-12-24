@@ -98,13 +98,14 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     {
         let state = harness.state_mut();
         match &mut state.data_draft {
-            Some(DataDraft::Item(draft)) => {
-                draft.value.stack_max = StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
+            Some(DataDraft::Item(open)) => {
+                open.draft.value.stack_max =
+                    StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
             }
             _other => panic!("item draft open"),
         }
-        state.recompute_data_dirty();
-        assert!(state.data_dirty, "edit is dirty by wire bytes");
+        state.measure_data();
+        assert!(state.data_dirty(), "edit is dirty by wire bytes");
         state.apply(vec![Intent::Run(new_path.clone(), Command::Save)]);
     }
     harness.run_steps(2);
@@ -507,8 +508,8 @@ fn hub_button_can_be_disabled() {
     {
         let state = harness.state_mut();
         match &state.data_draft {
-            Some(DataDraft::OverlayButton(draft)) => {
-                assert!(!draft.value.enabled, "the hub draft is disabled");
+            Some(DataDraft::OverlayButton(open)) => {
+                assert!(!open.draft.value.enabled, "the hub draft is disabled");
             }
             _other => panic!("hub draft open"),
         }

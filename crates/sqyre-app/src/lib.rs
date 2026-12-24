@@ -62,12 +62,12 @@ use catalog::{
     LibraryCatalog, LibraryLookup,
 };
 use confirms::{PendingDelete, PendingReplace};
-use data::draft::{build_data_draft, DataBase, DataDesired, DataDraft};
+use data::draft::{DataDesired, DataDraft};
 use data::entities::{data_target_at, DataTarget};
 use data::images::{DataDerivationKey, PendingImagePick};
 use data::lists::{active_bucket, selection_exists};
 use data::window_picker::{ProgramIcon, WindowPicker};
-use draft_slot::DraftSlot;
+use draft_slot::{DraftSlot, Rebased};
 use field_path::{ref_field_at, set_ref_field};
 use macros::actions::RefPicker;
 use macros::builders::YamlSource;
@@ -267,8 +267,6 @@ pub struct SqyreApp {
     selected_data: Option<DataSelection>,
     /// The Data Editor draft (program meta or the selected entity).
     data_draft: Option<DataDraft>,
-    data_base: Option<DataBase>,
-    data_dirty: bool,
     /// The name-row text for the selected program or entity.
     data_rename_text: String,
     /// The active resolution bucket of the selected program: the
@@ -605,8 +603,6 @@ impl SqyreApp {
             data_rows: Vec::new(),
             selected_data: None,
             data_draft: None,
-            data_base: None,
-            data_dirty: false,
             data_rename_text: String::new(),
             data_bucket: None,
             variant_rows: Vec::new(),
@@ -773,8 +769,6 @@ impl SqyreApp {
         self.selected_broken_program = None;
         self.selected_data = None;
         self.data_draft = None;
-        self.data_base = None;
-        self.data_dirty = false;
         self.selected_variant = None;
         self.renaming_variant = None;
         self.pending_delete = None;
@@ -986,8 +980,6 @@ impl SqyreApp {
             self.selected_program = self.program_names.first().map(|(id, _)| *id);
             self.selected_data = None;
             self.data_draft = None;
-            self.data_base = None;
-            self.data_dirty = false;
         }
         self.data_bucket = self
             .selected_program
@@ -1002,49 +994,28 @@ impl SqyreApp {
             if !selection_exists(program, selection) {
                 self.selected_data = None;
                 self.data_draft = None;
-                self.data_base = None;
-                self.data_dirty = false;
             }
         }
-        if self.data_draft.is_some() {
-            let current = self
-                .desired_data()
-                .and_then(|desired| build_data_draft(&library, &desired))
-                .map(|(_, base, _)| base);
-            match current {
-                Some(current) if self.data_base.as_ref().is_some_and(|base| base != &current) => {
-                    let scope = self.data_scope();
-                    let noun = match &current {
-                        DataBase::Program(_) => "program",
-                        DataBase::Item(_) => "item",
-                        DataBase::Point(_) => "point",
-                        DataBase::SearchArea(_) => "search area",
-                        DataBase::Mask(_) => "mask",
-                        DataBase::Atlas(_) => "atlas",
-                        DataBase::OverlayButton(_) => "overlay button",
-                    };
-                    self.data_base = Some(current);
-                    self.recompute_data_dirty();
-                    self.core.report.problems.lock().warning(
-                        scope,
-                        format!(
-                            "This {noun} changed elsewhere; your edits still apply on top of the new version"
-                        ),
-                    );
-                }
-                None => {
-                    self.data_draft = None;
-                    self.data_base = None;
-                    self.data_dirty = false;
-                }
-                _ => {}
+        if let Some(mut draft) = self.data_draft.take() {
+            let rebased = draft.rebase(&library);
+            if rebased == Rebased::Moved {
+                self.core.report.problems.lock().warning(
+                    self.data_scope(),
+                    format!(
+                        "This {} changed elsewhere; your edits still apply on top of the new version",
+                        draft.noun()
+                    ),
+                );
+            }
+            if rebased != Rebased::Gone {
+                self.data_draft = Some(draft);
             }
         }
         // The rename text follows the selected program/entity's
         // name (synced here so a rename commit lands it spelled as
         // saved; typing alone never refreshes).
         if let Some(desired) = self.desired_data() {
-            if let Some((_, _, name)) = build_data_draft(&library, &desired) {
+            if let Some(name) = desired.name(&library) {
                 self.data_rename_text = name.clone();
                 if matches!(
                     desired,
@@ -1295,8 +1266,6 @@ impl SqyreApp {
                         self.selected_program = None;
                         self.selected_data = None;
                         self.data_draft = None;
-                        self.data_base = None;
-                        self.data_dirty = false;
                         self.selected_variant = None;
                         self.renaming_variant = None;
                         self.data_tab = DataTab::Programs;
@@ -1357,8 +1326,6 @@ impl SqyreApp {
                     {
                         self.selected_data = None;
                         self.data_draft = None;
-                        self.data_base = None;
-                        self.data_dirty = false;
                         self.selected_variant = None;
                         self.renaming_variant = None;
                     }
@@ -1689,7 +1656,7 @@ impl SqyreApp {
                 }
                 return;
             }
-            self.recompute_data_dirty();
+            self.measure_data();
             if matches!(self.data_draft, Some(DataDraft::Atlas(_))) {
                 self.derive_data_images();
             }
@@ -1928,10 +1895,7 @@ impl SqyreApp {
                 // a Data Editor entity's or program's strip the data draft.
                 if let Some(target) = data_target_at(path) {
                     let _ = target;
-                    return self.data_draft.is_some()
-                        && self.data_dirty
-                        && self.writable()
-                        && !running;
+                    return self.data_dirty() && self.writable() && !running;
                 }
                 let has_action = path
                     .segments()
@@ -2034,8 +1998,6 @@ impl SqyreApp {
             Command::Revert => {
                 if data_target_at(path).is_some() {
                     self.data_draft = None;
-                    self.data_base = None;
-                    self.data_dirty = false;
                     let scope = self.data_scope();
                     self.core.report.problems.lock().retain_not_at(&scope);
                     return;
@@ -2462,6 +2424,7 @@ impl App for SqyreApp {
                                 .any(|segment| matches!(segment, Segment::Program(_)))
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
+                let dirty = self.data_dirty();
                 // The running-program row's icon and picker,
                 // resolved before the draft borrow below like the
                 // reference picker (disjoint fields of `self`).
@@ -2479,15 +2442,15 @@ impl App for SqyreApp {
                         fresh: window_open_now,
                     });
                 let (body, program_form) = match &mut self.data_draft {
-                    Some(DataDraft::Item(draft)) => (
+                    Some(DataDraft::Item(open)) => (
                         DataFormBody::Item(Box::new(ItemFormView {
                             name: NameRowView::new(
                                 &mut self.data_rename_text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            draft: Some(draft),
-                            dirty: self.data_dirty,
+                            draft: Some(&mut open.draft),
+                            dirty,
                             variants: &self.variant_rows,
                             selected_variant: self.selected_variant,
                             renaming: &mut self.renaming_variant,
@@ -2501,7 +2464,7 @@ impl App for SqyreApp {
                         })),
                         None,
                     ),
-                    Some(DataDraft::Point(draft)) => (
+                    Some(DataDraft::Point(open)) => (
                         DataFormBody::Point(Box::new(PointFormView {
                             name: NameRowView::new(
                                 &mut self.data_rename_text,
@@ -2509,15 +2472,15 @@ impl App for SqyreApp {
                                 entity_rename_enabled,
                             ),
                             editor: Some(sqyre_ui::PointEditor {
-                                point: &mut draft.value,
+                                point: &mut open.draft.value,
                                 monitor_size,
                             }),
                             path: entity_path.clone(),
-                            dirty: self.data_dirty,
+                            dirty,
                         })),
                         None,
                     ),
-                    Some(DataDraft::SearchArea(draft)) => (
+                    Some(DataDraft::SearchArea(open)) => (
                         DataFormBody::SearchArea(Box::new(SearchAreaFormView {
                             name: NameRowView::new(
                                 &mut self.data_rename_text,
@@ -2525,16 +2488,16 @@ impl App for SqyreApp {
                                 entity_rename_enabled,
                             ),
                             editor: Some(sqyre_ui::SearchAreaEditor {
-                                area: &mut draft.value,
+                                area: &mut open.draft.value,
                                 monitor_size,
                                 image: self.area_image_bytes.clone(),
                             }),
                             path: entity_path.clone(),
-                            dirty: self.data_dirty,
+                            dirty,
                         })),
                         None,
                     ),
-                    Some(DataDraft::Mask(draft)) => (
+                    Some(DataDraft::Mask(open)) => (
                         DataFormBody::Mask(Box::new(MaskFormView {
                             name: NameRowView::new(
                                 &mut self.data_rename_text,
@@ -2542,7 +2505,7 @@ impl App for SqyreApp {
                                 entity_rename_enabled,
                             ),
                             editor: Some(sqyre_ui::MaskEditor {
-                                mask: &mut draft.value,
+                                mask: &mut open.draft.value,
                                 has_image: self.mask_has_image,
                                 image_bytes: self.mask_image_bytes.as_deref(),
                                 preview_bytes: self.mask_preview_bytes.as_deref(),
@@ -2550,39 +2513,39 @@ impl App for SqyreApp {
                                 scrim_state: &mut self.mask_scrim,
                             }),
                             path: entity_path.clone(),
-                            dirty: self.data_dirty,
+                            dirty,
                             has_image: self.mask_has_image,
                             image_actions_enabled,
                             confirm_remove: mask_remove_confirm,
                         })),
                         None,
                     ),
-                    Some(DataDraft::Atlas(draft)) => (
+                    Some(DataDraft::Atlas(open)) => (
                         DataFormBody::Atlas(Box::new(AtlasFormView {
                             name: NameRowView::new(
                                 &mut self.data_rename_text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            draft: Some(draft),
-                            dirty: self.data_dirty,
+                            draft: Some(&mut open.draft),
+                            dirty,
                             member_paths: &self.atlas_member_paths,
                             candidates: &self.atlas_candidates,
                             path: entity_path.clone(),
                         })),
                         None,
                     ),
-                    Some(DataDraft::OverlayButton(draft)) => (
+                    Some(DataDraft::OverlayButton(open)) => (
                         DataFormBody::OverlayButton(Box::new(OverlayButtonFormView {
-                            draft: Some(draft),
-                            dirty: self.data_dirty,
+                            draft: Some(&mut open.draft),
+                            dirty,
                             path: entity_path.clone(),
                             current_macro: &self.overlay_current_macro,
                             macro_pick: &mut self.overlay_macro_pick,
                         })),
                         None,
                     ),
-                    Some(DataDraft::Program(draft)) => (
+                    Some(DataDraft::Program(open)) => (
                         DataFormBody::None(""),
                         Some(ProgramFormView {
                             name: NameRowView::new(
@@ -2590,8 +2553,8 @@ impl App for SqyreApp {
                                 entity_path.clone(),
                                 program_rename_enabled,
                             ),
-                            draft: Some(draft),
-                            dirty: self.data_dirty,
+                            draft: Some(&mut open.draft),
+                            dirty,
                             icon: program_icon_view,
                             picker: window_picker_view,
                         }),
