@@ -13,6 +13,7 @@ mod catalog;
 mod env;
 mod field_path;
 mod files;
+mod logs;
 mod overlay;
 mod permissions;
 mod recorder;
@@ -63,8 +64,8 @@ use field_path::{
 use permissions::mark_portal_revoked;
 use services::{build_run_services, build_ui_services, AdapterSet, PromptService, SharedSinks};
 use view::{
-    broken_path, broken_program_path, build_log_rows, chooser_path, macro_settings_path,
-    palette_path, program_path, replace_path, run_prompt_path, running_program_path, variable_path,
+    broken_path, broken_program_path, chooser_path, macro_settings_path, palette_path,
+    program_path, replace_path, run_prompt_path, running_program_path, variable_path,
     window_picker_path, ActionFormView, AiBuilderView, AtlasCandidateRow, AtlasFormView,
     ChooserRow, DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView,
     DataSelection, DataTab, ItemFormView, LogDisplayRow, LogsWindowView, MacroCenterKind,
@@ -4147,65 +4148,6 @@ impl SqyreApp {
         }
     }
 
-    /// Keep the Logs window following its action's entries:
-    /// closed when its window closed or its action went away;
-    /// its section defaults reset when the action changes or
-    /// the log shrinks (only Start and the latest attempt open).
-    fn sync_logs(&mut self) {
-        let Some(action_id) = self.logs_action else {
-            return;
-        };
-        if !self.logs_open {
-            self.logs_action = None;
-            self.logs_for = None;
-            self.logs_rows.clear();
-            return;
-        }
-        let entries = self.shared.log.entries_for(action_id);
-        if self.logs_for != Some(action_id) || entries.len() < self.logs_seen_len {
-            let sections = log_section_count(&entries);
-            self.logs_collapsed = (0..sections)
-                .filter(|index| *index != 0 && *index + 1 != sections)
-                .collect();
-            self.logs_for = Some(action_id);
-            self.logs_expanded = None;
-            self.logs_pinned = None;
-            self.logs_hovered = None;
-            self.logs_title = self
-                .handle
-                .library()
-                .macros()
-                .iter()
-                .find_map(|(_, macro_)| {
-                    macro_
-                        .root
-                        .find_by_id(action_id)
-                        .map(|action| action.display_name())
-                })
-                .unwrap_or_else(|| "Action log".to_string());
-        }
-        self.logs_seen_len = entries.len();
-        self.logs_rows = build_log_rows(
-            &entries,
-            &self.logs_query,
-            &self.logs_collapsed,
-            self.logs_pinned,
-            self.logs_hovered.or(self.logs_pinned),
-        );
-        let images = self
-            .logs_rows
-            .iter()
-            .filter(|row| {
-                matches!(
-                    row,
-                    LogDisplayRow::Image { .. } | LogDisplayRow::Item { .. }
-                )
-            })
-            .count();
-        self.logs_zoom_states
-            .resize_with(images, ImageViewState::default);
-    }
-
     /// Drop the window picker when the form it opened from is no
     /// longer showing (another page, tab or program): leaving
     /// closes its surfaces (`surfaces.md`).
@@ -7713,19 +7655,6 @@ fn build_prompt_questions(
         .collect()
 }
 
-/// How many sections a log's entries divide into (Start, when
-/// entries precede the first attempt, plus one per Section).
-fn log_section_count(entries: &[sqyre_ports::LogEntry]) -> usize {
-    let has_start = entries
-        .first()
-        .is_some_and(|entry| !matches!(entry, sqyre_ports::LogEntry::Section(_)));
-    entries
-        .iter()
-        .filter(|entry| matches!(entry, sqyre_ports::LogEntry::Section(_)))
-        .count()
-        + usize::from(has_start)
-}
-
 fn build_coord_geometries(
     library: &sqyre_persist::Library,
     data: &sqyre_persist::DataDir,
@@ -8654,8 +8583,8 @@ mod tests {
     };
     use crate::view::{
         broken_path, chooser_path, macro_settings_path, program_path, running_program_path,
-        variable_path, ChooserRow, DataSelection, DataTab, LogDisplayRow, MacroCenterKind,
-        MacroListRow, PageKind, ProgramListRow, TreePopup,
+        variable_path, ChooserRow, DataSelection, DataTab, MacroCenterKind, MacroListRow, PageKind,
+        ProgramListRow, TreePopup,
     };
     use crate::{
         env, view, DataDraft, DataTarget, KeyRecord, KeyRecordOrigin, PendingDelete, ProgramIcon,
@@ -15993,287 +15922,6 @@ mod tests {
                 "Game~Sword\nGame~Gem".into(),
                 "Game~Grid".into(),
             ])
-        );
-    }
-
-    /// The Logs window follows its action: sections collapse,
-    /// finds pin, and Clear empties it (action-logs.md).
-    #[test]
-    fn logs_window_sections_finds_and_clear() {
-        let (app, _dir, _macro_id, action_id) = app_with_macro();
-        use sqyre_ports::{ActionLogger, DesktopRect, LogEntry, LogFind};
-        app.shared
-            .log
-            .log(action_id, LogEntry::Section("Attempt 1".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Text("looking".into()));
-        app.shared.log.log(
-            action_id,
-            LogEntry::Finds {
-                text: "found:".into(),
-                finds: vec![LogFind {
-                    label: "Find #1".into(),
-                    detail: None,
-                    screen: DesktopRect::new(10, 20, 30, 40),
-                    context: None,
-                }],
-            },
-        );
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.state_mut().apply(vec![Intent::Open(
-            Path::action(action_id).child(Segment::Named("logs")),
-        )]);
-        harness.run_steps(3);
-        assert!(
-            harness.has_label_contains("Attempt 1"),
-            "the attempt section shows"
-        );
-        assert!(harness.has_label("looking"), "its lines show");
-        assert!(
-            harness.has_label("Find #1 screen (10,20)-(40,60)"),
-            "the find row shows"
-        );
-        if env::audit_requested() {
-            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join("logs-window.png"))
-                .expect("page renders to a screenshot");
-        }
-        harness.click_label("Find #1 screen (10,20)-(40,60)");
-        harness.run_steps(2);
-        assert_eq!(
-            harness.state().logs_pinned,
-            Some((2, 0)),
-            "the find pinned (entry 2, find 0)"
-        );
-        harness.click_label("Attempt 1 (2)");
-        harness.run_steps(2);
-        assert!(
-            !harness.has_label("looking"),
-            "collapsing the section hides its lines"
-        );
-        harness.click_label("Clear log");
-        harness.run_steps(2);
-        assert!(
-            harness.has_label("No logs yet"),
-            "Clear emptied the log: {:?}",
-            harness.state().logs_rows
-        );
-    }
-
-    /// With lines before the first attempt and two attempts, only
-    /// Start and the latest attempt start open (action-logs.md).
-    #[test]
-    fn logs_window_only_start_and_the_latest_attempt_start_open() {
-        let (app, _dir, _macro_id, action_id) = app_with_macro();
-        use sqyre_ports::{ActionLogger, LogEntry};
-        app.shared
-            .log
-            .log(action_id, LogEntry::Text("booting".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Section("Attempt 1".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Text("first look".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Section("Attempt 2".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Text("second look".into()));
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.state_mut().apply(vec![Intent::Open(
-            Path::action(action_id).child(Segment::Named("logs")),
-        )]);
-        harness.run_steps(3);
-        assert!(harness.has_label_contains("Start"), "the Start group shows");
-        assert!(harness.has_label("booting"), "Start's lines are open");
-        assert!(
-            harness.has_label("second look"),
-            "the latest attempt is open"
-        );
-        assert!(
-            !harness.has_label("first look"),
-            "the earlier attempt starts collapsed"
-        );
-    }
-
-    /// Clicking a log image expands it to its zoom view, and
-    /// clicking again collapses it (action-logs.md).
-    #[test]
-    fn logs_image_click_expands_it() {
-        let (app, _dir, _macro_id, action_id) = app_with_macro();
-        use sqyre_ports::{ActionLogger, LogEntry, LogImage};
-        app.shared
-            .log
-            .log(action_id, LogEntry::Section("Attempt 1".into()));
-        app.shared.log.log(
-            action_id,
-            LogEntry::Image(
-                LogImage::from_rgba("region".into(), 2, 2, vec![255; 16]).expect("2x2 RGBA"),
-            ),
-        );
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.state_mut().apply(vec![Intent::Open(
-            Path::action(action_id).child(Segment::Named("logs")),
-        )]);
-        harness.run_steps(3);
-        assert_eq!(harness.state().logs_expanded, None, "nothing expanded yet");
-        harness.click_largest_label_containing("region");
-        harness.run_steps(2);
-        assert_eq!(
-            harness.state().logs_expanded,
-            Some(0),
-            "the image expanded to its zoom view"
-        );
-    }
-
-    /// Hovering a log thumbnail or a find row shows the shared
-    /// tooltip preview: the image with its marks, the hovered find
-    /// on top and its screen rect in words (action-logs.md).
-    #[test]
-    fn logs_hover_shows_the_image_tooltip() {
-        let (app, _dir, _macro_id, action_id) = app_with_macro();
-        use sqyre_ports::{ActionLogger, DesktopRect, FindContext, LogEntry, LogFind, LogImage};
-        let image = LogImage::from_rgba("region".into(), 4, 2, vec![255; 32]).expect("4x2 RGBA");
-        app.shared
-            .log
-            .log(action_id, LogEntry::Section("Attempt 1".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Image(image.clone()));
-        app.shared.log.log(
-            action_id,
-            LogEntry::Finds {
-                text: "found:".into(),
-                finds: vec![LogFind {
-                    label: "Find #1".into(),
-                    detail: None,
-                    screen: DesktopRect::new(10, 20, 30, 40),
-                    context: Some(FindContext::Image {
-                        image: std::sync::Arc::new(image),
-                        rect: DesktopRect::new(1, 0, 2, 2),
-                    }),
-                }],
-            },
-        );
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.state_mut().apply(vec![Intent::Open(
-            Path::action(action_id).child(Segment::Named("logs")),
-        )]);
-        harness.run_steps(3);
-        let before = harness.label_rects("region").len();
-        assert!(!harness.has_label_contains("30×40"), "no tooltip yet");
-        harness.hover_largest_label_containing("region");
-        harness.run();
-        assert!(
-            harness.label_rects("region").len() > before,
-            "hovering the thumbnail shows its tooltip caption"
-        );
-        harness.hover_label("Find #1 screen (10,20)-(40,60)");
-        harness.run();
-        assert!(
-            harness.has_label_contains("30×40"),
-            "hovering the find shows its screen rect in the tooltip"
-        );
-        harness.hover_largest_label_containing("region");
-        harness.run();
-        assert!(
-            !harness.has_label_contains("30×40"),
-            "the find tooltip leaves with the hover"
-        );
-    }
-
-    /// Hovering a find row outlines it on the desktop and marks
-    /// it hot in its image's zoom view (action-logs.md): the
-    /// hovered find is the outlined one, its rect rides the
-    /// image row as `hot`, and pinning it keeps both after the
-    /// hover leaves.
-    #[test]
-    fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
-        let (app, _dir, _macro_id, action_id) = app_with_macro();
-        use sqyre_ports::{ActionLogger, DesktopRect, FindContext, LogEntry, LogFind, LogImage};
-        let image = LogImage::from_rgba("region".into(), 4, 2, vec![255; 32]).expect("4x2 RGBA");
-        app.shared
-            .log
-            .log(action_id, LogEntry::Section("Attempt 1".into()));
-        app.shared
-            .log
-            .log(action_id, LogEntry::Image(image.clone()));
-        app.shared.log.log(
-            action_id,
-            LogEntry::Finds {
-                text: "found:".into(),
-                finds: vec![LogFind {
-                    label: "Find #1".into(),
-                    detail: None,
-                    screen: DesktopRect::new(10, 20, 30, 40),
-                    context: Some(FindContext::Image {
-                        image: std::sync::Arc::new(image),
-                        rect: DesktopRect::new(1, 0, 2, 2),
-                    }),
-                }],
-            },
-        );
-        let hot_rect = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
-            harness.state().logs_rows.iter().find_map(|row| match row {
-                LogDisplayRow::Image { hot, .. } => *hot,
-                _ => None,
-            })
-        };
-        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-        harness.run_steps(2);
-        harness.state_mut().apply(vec![Intent::Open(
-            Path::action(action_id).child(Segment::Named("logs")),
-        )]);
-        harness.run_steps(3);
-        assert_eq!(harness.state().logs_hovered, None, "nothing hovered yet");
-        assert_eq!(hot_rect(&harness), None, "no find marked hot yet");
-
-        harness.hover_label("Find #1 screen (10,20)-(40,60)");
-        harness.run_steps(2);
-        assert_eq!(
-            harness.state().logs_hovered,
-            Some((2, 0)),
-            "the hovered find is tracked for its desktop outline"
-        );
-        assert_eq!(
-            hot_rect(&harness),
-            Some(DesktopRect::new(1, 0, 2, 2)),
-            "its rect rides the image row for the zoom view"
-        );
-
-        harness.hover_largest_label_containing("region");
-        harness.run_steps(2);
-        assert_eq!(
-            harness.state().logs_hovered,
-            None,
-            "the outline leaves with the hover when nothing is pinned"
-        );
-
-        harness.hover_label("Find #1 screen (10,20)-(40,60)");
-        harness.run_steps(2);
-        harness.click_label("Find #1 screen (10,20)-(40,60)");
-        harness.run_steps(2);
-        assert_eq!(
-            harness.state().logs_pinned,
-            Some((2, 0)),
-            "the find pinned on click"
-        );
-        harness.hover_largest_label_containing("region");
-        harness.run_steps(2);
-        assert_eq!(harness.state().logs_hovered, None, "hover left");
-        assert_eq!(
-            hot_rect(&harness),
-            Some(DesktopRect::new(1, 0, 2, 2)),
-            "the pinned find stays marked hot in the zoom view"
         );
     }
 

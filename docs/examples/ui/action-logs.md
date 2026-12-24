@@ -13,17 +13,17 @@ Each action's log is one list of what it did, attempt by attempt: its text, the 
 ## Examples
 
 - the one where a run logs an attempt with a find → the Logs window shows the attempt's lines open, the find row pins on click, collapsing the attempt hides its lines, and Clear empties the log  
-  `Test: crates/sqyre-app/src/lib.rs::logs_window_sections_finds_and_clear`
+  `Test: crates/sqyre-app/src/logs/tests.rs::logs_window_sections_finds_and_clear`
 - the one where a run logs lines before its first attempt, then Attempt 1, then Attempt 2 → Start and Attempt 2 start open and Attempt 1 starts collapsed
-  `Test: crates/sqyre-app/src/lib.rs::logs_window_only_start_and_the_latest_attempt_start_open`
+  `Test: crates/sqyre-app/src/logs/tests.rs::logs_window_only_start_and_the_latest_attempt_start_open`
 - the one where a logged image's thumbnail is clicked → the image expands to its zoom view in the Logs window
-  `Test: crates/sqyre-app/src/lib.rs::logs_image_click_expands_it`
+  `Test: crates/sqyre-app/src/logs/tests.rs::logs_image_click_expands_it`
 - the one where a logged image's thumbnail, then its find row, is hovered → the tooltip shows the image with its marks, the hovered find on top and its screen rect in words, and leaves with the hover
-  `Test: crates/sqyre-app/src/lib.rs::logs_hover_shows_the_image_tooltip`
+  `Test: crates/sqyre-app/src/logs/tests.rs::logs_hover_shows_the_image_tooltip`
 - the one where a 720×540 logged image is painted for hover → it fits the 360×270 hover box, larger than its thumbnail fit
   `Test: crates/sqyre-ui/src/test.rs::log_hover_image_paints_at_the_hover_box`
 - the one where a logged find row is hovered, then pinned and hovered away from → while hovered it is the outlined find and its rect rides the image row as the zoom view's hot stroke; pinned, both stay after the hover leaves
-  `Test: crates/sqyre-app/src/lib.rs::hovering_a_find_outlines_it_and_marks_it_in_the_zoom`
+  `Test: crates/sqyre-app/src/logs/tests.rs::hovering_a_find_outlines_it_and_marks_it_in_the_zoom`
 
 ## Out of scope
 
