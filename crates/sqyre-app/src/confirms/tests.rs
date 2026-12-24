@@ -1,0 +1,456 @@
+//! Tests of changes that ask first: deletes, and renames onto a taken name.
+
+use sqyre_domain::{
+    kind, Action, ActionKind, EntityName, ImageSearch, NameKey, OverlayButton, Point, SearchArea,
+};
+use sqyre_persist::Op;
+use sqyre_ui::{App, Command, Intent, Path};
+
+use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
+use crate::view::program_path;
+
+#[test]
+fn rename_keeps_selection() {
+    let (app, _dir, macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.type_into_label("Macro name", "2");
+    harness.click_label("Rename");
+    harness.run();
+    let app = harness.state();
+    assert_eq!(
+        app.selected_macro,
+        Some(macro_id),
+        "selection survives rename"
+    );
+    let (name, _) = app
+        .handle
+        .library()
+        .macros()
+        .by_id(macro_id)
+        .expect("macro still there");
+    assert_ne!(name.as_str(), "Farm", "rename committed: {name}");
+}
+
+/// Delete asks first: the prompt shows the preview, Confirm commits
+/// as one step, Cancel commits nothing.
+#[test]
+fn delete_asks_before_it_commits() {
+    let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+    let macro_path = Path::macro_(macro_id);
+    app.apply(vec![Intent::Run(macro_path.clone(), Command::Delete)]);
+    assert!(app.pending_delete.is_some(), "pending after Delete");
+    assert!(
+        app.handle.library().macros().by_id(macro_id).is_some(),
+        "nothing committed yet"
+    );
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    assert!(
+        harness.has_label_contains("Delete macro Farm?"),
+        "confirm prompt shows the preview"
+    );
+    harness.click_label("Cancel");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.pending_delete.is_none(), "cancel clears the pending");
+    assert!(
+        state.handle.library().macros().by_id(macro_id).is_some(),
+        "cancel commits nothing"
+    );
+}
+
+#[test]
+fn delete_confirm_commits_one_step() {
+    let (mut app, _dir, macro_id, _action_id) = app_with_macro();
+    let macro_path = Path::macro_(macro_id);
+    app.apply(vec![Intent::Run(macro_path.clone(), Command::Delete)]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Delete");
+    harness.run_steps(2);
+    {
+        let state = harness.state();
+        assert!(state.pending_delete.is_none());
+        assert!(
+            state.handle.library().macros().by_id(macro_id).is_none(),
+            "confirmed delete committed"
+        );
+    }
+    assert!(
+        harness.state_mut().undo_state().can_undo,
+        "the delete is one undo step"
+    );
+}
+
+/// Renaming a macro onto a taken name asks first
+/// (entities.md): the prompt lists the references Clear
+/// clears (a Run Macro naming the holder, unmarked — Overwrite
+/// keeps it), Enter chooses Overwrite, and the taker-over
+/// keeps its own identity under the taken name.
+#[test]
+fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    tagged_macro(&mut app, "Bake", &[]);
+    tagged_macro(&mut app, "Caller", &[]);
+    app.refresh_derived();
+    let farm_id = app
+        .macro_names
+        .iter()
+        .find(|(_, n, _, _)| n == "Farm")
+        .expect("Farm")
+        .0;
+    let bake_id = app
+        .macro_names
+        .iter()
+        .find(|(_, n, _, _)| n == "Bake")
+        .expect("Bake")
+        .0;
+    let caller_id = app
+        .macro_names
+        .iter()
+        .find(|(_, n, _, _)| n == "Caller")
+        .expect("Caller")
+        .0;
+    let caller_root = app
+        .handle
+        .library()
+        .macros()
+        .by_id(caller_id)
+        .expect("Caller macro")
+        .1
+        .root
+        .id;
+    let run = Action::new(ActionKind::RunMacro(sqyre_domain::RunMacro {
+        macro_name: EntityName::<kind::Macro>::new("Bake"),
+    }));
+    let insert = Op::create::<Action>(
+        sqyre_persist::InTree {
+            parent: sqyre_domain::TreeNodeRef::Action(caller_root),
+            slot: sqyre_domain::InsertSlot::Last,
+        },
+        run,
+    );
+    assert!(app.commit_ops(vec![insert], &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        state.selected_macro = Some(farm_id);
+        state.rename_text = "bake".to_string();
+        state.apply(vec![Intent::Run(Path::macro_(farm_id), Command::Rename)]);
+    }
+    harness.run_steps(2);
+    let state = harness.state();
+    let pending = state.pending_replace.as_ref().expect("the prompt opens");
+    assert!(
+        pending.message.contains("Macro “bake” already exists"),
+        "the question: {}",
+        pending.message
+    );
+    assert!(
+        pending
+            .lines
+            .iter()
+            .any(|line| line.contains("Caller") && !line.contains("Overwrite clears")),
+        "the kept reference is listed unmarked: {:?}",
+        pending.lines
+    );
+    assert!(
+        state.handle.library().macros().by_id(bake_id).is_some(),
+        "nothing changed yet"
+    );
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.pending_replace.is_none(), "Enter answered");
+    let library = state.handle.library();
+    assert_eq!(
+        library.macros().id(&NameKey::of("bake")),
+        Some(farm_id),
+        "the taker-over keeps its identity under the taken name"
+    );
+    assert!(
+        library.macros().by_id(bake_id).is_none(),
+        "the replaced macro is gone"
+    );
+    let caller = library
+        .macro_(&NameKey::of("Caller"))
+        .expect("Caller stays");
+    let kept = caller.root.children()[0].kind.clone();
+    match kept {
+        ActionKind::RunMacro(run) => assert_eq!(
+            run.macro_name.key(),
+            &NameKey::of("bake"),
+            "the reference now names the taker-over"
+        ),
+        other => panic!("expected Run Macro, got {other:?}"),
+    }
+}
+
+/// Renaming a program onto a taken name marks the references
+/// Overwrite would clear (entities.md): a Move to a point the
+/// survivor also has is kept unmarked; a search to an area it
+/// lacks is marked "(Overwrite clears it too)".
+#[test]
+fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
+    use sqyre_domain::Resolution;
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    app.refresh_derived();
+    let game_id = commit_program(&mut app, "Game");
+    let other_id = commit_program(&mut app, "Other");
+    let resolution = Resolution::new(
+        std::num::NonZeroU32::new(800).expect("800"),
+        std::num::NonZeroU32::new(600).expect("600"),
+    );
+    let game_target = app
+        .handle
+        .library()
+        .target::<kind::Program>(game_id)
+        .expect("Game target");
+    let other_target = app
+        .handle
+        .library()
+        .target::<kind::Program>(other_id)
+        .expect("Other target");
+    let ops = vec![
+        Op::create::<Point>(
+            sqyre_persist::InProgram {
+                program: game_target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new("Close"),
+            },
+            Point::default(),
+        ),
+        Op::create::<SearchArea>(
+            sqyre_persist::InProgram {
+                program: game_target,
+                at: resolution,
+                name: EntityName::<kind::SearchArea>::new("Inv"),
+            },
+            SearchArea::default(),
+        ),
+        Op::create::<Point>(
+            sqyre_persist::InProgram {
+                program: other_target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new("Close"),
+            },
+            Point::default(),
+        ),
+    ];
+    assert!(app.commit_ops(ops, &Path::root()));
+    let farm_id = app.macro_names[0].0;
+    let farm_root = app
+        .handle
+        .library()
+        .macros()
+        .by_id(farm_id)
+        .expect("Farm")
+        .1
+        .root
+        .id;
+    let move_close = Action::new(ActionKind::Move(sqyre_domain::Move {
+        point: sqyre_domain::CoordRef::parse("Game~Close"),
+        ..sqyre_domain::Move::default()
+    }));
+    let search_inv = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
+        detection: sqyre_domain::DetectionBranch {
+            search_area: sqyre_domain::CoordRef::parse("Game~Inv"),
+            ..sqyre_domain::DetectionBranch::default()
+        },
+        ..ImageSearch::default()
+    })));
+    let inserts = vec![
+        Op::create::<Action>(
+            sqyre_persist::InTree {
+                parent: sqyre_domain::TreeNodeRef::Action(farm_root),
+                slot: sqyre_domain::InsertSlot::Last,
+            },
+            move_close,
+        ),
+        Op::create::<Action>(
+            sqyre_persist::InTree {
+                parent: sqyre_domain::TreeNodeRef::Action(farm_root),
+                slot: sqyre_domain::InsertSlot::Last,
+            },
+            search_inv,
+        ),
+    ];
+    assert!(app.commit_ops(inserts, &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        state.data_rename_text = "game".to_string();
+        state.apply(vec![Intent::Run(program_path(other_id), Command::Rename)]);
+    }
+    harness.run_steps(2);
+    let state = harness.state();
+    let pending = state.pending_replace.as_ref().expect("the prompt opens");
+    assert!(
+        pending.message.contains("Program “game” already exists"),
+        "the question: {}",
+        pending.message
+    );
+    assert!(
+        pending.lines.iter().any(|line| line.contains("Mouse Move")
+            && line.contains("Point")
+            && !line.contains("Overwrite clears")),
+        "the kept point reference is unmarked: {:?}",
+        pending.lines
+    );
+    assert!(
+        pending
+            .lines
+            .iter()
+            .any(|line| line.contains("Image Search") && line.contains("Overwrite clears it too")),
+        "the cleared area reference is marked: {:?}",
+        pending.lines
+    );
+    harness.click_label("Cancel");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.pending_replace.is_none(), "Cancel dismissed it");
+    assert!(
+        state.handle.library().programs().by_id(game_id).is_some(),
+        "Cancel changed nothing"
+    );
+}
+
+/// Deleting a macro lists its overlay buttons with the
+/// references it clears (entities.md).
+#[test]
+fn deleting_a_macro_lists_its_overlay_buttons() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    tagged_macro(&mut app, "Caller", &[]);
+    app.refresh_derived();
+    let farm_id = app
+        .macro_names
+        .iter()
+        .find(|(_, n, _, _)| n == "Farm")
+        .expect("Farm")
+        .0;
+    let caller_id = app
+        .macro_names
+        .iter()
+        .find(|(_, n, _, _)| n == "Caller")
+        .expect("Caller")
+        .0;
+    let program_id = commit_program(&mut app, "Game");
+    let caller_root = app
+        .handle
+        .library()
+        .macros()
+        .by_id(caller_id)
+        .expect("Caller macro")
+        .1
+        .root
+        .id;
+    let program_target = app
+        .handle
+        .library()
+        .target::<kind::Program>(program_id)
+        .expect("program target");
+    let run = Action::new(ActionKind::RunMacro(sqyre_domain::RunMacro {
+        macro_name: EntityName::<kind::Macro>::new("Farm"),
+    }));
+    let ops = vec![
+        Op::create::<Action>(
+            sqyre_persist::InTree {
+                parent: sqyre_domain::TreeNodeRef::Action(caller_root),
+                slot: sqyre_domain::InsertSlot::Last,
+            },
+            run,
+        ),
+        Op::create::<OverlayButton>(
+            sqyre_persist::InProgram {
+                program: program_target,
+                at: (),
+                name: EntityName::<kind::OverlayButton>::new("Farm"),
+            },
+            OverlayButton::default(),
+        ),
+    ];
+    assert!(app.commit_ops(ops, &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness
+        .state_mut()
+        .apply(vec![Intent::Run(Path::macro_(farm_id), Command::Delete)]);
+    harness.run_steps(2);
+    let state = harness.state();
+    let pending = state.pending_delete.as_ref().expect("delete asks");
+    assert!(
+        pending.message.contains("overlay button “Farm”"),
+        "the button is listed: {}",
+        pending.message
+    );
+    assert!(
+        pending.message.contains("Run macro: Macro"),
+        "the cleared Run Macro is listed: {}",
+        pending.message
+    );
+}
+
+/// A YAML apply under a taken name asks first like every
+/// rename (entities.md, shell.md): Overwrite lands the
+/// document under the taken name in the source's place.
+#[test]
+fn yaml_apply_onto_a_taken_name_asks_before_landing() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    tagged_macro(&mut app, "Barn", &[]);
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Farm");
+    harness.run_steps(2);
+    harness.click_label("YAML Macro Builder");
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
+    }
+    harness.run_steps(1);
+    harness.click_label("Apply");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.pending_replace.is_some(), "the taken name asks first");
+    assert!(
+        state
+            .handle
+            .library()
+            .macro_(&NameKey::of("Farm"))
+            .is_some(),
+        "nothing landed yet"
+    );
+    harness.click_label("Overwrite");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.pending_replace.is_none(), "the prompt answered");
+    assert!(
+        state
+            .handle
+            .library()
+            .macro_(&NameKey::of("Barn"))
+            .is_some(),
+        "the document landed under Barn"
+    );
+    assert!(
+        state
+            .handle
+            .library()
+            .macro_(&NameKey::of("Farm"))
+            .is_none(),
+        "Farm's place was taken over"
+    );
+}

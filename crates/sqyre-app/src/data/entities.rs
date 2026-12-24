@@ -13,9 +13,10 @@ use sqyre_domain::{
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{Command, Path, Segment};
 
+use crate::confirms::PendingRename;
 use crate::data::lists::active_bucket;
 use crate::view::{program_path, DataSelection};
-use crate::{PendingRename, SqyreApp};
+use crate::SqyreApp;
 
 /// The name as spelled of the selected entity, wherever its
 /// program holds it (a point/search area in any bucket).

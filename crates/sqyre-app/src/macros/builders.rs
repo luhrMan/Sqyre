@@ -9,8 +9,9 @@ use sqyre_domain::{kind, EntityId, EntityName, MacroMeta};
 use sqyre_persist::Op;
 use sqyre_ui::Path;
 
+use crate::confirms::PendingRename;
 use crate::view::{broken_path, MacroCenterKind};
-use crate::{PendingRename, SqyreApp};
+use crate::SqyreApp;
 
 /// What the YAML Builder's text was loaded from.
 #[derive(Clone, PartialEq)]

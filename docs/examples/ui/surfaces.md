@@ -71,10 +71,10 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/lib.rs::esc_clears_the_page_list_query_before_leaving_the_page`
   `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
-  `Test: crates/sqyre-app/src/lib.rs::delete_asks_before_it_commits`
+  `Test: crates/sqyre-app/src/confirms/tests.rs::delete_asks_before_it_commits`
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where Farm is renamed onto Bake's held name and Enter is pressed at the Overwrite/Clear prompt → Overwrite is chosen and the rename lands
-  `Test: crates/sqyre-app/src/lib.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
+  `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
 - the one where Ctrl+Z, then Delete, is pressed while the macro search field holds focus → neither shortcut acts; the change stays undoable and no delete confirm opens
   `Test: crates/sqyre-app/src/lib.rs::shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not`
 - the one where Ctrl+K is pressed while the macro search field holds focus → the palette opens anyway, and pressing it again closes the palette from its own search field
