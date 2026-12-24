@@ -23,8 +23,8 @@ pub(crate) struct PendingDelete {
 
 /// A rename onto a name its kind already uses, waiting for its
 /// Overwrite/Clear answer (`entities.md`): enough to rebuild its
-/// ops under either choice. `Entity` targets re-read the name-row
-/// text on confirm (the prompt is modal, so it cannot change).
+/// ops under either choice, the new name included: a commit from
+/// outside the window can reset the name row under the prompt.
 #[derive(Clone)]
 pub(crate) enum PendingRename {
     Macro {
@@ -39,7 +39,10 @@ pub(crate) enum PendingRename {
         id: EntityId<kind::Variant>,
         to: EntityName<kind::Variant>,
     },
-    Entity(DataTarget),
+    Entity {
+        target: DataTarget,
+        to: String,
+    },
     OverlayButton {
         program: EntityId<kind::Program>,
         button: EntityId<kind::OverlayButton>,
@@ -320,36 +323,35 @@ impl SqyreApp {
                 to.clone(),
                 replace,
             )]),
-            PendingRename::Entity(target) => {
+            PendingRename::Entity { target, to } => {
                 let selection = target.selection()?;
-                let to_text = self.data_rename_text.trim().to_string();
-                if selection_name(library, selection).as_deref() == Some(to_text.as_str()) {
+                if selection_name(library, selection).as_deref() == Some(to.as_str()) {
                     return None;
                 }
                 let op = match target {
                     DataTarget::Item(_, id) => Op::rename(
                         library.target::<kind::Item>(*id)?,
-                        EntityName::new(to_text),
+                        EntityName::new(to.clone()),
                         replace,
                     ),
                     DataTarget::Point(_, id) => Op::rename(
                         library.target::<kind::Point>(*id)?,
-                        EntityName::new(to_text),
+                        EntityName::new(to.clone()),
                         replace,
                     ),
                     DataTarget::SearchArea(_, id) => Op::rename(
                         library.target::<kind::SearchArea>(*id)?,
-                        EntityName::new(to_text),
+                        EntityName::new(to.clone()),
                         replace,
                     ),
                     DataTarget::Mask(_, id) => Op::rename(
                         library.target::<kind::Mask>(*id)?,
-                        EntityName::new(to_text),
+                        EntityName::new(to.clone()),
                         replace,
                     ),
                     DataTarget::Atlas(_, id) => Op::rename(
                         library.target::<kind::Atlas>(*id)?,
-                        EntityName::new(to_text),
+                        EntityName::new(to.clone()),
                         replace,
                     ),
                     _ => return None,
@@ -494,14 +496,14 @@ impl SqyreApp {
             PendingRename::Macro { .. } | PendingRename::Yaml { .. } => EntityKind::Macro,
             PendingRename::Program { .. } => EntityKind::Program,
             PendingRename::Variant { .. } => EntityKind::Variant,
-            PendingRename::Entity(target) => target.kind(),
+            PendingRename::Entity { target, .. } => target.kind(),
             PendingRename::OverlayButton { .. } => EntityKind::Of(ProgramEntityKind::OverlayButton),
         };
         let new_name = match pending {
             PendingRename::Macro { to, .. } => to.as_str().to_string(),
             PendingRename::Program { to, .. } => to.as_str().to_string(),
             PendingRename::Variant { to, .. } => to.as_str().to_string(),
-            PendingRename::Entity(_) => self.data_rename_text.trim().to_string(),
+            PendingRename::Entity { to, .. } => to.clone(),
             PendingRename::OverlayButton { picked, .. } => picked.clone(),
             PendingRename::Yaml { decoded_name, .. } => decoded_name.as_str().to_string(),
         };

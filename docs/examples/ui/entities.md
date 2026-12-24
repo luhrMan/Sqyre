@@ -64,7 +64,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Asking first
 
 - Which changes ask first is in [surfaces.md](surfaces.md). The prompt lists every reference that will change, one line per reference as "holder — field" (the field as the editor labels it), before anything changes. Past twelve lines it says how many more there are. Deleting a macro lists the Run Macro actions it clears and the overlay buttons that go with it.
-- A rename onto a taken name offers **Overwrite**, **Clear** and **Cancel**; Enter chooses Overwrite. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
+- A rename onto a taken name offers **Overwrite**, **Clear** and **Cancel**; Enter chooses Overwrite. The answer renames to the name the prompt asked about, whatever is saved while it waits. It lists every reference to the replaced entity and what belongs to it, and marks the ones Overwrite would clear.
 
 ### Files
 
@@ -213,6 +213,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
 - the one where Other is renamed "game" while Game exists, Farm moves to Game~Close and searches Game~Inv, and Other also has Close → the prompt marks the Image Search reference "(Overwrite clears it too)" and leaves the Mouse Move reference unmarked; Cancel changes nothing
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears`
+- the one where Sword is renamed "Gem" while Gem exists, and an overlay button's Disable saves while the prompt waits → Overwrite and Clear still make Sword the one Gem, and Cancel keeps both
+  `Test: crates/sqyre-app/src/confirms/tests.rs::an_entity_rename_lands_after_a_commit_under_its_prompt`
 - the one where a YAML document for Farm is renamed "barn" while Barn exists and Apply is clicked → the prompt asks first, and Overwrite lands the document under Barn in Farm's place
   `Test: crates/sqyre-app/src/confirms/tests.rs::yaml_apply_onto_a_taken_name_asks_before_landing`
 

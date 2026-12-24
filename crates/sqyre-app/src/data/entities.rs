@@ -624,7 +624,10 @@ impl SqyreApp {
     /// (through the rename door, `commit_rename`).
     fn rename_data_entity(&mut self, target: DataTarget) {
         let scope = target.path();
-        let pending = PendingRename::Entity(target);
+        let pending = PendingRename::Entity {
+            target,
+            to: self.data_rename_text.trim().to_string(),
+        };
         self.commit_rename(&pending, &scope);
     }
 

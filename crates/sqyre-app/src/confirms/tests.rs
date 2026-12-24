@@ -4,10 +4,12 @@ use sqyre_domain::{
     kind, Action, ActionKind, EntityName, ImageSearch, NameKey, OverlayButton, Point, SearchArea,
 };
 use sqyre_persist::Op;
-use sqyre_ui::{App, Command, Intent, Path};
+use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
-use crate::view::data::program_path;
+use crate::test_support::{app_with_macro, commit_item, commit_program, fixture_app, tagged_macro};
+use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::overlays::replace_path;
+use crate::view::PageKind;
 
 #[test]
 fn rename_keeps_selection() {
@@ -453,4 +455,41 @@ fn yaml_apply_onto_a_taken_name_asks_before_landing() {
             .is_none(),
         "Farm's place was taken over"
     );
+}
+
+/// The prompt renames to the name it asked about: a commit from
+/// outside the window (an overlay button's Disable) resets the name
+/// field under it, and the answer still lands.
+#[test]
+fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
+    for (answer, kept) in [("Overwrite", 1), ("Clear", 1), ("Cancel", 2)] {
+        let (mut app, _dir) = fixture_app();
+        let game = commit_program(&mut app, "Game");
+        commit_item(&mut app, game, "Gem");
+        let sword = commit_item(&mut app, game, "Sword");
+        app.page = PageKind::Data;
+        app.data_tab = DataTab::Items;
+        app.selected_program = Some(game);
+        app.selected_data = Some(DataSelection::Item(sword));
+        app.ensure_data_draft();
+        app.data_rename_text = "Gem".to_string();
+        app.run_command(&DataSelection::Item(sword).path(game), Command::Rename);
+        assert!(app.pending_replace.is_some(), "the taken name asks first");
+
+        tagged_macro(&mut app, "Elsewhere", &[]);
+        assert_eq!(app.data_rename_text, "Sword", "the name field was reset");
+
+        let intent = match answer {
+            "Cancel" => Intent::Close(replace_path()),
+            "Clear" => Intent::Edited(replace_path().child(Segment::Field("replace-clear"))),
+            _ => Intent::Edited(replace_path().child(Segment::Field("replace-overwrite"))),
+        };
+        app.apply(vec![intent]);
+        let library = app.handle.library();
+        let (_, program) = library.programs().by_id(game).expect("Game");
+        assert_eq!(program.items.len(), kept, "{answer}: items left");
+        let (name, _) = program.items.by_id(sword).expect("the renamed item");
+        let expected = if answer == "Cancel" { "Sword" } else { "Gem" };
+        assert_eq!(name.as_str(), expected, "{answer}");
+    }
 }
