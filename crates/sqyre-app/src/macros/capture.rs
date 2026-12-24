@@ -86,6 +86,14 @@ impl SqyreApp {
         });
     }
 
+    /// Cancel the open key record, if one is, and give the macro
+    /// hotkeys back.
+    pub(crate) fn cancel_key_record(&mut self) {
+        if self.key_record.take().is_some() {
+            self.bridges.chords.resume();
+        }
+    }
+
     /// Save the open key record into its origin field
     /// (`recording-input.md`): hotkeys stay suspended until the
     /// saved chord is released (`poll_key_record`).

@@ -17,7 +17,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
 - A reference field's picker and an action's form are not surfaces: they show in the page's panels ([shell.md](shell.md)).
-- When another page shows, every surface of the page it leaves closes first, and coming back does not reopen them.
+- When another page shows, whatever asked for it (a tab, the palette, the overlay hub, an overlay button's menu), every surface of the page it leaves closes first, and coming back does not reopen them.
 
 ### Keys
 
@@ -55,6 +55,9 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::form_rows_fit_the_window`
 - the one where the palette, the chooser, Add Action, a delete confirm and a row menu are open and another page tab is clicked → every surface of the page left closes first, and coming back reopens none
   `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
+- the one where a tree popup and Logs are open and the overlay hub's New Point or New Search Area, or a button's Open Settings, is picked → both close, and the page that shows lists the rows of the tab it landed on; an open key recorder is cancelled the same way
+  `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_leaves_the_page_as_its_tabs_do`
+  `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_cancels_an_open_key_recorder`
 - the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
 - the one where a tooltip's anchor is hovered, clicked, then left → the tip shows on hover, clicking does not pin it, and it is gone once the pointer leaves

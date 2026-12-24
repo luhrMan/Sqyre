@@ -168,12 +168,12 @@ impl SqyreApp {
     fn hub_satellite(&mut self, action: HubAction) {
         match action {
             HubAction::NewPoint => {
-                self.page = PageKind::Data;
-                self.data_tab = DataTab::Points;
+                self.show_page(PageKind::Data);
+                self.select(&DataTab::Points.path());
             }
             HubAction::NewSearchArea => {
-                self.page = PageKind::Data;
-                self.data_tab = DataTab::SearchAreas;
+                self.show_page(PageKind::Data);
+                self.select(&DataTab::SearchAreas.path());
             }
             HubAction::ScreenCap | HubAction::ToggleWindow => {
                 // No screen-capture or window-toggle service exists in
@@ -233,7 +233,7 @@ impl SqyreApp {
         };
         match action {
             OverlayButtonContextAction::OpenSettings { .. } => {
-                self.page = PageKind::Settings;
+                self.show_page(PageKind::Settings);
                 self.selected_section = SettingsSection::Overlay;
             }
             OverlayButtonContextAction::Disable { .. } => {
@@ -683,5 +683,68 @@ mod tests {
         app.refresh_derived();
         app.sync_overlay_frame();
         assert_eq!(app.overlay_gen, gen + 1, "a commit rebuilds once");
+    }
+
+    /// The hub's and a button's own navigation leaves a page as its
+    /// tabs do: what was open over it closes, and the Data Editor
+    /// lists the tab it lands on.
+    #[test]
+    fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
+        use crate::test_support::{app_with_macro, commit_program};
+        use crate::view::macros::TreePopup;
+        use sqyre_overlay::OverlayButtonContextAction;
+
+        let over_the_tree = || {
+            let (mut app, dir, _, _) = app_with_macro();
+            app.selected_program = Some(commit_program(&mut app, "Game"));
+            app.tree_popup = Some(TreePopup::Delays);
+            app.logs_open = true;
+            (app, dir)
+        };
+        for (action, tab, name) in [
+            (HubAction::NewPoint, DataTab::Points, "Spot"),
+            (HubAction::NewSearchArea, DataTab::SearchAreas, "Zone"),
+        ] {
+            let (mut app, _dir) = over_the_tree();
+            app.data_tab = tab;
+            app.new_data_entity(&Path::root());
+            app.data_tab = DataTab::Items;
+            app.recompute_data_rows();
+            app.page = PageKind::Macros;
+            app.tree_popup = Some(TreePopup::Delays);
+            app.logs_open = true;
+            app.hub_satellite(action);
+            assert_eq!(app.page, PageKind::Data);
+            assert_eq!(app.data_tab, tab);
+            assert_eq!(app.tree_popup, None, "{name}: the popup closed");
+            assert!(!app.logs_open, "{name}: Logs closed");
+            assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
+        }
+        let (mut app, _dir) = over_the_tree();
+        app.handle_overlay_context(OverlayButtonContextAction::OpenSettings {
+            button_id: "Game~Farm".to_string(),
+        });
+        assert_eq!(app.page, PageKind::Settings);
+        assert_eq!(app.selected_section, SettingsSection::Overlay);
+        assert_eq!(app.tree_popup, None, "Open Settings closed the popup");
+        assert!(!app.logs_open, "Open Settings closed Logs");
+    }
+
+    /// A key recorder is the page's surface too: leaving cancels it
+    /// and gives the hotkeys back.
+    #[test]
+    fn overlay_navigation_cancels_an_open_key_recorder() {
+        let (mut app, _dir, _, _) = crate::test_support::app_with_macro();
+        app.ensure_meta_draft();
+        let record = crate::view::macros::macro_settings_path()
+            .child(sqyre_ui::Segment::Named("Hotkey"))
+            .child(sqyre_ui::Segment::Field("hotkey"))
+            .child(sqyre_ui::Segment::Field("record"));
+        app.open_key_record(&record);
+        assert!(app.key_record.is_some(), "the recorder opened");
+        assert!(app.bridges.chords.is_suspended());
+        app.hub_satellite(HubAction::NewPoint);
+        assert!(app.key_record.is_none(), "leaving cancelled it");
+        assert!(!app.bridges.chords.is_suspended(), "hotkeys are back");
     }
 }

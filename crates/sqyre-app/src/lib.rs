@@ -1361,8 +1361,8 @@ impl SqyreApp {
     /// Leaving a page closes every surface of the page it leaves
     /// first, and coming back does not reopen them (`surfaces.md`):
     /// the Logs window, the palette, the hotkey chooser, the Add
-    /// Action picker and a waiting delete confirm (closing it is
-    /// its Cancel — nothing was committed). A run's own Prompt is
+    /// Action picker, the key recorder and a waiting delete confirm
+    /// (closing it is its Cancel — nothing was committed). A run's own Prompt is
     /// not a page surface: it belongs to the run, and the page
     /// cannot change under its modal.
     fn close_page_surfaces(&mut self) {
@@ -1381,6 +1381,7 @@ impl SqyreApp {
         self.ref_picker = None;
         self.window_picker = None;
         self.window_picker_seen_open = false;
+        self.cancel_key_record();
     }
 
     /// Show `page`, closing the surfaces of the page it leaves
@@ -1674,8 +1675,7 @@ impl SqyreApp {
             return;
         }
         if field("key-record-cancel") {
-            self.key_record = None;
-            self.bridges.chords.resume();
+            self.cancel_key_record();
             return;
         }
         if field("record") {
