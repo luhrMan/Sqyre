@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, Settings};
-use sqyre_ui::{Jobs, Path, Problems};
+use sqyre_ui::{FrameCx, Jobs, Path, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
 use crate::services::{AdapterSet, SharedSinks};
@@ -19,6 +19,8 @@ pub(crate) struct Core {
     pub(crate) platform: Platform,
     pub(crate) report: Report,
     pub(crate) settings: SettingsStore,
+    /// What a frame draws with, rebuilt from the library on a commit.
+    pub(crate) cx: FrameCx,
 }
 
 /// The library, where it lives, and the caches rebuilt from it on a

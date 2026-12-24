@@ -143,7 +143,7 @@ impl SqyreApp {
             ref_field_at(&draft.value.kind, &picker.segments)
         };
         let (kind, label, current) = resolved?;
-        let options = self.cx.ref_options(kind);
+        let options = self.core.cx.ref_options(kind);
         Some(view::macros::RefPickerView {
             label,
             current,

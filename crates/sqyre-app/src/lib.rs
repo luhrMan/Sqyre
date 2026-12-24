@@ -147,7 +147,6 @@ pub struct SqyreApp {
     hub_fan_expanded: bool,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     recording_overlay: sqyre_overlay::recording::RecordingOverlay,
-    cx: FrameCx,
     selected_macro: Option<EntityId<kind::Macro>>,
     selected_action: Option<EntityId<kind::Action>>,
     draft: Option<Draft<Action>>,
@@ -557,11 +556,11 @@ impl SqyreApp {
                     variables: Vec::new(),
                 },
                 settings: SettingsStore::new(settings, settings_error.is_some()),
+                cx,
             },
             shell_events,
             tray,
             tray_hidden: false,
-            cx,
             overlay,
             overlay_running,
             overlay_snapshot: None,
@@ -823,7 +822,7 @@ impl SqyreApp {
                 TrayCommand::Quit => {
                     sqyre_ports::diag::set_process_exiting();
                     sqyre_ports::diag::event_log("SQYRE_TRAY", &[("quit", "yes")]);
-                    self.cx.request_quit();
+                    self.core.cx.request_quit();
                 }
             }
         }
@@ -834,12 +833,12 @@ impl SqyreApp {
     /// Showing asks the shell to focus the window it remaps.
     fn set_tray_visible(&mut self, visible: bool) {
         self.tray_hidden = !visible;
-        self.cx.set_tray_hidden(self.tray_hidden);
+        self.core.cx.set_tray_hidden(self.tray_hidden);
         if let Some(tray) = &self.tray {
             tray.set_hidden(self.tray_hidden);
         }
         if visible {
-            self.cx.request_focus();
+            self.core.cx.request_focus();
         }
         sqyre_ports::diag::event_log(
             "SQYRE_TRAY",
@@ -1105,14 +1104,14 @@ impl SqyreApp {
             &self.core.library.data_dir,
             self.primary_resolution,
         ));
-        self.cx = FrameCx::with_geometries_and_program_icons(
+        self.core.cx = FrameCx::with_geometries_and_program_icons(
             self.core.platform.services.clone(),
             self.core.report.problems.clone(),
             options,
             geometries,
             program_icons,
         );
-        self.cx.set_panels(
+        self.core.cx.set_panels(
             self.core.settings.value.ui.left_panel_open,
             self.core.settings.value.ui.right_panel_open,
         );
@@ -1610,7 +1609,7 @@ impl SqyreApp {
         if field("left-panel-toggle") {
             self.core.settings.value.ui.left_panel_open =
                 !self.core.settings.value.ui.left_panel_open;
-            self.cx.set_panels(
+            self.core.cx.set_panels(
                 self.core.settings.value.ui.left_panel_open,
                 self.core.settings.value.ui.right_panel_open,
             );
@@ -1619,7 +1618,7 @@ impl SqyreApp {
         if field("right-panel-toggle") {
             self.core.settings.value.ui.right_panel_open =
                 !self.core.settings.value.ui.right_panel_open;
-            self.cx.set_panels(
+            self.core.cx.set_panels(
                 self.core.settings.value.ui.left_panel_open,
                 self.core.settings.value.ui.right_panel_open,
             );
@@ -1676,7 +1675,8 @@ impl SqyreApp {
                         draft
                             .and_then(|draft| ref_field_at(&draft.value.kind, &segments))
                             .and_then(|(kind, _, _)| {
-                                self.cx
+                                self.core
+                                    .cx
                                     .ref_options(kind)
                                     .into_iter()
                                     .nth(index)
@@ -2955,7 +2955,7 @@ impl App for SqyreApp {
                 },
                 overlays,
             },
-            cx: &self.cx,
+            cx: &self.core.cx,
             jobs: self.core.platform.jobs.clone(),
             theme,
         }
@@ -3036,7 +3036,7 @@ impl App for SqyreApp {
             && self.core.settings.value.ui.hide_app_during_recording
             && (self.core.platform.bridges.screen_click.is_armed()
                 || self.core.platform.bridges.recording.is_armed());
-        self.cx.set_hidden_for_recording(hide_for_recording);
+        self.core.cx.set_hidden_for_recording(hide_for_recording);
         self.sync_panic_key();
         if self
             .core

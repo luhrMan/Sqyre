@@ -209,7 +209,7 @@ fn saving_a_picked_binding_saves_the_program_icon() {
     assert_eq!(decoded.get_pixel(0, 0).0, [255, 0, 0, 255]);
     let state = harness.state();
     assert!(
-        state.cx.program_icon(&NameKey::of("Game")).is_some(),
+        state.core.cx.program_icon(&NameKey::of("Game")).is_some(),
         "the walk now reads the saved icon for Game"
     );
     harness.click_label("Undo");

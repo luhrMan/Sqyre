@@ -1242,6 +1242,7 @@ fn coordinate_geometries_come_from_the_library() {
     let coord: CoordRef<kind::SearchArea> =
         CoordRef::parse(&format!("General~{}", sqyre_domain::DEFAULT_SEARCH_AREA));
     let geometry = app
+        .core
         .cx
         .area_geometry(&coord)
         .expect("seeded General area has geometry");

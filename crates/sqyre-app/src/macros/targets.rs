@@ -214,7 +214,7 @@ impl SqyreApp {
             }
             None => Vec::new(),
         };
-        self.cx.set_target_looks(looks);
+        self.core.cx.set_target_looks(looks);
     }
 
     /// Fill every Image Search tree row's tinted target lines

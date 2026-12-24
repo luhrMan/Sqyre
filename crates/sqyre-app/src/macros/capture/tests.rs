@@ -579,7 +579,7 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(
-        harness.state().cx.hidden_for_recording(),
+        harness.state().core.cx.hidden_for_recording(),
         "armed with the setting on hides the window"
     );
     {
@@ -599,7 +599,7 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     }
     harness.run_steps(2);
     assert!(
-        !harness.state().cx.hidden_for_recording(),
+        !harness.state().core.cx.hidden_for_recording(),
         "finished shows it again"
     );
     harness
@@ -622,7 +622,7 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
         "armed again"
     );
     assert!(
-        !harness.state().cx.hidden_for_recording(),
+        !harness.state().core.cx.hidden_for_recording(),
         "with the setting off the window stays"
     );
     {

@@ -65,7 +65,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
         .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     harness.run_steps(2);
     assert_eq!(
-        harness.state().cx.target_looks(),
+        harness.state().core.cx.target_looks(),
         [TargetLook {
             tint: TargetTint::Exclude,
             saved_icon: None,

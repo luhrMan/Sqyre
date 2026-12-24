@@ -571,7 +571,7 @@ impl SqyreApp {
                                 .library
                                 .program_icons
                                 .insert(program_name.key().clone(), icon.clone());
-                            self.cx.set_program_icon(program_name.key(), icon);
+                            self.core.cx.set_program_icon(program_name.key(), icon);
                         }
                     }
                 }

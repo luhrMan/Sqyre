@@ -34,7 +34,7 @@ impl SqyreApp {
             }
             None => Vec::new(),
         };
-        self.cx.set_variable_names(names);
+        self.core.cx.set_variable_names(names);
     }
 
     /// Unknown-variable warnings on the selected macro's action

@@ -544,7 +544,11 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
         area: sqyre_domain::EntityRef::new("Game", "Inv"),
         cells: None,
     });
-    let geometry = state.cx.area_geometry(&coord).expect("the area's geometry");
+    let geometry = state
+        .core
+        .cx
+        .area_geometry(&coord)
+        .expect("the area's geometry");
     assert_eq!(
         geometry.image.as_ref().map(|v| v.as_slice()),
         Some(&b"area-bytes"[..]),

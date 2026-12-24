@@ -45,16 +45,16 @@ fn tray_hide_toggle_and_focus_drive_the_window_hidden_state() {
     tray.queue(TrayCommand::ToggleHidden);
     app.poll_tray();
     assert!(app.tray_hidden, "the toggle hid the window");
-    assert!(app.cx.tray_hidden(), "the shell was told");
+    assert!(app.core.cx.tray_hidden(), "the shell was told");
     assert_eq!(tray.hidden_syncs(), vec![true], "the check mark synced");
 
     tray.queue(TrayCommand::ToggleHidden);
     app.poll_tray();
     assert!(!app.tray_hidden, "the toggle showed it again");
-    assert!(!app.cx.tray_hidden());
-    assert!(app.cx.take_focus_request(), "showing focuses");
+    assert!(!app.core.cx.tray_hidden());
+    assert!(app.core.cx.take_focus_request(), "showing focuses");
     assert!(
-        !app.cx.take_focus_request(),
+        !app.core.cx.take_focus_request(),
         "the focus request is taken once"
     );
 
@@ -83,9 +83,12 @@ fn tray_quit_requests_close_without_showing_the_window() {
     tray.queue(TrayCommand::Quit);
     app.poll_tray();
     assert!(app.tray_hidden, "Quit did not show the window");
-    assert!(app.cx.take_quit_request(), "the shell was asked to close");
     assert!(
-        !app.cx.take_quit_request(),
+        app.core.cx.take_quit_request(),
+        "the shell was asked to close"
+    );
+    assert!(
+        !app.core.cx.take_quit_request(),
         "the quit request is taken once"
     );
 }

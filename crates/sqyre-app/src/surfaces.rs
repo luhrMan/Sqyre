@@ -88,7 +88,7 @@ impl SqyreApp {
                 self.window_picker = None;
                 self.window_picker_seen_open = false;
             }
-            Surface::Menu => self.cx.request_close_popups(),
+            Surface::Menu => self.core.cx.request_close_popups(),
             Surface::Chooser => {
                 self.chooser_queue.clear();
                 self.chooser_rows.clear();

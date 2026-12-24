@@ -77,7 +77,10 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
     commit_variant(&mut app, bag, "Gold", b"gold");
     let original = Some(&b"original"[..]);
 
-    let items = app.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    let items = app
+        .core
+        .cx
+        .ref_options(EntityKind::Of(ProgramEntityKind::Item));
     assert_eq!(items[0].saved_icon.as_deref(), original);
 
     app.palette_query = "Bag".to_string();
@@ -95,7 +98,7 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
         other => panic!("expected Image Search, got {other:?}"),
     }
     app.sync_target_looks();
-    let looks = app.cx.target_looks();
+    let looks = app.core.cx.target_looks();
     assert_eq!(looks[0].saved_icon.as_deref(), original);
     assert_eq!(looks[1].saved_icon.as_deref(), Some(&b"gold"[..]));
 }
@@ -160,7 +163,7 @@ fn the_saved_program_icon_reaches_the_program_list_row() {
     let mut harness = open_data_editor(app);
     let state = harness.state();
     assert_eq!(
-        state.cx.program_icon(&NameKey::of("game")).as_deref(),
+        state.core.cx.program_icon(&NameKey::of("game")).as_deref(),
         Some(&b"icon-bytes"[..]),
         "the list row's icon lookup answers by key"
     );
@@ -240,7 +243,7 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
     std::fs::create_dir_all(&icons).expect("icons folder");
     std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
     app.refresh_derived();
-    let programs = app.cx.ref_options(EntityKind::Program);
+    let programs = app.core.cx.ref_options(EntityKind::Program);
     let game_option = programs
         .iter()
         .find(|option| option.wire == "Game")
@@ -250,7 +253,10 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
         Some(&b"icon-bytes"[..]),
         "the program option carries Game's icon"
     );
-    let items = app.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    let items = app
+        .core
+        .cx
+        .ref_options(EntityKind::Of(ProgramEntityKind::Item));
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].wire, "Game~Bag");
     assert_eq!(
