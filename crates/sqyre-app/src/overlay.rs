@@ -59,8 +59,10 @@ impl SqyreApp {
         let capturing = self.core.platform.bridges.screen_click.is_armed()
             || self.core.platform.bridges.recording.is_armed();
         if capturing {
-            let empty =
-                OverlaySnapshot::empty(self.settings.overlay.clone(), self.overlay_ui_scale());
+            let empty = OverlaySnapshot::empty(
+                self.core.settings.value.overlay.clone(),
+                self.overlay_ui_scale(),
+            );
             self.overlay.sync(&empty);
             self.overlay.set_hub_fan(false, true);
             self.hub_fan_expanded = false;
@@ -76,7 +78,7 @@ impl SqyreApp {
     /// counter when it changes (settled settings only; the counter
     /// itself transitions hide/show exactly once per change).
     pub fn push_detection_setting(&mut self) {
-        let want = self.settings.overlay.buttons_in_detection;
+        let want = self.core.settings.value.overlay.buttons_in_detection;
         if self.detection_pushed != Some(want) {
             self.overlay.detection().set_buttons_in_detection(want);
             self.detection_pushed = Some(want);
@@ -98,7 +100,7 @@ impl SqyreApp {
             .primary_scale()
             .filter(|s| *s > 0.0)
             .unwrap_or(1.0);
-        (os_scale * self.settings.ui.ui_scale.max(0.01)) as f32
+        (os_scale * self.core.settings.value.ui.ui_scale.max(0.01)) as f32
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -355,7 +357,7 @@ impl SqyreApp {
             buttons,
             preview,
             hub,
-            settings: self.settings.overlay.clone(),
+            settings: self.core.settings.value.overlay.clone(),
             relocate,
             ui_scale,
         }
@@ -671,9 +673,9 @@ mod tests {
         // load pushed the initial value once.
         assert_eq!(
             app.detection_pushed,
-            Some(app.settings.overlay.buttons_in_detection)
+            Some(app.core.settings.value.overlay.buttons_in_detection)
         );
-        app.settings.overlay.buttons_in_detection = false;
+        app.core.settings.value.overlay.buttons_in_detection = false;
         app.push_detection_setting();
         app.push_detection_setting();
         assert_eq!(app.detection_pushed, Some(false));

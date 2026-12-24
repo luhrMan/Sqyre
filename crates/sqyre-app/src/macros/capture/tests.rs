@@ -567,7 +567,13 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
     assert!(
-        harness.state().settings.ui.hide_app_during_recording,
+        harness
+            .state()
+            .core
+            .settings
+            .value
+            .ui
+            .hide_app_during_recording,
         "the setting defaults on"
     );
     harness.click_button_label("Pick Search area on screen");
@@ -596,7 +602,13 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
         !harness.state().cx.hidden_for_recording(),
         "finished shows it again"
     );
-    harness.state_mut().settings.ui.hide_app_during_recording = false;
+    harness
+        .state_mut()
+        .core
+        .settings
+        .value
+        .ui
+        .hide_app_during_recording = false;
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(

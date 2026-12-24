@@ -229,9 +229,17 @@ impl SqyreApp {
                         tags: item.tags.clone(),
                     })
                     .collect();
-                let effective = self.settings.ui.data_editor_items_sort.effective();
-                let priority: Vec<sqyre_domain::TagKey> = self
+                let effective = self
+                    .core
                     .settings
+                    .value
+                    .ui
+                    .data_editor_items_sort
+                    .effective();
+                let priority: Vec<sqyre_domain::TagKey> = self
+                    .core
+                    .settings
+                    .value
                     .ui
                     .data_editor_items_tag_priority
                     .iter()

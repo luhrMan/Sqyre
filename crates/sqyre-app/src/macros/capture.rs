@@ -420,9 +420,9 @@ impl SqyreApp {
             return;
         };
         let thresholds = recorder::Thresholds {
-            wait_ms: i64::from(self.settings.runtime.record_wait_threshold_ms),
-            move_min_px: self.settings.runtime.record_move_min_distance,
-            tap_max_ms: i64::from(self.settings.runtime.record_tap_max_ms),
+            wait_ms: i64::from(self.core.settings.value.runtime.record_wait_threshold_ms),
+            move_min_px: self.core.settings.value.runtime.record_move_min_distance,
+            tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
         };
         let library = self.core.library.handle.library().clone();
         let used_names: HashSet<String> = library

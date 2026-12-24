@@ -20,7 +20,7 @@ fn settings_save_only_when_they_change() {
     app.apply(vec![]);
     let text = std::fs::read_to_string(&file).expect("settings saved");
     assert!(text.contains("macro_sort: descending"), "{text}");
-    assert_eq!(app.settings, app.settings_saved);
+    assert_eq!(app.core.settings.value, app.core.settings.saved);
     app.apply(vec![]);
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
@@ -37,7 +37,8 @@ fn the_panic_key_reaches_the_bridges_on_change() {
         Some(sqyre_domain::Key::Esc),
         "the default panic key is synced at load"
     );
-    app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    app.core.settings.value.runtime.panic_key =
+        Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     app.apply(vec![]);
     assert_eq!(
         app.core.platform.bridges.panic_key.get(),
@@ -57,7 +58,7 @@ fn an_unusable_settings_value_loads_as_written_and_is_reported() {
     )
     .expect("settings file");
     let app = SqyreApp::load_headless(&data).expect("app loads");
-    assert_eq!(app.settings.runtime.loop_limit, 0);
+    assert_eq!(app.core.settings.value.runtime.loop_limit, 0);
     let problems = app.core.report.problems.lock();
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
     assert!(
@@ -74,7 +75,8 @@ fn settings_save_failure_is_reported() {
     let file = app.core.library.data_dir.settings_file();
     let _ = std::fs::remove_file(&file);
     std::fs::create_dir(&file).expect("settings path blocked by a directory");
-    app.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    app.core.settings.value.runtime.panic_key =
+        Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     app.apply(vec![]);
     let problems = app.core.report.problems.lock();
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
@@ -130,7 +132,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
     // A live edit saves after the batch, with no draft in between.
     {
         let state = harness.state_mut();
-        state.settings.runtime.loop_limit = 5;
+        state.core.settings.value.runtime.loop_limit = 5;
         state.apply(vec![]);
     }
     harness.run_steps(1);
@@ -142,7 +144,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
     harness.click_label("Turn off");
     harness.run_steps(2);
     let state = harness.state();
-    assert_eq!(state.settings.runtime.panic_key, None);
+    assert_eq!(state.core.settings.value.runtime.panic_key, None);
     assert_eq!(state.core.platform.bridges.panic_key.get(), None);
 }
 

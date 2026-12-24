@@ -246,7 +246,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
     harness.click_label("Hide left panel");
     harness.run_steps(2);
     assert!(!harness.has_label("Search macros"), "the left panel closed");
-    assert!(!harness.state().settings.ui.left_panel_open);
+    assert!(!harness.state().core.settings.value.ui.left_panel_open);
     harness.click_label("Show left panel");
     harness.run_steps(2);
     assert!(
@@ -268,7 +268,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
         harness.label_rects("Blur").is_empty(),
         "the right panel closed"
     );
-    assert!(!harness.state().settings.ui.right_panel_open);
+    assert!(!harness.state().core.settings.value.ui.right_panel_open);
     harness.state_mut().refresh_derived();
     harness.run_steps(2);
     assert!(
@@ -751,7 +751,8 @@ fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
     harness.run_steps(2);
     assert_eq!(harness.state().page, PageKind::Data);
     let state = harness.state_mut();
-    state.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    state.core.settings.value.runtime.panic_key =
+        Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     state.apply(vec![]);
     let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
     assert!(

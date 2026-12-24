@@ -190,7 +190,7 @@ impl SqyreApp {
     /// builds one the same way.
     pub(crate) fn build_kit(&self) -> RunKit {
         RunKit::new(
-            self.settings.runtime.run_options(),
+            self.core.settings.value.runtime.run_options(),
             build_run_services(
                 &self.core.platform.adapters,
                 &self.core.platform.bridges,

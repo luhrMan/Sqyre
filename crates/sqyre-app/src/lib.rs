@@ -56,7 +56,7 @@ use sqyre_ui::{
     PaletteRowView, Path, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
 };
 
-use crate::core::{Core, LibraryData, Platform, Report};
+use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use catalog::{
     build_ref_options, collect_live_filters, load_item_icons, load_program_icons, ItemIcons,
     LibraryCatalog, LibraryLookup,
@@ -237,17 +237,6 @@ pub struct SqyreApp {
     primary_resolution: Option<Resolution>,
     tree_rows: Vec<sqyre_ui::TreeRow>,
     recomputes: u64,
-    /// The user's preferences, loaded at startup and saved when they
-    /// settle (after each intent batch, when changed).
-    settings: Settings,
-    /// The settings as last saved to disk; a save happens only when
-    /// `settings` differs from this.
-    settings_saved: Settings,
-    /// The settings as last attempted to save; a failed save is not
-    /// retried until the settings change again.
-    settings_attempted: Settings,
-    /// Whether settings saving is blocked (the file did not load).
-    settings_blocked: bool,
     /// The panic key last pushed to the bridges.
     pushed_panic: Option<Option<sqyre_domain::Key>>,
     /// The page showing now; the only "is it showing" state (no back stack).
@@ -526,7 +515,6 @@ impl SqyreApp {
             Ok(settings) => (settings, None),
             Err(error) => (Settings::default(), Some(error)),
         };
-        let settings_blocked = settings_error.is_some();
         let items_sort = match settings.ui.data_editor_items_sort.effective() {
             sqyre_domain::CatalogItemSort::NameDesc => SortDir::Descending,
             _ => SortDir::Ascending,
@@ -568,6 +556,7 @@ impl SqyreApp {
                     settings: Vec::new(),
                     variables: Vec::new(),
                 },
+                settings: SettingsStore::new(settings, settings_error.is_some()),
             },
             shell_events,
             tray,
@@ -603,10 +592,6 @@ impl SqyreApp {
             primary_resolution,
             tree_rows: Vec::new(),
             recomputes: 0,
-            settings_saved: settings.clone(),
-            settings_attempted: settings.clone(),
-            settings,
-            settings_blocked,
             pushed_panic: None,
             page: PageKind::Macros,
             data_tab: DataTab::Programs,
@@ -1128,8 +1113,8 @@ impl SqyreApp {
             program_icons,
         );
         self.cx.set_panels(
-            self.settings.ui.left_panel_open,
-            self.settings.ui.right_panel_open,
+            self.core.settings.value.ui.left_panel_open,
+            self.core.settings.value.ui.right_panel_open,
         );
         self.sync_variable_names();
         self.sync_target_looks();
@@ -1168,7 +1153,7 @@ impl SqyreApp {
         // touches it.
         let kit = self.build_kit();
         let lookup = Arc::clone(&self.core.library.lookup);
-        let settings = self.settings.clone();
+        let settings = self.core.settings.value.clone();
         self.shell_events.refresh(kit, lookup, settings);
     }
 
@@ -1623,18 +1608,20 @@ impl SqyreApp {
         // open state and tell the walk; the settled save at the end
         // of apply() persists it.
         if field("left-panel-toggle") {
-            self.settings.ui.left_panel_open = !self.settings.ui.left_panel_open;
+            self.core.settings.value.ui.left_panel_open =
+                !self.core.settings.value.ui.left_panel_open;
             self.cx.set_panels(
-                self.settings.ui.left_panel_open,
-                self.settings.ui.right_panel_open,
+                self.core.settings.value.ui.left_panel_open,
+                self.core.settings.value.ui.right_panel_open,
             );
             return;
         }
         if field("right-panel-toggle") {
-            self.settings.ui.right_panel_open = !self.settings.ui.right_panel_open;
+            self.core.settings.value.ui.right_panel_open =
+                !self.core.settings.value.ui.right_panel_open;
             self.cx.set_panels(
-                self.settings.ui.left_panel_open,
-                self.settings.ui.right_panel_open,
+                self.core.settings.value.ui.left_panel_open,
+                self.core.settings.value.ui.right_panel_open,
             );
             return;
         }
@@ -1732,12 +1719,13 @@ impl SqyreApp {
             } else if has("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
                     if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
-                        self.settings.runtime.panic_key = Some(sqyre_persist::PanicKey::Key(key));
+                        self.core.settings.value.runtime.panic_key =
+                            Some(sqyre_persist::PanicKey::Key(key));
                     }
                 }
                 self.panic_capturing = false;
             } else if has("panic-off") {
-                self.settings.runtime.panic_key = None;
+                self.core.settings.value.runtime.panic_key = None;
             } else if has("settings-reload") {
                 self.reload_library();
             }
@@ -1763,10 +1751,17 @@ impl SqyreApp {
                     self.recompute_program_rows();
                 } else {
                     if self.data_tab == DataTab::Items {
-                        match self.settings.ui.data_editor_items_sort.effective() {
+                        match self
+                            .core
+                            .settings
+                            .value
+                            .ui
+                            .data_editor_items_sort
+                            .effective()
+                        {
                             sqyre_domain::CatalogItemSort::NameAsc
                             | sqyre_domain::CatalogItemSort::NameDesc => {
-                                self.settings.ui.data_editor_items_sort =
+                                self.core.settings.value.ui.data_editor_items_sort =
                                     Retained::Known(match self.items_sort {
                                         SortDir::Ascending => {
                                             sqyre_domain::CatalogItemSort::NameAsc
@@ -2716,7 +2711,14 @@ impl App for SqyreApp {
                 let tab_index = self.data_tab.entity_index().unwrap_or(0);
                 let sort: Option<&mut SortDir> = match self.data_tab {
                     DataTab::Programs => None,
-                    DataTab::Items => match self.settings.ui.data_editor_items_sort.effective() {
+                    DataTab::Items => match self
+                        .core
+                        .settings
+                        .value
+                        .ui
+                        .data_editor_items_sort
+                        .effective()
+                    {
                         sqyre_domain::CatalogItemSort::NameAsc
                         | sqyre_domain::CatalogItemSort::NameDesc => Some(&mut self.items_sort),
                         _ => None,
@@ -2851,8 +2853,8 @@ impl App for SqyreApp {
                             .map(|name| name.as_str().to_string()),
                         can_run,
                         undo,
-                        left_open: self.settings.ui.left_panel_open,
-                        right_open: self.settings.ui.right_panel_open,
+                        left_open: self.core.settings.value.ui.left_panel_open,
+                        right_open: self.core.settings.value.ui.right_panel_open,
                     },
                     status: StatusView {
                         errors,
@@ -2934,7 +2936,7 @@ impl App for SqyreApp {
                             sections: &self.settings_sections,
                             selected: self.selected_section,
                             query: &mut self.settings_query,
-                            settings: &mut self.settings,
+                            settings: &mut self.core.settings.value,
                             panic_capturing: &mut self.panic_capturing,
                             panic_captured: &mut self.panic_captured,
                             permissions: (self.selected_section == SettingsSection::Permissions)
@@ -3020,7 +3022,7 @@ impl App for SqyreApp {
         }
         // The search row's sort toggle edits `macro_sort` in place during
         // the frame; fold it back into the persisted choice here.
-        self.settings.ui.macro_sort = Retained::Known(match self.macro_sort {
+        self.core.settings.value.ui.macro_sort = Retained::Known(match self.macro_sort {
             SortDir::Ascending => ListSort::Ascending,
             SortDir::Descending => ListSort::Descending,
         });
@@ -3031,19 +3033,26 @@ impl App for SqyreApp {
         // (`recording-input.md`): off on Android, whose one
         // window is the pick's surface.
         let hide_for_recording = HIDE_FOR_RECORDING_SUPPORTED
-            && self.settings.ui.hide_app_during_recording
+            && self.core.settings.value.ui.hide_app_during_recording
             && (self.core.platform.bridges.screen_click.is_armed()
                 || self.core.platform.bridges.recording.is_armed());
         self.cx.set_hidden_for_recording(hide_for_recording);
         self.sync_panic_key();
-        self.save_settings_if_changed();
+        if self
+            .core
+            .settings
+            .save(&self.core.library.data_dir, &self.core.report)
+        {
+            self.push_detection_setting();
+            self.overlay_dirty = true;
+        }
         // A settled settings change rebuilds the Android kit (its
         // run options changed); an unchanged batch rebuilds
         // nothing.
-        if !self.shell_events.kit_is_current(&self.settings) {
+        if !self.shell_events.kit_is_current(&self.core.settings.value) {
             let kit = self.build_kit();
             let lookup = Arc::clone(&self.core.library.lookup);
-            let settings = self.settings.clone();
+            let settings = self.core.settings.value.clone();
             self.shell_events.refresh(kit, lookup, settings);
         }
         self.sync_settings_problems();

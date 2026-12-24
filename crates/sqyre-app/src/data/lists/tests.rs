@@ -183,14 +183,20 @@ fn data_editor_items_sort_toggle_persists_the_name_order() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(
-        state.settings.ui.data_editor_items_sort.effective(),
+        state
+            .core
+            .settings
+            .value
+            .ui
+            .data_editor_items_sort
+            .effective(),
         sqyre_domain::CatalogItemSort::NameDesc,
         "the toggle folds back into the persisted choice"
     );
     let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
     assert_eq!(
         loaded.ui.data_editor_items_sort,
-        state.settings.ui.data_editor_items_sort
+        state.core.settings.value.ui.data_editor_items_sort
     );
 }
 

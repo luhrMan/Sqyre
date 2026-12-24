@@ -14,7 +14,7 @@ impl SqyreApp {
     /// Push the settings' panic key to the bridges, but only when it
     /// changed: settings reach runtime objects on change, never per frame.
     pub(crate) fn sync_panic_key(&mut self) {
-        let effective = self.settings.runtime.panic_key_effective();
+        let effective = self.core.settings.value.runtime.panic_key_effective();
         if self.pushed_panic != Some(effective) {
             self.core.platform.bridges.panic_key.set(effective);
             self.pushed_panic = Some(effective);
@@ -26,7 +26,7 @@ impl SqyreApp {
     /// it parses, else the brand palette.
     pub(crate) fn current_theme(&self) -> Theme {
         use sqyre_persist::settings::bounds;
-        let ui = &self.settings.ui;
+        let ui = &self.core.settings.value.ui;
         let palette = match sqyre_domain::parse_hex_color(ui.accent_color.trim()) {
             Some([r, g, b, _]) => Palette::new(sqyre_theme::Color::rgb(r, g, b)),
             None => Palette::brand(),
@@ -119,7 +119,9 @@ impl SqyreApp {
             specs.iter().find(|spec| spec.key == key)
         }
         let desired: Vec<(Path, String)> = self
+            .core
             .settings
+            .value
             .unusable_rows()
             .iter()
             .filter_map(|row| {
@@ -172,29 +174,5 @@ impl SqyreApp {
             }
         }
         self.core.report.settings = desired;
-    }
-
-    /// Save the settings when they settled: after an applied intent
-    /// batch, only when they differ from the last save — and once per
-    /// distinct value, so a failing save is reported once, not per frame.
-    pub(crate) fn save_settings_if_changed(&mut self) {
-        if self.settings_blocked
-            || self.settings == self.settings_saved
-            || self.settings == self.settings_attempted
-        {
-            return;
-        }
-        self.settings_attempted = self.settings.clone();
-        match self.settings.save(&self.core.library.data_dir) {
-            Ok(()) => {
-                self.settings_saved = self.settings.clone();
-                self.push_detection_setting();
-                self.overlay_dirty = true;
-            }
-            Err(error) => self
-                .core
-                .report
-                .error(Path::root(), format!("Failed to save settings: {error}")),
-        }
     }
 }

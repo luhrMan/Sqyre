@@ -7,7 +7,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, TagName};
-use sqyre_persist::{DataDir, LibraryHandle};
+use sqyre_persist::{DataDir, LibraryHandle, Settings};
 use sqyre_ui::{Jobs, Path, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
@@ -18,6 +18,7 @@ pub(crate) struct Core {
     pub(crate) library: LibraryData,
     pub(crate) platform: Platform,
     pub(crate) report: Report,
+    pub(crate) settings: SettingsStore,
 }
 
 /// The library, where it lives, and the caches rebuilt from it on a
@@ -60,5 +61,52 @@ pub(crate) struct Report {
 impl Report {
     pub(crate) fn error(&self, scope: Path, message: impl Into<String>) {
         self.problems.lock().error(scope, message);
+    }
+}
+
+/// The user's preferences, loaded at startup and saved when they settle
+/// (after each intent batch, when changed).
+pub(crate) struct SettingsStore {
+    pub(crate) value: Settings,
+    /// The settings as last saved to disk; a save happens only when
+    /// `value` differs from this.
+    pub(crate) saved: Settings,
+    /// The settings as last attempted to save; a failed save is not
+    /// retried until the settings change again.
+    attempted: Settings,
+    /// Whether saving is blocked (the file did not load).
+    blocked: bool,
+}
+
+impl SettingsStore {
+    /// `value` as loaded, or the defaults standing in for a file that
+    /// did not load, which is then never written over.
+    pub(crate) fn new(value: Settings, blocked: bool) -> Self {
+        Self {
+            saved: value.clone(),
+            attempted: value.clone(),
+            value,
+            blocked,
+        }
+    }
+
+    /// Save the settings when they differ from the last save, and once
+    /// per distinct value, so a failing save is reported once and not per
+    /// frame. Whether they were saved.
+    pub(crate) fn save(&mut self, data_dir: &DataDir, report: &Report) -> bool {
+        if self.blocked || self.value == self.saved || self.value == self.attempted {
+            return false;
+        }
+        self.attempted = self.value.clone();
+        match self.value.save(data_dir) {
+            Ok(()) => {
+                self.saved = self.value.clone();
+                true
+            }
+            Err(error) => {
+                report.error(Path::root(), format!("Failed to save settings: {error}"));
+                false
+            }
+        }
     }
 }
