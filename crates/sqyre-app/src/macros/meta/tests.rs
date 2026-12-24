@@ -6,6 +6,7 @@ use sqyre_domain::MacroMeta;
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::test_support::app_with_macro;
+use crate::test_support::assert_refused_save_keeps_edits;
 use crate::view::macros::TreePopup;
 use crate::{env, SqyreApp};
 
@@ -189,4 +190,17 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     harness.run_steps(2);
     assert!(!harness.state().meta_dirty, "Enter saved the popup");
     assert!(harness.state().draft_dirty, "and not the form under it");
+}
+
+#[test]
+fn a_refused_save_keeps_the_macro_settings_edits() {
+    let (mut app, _dir, farm, _) = app_with_macro();
+    app.ensure_meta_draft();
+    let tag = sqyre_domain::TagName::new("night");
+    app.meta_draft.as_mut().expect("draft").value.tags = vec![tag.clone()];
+    app.recompute_meta_dirty();
+    assert_refused_save_keeps_edits(&mut app, &Path::macro_(farm), |app| {
+        let draft = app.meta_draft.as_ref().expect("draft");
+        (app.meta_dirty, draft.value.tags == [tag.clone()])
+    });
 }

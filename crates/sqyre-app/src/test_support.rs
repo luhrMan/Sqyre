@@ -5,7 +5,7 @@ use sqyre_domain::{
     NameKey, Point, ProgramMeta, Resolution, SearchArea, TagName,
 };
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
-use sqyre_ui::Path;
+use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::{view, SqyreApp};
 
@@ -351,4 +351,48 @@ pub(crate) fn problems_at(app: &SqyreApp, path: &Path) -> Vec<String> {
         .at(path)
         .map(|problem| problem.message.clone())
         .collect()
+}
+
+/// Make every save fail until the guard drops, by standing a directory
+/// where the library's file is written.
+pub(crate) struct RefusedSaves {
+    file: std::path::PathBuf,
+    aside: std::path::PathBuf,
+}
+
+pub(crate) fn refuse_saves(app: &SqyreApp) -> RefusedSaves {
+    let file = app.core.library.data_dir.db_file();
+    let aside = file.with_extension("aside");
+    std::fs::rename(&file, &aside).expect("set the library file aside");
+    std::fs::create_dir(&file).expect("stand a directory in its place");
+    RefusedSaves { file, aside }
+}
+
+impl Drop for RefusedSaves {
+    fn drop(&mut self) {
+        std::fs::remove_dir(&self.file).expect("take the directory away");
+        std::fs::rename(&self.aside, &self.file).expect("put the library file back");
+    }
+}
+
+/// Save the edited draft at `path` while saves fail, then again once
+/// they work. `state` is whether the form is dirty and whether its draft
+/// still holds the edit.
+pub(crate) fn assert_refused_save_keeps_edits(
+    app: &mut SqyreApp,
+    path: &Path,
+    state: impl Fn(&SqyreApp) -> (bool, bool),
+) {
+    let save = || vec![Intent::Run(path.clone(), Command::Save)];
+    assert_eq!(state(app), (true, true), "edited before the save");
+    let refused = refuse_saves(app);
+    app.apply(save());
+    let _ = app.frame();
+    assert_eq!(state(app), (true, true), "a refused save keeps the edit");
+    assert_eq!(problems_at(app, path).len(), 1, "and says why");
+    drop(refused);
+    app.apply(save());
+    let _ = app.frame();
+    assert_eq!(state(app), (false, true), "saving again lands it");
+    assert!(problems_at(app, path).is_empty(), "and clears the problem");
 }

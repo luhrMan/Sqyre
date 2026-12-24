@@ -4,6 +4,7 @@ use sqyre_domain::{kind, ActionKind, EntityName};
 use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
+use crate::test_support::assert_refused_save_keeps_edits;
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
 use crate::view::macros::{variable_path, MacroCenterKind};
 use crate::SqyreApp;
@@ -332,4 +333,30 @@ fn builtin_rows_read_name_dash_description() {
         harness.has_label("monitor1Width — Display width in pixels (set at macro start)"),
         "monitor built-ins read the same way"
     );
+}
+
+#[test]
+fn a_refused_save_keeps_the_variable_edits() {
+    let (mut app, _dir, farm, _) = app_with_macro();
+    let library = app.core.library.handle.library();
+    let macro_ = library.target::<kind::Macro>(farm).expect("Farm");
+    let op = Op::create::<sqyre_domain::VariableDecl>(
+        sqyre_persist::InMacro {
+            macro_,
+            name: EntityName::<kind::Variable>::new("count"),
+        },
+        sqyre_domain::VariableDecl::default(),
+    );
+    assert!(app.core.commit(vec![op], &Path::root()));
+    app.refresh_derived();
+    let count = app.variable_rows[0].id;
+    app.selected_variable = Some(count);
+    app.macro_view = MacroCenterKind::Variables;
+    app.ensure_var_draft();
+    app.var_draft.as_mut().expect("draft").value.initial_value = "5".to_string();
+    app.recompute_var_dirty();
+    assert_refused_save_keeps_edits(&mut app, &variable_path(count), |app| {
+        let draft = app.var_draft.as_ref().expect("draft");
+        (app.var_dirty, draft.value.initial_value == "5")
+    });
 }

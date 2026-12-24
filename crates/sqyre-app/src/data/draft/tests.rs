@@ -6,9 +6,13 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::test_support::{
+    assert_refused_save_keeps_edits, commit_item, commit_mask, tagged_macro,
+};
+use crate::test_support::{
     commit_atlas_game, commit_bound_program, commit_program, fixture_app, open_data_editor,
 };
-use crate::view::data::{DataSelection, DataTab};
+use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::PageKind;
 
 #[test]
 fn data_editor_point_new_edit_and_save_in_its_bucket() {
@@ -356,4 +360,88 @@ fn enter_adds_each_of_a_programs_tags() {
     };
     let tags: Vec<&str> = draft.value.tags.iter().map(TagName::as_str).collect();
     assert_eq!(tags, ["Big Farm", "raid"]);
+}
+
+/// Change one field of the open draft, whichever kind it is.
+fn edit(draft: &mut DataDraft) {
+    use sqyre_domain::ScalarValue;
+    match draft {
+        DataDraft::Program(draft) => draft.value.window_title = "Lobby".to_string(),
+        DataDraft::Item(draft) => draft.value.tags = vec![TagName::new("ore")],
+        DataDraft::Point(draft) => draft.value.x = ScalarValue::Int(7),
+        DataDraft::SearchArea(draft) => draft.value.right_x = ScalarValue::Int(70),
+        DataDraft::Mask(draft) => draft.value.shape = sqyre_domain::MaskShape::Circle,
+        DataDraft::Atlas(draft) => draft.value.members[0].enabled = false,
+        DataDraft::OverlayButton(draft) => draft.value.icon = "lightning".to_string(),
+    }
+}
+
+/// The open draft's value as written.
+fn text(draft: &DataDraft) -> String {
+    match draft {
+        DataDraft::Program(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::Item(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::Point(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::SearchArea(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::Mask(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::Atlas(draft) => serde_yaml::to_string(&draft.value),
+        DataDraft::OverlayButton(draft) => serde_yaml::to_string(&draft.value),
+    }
+    .expect("encode")
+}
+
+/// Every kind the Data Editor edits keeps its edits over a save that
+/// did not land.
+#[test]
+fn a_refused_save_keeps_every_data_editor_edit() {
+    let (mut app, _dir) = fixture_app();
+    let (game, _, point, area) = commit_atlas_game(&mut app);
+    let item = commit_item(&mut app, game, "Gem");
+    let mask = commit_mask(&mut app, game, "Rim", Mask::default());
+    tagged_macro(&mut app, "Farm", &[]);
+    let target = app
+        .core
+        .library
+        .handle
+        .library()
+        .target::<kind::Program>(game);
+    let button = Op::create::<sqyre_domain::OverlayButton>(
+        InProgram {
+            program: target.expect("Game"),
+            at: (),
+            name: EntityName::new("Farm"),
+        },
+        sqyre_domain::OverlayButton::default(),
+    );
+    assert!(app.core.commit(vec![button], &Path::root()));
+    app.refresh_derived();
+    let library = app.core.library.handle.library().clone();
+    let (_, program) = library.programs().by_id(game).expect("Game");
+    let atlas = program.atlases.id(&NameKey::of("Grid")).expect("Grid");
+    let farm = program.overlay_buttons.id(&NameKey::of("Farm"));
+
+    app.apply(vec![Intent::Select(PageKind::Data.path())]);
+    let paths = [
+        program_path(game),
+        DataSelection::Item(item).path(game),
+        DataSelection::Point(point).path(game),
+        DataSelection::SearchArea(area).path(game),
+        DataSelection::Mask(mask).path(game),
+        DataSelection::Atlas(atlas).path(game),
+        DataSelection::OverlayButton(farm.expect("Farm's button")).path(game),
+    ];
+    for path in paths {
+        app.apply(vec![Intent::Select(path.clone())]);
+        app.ensure_data_draft();
+        let draft = app.data_draft.as_mut().expect("the draft opens");
+        let before = text(draft);
+        edit(draft);
+        let after = text(draft);
+        assert_ne!(before, after);
+        app.recompute_data_dirty();
+        assert_refused_save_keeps_edits(&mut app, &path, |app| {
+            let draft = app.data_draft.as_ref().expect("draft");
+            (app.data_dirty, text(draft) == after)
+        });
+    }
 }

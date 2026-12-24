@@ -188,6 +188,11 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/handle/tests.rs::renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back`
 - the one where a program is renamed while its icon folder cannot take the new name → nothing moved, db.yaml and the library are unchanged
   `Test: crates/sqyre-persist/src/handle/tests.rs::a_failed_file_step_moves_every_file_back_and_saves_nothing`
+- the one where an edited form is saved while db.yaml cannot be written → its edits stay and it still counts as unsaved, the problem shows on it, and saving again once it can be written lands them (every kind of form)
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_refused_save_keeps_the_macro_settings_edits`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_refused_save_keeps_the_action_edits`
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::a_refused_save_keeps_the_variable_edits`
+  `Test: crates/sqyre-app/src/data/draft/tests.rs::a_refused_save_keeps_every_data_editor_edit`
 - the one where db.yaml cannot be saved after the icons moved → the icons move back and the library is unchanged
   `Test: crates/sqyre-persist/src/handle/tests.rs::a_failed_save_after_the_files_moved_puts_them_back`
 - the one where item Bag is renamed Sack → its variant files move with it, and undo moves them back

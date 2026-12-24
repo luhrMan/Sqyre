@@ -6,6 +6,7 @@ use sqyre_domain::{kind, Action, ActionKind, EntityId, EntityName, ImageSearch, 
 use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
 
+use crate::test_support::assert_refused_save_keeps_edits;
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
 use crate::{env, view, SqyreApp};
 
@@ -1264,4 +1265,15 @@ fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
     )]);
     assert_ne!(app.selected_action, Some(find), "the new one is selected");
     assert_eq!(app.core.report.problems.lock().iter().count(), 0);
+}
+
+#[test]
+fn a_refused_save_keeps_the_action_edits() {
+    let (mut app, _dir, _, find) = app_with_macro();
+    app.draft.as_mut().expect("draft").value.flags.disabled = true;
+    app.recompute_draft_dirty();
+    assert_refused_save_keeps_edits(&mut app, &Path::action(find), |app| {
+        let draft = app.draft.as_ref().expect("draft");
+        (app.draft_dirty, draft.value.flags.disabled)
+    });
 }
