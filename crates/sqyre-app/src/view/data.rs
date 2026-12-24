@@ -318,7 +318,7 @@ impl View for ProgramListView<'_> {
             ProgramListRow::Loaded { id, .. } => Some(*id) == selected,
             ProgramListRow::Broken { name, .. } => selected_broken == Some(name.as_str()),
         });
-        let step = cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
+        let next = cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
             ProgramListRow::Loaded { id, name, problem } => {
                 let path = program_path(*id);
                 // The program's saved icon leads its row when it
@@ -350,13 +350,8 @@ impl View for ProgramListView<'_> {
                 outcome.focused
             }
         });
-        // ↑/↓ from a focused row (lists.md): step with wrap.
-        if step != 0 {
-            let next = match selected_index {
-                Some(current) => (current as i32 + step).rem_euclid(programs.len() as i32) as usize,
-                None if step > 0 => 0,
-                None => programs.len() - 1,
-            };
+        // ↑/↓ from a focused row (lists.md).
+        if let Some(next) = next {
             match &programs[next] {
                 ProgramListRow::Loaded { id, .. } => {
                     cx.intent(Intent::Select(program_path(*id)));
@@ -508,7 +503,7 @@ impl View for DataCenterView<'_> {
             return;
         }
         let mut hovered = None;
-        let step = cx.virtual_rows(total, selected_index, |cx, index| {
+        let next = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &rows[index];
             let is_selected = selected.as_ref() == Some(&row.path);
             let outcome = cx.marked_row(row.problem.as_ref(), |cx| {
@@ -523,13 +518,8 @@ impl View for DataCenterView<'_> {
             outcome.focused
         });
         cx.track_hover(self.hovered, hovered);
-        // ↑/↓ from a focused row (lists.md): step with wrap.
-        if step != 0 {
-            let next = match selected_index {
-                Some(current) => (current as i32 + step).rem_euclid(rows.len() as i32) as usize,
-                None if step > 0 => 0,
-                None => rows.len() - 1,
-            };
+        // ↑/↓ from a focused row (lists.md).
+        if let Some(next) = next {
             cx.intent(Intent::Select(rows[next].path.clone()));
         }
         self.show_confirm_delete(cx);

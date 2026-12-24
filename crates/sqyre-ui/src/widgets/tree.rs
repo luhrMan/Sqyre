@@ -643,25 +643,16 @@ where
                 crate::view::take_key(&mut i.events, egui::Key::ArrowUp);
             });
             let visible = visible_selectable(rows, &|row| open_of(&state, row));
-            if !visible.is_empty() {
-                let current = main
-                    .and_then(|sel| visible.iter().position(|node| node == sel))
-                    .or_else(|| {
-                        state
-                            .selected()
-                            .first()
-                            .and_then(|sel| visible.iter().position(|node| node == sel))
-                    });
-                let target = match current {
-                    Some(index) => visible
-                        [(index as i32 + step).rem_euclid(visible.len() as i32) as usize]
-                        .clone(),
-                    None if step > 0 => visible[0].clone(),
-                    None => visible
-                        .last()
-                        .expect("visible selectable rows are nonempty")
-                        .clone(),
-                };
+            let current = main
+                .and_then(|sel| visible.iter().position(|node| node == sel))
+                .or_else(|| {
+                    state
+                        .selected()
+                        .first()
+                        .and_then(|sel| visible.iter().position(|node| node == sel))
+                });
+            if let Some(next) = super::list::stepped(current, step, visible.len()) {
+                let target = visible[next].clone();
                 state.set_one_selected(target.clone());
                 outcome.selected = vec![target.clone()];
                 reveal = Some(target);

@@ -256,6 +256,34 @@ fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
     );
 }
 
+/// A section opened from outside the page may be one the search hides:
+/// no shown row is selected, so ↓ starts at the first (lists.md).
+#[test]
+fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
+    use sqyre_ui::test::TestKey;
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "advanced");
+    harness.run_steps(2);
+    let shown = harness.state().settings_sections.clone();
+    assert!(shown.len() > 1, "there is a second row to land on");
+    for (key, expected) in [
+        (TestKey::ArrowDown, shown[0]),
+        (TestKey::ArrowUp, shown[shown.len() - 1]),
+    ] {
+        harness.state_mut().selected_section = SettingsSection::Sound;
+        harness.run_steps(1);
+        harness.focus_label(shown[0].label());
+        harness.run_steps(1);
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(harness.state().selected_section, expected);
+    }
+}
+
 /// The zoom shortcuts edit the UI scale a tenth at a time, within its range.
 #[test]
 fn zoom_shortcuts_edit_the_ui_scale() {

@@ -42,7 +42,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Selection and keys
 
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
-- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
+- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
 
 ## Examples
 
@@ -119,6 +119,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
   `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+- the one where the settings search hides the selected section, and ↓ or ↑ is pressed on a shown one → ↓ selects the first section shown and ↑ the last
+  `Test: crates/sqyre-app/src/settings/tests.rs::arrows_start_at_the_ends_when_the_search_hides_the_section`
 - the one where seven items stand three to a grid row and ↓, ↑, → and ← are pressed → ↓ and ↑ stay in the column and wrap within it, → from the last item reaches the first, and ← goes back
   `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_and_wrap`
 - the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window

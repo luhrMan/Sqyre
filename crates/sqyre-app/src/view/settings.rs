@@ -247,25 +247,11 @@ impl View for SettingsSectionsView<'_> {
         }
         if any_focused {
             let current = self.sections.iter().position(|s| *s == self.selected);
-            if let Some(next) = stepped_row(cx, current, self.sections.len()) {
+            if let Some(next) = cx.step_row(current, self.sections.len()) {
                 cx.intent(Intent::Select(self.sections[next].path()));
             }
         }
     }
-}
-
-/// Where ↑/↓ moves the selection of a focused list of `len` rows
-/// (`lists.md`): a step, wrapping at the ends.
-fn stepped_row(cx: &mut ShowCx<'_>, current: Option<usize>, len: usize) -> Option<usize> {
-    let presses = cx.key_presses();
-    let step = if presses.down {
-        1
-    } else if presses.up {
-        -1
-    } else {
-        return None;
-    };
-    Some((current.unwrap_or(0) as i32 + step).rem_euclid(len as i32) as usize)
 }
 
 /// One action type in the Action defaults section.
@@ -306,7 +292,7 @@ impl View for DefaultTypesView<'_> {
             }
             if any_focused {
                 let current = self.rows.iter().position(|row| row.selected);
-                if let Some(next) = stepped_row(cx, current, self.rows.len()) {
+                if let Some(next) = cx.step_row(current, self.rows.len()) {
                     cx.intent(Intent::Select(path(&self.rows[next])));
                 }
             }

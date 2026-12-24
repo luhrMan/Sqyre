@@ -105,7 +105,7 @@ pub(crate) fn virtual_list(
     row_height: Points,
     selected: Option<usize>,
     mut render_row: impl FnMut(&mut egui::Ui, usize) -> bool,
-) -> i32 {
+) -> Option<i32> {
     let scroll_id = ui.make_persistent_id("virtual-list-scroll");
     let prev_selected: Option<usize> =
         super::coord::temp_state(ui.ctx(), scroll_id.with("selected"));
@@ -140,14 +140,32 @@ pub(crate) fn virtual_list(
         output.inner_rect.height(),
     );
     if any_focused {
-        if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowDown)) {
-            return 1;
-        }
-        if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowUp)) {
-            return -1;
-        }
+        take_arrow(ui)
+    } else {
+        None
     }
-    0
+}
+
+/// The row a `step` of ∓1 reaches from `current` among `len`, wrapping
+/// at the ends (`lists.md`): from none, the first going down and the
+/// last going up. `None` when there are no rows.
+pub(crate) fn stepped(current: Option<usize>, step: i32, len: usize) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    Some(match current {
+        Some(current) => (current as i32 + step).rem_euclid(len as i32) as usize,
+        None if step > 0 => 0,
+        None => last,
+    })
+}
+
+/// Take a ↓ (1) or ↑ (−1) press.
+pub(crate) fn take_arrow(ui: &egui::Ui) -> Option<i32> {
+    let take = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
+    if take(egui::Key::ArrowDown) {
+        Some(1)
+    } else {
+        take(egui::Key::ArrowUp).then_some(-1)
+    }
 }
 
 /// Name order in a named list's search row (lists.md): A–Z by

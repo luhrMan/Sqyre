@@ -296,11 +296,11 @@ fn completion_menu(
     if selected >= suggestions.len() {
         selected = suggestions.len() - 1;
     }
-    if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowDown)) {
-        selected = (selected + 1) % suggestions.len();
-        super::coord::set_temp_state(ui.ctx(), id.with("selected"), selected);
-    } else if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::ArrowUp)) {
-        selected = (selected + suggestions.len() - 1) % suggestions.len();
+    let step = super::list::take_arrow(ui);
+    if let Some(next) =
+        step.and_then(|s| super::list::stepped(Some(selected), s, suggestions.len()))
+    {
+        selected = next;
         super::coord::set_temp_state(ui.ctx(), id.with("selected"), selected);
     }
     let mut picked: Option<String> = None;

@@ -1322,25 +1322,29 @@ impl<'a> ShowCx<'a> {
         outcome
     }
 
+    /// The row ↑/↓ moves the selection to in a short list of `len`
+    /// rows, one of which holds the focus (`lists.md`).
+    pub fn step_row(&mut self, selected: Option<usize>, len: usize) -> Option<usize> {
+        widgets::list::stepped(selected, widgets::list::take_arrow(self.ui)?, len)
+    }
+
     /// A long list over cached rows: only the visible window is
     /// laid out, each row scoped by its index segment. `render`
     /// returns whether its row holds the keyboard focus.
     /// `selected` is the selected row's index, for
-    /// scroll-into-view (`lists.md`). Returns the arrow step
-    /// (+1/−1) taken while a row held focus, 0 when none: the
-    /// caller applies it over its selectable rows, wrapping
-    /// and skipping what cannot be selected. Enter opens the
+    /// scroll-into-view (`lists.md`). Returns the row ↑/↓ moves the
+    /// selection to while a row holds focus. Enter opens the
     /// focused row by egui's own activation.
     pub fn virtual_rows(
         &mut self,
         total: usize,
         selected: Option<usize>,
         mut render: impl FnMut(&mut ShowCx<'_>, usize) -> bool,
-    ) -> i32 {
+    ) -> Option<usize> {
         let path = self.path.clone();
         let (ui, view_cx, intents, theme, place, textures) = self.parts();
         let row_height = ui.spacing().interact_size.y;
-        widgets::list::virtual_list(
+        let step = widgets::list::virtual_list(
             ui,
             total,
             widgets::drawn::Points::measured(row_height),
@@ -1357,7 +1361,8 @@ impl<'a> ShowCx<'a> {
                 );
                 render(&mut inner, index)
             },
-        )
+        );
+        widgets::list::stepped(selected, step?, total)
     }
 
     /// A long grid of `len` item cells (`lists.md`), each with its
@@ -1421,10 +1426,10 @@ impl<'a> ShowCx<'a> {
         let step =
             i32::from(pressed(egui::Key::ArrowRight)) - i32::from(pressed(egui::Key::ArrowLeft));
         match (selected, rows, step) {
-            (_, 0, 0) => None,
+            (_, None, 0) => None,
             (None, _, _) => Some(0),
-            (Some(current), 0, step) => Some(icon_grid::cell_step(current, len, step)),
-            (Some(current), rows, _) => Some(icon_grid::row_step(current, len, cols, rows)),
+            (Some(_), None, step) => widgets::list::stepped(selected, step, len),
+            (Some(current), Some(rows), _) => Some(icon_grid::row_step(current, len, cols, rows)),
         }
     }
 
@@ -1647,9 +1652,6 @@ impl<'a> ShowCx<'a> {
                     egui::Key::Z if command && modifiers.shift => presses.redo = true,
                     egui::Key::A if command => presses.add_action = true,
                     egui::Key::Delete => presses.delete = true,
-                    egui::Key::ArrowUp => presses.up = true,
-                    egui::Key::ArrowDown => presses.down = true,
-                    egui::Key::Enter => presses.enter = true,
                     egui::Key::Escape => presses.escape = true,
                     _ => {}
                 }
@@ -1767,24 +1769,13 @@ impl<'a> ShowCx<'a> {
             escape_clear = true;
         }
         let mut outcome = PaletteOutcome::Open;
-        let (step, enter) = self.ui.input_mut(|i| {
-            if take_key(&mut i.events, egui::Key::ArrowUp) {
-                (Some(-1i32), false)
-            } else if take_key(&mut i.events, egui::Key::ArrowDown) {
-                (Some(1i32), false)
-            } else {
-                (None, take_key(&mut i.events, egui::Key::Enter))
-            }
-        });
-        if let Some(step) = step {
-            if rows.is_empty() {
-                *selected = 0;
-            } else {
-                // ↑/↓ wrap (lists.md), as every list's keys do.
-                *selected = (*selected as i32 + step).rem_euclid(rows.len() as i32) as usize;
-            }
+        if let Some(step) = widgets::list::take_arrow(self.ui) {
+            *selected = widgets::list::stepped(Some(*selected), step, rows.len()).unwrap_or(0);
             outcome = PaletteOutcome::Moved;
-        } else if enter {
+        } else if self
+            .ui
+            .input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
+        {
             if rows.is_empty() {
                 return PaletteOutcome::Open;
             }
@@ -2159,9 +2150,6 @@ pub struct KeyPresses {
     pub add_action: bool,
     /// The Delete key, on a selection.
     pub delete: bool,
-    pub up: bool,
-    pub down: bool,
-    pub enter: bool,
     pub escape: bool,
 }
 

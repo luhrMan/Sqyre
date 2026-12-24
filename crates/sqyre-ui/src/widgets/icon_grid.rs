@@ -51,12 +51,6 @@ pub(crate) fn row_step(current: usize, len: usize, cols: usize, rows: i32) -> us
     column + row.rem_euclid(column_len as i32) as usize * cols
 }
 
-/// The cell ← / → (`step` of ∓1) reaches from `current`, wrapping
-/// at the ends.
-pub(crate) fn cell_step(current: usize, len: usize, step: i32) -> usize {
-    (current as i32 + step).rem_euclid(len as i32) as usize
-}
-
 /// Which of `count` variants of `name` shows at `seconds`: each in
 /// turn, one a second. Items start at different variants, so a grid
 /// does not show every Original at once.
@@ -213,6 +207,7 @@ fn tint_color(theme: &Theme, tint: TargetTint) -> Option<egui::Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::list::stepped;
 
     #[test]
     fn variants_take_turns_each_second() {
@@ -236,8 +231,8 @@ mod tests {
         assert_eq!(row_step(0, 7, 3, -1), 6);
         assert_eq!(row_step(6, 7, 3, 1), 0);
         assert_eq!(row_step(1, 2, 3, 1), 1, "one row has nowhere to go");
-        assert_eq!(cell_step(6, 7, 1), 0);
-        assert_eq!(cell_step(0, 7, -1), 6);
+        assert_eq!(stepped(Some(6), 1, 7), Some(0));
+        assert_eq!(stepped(Some(0), -1, 7), Some(6));
     }
 
     #[test]
