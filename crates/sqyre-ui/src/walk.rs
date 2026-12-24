@@ -47,6 +47,18 @@ impl ShowCx<'_> {
         widgets::picker(ui, textures, label, current, &options)
     }
 
+    /// A choice among `options`, showing `current`: the chosen one's wire
+    /// text, when one was picked this frame.
+    pub fn choice(
+        &mut self,
+        label: &str,
+        current: &str,
+        options: &[crate::RefOption],
+    ) -> Option<String> {
+        let (ui, _cx, _intents, _theme, _place, textures) = self.parts();
+        widgets::picker(ui, textures, label, current, options)
+    }
+
     /// A reference choice by kind (the pickers' options `ViewCx`
     /// derived): the chosen option's wire text, when one was picked
     /// this frame.
@@ -773,7 +785,7 @@ fn coord_edit(
     };
     let options = cx.ref_options(kind);
     let mut changed;
-    let picked;
+    let slot;
     let pick;
     {
         let (ui, view_cx, _intents, _theme, _place, textures) = cx.parts();
@@ -784,14 +796,17 @@ fn coord_edit(
         }
         let reserve = widgets::bare_icon_width(ui) * 2.0;
         changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-        picked = widgets::picker_slot(ui, textures, spec.label, &options);
+        slot = widgets::picker_slot(ui, textures, spec.label, &options);
         pick = widgets::icon_button(
             ui,
             &ButtonIcon::Glyph(glyph::MAP_PIN),
             &format!("Pick {} on screen", spec.label),
         );
     }
-    if let Some(wire) = picked {
+    if let Some(wire) = slot.hovered {
+        cx.intent(Intent::Preview(kind, wire));
+    }
+    if let Some(wire) = slot.picked {
         set(&wire);
         changed = true;
     } else if changed {

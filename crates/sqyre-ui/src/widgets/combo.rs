@@ -59,7 +59,7 @@ pub(crate) fn picker_slot(
     textures: &mut TextureStore,
     label: &str,
     options: &[RefOption],
-) -> Option<String> {
+) -> PickerSlot {
     let anchor = super::icon_only_response(
         ui,
         &super::icon::ButtonIcon::Glyph(super::icon::glyph::MAGNIFYING_GLASS),
@@ -68,12 +68,27 @@ pub(crate) fn picker_slot(
     );
     let id = ui.make_persistent_id(("sqyre-picker-slot", label));
     let mut picked = None;
+    let mut hovered: Option<String> = None;
     surface::Surface::menu(id, &anchor).show(ui, |ui| {
         for option in options {
-            option_row(ui, textures, option, &mut picked);
+            if option_row(ui, textures, option, &mut picked).hovered() {
+                hovered = Some(option.wire.clone());
+            }
         }
     });
-    picked
+    // Another frame when it moved on, for what the app shows about it.
+    if super::coord::temp_state::<Option<String>>(ui.ctx(), id) != hovered {
+        super::coord::set_temp_state(ui.ctx(), id, hovered.clone());
+        ui.ctx().request_repaint();
+    }
+    PickerSlot { picked, hovered }
+}
+
+/// What a [`picker_slot`] did this frame, as options' wire texts.
+pub(crate) struct PickerSlot {
+    pub picked: Option<String>,
+    /// The option under the pointer.
+    pub hovered: Option<String>,
 }
 
 /// One picker-menu row: the saved icon beside the
@@ -88,7 +103,7 @@ fn option_row(
     textures: &mut TextureStore,
     option: &RefOption,
     picked: &mut Option<String>,
-) {
+) -> egui::Response {
     crate::layout::centred_row(ui, |ui| {
         if let Some(tex) = option
             .saved_icon
@@ -102,7 +117,8 @@ fn option_row(
             *picked = Some(option.wire.clone());
             surface::close_popups(ui.ctx());
         }
-    });
+        row
+    })
 }
 
 /// The text the picker button shows for `current`.

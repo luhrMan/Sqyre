@@ -67,6 +67,9 @@ impl From<ActionIconSpec> for ButtonIcon {
 pub mod glyph {
     use egui_phosphor::regular;
 
+    pub const ARCHIVE: &str = regular::ARCHIVE;
+    pub const DOWNLOAD_SIMPLE: &str = regular::DOWNLOAD_SIMPLE;
+    pub const UPLOAD_SIMPLE: &str = regular::UPLOAD_SIMPLE;
     pub const ARROW_CLOCKWISE: &str = regular::ARROW_CLOCKWISE;
     pub const ARROW_COUNTER_CLOCKWISE: &str = regular::ARROW_COUNTER_CLOCKWISE;
     pub const BRACKETS_CURLY: &str = regular::BRACKETS_CURLY;
@@ -76,13 +79,22 @@ pub mod glyph {
     pub const CHECK: &str = regular::CHECK;
     pub const COMMAND: &str = regular::COMMAND;
     pub const COPY: &str = regular::COPY;
+    pub const SCISSORS: &str = regular::SCISSORS;
+    pub const CLIPBOARD: &str = regular::CLIPBOARD;
     pub const ERASER: &str = regular::ERASER;
+    pub const STAR: &str = regular::STAR;
     pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
     pub const FOLDER: &str = regular::FOLDER;
+    pub const FOLDER_OPEN: &str = regular::FOLDER_OPEN;
     pub const GEAR: &str = regular::GEAR;
     pub const HOUSE: &str = regular::HOUSE;
     pub const IMAGE: &str = regular::IMAGE;
     pub const MAGNIFYING_GLASS: &str = regular::MAGNIFYING_GLASS;
+    pub const ARROWS_IN_SIMPLE: &str = regular::ARROWS_IN_SIMPLE;
+    pub const ARROWS_OUT_SIMPLE: &str = regular::ARROWS_OUT_SIMPLE;
+    pub const CAMERA: &str = regular::CAMERA;
+    pub const CROSSHAIR: &str = regular::CROSSHAIR;
+    pub const PAUSE: &str = regular::PAUSE;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;
     pub const PLAY: &str = regular::PLAY;

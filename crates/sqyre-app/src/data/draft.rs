@@ -60,7 +60,7 @@ impl DataDraft {
     }
 
     /// What it edits.
-    fn edits(&self) -> DataDesired {
+    pub(crate) fn edits(&self) -> DataDesired {
         DataDesired::Entity(match self {
             Self::Program(open) => return DataDesired::Program(open.id()),
             Self::Item(open) => DataSelection::Item(open.id()),
@@ -132,6 +132,7 @@ impl SqyreApp {
     pub(crate) fn desired_data(&self) -> Option<DataDesired> {
         match self.data_tab {
             DataTab::Programs => self.selected_program.map(DataDesired::Program),
+            tab if tab.is_tool() => None,
             _ => self
                 .selected_data
                 .filter(|sel| sel.tab() == self.data_tab)

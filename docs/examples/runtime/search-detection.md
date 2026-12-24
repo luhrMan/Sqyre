@@ -13,10 +13,14 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 - A capture or resolve failure is a miss (logged, then retried), not an abort of the macro.
 - A blank detection action searches `General~Monitor 1 Center Square`: a centered square covering 25% of monitor 1's area.
 - A search reuses the last result when the frame and region have not changed, and takes a fresh frame after input that may have changed the screen.
+- A search looks for an image as it was last saved: a new picture saved over an old one is the one the next search uses.
 - Find Pixel's target colour is a colour (`#RRGGBB`, `#RGB` or `#AARRGGBB`, with or without `#`, any case; saved as `rrggbb`) or one `{variable}` whose value is a colour when the search runs; a value that is not one is a run error. Other text is reported by validation, saving included.
 
 ## Examples
 
+- the one where an icon is searched for, then another picture is saved over it → the next search looks for the new picture  
+  `Test: crates/sqyre-vision/src/ports/search_tests.rs::a_replaced_icon_is_searched_for_once_the_old_one_is_forgotten`  
+  `Test: crates/sqyre-app/src/tests.rs::a_library_change_forgets_the_searched_templates`
 - the one where a Find Pixel colour is "#FFF", "#00ffffff", "{Shade}", "red" or "#{Shade}" → the first two are white, saved as `ffffff`; the third is a variable; the last two are kept as written  
   `Test: crates/sqyre-domain/src/color.rs::a_colour_is_a_literal_or_one_variable`  
   `Test: crates/sqyre-domain/src/color.rs::colour_wire_round_trip`

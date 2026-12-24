@@ -251,12 +251,12 @@ impl TrashDir {
         }
     }
 
-    fn path(&self) -> PathBuf {
+    pub(crate) fn path(&self) -> PathBuf {
         self.data.join(TRASH_FOLDER).join(&self.name)
     }
 
     /// The folder, made when first needed.
-    fn ensure(&self) -> std::result::Result<PathBuf, FileError> {
+    pub(crate) fn ensure(&self) -> std::result::Result<PathBuf, FileError> {
         let path = self.path();
         fs::create_dir_all(&path).map_err(|source| FileError::Io {
             action: FileAction::CreateFolder,

@@ -100,6 +100,8 @@ pub struct SettingsPageView<'a> {
     /// Panic-key capture state (General section, basic side).
     pub panic_capturing: &'a mut bool,
     pub panic_captured: &'a mut Option<String>,
+    pub data_tools: DataToolsView,
+    pub update: UpdateView,
     /// The Permissions section's content (probe rows, not a
     /// settings group), when it is the selected section.
     pub permissions: Option<PermissionsView<'a>>,
@@ -159,7 +161,7 @@ impl View for SettingsPageView<'_> {
             group,
             advanced: false,
             panic: panic_row,
-            reload: selected == SettingsSection::Data,
+            data: (selected == SettingsSection::Data).then_some((&self.data_tools, &self.update)),
         };
         cx.place(sqyre_ui::Place::Center, Segment::Named("basic"), &mut basic);
         let group: &mut dyn sqyre_domain::Visit = match selected {
@@ -174,7 +176,7 @@ impl View for SettingsPageView<'_> {
             group,
             advanced: true,
             panic: None,
-            reload: false,
+            data: None,
         };
         cx.place(
             sqyre_ui::Place::Right,
@@ -364,7 +366,7 @@ pub struct SettingsSectionFormView<'a> {
     pub group: &'a mut dyn sqyre_domain::Visit,
     pub advanced: bool,
     pub panic: Option<PanicKeyRowView<'a>>,
-    pub reload: bool,
+    pub data: Option<(&'a DataToolsView, &'a UpdateView)>,
 }
 
 impl View for SettingsSectionFormView<'_> {
@@ -378,11 +380,122 @@ impl View for SettingsSectionFormView<'_> {
             if let Some(panic) = self.panic.as_mut() {
                 panic.show(cx);
             }
-            if self.reload
-                && cx.icon_button(ButtonIcon::Glyph(glyph::ARROW_CLOCKWISE), "Reload library")
-            {
-                let path = cx.child_path(Segment::Field("settings-reload"));
-                cx.intent(Intent::Edited(path));
+            if let Some((data, update)) = self.data {
+                data.show(cx);
+                update.show(cx);
+            }
+        });
+    }
+}
+
+/// A button that sends `field`, off while `blocked` says why.
+fn tool_button(
+    cx: &mut ShowCx<'_>,
+    icon: &'static str,
+    label: &str,
+    blocked: Option<&str>,
+    field: &'static str,
+) {
+    let why = blocked.unwrap_or("");
+    if cx.icon_button_enabled(ButtonIcon::Glyph(icon), label, blocked.is_none(), why) {
+        let path = cx.child_path(Segment::Field(field));
+        cx.intent(Intent::Edited(path));
+    }
+}
+
+/// The Data section's part about updates.
+pub struct UpdateView {
+    /// The version that is running.
+    pub version: &'static str,
+    pub status: String,
+    pub can_check: bool,
+    pub can_install: bool,
+    pub can_restart: bool,
+    pub running: bool,
+}
+
+impl UpdateView {
+    fn show(&self, cx: &mut ShowCx<'_>) {
+        cx.text(&format!("Sqyre {}", self.version));
+        cx.text(&self.status);
+        cx.horizontal(|cx| {
+            let icon = glyph::ARROW_CLOCKWISE;
+            if self.can_check {
+                tool_button(cx, icon, "Look for updates", None, "update-check");
+            }
+            if self.can_install {
+                let icon = glyph::DOWNLOAD_SIMPLE;
+                tool_button(cx, icon, "Download and install", None, "update-install");
+            }
+            if self.can_restart {
+                let running = self.running.then_some("Stop the run first");
+                tool_button(cx, icon, "Restart Sqyre", running, "update-restart");
+            }
+        });
+    }
+}
+
+/// The Data section's own part: where the data is, and its backups.
+pub struct DataToolsView {
+    pub data_folder: String,
+    pub backups_folder: String,
+    /// The backups folder is one the user chose.
+    pub folder_chosen: bool,
+    pub last_backup: String,
+    /// A backup, or a dialog of this section's, is under way.
+    pub busy: bool,
+    pub running: bool,
+}
+
+impl DataToolsView {
+    fn show(&self, cx: &mut ShowCx<'_>) {
+        let busy = self.busy.then_some("Wait for the one under way");
+        let running = self.running.then_some("Stop the run first");
+        cx.text(&format!("Data folder: {}", self.data_folder));
+        cx.horizontal(|cx| {
+            tool_button(
+                cx,
+                glyph::FOLDER_OPEN,
+                "Open data folder",
+                None,
+                "data-folder-open",
+            );
+            tool_button(
+                cx,
+                glyph::ARROW_CLOCKWISE,
+                "Reload library",
+                None,
+                "settings-reload",
+            );
+        });
+        cx.text(&format!("Backups folder: {}", self.backups_folder));
+        cx.text(&self.last_backup);
+        cx.horizontal(|cx| {
+            tool_button(cx, glyph::ARCHIVE, "Back up now", busy, "backup-now");
+            tool_button(
+                cx,
+                glyph::UPLOAD_SIMPLE,
+                "Restore from backup",
+                running.or(busy),
+                "backup-restore",
+            );
+            // Android has no folder a backup could be written to by path.
+            #[cfg(not(target_os = "android"))]
+            tool_button(
+                cx,
+                glyph::FOLDER,
+                "Choose backups folder",
+                busy,
+                "backup-folder",
+            );
+            if self.folder_chosen {
+                tool_button(
+                    cx,
+                    glyph::ERASER,
+                    "Use the default backups folder",
+                    busy,
+                    "backup-folder-default",
+                );
             }
         });
     }

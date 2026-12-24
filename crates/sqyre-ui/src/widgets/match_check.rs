@@ -8,7 +8,7 @@
 //! the Data Editor page; this view only presents a result.
 
 use sqyre_domain::{MatchMap, MatchMethod};
-use sqyre_ports::Hit;
+use sqyre_ports::{Hit, ImageBuf};
 use sqyre_theme::Theme;
 
 use super::drawn::{Measured, Pen, Points};
@@ -239,6 +239,21 @@ impl HeatmapStampMap {
         }
     }
 
+    /// This map with a display no wider or taller than `side`, the most
+    /// the GPU takes: a picture of several monitors can be more.
+    fn within(self, side: usize) -> Self {
+        let longest = self.display_w.max(self.display_h);
+        if longest <= side {
+            return self;
+        }
+        let shrink = |length: usize| (length * side / longest).max(1);
+        Self {
+            display_w: shrink(self.display_w),
+            display_h: shrink(self.display_h),
+            ..self
+        }
+    }
+
     /// Map a match-space peak into display underlay pixels.
     pub(crate) fn match_to_display(self, mx: i32, my: i32) -> (i32, i32) {
         let Self {
@@ -462,6 +477,7 @@ struct BuiltMatch {
     summary: MatchSummary,
     matches: Vec<ToleranceMatch>,
     heatmap: egui::TextureHandle,
+    underlay: Option<egui::TextureHandle>,
     scoring: Scoring,
     stamp: HeatmapStampMap,
     template_size: (u32, u32),
@@ -481,6 +497,14 @@ struct BuiltKey {
     middle: u32,
     last: u32,
     hits: usize,
+}
+
+/// What a search found, and the region it looked in.
+struct Found<'a> {
+    map: &'a MatchMap,
+    hits: &'a [Hit],
+    template_size: (u32, u32),
+    underlay: Option<&'a ImageBuf>,
 }
 
 /// The preview's cache and hover: view state owned by the showing
@@ -504,12 +528,16 @@ impl MatchCheckState {
     fn ensure(
         &mut self,
         ctx: &egui::Context,
-        map: &MatchMap,
-        hits: &[Hit],
-        template_size: (u32, u32),
+        found: &Found<'_>,
         scoring: Scoring,
         stamp: HeatmapStampMap,
     ) -> BuiltMatch {
+        let Found {
+            map,
+            hits,
+            template_size,
+            underlay,
+        } = *found;
         let key = BuiltKey {
             map_w: map.width,
             map_h: map.height,
@@ -556,6 +584,18 @@ impl MatchCheckState {
             summary,
             matches,
             heatmap,
+            underlay: underlay.map(|region| {
+                // Built with the match, so a picture looked at again and
+                // again leaves no texture behind.
+                let shown = (stamp.display_w as u32, stamp.display_h as u32);
+                let image = if shown == (region.width(), region.height()) {
+                    let size = [stamp.display_w, stamp.display_h];
+                    egui::ColorImage::from_rgb(size, region.rgb())
+                } else {
+                    shrunk(region, shown)
+                };
+                ctx.load_texture("match-check-underlay", image, egui::TextureOptions::LINEAR)
+            }),
             scoring,
             stamp,
             template_size,
@@ -563,6 +603,20 @@ impl MatchCheckState {
         self.built = Some(built.clone());
         built
     }
+}
+
+/// `region` at a smaller size.
+fn shrunk(region: &ImageBuf, (width, height): (u32, u32)) -> egui::ColorImage {
+    let from = image::FlatSamples {
+        samples: region.rgb(),
+        layout: image::flat::SampleLayout::row_major_packed(3, region.width(), region.height()),
+        color_hint: None,
+    };
+    let from = from
+        .as_view::<image::Rgb<u8>>()
+        .expect("an image's bytes are its size");
+    let to = image::imageops::thumbnail(&from, width, height);
+    egui::ColorImage::from_rgb([width as usize, height as usize], to.as_raw())
 }
 
 /// The Match Check preview over one search result: captured region
@@ -576,7 +630,8 @@ pub struct MatchCheckView<'a> {
     pub template_size: (u32, u32),
     pub scoring: Scoring,
     pub stamp: HeatmapStampMap,
-    pub underlay_bytes: Option<&'a [u8]>,
+    /// The region searched.
+    pub underlay: Option<&'a ImageBuf>,
     pub zoom: &'a mut ImageViewState,
     pub state: &'a mut MatchCheckState,
 }
@@ -585,11 +640,15 @@ impl View for MatchCheckView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let theme: &Theme = cx.theme();
         let (ui, _view_cx, _intents, _theme, _place, textures) = cx.parts();
+        self.stamp = self.stamp.within(ui.ctx().input(|i| i.max_texture_side));
         let built = self.state.ensure(
             ui.ctx(),
-            self.map,
-            self.hits,
-            self.template_size,
+            &Found {
+                map: self.map,
+                hits: self.hits,
+                template_size: self.template_size,
+                underlay: self.underlay,
+            },
             self.scoring,
             self.stamp,
         );
@@ -597,9 +656,7 @@ impl View for MatchCheckView<'_> {
         let box_size = egui::vec2(available, (available * 0.75).clamp(80.0, 240.0));
         let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Match check"));
-        let underlay = self
-            .underlay_bytes
-            .and_then(|bytes| textures.bytes(ui.ctx(), "match-check-underlay", bytes));
+        let underlay = built.underlay.clone();
         let content = super::image_view::paint_image(
             ui.painter(),
             textures,
@@ -843,6 +900,16 @@ mod tests {
             height: h,
             scores: scores.to_vec(),
         }
+    }
+
+    #[test]
+    fn a_picture_wider_than_the_gpu_takes_is_shown_smaller_and_still_lines_up() {
+        let wide = HeatmapStampMap::display_space(4000, 1000).within(2000);
+        assert_eq!((wide.display_w, wide.display_h), (2000, 500));
+        assert_eq!(wide.match_to_display(1000, 500), (500, 250));
+        assert_eq!(wide.display_to_match(500, 250), Some((1000, 500)));
+        let region = ImageBuf::new(4, 2, vec![90u8; 24]).expect("image");
+        assert_eq!(shrunk(&region, (2, 1)).resolution(), [2, 1]);
     }
 
     #[test]

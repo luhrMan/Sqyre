@@ -9,8 +9,8 @@ use super::{DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
 
 use crate::data::draft::DataDraft;
 use sqyre_domain::{
-    kind, CoordRef, Coordinates, EntityName, EntityRef, MonitorSlot, NameKey, OverlayButton,
-    PointTarget, Program, Resolution, ScalarValue,
+    kind, CoordRef, Coordinates, EntityName, EntityRef, MonitorSlot, NameKey, OverlayButton, Point,
+    PointTarget, Program, Resolution, ScalarValue, SearchArea,
 };
 use sqyre_executor::Launch;
 use sqyre_overlay::{HubAction, OverlayClick, OverlaySnapshot, ResolvedButton};
@@ -19,7 +19,7 @@ use sqyre_ports::{DesktopRect, OverlayDetection, WindowBinding};
 use sqyre_ui::Path;
 
 /// Live placement facts a snapshot rebuild resolves against.
-struct PlaceCtx {
+pub(crate) struct PlaceCtx {
     monitors: Vec<sqyre_ports::Monitor>,
     primary: Option<Resolution>,
     live_scale: f64,
@@ -27,7 +27,7 @@ struct PlaceCtx {
 }
 
 /// A search area's edges: left, top, right, bottom in desktop pixels.
-type Edges = (i32, i32, i32, i32);
+pub(crate) type Edges = (i32, i32, i32, i32);
 
 impl SqyreApp {
     /// Per-frame overlay step: rebuild the snapshot only when a
@@ -70,7 +70,12 @@ impl SqyreApp {
             self.overlay.sync(&snapshot);
         }
         #[cfg(any(target_os = "linux", target_os = "windows"))]
-        self.sync_recording_host();
+        {
+            self.sync_recording_host();
+            let follow = self.core.settings.value.runtime.hotkey_tags_while_focused;
+            let window = self.overlay.focused_program_window(follow);
+            self.follow_focused_window(window);
+        }
         self.drain_overlay_queues();
     }
 
@@ -105,6 +110,7 @@ impl SqyreApp {
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn sync_recording_host(&mut self) {
+        let preview = self.previewed_place();
         let pinned = self.outlined_find_rect();
         let points: Vec<(i32, i32)> = self
             .core
@@ -122,7 +128,7 @@ impl SqyreApp {
             .sync(sqyre_overlay::recording::RecordingSync {
                 screen_click: &self.core.platform.bridges.screen_click,
                 recording: Some(&self.core.platform.bridges.recording),
-                preview: None,
+                preview,
                 pinned_find: pinned,
                 recorded_points: &points,
             });
@@ -185,14 +191,11 @@ impl SqyreApp {
                 self.show_page(PageKind::Data);
                 self.select(&DataTab::SearchAreas.path());
             }
-            HubAction::ScreenCap | HubAction::ToggleWindow => {
-                // No screen-capture or window-toggle service exists in
-                // the new ports yet (deferred with image picking);
-                // the satellite is absent in effect, never stubbed.
-                sqyre_ports::diag::note(&format!(
-                    "overlay: hub satellite {action:?} has no service yet"
-                ));
+            HubAction::ScreenCap => {
+                self.show_page(PageKind::Data);
+                self.select(&DataTab::ScreenCap.path());
             }
+            HubAction::ToggleWindow => self.set_tray_visible(self.tray_hidden),
         }
         self.overlay_dirty = true;
     }
@@ -270,13 +273,9 @@ impl SqyreApp {
         }
     }
 
-    /// The app-resolved snapshot: every enabled button with its
-    /// desktop position, gate rectangle, and program binding, the
-    /// hub's rested satellites, and the editor preview while the
-    /// Overlay Buttons tab shows a selected button.
-    fn build_overlay_snapshot(&self) -> OverlaySnapshot {
-        let library = self.core.library.handle.library();
-        let ctx = PlaceCtx {
+    /// What places are resolved against now.
+    pub(crate) fn place_ctx(&self) -> PlaceCtx {
+        PlaceCtx {
             monitors: self.core.platform.adapters.monitors.monitors(),
             primary: self.core.platform.adapters.monitors.primary_resolution(),
             live_scale: self
@@ -288,7 +287,16 @@ impl SqyreApp {
                 .filter(|s| *s > 0.0)
                 .unwrap_or(1.0),
             ui_scale: self.overlay_ui_scale(),
-        };
+        }
+    }
+
+    /// The app-resolved snapshot: every enabled button with its
+    /// desktop position, gate rectangle, and program binding, the
+    /// hub's rested satellites, and the editor preview while the
+    /// Overlay Buttons tab shows a selected button.
+    fn build_overlay_snapshot(&self) -> OverlaySnapshot {
+        let library = self.core.library.handle.library();
+        let ctx = self.place_ctx();
         let ui_scale = ctx.ui_scale;
         let hub_key = NameKey::of(sqyre_domain::QUICK_ACCESS_HUB_NAME);
         let general_key = NameKey::of(sqyre_domain::GENERAL_PROGRAM);
@@ -391,24 +399,25 @@ impl SqyreApp {
     ) -> ResolvedButton {
         let (x, y) = resolve_xy(library, button, ctx);
         let gate_rect = resolve_gate_rect(library, button, ctx);
-        let binding = if program.meta.process_path.trim().is_empty() {
-            None
-        } else {
-            Some(WindowBinding {
-                process_path: program.meta.process_path.clone(),
-                window_title: program.meta.window_title.clone(),
-            })
-        };
         ResolvedButton {
             program: program_name.clone(),
             name: EntityName::new(button_name),
             button: button.clone(),
             x,
             y,
-            binding,
+            binding: window_binding(program),
             gate_rect,
         }
     }
+}
+
+/// The window `program` is bound to, if any.
+pub(crate) fn window_binding(program: &Program) -> Option<WindowBinding> {
+    let bound = !program.meta.process_path.trim().is_empty();
+    bound.then(|| WindowBinding {
+        process_path: program.meta.process_path.clone(),
+        window_title: program.meta.window_title.clone(),
+    })
 }
 
 /// The monitor holding the hub's stored position (physical pixels),
@@ -498,12 +507,20 @@ fn resolve_xy(library: &Library, button: &OverlayButton, ctx: &PlaceCtx) -> (i32
     let CoordRef::Entity(target) = &button.point else {
         return fallback;
     };
+    point_place(library, target, ctx).unwrap_or(fallback)
+}
+
+/// Where `target` is on the desktop; `None` where it is a variable, or
+/// it is not there.
+pub(crate) fn point_place(
+    library: &Library,
+    target: &PointTarget,
+    ctx: &PlaceCtx,
+) -> Option<(i32, i32)> {
     match target {
-        PointTarget::Point(r) => resolve_named_point(library, r, ctx).unwrap_or(fallback),
+        PointTarget::Point(r) => resolve_named_point(library, r, ctx),
         PointTarget::Cell { area, cells } => {
-            let Some((edges, rows, cols)) = resolve_area_edges(library, area, ctx) else {
-                return fallback;
-            };
+            let (edges, rows, cols) = resolve_area_edges(library, area, ctx)?;
             let cell = if cells.is_filled_rect() {
                 cells.bounding_range().and_then(|(r1, c1, r2, c2)| {
                     sqyre_domain::grid_cell_rect(edges, rows, cols, r1, c1, r2, c2)
@@ -515,7 +532,6 @@ fn resolve_xy(library: &Library, button: &OverlayButton, ctx: &PlaceCtx) -> (i32
                     .and_then(|(r, c)| sqyre_domain::grid_cell_rect(edges, rows, cols, r, c, r, c))
             };
             cell.map(|(l, t, r, b)| ((l + r) / 2, (t + b) / 2))
-                .unwrap_or(fallback)
         }
     }
 }
@@ -528,18 +544,54 @@ fn resolve_named_point(
     let program = library.program(r.program.key())?;
     for coords in recordings(program, ctx.primary) {
         if let Some(point) = coords.points.get(r.name.key()) {
-            let x = int_value(&point.x)?;
-            let y = int_value(&point.y)?;
-            return Some(placed(
-                coords.scale,
-                point.monitor,
-                (x, y),
-                &ctx.monitors,
-                ctx.live_scale,
-            ));
+            return placed_point(coords.scale, point, ctx);
         }
     }
     None
+}
+
+/// Where a point recorded at `scale` is on the desktop.
+pub(crate) fn placed_point(scale: f64, point: &Point, ctx: &PlaceCtx) -> Option<(i32, i32)> {
+    let at = (int_value(&point.x)?, int_value(&point.y)?);
+    let (monitors, live) = (&ctx.monitors, ctx.live_scale);
+    Some(placed(scale, point.monitor, at, monitors, live))
+}
+
+/// Where a search area recorded at `scale` is on the desktop.
+pub(crate) fn placed_area(scale: f64, area: &SearchArea, ctx: &PlaceCtx) -> Option<Edges> {
+    let from = (int_value(&area.left_x)?, int_value(&area.top_y)?);
+    let to = (int_value(&area.right_x)?, int_value(&area.bottom_y)?);
+    let (monitors, live) = (&ctx.monitors, ctx.live_scale);
+    let (left, top) = placed(scale, area.monitor, from, monitors, live);
+    let (right, bottom) = placed(scale, area.monitor, to, monitors, live);
+    Some((left, top, right, bottom))
+}
+
+/// The saved point nearest `(x, y)`, no further off than `within` pixels
+/// either way, and how far. The Temporary program's are not saved ones.
+pub(crate) fn nearest_point(
+    library: &Library,
+    (x, y): (i32, i32),
+    within: i32,
+    ctx: &PlaceCtx,
+) -> Option<(EntityRef<kind::Point>, i32)> {
+    let temporary = NameKey::of(sqyre_domain::TEMPORARY_PROGRAM);
+    let programs = library.programs().iter();
+    let points = programs
+        .filter(|(name, _)| *name.key() != temporary)
+        .flat_map(|(name, program)| {
+            let held = program.coordinates.values();
+            let points = held.flat_map(|coordinates| coordinates.points.entries());
+            points.map(|(_, point, _)| EntityRef::<kind::Point>::new(name.as_str(), point.as_str()))
+        });
+    points
+        .filter_map(|point| {
+            let (px, py) = resolve_named_point(library, &point, ctx)?;
+            let off = px.abs_diff(x).max(py.abs_diff(y));
+            let off = i32::try_from(off).ok().filter(|off| *off <= within)?;
+            Some((point, off))
+        })
+        .min_by_key(|(_, off)| *off)
 }
 
 /// A search area's placed edges `(left, top, right, bottom)`, rows, cols.
@@ -551,32 +603,25 @@ fn resolve_area_edges(
     let program = library.program(r.program.key())?;
     for coords in recordings(program, ctx.primary) {
         if let Some(area) = coords.search_areas.get(r.name.key()) {
-            let left = int_value(&area.left_x)?;
-            let top = int_value(&area.top_y)?;
-            let right = int_value(&area.right_x)?;
-            let bottom = int_value(&area.bottom_y)?;
-            let (l, t) = placed(
-                coords.scale,
-                area.monitor,
-                (left, top),
-                &ctx.monitors,
-                ctx.live_scale,
-            );
-            let (rb, bb) = placed(
-                coords.scale,
-                area.monitor,
-                (right, bottom),
-                &ctx.monitors,
-                ctx.live_scale,
-            );
             return Some((
-                (l, t, rb, bb),
+                placed_area(coords.scale, area, ctx)?,
                 i32::try_from(area.rows.get()).ok()?,
                 i32::try_from(area.cols.get()).ok()?,
             ));
         }
     }
     None
+}
+
+/// Where a search area is on the desktop; `None` where an edge is a
+/// variable, or it is not there.
+pub(crate) fn area_rect(
+    library: &Library,
+    area: &EntityRef<kind::SearchArea>,
+    ctx: &PlaceCtx,
+) -> Option<DesktopRect> {
+    let ((left, top, right, bottom), _, _) = resolve_area_edges(library, area, ctx)?;
+    Some(DesktopRect::from_corners(left, top, right, bottom))
 }
 
 /// The gate's search rectangle: the `show_when_found` search area
@@ -588,12 +633,7 @@ fn resolve_gate_rect(
 ) -> Option<DesktopRect> {
     let gate = button.show_when_found.as_ref()?;
     match &gate.search_area {
-        CoordRef::Entity(target) => {
-            let (edges, _, _) = resolve_area_edges(library, &target.area, ctx)?;
-            Some(DesktopRect::from_corners(
-                edges.0, edges.1, edges.2, edges.3,
-            ))
-        }
+        CoordRef::Entity(target) => area_rect(library, &target.area, ctx),
         CoordRef::Unset => Some(virtual_bounds(&ctx.monitors)),
         CoordRef::Var(_) | CoordRef::Malformed(_) => None,
     }
@@ -712,9 +752,13 @@ mod tests {
         for (action, tab, name) in [
             (HubAction::NewPoint, DataTab::Points, "Spot"),
             (HubAction::NewSearchArea, DataTab::SearchAreas, "Zone"),
+            (HubAction::ScreenCap, DataTab::ScreenCap, "Zone"),
         ] {
             let (mut app, _dir) = over_the_tree();
-            app.data_tab = tab;
+            app.data_tab = match tab {
+                DataTab::ScreenCap => DataTab::SearchAreas,
+                tab => tab,
+            };
             app.new_data_entity(&Path::root());
             app.data_tab = DataTab::Items;
             app.recompute_data_rows();
@@ -729,6 +773,10 @@ mod tests {
             assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
         }
         let (mut app, _dir) = over_the_tree();
+        app.hub_satellite(HubAction::ToggleWindow);
+        assert!(app.tray_hidden, "hidden");
+        app.hub_satellite(HubAction::ToggleWindow);
+        assert!(!app.tray_hidden, "and shown again");
         app.handle_overlay_context(OverlayButtonContextAction::OpenSettings {
             button_id: "Game~Farm".to_string(),
         });

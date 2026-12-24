@@ -15,9 +15,6 @@ fn default_run_macro_depth() -> i32 {
 fn default_log_image_edge() -> i32 {
     640
 }
-fn default_worker_threads() -> i32 {
-    bounds::default_worker_threads()
-}
 fn default_panic_key() -> Option<PanicKey> {
     Some(PanicKey::Key(sqyre_domain::Key::Esc))
 }
@@ -30,12 +27,6 @@ fn default_panic_key() -> Option<PanicKey> {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
 #[serde(default)]
 pub struct RuntimeSettings {
-    /// Keep a screenshot with each action-log entry.
-    #[field(section = "Logs")]
-    pub save_meta_images: bool,
-    /// Log entries kept in the action log; the oldest are dropped past this.
-    #[field(kind = Bounded(bounds::ACTION_LOG_MAX_ENTRIES))]
-    pub action_log_max_entries: i32,
     /// Outline the desktop action being played.
     #[field(section = "Feedback")]
     pub highlight_active_action: bool,
@@ -72,25 +63,17 @@ pub struct RuntimeSettings {
     /// The macro selected when Sqyre last ran.
     #[field(skip)]
     pub last_selected_macro: String,
-    /// Worker threads for image search and capture conversion; applied at startup.
-    #[field(advanced, section = "Performance")]
-    pub worker_threads: i32,
+    /// What Add action starts an action of a type with, where that is not
+    /// the usual: the action as text, by its type's saved name.
+    #[field(skip)]
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub action_defaults: std::collections::BTreeMap<String, String>,
     /// The first-start permissions intro was confirmed.
     #[field(skip)]
     pub permissions_intro_done: bool,
     /// Write diagnostics to the data directory's log.
     #[field(advanced, section = "Diagnostics")]
     pub diagnostic_logging: bool,
-    /// Suspend idle Wayland screen sharing until the next capture wakes it.
-    #[field(advanced, section = "Performance")]
-    pub suspend_screen_capture_when_idle: bool,
-    /// Sample memory use into a log.
-    #[field(advanced, section = "Diagnostics")]
-    pub memory_logging: bool,
-    /// Milliseconds between memory samples when memory logging is on.
-    #[field(kind = Bounded(bounds::MEMORY_SAMPLE_INTERVAL_MS))]
-    #[field(advanced)]
-    pub memory_logging_interval_ms: i32,
     /// Reselect the macro that was selected last time.
     #[field(advanced, section = "Restore")]
     pub restore_last_macro: bool,
@@ -123,7 +106,8 @@ pub struct RuntimeSettings {
     #[field(kind = Bounded(bounds::RECORD_TAP_MAX_MS))]
     #[field(advanced)]
     pub record_tap_max_ms: i32,
-    /// Snap radius in pixels to existing points while recording.
+    /// How near a saved point must be, in pixels, for a finished recording
+    /// to offer it; 0 offers only one in the very same place.
     #[field(kind = Bounded(bounds::RECORD_SNAP_POINT_PX))]
     #[field(advanced)]
     pub record_snap_point_px: i32,
@@ -132,8 +116,6 @@ pub struct RuntimeSettings {
 impl Default for RuntimeSettings {
     fn default() -> Self {
         Self {
-            save_meta_images: false,
-            action_log_max_entries: 5_000,
             highlight_active_action: false,
             click_effect: false,
             click_flash_ms: 360,
@@ -146,12 +128,9 @@ impl Default for RuntimeSettings {
             hotkey_tag_filters: Vec::new(),
             hotkey_tags_while_focused: false,
             last_selected_macro: String::new(),
-            worker_threads: default_worker_threads(),
+            action_defaults: std::collections::BTreeMap::new(),
             permissions_intro_done: false,
             diagnostic_logging: false,
-            suspend_screen_capture_when_idle: true,
-            memory_logging: false,
-            memory_logging_interval_ms: 5_000,
             restore_last_macro: true,
             restore_cursor_on_end: false,
             default_keyboard_delay_ms: 25,
@@ -185,6 +164,7 @@ impl RuntimeSettings {
                 .then(|| positive(Bounded::CLOSE_MATCH_DISTANCE, self.close_match_distance)),
             variant_exit_early: self.variant_exit_early,
             release_held_inputs: self.release_held_inputs,
+            restore_cursor: self.restore_cursor_on_end,
             log_image_edge: positive(Bounded::LOG_IMAGE_EDGE, self.log_image_edge),
         }
     }

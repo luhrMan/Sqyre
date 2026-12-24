@@ -14,9 +14,32 @@ A preference the user changes is saved once it settles and comes back next time,
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
 - Spacing density is compact, normal, or spacious. It remaps the theme's space steps ([layout.md](layout.md)) and is saved with the other appearance preferences.
 
+- The settings for new macros and new buttons fill each one made after them, and change none made before.
+
+### Appearance
+
+- UI scale multiplies the whole interface, the main window and the on-screen buttons alike. Ctrl/Cmd with + (or =) and - change it by a tenth and with 0 set it back to 1, everywhere but while keys are being recorded.
+- The font setting puts all text in the monospace font. An action colour that is empty, or is not a colour, is the built-in one.
+- With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
+- Run's halo shows only while Run can be pressed. It stands still, so an idle window draws nothing.
+
 ### Panic key
 
 - **Unknown names say so** — The panic key row shows an error ("Unknown key "xyz": record a key or turn it off") until the user records a key or turns it off.
+
+### Backups
+
+- A backup is one archive of the whole data folder: the library, its images and the settings. Older backups, the trash and the logs are not in it. Data has buttons to make one now, to restore one and to choose the folder they are kept in, and says when the last one was made.
+- With scheduled backups on, one is made whenever the interval has passed since the last, also while the window is hidden, but not during a run. Only the newest are kept, as many as the setting says. One that fails says why and is tried again an hour later.
+- Restoring asks for an archive, checks it, then asks how: **Merge** adds it to what is there, the archive's winning where both have something of one name; **Replace all** puts it in place of everything. Both take the archive's settings, except where this computer keeps its backups and when it last made one.
+- An archive that is not a backup, or whose library or settings do not load, changes nothing, and neither does a restore that cannot finish. What a restore replaces stays in the trash like anything deleted. Undo does not reach past a restore.
+
+### Updates
+
+- With the setting on, Sqyre looks for a newer release once each launch, or whenever the interval has passed since the last look. Data has a button to look now, and says which version runs and what was found. A look that fails says why there and nowhere else, and is tried again an hour later.
+- A newer release is offered in the status line, below any problem; Later closes the offer, and Data keeps it. Nothing is downloaded until the user says so.
+- An installed update is used from the next start. Restart Sqyre quits and starts it at once; not during a run.
+- A copy that cannot replace itself says why instead: a Flatpak, a development build, Android.
 
 ### Permissions
 
@@ -26,6 +49,44 @@ A preference the user changes is saved once it settles and comes back next time,
 
 ## Examples
 
+- the one where the new-button size is 40 and the accent #102030 → a new button has both; with the settings untouched it is the usual one  
+  `Test: crates/sqyre-persist/src/settings/overlay.rs::a_new_button_takes_the_settings_and_untouched_ones_change_nothing`
+- the one where Ctrl+= is pressed twice, Ctrl+0, then Ctrl+- nine times → 1.1, 1.2, 1, and no lower than 0.5  
+  `Test: crates/sqyre-app/src/settings/tests.rs::zoom_shortcuts_edit_the_ui_scale`
+- the one where the wait colour is #102030, the detection colour nonsense, the font monospace, the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
+  `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`  
+  `Test: crates/sqyre-ui/src/shell.rs::zoom_font_and_title_bar_follow_the_look`
+- the one where the title bar is turned off → the toolbar has Minimize, Maximize and Close window, and a press at the window's corner resizes it both ways  
+  `Test: crates/sqyre-app/src/settings/tests.rs::the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off`  
+  `Test: crates/sqyre-ui/src/window_frame.rs::a_window_edge_resizes_that_way_and_a_corner_both`
+- the one where Back up now is pressed, a macro is added and a setting changed, and that backup is restored with Replace all → the macro is gone and the setting is back  
+  `Test: crates/sqyre-app/src/backups/tests.rs::restoring_asks_how_and_brings_back_macros_and_settings`
+- the one where daily backups are turned on → one is made at once, none 23 hours later, and one at 24  
+  `Test: crates/sqyre-app/src/backups/tests.rs::a_backup_is_made_when_due_and_not_before`
+- the one where the backups folder cannot be written → Data says why, and the backup is tried again later  
+  `Test: crates/sqyre-app/src/backups/tests.rs::a_failed_backup_says_so_and_waits_before_trying_again`
+- the one where four backups are made and two are kept → the two newest are left, and other files in the folder  
+  `Test: crates/sqyre-persist/src/backup/tests.rs::only_the_newest_backups_are_kept`
+- the one where the user keeps backups inside the data folder → a backup holds none of them, and a restore leaves them there  
+  `Test: crates/sqyre-persist/src/backup/tests.rs::a_backup_holds_the_data_and_none_of_the_folders_that_stay`
+- the one where a backup with "farm" and "New" is merged into a library with "Farm" and "Solo" → Farm is the backup's, New is added, Solo stays  
+  `Test: crates/sqyre-persist/src/backup/tests.rs::merging_prefers_the_archive_and_keeps_the_rest_under_its_own_spelling`
+- the one where everything is replaced → the old images are in the trash, and the backups folder is still this computer's  
+  `Test: crates/sqyre-persist/src/backup/tests.rs::overwriting_keeps_what_it_replaced_in_the_trash_and_this_machines_settings`
+- the one where the archive has no library, a broken one, broken settings, or a file that would land outside the data folder → nothing changes  
+  `Test: crates/sqyre-persist/src/backup/tests.rs::an_archive_that_is_no_backup_changes_nothing`
+- the one where a file cannot be moved halfway through a restore → everything is put back  
+  `Test: crates/sqyre-persist/src/backup/tests.rs::a_restore_that_cannot_finish_puts_everything_back`
+- the one where Sqyre stays open for weeks, then the interval is set to 24 hours → one look, then one a day  
+  `Test: crates/sqyre-app/src/updates/tests.rs::updates_are_looked_for_once_a_launch_or_as_often_as_the_setting_says`
+- the one where there is no network → Data says so, no problem shows, and an hour later it looks again  
+  `Test: crates/sqyre-app/src/updates/tests.rs::a_check_that_fails_is_quiet_and_tried_again_an_hour_later`
+- the one where 2027.01.02 is found and installed, and Restart is pressed during a run, then after it → refused; then Sqyre quits and the new one starts  
+  `Test: crates/sqyre-app/src/updates/tests.rs::an_update_is_offered_then_installed_then_started_after_quitting`
+- the one where the offer is closed, and the one in a Flatpak → Data still offers it; Data says where updates come from and never looks  
+  `Test: crates/sqyre-app/src/updates/tests.rs::a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks`
+- the one where the downloaded file is changed before it is installed → it is refused and the old one stays  
+  `Test: crates/sqyre-update/src/lib.rs::apply_rejects_staged_payload_swapped_after_download`
 - the one where the probe finds one permission needed and one granted → the Permissions nav row warns, both rows show, and "Only needed" hides the granted one  
   `Test: crates/sqyre-app/src/permissions/tests.rs::permissions_section_rows_and_only_needed`
 - the one where the portal grants are revoked → the portal rows are needed again, the rest untouched  

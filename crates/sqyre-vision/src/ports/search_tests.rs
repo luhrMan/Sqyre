@@ -107,3 +107,25 @@ fn pixels_of_the_colour_are_found_and_clustered() {
         })
         .is_empty());
 }
+
+#[test]
+fn a_replaced_icon_is_searched_for_once_the_old_one_is_forgotten() {
+    crate::with_search_cache_test_lock(|| {
+        let dir = tempfile::tempdir().expect("dir");
+        let (frame, icon) = frame_and_icon(dir.path());
+        let search = VisionSearch::new();
+        let at = |search: &VisionSearch| {
+            let out = search.search(&input(&frame, &icon, 0)).expect("searches");
+            out.hits.first().map(|h| (h.x, h.y))
+        };
+        assert_eq!(at(&search), Some((30, 20)));
+        // Another cut of the frame, saved over the icon.
+        let other = image::RgbImage::from_fn(12, 10, |x, y| {
+            let i = ((5 + y) * frame.width() + 8 + x) as usize * 3;
+            image::Rgb([frame.rgb()[i], frame.rgb()[i + 1], frame.rgb()[i + 2]])
+        });
+        other.save(&icon).expect("save over");
+        search.forget();
+        assert_eq!(at(&search), Some((8, 5)));
+    });
+}

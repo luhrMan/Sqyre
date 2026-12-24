@@ -7,7 +7,7 @@
 //! creation that bypasses the named-after-a-macro check.
 
 use serde::{Deserialize, Serialize};
-use sqyre_domain::{Bounded, CoordRef, OverlayButton, QUICK_ACCESS_HUB_ICON};
+use sqyre_domain::{Bounded, CoordRef, Millis, OverlayButton, QUICK_ACCESS_HUB_ICON};
 
 /// Hub icon opacity at seed time (today's `DEFAULT_QUICK_ACCESS_OPACITY`).
 const HUB_OPACITY: u8 = 220;
@@ -76,7 +76,8 @@ pub struct OverlaySettings {
     pub default_accent_color: String,
     /// Icon colour seeded into new buttons, as `#rrggbb` (empty = cream).
     pub default_icon_color: String,
-    /// Visibility-gate poll interval in milliseconds seeded into new buttons.
+    /// Milliseconds between looks, for a button newly set to show when
+    /// an item is found.
     #[field(kind = Bounded(Bounded::GATE_INTERVAL))]
     #[field(advanced)]
     pub default_gate_interval_ms: i32,
@@ -99,3 +100,53 @@ impl Default for OverlaySettings {
 }
 
 impl sqyre_domain::Unused for OverlaySettings {}
+
+impl OverlaySettings {
+    /// The time between looks a button starts with once it shows only
+    /// when an item is found.
+    pub fn gate_interval(&self) -> Millis<i32> {
+        let ms = Bounded::GATE_INTERVAL.clamp(f64::from(self.default_gate_interval_ms));
+        Millis(ms as i32)
+    }
+
+    /// A new button, as the New buttons settings say.
+    pub fn new_button(&self) -> OverlayButton {
+        let colour = |hex: &str| {
+            let [r, g, b, _] = sqyre_domain::parse_hex_color(hex.trim())?;
+            Some(sqyre_domain::Rgb::new(r, g, b))
+        };
+        let accent = colour(&self.default_accent_color);
+        OverlayButton {
+            size: Bounded::BUTTON_SIZE.clamp(self.default_button_size),
+            corner_radius: Bounded::CORNER_RADIUS.clamp(self.default_corner_radius),
+            border_width: Bounded::BORDER_WIDTH.clamp(self.default_border_width),
+            border_color: accent,
+            icon_hover_color: accent,
+            icon_color: colour(&self.default_icon_color),
+            ..OverlayButton::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_button_takes_the_settings_and_untouched_ones_change_nothing() {
+        assert_eq!(
+            OverlaySettings::default().new_button(),
+            OverlayButton::default()
+        );
+        let settings = OverlaySettings {
+            default_button_size: 40.0,
+            default_accent_color: "#102030".into(),
+            default_icon_color: "nonsense".into(),
+            ..OverlaySettings::default()
+        };
+        let button = settings.new_button();
+        let accent = Some(sqyre_domain::Rgb::new(16, 32, 48));
+        assert_eq!((button.size, button.border_color), (40.0, accent));
+        assert_eq!((button.icon_hover_color, button.icon_color), (accent, None));
+    }
+}

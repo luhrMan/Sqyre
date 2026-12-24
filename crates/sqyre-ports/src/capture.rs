@@ -62,6 +62,10 @@ pub trait ScreenCapturer: Send + Sync {
 
     /// The pixels of `rect`, which lies inside [`Self::virtual_bounds`].
     fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError>;
+
+    /// Let go of the frame kept for the next capture; that capture waits
+    /// for a new one.
+    fn release(&self);
 }
 
 /// The pixels of `area`, clamped to the desktop first.

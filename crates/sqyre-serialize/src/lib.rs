@@ -14,8 +14,8 @@ mod yaml_guard;
 
 pub use action::{action_from_map, action_to_map};
 pub use macro_codec::{
-    decode_macro_document, decode_macro_from_map, encode_macro_document, encode_macro_to_map,
-    MAX_MACRO_YAML_BYTES,
+    decode_actions, decode_macro_document, decode_macro_from_map, encode_actions,
+    encode_macro_document, encode_macro_to_map, MAX_MACRO_YAML_BYTES,
 };
 pub use macro_yaml::{
     prepare_import_macro_yaml, prepare_macro_yaml, report_macro_entry_schema, report_macro_yaml,

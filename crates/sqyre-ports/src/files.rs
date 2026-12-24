@@ -120,3 +120,8 @@ pub enum RevealError {
 pub trait PathRevealer: Send + Sync {
     fn reveal(&self, path: &Path) -> Result<(), RevealError>;
 }
+
+/// Whether the desktop starts Sqyre when the user logs in.
+pub trait LoginItem: Send + Sync {
+    fn set(&self, on: bool) -> std::io::Result<()>;
+}

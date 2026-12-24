@@ -22,14 +22,15 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 use thiserror::Error;
 use version::{is_dev_sentinel, parse_release_version, version_newer};
 
 const USER_AGENT: &str = "Sqyre-Updater";
 /// Lowercase process/app-id name used for staged update payloads.
 const APP_ID: &str = "sqyre";
-const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Squire/releases/latest";
-const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Squire/releases?per_page=10";
+const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases/latest";
+const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases?per_page=10";
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
 const CHECKSUMS_SIG_NAME: &str = "SHA256SUMS.sig";
 /// Canonical Windows install name (release zips ship a versioned `.exe`).
@@ -42,6 +43,11 @@ const MAX_CHECKSUMS_BYTES: u64 = 64 * 1024;
 const MAX_CHECKSUMS_SIG_BYTES: u64 = 4 * 1024;
 /// Cap for GitHub API JSON bodies.
 const MAX_API_BYTES: u64 = 2 * 1024 * 1024;
+/// A dead network ends a request instead of holding it open.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
+/// The whole of the largest download, on a slow line.
+const BODY_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Redirect hops allowed while downloading; every hop is re-checked against the
 /// host allowlist.
 const MAX_REDIRECTS: u32 = 5;
@@ -284,6 +290,9 @@ fn get_allowlisted(
         let response = ureq::get(&current)
             .config()
             .max_redirects(0)
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_recv_response(Some(RESPONSE_TIMEOUT))
+            .timeout_recv_body(Some(BODY_TIMEOUT))
             .build()
             .header("User-Agent", USER_AGENT)
             .header("Accept", accept)
@@ -375,10 +384,18 @@ fn fetch_candidate_release(include_prerelease: bool) -> Result<GhRelease, Update
         .ok_or(UpdateError::NoRelease)
 }
 
+/// Why the running copy, stamped `current`, cannot update itself.
+pub fn unavailable(current: &str) -> Option<UpdateError> {
+    if is_dev_sentinel(current) {
+        return Some(UpdateError::DevBuild(current.to_string()));
+    }
+    InstallKind::detect().err()
+}
+
 /// Query GitHub for the latest release and compare against `current` (embedded `SQYRE_VERSION`).
 pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateStatus, UpdateError> {
-    if is_dev_sentinel(current) {
-        return Err(UpdateError::DevBuild(current.to_string()));
+    if let Some(why) = unavailable(current) {
+        return Err(why);
     }
     let kind = InstallKind::detect()?;
     let _ = update_target_path(kind)?;
@@ -489,8 +506,9 @@ pub fn download_and_stage(asset: &ReleaseAsset) -> Result<StagedUpdate, UpdateEr
 /// Atomically replace the running install with `staged`.
 ///
 /// Re-hashes the staged payload first: it was verified at download time, and
-/// this closes the window between staging and install.
-pub fn apply(staged: StagedUpdate) -> Result<(), UpdateError> {
+/// this closes the window between staging and install. Returns what to
+/// [`restart`].
+pub fn apply(staged: StagedUpdate) -> Result<PathBuf, UpdateError> {
     let actual = sha256_hex_file(&staged.staged_path)?;
     if actual != staged.staged_sha256 {
         return Err(UpdateError::ChecksumMismatch {
@@ -502,11 +520,13 @@ pub fn apply(staged: StagedUpdate) -> Result<(), UpdateError> {
 
     #[cfg(target_os = "windows")]
     {
-        apply_windows(&staged.staged_path, &staged.target_path)
+        apply_windows(&staged.staged_path, &staged.target_path)?;
+        Ok(staged.target_path)
     }
     #[cfg(unix)]
     {
-        apply_unix(&staged.staged_path, &staged.target_path)
+        apply_unix(&staged.staged_path, &staged.target_path)?;
+        Ok(staged.target_path)
     }
     #[cfg(not(any(target_os = "windows", unix)))]
     {
@@ -542,21 +562,21 @@ pub fn cleanup_stale_update() {
 
 /// Re-exec (Unix) or spawn + exit (Windows) the installed binary. Does not return on success.
 ///
-/// Caller must drop the single-instance lock first.
-pub fn restart() -> Result<(), UpdateError> {
-    let kind = InstallKind::detect()?;
-    let launch = update_target_path(kind)?;
+/// `launch` is what [`apply`] returned: the running file was replaced, so
+/// Linux now names it "… (deleted)". Caller must drop the single-instance
+/// lock first.
+pub fn restart(launch: &Path) -> Result<(), UpdateError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let err = Command::new(&launch).args(&args).exec();
+        let err = Command::new(launch).args(&args).exec();
         Err(UpdateError::Io(err))
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new(&launch)
+        Command::new(launch)
             .args(&args)
             .spawn()
             .map_err(UpdateError::Io)?;
@@ -694,11 +714,14 @@ fn apply_unix(staged: &Path, target: &Path) -> Result<(), UpdateError> {
             .and_then(|n| n.to_str())
             .unwrap_or(APP_ID)
     ));
-    fs::copy(staged, &new_path)?;
-    let mut perms = fs::metadata(&new_path)?.permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&new_path, perms)?;
-    fs::rename(&new_path, target)?;
+    let replaced = fs::copy(staged, &new_path)
+        .and_then(|_| fs::set_permissions(&new_path, fs::Permissions::from_mode(0o755)))
+        .and_then(|()| fs::rename(&new_path, target));
+    if let Err(error) = replaced {
+        // A full disk leaves no half-copied file beside the install.
+        let _ = fs::remove_file(&new_path);
+        return Err(UpdateError::Io(error));
+    }
     let _ = fs::remove_file(staged);
     Ok(())
 }
@@ -820,7 +843,7 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn allowlist_covers_api_and_asset_hosts() {
         for url in [
-            "https://api.github.com/repos/luhrMan/Squire/releases/latest",
+            "https://api.github.com/repos/luhrMan/Sqyre/releases/latest",
             "https://objects.githubusercontent.com/x",
             "https://release-assets.githubusercontent.com/x",
         ] {

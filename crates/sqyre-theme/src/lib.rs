@@ -22,6 +22,24 @@ pub use text::{GlyphFont, TextRole, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
 /// The default UI font size in points (today's persisted default).
 pub const DEFAULT_FONT_SIZE: f32 = 12.0;
 
+/// How the main window itself looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowLook {
+    /// A line in the accent colour just inside the window.
+    pub border: bool,
+    /// The desktop draws the title bar and resize borders.
+    pub decorations: bool,
+}
+
+impl Default for WindowLook {
+    fn default() -> Self {
+        Self {
+            border: true,
+            decorations: true,
+        }
+    }
+}
+
 /// One whole look: a palette plus the base font sizes text roles
 /// derive from. Built only here; settings will construct one from the
 /// persisted appearance preferences.
@@ -31,6 +49,9 @@ pub struct Theme {
     base_size: f32,
     mono_size: f32,
     density: Density,
+    mono_ui: bool,
+    zoom: f32,
+    window: WindowLook,
 }
 
 impl Theme {
@@ -53,7 +74,28 @@ impl Theme {
             base_size,
             mono_size,
             density,
+            mono_ui: false,
+            zoom: 1.0,
+            window: WindowLook::default(),
         }
+    }
+
+    /// This look with all of its text in the monospace font, or not.
+    #[must_use]
+    pub fn with_mono_ui(self, mono_ui: bool) -> Self {
+        Self { mono_ui, ..self }
+    }
+
+    /// This look with everything `zoom` times its size.
+    #[must_use]
+    pub fn with_zoom(self, zoom: f32) -> Self {
+        Self { zoom, ..self }
+    }
+
+    /// This look in a window of its own look.
+    #[must_use]
+    pub fn with_window(self, window: WindowLook) -> Self {
+        Self { window, ..self }
     }
 
     /// The brand look with a different accent.
@@ -73,6 +115,21 @@ impl Theme {
     /// Point size of a text role in this look.
     pub fn text_size(&self, role: TextRole) -> f32 {
         role.size(self.base_size, self.mono_size)
+    }
+
+    /// Whether all text is in the monospace font.
+    pub const fn mono_ui(&self) -> bool {
+        self.mono_ui
+    }
+
+    /// How many times its size everything is.
+    pub const fn zoom(&self) -> f32 {
+        self.zoom
+    }
+
+    /// How the window itself looks.
+    pub const fn window(&self) -> WindowLook {
+        self.window
     }
 
     /// This look's spacing density.

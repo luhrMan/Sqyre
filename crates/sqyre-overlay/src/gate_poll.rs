@@ -448,6 +448,8 @@ mod tests {
     }
 
     impl ScreenCapturer for SeqCapturer {
+        fn release(&self) {}
+
         fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
             Ok(DesktopRect {
                 x: 0,

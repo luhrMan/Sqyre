@@ -16,6 +16,7 @@ use super::icon::{glyph, ButtonIcon};
 use crate::intent::Command;
 use crate::path::Path;
 use crate::surface;
+use crate::view::RowOutcome;
 
 /// A vertical scroll area with no shrinking: the panel owns the
 /// height, the list owns the overflow.
@@ -317,7 +318,7 @@ pub(crate) fn search_row(
         }
         // `/` focuses this search unless another field has focus
         // (surfaces.md).
-        let slash = !ui.ctx().egui_wants_keyboard_input()
+        let slash = !ui.ctx().text_edit_focused()
             && ui.input(|i| {
                 i.events.iter().any(|e| {
                     matches!(
@@ -477,7 +478,7 @@ pub(crate) fn menu_row(
     label: &str,
     selected: bool,
     items: &[MenuItem],
-) -> (bool, Option<Command>, bool) {
+) -> RowOutcome {
     menu_row_with_icon(ui, theme, path, label, selected, items, None)
 }
 
@@ -492,7 +493,7 @@ pub(crate) fn menu_row_with_icon(
     selected: bool,
     items: &[MenuItem],
     icon: Option<egui::TextureId>,
-) -> (bool, Option<Command>, bool) {
+) -> RowOutcome {
     let response = list_row_icon_response(ui, label, selected, icon);
     with_row_menu(ui, theme, path, &response, items)
 }
@@ -505,12 +506,11 @@ pub(crate) fn with_row_menu(
     path: &Path,
     response: &egui::Response,
     items: &[MenuItem],
-) -> (bool, Option<Command>, bool) {
-    let clicked = response.clicked();
+) -> RowOutcome {
     let (open_now, anchor) = row_menu_open(ui, response, response.has_focus());
     let id = ui.make_persistent_id(path);
     let picked = menu_pick(ui, theme, id, anchor, open_now, items);
-    (clicked, picked, response.has_focus())
+    RowOutcome::of(response, picked)
 }
 
 /// The row menu itself, anchored and opened as [`row_menu_open`]
@@ -552,6 +552,22 @@ pub struct GroupedListRow<Id> {
     /// a tag group's programs' icons, in the app's order; empty
     /// for a row with none.
     pub icons: Vec<std::sync::Arc<[u8]>>,
+    /// A group header's own switch, before its icons.
+    pub switch: Option<GroupSwitch>,
+    /// What a group header whose icons say its name shows instead of
+    /// `label`, which stays its hover tip.
+    pub compact: Option<String>,
+}
+
+/// An on/off button on a group's header (`lists.md`). Pressing it does
+/// not open or close the group.
+#[derive(Clone, Debug)]
+pub struct GroupSwitch {
+    pub icon: ButtonIcon,
+    pub label: String,
+    pub on: bool,
+    /// Why it cannot be pressed now, if it cannot.
+    pub blocked: Option<String>,
 }
 
 /// A grouped leaf's row-menu target: its path (a pick runs there)
@@ -569,6 +585,8 @@ pub struct GroupedMenu {
 pub struct GroupedListOutcome<Id> {
     pub selected: Option<Id>,
     pub toggled: Vec<Id>,
+    /// The group whose switch was pressed.
+    pub switched: Option<Id>,
 }
 
 /// The grouped list's row painter for the tree shell: group
@@ -586,6 +604,7 @@ pub(crate) struct GroupedRows<'a, Id> {
     pub selected: Option<&'a Id>,
     pub clicked: Rc<RefCell<Option<Id>>>,
     pub toggled: Rc<RefCell<Vec<Id>>>,
+    pub switched: Rc<RefCell<Option<Id>>>,
     pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
     pub focused: Rc<Cell<bool>>,
 }
@@ -601,14 +620,35 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         if row.group {
             // Programs' icons lead their group's header
             // (`lists.md`); the header's label still toggles.
-            let response = if self.icons[index].is_empty() {
+            let response = if self.icons[index].is_empty() && row.switch.is_none() {
                 list_row_response(ui, &label, false)
             } else {
                 crate::layout::centred_row(ui, |ui| {
+                    let switch = row.switch.as_ref();
+                    if let Some(response) =
+                        switch.and_then(|switch| super::button::switch_button(ui, switch))
+                    {
+                        // The arrows stay the list's while its switch
+                        // holds the keyboard.
+                        if response.has_focus() {
+                            self.focused.set(true);
+                        }
+                        if response.clicked() {
+                            *self.switched.borrow_mut() = Some(row.id.clone());
+                        }
+                    }
                     for tex in &self.icons[index] {
                         super::icon::texture_icon(ui, *tex);
                     }
-                    list_row_icon_response(ui, &label, false, None)
+                    match &row.compact {
+                        Some(short) if !self.icons[index].is_empty() => {
+                            let response = list_row_response(ui, short, false);
+                            super::selected(&response, egui::Role::Button, true, false, &label);
+                            super::elide::hover_shows_full(ui, &response, &label);
+                            response
+                        }
+                        _ => list_row_response(ui, &label, false),
+                    }
                 })
             };
             if response.has_focus() {

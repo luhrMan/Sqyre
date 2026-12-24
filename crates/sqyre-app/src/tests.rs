@@ -909,9 +909,7 @@ fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
     app.shell_events.request_overlay_run("Slow");
     let active = app.shell_events.active().expect("the tap launched a run");
     assert!(active.overlay, "the run came from an overlay button");
-    {
-        let _frame = app.frame();
-    }
+    app.poll();
     assert_eq!(
         app.running,
         Some(active.job),
@@ -979,9 +977,7 @@ fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
     app.shell_events.request_overlay_run("Bad");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
-        {
-            let _frame = app.frame();
-        }
+        app.poll();
         if app.running.is_none() && !app.shell_events.is_running() {
             break;
         }
@@ -1029,4 +1025,19 @@ fn owner_copy_broken_count() {
     for broken in library.broken_programs() {
         println!("broken program: {}", broken.name());
     }
+}
+
+/// Any change to the library may have replaced an image the running
+/// search holds decoded (`search-detection.md`).
+#[test]
+fn a_library_change_forgets_the_searched_templates() {
+    let (mut app, _dir) = fixture_app();
+    let templates = std::sync::Arc::new(sqyre_ports::test_support::ScriptedSearch::new(vec![]));
+    app.core.platform.adapters.templates = templates.clone();
+    tagged_macro(&mut app, "Farm", &[]);
+    app.refresh_if_changed();
+    let after = templates.forgotten();
+    assert!(after > 0);
+    app.refresh_if_changed();
+    assert_eq!(templates.forgotten(), after, "nothing changed");
 }

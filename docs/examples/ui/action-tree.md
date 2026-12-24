@@ -15,6 +15,13 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
+### Several actions
+
+- Ctrl (Cmd) with a click adds an action to the selection or takes it out, and Shift with a click or an arrow selects a range. The form stays on its action while that is still selected.
+- Copy, Cut, Delete and Alt+↑/↓ act on every selected action, with what is inside each; from the row menu of an action outside the selection, on that one. Alt+↑/↓ moves them only when they share a list.
+- Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut deletes without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with why.
+- A new or pasted action goes inside the selected action when that can hold others, else right after the last selected one, or at the macro's end with none selected.
+
 ### Else and Disable
 
 - A disabled action's row is dimmed and its name struck through.
@@ -28,6 +35,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### Action types
 
 - Each behaviour has one action type. A press of a key or a mouse button is one Press, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll.
+- Use as the default, on an action's form, makes new actions of its type start as that form stands: its fields, not its name or the actions inside it. Forget the default makes them start blank again. A default that cannot be read is reported, and the new action is blank.
 - A new Press taps the left mouse button. A press names exactly one key or one mouse button, and Tap is what it does unless it says Down or Up.
 - Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0 is a run error. There is no separate While.
 - A name is optional on every action that has one.
@@ -43,10 +51,25 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - the one where an action that holds others is selected → its form names neither its actions nor its Else actions
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
 
+### Several actions
+
+- the one where B is clicked and D Ctrl+clicked, then copied, pasted and cut with the keys → both are added after D in order and selected; the cut takes them out without asking, and one undo brings both back  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::several_actions_are_copied_pasted_and_cut_with_the_keys`
+- the one where B and C are selected and moved up twice, then deleted → they pass Find together and stop at the top; one prompt names 2 actions  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::selected_actions_move_and_delete_together`
+- the one where "hello", or a Navigate Key outside a Navigate Select, is pasted → nothing is added and the error says why  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::text_that_is_no_action_is_refused_and_a_misplaced_action_too`
+- the one where a Wait before a Loop is selected and a Move is added, then a Loop Jump → Wait, Move, Loop Jump, Loop  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_new_action_goes_right_after_the_selected_one`
+
 ### Action types
 
 - the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  
   `Test: crates/sqyre-domain/src/action/model.rs::scroll_is_its_own_action_not_a_pressed_button`
+- the one where an Image Search at tolerance 0.5 is made the default → the next one starts at 0.5 with no name; once the default is forgotten, the next is blank  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_new_action_starts_as_the_saved_default_of_its_type`
+- the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
 - the one where Add Action inserts a Press → it taps the left mouse button and has no release paired below it  
   `Test: crates/sqyre-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
 - the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  

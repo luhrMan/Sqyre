@@ -10,6 +10,8 @@ An item's icon variants and a mask's image can start from a picked image file; a
 
 An overlay button belongs to a program and starts one macro; how it is named after that macro and follows it is in [entities.md](entities.md).
 
+Two tools use the catalog without changing what they list: Screen Cap takes a search area's picture, and Match Check shows what an item's icon matches in one.
+
 ## Rules
 
 ### Running program
@@ -51,6 +53,26 @@ An overlay button belongs to a program and starts one macro; how it is named aft
 - New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
 - Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
 - The Quick Access Hub is a button in the General program. It is created with General and can be disabled.
+
+### Screen Cap
+
+- Screen Cap lists the program's search areas. Selecting one takes its picture, and Take again takes it anew. Picking two corners on the screen makes a Temporary search area and selects it.
+- Save picture keeps the picture as a file in the data folder, named by the time and the typed name; two pictures never share a file. The folder button opens where they are.
+- New item from picture makes an item in the selected program with the picture as its Original icon, as one undo step.
+- A search area with a variable for an edge has no place here: that is said, and no picture is taken.
+
+### Match Check
+
+- Match Check lists the program's items. With an item and a search area chosen, it looks at the area again and again and shows how well the item's icon variant matches everywhere, with the matches marked, the way an Image Search with these settings finds them.
+- The settings start as a new Image Search's and are kept only while Sqyre runs.
+- Hold the picture stops looking at the screen; changing a setting then matches the held picture again.
+- A look that fails says why and is not tried again until Look again is clicked, or the item, variant, search area or a setting changes.
+
+### Both tools
+
+- Android has neither: a phone shows one app at a time, so they would only see Sqyre.
+- Neither offers New, nor changes to its rows.
+- Neither looks at the screen while a macro runs or while its tab is not showing.
 
 ## Examples
 
@@ -152,6 +174,31 @@ An overlay button belongs to a program and starts one macro; how it is named aft
   `Test: crates/sqyre-app/src/data/entities/tests.rs::overlay_button_pick_onto_a_taken_macro_asks_first`
 - the one where the Quick Access Hub's Enabled box is unchecked and the button saved → the library holds it disabled and no hub reaches the overlay snapshot
   `Test: crates/sqyre-app/src/data/entities/tests.rs::hub_button_can_be_disabled`
+
+### Screen Cap
+
+- the one where two corners are picked at (10, 20) and (110, 70) → the new Temporary search area is selected, the tab stays Screen Cap, and its 100 × 50 picture shows  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::a_picked_area_is_selected_and_its_picture_shown`
+- the one where the picture is saved → one file named for the search area is in the pictures' folder, and where it is is said  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::a_picture_is_saved_beside_the_data`
+- the one where two pictures named "a/b: c" are saved in one second → both are kept, under a name a file can have  
+  `Test: crates/sqyre-persist/src/dirs.rs::a_screen_cap_keeps_every_picture_under_a_name_a_file_can_have`
+- the one where an item is made of the picture → it has one variant, Original, and one undo takes the item back  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::an_item_made_of_a_picture_is_one_undo_step`
+
+### Match Check
+
+- the one where the item is looked for twice, then the picture is held → it looks no more, until Blur is changed and the held picture is matched once  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_looks_again_and_again_until_held`
+- the one where the icon cannot be read → the reason shows and nothing is tried again until Look again  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::a_failed_match_check_waits_to_be_asked_again`
+
+### Both tools
+
+- the one where Screen Cap shows with a search area selected → there is no New Search Area, and Delete is off for its row  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::a_tool_lists_without_new_or_row_changes`
+- the one where a macro runs, or Macros shows → Match Check does not look at the screen  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::no_tool_looks_at_the_screen_unshown_or_during_a_run`
 
 ## Out of scope
 

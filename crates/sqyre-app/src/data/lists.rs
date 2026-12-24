@@ -24,6 +24,24 @@ pub(crate) fn active_bucket(
     }
 }
 
+/// Whether `program` has anything `tab` lists; Programs lists every one.
+fn tab_holds(program: &sqyre_domain::Program, tab: DataTab, primary: Option<Resolution>) -> bool {
+    let recorded = active_bucket(program, primary).and_then(|at| program.coordinates.get(&at));
+    match tab.entity_kind() {
+        None => true,
+        Some(ProgramEntityKind::Item) => program.items.iter().next().is_some(),
+        Some(ProgramEntityKind::Point) => {
+            recorded.is_some_and(|held| held.points.iter().next().is_some())
+        }
+        Some(ProgramEntityKind::SearchArea) => {
+            recorded.is_some_and(|held| held.search_areas.iter().next().is_some())
+        }
+        Some(ProgramEntityKind::Mask) => program.masks.iter().next().is_some(),
+        Some(ProgramEntityKind::Atlas) => program.atlases.iter().next().is_some(),
+        Some(ProgramEntityKind::OverlayButton) => program.overlay_buttons.iter().next().is_some(),
+    }
+}
+
 /// Whether `selection` still names an entity of `program` (a point
 /// or search area in any bucket).
 pub(crate) fn selection_exists(program: &sqyre_domain::Program, selection: DataSelection) -> bool {
@@ -78,7 +96,9 @@ impl SqyreApp {
             self.selected_program = Some(program_id);
             self.selected_broken_program = None;
             self.selected_data = Some(selection);
-            self.data_tab = selection.tab();
+            if !self.data_tab.lists(selection) {
+                self.data_tab = selection.tab();
+            }
             if changed {
                 self.data_draft = None;
                 self.selected_variant = None;
@@ -93,6 +113,7 @@ impl SqyreApp {
                         .by_id(program_id)
                         .and_then(|(_, program)| active_bucket(program, self.primary_resolution))
                 };
+                self.recompute_program_rows();
                 self.recompute_data_rows();
             }
             return true;
@@ -107,8 +128,11 @@ impl SqyreApp {
                 if let (Some(program_id), Some(item_id)) = (program_id, item_id) {
                     self.selected_program = Some(program_id);
                     self.selected_broken_program = None;
-                    self.selected_data = Some(DataSelection::Item(item_id));
-                    self.data_tab = DataTab::Items;
+                    let item = DataSelection::Item(item_id);
+                    self.selected_data = Some(item);
+                    if !self.data_tab.lists(item) {
+                        self.data_tab = DataTab::Items;
+                    }
                     self.selected_variant = Some(variant_id);
                 }
                 true
@@ -136,6 +160,7 @@ impl SqyreApp {
                         self.data_rename_text = name;
                     }
                     self.data_bucket = bucket;
+                    self.recompute_program_rows();
                     self.recompute_data_rows();
                 }
                 true
@@ -149,12 +174,19 @@ impl SqyreApp {
     /// the programs that do not load in name order.
     pub(crate) fn recompute_program_rows(&mut self) {
         let descending = self.program_sort == SortDir::Descending;
+        let library = self.core.library.handle.library();
+        let searching = !self.program_query.trim().is_empty();
+        // A search finds any program, and the selected one stays.
+        let all = searching || self.core.settings.value.ui.show_empty_program_headers;
+        let holds = |id: EntityId<kind::Program>| {
+            let program = library.programs().by_id(id);
+            program.is_some_and(|(_, p)| tab_holds(p, self.data_tab, self.primary_resolution))
+        };
         let mut loaded: Vec<ProgramListRow> = self
             .program_names
             .iter()
-            .filter(|(_, name)| {
-                self.program_query.trim().is_empty() || name_matches(&self.program_query, name)
-            })
+            .filter(|(_, name)| !searching || name_matches(&self.program_query, name))
+            .filter(|(id, _)| all || self.selected_program == Some(*id) || holds(*id))
             .map(|(id, name)| ProgramListRow::Loaded {
                 id: *id,
                 name: name.clone(),
@@ -183,6 +215,8 @@ impl SqyreApp {
                 .map(|name| ProgramListRow::Broken { name }),
         );
         self.program_rows = loaded;
+        // The new rows take their problem marks from the next check.
+        self.problem_gen = u64::MAX;
     }
 
     /// Rebuild the active tab's entity rows from the selected

@@ -7,18 +7,13 @@
 use std::path::Path as FsPath;
 
 use egui_kittest::kittest::Queryable;
-use sqyre_theme::Theme;
 
-use crate::shell::run_frame;
+use crate::shell::Shell;
 use crate::view::App;
 
 struct Fixture<A: App> {
     app: A,
-    installed: Option<Theme>,
-    frames: u32,
-    textures: crate::widgets::texture::TextureStore,
-    window_hidden: bool,
-    tray_hidden: bool,
+    shell: Shell,
 }
 
 /// A key a consumer-crate test presses, without naming egui
@@ -34,6 +29,9 @@ pub enum TestKey {
     Delete,
     ArrowUp,
     ArrowDown,
+    Equals,
+    Minus,
+    Num0,
 }
 
 impl TestKey {
@@ -48,6 +46,9 @@ impl TestKey {
             TestKey::Delete => egui::Key::Delete,
             TestKey::ArrowUp => egui::Key::ArrowUp,
             TestKey::ArrowDown => egui::Key::ArrowDown,
+            TestKey::Equals => egui::Key::Equals,
+            TestKey::Minus => egui::Key::Minus,
+            TestKey::Num0 => egui::Key::Num0,
         }
     }
 }
@@ -69,23 +70,13 @@ impl<A: App> Harness<A> {
             .with_max_steps(128)
             .build_ui_state(
                 |ui, fixture| {
-                    run_frame(
-                        ui,
-                        &mut fixture.app,
-                        &mut fixture.installed,
-                        &mut fixture.frames,
-                        &mut fixture.textures,
-                        &mut fixture.window_hidden,
-                        &mut fixture.tray_hidden,
-                    );
+                    let Fixture { app, shell } = fixture;
+                    shell.poll(ui.ctx(), app);
+                    shell.show(ui, app);
                 },
                 Fixture {
                     app,
-                    installed: None,
-                    frames: 0,
-                    textures: crate::widgets::texture::TextureStore::new(),
-                    window_hidden: false,
-                    tray_hidden: false,
+                    shell: Shell::default(),
                 },
             );
         Self { inner }
@@ -194,6 +185,16 @@ impl<A: App> Harness<A> {
     /// pointer, for tree rows: they take presses, not AccessKit
     /// clicks. Panics when absent.
     pub fn pointer_click_largest_label_containing(&mut self, needle: &str) {
+        self.pointer_click_with(needle, egui::Modifiers::NONE);
+    }
+
+    /// The same click with the platform command modifier held, which
+    /// adds a tree's row to its selection or takes it out.
+    pub fn command_click_largest_label_containing(&mut self, needle: &str) {
+        self.pointer_click_with(needle, egui::Modifiers::COMMAND);
+    }
+
+    fn pointer_click_with(&mut self, needle: &str, modifiers: egui::Modifiers) {
         let pos = self
             .inner
             .query_all_by_label_contains(needle)
@@ -206,6 +207,8 @@ impl<A: App> Harness<A> {
             .events
             .push(egui::Event::PointerMoved(pos));
         self.run_steps(1);
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::ModifiersChanged(modifiers));
         for pressed in [true, false] {
             self.inner
                 .input_mut()
@@ -214,10 +217,12 @@ impl<A: App> Harness<A> {
                     pos,
                     button: egui::PointerButton::Primary,
                     pressed,
-                    modifiers: egui::Modifiers::NONE,
+                    modifiers,
                 });
             self.run_steps(1);
         }
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
     }
 
     /// Click the node labelled `label` after a bounded number of
@@ -348,6 +353,24 @@ impl<A: App> Harness<A> {
     pub fn press_command_test_key(&mut self, key: TestKey) {
         self.inner
             .key_press_modifiers(egui::Modifiers::COMMAND, key.egui_key());
+    }
+
+    /// Press the Copy, Cut or Paste chord, as the platform reports it.
+    pub fn press_clipboard(&mut self, press: crate::ClipboardPress) {
+        self.inner.input_mut().events.push(match press {
+            crate::ClipboardPress::Copy => egui::Event::Copy,
+            crate::ClipboardPress::Cut => egui::Event::Cut,
+            crate::ClipboardPress::Paste(text) => egui::Event::Paste(text),
+        });
+    }
+
+    /// The text the last frame put on the clipboard.
+    pub fn copied_text(&self) -> Option<String> {
+        let commands = &self.inner.output().platform_output.commands;
+        commands.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
     }
 
     /// Press Alt+ArrowDown (`down`) or Alt+ArrowUp, then release.
@@ -482,6 +505,7 @@ mod tests {
     use crate::problem::Problems;
     use crate::services::Services;
     use crate::view::{Frame, RefOptions, ShowCx, View};
+    use sqyre_theme::Theme;
 
     struct ButtonRoot;
 
@@ -544,7 +568,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: ButtonRoot,
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -619,7 +642,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: IconRowRoot,
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -644,7 +666,7 @@ mod tests {
 
     impl View for TreeRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let _ = cx.tree_view(self.rows, None);
+            let _ = cx.tree_view(self.rows, &[], &Default::default());
         }
     }
 
@@ -701,7 +723,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: TreeRoot { rows: &self.rows },
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -784,7 +805,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: WindowRoot,
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -896,7 +916,6 @@ mod tests {
                     closed: &mut self.closed,
                     open_now: &mut self.open_now,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -984,7 +1003,6 @@ mod tests {
                 root: WindowOpenRoot {
                     open: &mut self.open,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1065,7 +1083,6 @@ mod tests {
                     state: &mut self.state,
                     clicked: &mut self.clicked,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1136,7 +1153,6 @@ mod tests {
                 root: HoverPaintRoot {
                     painted: &mut self.painted,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1224,7 +1240,6 @@ mod tests {
                     prompt_text: &mut self.prompt_text,
                     open: self.open,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1303,7 +1318,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: ConfirmRoot,
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -1459,7 +1473,6 @@ mod tests {
                 root: PopupRoot {
                     picked: &mut self.picked,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1524,7 +1537,6 @@ mod tests {
                     meta: &mut self.meta,
                     open: &mut self.open,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1616,7 +1628,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: TooltipRoot,
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1650,7 +1661,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: PillRoot,
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1709,7 +1719,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: SpinnerRoot,
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1801,7 +1810,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: FormRoot(&mut self.value),
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -1994,7 +2002,6 @@ mod tests {
                     query: &mut self.query,
                     sort: &mut self.sort,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2379,7 +2386,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: MenuRoot { id: self.id },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2477,7 +2483,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: StripRoot { dirty: self.dirty },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2556,7 +2561,6 @@ mod tests {
                     newest: self.newest,
                     seen: &mut self.seen,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2632,7 +2636,6 @@ mod tests {
                     zoom: &mut self.zoom,
                     scrim_state: &mut self.scrim,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2730,7 +2733,6 @@ mod tests {
                     bytes: &self.bytes,
                     state: &mut self.state,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2767,7 +2769,7 @@ mod tests {
     struct MatchCheckApp {
         map: sqyre_domain::MatchMap,
         hits: Vec<sqyre_ports::Hit>,
-        underlay: Vec<u8>,
+        underlay: sqyre_ports::ImageBuf,
         zoom: crate::ImageViewState,
         state: crate::MatchCheckState,
         jobs: Jobs,
@@ -2788,11 +2790,10 @@ mod tests {
                         tolerance: 0.9,
                     },
                     stamp: crate::HeatmapStampMap::display_space(8, 8),
-                    underlay_bytes: Some(&self.underlay),
+                    underlay: Some(&self.underlay),
                     zoom: &mut self.zoom,
                     state: &mut self.state,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2820,7 +2821,7 @@ mod tests {
                 y: 3,
                 score: 0.99,
             }],
-            underlay: png_bytes(8, 8, &vec![180u8; 8 * 8 * 4]),
+            underlay: sqyre_ports::ImageBuf::new(8, 8, vec![180u8; 8 * 8 * 3]).expect("image"),
             zoom: crate::ImageViewState::default(),
             state: Default::default(),
             jobs: Jobs::new(),
@@ -2916,7 +2917,6 @@ mod tests {
                     monitor_size: (200, 100),
                     image: None,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -2974,7 +2974,6 @@ mod tests {
                     point: &mut self.point,
                     monitor_size: (200, 100),
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -3371,7 +3370,6 @@ mod tests {
                     form: LeafList("Form field"),
                     center: LeafList("Center field"),
                 },
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -3439,7 +3437,6 @@ mod tests {
                     form: LeafList("Form field"),
                     list: LeafList("List field"),
                 },
-                jobs: self.jobs.clone(),
                 theme: Theme::brand(),
                 cx: &self.cx,
             }
@@ -3501,6 +3498,7 @@ mod tests {
     impl View for SlashRoot<'_> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.text_edit("Name", self.name, 0);
+            cx.icon_button(crate::ButtonIcon::Glyph(crate::glyph::PLUS), "Other");
             cx.search_row("things", None, self.query, Some(self.sort), None);
         }
     }
@@ -3539,7 +3537,6 @@ mod tests {
                     query: &mut self.query,
                     sort: &mut self.sort,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -3564,6 +3561,17 @@ mod tests {
         assert!(
             harness.label_is_focused("Search things"),
             "`/` focused the search"
+        );
+
+        let mut harness = Harness::new(SlashApp::new());
+        harness.run_steps(2);
+        harness.inner.get_by_label("Other").focus();
+        harness.run_steps(1);
+        harness.press_test_key(TestKey::Slash);
+        harness.run_steps(2);
+        assert!(
+            harness.label_is_focused("Search things"),
+            "a focused button takes no text"
         );
 
         let mut harness = Harness::new(SlashApp::new());
@@ -3678,7 +3686,6 @@ mod tests {
         fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
             Frame {
                 root: HeadingRoot,
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -3765,7 +3772,6 @@ mod tests {
                 root: HintRoot {
                     query: &mut self.query,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }
@@ -3899,7 +3905,6 @@ mod tests {
                     farm: self.farm,
                     mine: self.mine,
                 },
-                jobs: self.jobs.clone(),
                 cx: &self.cx,
                 theme: Theme::brand(),
             }

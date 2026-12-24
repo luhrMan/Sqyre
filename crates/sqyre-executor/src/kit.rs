@@ -99,10 +99,18 @@ impl RunKit {
             .macros
             .get(name.key())
             .map_err(|e| RunError::lookup(name.clone(), e))?;
-        self.services.log.log(
+        let s = &self.services;
+        s.log.begin_run();
+        s.live_vars.begin_run();
+        s.log.log(
             named.macro_.root.id,
             LogEntry::Text(format!("Started from {launch}")),
         );
-        run(&named.name, &named.macro_, self)
+        let result = run(&named.name, &named.macro_, self);
+        // Nothing searches or captures until the next run: what this one
+        // kept for its own speed goes.
+        s.templates.forget();
+        s.capturer.release();
+        result
     }
 }

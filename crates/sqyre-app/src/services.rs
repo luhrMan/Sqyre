@@ -20,9 +20,10 @@ use sqyre_persist::DataDir;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::CaptureSession;
 use sqyre_ports::{
-    FilePicker, HeldInputs, Input, MonitorLayout, Ocr, PathRevealer, PixelSearch, PromptError,
-    PromptOutcome, RunPrompt, ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter,
-    SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch, Tray, WindowFocuser,
+    CuePlayer, FilePicker, HeldInputs, Input, LoginItem, MonitorLayout, Ocr, PathRevealer,
+    PixelSearch, PromptError, PromptOutcome, RunPrompt, ScreenCapturer, SharedActionLog,
+    SharedClickFx, SharedHighlighter, SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch,
+    Tray, Updates, WindowFocuser,
 };
 use sqyre_ui::Services;
 use sqyre_vision::{VisionOcr, VisionSearch};
@@ -45,6 +46,10 @@ pub struct AdapterSet {
     pub templates: Arc<dyn TemplateSearch>,
     pub pixels: Arc<dyn PixelSearch>,
     pub ocr: Arc<dyn Ocr>,
+    pub cues: Arc<dyn CuePlayer>,
+    pub login_item: Arc<dyn LoginItem>,
+    /// Newer releases, where a copy of Sqyre can replace itself.
+    pub updates: Option<Arc<dyn Updates>>,
     /// The system tray icon, when the platform installed one
     /// (desktop only; a failed install logs and leaves this `None`).
     pub tray: Option<Rc<dyn Tray>>,
@@ -61,7 +66,7 @@ impl AdapterSet {
         // start (the window simply has no icon to hide behind).
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let tray: Option<Rc<dyn Tray>> =
-            match crate::tray::OsTray::install("com.sqyre.app", "Sqyre", wake) {
+            match crate::tray::OsTray::install(crate::APP_ID, "Sqyre", wake) {
                 Ok(tray) => Some(Rc::new(tray)),
                 Err(error) => {
                     sqyre_ports::diag::note(&format!("system tray unavailable: {error}"));
@@ -92,6 +97,12 @@ impl AdapterSet {
             templates: search.clone(),
             pixels: search,
             ocr: Arc::new(VisionOcr::new()),
+            cues: Arc::new(crate::sound::OsCues::default()),
+            login_item: Arc::new(crate::startup::OsLoginItem),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            updates: Some(Arc::new(crate::updates::GitHubUpdates)),
+            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+            updates: None,
             tray,
         })
     }
@@ -125,6 +136,9 @@ impl AdapterSet {
             templates: Arc::new(ScriptedSearch::new(vec![])),
             pixels: Arc::new(ScriptedPixels::new(vec![])),
             ocr: Arc::new(ScriptedOcr::new(vec![])),
+            cues: Arc::new(sqyre_ports::test_support::RecordingCues::default()),
+            login_item: Arc::new(sqyre_ports::test_support::RecordingLoginItem::default()),
+            updates: None,
             tray: None,
         }
     }

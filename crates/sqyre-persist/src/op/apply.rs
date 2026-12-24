@@ -6,7 +6,7 @@
 
 use super::{
     AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, MaskImage, OfProgram,
-    ProgramIconImage, Replace, Updated, VariantImage,
+    PicturedItem, ProgramIconImage, Replace, Target, Updated, VariantImage,
 };
 use crate::files::{self, FileStep};
 use crate::Library;
@@ -323,7 +323,7 @@ impl Preview {
                 macro_,
             } => self.replace_macro_document(replaces.clone(), name.clone(), macro_.clone()),
             Change::Update(updated) => self.update(updated),
-            Change::Move { target, to, slot } => self.move_action(*target, *to, *slot),
+            Change::Move { targets, to, slot } => self.move_actions(targets, *to, *slot),
         }
     }
 
@@ -373,13 +373,34 @@ impl Preview {
                 action.reassign_uids();
                 m.root.insert_at(*parent, *slot, action)?;
             }
-            Created::Item(place, value) => self.create_in(place, value)?,
-            Created::Point(place, value) => self.create_in(place, value)?,
-            Created::SearchArea(place, value) => self.create_in(place, value)?,
-            Created::Mask(place, value) => self.create_in(place, value)?,
-            Created::Atlas(place, value) => self.create_in(place, value)?,
-            Created::OverlayButton(place, value) => self.create_in(place, value)?,
+            Created::Item(place, value) => {
+                self.create_in(place, value)?;
+            }
+            Created::Point(place, value) => {
+                self.create_in(place, value)?;
+            }
+            Created::SearchArea(place, value) => {
+                self.create_in(place, value)?;
+            }
+            Created::Mask(place, value) => {
+                self.create_in(place, value)?;
+            }
+            Created::Atlas(place, value) => {
+                self.create_in(place, value)?;
+            }
+            Created::OverlayButton(place, value) => {
+                self.create_in(place, value)?;
+            }
             Created::Variant(place, image) => self.create_variant(place, image)?,
+            Created::PicturedItem(place, PicturedItem { item, original }) => {
+                let id = self.create_in(place, item)?;
+                let place = InItem {
+                    item: Target { id },
+                    name: EntityName::new(ORIGINAL_VARIANT),
+                    overwrite: false,
+                };
+                self.create_variant(&place, original)?;
+            }
         }
         Ok(())
     }
@@ -492,7 +513,11 @@ impl Preview {
     /// A new program entity. One named after another entity (an overlay
     /// button after its macro) takes that one's name, and is refused where
     /// the name is taken; any other takes a free one.
-    fn create_in<K: OfProgram>(&mut self, place: &InProgram<K>, value: &K::Value) -> Result<()> {
+    fn create_in<K: OfProgram>(
+        &mut self,
+        place: &InProgram<K>,
+        value: &K::Value,
+    ) -> Result<EntityId<K>> {
         let library = &mut self.library;
         let named_after = K::KIND.spec().name_rule == NameRule::NamedAfterAnother;
         let after = if named_after {
@@ -522,8 +547,10 @@ impl Preview {
             None => fresh(place.name.as_str(), |k| list.contains(k)),
         };
         check_name(&name)?;
-        list.add(name, value.clone());
-        Ok(())
+        Ok(list
+            .add(name, value.clone())
+            // The name was just found free.
+            .expect("a free name is taken"))
     }
 
     fn duplicate(&mut self, target: AnyTarget) -> Result<()> {
@@ -1416,40 +1443,26 @@ impl Preview {
         Ok(())
     }
 
-    fn move_action(
+    fn move_actions(
         &mut self,
-        id: EntityId<kind::Action>,
+        ids: &[EntityId<kind::Action>],
         to: TreeNodeRef,
         slot: InsertSlot,
     ) -> Result<()> {
-        let from = self
-            .library
-            .action_macro(id)
-            .ok_or(CommitError::NotFound(EntityKind::Action))?;
         let into = self
             .library
             .action_macro(to.owner())
             .ok_or(CommitError::NotFound(EntityKind::Action))?;
-        let macros = &mut self.library.macros;
-        let source = macros
-            .by_id_mut(from)
-            .ok_or(CommitError::NotFound(EntityKind::Macro))?;
-        if source.root.id == id {
-            return Err(CommitError::Root);
-        }
-        if from == into {
-            source.root.move_action(id, to, slot)?;
-            return Ok(());
-        }
-        let action = source
-            .root
-            .remove_by_id(id)
-            .ok_or(CommitError::NotFound(EntityKind::Action))?;
-        macros
+        let root = &mut self
+            .library
+            .macros
             .by_id_mut(into)
             .ok_or(CommitError::NotFound(EntityKind::Macro))?
-            .root
-            .insert_at(to, slot, action)?;
+            .root;
+        if ids.contains(&root.id) {
+            return Err(CommitError::Root);
+        }
+        root.move_actions(ids, to, slot)?;
         Ok(())
     }
 }

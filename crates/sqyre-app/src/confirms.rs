@@ -94,6 +94,32 @@ impl SqyreApp {
     /// The delete `path` asks for, with its prompt's first line:
     /// a loaded or broken macro or program, a program entity, or an
     /// icon variant. `None` when the path names none of them.
+    pub(crate) fn delete_ops_for(&self, path: &Path) -> Option<(Vec<Op>, String)> {
+        if path
+            .segments()
+            .iter()
+            .any(|s| matches!(s, Segment::Action(_)))
+        {
+            return self.delete_actions_ops(path);
+        }
+        let (op, message) = self.delete_op_for(path)?;
+        Some((vec![op], message))
+    }
+
+    /// Deleting the actions `path` stands for.
+    fn delete_actions_ops(&self, path: &Path) -> Option<(Vec<Op>, String)> {
+        let library = self.core.library.handle.library();
+        let actions = self.actions_at(path);
+        let message = match actions[..] {
+            [] => return None,
+            [action] => format!("Delete action {}?", action.display_name()),
+            _ => format!("Delete {} actions?", actions.len()),
+        };
+        let targets = actions.iter().map(|a| library.target::<kind::Action>(a.id));
+        let ops: Option<Vec<Op>> = targets.map(|t| Some(Op::delete(t?))).collect();
+        Some((ops?, message))
+    }
+
     fn delete_op_for(&self, path: &Path) -> Option<(Op, String)> {
         let has_field = |name: &'static str| {
             path.segments()
@@ -180,19 +206,6 @@ impl SqyreApp {
                 }
             };
         }
-        if let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
-            Segment::Action(id) => Some(*id),
-            _ => None,
-        }) {
-            let target = library.target::<kind::Action>(action_id)?;
-            let name = library
-                .macros()
-                .iter()
-                .find_map(|(_, macro_)| macro_.root.find_by_id(action_id))
-                .map(|action| action.display_name())
-                .unwrap_or_else(|| "action".to_string());
-            return Some((Op::delete(target), format!("Delete action {name}?")));
-        }
         if let Some(variable_id) = path.segments().iter().find_map(|segment| match segment {
             Segment::Variable(id) => Some(*id),
             _ => None,
@@ -222,7 +235,7 @@ impl SqyreApp {
     /// it, and let the confirm prompt show its message. Nothing commits
     /// here.
     pub(crate) fn request_delete(&mut self, path: &Path) {
-        let Some((op, first_line)) = self.delete_op_for(path) else {
+        let Some((ops, first_line)) = self.delete_ops_for(path) else {
             return;
         };
         let Some(writer) = self.core.library.handle.writer() else {
@@ -235,7 +248,7 @@ impl SqyreApp {
         let live = LiveHolders {
             hotkey_tag_filters: &mut self.core.library.live_filters,
         };
-        match writer.preview(vec![op], &live) {
+        match writer.preview(ops, &live) {
             Ok(checked) => {
                 let report = checked.report().clone();
                 let mut lines: Vec<String> =
@@ -279,10 +292,10 @@ impl SqyreApp {
             self.pending_delete = Some(pending);
             return;
         }
-        let Some((op, _)) = self.delete_op_for(path) else {
+        let Some((ops, _)) = self.delete_ops_for(path) else {
             return;
         };
-        self.core.commit(vec![op], path);
+        self.core.commit(ops, path);
     }
 
     /// The ops a pending rename commits under `replace` (`None`

@@ -6,16 +6,17 @@ mod tests;
 
 use std::collections::HashSet;
 
+use crate::overlay::nearest_point;
 use sqyre_bridges::Chord;
-use sqyre_domain::{kind, Action, EntityName};
+use sqyre_domain::{
+    kind, Action, ActionKind, CoordRef, EntityName, EntityRef, NameKey, PointTarget,
+};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{Path, Segment};
 
 use crate::field_path::{coord_target_at, key_field_at, set_coord_field, set_key_field};
-use crate::macros::actions::action_ids;
 use crate::macros::meta::macro_setting_segments;
 use crate::surfaces::Surface;
-use crate::view::overlays::push_listed;
 use crate::view::summary::build_tree_rows;
 use crate::{recorder, SqyreApp};
 
@@ -53,8 +54,53 @@ pub(crate) struct PendingRecording {
     /// Made into actions again when added: their Temporary points
     /// take names that are free then, not when the prompt opened.
     events: Vec<sqyre_bridges::RecordEvent>,
-    /// What the prompt asks, the actions listed.
+    /// What the prompt asks.
     pub(crate) message: String,
+    pub(crate) review: Review,
+}
+
+/// What is chosen of a recording before it is added.
+pub struct Review {
+    /// The actions, in order.
+    pub(crate) actions: Vec<ReviewedAction>,
+    /// The points they move to, in order: one for each Move.
+    pub(crate) points: Vec<ReviewedPoint>,
+}
+
+pub struct ReviewedAction {
+    pub(crate) label: String,
+    /// Whether it is added.
+    pub(crate) keep: bool,
+}
+
+pub struct ReviewedPoint {
+    /// The name it was given here.
+    offered: String,
+    pub(crate) name: String,
+    pub(crate) near: Option<NearPoint>,
+}
+
+/// A saved point close to a recorded one.
+pub struct NearPoint {
+    point: EntityRef<kind::Point>,
+    pub(crate) label: String,
+    /// Whether the Move goes there and no new point is made.
+    pub(crate) used: bool,
+}
+
+impl ReviewedPoint {
+    /// The name typed for it, when one was.
+    fn typed(&self) -> Option<&str> {
+        let name = self.name.trim();
+        (!name.is_empty() && name != self.offered).then_some(name)
+    }
+
+    fn saved_one(&self) -> Option<&EntityRef<kind::Point>> {
+        self.near
+            .as_ref()
+            .filter(|near| near.used)
+            .map(|near| &near.point)
+    }
 }
 
 impl SqyreApp {
@@ -235,7 +281,11 @@ impl SqyreApp {
             }
             Picked::Area { rect, .. } => {
                 if let Some(wire) = self.create_temp_area(rect) {
-                    self.set_picked_coord(&pick, &wire);
+                    if pick.path == crate::data::tools::screen_cap_path() {
+                        self.select_shot_area(&wire);
+                    } else {
+                        self.set_picked_coord(&pick, &wire);
+                    }
                 }
             }
             Picked::Color { x, y } => match self.sample_color(x, y) {
@@ -279,7 +329,7 @@ impl SqyreApp {
     /// picked spot (monitor-relative, as the recorder's points
     /// are), returning its wire reference.
     fn create_temp_point(&mut self, x: i32, y: i32) -> Option<String> {
-        use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
+        use sqyre_domain::{MonitorSlot, ScalarValue};
         let library = self.core.library.handle.library().clone();
         let temp_id = library
             .programs()
@@ -335,7 +385,7 @@ impl SqyreApp {
     /// Create the Temporary program's next `RecNNN` search area
     /// over a picked rectangle, returning its wire reference.
     fn create_temp_area(&mut self, rect: sqyre_ports::DesktopRect) -> Option<String> {
-        use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
+        use sqyre_domain::{MonitorSlot, ScalarValue};
         let library = self.core.library.handle.library().clone();
         let temp_id = library
             .programs()
@@ -426,25 +476,58 @@ impl SqyreApp {
         started: std::time::Instant,
         events: Vec<sqyre_bridges::RecordEvent>,
     ) {
-        let (actions, _) = self.recorded_actions(started, &events);
+        let (actions, points) = self.recorded_actions(started, &events, &[]);
         if actions.is_empty() {
             return;
         }
         let count = actions.len();
         let noun = if count == 1 { "action" } else { "actions" };
-        let mut message = format!("Add {count} recorded {noun}?");
-        let lines: Vec<String> = actions
+        let message = format!("Add {count} recorded {noun}?");
+        let actions = actions
             .iter()
             .flat_map(build_tree_rows)
-            .map(|row| format!("{} {}", row.label, row.pills.join(" ")))
+            .map(|row| ReviewedAction {
+                label: format!("{} {}", row.label, row.pills.join(" ")),
+                keep: true,
+            })
             .collect();
-        push_listed(&mut message, &lines);
+        let review = Review {
+            actions,
+            points: self.reviewed_points(points),
+        };
         self.opening(Surface::Recorded, None);
         self.pending_recording = Some(PendingRecording {
             started,
             events,
             message,
+            review,
         });
+    }
+
+    fn reviewed_points(&self, points: Vec<recorder::TempPoint>) -> Vec<ReviewedPoint> {
+        let library = self.core.library.handle.library();
+        let within = sqyre_persist::settings::bounds::RECORD_SNAP_POINT_PX
+            .clamp(self.core.settings.value.runtime.record_snap_point_px);
+        let ctx = self.place_ctx();
+        points
+            .into_iter()
+            .map(|point| {
+                let near = nearest_point(library, (point.x, point.y), within, &ctx);
+                ReviewedPoint {
+                    near: near.map(|(point, off)| NearPoint {
+                        label: format!(
+                            "Use {} in {} ({off} px away)",
+                            point.name.as_str(),
+                            point.program.as_str()
+                        ),
+                        point,
+                        used: false,
+                    }),
+                    offered: point.name.clone(),
+                    name: point.name,
+                }
+            })
+            .collect()
     }
 
     /// Add the recording that was asked about. One that could not be
@@ -460,21 +543,9 @@ impl SqyreApp {
         }
     }
 
-    /// The actions a recording's events make, and the Temporary points
-    /// they name.
-    fn recorded_actions(
-        &self,
-        started: std::time::Instant,
-        events: &[sqyre_bridges::RecordEvent],
-    ) -> (Vec<Action>, Vec<recorder::TempPoint>) {
-        use sqyre_domain::NameKey;
-        let thresholds = recorder::Thresholds {
-            wait_ms: i64::from(self.core.settings.value.runtime.record_wait_threshold_ms),
-            move_min_px: self.core.settings.value.runtime.record_move_min_distance,
-            tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
-        };
-        let used_names: HashSet<String> = self
-            .core
+    /// The names of the Temporary program's points.
+    fn temporary_points(&self) -> HashSet<String> {
+        self.core
             .library
             .handle
             .library()
@@ -491,34 +562,42 @@ impl SqyreApp {
                     })
                     .collect()
             })
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// The actions a recording's events make, and the Temporary points
+    /// they name: none of the `typed` names, which others have.
+    fn recorded_actions(
+        &self,
+        started: std::time::Instant,
+        events: &[sqyre_bridges::RecordEvent],
+        typed: &[&str],
+    ) -> (Vec<Action>, Vec<recorder::TempPoint>) {
+        let thresholds = recorder::Thresholds {
+            wait_ms: i64::from(self.core.settings.value.runtime.record_wait_threshold_ms),
+            move_min_px: self.core.settings.value.runtime.record_move_min_distance,
+            tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
+        };
+        let mut used_names = self.temporary_points();
+        used_names.extend(typed.iter().map(|name| (*name).to_string()));
         recorder::events_to_actions(events, started, &thresholds, &used_names)
     }
 
     /// Insert a recording's actions at the selected place, with their
     /// Temporary points, as one commit. Whether it landed.
     fn insert_recorded(&mut self, recording: &PendingRecording) -> bool {
-        use sqyre_domain::{MonitorSlot, NameKey, ScalarValue};
-        let (actions, points) = self.recorded_actions(recording.started, &recording.events);
+        use sqyre_domain::{MonitorSlot, ScalarValue};
         let Some(macro_id) = self.selected_macro else {
             return false;
         };
-        let library = self.core.library.handle.library().clone();
-        let root = library
-            .macros()
-            .by_id(macro_id)
-            .map(|(_, macro_)| macro_.root.clone())
-            .expect("selected macro");
-        let before = action_ids(&root);
-        let (list, base_slot) = self.insert_place(&root);
-        // Created actions get fresh identities when the commit applies
-        // them, so later inserts cannot slot After an earlier insert;
-        // they slot Before the sibling that already followed the place.
-        let rest_slot = match base_slot {
-            sqyre_domain::InsertSlot::After(sibling) => sqyre_domain::InsertSlot::Before(sibling),
-            other => other,
+        let (actions, points) = match self.chosen_of(recording) {
+            Ok(chosen) => chosen,
+            Err(message) => {
+                self.core.report.error(Path::macro_(macro_id), message);
+                return false;
+            }
         };
-        let mut slot = base_slot;
+        let library = self.core.library.handle.library();
         let mut ops: Vec<Op> = Vec::new();
         if !points.is_empty() {
             let Some(temp_target) = library
@@ -559,18 +638,63 @@ impl SqyreApp {
                 ));
             }
         }
-        for action in actions {
-            ops.push(Op::create::<Action>(
-                sqyre_persist::InTree { parent: list, slot },
-                action,
-            ));
-            slot = rest_slot;
+        self.insert_actions(ops, actions)
+    }
+
+    /// The actions and new points the review leaves of a recording; why
+    /// not, when it cannot be added as it is.
+    fn chosen_of(
+        &self,
+        recording: &PendingRecording,
+    ) -> Result<(Vec<Action>, Vec<recorder::TempPoint>), String> {
+        let review = &recording.review;
+        let typed: Vec<&str> = review
+            .points
+            .iter()
+            .filter_map(ReviewedPoint::typed)
+            .collect();
+        let (actions, points) = self.recorded_actions(recording.started, &recording.events, &typed);
+        let mut taken: HashSet<NameKey> = self
+            .temporary_points()
+            .iter()
+            .map(|name| NameKey::of(name))
+            .collect();
+        let mut kept = Vec::new();
+        let mut made = Vec::new();
+        let mut moves = points.into_iter().zip(&review.points);
+        for (mut action, reviewed) in actions.into_iter().zip(&review.actions) {
+            // Each Move has a point of its own, in the same order.
+            if let ActionKind::Move(to) = &mut action.kind {
+                let Some((mut point, chosen)) = moves.next() else {
+                    return Err("The recording's points do not fit its moves".into());
+                };
+                if !reviewed.keep {
+                    continue;
+                }
+                if let Some(saved) = chosen.saved_one() {
+                    to.point = CoordRef::Entity(PointTarget::Point(saved.clone()));
+                } else {
+                    if let Some(name) = chosen.typed() {
+                        point.name = name.to_string();
+                        to.point = CoordRef::Entity(PointTarget::Point(EntityRef::new(
+                            sqyre_domain::TEMPORARY_PROGRAM,
+                            name,
+                        )));
+                    }
+                    if !taken.insert(NameKey::of(&point.name)) {
+                        let name = &point.name;
+                        return Err(format!("There is already a Temporary point named {name}"));
+                    }
+                    made.push(point);
+                }
+            }
+            if reviewed.keep {
+                kept.push(action);
+            }
         }
-        let scope = Path::macro_(macro_id);
-        let landed = self.core.commit(ops, &scope);
-        if landed {
-            self.select_created(macro_id, &before);
+        if kept.is_empty() {
+            return Err("No recorded action is checked".into());
         }
-        landed
+        Ok((kept, made))
     }
 }

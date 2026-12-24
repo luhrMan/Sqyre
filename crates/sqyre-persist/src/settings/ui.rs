@@ -29,13 +29,15 @@ impl sqyre_domain::Unused for ActionColorPrefs {}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
 #[serde(default)]
 pub struct UiSettings {
-    /// Outline the desktop image a hovered preview shows.
+    /// Draw a gold box on the desktop around the point or search area
+    /// being edited, or the one under the pointer in a list.
     #[field(advanced, section = "Recording")]
     pub preview_desktop_outline: bool,
-    /// In program lists, show only the icon and child count for programs that have an icon.
+    /// In the macro list, show a program's tag group as just its icon and
+    /// count, when the program has an icon.
     #[field(section = "Lists")]
     pub compact_program_headers: bool,
-    /// Keep program headers with no entries for the current tab.
+    /// In the Data Editor, list programs that have nothing on the tab.
     pub show_empty_program_headers: bool,
     /// Gold border just inside the main window.
     #[field(section = "Window")]
@@ -88,7 +90,7 @@ impl Default for UiSettings {
         Self {
             preview_desktop_outline: false,
             compact_program_headers: true,
-            show_empty_program_headers: false,
+            show_empty_program_headers: true,
             window_border: true,
             window_decorations: true,
             run_button_glow: true,

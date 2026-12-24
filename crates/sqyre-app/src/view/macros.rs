@@ -1,12 +1,12 @@
 //! The Macros page: the macro list, the action tree and its popups, the
 //! Builders, the Variables view, and the forms on the right.
 
-use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta};
+use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
 use sqyre_persist::Draft;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, ButtonIcon, Command, GroupedListRow, GroupedMenu, Intent, Path,
-    RefOption, Segment, ShowCx, TreeRow, View,
+    glyph, ActionIconSpec, ButtonIcon, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent,
+    Path, RefOption, Segment, ShowCx, TreeRow, View,
 };
 
 /// What the macro page's middle shows (`shell.md`): one of the
@@ -153,6 +153,75 @@ impl View for RefPickerView {
     }
 }
 
+/// A tag group's hotkey switch (`global-keys.md`, Hotkey tags).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HotkeySwitch {
+    /// The tag it chooses; blank for untagged macros.
+    pub tag: TagName,
+    pub state: HotkeySwitchState,
+    /// The focused program chooses the tags (`global-keys.md`).
+    pub follows: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HotkeySwitchState {
+    Off,
+    On,
+    /// A tag above this one is chosen, which picks this one too.
+    Covered,
+}
+
+impl HotkeySwitch {
+    /// The switch for `tag` while `chosen` are the chosen tags.
+    pub fn of(tag: TagName, chosen: &[TagName], follows: bool) -> Self {
+        let state = if chosen.contains(&tag) {
+            HotkeySwitchState::On
+        } else if chosen
+            .iter()
+            .any(|c| !c.key().is_empty() && tag.key().is_under(c.key()))
+        {
+            HotkeySwitchState::Covered
+        } else {
+            HotkeySwitchState::Off
+        };
+        Self {
+            tag,
+            state,
+            follows,
+        }
+    }
+
+    /// Choose the tag, or drop it when chosen. Choosing one drops the
+    /// chosen tags under it, which it picks.
+    fn toggle(&self, chosen: &mut Vec<TagName>) {
+        match self.state {
+            HotkeySwitchState::On => chosen.retain(|c| *c != self.tag),
+            HotkeySwitchState::Off => {
+                if !self.tag.key().is_empty() {
+                    chosen.retain(|c| !c.key().is_under(self.tag.key()));
+                }
+                chosen.push(self.tag.clone());
+            }
+            HotkeySwitchState::Covered => {}
+        }
+    }
+
+    /// The header button showing it, on the group named `label`.
+    fn button(&self, label: &str) -> GroupSwitch {
+        GroupSwitch {
+            icon: ButtonIcon::Glyph(glyph::COMMAND),
+            label: format!("Hotkeys of {label}"),
+            on: self.state != HotkeySwitchState::Off,
+            blocked: if self.follows {
+                Some("The focused program chooses the hotkey tags".to_string())
+            } else {
+                (self.state == HotkeySwitchState::Covered)
+                    .then(|| "The tag above already includes this one".to_string())
+            },
+        }
+    }
+}
+
 /// One display row of the macro list, grouped by tag path
 /// (`lists.md`): a group header, a loaded macro, or a macro that
 /// does not load (in the trailing Untagged group). Every row of a
@@ -173,6 +242,9 @@ pub enum MacroListRow {
         /// Saved icons of the programs whose name-or-tag path is
         /// this group, leading its header (`lists.md`).
         icons: Vec<std::sync::Arc<[u8]>>,
+        /// The header's hotkey switch; none on a group that holds only
+        /// macros that do not load.
+        hotkeys: Option<HotkeySwitch>,
     },
     Macro {
         id: EntityId<kind::Macro>,
@@ -207,6 +279,10 @@ pub struct MacroListView<'a> {
     pub sort: &'a mut sqyre_ui::SortDir,
     /// Groups collapsed for this session, by joined segment keys.
     pub collapsed: &'a mut std::collections::HashSet<String>,
+    /// The tags whose macros' hotkeys are armed; none arms them all.
+    pub hotkey_tags: &'a mut Vec<TagName>,
+    /// A header its program's icon names shows only its count beside it.
+    pub compact_headers: bool,
     /// The centre view showing now (the left panel foot's tabs).
     pub macro_view: MacroCenterKind,
 }
@@ -278,7 +354,9 @@ impl View for MacroListView<'_> {
                     count,
                     collapsed,
                     icons,
+                    hotkeys,
                 } => GroupedListRow {
+                    switch: hotkeys.as_ref().map(|switch| switch.button(label)),
                     id: MacroListNode::Group(key.clone()),
                     depth: *depth,
                     label: format!("{label} ({count})"),
@@ -287,6 +365,7 @@ impl View for MacroListView<'_> {
                     problem: false,
                     menu: None,
                     icons: icons.clone(),
+                    compact: self.compact_headers.then(|| format!("({count})")),
                 },
                 MacroListRow::Macro {
                     id,
@@ -306,6 +385,8 @@ impl View for MacroListView<'_> {
                         kind: EntityKind::Macro,
                     }),
                     icons: Vec::new(),
+                    switch: None,
+                    compact: None,
                 },
                 MacroListRow::Broken { name, depth } => GroupedListRow {
                     id: MacroListNode::Broken(name.clone()),
@@ -316,6 +397,8 @@ impl View for MacroListView<'_> {
                     problem: true,
                     menu: None,
                     icons: Vec::new(),
+                    switch: None,
+                    compact: None,
                 },
             })
             .collect();
@@ -340,6 +423,19 @@ impl View for MacroListView<'_> {
         if toggled_any {
             let path = cx.child_path(Segment::Field("group"));
             cx.intent(Intent::Edited(path));
+        }
+        if let Some(MacroListNode::Group(key)) = &outcome.switched {
+            let switch = macros.iter().find_map(|row| match row {
+                MacroListRow::Group {
+                    key: k, hotkeys, ..
+                } if k == key => hotkeys.as_ref(),
+                _ => None,
+            });
+            if let Some(switch) = switch {
+                switch.toggle(self.hotkey_tags);
+                let path = cx.child_path(Segment::Field("hotkey-tags"));
+                cx.intent(Intent::Edited(path));
+            }
         }
         if let Some(node) = outcome.selected {
             match node {
@@ -388,7 +484,10 @@ pub fn broken_path() -> Path {
 /// its one command.
 pub struct MacroCenterView<'a> {
     pub rows: &'a [TreeRow],
-    pub selected_action: Option<EntityId<kind::Action>>,
+    /// The selected actions, the form's first.
+    pub selected_actions: Vec<EntityId<kind::Action>>,
+    /// What a run of this macro highlights.
+    pub run: sqyre_ports::HighlightSnapshot,
     pub macro_path: Path,
     pub rename_text: &'a mut String,
     /// Whether Rename may run (the app's enablement table).
@@ -744,8 +843,8 @@ impl View for MacroCenterView<'_> {
             let popup = &mut *self.popup;
             let meta = &mut self.meta;
             let dirty = self.meta_dirty;
-            let base = match self.selected_action {
-                Some(id) => Path::action(id),
+            let base = match self.selected_actions.first() {
+                Some(id) => Path::action(*id),
                 None => macro_path.clone(),
             };
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
@@ -768,6 +867,9 @@ impl View for MacroCenterView<'_> {
                     if picked {
                         *popup = None;
                     }
+                    if cx.icon_button(ButtonIcon::Glyph(glyph::CLIPBOARD), "Paste") {
+                        cx.request_paste();
+                    }
                     if cx.record_button("Record", true, "") {
                         let path = cx.child_path(Segment::Field("record-start"));
                         cx.intent(Intent::Edited(path));
@@ -786,24 +888,22 @@ impl View for MacroCenterView<'_> {
             });
         }
         let rows = self.rows;
-        let selected = self.selected_action;
-        let outcome = cx.tree_view(rows, selected);
-        if let Some(id) = outcome.selected {
+        let outcome = cx.tree_view(rows, &self.selected_actions, &self.run);
+        match outcome.selected[..] {
+            [] => {}
             // The selected one too: its form may stand behind the
             // macro's settings (`shell.md`).
-            cx.intent(Intent::Select(Path::action(id)));
+            [id] => cx.intent(Intent::Select(Path::action(id))),
+            _ => cx.intent(Intent::SelectActions(outcome.selected)),
         }
         if let Some(moved) = outcome.moved {
-            cx.intent(Intent::MoveAction(moved));
+            cx.intent(Intent::MoveActions(moved));
         }
-        if let Some(moved) = outcome.kbd_move {
+        if let (Some(down), Some(id)) = (outcome.nudge, self.selected_actions.first()) {
             // The keyboard twin of a drag: the same Move command the
             // dispatch gates and applies everywhere else.
-            let direction = match moved.slot {
-                sqyre_domain::InsertSlot::Before(_) => "move-up",
-                _ => "move-down",
-            };
-            let path = Path::action(moved.source).child(Segment::Field(direction));
+            let direction = if down { "move-down" } else { "move-up" };
+            let path = Path::action(*id).child(Segment::Field(direction));
             cx.intent(Intent::Run(path, Command::Move));
         }
         if let Some(pick) = outcome.menu {
@@ -823,6 +923,12 @@ impl View for MacroCenterView<'_> {
                     let path = Path::action(id).child(Segment::Field("hide-else"));
                     cx.intent(Intent::Edited(path));
                 }
+                sqyre_ui::TreeMenuPick::Copy(id) => {
+                    cx.intent(Intent::Run(Path::action(id), Command::Copy));
+                }
+                sqyre_ui::TreeMenuPick::Cut(id) => {
+                    cx.intent(Intent::Run(Path::action(id), Command::Cut));
+                }
                 sqyre_ui::TreeMenuPick::Delete(id) => {
                     cx.intent(Intent::Run(Path::action(id), Command::Delete));
                 }
@@ -837,6 +943,8 @@ pub struct ActionFormView<'a> {
     pub draft: Option<&'a mut Draft<Action>>,
     pub action_id: Option<EntityId<kind::Action>>,
     pub dirty: bool,
+    /// Whether new actions of its type start with a saved default.
+    pub has_default: bool,
 }
 
 impl View for ActionFormView<'_> {
@@ -856,6 +964,15 @@ impl View for ActionFormView<'_> {
                 cx.update_strip(&path, "action", dirty);
                 if cx.icon_button(ButtonIcon::Glyph(glyph::LIST_BULLETS), "Logs") {
                     cx.intent(Intent::Open(path.child(Segment::Named("logs"))));
+                }
+                if cx.icon_button(ButtonIcon::Glyph(glyph::STAR), "Use as the default") {
+                    let path = path.child(Segment::Field("default-save"));
+                    cx.intent(Intent::Edited(path));
+                }
+                let eraser = ButtonIcon::Glyph(glyph::ERASER);
+                if self.has_default && cx.icon_button(eraser, "Forget the default") {
+                    let path = path.child(Segment::Field("default-clear"));
+                    cx.intent(Intent::Edited(path));
                 }
             });
         });

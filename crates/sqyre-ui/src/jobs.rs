@@ -7,6 +7,7 @@
 
 use parking_lot::Mutex;
 use std::any::Any;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -24,6 +25,9 @@ impl Waker {
         crate::Repaint::Tick.apply(&self.0);
     }
 }
+
+/// What a job that panicked left in place of its result.
+struct Panicked;
 
 #[derive(Default)]
 struct Inner {
@@ -51,6 +55,14 @@ impl Jobs {
         *self.inner.waker.lock() = Some(Waker(ctx));
     }
 
+    /// Wake the UI once `delay` has passed, for an app that has
+    /// something due then. Asked for again on every poll.
+    pub fn wake_after(&self, delay: std::time::Duration) {
+        if let Some(waker) = self.inner.waker.lock().as_ref() {
+            crate::Repaint::At(delay).apply(&waker.0);
+        }
+    }
+
     /// Wake the UI now (one `Repaint::Tick` on the attached context).
     /// The seam host threads outside the renderer use — the overlay
     /// façade's wake closure — since they hold no egui context.
@@ -74,8 +86,13 @@ impl Jobs {
         let id = JobId(self.inner.next_id.fetch_add(1, Ordering::Relaxed) + 1);
         let inner = Arc::clone(&self.inner);
         std::thread::spawn(move || {
-            let result = work();
-            inner.done.lock().push((id, Box::new(result)));
+            // A panic still finishes the job: a caller waiting on it
+            // drains `None` instead of waiting for good.
+            let result: Box<dyn Any + Send> = match catch_unwind(AssertUnwindSafe(work)) {
+                Ok(result) => Box::new(result),
+                Err(_) => Box::new(Panicked),
+            };
+            inner.done.lock().push((id, result));
             if let Some(waker) = inner.waker.lock().as_ref() {
                 waker.wake();
             }
@@ -83,9 +100,18 @@ impl Jobs {
         id
     }
 
-    /// Take a finished job's result, if it has finished. A result of
-    /// the wrong type is dropped and reported as `None`'s neighbour:
-    /// it cannot happen when each id is drained as its own type.
+    /// Start `work` on a new thread, with nothing to hand back and no one
+    /// to wake: a sound, which nothing waits on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Jobs is the one permitted thread::spawn site (architecture lock)"
+    )]
+    pub fn detach(&self, work: impl FnOnce() + Send + 'static) {
+        std::thread::spawn(work);
+    }
+
+    /// Take a finished job's result, if it has finished. `None` from a
+    /// job that [`Jobs::is_done`] means its work panicked.
     pub fn drain<R: Send + 'static>(&self, id: JobId) -> Option<R> {
         let mut done = self.inner.done.lock();
         let at = done.iter().position(|(job, _)| *job == id)?;
@@ -120,5 +146,20 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(result, Some(42));
+    }
+
+    #[test]
+    fn a_job_that_panics_finishes_without_a_result() {
+        let jobs = Jobs::new();
+        let id = jobs.spawn(|| -> i32 { panic!("boom") });
+        for _ in 0..5000 {
+            if jobs.is_done(id) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(jobs.is_done(id), "the panicked job finished");
+        assert_eq!(jobs.drain::<i32>(id), None);
+        assert!(!jobs.is_done(id), "and it is drained once");
     }
 }

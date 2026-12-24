@@ -18,9 +18,7 @@ fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'sta
 /// install under the connection's unique name instead (Chromium-style).
 /// Host installs keep the well-known name.
 fn sandboxed() -> bool {
-    std::path::Path::new("/.flatpak-info").exists()
-        || crate::env::var_os("FLATPAK_ID").is_some()
-        || crate::env::var_os("SNAP").is_some()
+    crate::env::in_flatpak() || crate::env::var_os("SNAP").is_some()
 }
 
 /// RGBA to the ARGB ksni's pixmap carries.

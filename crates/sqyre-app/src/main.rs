@@ -15,6 +15,18 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Held until the app has ended.
+    let lock = match home.config_dir().lock_instance() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            eprintln!("Sqyre is already running");
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            eprintln!("Sqyre: could not tell whether it is already running: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let data_dir = match home.data_dir() {
         Ok(dir) => dir,
         Err(error) => {
@@ -22,6 +34,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    sqyre_ports::diag::start(data_dir.logs());
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    sqyre_update::cleanup_stale_update();
+    // Before the first portal call, which fixes the name its dialogs show.
+    sqyre_capture::claim_app_id(sqyre_app::APP_ID);
     let app = match sqyre_app::SqyreApp::load(&data_dir) {
         Ok(app) => app,
         Err(error) => {
@@ -30,10 +47,26 @@ fn main() -> ExitCode {
         }
     };
     let options = ShellOptions {
-        app_id: "com.sqyre.app",
+        app_id: sqyre_app::APP_ID,
+        #[cfg(target_os = "linux")]
+        on_x11_window: Some(|window| sqyre_capture::set_wm_class(window, sqyre_app::APP_ID)),
         ..ShellOptions::default()
     };
-    match sqyre_ui::run(options, app) {
+    let after_quit = app.after_quit();
+    let ended = sqyre_ui::run(options, app);
+    // Or the updated Sqyre would find this one running.
+    drop(lock);
+    let start = after_quit.lock().take();
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(start) = &start {
+        if let Err(error) = sqyre_update::restart(start) {
+            eprintln!("Sqyre: could not start the update: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    let _ = start;
+    match ended {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Sqyre: {error}");
@@ -55,7 +88,7 @@ fn handle_cli_args_from(args: &[String]) -> bool {
     };
     match arg {
         "--version" | "-V" => {
-            println!("{}", env!("CARGO_PKG_VERSION"));
+            println!("{}", sqyre_app::VERSION);
             true
         }
         "--help" | "-h" => {

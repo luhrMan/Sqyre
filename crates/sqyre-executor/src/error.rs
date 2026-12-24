@@ -32,6 +32,12 @@ pub enum RunError {
     /// Run Macro would nest deeper than the run options allow.
     #[error("Run Macro nests deeper than {max} macros")]
     DepthExceeded { max: NonZeroU32 },
+    /// A defect in Sqyre ended the run, not the macro.
+    #[error("Sqyre failed while running {name}: {message}")]
+    Panicked {
+        name: EntityName<kind::Macro>,
+        message: String,
+    },
     /// One action failed.
     #[error("{} in {macro_} failed", kind.label())]
     Action {

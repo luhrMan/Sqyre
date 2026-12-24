@@ -105,7 +105,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_search_is_focused_when_it_appears`
 - the one where a run prompt is answered and the next prompt replaces it on the same surface → the new prompt's first answer field holds focus again, untouched
   `Test: crates/sqyre-app/src/run/tests.rs::a_replaced_run_prompt_focuses_its_answer_again`
-- the one where `/` is pressed with no field holding focus → the page's search takes focus; with a field holding focus, the slash goes to that field instead
+- the one where `/` is pressed with no field holding focus → the page's search takes focus; with a button or a tree row focused it does too; with a field holding focus, the slash goes to that field instead
   `Test: crates/sqyre-ui/src/test.rs::slash_focuses_the_search_unless_a_field_holds_focus`
 - the one where the YAML builder holds an edited document and Enter is pressed in it → nothing is applied, and the edit stays unapplied
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_apply_ignores_enter`

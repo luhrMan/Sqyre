@@ -1,6 +1,8 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
+use sqyre_domain::{kind, EntityId, EntityKind};
+
 use crate::widgets::tree::TreeMove;
 
 /// Where a node's view sits in the shell (I15 depth → place). A view
@@ -32,6 +34,8 @@ pub enum Command {
     Duplicate,
     Rename,
     Delete,
+    Copy,
+    Cut,
     Move,
     Save,
     Revert,
@@ -56,8 +60,15 @@ pub enum Intent {
     /// A widget changed a draft at `path`; derived data recomputes
     /// before the next frame.
     Edited(Path),
-    /// A tree drag completed: move one action to its new list/slot.
-    MoveAction(TreeMove),
+    /// Several of the tree's actions are selected, never none.
+    SelectActions(Vec<EntityId<kind::Action>>),
+    /// Add the actions this clipboard text holds.
+    Paste(String),
+    /// The pointer is on this option, by its wire text, in an open menu
+    /// of places. Said each frame while it is.
+    Preview(EntityKind, String),
+    /// A tree drag completed: move its actions to their new list/slot.
+    MoveActions(TreeMove),
 }
 
 #[cfg(test)]

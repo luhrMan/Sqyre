@@ -11,6 +11,11 @@ pub const APP_DIR_NAME: &str = ".sqyre";
 pub const APP_ID: &str = "sqyre";
 /// The library file in the data folder.
 pub const DB_FILE: &str = "db.yaml";
+/// The logs' folder in the data folder.
+pub const LOGS_FOLDER: &str = "logs";
+/// The file in the config folder a running Sqyre holds locked. Not in the
+/// data folder: that can move while Sqyre runs.
+const LOCK_FILE: &str = "sqyre.lock";
 /// The pointer file in the config folder: the data folder's path, when the
 /// user moved it out of the home folder.
 pub const POINTER_FILE: &str = "data_dir";
@@ -115,6 +120,28 @@ impl ConfigDir {
     }
 }
 
+/// Held while Sqyre runs: only one may, since two would both answer every
+/// hotkey and save over each other. The system lets go of it when the
+/// process ends, however it ends.
+#[derive(Debug)]
+pub struct InstanceLock {
+    _file: fs::File,
+}
+
+impl ConfigDir {
+    /// Claim to be the running Sqyre; `None` when another one is.
+    pub fn lock_instance(&self) -> Result<Option<InstanceLock>> {
+        fs::create_dir_all(&self.0).map_err(at(&self.0))?;
+        let path = self.0.join(LOCK_FILE);
+        let file = fs::File::create(&path).map_err(at(&path))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(InstanceLock { _file: file })),
+            Err(fs::TryLockError::WouldBlock) => Ok(None),
+            Err(fs::TryLockError::Error(e)) => Err(at(path)(e)),
+        }
+    }
+}
+
 /// The data folder (`~/.sqyre` unless moved): the library and the
 /// images that go with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +167,44 @@ impl DataDir {
         self.0.join(crate::settings::SETTINGS_FILE)
     }
 
+    /// Where the diagnostic and crash logs go.
+    pub fn logs(&self) -> PathBuf {
+        self.0.join(LOGS_FOLDER)
+    }
+
+    /// Where Screen Cap's pictures go.
+    pub fn screen_caps(&self) -> PathBuf {
+        self.0.join("images").join("ScreenCap")
+    }
+
+    /// Save a picture named `name`, taken at `now`; its file comes back.
+    /// A character no file name takes becomes `_`.
+    pub fn save_screen_cap(
+        &self,
+        name: &str,
+        png: &[u8],
+        now: std::time::SystemTime,
+    ) -> Result<PathBuf> {
+        let folder = self.screen_caps();
+        fs::create_dir_all(&folder).map_err(at(&folder))?;
+        let safe = |c: char| !c.is_control() && !r#"<>:"/\|?*"#.contains(c);
+        let name: String = name
+            .chars()
+            .map(|c| if safe(c) { c } else { '_' })
+            .take(100)
+            .collect();
+        let stem = format!("{}_{name}", crate::backup::timestamp(now));
+        let file = (1..)
+            .map(|nth| match nth {
+                1 => folder.join(format!("{stem}.png")),
+                _ => folder.join(format!("{stem} {nth}.png")),
+            })
+            .find(|file| !file.exists())
+            .expect("some number is free");
+        crate::fs::atomic_write(&file, png)?;
+        Ok(file)
+    }
+
     /// Make the folder if it is not there.
     pub fn create(&self) -> Result<()> {
         fs::create_dir_all(&self.0).map_err(at(&self.0))
@@ -149,6 +214,19 @@ impl DataDir {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_cap_keeps_every_picture_under_a_name_a_file_can_have() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = DataDir::at(dir.path());
+        let now = std::time::UNIX_EPOCH;
+        let first = data.save_screen_cap("a/b: c", b"one", now).unwrap();
+        let second = data.save_screen_cap("a/b: c", b"two", now).unwrap();
+        assert_eq!(first, data.screen_caps().join("19700101-000000_a_b_ c.png"));
+        assert_ne!(first, second);
+        assert_eq!(fs::read(first).unwrap(), b"one");
+        assert_eq!(fs::read(second).unwrap(), b"two");
+    }
 
     #[test]
     fn the_default_data_folder_is_in_the_home_and_the_pointer_in_its_config() {
@@ -191,6 +269,17 @@ mod tests {
             home.data_dir(),
             Err(PersistError::RelativePointer { named, .. }) if named == Path::new("data")
         ));
+    }
+
+    #[test]
+    fn only_one_sqyre_runs_at_a_time() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = Home::at(tmp.path()).config_dir();
+        let first = config.lock_instance().unwrap();
+        assert!(first.is_some());
+        assert!(config.lock_instance().unwrap().is_none());
+        drop(first);
+        assert!(config.lock_instance().unwrap().is_some());
     }
 
     #[test]

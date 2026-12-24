@@ -16,6 +16,20 @@ pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
     (app, dir)
 }
 
+/// Poll until `done` answers yes; a background job that never gets there
+/// fails the test.
+pub(crate) fn wait_for(
+    app: &mut SqyreApp,
+    what: &str,
+    mut done: impl FnMut(&mut SqyreApp) -> bool,
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !done(app) {
+        assert!(std::time::Instant::now() < deadline, "{what} never came");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 /// An app on a temp data dir with macro "Farm" holding one named
 /// Image Search action, selected with its draft open.
 pub(crate) fn app_with_macro() -> (
@@ -385,12 +399,12 @@ pub(crate) fn assert_refused_save_keeps_edits(
     assert_eq!(state(app), (true, true), "edited before the save");
     let refused = refuse_saves(app);
     app.apply(save());
-    let _ = app.frame();
+    app.poll();
     assert_eq!(state(app), (true, true), "a refused save keeps the edit");
     assert_eq!(problems_at(app, path).len(), 1, "and says why");
     drop(refused);
     app.apply(save());
-    let _ = app.frame();
+    app.poll();
     assert_eq!(state(app), (false, true), "saving again lands it");
     assert!(problems_at(app, path).is_empty(), "and clears the problem");
 }

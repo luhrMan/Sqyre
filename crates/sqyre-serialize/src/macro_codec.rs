@@ -5,7 +5,7 @@
 use crate::{check_yaml_nesting_depth, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
 use sqyre_domain::Loop;
-use sqyre_domain::{kind, ActionKind, EntityName, Macro};
+use sqyre_domain::{kind, Action, ActionKind, EntityName, Macro};
 
 /// The key a macro document writes its macro's name under.
 pub(crate) const NAME: &str = "name";
@@ -41,8 +41,8 @@ pub fn encode_macro_to_map(macro_: &Macro) -> Result<Mapping> {
 /// Reject absurdly large single-macro YAML documents before parsing.
 pub const MAX_MACRO_YAML_BYTES: usize = 4 * 1024 * 1024;
 
-/// A macro document: the macro's name and the macro.
-pub fn decode_macro_document(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro)> {
+/// Parse pasted or typed YAML, once it is known safe to.
+fn parse_guarded(yaml: &str) -> Result<Value> {
     if yaml.len() > MAX_MACRO_YAML_BYTES {
         return Err(SerializeError::TooLarge {
             what: "macro",
@@ -51,7 +51,29 @@ pub fn decode_macro_document(yaml: &str) -> Result<(EntityName<kind::Macro>, Mac
         });
     }
     crate::check_yaml_safety(yaml)?;
-    let value: Value = serde_yaml::from_str(yaml)?;
+    Ok(serde_yaml::from_str(yaml)?)
+}
+
+/// `actions` as text, for the clipboard: a list of them, without their
+/// identities.
+pub fn encode_actions(actions: &[&Action]) -> Result<String> {
+    Ok(serde_yaml::to_string(actions)?)
+}
+
+/// Actions from text: a list of them, or one alone. Each gets an identity
+/// of its own.
+pub fn decode_actions(yaml: &str) -> Result<Vec<Action>> {
+    let value = match parse_guarded(yaml)? {
+        one @ Value::Mapping(_) => Value::Sequence(vec![one]),
+        value => value,
+    };
+    check_yaml_nesting_depth(&value)?;
+    Ok(serde_yaml::from_value(value)?)
+}
+
+/// A macro document: the macro's name and the macro.
+pub fn decode_macro_document(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro)> {
+    let value = parse_guarded(yaml)?;
     let Value::Mapping(mut map) = value else {
         return Err(SerializeError::NotAMapping { got: value });
     };
@@ -78,9 +100,7 @@ mod tests {
     use proptest::prelude::*;
     use sqyre_domain::Millis;
     use sqyre_domain::Move;
-    use sqyre_domain::{
-        Action, ActionKind, MouseButton, Press, PressInput, PressState, ScalarValue,
-    };
+    use sqyre_domain::{MouseButton, Press, PressInput, PressState, ScalarValue};
 
     #[test]
     fn roundtrip_wait_and_press() {
@@ -96,6 +116,25 @@ mod tests {
         let restored = decode_macro_from_map(&Value::Mapping(map)).unwrap();
         assert_eq!(restored.meta.global_delay, 10);
         assert_eq!(restored.root.children().len(), 2);
+    }
+
+    #[test]
+    fn copied_actions_come_back_as_new_ones() {
+        let inside = Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(5))));
+        let actions = [sqyre_domain::root_loop(vec![inside.clone()]), inside];
+        let text = encode_actions(&actions.each_ref()).unwrap();
+        let back = decode_actions(&text).unwrap();
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].children().len(), 1);
+        assert_ne!(back[1].id, actions[1].id);
+        assert_eq!(
+            encode_actions(&back.iter().collect::<Vec<_>>()).unwrap(),
+            text
+        );
+        assert_eq!(decode_actions("type: wait\ntime: 5\n").unwrap().len(), 1);
+        for not_actions in ["hello", "- hello", "a: &x [1]\nb: *x\n"] {
+            assert!(decode_actions(not_actions).is_err(), "{not_actions:?}");
+        }
     }
 
     #[test]

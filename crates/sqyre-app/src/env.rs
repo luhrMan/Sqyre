@@ -12,6 +12,12 @@ pub(crate) fn var_os(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(name)
 }
 
+/// Whether this process runs in a Flatpak sandbox.
+#[cfg(target_os = "linux")]
+pub(crate) fn in_flatpak() -> bool {
+    var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists()
+}
+
 /// Whether audit-scene screenshots are kept (`SQYRE_AUDIT`).
 #[cfg(test)]
 #[expect(

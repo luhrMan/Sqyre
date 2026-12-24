@@ -24,6 +24,11 @@ pub const SITE_HISTORY_FILE: &str = "site_hist.txt";
 /// The diagnostic log, appended when disk logging is on.
 pub const DIAG_LOG_FILE: &str = "diag.log";
 
+/// Every panic, appended with its backtrace.
+pub const CRASH_LOG_FILE: &str = "crash.log";
+/// An appended log over this is set aside as `{name}.old` at startup.
+const MAX_LOG_BYTES: u64 = 4 * 1024 * 1024;
+
 static LOG_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static LAST_SITE: Mutex<Option<String>> = Mutex::new(None);
 /// `None` follows `SQYRE_DIAG`; `Some` overrides it.
@@ -34,6 +39,34 @@ static PROCESS_EXITING: AtomicBool = AtomicBool::new(false);
 /// startup with its data folder.
 pub fn set_log_dir(dir: Option<PathBuf>) {
     *LOG_DIR.lock() = dir;
+}
+
+/// Start logging to `dir` for this run: set aside the logs that have grown
+/// long, and write every panic to [`CRASH_LOG_FILE`]. Called once.
+pub fn start(dir: PathBuf) {
+    for name in [DIAG_LOG_FILE, SITE_HISTORY_FILE, CRASH_LOG_FILE] {
+        let path = dir.join(name);
+        if fs::metadata(&path).is_ok_and(|meta| meta.len() > MAX_LOG_BYTES) {
+            // Best effort, as every log write is.
+            let _ = fs::rename(&path, dir.join(format!("{name}.old")));
+        }
+    }
+    set_log_dir(Some(dir));
+    let print_panic = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        print_panic(info);
+        write_crash(&info.to_string());
+    }));
+}
+
+/// Append a panic, the last site and the stack to [`CRASH_LOG_FILE`].
+fn write_crash(panic: &str) {
+    let site = read_last_site().unwrap_or_else(|| "(none)".to_string());
+    let stack = std::backtrace::Backtrace::force_capture();
+    if let Some(dir) = log_dir() {
+        let text = format!("---- {}\n{panic}\nlast site: {site}\n{stack}", stamp());
+        write_file(&dir.join(CRASH_LOG_FILE), &text, true);
+    }
 }
 
 /// The folder diag files go to, when one is set.

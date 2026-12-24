@@ -96,6 +96,10 @@ impl OsCapture {
 }
 
 impl ScreenCapturer for OsCapture {
+    fn release(&self) {
+        crate::release_capture_frame_cache();
+    }
+
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
         let none = DesktopRect::default();
         self.capturer(none)?

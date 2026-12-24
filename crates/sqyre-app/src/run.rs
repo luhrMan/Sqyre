@@ -6,6 +6,7 @@ mod tests;
 use sqyre_bridges::partition_pending;
 use sqyre_domain::{kind, CellSelection, EntityName, PromptQuestionKind};
 use sqyre_executor::{Launch, RunError, RunKit};
+use sqyre_persist::HotkeyWhileRunning;
 use sqyre_ui::Path;
 
 use crate::services::build_run_services;
@@ -160,10 +161,16 @@ impl SqyreApp {
         self.running_macro_id = None;
         // The palette's mutating commands return when the run ends.
         self.rebuild_palette();
+        // A stopped run did not finish.
+        let stopped = self.core.platform.bridges.stop.is_raised();
         match result {
-            Some(Ok(())) => {}
+            Some(Ok(())) if stopped => {}
+            Some(Ok(())) => self.core.play(sqyre_ports::Cue::Finish),
             Some(Err(error)) => self.core.report.error(scope, error.to_string()),
             None => self.core.report.error(scope, "the run result was lost"),
+        }
+        if let Some(name) = self.restart.take() {
+            self.launch_named(&name, Launch::Hotkey);
         }
     }
 
@@ -248,15 +255,22 @@ impl SqyreApp {
     /// queue and settle what can launch now (page-shell): a
     /// direct fire and a chord firing one macro launch at once;
     /// a chord's several wait for the chooser. While a macro
-    /// runs the queue waits (`poll_jobs` settles it after).
+    /// runs nothing queues: its own hotkey does what the setting
+    /// says, and every other press is dropped.
     pub(crate) fn drain_fired(&mut self) {
         let fired = std::mem::take(&mut *self.fired_queue.lock());
+        if self.running.is_some() {
+            for name in &fired {
+                self.fired_while_running(name);
+            }
+            return;
+        }
         for name in fired {
             if !self.chooser_queue.contains(&name) {
                 self.chooser_queue.push(name);
             }
         }
-        if self.running.is_none() && !self.chooser_queue.is_empty() {
+        if !self.chooser_queue.is_empty() {
             let pending = partition_pending(
                 &self.chooser_queue,
                 self.core.library.handle.library().macros(),
@@ -276,6 +290,33 @@ impl SqyreApp {
             }
         }
         self.sync_chooser_rows();
+    }
+
+    /// A macro's hotkey fired while a macro runs (`global-keys.md`).
+    fn fired_while_running(&mut self, name: &EntityName<kind::Macro>) {
+        let own = self.running_macro.as_ref() == Some(name);
+        let policy = self
+            .core
+            .settings
+            .value
+            .runtime
+            .hotkey_while_running
+            .effective();
+        sqyre_ports::diag::note(&format!(
+            "hotkeys: {} fired while running own={own} policy={policy:?}",
+            name.as_str()
+        ));
+        if !own {
+            return;
+        }
+        match policy {
+            HotkeyWhileRunning::Ignore => {}
+            HotkeyWhileRunning::Stop => self.core.platform.bridges.stop.raise(),
+            HotkeyWhileRunning::Restart => {
+                self.restart = Some(name.clone());
+                self.core.platform.bridges.stop.raise();
+            }
+        }
     }
 
     /// The chooser's display rows from the queue: one group per

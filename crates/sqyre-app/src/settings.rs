@@ -5,10 +5,22 @@
 mod tests;
 
 use sqyre_theme::{Palette, Theme};
-use sqyre_ui::{name_matches, Path, Segment};
+use sqyre_ui::{name_matches, Path, Segment, ZoomPress};
 
 use crate::view::settings::SettingsSection;
 use crate::SqyreApp;
+
+/// Whether the desktop draws the window's title bar.
+#[cfg(not(target_os = "android"))]
+fn decorations(ui: &sqyre_persist::UiSettings) -> bool {
+    ui.window_decorations
+}
+
+/// A phone has none to turn off.
+#[cfg(target_os = "android")]
+fn decorations(_: &sqyre_persist::UiSettings) -> bool {
+    true
+}
 
 impl SqyreApp {
     /// Push the settings' panic key to the bridges, but only when it
@@ -21,16 +33,36 @@ impl SqyreApp {
         }
     }
 
+    /// Write the diagnostic log while its setting is on; off, the
+    /// environment still decides.
+    pub(crate) fn sync_disk_logging(&self) {
+        let on = self.core.settings.value.runtime.diagnostic_logging;
+        sqyre_ports::diag::set_disk_logging(on.then_some(true));
+    }
+
     /// The app's look, built from the persisted appearance preferences:
     /// font sizes clamped at this point of use, the accent colour when
     /// it parses, else the brand palette.
     pub(crate) fn current_theme(&self) -> Theme {
         use sqyre_persist::settings::bounds;
         let ui = &self.core.settings.value.ui;
-        let palette = match sqyre_domain::parse_hex_color(ui.accent_color.trim()) {
-            Some([r, g, b, _]) => Palette::new(sqyre_theme::Color::rgb(r, g, b)),
-            None => Palette::brand(),
+        let colour = |hex: &str| {
+            let [r, g, b, _] = sqyre_domain::parse_hex_color(hex.trim())?;
+            Some(sqyre_theme::Color::rgb(r, g, b))
         };
+        let mut palette = colour(&ui.accent_color).map_or_else(Palette::brand, Palette::new);
+        let own = &ui.action_colors;
+        let fills = &mut palette.action_pastels;
+        for (fill, hex) in [
+            (&mut fills.mouse_keyboard, &own.mouse_keyboard),
+            (&mut fills.detection, &own.detection),
+            (&mut fills.variables, &own.variables),
+            (&mut fills.control_flow, &own.control_flow),
+            (&mut fills.wait, &own.wait),
+            (&mut fills.miscellaneous, &own.miscellaneous),
+        ] {
+            *fill = colour(hex).unwrap_or(*fill);
+        }
         let base = bounds::UI_FONT_SIZE.clamp(ui.ui_font_size) as f32;
         let mono = bounds::MONO_FONT_SIZE.clamp(ui.mono_font_size) as f32;
         let density = match ui.density.effective() {
@@ -39,6 +71,24 @@ impl SqyreApp {
             sqyre_persist::UiDensity::Spacious => sqyre_theme::Density::Spacious,
         };
         Theme::new(palette, base, mono, density)
+            .with_mono_ui(ui.ui_font_family.effective() == sqyre_persist::UiFontFamily::Monospace)
+            .with_zoom(bounds::UI_SCALE.clamp(ui.ui_scale) as f32)
+            .with_window(sqyre_theme::WindowLook {
+                border: ui.window_border,
+                decorations: decorations(ui),
+            })
+    }
+
+    /// A zoom shortcut: a tenth more or less, or back to one.
+    pub(crate) fn zoom(&mut self, press: ZoomPress) {
+        let scale = &mut self.core.settings.value.ui.ui_scale;
+        let tenths = (*scale * 10.0).round();
+        let to = match press {
+            ZoomPress::In => tenths + 1.0,
+            ZoomPress::Out => tenths - 1.0,
+            ZoomPress::Reset => 10.0,
+        };
+        *scale = sqyre_persist::settings::bounds::UI_SCALE.clamp(to / 10.0);
     }
 
     /// Recompute the visible settings sections from the search query

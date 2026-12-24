@@ -2,12 +2,14 @@
 
 use std::path::PathBuf;
 
-use sqyre_domain::{kind, Action, ActionKind, EntityId, EntityName, ImageSearch, MacroMeta};
+use sqyre_domain::{
+    kind, Action, ActionKind, ActionType, EntityId, EntityName, ImageSearch, MacroMeta,
+};
 use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
 
 use crate::test_support::assert_refused_save_keeps_edits;
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, fixture_app, problems_at, tagged_macro};
 use crate::{env, view, SqyreApp};
 
 #[test]
@@ -806,8 +808,8 @@ fn dragging_an_action_before_another_moves_it() {
     };
     assert_eq!(child_ids(&app), vec![first_id, second_id]);
 
-    app.apply(vec![Intent::MoveAction(sqyre_ui::TreeMove {
-        source: second_id,
+    app.apply(vec![Intent::MoveActions(sqyre_ui::TreeMove {
+        sources: vec![second_id],
         to: sqyre_domain::TreeNodeRef::Action(root_id),
         slot: sqyre_domain::InsertSlot::First,
     })]);
@@ -1280,4 +1282,187 @@ fn a_refused_save_keeps_the_action_edits() {
         let draft = app.draft.get().expect("draft");
         (app.draft.is_dirty(), draft.value.flags.disabled)
     });
+}
+
+/// `app_with_macro` holding `names` as Image Searches, in order.
+fn app_with_actions(names: &[&str]) -> (SqyreApp, tempfile::TempDir, Vec<EntityId<kind::Action>>) {
+    let (mut app, dir, _macro_id, _find) = app_with_macro();
+    for name in &names[1..] {
+        let action = Action::new(ActionKind::ImageSearch(Box::new(ImageSearch {
+            name: (*name).to_string(),
+            ..Default::default()
+        })));
+        // With nothing selected, at the macro's end.
+        app.select_actions(Vec::new());
+        assert!(app.insert_actions(Vec::new(), vec![action]));
+        app.refresh_derived();
+    }
+    let ids: Vec<_> = app.tree_rows[1..].iter().map(|r| r.node.owner()).collect();
+    assert_eq!(ids.len(), names.len());
+    assert_eq!(names[0], "Find", "app_with_macro's own");
+    app.select_actions(vec![ids[0]]);
+    (app, dir, ids)
+}
+
+/// The names of the macro's actions, top to bottom.
+fn names(app: &SqyreApp) -> Vec<String> {
+    let root = app.selected_root().expect("macro");
+    root.children()
+        .iter()
+        .map(|action| match &action.kind {
+            ActionKind::ImageSearch(search) => search.name.clone(),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn a_new_action_goes_right_after_the_selected_one() {
+    use sqyre_domain::ActionType::{Loop, LoopJump, Move, Wait};
+    let types = |app: &SqyreApp| -> Vec<_> {
+        let root = app.selected_root().expect("macro");
+        root.children()[1..]
+            .iter()
+            .map(Action::action_type)
+            .collect()
+    };
+    let (mut app, _dir, _ids) = app_with_actions(&["Find"]);
+    app.select_actions(Vec::new());
+    app.insert_action(Wait);
+    let wait = app.selected_action.expect("the new one");
+    app.insert_action(Loop);
+    app.select_actions(vec![wait]);
+    app.insert_action(Move);
+    assert_eq!(types(&app), [Wait, Move, Loop]);
+    app.insert_action(LoopJump);
+    assert_eq!(types(&app), [Wait, Move, LoopJump, Loop]);
+}
+
+#[test]
+fn several_actions_are_copied_pasted_and_cut_with_the_keys() {
+    use sqyre_ui::ClipboardPress::{Copy, Cut, Paste};
+    let (app, _dir, ids) = app_with_actions(&["Find", "B", "C", "D"]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    harness.pointer_click_largest_label_containing(": B");
+    harness.command_click_largest_label_containing(": D");
+    harness.run_steps(2);
+    assert_eq!(harness.state().tree_selection(), [ids[1], ids[3]]);
+    assert_eq!(
+        harness.state().selected_action,
+        Some(ids[1]),
+        "the form stays"
+    );
+
+    harness.press_clipboard(Copy);
+    harness.run_steps(1);
+    let mut copied = None;
+    for _ in 0..3 {
+        harness.run_steps(1);
+        copied = copied.or(harness.copied_text());
+    }
+    let text = copied.expect("on the clipboard");
+    harness.press_clipboard(Paste(text.clone()));
+    harness.run_steps(2);
+    assert_eq!(names(harness.state()), ["Find", "B", "C", "D", "B", "D"]);
+    assert_eq!(harness.state().tree_selection().len(), 2, "the pasted ones");
+
+    harness.press_clipboard(Cut);
+    harness.run_steps(2);
+    assert_eq!(names(harness.state()), ["Find", "B", "C", "D"]);
+    let app = harness.state_mut();
+    assert!(app.pending_delete.is_none(), "a cut does not ask");
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+    assert_eq!(names(app).len(), 6, "one undo brings both back");
+}
+
+#[test]
+fn text_that_is_no_action_is_refused_and_a_misplaced_action_too() {
+    let misplaced = Action::blank(sqyre_domain::ActionType::NavigateKey);
+    let misplaced = sqyre_serialize::encode_actions(&[&misplaced]).expect("encodes");
+    for text in ["hello", misplaced.as_str()] {
+        let (mut app, _dir, _ids) = app_with_actions(&["Find", "B"]);
+        app.apply(vec![Intent::Paste(text.to_string())]);
+        assert_eq!(names(&app), ["Find", "B"]);
+        assert!(app.core.report.problems.lock().iter().next().is_some());
+    }
+}
+
+#[test]
+fn selected_actions_move_and_delete_together() {
+    let (mut app, _dir, ids) = app_with_actions(&["Find", "B", "C", "D"]);
+    app.select_actions(vec![ids[2], ids[1]]);
+    let first = Path::action(ids[2]);
+    let up = first.child(Segment::Field("move-up"));
+    app.apply(vec![Intent::Run(up.clone(), Command::Move)]);
+    assert_eq!(names(&app), ["B", "C", "Find", "D"]);
+    assert!(!app.command_enabled(&up, Command::Move), "at the top");
+    app.apply(vec![Intent::Run(first.clone(), Command::Delete)]);
+    let asked = app.pending_delete.as_ref().expect("asks").message.clone();
+    assert_eq!(asked, "Delete 2 actions?");
+    app.apply(vec![Intent::Confirm(first)]);
+    assert_eq!(names(&app), ["Find", "D"]);
+    // Another action's row menu acts on that action alone.
+    app.select_actions(vec![ids[0]]);
+    app.apply(vec![Intent::Run(Path::action(ids[3]), Command::Cut)]);
+    assert_eq!(names(&app), ["Find"]);
+}
+
+/// The open form's action, and the settings' text of its default.
+fn field(name: &'static str, app: &SqyreApp) -> Intent {
+    let id = app.selected_action.expect("an action");
+    Intent::Edited(Path::action(id).child(Segment::Field(name)))
+}
+
+#[test]
+fn a_new_action_starts_as_the_saved_default_of_its_type() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    let draft = app.draft.get_mut().expect("a form");
+    let ActionKind::ImageSearch(search) = &mut draft.value.kind else {
+        panic!("an Image Search");
+    };
+    assert!(!search.name.is_empty());
+    search.tolerance = 0.5;
+    assert!(!app.has_action_default());
+    app.apply(vec![field("default-save", &app)]);
+    assert!(
+        app.has_action_default(),
+        "{:?}",
+        problems_at(&app, &Path::root())
+    );
+
+    app.insert_action(ActionType::ImageSearch);
+    app.ensure_draft();
+    let made = &app.draft.get().expect("the new one's form").value;
+    assert_ne!(made.id, action_id);
+    let ActionKind::ImageSearch(search) = &made.kind else {
+        panic!("an Image Search");
+    };
+    assert!((search.tolerance - 0.5).abs() < f64::EPSILON);
+    assert!(search.name.is_empty(), "a name is not a default");
+    let blank = Action::blank(ActionType::ImageSearch);
+    assert_eq!(made.children().len(), blank.children().len());
+
+    app.apply(vec![field("default-clear", &app)]);
+    assert!(!app.has_action_default());
+    app.insert_action(ActionType::ImageSearch);
+    app.ensure_draft();
+    let made = &app.draft.get().expect("a form").value;
+    let ActionKind::ImageSearch(search) = &made.kind else {
+        panic!("an Image Search");
+    };
+    assert!((search.tolerance - 0.5).abs() > f64::EPSILON, "blank again");
+}
+
+#[test]
+fn a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank() {
+    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    let defaults = &mut app.core.settings.value.runtime.action_defaults;
+    defaults.insert("wait".into(), "- type: press".into());
+    app.insert_action(ActionType::Wait);
+    app.ensure_draft();
+    let made = &app.draft.get().expect("a form").value;
+    assert_eq!(made.kind, Action::blank(ActionType::Wait).kind);
+    assert_eq!(problems_at(&app, &Path::root()).len(), 1);
 }

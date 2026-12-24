@@ -23,6 +23,7 @@ path = "src/main.rs"
 
 [dependencies]
 image = { workspace = true }
+rodio = { version = "0.23", default-features = false, features = ["playback", "mp3"] }
 parking_lot = { workspace = true }
 serde = { workspace = true }
 serde_yaml = { workspace = true }
@@ -48,10 +49,13 @@ rfd = { workspace = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 sqyre-hotkeys = { path = "../sqyre-hotkeys", features = ["hooks"] }
+sqyre-update = { path = "../sqyre-update" }
 resvg = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { workspace = true }
+# rodio's own cpal, with the PulseAudio host sound.rs plays through.
+cpal = { version = "0.18", default-features = false, features = ["pulseaudio"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tray-icon = { workspace = true }

@@ -9,9 +9,11 @@ use sqyre_domain::{
     LoopJumpMode, Macro, MacroMeta, ScalarValue, VariableStore, WaitMode,
 };
 use sqyre_ports::{
-    ChordWait, Highlight, LiveVariable, LogEntry, PromptOutcome, WaitOutcome, WindowInfo,
+    ChordWait, Highlight, LiveVariable, LogEntry, Motion, PromptOutcome, WaitOutcome, WindowInfo,
 };
 use sqyre_validate::RunnableMacro;
+use std::any::Any;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
 /// Where a run goes after an action. Break, Continue and a stop are flow,
@@ -48,8 +50,18 @@ pub(crate) struct Runner<'k> {
     published: Option<u64>,
 }
 
+/// What a panic said.
+fn panic_message(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
+}
+
 /// Run `macro_`, called `name`, to its end or its stop. A stop ends the run
-/// without an error; held keys and buttons are let go however it ends.
+/// without an error; held keys and buttons are let go however it ends, a
+/// panic included.
 pub fn run(
     name: &EntityName<kind::Macro>,
     macro_: &RunnableMacro,
@@ -64,14 +76,31 @@ pub fn run(
         memo: Default::default(),
         published: None,
     };
-    let result = runner.macro_body(name, macro_);
     let s = &kit.services;
+    let cursor = kit.options.restore_cursor.then(|| s.input.cursor());
+    let result = catch_unwind(AssertUnwindSafe(|| runner.macro_body(name, macro_))).unwrap_or_else(
+        |panic| {
+            Err(RunError::Panicked {
+                name: name.clone(),
+                message: panic_message(&*panic),
+            })
+        },
+    );
     s.highlights.emit(Highlight::ClearAll);
     if kit.options.release_held_inputs {
         if let Err(e) = s.held.release_all() {
             s.log.log(
                 macro_.root.id,
                 LogEntry::Text(format!("Could not let go of held inputs: {e}")),
+            );
+        }
+    }
+    // After the release, so that a held button drags nothing back.
+    if let Some((x, y)) = cursor.flatten() {
+        if let Err(e) = s.input.move_to(x, y, Motion::Jump) {
+            s.log.log(
+                macro_.root.id,
+                LogEntry::Text(format!("Could not put the cursor back: {e}")),
             );
         }
     }

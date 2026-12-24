@@ -7,10 +7,11 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 use egui_ltreeview::{
-    Action as TreeAction, DirPosition, IndentHintStyle, NodeBuilder, TreeView, TreeViewBuilder,
-    TreeViewState,
+    Action as TreeAction, Activate, DirPosition, IndentHintStyle, NodeBuilder, TreeView,
+    TreeViewBuilder, TreeViewState,
 };
 use sqyre_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
+use sqyre_ports::HighlightSnapshot;
 use sqyre_theme::{ActionPastels, Color, Line, Radius, Theme};
 
 use super::drawn::{Pen, Points};
@@ -91,22 +92,25 @@ impl TreeRow {
     }
 }
 
-/// A completed drag move, ready to commit as one `Op::move_action`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A completed drag move, ready to commit as one `Op::move_actions`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeMove {
-    pub source: EntityId<kind::Action>,
+    /// The dragged actions, in the order they are listed.
+    pub sources: Vec<EntityId<kind::Action>>,
     pub to: TreeNodeRef,
     pub slot: InsertSlot,
 }
 
 /// What a tree row's context menu picked (`action-tree.md`:
-/// right-click a row to edit it, add its Else branch, disable it
-/// or delete it; an Else folder's menu only disables it).
+/// right-click a row to edit it, add its Else branch, disable, copy,
+/// cut or delete it; an Else folder's menu only disables it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeMenuPick {
     Edit(EntityId<kind::Action>),
     AddElse(EntityId<kind::Action>),
     ToggleDisabled(EntityId<kind::Action>),
+    Copy(EntityId<kind::Action>),
+    Cut(EntityId<kind::Action>),
     Delete(EntityId<kind::Action>),
     HideElse(EntityId<kind::Action>),
 }
@@ -114,12 +118,14 @@ pub enum TreeMenuPick {
 /// What one tree frame produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TreeOutcome {
-    /// Selection changed to this action (an Else row selects its owner).
-    pub selected: Option<EntityId<kind::Action>>,
+    /// The selection changed to these actions, never none (an Else row
+    /// selects its owner).
+    pub selected: Vec<EntityId<kind::Action>>,
     /// A drop completed.
     pub moved: Option<TreeMove>,
-    /// Alt+Arrow moved the selected action beside its sibling.
-    pub kbd_move: Option<TreeMove>,
+    /// Alt+Arrow asked to move the selected actions one place: down, or
+    /// else up.
+    pub nudge: Option<bool>,
     /// A context-menu pick on one row.
     pub menu: Option<TreeMenuPick>,
 }
@@ -143,6 +149,8 @@ struct PreparedPill {
 }
 
 struct Rows {
+    /// What a run's highlight covers of each row, by place in the rows.
+    marks: HashMap<usize, f32>,
     icon_side: Points,
     pastels: ActionPastels,
     text_color: egui::Color32,
@@ -159,7 +167,7 @@ struct Rows {
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
     known: sqyre_domain::KnownVariableNames,
-    /// The selected action, for Shift+F10 on its row.
+    /// The action whose form shows, for Shift+F10 on its row.
     selected: Option<EntityId<kind::Action>>,
     /// A context-menu pick made inside a row's `label_ui`.
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
@@ -418,6 +426,18 @@ impl Rows {
                                     )
                                 });
                                 items.push((
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::COPY),
+                                    "Copy",
+                                    TreeMenuPick::Copy(owner),
+                                    text,
+                                ));
+                                items.push((
+                                    super::icon::ButtonIcon::Glyph(super::icon::glyph::SCISSORS),
+                                    "Cut",
+                                    TreeMenuPick::Cut(owner),
+                                    text,
+                                ));
+                                items.push((
                                     super::icon::ButtonIcon::Glyph(super::icon::glyph::TRASH),
                                     "Delete",
                                     TreeMenuPick::Delete(owner),
@@ -508,9 +528,19 @@ pub(crate) struct ShellRow<Id> {
 /// dirs opened or closed, and the raw drag actions for the caller
 /// that allows drag-and-drop to map.
 pub(crate) struct ShellOutcome<Id> {
-    pub selected: Option<Id>,
+    /// The rows a click or key selected, or none.
+    pub selected: Vec<Id>,
     pub toggled: Vec<Id>,
     pub actions: Vec<TreeAction<Id>>,
+}
+
+/// The rows a shell shows, and which of them matter most.
+pub(crate) struct ShellRows<'a, Id> {
+    pub rows: &'a [ShellRow<Id>],
+    /// The selected rows, the main one first.
+    pub selected: &'a [Id],
+    /// The row to scroll to when it changes.
+    pub follow: Option<&'a Id>,
 }
 
 /// How the shared shell is shown: drag-and-drop or not, and the
@@ -518,6 +548,8 @@ pub(crate) struct ShellOutcome<Id> {
 pub(crate) struct ShellConfig {
     pub allow_drag_and_drop: bool,
     pub row_height: f32,
+    /// Ctrl and Shift with a click or an arrow select several rows.
+    pub multi_select: bool,
 }
 
 /// The shared tree shell over `egui_ltreeview` (composition: Rust
@@ -535,8 +567,7 @@ pub(crate) struct ShellConfig {
 pub(crate) fn tree_shell<Id, F>(
     ui: &mut egui::Ui,
     path: &Path,
-    rows: &[ShellRow<Id>],
-    selected: Option<&Id>,
+    shown: ShellRows<'_, Id>,
     config: ShellConfig,
     focused: &Cell<bool>,
     paint: F,
@@ -545,6 +576,11 @@ where
     Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
     F: FnMut(usize, bool, &mut egui::Ui),
 {
+    let ShellRows {
+        rows,
+        selected,
+        follow,
+    } = shown;
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
     for row in rows {
@@ -563,19 +599,32 @@ where
             .unwrap_or_else(|| state.is_open(&row.id).unwrap_or(true))
     };
     let mut outcome = ShellOutcome {
-        selected: None,
+        selected: Vec::new(),
         toggled: Vec::new(),
         actions: Vec::new(),
     };
     // An outside selection syncs in and scrolls into view once
     // (`lists.md`); a selection the caller already holds does not.
     let mut reveal: Option<Id> = None;
-    if let Some(selected) = selected {
-        if state.selected().first() != Some(selected) {
-            state.set_one_selected(selected.clone());
-            reveal = Some(selected.clone());
+    let main = selected.first();
+    if let Some(main) = main {
+        let shown = state.selected();
+        let same = shown.len() == selected.len() && selected.iter().all(|id| shown.contains(id));
+        if !same {
+            if !shown.contains(main) {
+                reveal = Some(main.clone());
+            }
+            state.set_selected(selected.to_vec());
         }
     }
+    // The row to follow is shown when it changes, and only then: the user
+    // may scroll away from it.
+    let followed = follow.and_then(|id| by_id.get(id)).copied();
+    let last_followed: Option<usize> = super::coord::temp_state(ui.ctx(), id.with("followed"));
+    if followed.is_some() && followed != last_followed {
+        reveal = follow.cloned();
+    }
+    super::coord::set_temp_state(ui.ctx(), id.with("followed"), followed);
     let tree_focused = ui.memory(|m| m.has_focus(id))
         || super::coord::temp_state::<bool>(ui.ctx(), id.with("row-focused"));
     // Plain ↑/↓ while this tree holds the keys: step over the
@@ -592,7 +641,7 @@ where
             });
             let visible = visible_selectable(rows, &|row| open_of(&state, row));
             if !visible.is_empty() {
-                let current = selected
+                let current = main
                     .and_then(|sel| visible.iter().position(|node| node == sel))
                     .or_else(|| {
                         state
@@ -611,7 +660,7 @@ where
                         .clone(),
                 };
                 state.set_one_selected(target.clone());
-                outcome.selected = Some(target.clone());
+                outcome.selected = vec![target.clone()];
                 reveal = Some(target);
             }
         }
@@ -654,7 +703,7 @@ where
         let origin = ui.cursor().min;
         let shown = visible_rows(rows, &|row| open_of(&state, row));
         let (_response, actions) = TreeView::new(id)
-            .allow_multi_selection(false)
+            .allow_multi_selection(config.multi_select)
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
             .override_indent(Some(indent().get()))
@@ -670,23 +719,18 @@ where
                 };
                 build_level(builder, &level, &mut pos, 0);
             });
-        paint_guides(ui, origin, stride, &guides(rows, &shown, selected));
+        paint_guides(ui, origin, stride, &guides(rows, &shown, main));
         actions
     });
     for action in &output.inner {
         match action {
-            TreeAction::SetSelected(nodes) => {
-                if let Some(node) = nodes.first() {
-                    if selectable(node) {
-                        outcome.selected = Some(node.clone());
-                    }
-                }
-            }
-            TreeAction::Activate(activate) => {
-                if let Some(node) = activate.selected.first() {
-                    if selectable(node) {
-                        outcome.selected = Some(node.clone());
-                    }
+            TreeAction::SetSelected(nodes)
+            | TreeAction::Activate(Activate {
+                selected: nodes, ..
+            }) => {
+                let picked: Vec<Id> = nodes.iter().filter(|id| selectable(id)).cloned().collect();
+                if !picked.is_empty() {
+                    outcome.selected = picked;
                 }
             }
             TreeAction::Move(_) | TreeAction::Drag(_) => {
@@ -903,18 +947,74 @@ fn build_level<Id, F>(
     }
 }
 
+/// The shown row standing for `action`: its own, or that of the closest
+/// row around it that hides it.
+fn shown_holder(
+    rows: &[TreeRow],
+    shown: &[usize],
+    action: EntityId<kind::Action>,
+) -> Option<usize> {
+    let own = rows
+        .iter()
+        .position(|row| row.node == TreeNode::Action(action))?;
+    // Rows are in tree order, so what hides it is the last one shown
+    // before it.
+    let at = shown.partition_point(|&index| index <= own);
+    shown[..at].last().copied()
+}
+
+/// How much of each shown row a run's highlight covers, 0 to 1: a
+/// container's progress, and the running action's whole row.
+fn run_marks(rows: &[TreeRow], shown: &[usize], run: &HighlightSnapshot) -> HashMap<usize, f32> {
+    let mut marks: HashMap<usize, f32> = HashMap::new();
+    if let Some(index) = run.running.and_then(|id| shown_holder(rows, shown, id)) {
+        marks.insert(index, 1.0);
+    }
+    for &index in shown {
+        if let TreeNode::Action(id) = rows[index].node {
+            // No progress yet looks like an action that is not running.
+            if let Some(fill) = run.fills.get(&id).filter(|fill| **fill > 0.0) {
+                marks.insert(index, *fill as f32);
+            }
+        }
+    }
+    marks
+}
+
+/// Paint a run's highlight over the first `part` of this row, under its
+/// label.
+fn paint_mark(ui: &egui::Ui, part: f32, color: egui::Color32) {
+    let mut rect = ui.available_rect_before_wrap();
+    rect.set_width(rect.width() * part);
+    Pen::new(ui.painter()).rect_filled(rect, Points::from(Radius::Xs), color.gamma_multiply(0.35));
+}
+
+/// The action tree's rows and what colours them.
+pub(crate) struct TreeShown<'a> {
+    pub rows: &'a [TreeRow],
+    /// The selected actions, the one whose form shows first.
+    pub selected: &'a [EntityId<kind::Action>],
+    pub known: &'a sqyre_domain::KnownVariableNames,
+    /// What a run of this macro highlights.
+    pub run: &'a HighlightSnapshot,
+}
+
 /// Show the action tree in a vertical scroll area. `selected` syncs
-/// the tree view's selection to the app's; the outcome reports
-/// changes.
+/// the tree view's selection to the app's, the action whose form shows
+/// first; the outcome reports changes.
 pub(crate) fn tree_view(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
     path: &Path,
-    rows: &[TreeRow],
-    selected: Option<EntityId<kind::Action>>,
-    known: &sqyre_domain::KnownVariableNames,
+    tree: TreeShown<'_>,
 ) -> TreeOutcome {
+    let TreeShown {
+        rows,
+        selected,
+        known,
+        run,
+    } = tree;
     let icon_side = Points::from(sqyre_theme::Size::Icon);
     let palette = theme.palette();
     let row_height = ui.spacing().interact_size.y.max(icon_side.get());
@@ -932,7 +1032,8 @@ pub(crate) fn tree_view(
                 .map(|tex| (row.node, tex.id()))
         })
         .collect();
-    let view = Rows {
+    let mut view = Rows {
+        marks: HashMap::new(),
         icon_side,
         pastels: palette.action_pastels,
         text_color: ui.visuals().text_color(),
@@ -942,7 +1043,7 @@ pub(crate) fn tree_view(
         var_ref: palette.var_ref,
         warning: palette.action_pastels.warning,
         known: known.clone(),
-        selected,
+        selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
         program_icons,
     };
@@ -963,26 +1064,45 @@ pub(crate) fn tree_view(
                 }),
         })
         .collect();
-    let selected_node = selected.map(TreeNode::Action);
+    let state =
+        TreeViewState::<TreeNode>::load(ui, ui.make_persistent_id(path)).unwrap_or_default();
+    let shown = visible_rows(&shell_rows, &|row| {
+        row.open.or(state.is_open(&row.id)).unwrap_or(true)
+    });
+    view.marks = run_marks(rows, &shown, run);
+    let running = run
+        .running
+        .and_then(|id| shown_holder(rows, &shown, id))
+        .map(|index| rows[index].node);
+    let selected_nodes: Vec<TreeNode> = selected.iter().copied().map(TreeNode::Action).collect();
     let shell = tree_shell(
         ui,
         path,
-        &shell_rows,
-        selected_node.as_ref(),
+        ShellRows {
+            rows: &shell_rows,
+            selected: &selected_nodes,
+            follow: running.as_ref(),
+        },
         ShellConfig {
             allow_drag_and_drop: true,
+            multi_select: true,
             row_height,
         },
         // These rows take no focus of their own; the tree has it.
         &Cell::new(false),
         |index, tree_focused, ui| {
+            if let Some(part) = view.marks.get(&index) {
+                paint_mark(ui, *part, view.success_color);
+            }
             let mut label = view.label_ui(&rows[index], tree_focused);
             label(ui, textures, theme);
         },
     );
     let mut outcome = TreeOutcome::default();
-    if let Some(node) = shell.selected {
-        outcome.selected = Some(node.owner());
+    for node in shell.selected {
+        if !outcome.selected.contains(&node.owner()) {
+            outcome.selected.push(node.owner());
+        }
     }
     for action in &shell.actions {
         match action {
@@ -1005,7 +1125,7 @@ pub(crate) fn tree_view(
         }
     }
     outcome.menu = view.menu_pick.borrow_mut().take();
-    // Alt+Arrow moves the selected action beside its sibling, the
+    // Alt+Arrow moves the selected actions past a sibling, the
     // keyboard twin of a drag drop.
     let move_down = ui.input(|i| {
         i.events.iter().find_map(|event| {
@@ -1030,46 +1150,8 @@ pub(crate) fn tree_view(
             }
         })
     });
-    if let (Some(source), Some(down)) = (selected, move_down) {
-        outcome.kbd_move = adjacent_move(rows, source, down);
-    }
+    outcome.nudge = move_down.filter(|_| !selected.is_empty());
     outcome
-}
-
-/// The move of `source` beside its previous (up) or next (down)
-/// sibling in its own list, from the cached rows.
-fn adjacent_move(rows: &[TreeRow], source: EntityId<kind::Action>, down: bool) -> Option<TreeMove> {
-    let index = rows
-        .iter()
-        .position(|row| row.node == TreeNode::Action(source))?;
-    let row = &rows[index];
-    let (list, depth) = (row.containing_list, row.depth);
-    let sibling = |step: isize| -> Option<EntityId<kind::Action>> {
-        let mut i = index as isize + step;
-        while i >= 0 && (i as usize) < rows.len() {
-            let candidate = &rows[i as usize];
-            if candidate.depth < depth {
-                return None;
-            }
-            if candidate.depth == depth && candidate.containing_list == list {
-                if let TreeNode::Action(id) = candidate.node {
-                    return Some(id);
-                }
-            }
-            i += step;
-        }
-        None
-    };
-    let slot = if down {
-        InsertSlot::After(sibling(1)?)
-    } else {
-        InsertSlot::Before(sibling(-1)?)
-    };
-    Some(TreeMove {
-        source,
-        to: list,
-        slot,
-    })
 }
 
 fn containing_list(
@@ -1086,10 +1168,18 @@ fn map_move(
     rows: &[TreeRow],
     by_node: &HashMap<TreeNode, usize>,
 ) -> Option<TreeMove> {
-    let source = match dnd.source.first()? {
-        TreeNode::Action(id) => *id,
-        TreeNode::Else(_) => return None,
-    };
+    // An Else moves only with its action, which holds it.
+    let sources: Vec<EntityId<kind::Action>> = dnd
+        .source
+        .iter()
+        .filter_map(|node| match node {
+            TreeNode::Action(id) => Some(*id),
+            TreeNode::Else(_) => None,
+        })
+        .collect();
+    if sources.is_empty() {
+        return None;
+    }
     let (to, slot) = match dnd.position {
         DirPosition::First => (dnd.target.list(), InsertSlot::First),
         DirPosition::Last => (dnd.target.list(), InsertSlot::Last),
@@ -1113,7 +1203,7 @@ fn map_move(
             ),
         },
     };
-    Some(TreeMove { source, to, slot })
+    Some(TreeMove { sources, to, slot })
 }
 
 /// True when dropping any source onto the target would nest a node
@@ -1162,26 +1252,6 @@ mod tests {
             TreeNodeRef::ElseFolder { parent_id: owner }
         );
         assert_eq!(TreeNode::Else(owner).owner(), owner);
-    }
-
-    fn row(id: EntityId<kind::Action>, depth: usize, list: TreeNodeRef) -> TreeRow {
-        TreeRow {
-            node: TreeNode::Action(id),
-            label: String::new(),
-            icon: ActionIconSpec::Glyph(""),
-            category: None,
-            containing_list: list,
-            depth,
-            disabled: false,
-            is_dir: false,
-            problem: false,
-            has_else: false,
-            else_visible: false,
-            pills: Vec::new(),
-            tip: Vec::new(),
-            targets_tip: Vec::new().into(),
-            program_icon: None,
-        }
     }
 
     /// A hidden root holding: loop (search (move, wait), set).
@@ -1246,34 +1316,47 @@ mod tests {
     }
 
     #[test]
-    fn keyboard_move_names_the_adjacent_sibling() {
-        let root = EntityId::new();
-        let (a, b, c) = (EntityId::new(), EntityId::new(), EntityId::new());
-        let list = TreeNodeRef::Action(root);
-        let rows = vec![
-            row(root, 0, TreeNodeRef::Action(root)),
-            row(a, 1, list),
-            row(b, 1, list),
-            row(c, 1, list),
+    fn a_run_marks_the_running_row_or_the_closed_one_that_hides_it() {
+        let ids: Vec<EntityId<kind::Action>> = (0..4).map(|_| EntityId::new()).collect();
+        let list = TreeNodeRef::Action(ids[0]);
+        let row = |id, depth, is_dir| TreeRow {
+            node: TreeNode::Action(id),
+            label: String::new(),
+            icon: ActionIconSpec::Glyph(""),
+            category: None,
+            containing_list: list,
+            depth,
+            disabled: false,
+            is_dir,
+            problem: false,
+            has_else: false,
+            else_visible: false,
+            pills: Vec::new(),
+            tip: Vec::new(),
+            targets_tip: Vec::new().into(),
+            program_icon: None,
+        };
+        // A loop holding an action, then another action.
+        let rows = [
+            row(ids[0], 0, true),
+            row(ids[1], 1, true),
+            row(ids[2], 2, false),
+            row(ids[3], 1, false),
         ];
+        let mut run = HighlightSnapshot {
+            running: Some(ids[2]),
+            ..Default::default()
+        };
         assert_eq!(
-            adjacent_move(&rows, b, false),
-            Some(TreeMove {
-                source: b,
-                to: list,
-                slot: InsertSlot::Before(a),
-            })
+            run_marks(&rows, &[1, 2, 3], &run),
+            HashMap::from([(2, 1.0)])
         );
+        assert_eq!(run_marks(&rows, &[1, 3], &run), HashMap::from([(1, 1.0)]));
+        run.fills.insert(ids[1], 0.5);
         assert_eq!(
-            adjacent_move(&rows, b, true),
-            Some(TreeMove {
-                source: b,
-                to: list,
-                slot: InsertSlot::After(c),
-            })
+            run_marks(&rows, &[1, 2, 3], &run),
+            HashMap::from([(1, 0.5), (2, 1.0)])
         );
-        assert_eq!(adjacent_move(&rows, a, false), None, "first has no up");
-        assert_eq!(adjacent_move(&rows, c, true), None, "last has no down");
-        assert_eq!(adjacent_move(&rows, root, true), None, "root stays");
+        assert_eq!(run_marks(&rows, &[1, 3], &run), HashMap::from([(1, 0.5)]));
     }
 }

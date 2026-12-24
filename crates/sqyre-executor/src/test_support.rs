@@ -62,10 +62,15 @@ impl Timeline {
 pub(crate) struct TimedInput {
     timeline: Arc<Timeline>,
     cursor: Mutex<Option<(i32, i32)>>,
+    /// Nothing can be sent.
+    broken: bool,
 }
 
 impl TimedInput {
     fn send(&self, sent: Sent) -> Result<(), InputError> {
+        if self.broken {
+            return Err(InputError::Unsupported { op: "send" });
+        }
         self.timeline.push(Event::Sent(sent));
         Ok(())
     }
@@ -162,6 +167,9 @@ pub(crate) struct Harness {
     pub(crate) catalog: MapCatalog,
     pub(crate) monitors: Vec<DesktopRect>,
     pub(crate) capturer: Arc<dyn ScreenCapturer>,
+    /// Where the pointer is when a run starts.
+    pub(crate) cursor: Option<(i32, i32)>,
+    pub(crate) broken_input: bool,
     pub(crate) variables_dir: Option<PathBuf>,
 }
 
@@ -200,6 +208,8 @@ impl Harness {
             catalog: MapCatalog::default(),
             monitors: vec![DESKTOP],
             capturer: Arc::new(SolidCapturer::new(DESKTOP, [0, 0, 0])),
+            cursor: None,
+            broken_input: false,
             variables_dir: None,
         }
     }
@@ -254,7 +264,8 @@ impl Harness {
     pub(crate) fn kit(&self) -> RunKit {
         let input = Arc::new(TimedInput {
             timeline: Arc::clone(&self.timeline),
-            cursor: Mutex::new(None),
+            cursor: Mutex::new(self.cursor),
+            broken: self.broken_input,
         });
         let services = RunServices {
             input: input.clone(),
@@ -352,6 +363,10 @@ impl FlakyCapturer {
 }
 
 impl ScreenCapturer for FlakyCapturer {
+    fn release(&self) {
+        self.inner.release();
+    }
+
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
         Ok(DESKTOP)
     }

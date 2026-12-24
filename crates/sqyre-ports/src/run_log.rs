@@ -148,6 +148,9 @@ fn find_line(find: &LogFind) -> String {
 
 /// Receives what each action logs.
 pub trait ActionLogger: Send + Sync {
+    /// A run begins: the entries of the run before it go.
+    fn begin_run(&self);
+
     fn log(&self, action: ActionId, entry: LogEntry);
 
     /// When false, images are not kept, so a caller skips building them.
@@ -257,6 +260,10 @@ impl SharedActionLog {
 }
 
 impl ActionLogger for SharedActionLog {
+    fn begin_run(&self) {
+        self.clear();
+    }
+
     fn log(&self, action: ActionId, entry: LogEntry) {
         let cap = self.max_entries.load(Ordering::SeqCst);
         let mut map = self.entries.lock();

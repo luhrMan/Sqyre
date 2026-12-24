@@ -7,7 +7,9 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, TagName};
+use sqyre_persist::settings::bounds::SOUND_VOLUME;
 use sqyre_persist::{DataDir, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer};
+use sqyre_ports::Cue;
 use sqyre_ui::{FrameCx, Jobs, Path, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
@@ -31,7 +33,12 @@ pub(crate) struct LibraryData {
     /// a reload. The caches are rebuilt when it has moved.
     pub(crate) generation: u64,
     pub(crate) data_dir: DataDir,
+    /// The tags whose macros' hotkeys are armed; none arms them all, and
+    /// a blank one stands for untagged macros. Saved in the settings.
     pub(crate) live_filters: Vec<TagName>,
+    /// The focused program's tags, in place of the chosen ones while the
+    /// hotkeys follow it. Not saved.
+    pub(crate) followed_tags: Option<Vec<TagName>>,
     pub(crate) lookup: Arc<LibraryLookup>,
     pub(crate) catalog: Arc<LibraryCatalog>,
     /// Every bound program's saved process icon bytes, by name
@@ -44,6 +51,11 @@ pub(crate) struct LibraryData {
 }
 
 impl LibraryData {
+    /// The tags whose macros' hotkeys are armed now; none arms them all.
+    pub(crate) fn armed_tags(&self) -> &[TagName] {
+        self.followed_tags.as_deref().unwrap_or(&self.live_filters)
+    }
+
     /// Hold a freshly loaded library in place of this one.
     pub(crate) fn replace(&mut self, handle: LibraryHandle) {
         self.handle = handle;
@@ -62,6 +74,11 @@ impl Core {
             );
             return false;
         };
+        let cue = if ops.iter().any(Op::adds) {
+            Some(Cue::Add)
+        } else {
+            ops.iter().any(Op::deletes).then_some(Cue::Delete)
+        };
         let live = LiveHolders {
             hotkey_tag_filters: &mut self.library.live_filters,
         };
@@ -72,7 +89,30 @@ impl Core {
             },
             Err(error) => Err(error.to_string()),
         };
-        self.landed(result, scope)
+        let landed = self.landed(result, scope);
+        if let Some(cue) = cue.filter(|_| landed) {
+            self.play(cue);
+        }
+        landed
+    }
+
+    /// Play `cue` as the Sound settings say, without waiting for it.
+    pub(crate) fn play(&self, cue: Cue) {
+        let sound = &self.settings.value.sound;
+        let (on, file) = match cue {
+            Cue::Finish => (sound.play_finish_sound, &sound.finish_sound_file),
+            Cue::Add => (sound.play_add_sound, &sound.add_sound_file),
+            Cue::Delete => (sound.play_delete_sound, &sound.delete_sound_file),
+        };
+        let volume = SOUND_VOLUME.clamp(sound.sound_volume) as f32;
+        if !on || volume <= 0.0 {
+            return;
+        }
+        let cues = Arc::clone(&self.platform.adapters.cues);
+        let file = file.clone();
+        self.platform
+            .jobs
+            .detach(move || cues.play(cue, volume, &file));
     }
 
     pub(crate) fn undo(&mut self) {

@@ -75,6 +75,28 @@ pub(crate) fn icon_button_kind(
     icon_button_tinted(ui, icon, label, kind.color(ui, theme), enabled, tip)
 }
 
+/// Run, with a halo behind it while it can be pressed and `glow`: a steady
+/// one, stronger under the pointer, so that an idle window draws nothing.
+pub(crate) fn run_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    enabled: bool,
+    glow: bool,
+    tip: &str,
+) -> bool {
+    let under = ui.painter().add(egui::Shape::Noop);
+    let icon = ButtonIcon::Glyph(super::icon::glyph::PLAY);
+    let color = enabled_color(ui);
+    let response = icon_row(ui, RowIcon::Spec(icon.spec()), "Run", enabled, false, color);
+    if enabled && glow {
+        let green = crate::shell::to_egui_color(theme.palette().run_start);
+        let halo = crate::window_frame::halo(response.rect, green, response.hovered());
+        ui.painter().set(under, halo);
+    }
+    finish_tip(ui, &response, "Run", enabled, tip);
+    response.clicked()
+}
+
 /// The one record button (`layout.md`): a filled red circle.
 pub(crate) fn record_button(ui: &mut egui::Ui, label: &str, enabled: bool, tip: &str) -> bool {
     let icon = ButtonIcon::Painted(ActionIconSpec::Record);
@@ -108,6 +130,28 @@ pub(crate) fn tab_button(
     selected: bool,
 ) -> bool {
     toggle_response(ui, icon, label, enabled_color(ui), selected).clicked()
+}
+
+/// A group header's switch: a toggle button, or while blocked a
+/// disabled one that says why, which gives no response.
+pub(crate) fn switch_button(
+    ui: &mut egui::Ui,
+    switch: &super::list::GroupSwitch,
+) -> Option<egui::Response> {
+    let color = enabled_color(ui);
+    match &switch.blocked {
+        Some(why) => {
+            icon_button_enabled(ui, &switch.icon, &switch.label, false, why);
+            None
+        }
+        None => Some(toggle_response(
+            ui,
+            &switch.icon,
+            &switch.label,
+            color,
+            switch.on,
+        )),
+    }
 }
 
 /// The button a popup hangs from, tinted by what it does: it keeps

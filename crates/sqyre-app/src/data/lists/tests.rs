@@ -10,7 +10,7 @@ use crate::test_support::{
     app_with_macro, commit_bound_program, commit_item, commit_variant, fixture_app,
     open_data_editor, select_program,
 };
-use crate::view::data::{DataSelection, DataTab};
+use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
 use crate::{env, SqyreApp};
 
@@ -276,4 +276,35 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
         Some(&b"icon-bytes"[..]),
         "the palette's program row carries the icon"
     );
+}
+
+#[test]
+fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "", "");
+    let _item = commit_item(&mut app, game, "Bag");
+    let _quest = commit_bound_program(&mut app, "Quest", "", "");
+    let listed = |app: &SqyreApp| -> Vec<String> {
+        let names = app.program_rows.iter().map(|row| match row {
+            ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name } => name.clone(),
+        });
+        names
+            .filter(|name| name == "Game" || name == "Quest")
+            .collect()
+    };
+    app.page = PageKind::Data;
+    app.select(&program_path(game));
+    app.select(&DataTab::Items.path());
+    assert_eq!(listed(&app), ["Game", "Quest"], "all are, to begin with");
+    app.core.settings.value.ui.show_empty_program_headers = false;
+    app.apply(Vec::new());
+    assert_eq!(listed(&app), ["Game"]);
+    app.program_query = "que".to_string();
+    app.recompute_program_rows();
+    assert_eq!(listed(&app), ["Quest"], "a search finds it");
+    app.program_query.clear();
+    app.select(&DataTab::Masks.path());
+    assert_eq!(listed(&app), ["Game"], "the selected one stays");
+    app.select(&DataTab::Programs.path());
+    assert_eq!(listed(&app), ["Game", "Quest"]);
 }

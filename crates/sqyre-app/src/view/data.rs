@@ -6,13 +6,15 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ButtonIcon, Command, ImageView, ImageViewState, Intent, MaskEditor, Path, PointEditor,
-    ProcessIconView, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
+    glyph, ButtonIcon, Command, HeatmapStampMap, ImageView, ImageViewState, Intent, MaskEditor,
+    MatchCheckView, Path, PointEditor, ProcessIconView, RefOption, Scoring, SearchAreaEditor,
+    Segment, ShowCx, SortDir, View, WindowPickerView,
 };
 
-/// One Data Editor tab (`shell.md`): Programs, then one tab per
-/// program-entity kind. A tab exists in the tab bar only once its
-/// page has landed — all seven land with the page.
+use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
+
+/// One Data Editor tab (`shell.md`): Programs, one tab per
+/// program-entity kind, then the two tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataTab {
     Programs,
@@ -22,6 +24,8 @@ pub enum DataTab {
     Masks,
     Atlases,
     OverlayButtons,
+    ScreenCap,
+    MatchCheck,
 }
 
 impl DataTab {
@@ -34,6 +38,11 @@ impl DataTab {
         DataTab::Masks,
         DataTab::Atlases,
         DataTab::OverlayButtons,
+        // A phone shows one app at a time: they would only see Sqyre.
+        #[cfg(not(target_os = "android"))]
+        DataTab::ScreenCap,
+        #[cfg(not(target_os = "android"))]
+        DataTab::MatchCheck,
     ];
 
     /// The tab's name, as a screen reader reads it.
@@ -46,6 +55,8 @@ impl DataTab {
             DataTab::Masks => ProgramEntityKind::Mask.spec().title_plural,
             DataTab::Atlases => ProgramEntityKind::Atlas.spec().title_plural,
             DataTab::OverlayButtons => ProgramEntityKind::OverlayButton.spec().title_plural,
+            DataTab::ScreenCap => "Screen Cap",
+            DataTab::MatchCheck => "Match Check",
         }
     }
 
@@ -59,6 +70,8 @@ impl DataTab {
             DataTab::Masks => ButtonIcon::Glyph(glyph::CIRCLE),
             DataTab::Atlases => ButtonIcon::Glyph(glyph::MAP_TRIFOLD),
             DataTab::OverlayButtons => ButtonIcon::Glyph(glyph::PLAY_CIRCLE),
+            DataTab::ScreenCap => ButtonIcon::Glyph(glyph::CAMERA),
+            DataTab::MatchCheck => ButtonIcon::Glyph(glyph::CROSSHAIR),
         }
     }
 
@@ -72,6 +85,8 @@ impl DataTab {
             DataTab::Masks => "data-tab-masks",
             DataTab::Atlases => "data-tab-atlases",
             DataTab::OverlayButtons => "data-tab-overlay-buttons",
+            DataTab::ScreenCap => "data-tab-screen-cap",
+            DataTab::MatchCheck => "data-tab-match-check",
         })
     }
 
@@ -85,18 +100,30 @@ impl DataTab {
             "data-tab-masks" => Some(DataTab::Masks),
             "data-tab-atlases" => Some(DataTab::Atlases),
             "data-tab-overlay-buttons" => Some(DataTab::OverlayButtons),
+            "data-tab-screen-cap" => Some(DataTab::ScreenCap),
+            "data-tab-match-check" => Some(DataTab::MatchCheck),
             _ => None,
         }
     }
 
-    /// The entity kind this tab lists and edits; `None` on Programs,
-    /// whose centre is the program's own form.
+    /// Whether this tab uses what it lists without changing it.
+    pub fn is_tool(self) -> bool {
+        matches!(self, DataTab::ScreenCap | DataTab::MatchCheck)
+    }
+
+    /// Whether this tab lists `selection`.
+    pub fn lists(self, selection: DataSelection) -> bool {
+        self.entity_kind() == selection.tab().entity_kind()
+    }
+
+    /// The entity kind this tab lists; `None` on Programs, whose centre
+    /// is the program's own form.
     pub fn entity_kind(self) -> Option<ProgramEntityKind> {
         match self {
             DataTab::Programs => None,
-            DataTab::Items => Some(ProgramEntityKind::Item),
+            DataTab::Items | DataTab::MatchCheck => Some(ProgramEntityKind::Item),
             DataTab::Points => Some(ProgramEntityKind::Point),
-            DataTab::SearchAreas => Some(ProgramEntityKind::SearchArea),
+            DataTab::SearchAreas | DataTab::ScreenCap => Some(ProgramEntityKind::SearchArea),
             DataTab::Masks => Some(ProgramEntityKind::Mask),
             DataTab::Atlases => Some(ProgramEntityKind::Atlas),
             DataTab::OverlayButtons => Some(ProgramEntityKind::OverlayButton),
@@ -107,9 +134,9 @@ impl DataTab {
     pub fn entity_index(self) -> Option<usize> {
         match self {
             DataTab::Programs => None,
-            DataTab::Items => Some(0),
+            DataTab::Items | DataTab::MatchCheck => Some(0),
             DataTab::Points => Some(1),
-            DataTab::SearchAreas => Some(2),
+            DataTab::SearchAreas | DataTab::ScreenCap => Some(2),
             DataTab::Masks => Some(3),
             DataTab::Atlases => Some(4),
             DataTab::OverlayButtons => Some(5),
@@ -120,9 +147,11 @@ impl DataTab {
     pub fn list_name(self) -> &'static str {
         match self {
             DataTab::Programs => EntityKind::Program.spec().plural,
-            DataTab::Items => ProgramEntityKind::Item.spec().plural,
+            DataTab::Items | DataTab::MatchCheck => ProgramEntityKind::Item.spec().plural,
             DataTab::Points => ProgramEntityKind::Point.spec().plural,
-            DataTab::SearchAreas => ProgramEntityKind::SearchArea.spec().plural,
+            DataTab::SearchAreas | DataTab::ScreenCap => {
+                ProgramEntityKind::SearchArea.spec().plural
+            }
             DataTab::Masks => ProgramEntityKind::Mask.spec().plural,
             DataTab::Atlases => ProgramEntityKind::Atlas.spec().plural,
             DataTab::OverlayButtons => ProgramEntityKind::OverlayButton.spec().plural,
@@ -133,9 +162,9 @@ impl DataTab {
     pub fn empty_text(self) -> &'static str {
         match self {
             DataTab::Programs => "No programs yet",
-            DataTab::Items => "No items yet",
+            DataTab::Items | DataTab::MatchCheck => "No items yet",
             DataTab::Points => "No points yet",
-            DataTab::SearchAreas => "No search areas yet",
+            DataTab::SearchAreas | DataTab::ScreenCap => "No search areas yet",
             DataTab::Masks => "No masks yet",
             DataTab::Atlases => "No atlases yet",
             DataTab::OverlayButtons => "No overlay buttons yet",
@@ -368,6 +397,8 @@ pub struct DataCenterView<'a> {
     /// Every item's icon variants, for the Items tab's grid.
     pub item_icons: &'a crate::catalog::ItemIcons,
     pub selected_path: Option<Path>,
+    /// The entity row under the pointer.
+    pub hovered: &'a mut Option<Path>,
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
     pub sort: Option<&'a mut SortDir>,
@@ -432,7 +463,7 @@ impl View for DataCenterView<'_> {
         }
         cx.search_row(
             self.tab.list_name(),
-            Some(Command::New),
+            (!self.tab.is_tool()).then_some(Command::New),
             self.query,
             self.sort.as_deref_mut(),
             None,
@@ -456,7 +487,7 @@ impl View for DataCenterView<'_> {
         let selected_index = rows
             .iter()
             .position(|row| selected.as_ref() == Some(&row.path));
-        if self.tab == DataTab::Items {
+        if self.tab.entity_kind() == Some(ProgramEntityKind::Item) {
             let picked = cx.item_grid(total, selected_index, |index| {
                 let row = &rows[index];
                 let variants = match row.path.segments().last() {
@@ -476,6 +507,7 @@ impl View for DataCenterView<'_> {
             self.show_confirm_delete(cx);
             return;
         }
+        let mut hovered = None;
         let step = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &rows[index];
             let label = if row.problem {
@@ -492,8 +524,12 @@ impl View for DataCenterView<'_> {
             if outcome.clicked {
                 cx.intent(Intent::Select(row.path.clone()));
             }
+            if outcome.hovered {
+                hovered = Some(row.path.clone());
+            }
             outcome.focused
         });
+        cx.track_hover(self.hovered, hovered);
         // ↑/↓ from a focused row (lists.md): step with wrap.
         if step != 0 {
             let next = match selected_index {
@@ -657,6 +693,8 @@ pub enum DataFormBody<'a> {
     Mask(Box<MaskFormView<'a>>),
     Atlas(Box<AtlasFormView<'a>>),
     OverlayButton(Box<OverlayButtonFormView<'a>>),
+    ScreenCap(ScreenCapView<'a>),
+    MatchCheck(MatchCheckToolView<'a>),
 }
 
 impl View for DataFormView<'_> {
@@ -671,7 +709,152 @@ impl View for DataFormView<'_> {
             DataFormBody::Mask(view) => view.show(cx),
             DataFormBody::Atlas(view) => view.show(cx),
             DataFormBody::OverlayButton(view) => view.show(cx),
+            DataFormBody::ScreenCap(view) => view.show(cx),
+            DataFormBody::MatchCheck(view) => view.show(cx),
         }
+    }
+}
+
+/// Right, Screen Cap: the selected search area's picture, to save or to
+/// make an item of.
+pub struct ScreenCapView<'a> {
+    pub cap: &'a mut ScreenCap,
+    /// Whether a search area is selected.
+    pub area: bool,
+    /// Whether a macro runs, or the library is read-only.
+    pub may_change: bool,
+}
+
+impl View for ScreenCapView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let button = |cx: &mut ShowCx<'_>, icon, label, enabled, tip, field| {
+            if cx.icon_button_enabled(ButtonIcon::Glyph(icon), label, enabled, tip) {
+                let path = screen_cap_path().child(Segment::Field(field));
+                cx.intent(Intent::Edited(path));
+            }
+        };
+        let busy = "A macro is running, or the library is read-only";
+        cx.panel_foot(Segment::Field("actions"), |cx| {
+            cx.horizontal(|cx| {
+                let pick = "Pick two corners on the screen";
+                button(cx, glyph::CROSSHAIR, pick, self.may_change, busy, "pick");
+                let none = "Select a search area";
+                button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
+                let taken = self.cap.shot.is_some();
+                let none = "There is no picture yet";
+                button(cx, glyph::FLOPPY_DISK, "Save picture", taken, none, "save");
+                let make = taken && self.may_change;
+                button(
+                    cx,
+                    glyph::PLUS,
+                    "New item from picture",
+                    make,
+                    none,
+                    "new-item",
+                );
+                button(
+                    cx,
+                    glyph::FOLDER_OPEN,
+                    "Open the pictures' folder",
+                    true,
+                    "",
+                    "folder",
+                );
+            });
+        });
+        cx.horizontal(|cx| {
+            cx.text("Name:");
+            cx.text_edit("Picture name", &mut self.cap.name, 1);
+        });
+        if !self.area {
+            cx.text("Select a search area, or pick two corners on the screen");
+        }
+        if !self.cap.said.is_empty() {
+            cx.text(&self.cap.said);
+        }
+        if let Some(shot) = &self.cap.shot {
+            let mut image = ImageView {
+                bytes: &shot.png,
+                alt: "Search area picture",
+                state: &mut self.cap.zoom,
+            };
+            image.show(cx);
+        }
+    }
+}
+
+/// Right, Match Check: what the selected item's icon matches in a search
+/// area, looked at again and again.
+pub struct MatchCheckToolView<'a> {
+    pub check: &'a mut MatchCheck,
+    pub variants: &'a [VariantRow],
+    pub selected_variant: Option<EntityId<kind::Variant>>,
+}
+
+impl View for MatchCheckToolView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let areas = EntityKind::Of(ProgramEntityKind::SearchArea);
+        if let Some(area) = cx.ref_choice("Search area", &self.check.area, areas) {
+            self.check.area = area;
+        }
+        let variants: Vec<RefOption> = self
+            .variants
+            .iter()
+            .map(|row| RefOption::new(&row.name, &row.name))
+            .collect();
+        let shown = |row: &&VariantRow| Some(row.id) == self.selected_variant;
+        let current = self.variants.iter().find(shown);
+        let current = current.map_or("", |row| row.name.as_str());
+        if let Some(name) = cx.choice("Icon variant", current, &variants) {
+            if let Some(row) = self.variants.iter().find(|row| row.name == name) {
+                cx.intent(Intent::Select(row.path.clone()));
+            }
+        }
+        let halted = self.check.paused || self.check.error.is_some();
+        let (icon, label, field) = if halted {
+            (glyph::PLAY, "Look again", "resume")
+        } else {
+            (glyph::PAUSE, "Hold the picture", "pause")
+        };
+        if cx.icon_button(ButtonIcon::Glyph(icon), label) {
+            let path = match_check_path().child(Segment::Field(field));
+            cx.intent(Intent::Edited(path));
+        }
+        cx.scroll_vertical(|cx| {
+            if self.variants.is_empty() {
+                cx.text("Select an item with an icon");
+            } else if self.check.area.is_empty() {
+                cx.text("Choose the search area to look in");
+            }
+            if let Some(error) = &self.check.error {
+                cx.text(error);
+            }
+            if let Some(checked) = &self.check.checked {
+                if checked.output.mask_missing {
+                    cx.text("The item's mask could not be read, so it was not used");
+                }
+                let settings = checked.settings();
+                let (width, height) = (checked.region.width(), checked.region.height());
+                let mut view = MatchCheckView {
+                    map: &checked.output.map,
+                    hits: &checked.output.hits,
+                    template_size: checked.output.template_size,
+                    scoring: Scoring {
+                        method: settings.match_method,
+                        tolerance: settings.tolerance as f32,
+                    },
+                    stamp: HeatmapStampMap {
+                        match_scale: settings.match_scale_percent.0 as f32 / 100.0,
+                        ..HeatmapStampMap::display_space(width as usize, height as usize)
+                    },
+                    underlay: Some(&checked.region),
+                    zoom: &mut self.check.zoom,
+                    state: &mut self.check.state,
+                };
+                view.show(cx);
+            }
+            cx.form(&mut self.check.settings);
+        });
     }
 }
 

@@ -252,13 +252,13 @@ Audit mode writes scene PNGs, annotated PNGs, and `findings.jsonl` under `target
 
 ## Debugging
 
-Logs live in `~/.sqyre`:
+Logs live in `~/.sqyre/logs` (one over 4 MB is set aside as `*.old` at startup):
 
 | File | Written | Use for |
 |------|---------|---------|
 | `last_site.txt` | Always (`mark_site`) | Hard abort or hang: the last code site reached |
 | `crash.log` | On panic | Location, payload, backtrace, last site |
-| `diag.log` | With `SQYRE_DIAG=1` | Timeline of `note` / `event_log` / `cap_log` lines |
+| `diag.log` | With `SQYRE_DIAG=1` or Settings → General → Diagnostic logging | Timeline of `note` / `event_log` / `cap_log` lines |
 | `mem.log` | With `SQYRE_MEM=1` or Settings → Diagnostics (`SQYRE_MEM_INTERVAL_MS`, default 5000) | RSS and search-cache samples; `SQYRE_MEM=grow` marks growth |
 
 Stderr always carries `sqyre: …` diag lines. Macro and action problems show in the app's action log, not `diag.log`. Allocation stacks: `make release-bundle-dhat`, run `SQYRE_MEM=1 ./bin/sqyre-bundle-dhat/sqyre`, quit cleanly, and open the `dhat-heap.json` written to the working directory in [dh_view](https://nnethercote.github.io/dh_view/dh_view.html).

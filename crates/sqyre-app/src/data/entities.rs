@@ -389,7 +389,7 @@ impl SqyreApp {
                         at: (),
                         name: EntityName::new(macro_name),
                     },
-                    OverlayButton::default(),
+                    self.core.settings.value.overlay.new_button(),
                 )
             }
         };
@@ -667,8 +667,12 @@ impl SqyreApp {
     /// Whether `command` may act on a Data Editor target: the
     /// entity exists, its kind allows the change, a fixed entity
     /// (General, Original, the hub button) is neither renamed nor
-    /// deleted, and an item keeps its last variant.
+    /// deleted, an item keeps its last variant, and a tool changes
+    /// nothing it lists.
     pub(crate) fn data_command_may(&self, target: DataTarget, command: Command) -> bool {
+        if self.data_tab.is_tool() {
+            return false;
+        }
         let library = self.core.library.handle.library();
         let name: Option<String> = match target {
             DataTarget::Program(id) => library

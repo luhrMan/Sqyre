@@ -102,6 +102,12 @@ fn close_distance(d: Option<NonZeroU32>) -> i32 {
 }
 
 impl TemplateSearch for VisionSearch {
+    fn forget(&self) {
+        *self.region.lock() = None;
+        *self.pixels.lock() = None;
+        crate::clear_search_cache();
+    }
+
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         let region = self.region(input.region, input.blur)?;
         let out = search(crate::SearchInput {

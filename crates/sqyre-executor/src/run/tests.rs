@@ -496,6 +496,51 @@ fn held_inputs_stay_down_when_release_is_off() {
 }
 
 #[test]
+fn the_cursor_goes_back_after_a_run_when_asked_to() {
+    let back = Sent::Move {
+        x: 7,
+        y: 9,
+        motion: Motion::Jump,
+    };
+    for (restore, sent) in [
+        (true, vec![Sent::ReleaseAll, back]),
+        (false, vec![Sent::ReleaseAll]),
+    ] {
+        let mut h = Harness::new();
+        h.cursor = Some((7, 9));
+        h.options.restore_cursor = restore;
+        h.run(Vec::new()).expect("runs");
+        assert_eq!(h.timeline.sent(), sent);
+    }
+}
+
+#[test]
+fn a_run_that_cannot_let_go_or_put_the_cursor_back_says_so_in_its_log() {
+    let mut h = Harness::new();
+    h.cursor = Some((7, 9));
+    h.broken_input = true;
+    h.options.restore_cursor = true;
+    let farm = checked(Vec::new());
+    let root = farm.root.id;
+    h.lookup = h.lookup.clone().with("Farm", Ok(farm));
+    h.kit()
+        .launch(Launch::Toolbar, &EntityName::new("Farm"))
+        .expect("the macro itself ran");
+    let lines: Vec<String> = h
+        .log
+        .entries_for(root)
+        .iter()
+        .flat_map(sqyre_ports::LogEntry::lines)
+        .collect();
+    for said in [
+        "Could not let go of held inputs: ",
+        "Could not put the cursor back: ",
+    ] {
+        assert!(lines.iter().any(|l| l.starts_with(said)), "{lines:?}");
+    }
+}
+
+#[test]
 fn a_launch_runs_the_macro_as_the_library_spells_it_and_logs_where_it_started() {
     let mut h = Harness::new();
     let farm = checked(vec![set("Ran", ScalarValue::Int(1))]);
@@ -520,4 +565,57 @@ fn a_launch_runs_the_macro_as_the_library_spells_it_and_logs_where_it_started() 
         assert!(lines.contains(&format!("Started from {said}")), "{lines:?}");
     }
     assert_eq!(h.var("Ran").as_deref(), Some("1"));
+}
+
+/// A prompt whose dialog code has a defect.
+struct PanickingPrompt;
+
+impl sqyre_ports::RunPrompt for PanickingPrompt {
+    fn ask(
+        &self,
+        _message: &str,
+        _questions: &[PromptQuestion],
+        _stop: &sqyre_ports::StopSignal,
+    ) -> Result<PromptOutcome, sqyre_ports::PromptError> {
+        panic!("dialog broke")
+    }
+}
+
+#[test]
+fn a_run_that_panics_ends_with_an_error_and_lets_its_inputs_go() {
+    let mut h = Harness::new();
+    h.lookup = h.lookup.clone().with("Farm", Ok(checked(vec![prompt()])));
+    let mut kit = h.kit();
+    kit.services.prompt = Arc::new(PanickingPrompt);
+    let err = kit
+        .launch(Launch::Toolbar, &EntityName::new("Farm"))
+        .expect_err("the run panicked");
+    assert_eq!(
+        err.to_string(),
+        "Sqyre failed while running Farm: dialog broke"
+    );
+    assert_eq!(h.timeline.sent(), [Sent::ReleaseAll]);
+}
+
+#[test]
+fn a_run_starts_with_an_empty_log_and_no_variables_and_forgets_its_templates() {
+    let mut h = Harness::new();
+    let first = checked(vec![set("Old", ScalarValue::Int(1))]);
+    let first_root = first.root.id;
+    h.lookup = h
+        .lookup
+        .clone()
+        .with("First", Ok(first))
+        .with("Second", Ok(checked(Vec::new())));
+    let kit = h.kit();
+    kit.launch(Launch::Toolbar, &EntityName::new("First"))
+        .expect("runs");
+    assert!(!h.log.entries_for(first_root).is_empty());
+    assert_eq!(h.var("Old").as_deref(), Some("1"));
+    assert_eq!(h.templates.forgotten(), 1);
+
+    kit.launch(Launch::Toolbar, &EntityName::new("Second"))
+        .expect("runs");
+    assert!(h.log.entries_for(first_root).is_empty());
+    assert_eq!(h.var("Old"), None);
 }

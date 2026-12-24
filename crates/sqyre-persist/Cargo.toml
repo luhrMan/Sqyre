@@ -15,6 +15,7 @@ serde = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
+zip = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }

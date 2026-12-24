@@ -1,8 +1,11 @@
 //! What shows over every page: logs, the palette, the chooser, the key
 //! recorder and the prompts.
 
+use crate::macros::capture::Review;
+use crate::startup::IntroItem;
 use sqyre_ui::{
-    glyph, name_matches, ButtonIcon, Command, ImageViewState, Intent, Path, Segment, ShowCx, View,
+    glyph, name_matches, ButtonIcon, ClipboardPress, Command, ImageViewState, Intent, Path,
+    Segment, ShowCx, View, ZoomPress,
 };
 
 use crate::view::macros::TreePopup;
@@ -29,6 +32,11 @@ pub fn key_recorder_path() -> Path {
 /// The run Prompt's path (its Confirm/Close).
 pub fn run_prompt_path() -> Path {
     Path::named("run-prompt")
+}
+
+/// The restore prompt's path.
+pub fn restore_path() -> Path {
+    Path::named("restore")
 }
 
 /// The rename-onto-a-taken-name prompt's path; its answers are
@@ -64,13 +72,131 @@ pub struct PromptDisplayQuestion {
     pub options: Vec<PromptOptionRow>,
 }
 
-/// The rename-onto-a-taken-name prompt (entities.md): its
-/// question, the references Clear clears (marked where
-/// Overwrite clears them too, capped at twelve lines), and its
-/// Overwrite / Clear / Cancel answers.
-pub struct ReplacePromptView {
-    pub message: String,
-    pub lines: Vec<String>,
+/// A prompt that asks between ways to go ahead: Enter picks the first,
+/// Esc and Cancel none.
+pub struct ChoicePromptView {
+    path: Path,
+    message: String,
+    lines: Vec<String>,
+    choices: [Choice; 2],
+}
+
+struct Choice {
+    label: &'static str,
+    icon: ButtonIcon,
+    /// The field its `Edited` intent names under the prompt's path.
+    field: &'static str,
+}
+
+impl ChoicePromptView {
+    /// A rename onto a taken name (`entities.md`), with the references
+    /// it changes.
+    pub fn replace(message: &str, changes: &[String]) -> Self {
+        let mut lines = Vec::new();
+        if !changes.is_empty() {
+            let mut text = "It also changes:".to_string();
+            push_listed(&mut text, changes);
+            lines.push(text);
+        }
+        Self {
+            path: replace_path(),
+            message: message.to_string(),
+            lines,
+            choices: [
+                Choice {
+                    label: "Overwrite",
+                    icon: ButtonIcon::Glyph(glyph::WARNING),
+                    field: "replace-overwrite",
+                },
+                Choice {
+                    label: "Clear",
+                    icon: ButtonIcon::Glyph(glyph::ERASER),
+                    field: "replace-clear",
+                },
+            ],
+        }
+    }
+
+    /// Restoring `archive` (`settings-preferences.md`, Backups).
+    pub fn restore(archive: &std::path::Path) -> Self {
+        Self {
+            path: restore_path(),
+            message: format!("Restore {}?", archive.display()),
+            lines: vec![
+                "Merge adds the backup to what you have; where both have something of one \
+                 name, the backup's is kept."
+                    .to_string(),
+                "Replace all puts the backup in place of every macro, program and image."
+                    .to_string(),
+                "Both use the backup's settings. What is replaced stays in the data folder's \
+                 trash for 30 days."
+                    .to_string(),
+            ],
+            choices: [
+                Choice {
+                    label: "Merge",
+                    icon: ButtonIcon::Glyph(glyph::PLUS),
+                    field: "restore-merge",
+                },
+                Choice {
+                    label: "Replace all",
+                    icon: ButtonIcon::Glyph(glyph::WARNING),
+                    field: "restore-overwrite",
+                },
+            ],
+        }
+    }
+
+    fn show_body(&self, cx: &mut ShowCx<'_>) {
+        cx.text(&self.message);
+        for line in &self.lines {
+            cx.text(line);
+        }
+        let mut chosen = cx.take_enter().then_some(self.choices[0].field);
+        cx.horizontal(|cx| {
+            for choice in &self.choices {
+                if cx.icon_button_kind(
+                    choice.icon.clone(),
+                    choice.label,
+                    sqyre_ui::ButtonKind::Danger,
+                    true,
+                    "",
+                ) {
+                    chosen = Some(choice.field);
+                }
+            }
+            if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
+                cx.intent(Intent::Close(self.path.clone()));
+            }
+        });
+        if let Some(field) = chosen {
+            cx.intent(Intent::Edited(self.path.child(Segment::Field(field))));
+        }
+    }
+}
+
+fn show_intro(cx: &mut ShowCx<'_>, items: &[IntroItem]) {
+    cx.section_heading("Before you start", None, "", |_| {});
+    cx.text("Sqyre needs these to run macros. Nothing is asked until you continue.");
+    for item in items {
+        cx.section_heading(item.title, None, "", |_| {});
+        cx.text(item.why);
+        if let Some(command) = item.command {
+            cx.horizontal(|cx| {
+                cx.text(command);
+                if cx.icon_button(ButtonIcon::Glyph(glyph::COPY), "Copy command") {
+                    cx.copy_text(command);
+                }
+            });
+        }
+    }
+    cx.text("Settings → Permissions shows them any time.");
+    let clicked = cx.icon_button(ButtonIcon::Glyph(glyph::CHECK), "Continue");
+    if clicked || cx.take_enter() {
+        cx.intent(Intent::Edited(
+            Path::named("intro").child(Segment::Field("intro-done")),
+        ));
+    }
 }
 
 /// The run Prompt surface (waiting-actions.md): one section per
@@ -611,6 +737,15 @@ impl View for LogsWindowView<'_> {
     }
 }
 
+/// The field a zoom shortcut edits.
+pub fn zoom_field(press: ZoomPress) -> &'static str {
+    match press {
+        ZoomPress::In => "zoom-in",
+        ZoomPress::Out => "zoom-out",
+        ZoomPress::Reset => "zoom-reset",
+    }
+}
+
 /// The path a row menu or choice list opened from the page is
 /// reported at (`surfaces.md`).
 pub fn menu_path() -> Path {
@@ -627,6 +762,26 @@ pub(crate) fn push_listed(text: &mut String, lines: &[String]) {
     if lines.len() > SHOWN {
         text.push_str(&format!("\n…and {} more", lines.len() - SHOWN));
     }
+}
+
+/// What a recording made: the actions to add of it, and what to call the
+/// points they move to. After the buttons, so a long one hides neither.
+fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
+    cx.scroll_vertical(|cx| {
+        for (index, action) in review.actions.iter_mut().enumerate() {
+            let label = format!("{}. {}", index + 1, action.label);
+            cx.checkbox(&label, &mut action.keep);
+        }
+        for (index, point) in review.points.iter_mut().enumerate() {
+            cx.horizontal(|cx| {
+                cx.text(&format!("Point {}", index + 1));
+                cx.text_edit(&format!("Point {} name", index + 1), &mut point.name, 0);
+            });
+            if let Some(near) = &mut point.near {
+                cx.checkbox(&near.label, &mut near.used);
+            }
+        }
+    });
 }
 
 /// Where a finished recording asks to be added.
@@ -657,13 +812,17 @@ pub struct ShellOverlaysView<'a> {
     /// The key recorder's prompt (`recording-input.md`), while open.
     pub key_record: Option<KeyRecordView>,
     /// What a finished recording asks before it is added.
-    pub recorded: Option<&'a str>,
+    pub recorded: Option<(&'a str, &'a mut Review)>,
     /// The Logs window's open state (its close button writes it).
     pub logs_open: &'a mut bool,
     pub logs: Option<LogsWindowView<'a>>,
-    /// The rename-onto-a-taken-name prompt, while it waits.
-    pub replace: Option<ReplacePromptView>,
+    /// A prompt asking which way to go ahead, while it waits.
+    pub choice: Option<ChoicePromptView>,
+    /// The first-start prompt: what Sqyre needs, before it asks.
+    pub intro: Option<&'a [IntroItem]>,
     pub prompt: Option<RunPromptView<'a>>,
+    /// Keys are being recorded, so none is a shortcut.
+    pub recording_keys: bool,
     /// A recorder prompt or a delete confirm owns the keys.
     pub suspended: bool,
     /// A popup of the action tree's toolbar is open: it owns the
@@ -672,6 +831,8 @@ pub struct ShellOverlaysView<'a> {
     /// A macro is running: Add Action's shortcut does nothing.
     pub running: bool,
     pub selected_path: Option<Path>,
+    /// The action tree shows: the clipboard's shortcuts are its own.
+    pub tree_shown: bool,
     pub page: PageKind,
 }
 
@@ -685,6 +846,11 @@ impl View for ShellOverlaysView<'_> {
         let presses = cx.key_presses();
         let prompt_open = self.prompt.is_some();
         let blocked = self.suspended || prompt_open || self.chooser_rows.is_some();
+        // Zoom changes no data: only a recorder keeps its keys.
+        if let Some(press) = presses.zoom.filter(|_| !self.recording_keys) {
+            let path = Path::root().child(Segment::Field(zoom_field(press)));
+            cx.intent(Intent::Edited(path));
+        }
         // Ctrl/Cmd+K toggles the palette, unless a blocking
         // surface owns the keys (a recorder, a confirm, a run
         // Prompt, the chooser): shell.md, surfaces.md.
@@ -728,6 +894,21 @@ impl View for ShellOverlaysView<'_> {
                 if let Some(path) = &self.selected_path {
                     cx.intent(Intent::Run(path.clone(), Command::Delete));
                 }
+            }
+            let press = cx
+                .clipboard_press()
+                .filter(|_| self.tree_shown && self.logs.is_none());
+            let command = match press {
+                Some(ClipboardPress::Copy) => Some(Command::Copy),
+                Some(ClipboardPress::Cut) => Some(Command::Cut),
+                Some(ClipboardPress::Paste(text)) => {
+                    cx.intent(Intent::Paste(text));
+                    None
+                }
+                None => None,
+            };
+            if let (Some(command), Some(path)) = (command, &self.selected_path) {
+                cx.intent(Intent::Run(path.clone(), command));
             }
         }
         // Esc with nothing open returns to the macro page
@@ -789,7 +970,7 @@ impl View for ShellOverlaysView<'_> {
                 }
             });
         }
-        if let Some(message) = self.recorded {
+        if let Some((message, review)) = &mut self.recorded {
             // Esc ended the recording, so it must not drop it too.
             cx.recorder_dialog(&recorded_path(), |cx| {
                 cx.confirm_body(
@@ -799,52 +980,16 @@ impl View for ShellOverlaysView<'_> {
                     ButtonIcon::Glyph(glyph::PLUS),
                     sqyre_ui::ButtonKind::Create,
                 );
+                show_review(cx, review);
             });
         }
-        if let Some(replace) = &self.replace {
-            let message = replace.message.clone();
-            let lines = replace.lines.clone();
-            cx.prompt_dialog(&replace_path(), |cx| {
-                cx.text(&message);
-                if !lines.is_empty() {
-                    let mut changes = "It also changes:".to_string();
-                    push_listed(&mut changes, &lines);
-                    cx.text(&changes);
-                }
-                // Enter chooses Overwrite (surfaces.md, entities.md).
-                if cx.take_enter() {
-                    cx.intent(Intent::Edited(
-                        replace_path().child(Segment::Field("replace-overwrite")),
-                    ));
-                }
-                cx.horizontal(|cx| {
-                    if cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::WARNING),
-                        "Overwrite",
-                        sqyre_ui::ButtonKind::Danger,
-                        true,
-                        "",
-                    ) {
-                        cx.intent(Intent::Edited(
-                            replace_path().child(Segment::Field("replace-overwrite")),
-                        ));
-                    }
-                    if cx.icon_button_kind(
-                        ButtonIcon::Glyph(glyph::ERASER),
-                        "Clear",
-                        sqyre_ui::ButtonKind::Danger,
-                        true,
-                        "",
-                    ) {
-                        cx.intent(Intent::Edited(
-                            replace_path().child(Segment::Field("replace-clear")),
-                        ));
-                    }
-                    if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Cancel") {
-                        cx.intent(Intent::Close(replace_path()));
-                    }
-                });
-            });
+        if let Some(items) = self.intro {
+            // Esc does not skip it: what follows asks for these.
+            let path = Path::named("intro");
+            cx.recorder_dialog(&path, |cx| show_intro(cx, items));
+        }
+        if let Some(choice) = &self.choice {
+            cx.prompt_dialog(&choice.path, |cx| choice.show_body(cx));
         }
         if let Some(logs) = self.logs.as_mut() {
             let path = logs.path.clone();

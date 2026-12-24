@@ -33,7 +33,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Hotkey chooser
 
-- Macros that share a chord and trigger are offered together in one chooser; different triggers stay separate groups and repeated pending names show once.
+- Macros that share a chord and trigger are offered together in one chooser; different triggers stay separate groups and repeated pending names show once. Picking one starts it, closes the chooser and drops the rest.
 - Overlay macros without a hotkey start directly, not through the chooser.
 
 ## Examples
@@ -60,6 +60,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/gate_poll.rs::found_applies_immediately_and_the_interval_gates_looks`
   `Test: crates/sqyre-overlay/src/gate_poll.rs::an_unchanged_frame_token_reuses_the_last_result`
   `Test: crates/sqyre-overlay/src/gate_poll.rs::eligibility_follows_the_current_window`
+- the one where the new-button interval is 900 ms and a button's Show when found is turned on → it looks every 900 ms
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::a_button_newly_shown_when_found_looks_as_often_as_the_setting_says`
 
 ### Hub fan
 
@@ -91,6 +93,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Hotkey chooser
 
+- the one where Farm and Mine share F1 and Mine is picked → Mine starts, and Farm does not start when Mine ends  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_shared_chord_opens_the_chooser_and_picking_launches`
 - the one where Farm and Mine are both `ctrl+f1` on press, Fish is `ctrl+f1` on release, and Farm is queued twice → one group offers Farm and Mine, Fish is its own group, Farm shows once  
   `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
 - the one where Sell has no hotkey and Gone is not in the library → both start directly, by name, not through the chooser  

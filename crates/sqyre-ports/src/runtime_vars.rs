@@ -9,6 +9,9 @@ pub type LiveVariable = (EntityName<kind::Variable>, String);
 
 /// Receives the run's variables after each change.
 pub trait RuntimeVars: Send + Sync {
+    /// A run begins: the variables of the run before it go.
+    fn begin_run(&self);
+
     fn publish(&self, variables: &[LiveVariable]);
 }
 
@@ -33,6 +36,10 @@ impl SharedRuntimeVars {
 }
 
 impl RuntimeVars for SharedRuntimeVars {
+    fn begin_run(&self) {
+        self.clear();
+    }
+
     fn publish(&self, variables: &[LiveVariable]) {
         *self.inner.lock() = variables.to_vec();
     }

@@ -7,7 +7,9 @@ use sqyre_domain::{kind, EntityName, MacroMeta, NameKey, ProgramMeta, TagName};
 use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{
+    app_with_macro, commit_bound_program, fixture_app, tagged_macro, ONE_PIXEL_PNG,
+};
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
 
@@ -134,7 +136,7 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     let barley = harness.rects_containing("Barley");
     let wheat_header = harness.rects_containing("Wheat (1)");
     let wheat = harness.rects_containing("Wheat");
-    let untagged = harness.rects_containing("Untagged");
+    let untagged = harness.rects_containing("Untagged (");
     let solo = harness.rects_containing("Solo");
     assert_eq!(farm.len(), 1, "Farm header renders once");
     assert_eq!(barley.len(), 1, "Barley renders");
@@ -579,7 +581,7 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     );
     let farm = harness.rects_containing("Farm (2)");
     let orchard = harness.rects_containing("Orchard (1)");
-    let untagged = harness.rects_containing("Untagged");
+    let untagged = harness.rects_containing("Untagged (");
     assert_eq!(farm.len(), 1, "Farm header renders");
     assert_eq!(orchard.len(), 1, "Orchard header renders");
     assert_eq!(untagged.len(), 1, "Untagged header renders");
@@ -738,4 +740,31 @@ fn a_new_macro_over_open_settings_warns_of_nothing() {
     app.ensure_meta_draft();
     app.apply(vec![Intent::Run(Path::root(), Command::New)]);
     assert_eq!(app.core.report.problems.lock().iter().count(), 0);
+}
+
+#[test]
+fn a_compact_header_shows_its_icon_and_count_and_keeps_its_name() {
+    let (mut app, dir) = fixture_app();
+    let _game = commit_bound_program(&mut app, "Game", "/games/game", "");
+    tagged_macro(&mut app, "Bake", &["Game"]);
+    tagged_macro(&mut app, "Plow", &["Longish"]);
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), ONE_PIXEL_PNG).expect("saved icon");
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    let mut width = |compact: bool, label: &str| {
+        harness
+            .state_mut()
+            .core
+            .settings
+            .value
+            .ui
+            .compact_program_headers = compact;
+        harness.run_steps(2);
+        let [left, _, right, _] = harness.label_rect(label).expect(label);
+        right - left
+    };
+    assert!(width(true, "Game (1)") < width(false, "Game (1)"));
+    assert_eq!(width(true, "Longish (1)"), width(false, "Longish (1)"));
 }

@@ -32,6 +32,7 @@ fn open(app: &SqyreApp) -> Vec<Surface> {
         (Surface::Recorded, app.pending_recording.is_some()),
         (Surface::DeletePrompt, app.pending_delete.is_some()),
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
+        (Surface::RestorePrompt, app.backup.opened.is_some()),
         (Surface::RunPrompt, app.prompt_service.pending().is_some()),
     ]
     .into_iter()
@@ -143,6 +144,14 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
             },
             Path::macro_(farm),
         ),
+        Surface::RestorePrompt => {
+            let backups = sqyre_persist::Backups::new(&app.core.library.data_dir, "");
+            let archive = backups
+                .create(std::time::SystemTime::now())
+                .expect("a backup");
+            let backup = backups.open(&archive).expect("it opens");
+            app.ask_restore(crate::backups::OpenedArchive { archive, backup });
+        }
         Surface::RunPrompt => {
             ask_prompt(app);
         }
@@ -154,7 +163,7 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     }
 }
 
-const ON_THE_MACROS_PAGE: [Surface; 9] = [
+const ON_THE_MACROS_PAGE: [Surface; 10] = [
     Surface::TreePopup,
     Surface::Logs,
     Surface::Palette,
@@ -163,6 +172,7 @@ const ON_THE_MACROS_PAGE: [Surface; 9] = [
     Surface::Recorded,
     Surface::DeletePrompt,
     Surface::ReplacePrompt,
+    Surface::RestorePrompt,
     Surface::RunPrompt,
 ];
 
@@ -211,6 +221,7 @@ fn a_lone_esc_cancels_a_prompt() {
     for surface in [
         Surface::DeletePrompt,
         Surface::ReplacePrompt,
+        Surface::RestorePrompt,
         Surface::Chooser,
         Surface::RunPrompt,
     ] {

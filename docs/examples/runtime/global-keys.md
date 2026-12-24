@@ -13,10 +13,24 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - A panic key other than Esc stops the run when pressed without Ctrl or Shift. With no panic key set, no single key stops a run (the failsafe still does).
 - A stop or failsafe fires before the key reaches the continue wait, macro chords and macro recording.
 - Right Ctrl is its own key, `rctrl`, like `rshift`, `ralt` and `rcmd`: every hook and the focused-window path report it as `rctrl`, so a recorder saves `rctrl` for it. A chord matches either side of a modifier, so a chord saved with `ctrl` still fires from right Ctrl (and a chord saved with `rctrl` from left Ctrl). The failsafe folds the sides too.
+- **Hotkey tags.** The macro list's group headers each carry a hotkey switch, Untagged's too. Choosing groups arms only the hotkeys of the macros in them, groups under them included; with none chosen every hotkey is armed. A group under a chosen one shows as chosen and cannot be changed on its own. The choice is saved, follows a renamed tag, and drops a tag no macro has any more.
+- **Following the focused program.** With its setting on, the program in front chooses the tags instead: its name and its macro tags, those some macro has. A window that is no program's chooses none, so every hotkey is armed. While Sqyre is in front, or the desktop does not say, the last program stands. The switches cannot be changed meanwhile, and the choice made with them is kept for when the setting is off.
+- **Pressed during a run.** The running macro's own hotkey does what the setting says: nothing, stop the run, or stop it and start it again once it has ended. Every other macro's hotkey does nothing then, and does not start its macro afterwards.
 - Wayland evdev motion is relative counts, not desktop pixels, so the evdev hook sends no motion at all: macro recording and screen-click recording read the real pointer instead.
 
 ## Examples
 
+- the one where Wheat's switch is pressed in the macro list, then Farm's, then Farm's again → only Farm/Wheat's macro is armed, then everything in Farm (and still after Sqyre reopens), then every macro  
+  `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_groups_hotkey_switch_arms_it_alone_and_is_saved`  
+  `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::hotkey_tags_arm_only_their_macros_and_none_arms_all`
+- the one where Raid is chosen and its only macro is deleted → the choice goes with it and every hotkey is armed  
+  `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_chosen_tag_goes_with_its_last_macro`
+- the one where Farm is chosen, the hotkeys follow the focused program, and Raid's window, Sqyre, then a notes window come to the front → only Raid's macros are armed, still only Raid's, then every macro; with the setting off, Farm's again  
+  `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::hotkey_tags_follow_the_focused_program_and_leave_the_choice_alone`
+- the one where running Farm's hotkey is pressed, set to ignore, stop, then restart → the run goes on; it ends; it ends and Farm starts again  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_running_macros_hotkey_follows_the_setting`
+- the one where Mine's hotkey is pressed while Farm runs → nothing happens, then or when Farm ends  
+  `Test: crates/sqyre-app/src/run/tests.rs::another_macros_hotkey_during_a_run_does_not_start_it_afterwards`
 - the one where no hook runs at all: plain key and pointer events go into one router → a chord fires its macro, the panic key stops the run, a lone move does nothing  
   `Test: crates/sqyre-bridges/src/router/tests.rs::a_hook_only_sends_events_and_the_router_decides`
 - the one where a macro recording and a point pick both wait on Esc → the first Esc finishes the recording and the second cancels the pick; then right Ctrl + Alt + right Shift + Esc is the failsafe, and a lone Esc is the panic key  

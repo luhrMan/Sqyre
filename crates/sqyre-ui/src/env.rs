@@ -12,8 +12,8 @@ pub(crate) fn audit_requested() -> bool {
 }
 
 /// The value of environment variable `name`, when set (the
-/// Linux desktop entry's XDG reads).
-#[cfg(target_os = "linux")]
+/// Linux desktop entry's XDG reads, Windows' Startup folder).
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 #[expect(
     clippy::disallowed_methods,
     reason = "the crate env module is the one place that reads the environment"

@@ -8,15 +8,14 @@ use sqyre_theme::{Line, Size, Space, TextRole, Theme, PHOSPHOR_FAMILY, PHOSPHOR_
 use crate::path::Path;
 use crate::view::{App, ShowCx, View};
 
-#[cfg(target_os = "linux")]
-use std::path::{Path as FsPath, PathBuf};
-
 /// What `run` needs from the app binary: window title/id/size. The
 /// look is the app's, carried per frame ([`Frame::theme`]).
 pub struct ShellOptions {
     pub title: String,
     pub app_id: &'static str,
     pub size: [f32; 2],
+    /// Told the main window's X11 id, when it has one.
+    pub on_x11_window: Option<fn(u64)>,
 }
 
 impl Default for ShellOptions {
@@ -25,6 +24,7 @@ impl Default for ShellOptions {
             title: "Sqyre".to_string(),
             app_id: "com.sqyre.app",
             size: [960.0, 640.0],
+            on_x11_window: None,
         }
     }
 }
@@ -121,7 +121,7 @@ fn build_style(theme: &Theme) -> egui::Style {
     style
 }
 
-fn build_fonts() -> egui::FontDefinitions {
+fn build_fonts(mono_ui: bool) -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     egui_phosphor::add_font_bytes_as_family(
@@ -136,15 +136,17 @@ fn build_fonts() -> egui::FontDefinitions {
         vec![PHOSPHOR_FAMILY.to_owned()],
     );
     // Hack in the proportional fallback chain so geometric/arrow
-    // symbols are available (today's standard-family placement).
+    // symbols are available (today's standard-family placement); first
+    // in it, all text is monospace and the rest still fall back.
     if let Some(prop) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-        if !prop.iter().any(|n| n == "Hack") {
-            let insert_at = prop
-                .iter()
-                .position(|n| n == "Ubuntu-Light")
-                .map_or(0, |i| i + 1);
-            prop.insert(insert_at, "Hack".to_owned());
-        }
+        prop.retain(|name| name != "Hack");
+        let standard = prop.iter().position(|n| n == "Ubuntu-Light");
+        let insert_at = if mono_ui {
+            0
+        } else {
+            standard.map_or(0, |i| i + 1)
+        };
+        prop.insert(insert_at, "Hack".to_owned());
     }
     fonts
 }
@@ -153,105 +155,139 @@ pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, build_visuals(theme));
-    ctx.set_fonts(build_fonts());
+    ctx.set_fonts(build_fonts(theme.mono_ui()));
+    ctx.set_zoom_factor(theme.zoom());
     ctx.set_global_style(build_style(theme));
 }
 
-/// One frame: install the look when the app's theme changes, show
-/// the root, apply intents.
-pub(crate) fn run_frame<A: App>(
-    ui: &mut egui::Ui,
-    app: &mut A,
-    installed: &mut Option<Theme>,
-    frames: &mut u32,
-    textures: &mut crate::widgets::texture::TextureStore,
-    window_hidden: &mut bool,
-    tray_hidden: &mut bool,
-) {
-    // egui panel rects settle over the first frames (the centre
-    // panel's rect comes from the previous frame's panel widths);
-    // request a few extra frames so the layout the user sees is the
-    // settled one, not the first frame's overlap.
-    if *frames < 3 {
-        crate::Repaint::Tick.apply(ui.ctx());
-    }
-    *frames += 1;
-    let mut intents = Vec::new();
-    {
-        let crate::view::Frame {
-            root,
-            cx,
-            jobs,
-            theme,
-        } = app.frame();
-        if *installed != Some(theme) {
-            install(ui.ctx(), &theme);
-            *installed = Some(theme);
-        }
-        jobs.attach(ui.ctx().clone());
-        // Hidden for an armed capture (`recording-input.md`) or in
-        // the system tray: the window unmaps and no panels show, but
-        // frames keep flowing (a tick pace) so the app polls the
-        // capture to its finish and the tray's picks to theirs.
-        let now_tray_hidden = cx.tray_hidden();
-        let now_hidden = cx.hidden_for_recording() || now_tray_hidden;
-        if now_hidden != *window_hidden {
-            *window_hidden = now_hidden;
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::Visible(!now_hidden));
-            // Coming back from the tray (its Focus, toggle or left
-            // click) focuses the window it remaps; a capture's unhide
-            // leaves focus to the window manager.
-            if !now_hidden && *tray_hidden {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
-            }
-        }
-        *tray_hidden = now_tray_hidden;
-        if cx.take_focus_request() {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
-        if cx.take_quit_request() {
-            // Hide first, then close: quitting must not map the
-            // window just to tear it down.
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        if now_hidden {
-            crate::Repaint::Tick.apply(ui.ctx());
-        } else {
-            let mut root = root;
-            let mut show_cx = ShowCx::new(ui, Path::root(), cx, &mut intents, &theme, textures);
-            root.show(&mut show_cx);
-        }
-    }
-    if !intents.is_empty() || *window_hidden {
-        app.apply(intents);
-    }
-}
-
-struct ShellApp<A: App> {
-    app: A,
+/// What the shell remembers between frames.
+#[derive(Default)]
+pub(crate) struct Shell {
     installed: Option<Theme>,
     frames: u32,
     textures: crate::widgets::texture::TextureStore,
     window_hidden: bool,
     /// The tray-hidden state the previous frame left, for the
-    /// focus-on-remap above.
+    /// focus-on-remap below.
     tray_hidden: bool,
+    /// The app asked to quit: its close is not the user's.
+    quitting: bool,
+}
+
+impl Shell {
+    /// The half of a frame that also runs while the window cannot be
+    /// seen (minimized, covered or unmapped), when eframe draws
+    /// nothing: the app takes what arrived from outside the window.
+    pub(crate) fn poll<A: App>(&mut self, ctx: &egui::Context, app: &mut A) {
+        app.jobs().attach(ctx.clone());
+        app.poll();
+        let unseen = ctx.input(|i| i.viewport().visible()) == Some(false);
+        if unseen || self.window_hidden {
+            // What `show` does around the drawing, with none to do.
+            self.follow_window(ctx, app.frame().cx);
+            app.apply(Vec::new());
+        }
+    }
+
+    /// The drawing half: install the look when the app's theme
+    /// changes, show the root, apply intents.
+    pub(crate) fn show<A: App>(&mut self, ui: &mut egui::Ui, app: &mut A) {
+        // egui panel rects settle over the first frames (the centre
+        // panel's rect comes from the previous frame's panel widths);
+        // request a few extra frames so the layout the user sees is the
+        // settled one, not the first frame's overlap.
+        if self.frames < 3 {
+            crate::Repaint::Tick.apply(ui.ctx());
+        }
+        self.frames = self.frames.saturating_add(1);
+        let mut intents = Vec::new();
+        {
+            let crate::view::Frame {
+                mut root,
+                cx,
+                theme,
+            } = app.frame();
+            if self.installed != Some(theme) {
+                let decorations = theme.window().decorations;
+                // A window opens with the desktop's.
+                if self.installed.is_none_or(|was| was.window().decorations) != decorations {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::Decorations(decorations));
+                }
+                install(ui.ctx(), &theme);
+                self.installed = Some(theme);
+            }
+            self.follow_window(ui.ctx(), cx);
+            if !self.window_hidden {
+                let mut show_cx = ShowCx::new(
+                    ui,
+                    Path::root(),
+                    cx,
+                    &mut intents,
+                    &theme,
+                    &mut self.textures,
+                );
+                root.show(&mut show_cx);
+                crate::window_frame::show(ui.ctx(), &theme);
+            }
+        }
+        if !intents.is_empty() {
+            app.apply(intents);
+        }
+    }
+
+    /// Do what the app asks of its window: hide or show it, focus it,
+    /// close it.
+    fn follow_window(&mut self, ctx: &egui::Context, cx: &dyn crate::ViewCx) {
+        // Hidden for an armed capture (`recording-input.md`) or in
+        // the system tray: the window unmaps and no panels show, but
+        // polling goes on (a tick pace) so the app follows the
+        // capture to its finish and the tray's picks to theirs.
+        let now_tray_hidden = cx.tray_hidden();
+        let now_hidden = cx.hidden_for_recording() || now_tray_hidden;
+        if now_hidden != self.window_hidden {
+            self.window_hidden = now_hidden;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(!now_hidden));
+            // Coming back from the tray (its Focus, toggle or left
+            // click) focuses the window it remaps; a capture's unhide
+            // leaves focus to the window manager.
+            if !now_hidden && self.tray_hidden {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
+        self.tray_hidden = now_tray_hidden;
+        if cx.take_focus_request() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        let closed = ctx.input(|i| i.viewport().close_requested());
+        if closed && !self.quitting && cx.window_closed() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if cx.take_quit_request() {
+            self.quitting = true;
+            // Hide first, then close: quitting must not map the
+            // window just to tear it down.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if now_hidden {
+            crate::Repaint::Tick.apply(ctx);
+        }
+    }
+}
+
+struct ShellApp<A: App> {
+    app: A,
+    shell: Shell,
 }
 
 impl<A: App + 'static> eframe::App for ShellApp<A> {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.shell.poll(ctx, &mut self.app);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        run_frame(
-            ui,
-            &mut self.app,
-            &mut self.installed,
-            &mut self.frames,
-            &mut self.textures,
-            &mut self.window_hidden,
-            &mut self.tray_hidden,
-        );
+        self.shell.show(ui, &mut self.app);
     }
 
     fn persist_egui_memory(&self) -> bool {
@@ -286,11 +322,7 @@ pub fn run_android<A: App + 'static>(
         Box::new(move |_creation| {
             Ok(Box::new(ShellApp {
                 app,
-                installed: None,
-                frames: 0,
-                textures: crate::widgets::texture::TextureStore::new(),
-                window_hidden: false,
-                tray_hidden: false,
+                shell: Shell::default(),
             }))
         }),
     )?;
@@ -310,10 +342,54 @@ fn window_icon() -> egui::IconData {
     }
 }
 
+/// Run on X11 wherever there is an X server, XWayland included: a native
+/// Wayland window cannot be hidden, so it could go neither to the tray nor
+/// out of the way of a recording.
+#[cfg(target_os = "linux")]
+fn prefer_x11() -> Option<eframe::EventLoopBuilderHook> {
+    use winit::platform::x11::EventLoopBuilderExtX11 as _;
+    let display = crate::env::var_os("DISPLAY")?;
+    if !x_server_answers(&display.to_string_lossy()) {
+        sqyre_ports::diag::note("ui: DISPLAY names no X server; the window uses Wayland");
+        return None;
+    }
+    sqyre_ports::diag::note("ui: the window uses X11");
+    Some(Box::new(|builder| {
+        builder.with_x11();
+    }))
+}
+
+/// Whether the X server `display` names takes connections. One on another
+/// machine is taken at its word.
+#[cfg(target_os = "linux")]
+fn x_server_answers(display: &str) -> bool {
+    use std::os::linux::net::SocketAddrExt as _;
+    use std::os::unix::net::{SocketAddr, UnixStream};
+    let Some(number) = display.strip_prefix(':').or(display.strip_prefix("unix:")) else {
+        return !display.is_empty();
+    };
+    let number = number.split('.').next().unwrap_or_default();
+    let path = format!("/tmp/.X11-unix/X{number}");
+    UnixStream::connect(&path).is_ok()
+        || SocketAddr::from_abstract_name(&path)
+            .and_then(|address| UnixStream::connect_addr(&address))
+            .is_ok()
+}
+
+#[cfg(target_os = "linux")]
+fn x11_window(creation: &eframe::CreationContext<'_>) -> Option<u64> {
+    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    match creation.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(window) => Some(window.window),
+        RawWindowHandle::Xcb(window) => Some(u64::from(window.window.get())),
+        _ => None,
+    }
+}
+
 /// Run the app in its window until closed.
 pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunError> {
     #[cfg(target_os = "linux")]
-    install_desktop_entry(options.app_id, &options.title);
+    crate::desktop_entry::install(options.app_id, &options.title);
     let viewport = egui::ViewportBuilder::default()
         .with_inner_size([options.size[0], options.size[1]])
         .with_title(&options.title)
@@ -322,6 +398,8 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
         .with_resizable(true);
     let native_options = eframe::NativeOptions {
         viewport,
+        #[cfg(target_os = "linux")]
+        event_loop_builder: prefer_x11(),
         ..Default::default()
     };
     let app_id = options.app_id.to_string();
@@ -329,137 +407,17 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
         &app_id,
         native_options,
         Box::new(move |_creation| {
+            #[cfg(target_os = "linux")]
+            if let (Some(made), Some(window)) = (options.on_x11_window, x11_window(_creation)) {
+                made(window);
+            }
             Ok(Box::new(ShellApp {
                 app,
-                installed: None,
-                frames: 0,
-                textures: crate::widgets::texture::TextureStore::new(),
-                window_hidden: false,
-                tray_hidden: false,
+                shell: Shell::default(),
             }))
         }),
     )?;
     Ok(())
-}
-
-/// Freedesktop `.desktop` entry + icon for unsandboxed Linux runs:
-/// GNOME/COSMIC resolve Wayland dock icons (and portal dialog
-/// names) from `<app_id>.desktop` in the XDG data dirs, which no
-/// window icon can supply. Written or refreshed at startup, beside
-/// the old app's own entry; no-op inside Flatpak.
-#[cfg(target_os = "linux")]
-fn install_desktop_entry(app_id: &str, title: &str) {
-    if crate::env::var_os("FLATPAK_ID").is_some() {
-        return;
-    }
-    let Some(data_home) = data_home() else {
-        return;
-    };
-    let Some(exec) = launcher_path() else {
-        return;
-    };
-    let desktop = data_home
-        .join("applications")
-        .join(format!("{app_id}.desktop"));
-    let icon = data_home
-        .join("icons/hicolor/scalable/apps")
-        .join(format!("{app_id}.svg"));
-    for (path, contents) in [
-        (
-            desktop,
-            desktop_entry_text(app_id, title, &exec).into_bytes(),
-        ),
-        (icon, crate::assets::APP_ICON_SVG.to_vec()),
-    ] {
-        if let Err(error) = write_if_changed(&path, &contents) {
-            sqyre_ports::diag::note(&format!("desktop entry: {}: {error}", path.display()));
-        }
-    }
-}
-
-/// Render the desktop entry for `app_id`/`title` launching `exec`.
-#[cfg(target_os = "linux")]
-fn desktop_entry_text(app_id: &str, title: &str, exec: &FsPath) -> String {
-    format!(
-        "[Desktop Entry]\n\
-         Type=Application\n\
-         Name={title}\n\
-         Comment=Desktop macro builder — screen-aware automation\n\
-         Categories=Development;Utility;\n\
-         Keywords={app_id};macro;automation;ocr;image-search;macro-recorder;auto-clicker;hotkey;\n\
-         Icon={app_id}\n\
-         Exec={exec}\n\
-         Terminal=false\n\
-         StartupWMClass={app_id}\n",
-        exec = quote_exec_arg(&exec.to_string_lossy()),
-    )
-}
-
-#[cfg(target_os = "linux")]
-fn data_home() -> Option<PathBuf> {
-    crate::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| crate::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-}
-
-/// AppImage runs from a transient mount; `$APPIMAGE` is the stable file to launch.
-#[cfg(target_os = "linux")]
-fn launcher_path() -> Option<PathBuf> {
-    crate::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
-}
-
-/// Quote per the Desktop Entry spec `Exec` rules (reserved chars, `%` field codes).
-#[cfg(target_os = "linux")]
-fn quote_exec_arg(arg: &str) -> String {
-    let needs_quotes = arg.chars().any(|c| {
-        c.is_whitespace()
-            || matches!(
-                c,
-                '"' | '\''
-                    | '\\'
-                    | '`'
-                    | '$'
-                    | '*'
-                    | '?'
-                    | '#'
-                    | '('
-                    | ')'
-                    | '<'
-                    | '>'
-                    | '~'
-                    | '|'
-                    | '&'
-                    | ';'
-            )
-    });
-    let escaped = arg.replace('%', "%%");
-    if !needs_quotes {
-        return escaped;
-    }
-    let mut out = String::with_capacity(escaped.len() + 2);
-    out.push('"');
-    for c in escaped.chars() {
-        if matches!(c, '"' | '`' | '$' | '\\') {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out.push('"');
-    out
-}
-
-#[cfg(target_os = "linux")]
-fn write_if_changed(path: &FsPath, contents: &[u8]) -> std::io::Result<()> {
-    if std::fs::read(path).is_ok_and(|cur| cur == contents) {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, contents)
 }
 
 #[cfg(test)]
@@ -476,22 +434,10 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn desktop_entry_points_exec_at_binary() {
-        let entry = desktop_entry_text("com.sqyre.app", "Sqyre", FsPath::new("/opt/sqyre"));
-        assert!(entry.contains("\nExec=/opt/sqyre\n"));
-        assert!(entry.contains("\nName=Sqyre\n"));
-        assert!(entry.contains("\nIcon=com.sqyre.app\n"));
-        assert!(entry.contains("\nStartupWMClass=com.sqyre.app\n"));
-        assert!(entry.contains("\nKeywords=com.sqyre.app;"));
-        assert_eq!(entry.matches("Exec=").count(), 1);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn exec_quotes_reserved_chars() {
-        assert_eq!(quote_exec_arg("/a/b"), "/a/b");
-        assert_eq!(quote_exec_arg("/my dir/sq$"), "\"/my dir/sq\\$\"");
-        assert_eq!(quote_exec_arg("/100%/sqyre"), "/100%%/sqyre");
+    fn only_an_x_server_that_answers_is_used() {
+        assert!(!x_server_answers(""));
+        assert!(!x_server_answers(":64999"));
+        assert!(x_server_answers("elsewhere:0"), "not asked");
     }
 
     #[test]
@@ -537,7 +483,23 @@ mod tests {
         assert!(style.visuals.dark_mode);
     }
 
+    #[derive(Default)]
+    struct Calls {
+        polls: usize,
+        frames: usize,
+    }
+
+    /// A shown frame, as eframe runs it: the poll, then the drawing.
+    fn frame(ctx: &egui::Context, shell: &mut Shell, app: &mut ThemeApp) {
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            shell.poll(ui.ctx(), app);
+            shell.show(ui, app);
+        })
+        .drop_without_applying_deltas();
+    }
+
     struct ThemeApp {
+        calls: Calls,
         theme: Theme,
         jobs: crate::Jobs,
         cx: crate::view::FrameCx,
@@ -552,11 +514,15 @@ mod tests {
     impl App for ThemeApp {
         type Root<'a> = EmptyRoot;
 
+        fn poll(&mut self) {
+            self.calls.polls += 1;
+        }
+
         fn frame(&mut self) -> crate::view::Frame<'_, Self::Root<'_>> {
+            self.calls.frames += 1;
             crate::view::Frame {
                 root: EmptyRoot,
                 cx: &self.cx,
-                jobs: self.jobs.clone(),
                 theme: self.theme,
             }
         }
@@ -578,6 +544,7 @@ mod tests {
 
         let ctx = egui::Context::default();
         let mut app = ThemeApp {
+            calls: Calls::default(),
             theme: Theme::brand(),
             jobs: crate::Jobs::new(),
             cx: crate::view::FrameCx::new(
@@ -586,42 +553,63 @@ mod tests {
                 Arc::new(crate::RefOptions::default()),
             ),
         };
-        let mut installed: Option<Theme> = None;
-        let mut frames = 0;
-        let mut textures = crate::widgets::texture::TextureStore::new();
-        let mut window_hidden = false;
-        let mut tray_hidden = false;
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            run_frame(
-                ui,
-                &mut app,
-                &mut installed,
-                &mut frames,
-                &mut textures,
-                &mut window_hidden,
-                &mut tray_hidden,
-            );
-        })
-        .drop_without_applying_deltas();
+        let mut shell = Shell::default();
+        frame(&ctx, &mut shell, &mut app);
         let gold = ctx.global_style().visuals.hyperlink_color;
         assert_eq!(gold, to_egui_color(BRAND_GOLD));
 
         app.theme = Theme::with_accent(Color::rgb(255, 0, 0));
-        ctx.run_ui(egui::RawInput::default(), |ui| {
-            run_frame(
-                ui,
-                &mut app,
-                &mut installed,
-                &mut frames,
-                &mut textures,
-                &mut window_hidden,
-                &mut tray_hidden,
-            );
-        })
-        .drop_without_applying_deltas();
+        frame(&ctx, &mut shell, &mut app);
         let red = ctx.global_style().visuals.hyperlink_color;
         assert_eq!(red, to_egui_color(Color::rgb(255, 0, 0)));
         assert_ne!(gold, red);
+    }
+
+    /// Zoom, the monospace font and the window's title bar follow the look.
+    #[test]
+    fn zoom_font_and_title_bar_follow_the_look() {
+        let first = |mono| build_fonts(mono).families[&egui::FontFamily::Proportional][0].clone();
+        assert_eq!(
+            (first(false).as_str(), first(true).as_str()),
+            ("Ubuntu-Light", "Hack")
+        );
+
+        let ctx = egui::Context::default();
+        let bare = sqyre_theme::WindowLook {
+            border: false,
+            decorations: false,
+        };
+        let mut app = ThemeApp {
+            calls: Calls::default(),
+            theme: Theme::brand().with_zoom(1.5).with_window(bare),
+            jobs: crate::Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(crate::Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
+                std::sync::Arc::new(crate::RefOptions::default()),
+            ),
+        };
+        let mut shell = Shell::default();
+        let mut title_bar = |app: &mut ThemeApp| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| shell.show(ui, app));
+            let root = output.viewport_output.remove(&egui::ViewportId::ROOT);
+            output.drop_without_applying_deltas();
+            root.into_iter()
+                .flat_map(|root| root.commands)
+                .find_map(|command| match command {
+                    egui::ViewportCommand::Decorations(on) => Some(on),
+                    _ => None,
+                })
+        };
+        assert_eq!(title_bar(&mut app), Some(false));
+        assert_eq!(title_bar(&mut app), None, "asked once");
+        app.theme = Theme::brand();
+        assert_eq!(title_bar(&mut app), Some(true));
+        drop(title_bar);
+        app.theme = Theme::brand().with_zoom(1.5);
+        frame(&ctx, &mut shell, &mut app);
+        frame(&ctx, &mut shell, &mut app);
+        assert_eq!(ctx.zoom_factor(), 1.5);
     }
 
     /// A tray-hidden window unmaps (the shell's hidden state follows
@@ -631,6 +619,7 @@ mod tests {
     fn tray_hidden_unmaps_and_quit_is_taken_once() {
         let ctx = egui::Context::default();
         let mut app = ThemeApp {
+            calls: Calls::default(),
             theme: Theme::brand(),
             jobs: crate::Jobs::new(),
             cx: crate::view::FrameCx::new(
@@ -641,60 +630,56 @@ mod tests {
         };
         app.cx.set_tray_hidden(true);
         app.cx.request_quit();
-        let mut installed: Option<Theme> = None;
-        let mut frames = 0;
-        let mut textures = crate::widgets::texture::TextureStore::new();
-        let mut window_hidden = false;
-        let mut tray_hidden = false;
-        let frame = |app: &mut ThemeApp,
-                     installed: &mut Option<Theme>,
-                     frames: &mut u32,
-                     textures: &mut crate::widgets::texture::TextureStore,
-                     window_hidden: &mut bool,
-                     tray_hidden: &mut bool| {
-            ctx.run_ui(egui::RawInput::default(), |ui| {
-                run_frame(
-                    ui,
-                    app,
-                    installed,
-                    frames,
-                    textures,
-                    window_hidden,
-                    tray_hidden,
-                );
-            })
-            .drop_without_applying_deltas();
-        };
-        frame(
-            &mut app,
-            &mut installed,
-            &mut frames,
-            &mut textures,
-            &mut window_hidden,
-            &mut tray_hidden,
-        );
-        assert!(window_hidden, "tray-hidden unmaps the window");
-        assert!(tray_hidden, "the shell remembers the tray state");
+        let mut shell = Shell::default();
+        frame(&ctx, &mut shell, &mut app);
+        assert!(shell.window_hidden, "tray-hidden unmaps the window");
+        assert!(shell.tray_hidden, "the shell remembers the tray state");
         assert!(
             !crate::ViewCx::take_quit_request(&app.cx),
             "the shell took the quit request"
         );
         app.cx.set_tray_hidden(false);
-        frame(
-            &mut app,
-            &mut installed,
-            &mut frames,
-            &mut textures,
-            &mut window_hidden,
-            &mut tray_hidden,
-        );
-        assert!(!window_hidden, "showing from the tray remaps it");
-        assert!(!tray_hidden);
+        frame(&ctx, &mut shell, &mut app);
+        assert!(!shell.window_hidden, "showing from the tray remaps it");
+        assert!(!shell.tray_hidden);
+    }
+
+    /// eframe draws nothing for a minimized window: the app is still
+    /// polled, and what it asks of its window still happens.
+    #[test]
+    fn a_minimized_window_still_polls_the_app_and_does_what_it_asks() {
+        let ctx = egui::Context::default();
+        let mut app = ThemeApp {
+            calls: Calls::default(),
+            theme: Theme::brand(),
+            jobs: crate::Jobs::new(),
+            cx: crate::view::FrameCx::new(
+                std::sync::Arc::new(crate::Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
+                std::sync::Arc::new(crate::RefOptions::default()),
+            ),
+        };
+        let mut shell = Shell::default();
+        frame(&ctx, &mut shell, &mut app);
+        assert_eq!((app.calls.polls, app.calls.frames), (1, 1), "drawn once");
+        let mut input = egui::RawInput::default();
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .minimized = Some(true);
+        app.cx.request_focus();
+        let output = ctx.run_logic(&input, |ctx| shell.poll(ctx, &mut app));
+        assert_eq!(app.calls.polls, 2);
+        assert!(output
+            .viewport_commands
+            .get(&egui::ViewportId::ROOT)
+            .is_some_and(|commands| commands.contains(&egui::ViewportCommand::Focus)));
     }
 
     #[test]
     fn fonts_include_phosphor_families() {
-        let fonts = build_fonts();
+        let fonts = build_fonts(false);
         assert!(fonts.font_data.contains_key(PHOSPHOR_FAMILY));
         assert!(fonts.font_data.contains_key(PHOSPHOR_FILL_FAMILY));
     }

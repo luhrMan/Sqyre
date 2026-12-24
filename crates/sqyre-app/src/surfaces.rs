@@ -26,11 +26,13 @@ pub(crate) enum Surface {
     Recorded,
     DeletePrompt,
     ReplacePrompt,
+    /// How to restore a backup that was picked.
+    RestorePrompt,
     RunPrompt,
 }
 
 impl Surface {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::TreePopup,
         Self::Logs,
         Self::Palette,
@@ -42,6 +44,7 @@ impl Surface {
         Self::Recorded,
         Self::DeletePrompt,
         Self::ReplacePrompt,
+        Self::RestorePrompt,
         Self::RunPrompt,
     ];
 
@@ -105,6 +108,7 @@ impl SqyreApp {
             Surface::Recorded => self.pending_recording = None,
             Surface::DeletePrompt => self.pending_delete = None,
             Surface::ReplacePrompt => self.pending_replace = None,
+            Surface::RestorePrompt => self.backup.opened = None,
             Surface::RunPrompt => {
                 if let Some(pending) = self.prompt_service.pending() {
                     self.prompt_service.cancel(pending.id);

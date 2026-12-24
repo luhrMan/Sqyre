@@ -78,6 +78,10 @@ pub enum SearchError {
 /// Matches templates against captured regions.
 pub trait TemplateSearch: Send + Sync {
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError>;
+
+    /// Forget every template and mask kept from earlier searches: their
+    /// files may have changed, or no search is coming.
+    fn forget(&self);
 }
 
 /// A colour looked for in a captured region.

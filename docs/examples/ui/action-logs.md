@@ -6,12 +6,15 @@ Each action's log is one list of what it did, attempt by attempt: its text, the 
 
 ## Rules
 
+- The logs are the last run's: starting any macro empties them, and the live variables, first.
 - Each attempt is a group; what came before the first attempt is "Start". Only Start and the latest attempt are open at first.
 - An image is saved unmarked; the log draws its finds and marks on it wherever it is shown (a thumbnail, its tooltip, the zoom view), the hovered or selected find on top. Hovering a thumbnail shows it larger; clicking it opens the zoom view.
 - Each find is a row under its finds line. Hovering it outlines it on the desktop ([desktop-marks.md](../runtime/desktop-marks.md)); selecting it keeps the outline.
 
 ## Examples
 
+- the one where First runs, then Second → First's log is empty and its variables are gone  
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_run_starts_with_an_empty_log_and_no_variables_and_forgets_its_templates`
 - the one where a run logs an attempt with a find → the Logs window shows the attempt's lines open, the find row pins on click, collapsing the attempt hides its lines, and Clear empties the log  
   `Test: crates/sqyre-app/src/logs/tests.rs::logs_window_sections_finds_and_clear`
 - the one where a run logs lines before its first attempt, then Attempt 1, then Attempt 2 → Start and Attempt 2 start open and Attempt 1 starts collapsed

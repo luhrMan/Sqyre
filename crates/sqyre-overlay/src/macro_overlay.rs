@@ -243,6 +243,9 @@ pub struct MacroOverlay {
     android_services: Option<AndroidServices>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     focus_slot: Arc<Mutex<FocusSlot>>,
+    /// The app asks for the focused window, buttons or none.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    follow_focus: bool,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     focus_poller: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -299,6 +302,8 @@ impl MacroOverlay {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             focus_slot: Arc::new(Mutex::new(FocusSlot::idle())),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
+            follow_focus: false,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             focus_poller: Mutex::new(None),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_focus_err_log: None,
@@ -347,7 +352,9 @@ impl MacroOverlay {
         let hub_enabled = snapshot.hub.iter().any(|h| h.button.enabled);
         if snapshot.preview.is_none() && snapshot.buttons.is_empty() && !hub_enabled {
             self.set_gate_watches(Vec::new());
-            self.stop_focus_poller();
+            if !self.follow_focus {
+                self.stop_focus_poller();
+            }
             if let Some(host) = &self.host {
                 host.set_buttons(Vec::new());
             }
@@ -682,6 +689,19 @@ impl MacroOverlay {
         if let Some(join) = join {
             *slot = Some((stop, join));
         }
+    }
+
+    /// The window in front that is not Sqyre's, watched while `follow`
+    /// even with no button to show. `None` while there is none to name:
+    /// Sqyre is in front, or the desktop does not say.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub fn focused_program_window(&mut self, follow: bool) -> Option<WindowInfo> {
+        self.follow_focus = follow;
+        if !follow {
+            return None;
+        }
+        self.ensure_focus_poller();
+        self.focus_slot.lock().last_foreign.clone()
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]

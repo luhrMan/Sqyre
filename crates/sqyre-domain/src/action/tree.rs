@@ -417,6 +417,32 @@ impl Action {
             .collect()
     }
 
+    /// The actions among `ids` that sit inside no other of them, in tree
+    /// order: what a copy, delete or move of `ids` acts on, since each
+    /// brings what is inside it. The root is never one.
+    pub fn outermost(&self, ids: &[EntityId<kind::Action>]) -> Vec<&Action> {
+        fn visit<'a>(
+            action: &'a Action,
+            ids: &[EntityId<kind::Action>],
+            out: &mut Vec<&'a Action>,
+        ) {
+            for child in action
+                .children()
+                .iter()
+                .chain(action.else_children().unwrap_or(&[]))
+            {
+                if ids.contains(&child.id) {
+                    out.push(child);
+                } else {
+                    visit(child, ids, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        visit(self, ids, &mut out);
+        out
+    }
+
     /// Plan a one-slot sibling shift for `ids` (`up` = toward the start of the list).
     ///
     /// All ids must share a sibling list. Sources are returned in sibling order.

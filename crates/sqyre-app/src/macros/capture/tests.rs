@@ -1,11 +1,12 @@
 //! Tests of what is captured for the selected macro: recorded keys, screen picks and
 
-use sqyre_domain::{ActionKind, NameKey};
+use sqyre_domain::{kind, ActionKind, EntityName, NameKey};
+use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::macros::capture::{KeyRecord, KeyRecordOrigin};
+use crate::macros::capture::{KeyRecord, KeyRecordOrigin, Review};
 use crate::test_support::refuse_saves;
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
 use crate::view::macros::{macro_settings_path, TreePopup};
 use crate::view::overlays::recorded_path;
 use crate::view::PageKind;
@@ -663,7 +664,7 @@ fn click_recorded() -> (SqyreApp, tempfile::TempDir) {
     recording.on_button(MouseButton::Left, true);
     recording.on_button(MouseButton::Left, false);
     assert!(recording.on_escape(), "esc finished it");
-    let _ = app.frame();
+    app.poll();
     (app, dir)
 }
 
@@ -687,12 +688,9 @@ fn temporary_points(app: &SqyreApp) -> Vec<String> {
 #[test]
 fn a_recording_is_added_as_one_commit_when_asked() {
     let (mut app, _dir) = click_recorded();
-    let asked = app
-        .pending_recording
-        .as_ref()
-        .expect("asks")
-        .message
-        .clone();
+    let review = &app.pending_recording.as_ref().expect("asks").review;
+    let labels = review.actions.iter().map(|action| action.label.as_str());
+    let asked = labels.collect::<Vec<_>>().join("\n");
     let (moved, pressed) = (asked.find("Move"), asked.find("Press"));
     assert!(moved.is_some() && moved < pressed, "in order: {asked}");
     assert_eq!(tree_labels(&app), ["Loop"], "not added yet");
@@ -742,6 +740,95 @@ fn a_recording_names_its_points_when_it_is_added() {
     assert!(labels[1].contains("Rec002"), "its own point: {labels:?}");
 }
 
+/// Its review, to choose in.
+fn review(app: &mut SqyreApp) -> &mut Review {
+    &mut app.pending_recording.as_mut().expect("asks").review
+}
+
+#[test]
+fn only_the_checked_actions_of_a_recording_are_added() {
+    let (mut app, _dir) = click_recorded();
+    review(&mut app).actions[0].keep = false;
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    let labels = tree_labels(&app);
+    assert_eq!(labels.len(), 2, "{labels:?}");
+    assert!(labels[1].contains("Press"));
+    assert!(temporary_points(&app).is_empty(), "no Move, no point");
+
+    let (mut app, _dir) = click_recorded();
+    for action in &mut review(&mut app).actions {
+        action.keep = false;
+    }
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(
+        app.pending_recording.is_some(),
+        "nothing to add: it says so"
+    );
+}
+
+#[test]
+fn a_recorded_point_takes_the_name_typed_for_it() {
+    let (mut app, _dir) = click_recorded();
+    app.create_temp_point(5, 5).expect("a pick lands");
+    review(&mut app).points[0].name = "rec001".into();
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(app.pending_recording.is_some(), "the name is taken");
+
+    review(&mut app).points[0].name = "Chest".into();
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert_eq!(temporary_points(&app), ["Chest", "Rec001"]);
+    assert!(tree_labels(&app)[1].contains("Chest"));
+}
+
+#[test]
+fn a_recorded_move_can_go_to_a_saved_point_nearby() {
+    let (app, _dir) = click_recorded();
+    let events = {
+        let pending = app.pending_recording.as_ref().expect("asks");
+        (pending.started, pending.events.clone())
+    };
+    let mut app = app;
+    let game = commit_program(&mut app, "Game");
+    let side = |length| std::num::NonZeroU32::new(length).expect("not zero");
+    for (name, x) in [("Far", 90), ("Door", 103), ("Elsewhere", 400)] {
+        let place = InProgram {
+            program: app
+                .core
+                .library
+                .handle
+                .library()
+                .target(game)
+                .expect("Game"),
+            at: sqyre_domain::Resolution::new(side(1920), side(1080)),
+            name: EntityName::<kind::Point>::new(name),
+        };
+        let point = sqyre_domain::Point {
+            x: sqyre_domain::ScalarValue::Int(x),
+            y: sqyre_domain::ScalarValue::Int(100),
+            ..Default::default()
+        };
+        assert!(app
+            .core
+            .commit(vec![Op::create(place, point)], &Path::root()));
+    }
+    app.refresh_derived();
+    app.ask_recorded(events.0, events.1.clone());
+    let near = review(&mut app).points[0]
+        .near
+        .as_mut()
+        .expect("one is near");
+    assert_eq!(near.label, "Use Door in Game (3 px away)");
+    assert!(!near.used, "only when asked");
+    near.used = true;
+    app.apply(vec![Intent::Confirm(recorded_path())]);
+    assert!(temporary_points(&app).is_empty(), "no new point");
+    assert!(tree_labels(&app)[1].contains("Door"));
+
+    app.core.settings.value.runtime.record_snap_point_px = 0;
+    app.ask_recorded(events.0, events.1);
+    assert!(review(&mut app).points[0].near.is_none(), "0 px: none");
+}
+
 #[test]
 fn a_recording_waits_for_a_run_to_end() {
     let (mut app, _dir) = click_recorded();
@@ -762,7 +849,7 @@ fn an_empty_recording_asks_nothing() {
     tagged_macro(&mut app, "Farm", &[]);
     app.core.platform.bridges.recording.arm();
     app.core.platform.bridges.recording.on_escape();
-    let _ = app.frame();
+    app.poll();
     assert!(app.pending_recording.is_none());
 }
 
@@ -788,6 +875,7 @@ fn the_recording_prompt_shows_and_adds() {
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
     assert!(harness.has_label_contains("Add 2 recorded actions?"));
+    assert!(harness.has_label_contains("Point 1"));
     harness.click_label("Add");
     harness.run_steps(2);
     assert_eq!(tree_labels(harness.state()).len(), 3);

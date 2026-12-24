@@ -207,14 +207,6 @@ impl Settings {
         push_row(
             &mut rows,
             range_row(
-                "runtime.action_log_max_entries",
-                bounds::ACTION_LOG_MAX_ENTRIES,
-                f64::from(runtime.action_log_max_entries),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
                 "runtime.click_flash_ms",
                 bounds::CLICK_FLASH_MS,
                 f64::from(runtime.click_flash_ms),
@@ -255,22 +247,6 @@ impl Settings {
                 "runtime.log_image_edge",
                 Bounded::LOG_IMAGE_EDGE,
                 f64::from(runtime.log_image_edge),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.worker_threads",
-                bounds::worker_threads(),
-                f64::from(runtime.worker_threads),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.memory_logging_interval_ms",
-                bounds::MEMORY_SAMPLE_INTERVAL_MS,
-                f64::from(runtime.memory_logging_interval_ms),
             ),
         );
         push_row(
@@ -368,6 +344,17 @@ impl Settings {
             retained_row("ui.ui_font_family", &ui.ui_font_family),
         );
         push_row(&mut rows, hex_row("ui.accent_color", &ui.accent_color));
+        let colors = &ui.action_colors;
+        for (field, hex) in [
+            ("ui.action_colors.mouse_keyboard", &colors.mouse_keyboard),
+            ("ui.action_colors.detection", &colors.detection),
+            ("ui.action_colors.variables", &colors.variables),
+            ("ui.action_colors.control_flow", &colors.control_flow),
+            ("ui.action_colors.miscellaneous", &colors.miscellaneous),
+            ("ui.action_colors.wait", &colors.wait),
+        ] {
+            push_row(&mut rows, hex_row(field, hex));
+        }
         push_row(
             &mut rows,
             retained_row("ui.data_editor_items_sort", &ui.data_editor_items_sort),
@@ -944,6 +931,8 @@ runtime:
 ui:
   ui_font_size: 99
   accent_color: nothex
+  action_colors:
+    wait: nothex
   macro_sort: sideways
 sound:
   sound_volume: 2.0
@@ -973,6 +962,7 @@ sound:
         assert!(fields.contains(&"runtime.panic_key"), "{fields:?}");
         assert!(fields.contains(&"ui.ui_font_size"), "{fields:?}");
         assert!(fields.contains(&"ui.accent_color"), "{fields:?}");
+        assert!(fields.contains(&"ui.action_colors.wait"), "{fields:?}");
         assert!(fields.contains(&"ui.macro_sort"), "{fields:?}");
         assert!(fields.contains(&"sound.sound_volume"), "{fields:?}");
         // Saving another change does not rewrite the unusable values.

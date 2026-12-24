@@ -7,10 +7,11 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, TagName};
+use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op};
 use sqyre_ui::{name_matches, Path, Segment, SortDir};
 
-use crate::view::macros::MacroListRow;
+use crate::view::macros::{HotkeySwitch, MacroListRow};
 use crate::{view, SqyreApp};
 
 /// Every loaded macro, taken before a commit that makes one.
@@ -175,12 +176,13 @@ impl SqyreApp {
         fn flatten(
             node: &Node,
             prefix: &mut Vec<NameKey>,
-            depth: usize,
+            spelled: &str,
             app: &SqyreApp,
-            descending: bool,
             program_tag_icons: &[(Vec<NameKey>, Arc<[u8]>)],
             out: &mut Vec<MacroListRow>,
         ) {
+            let depth = prefix.len();
+            let descending = app.macro_sort == SortDir::Descending;
             let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
                 let (id, name, runnable, _) = &app.macro_names[index];
                 out.push(MacroListRow::Macro {
@@ -222,7 +224,17 @@ impl SqyreApp {
                     .filter(|(path, _)| path == prefix)
                     .map(|(_, icon)| icon.clone())
                     .collect();
+                let tag = if spelled.is_empty() {
+                    child.label.clone()
+                } else {
+                    format!("{spelled}/{}", child.label)
+                };
                 out.push(MacroListRow::Group {
+                    hotkeys: Some(HotkeySwitch::of(
+                        TagName::new(tag.clone()),
+                        app.core.library.armed_tags(),
+                        app.core.library.followed_tags.is_some(),
+                    )),
                     key: group_key,
                     label: child.label.clone(),
                     depth,
@@ -233,15 +245,7 @@ impl SqyreApp {
                 // Every row is listed, collapsed or not: the tree
                 // view hides a closed group's subtree, and a filter
                 // reopens it by deriving `collapsed: false` above.
-                flatten(
-                    child,
-                    prefix,
-                    depth + 1,
-                    app,
-                    descending,
-                    program_tag_icons,
-                    out,
-                );
+                flatten(child, prefix, &tag, app, program_tag_icons, out);
                 prefix.pop();
             }
         }
@@ -249,9 +253,8 @@ impl SqyreApp {
         flatten(
             &root,
             &mut Vec::new(),
-            0,
+            "",
             self,
-            descending,
             &program_tag_icons,
             &mut rows,
         );
@@ -277,6 +280,11 @@ impl SqyreApp {
             let filtering = !self.macro_query.trim().is_empty();
             let untagged_collapsed = !filtering && self.collapsed_groups.contains("");
             rows.push(MacroListRow::Group {
+                hotkeys: (!untagged.is_empty()).then(|| {
+                    let library = &self.core.library;
+                    let follows = library.followed_tags.is_some();
+                    HotkeySwitch::of(TagName::new(""), library.armed_tags(), follows)
+                }),
                 key: String::new(),
                 label: "Untagged".to_string(),
                 depth: 0,
@@ -333,12 +341,23 @@ impl SqyreApp {
         }
     }
 
+    /// The settings' defaults for a new macro.
+    fn new_macro_meta(&self) -> MacroMeta {
+        let runtime = &self.core.settings.value.runtime;
+        MacroMeta {
+            keyboard_delay: DEFAULT_DELAY_MS.clamp(runtime.default_keyboard_delay_ms),
+            mouse_delay: DEFAULT_DELAY_MS.clamp(runtime.default_mouse_delay_ms),
+            hotkey_trigger: runtime.default_hotkey_trigger.effective(),
+            ..MacroMeta::default()
+        }
+    }
+
     pub(crate) fn new_macro(&mut self) {
         let before = existing_macro_ids(self.core.library.handle.library());
         let scope = Path::root();
         let created = Op::create::<MacroMeta>(
             EntityName::<kind::Macro>::new("New Macro"),
-            MacroMeta::default(),
+            self.new_macro_meta(),
         );
         if self.core.commit(vec![created], &scope) {
             self.select_new_macro(&before);

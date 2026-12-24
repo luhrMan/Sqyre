@@ -10,6 +10,7 @@
 mod backend;
 mod capture;
 mod click_fx;
+mod cue;
 mod detection;
 pub mod diag;
 mod env;
@@ -25,6 +26,7 @@ mod runtime_vars;
 mod search;
 mod stop;
 mod tray;
+mod updates;
 mod wait;
 mod window;
 mod window_binding;
@@ -38,9 +40,11 @@ pub use capture::{
     MonitorLayout, NotReady, ScreenCapturer, SessionWarning,
 };
 pub use click_fx::{ClickFx, SharedClickFx};
+pub use cue::{Cue, CuePlayer};
 pub use detection::{DetectionSpan, OverlayDetection, SpanCounter};
 pub use files::{
-    FileFilter, FilePickError, FilePickRequest, FilePicker, PathRevealer, PickOutcome, RevealError,
+    FileFilter, FilePickError, FilePickRequest, FilePicker, LoginItem, PathRevealer, PickOutcome,
+    RevealError,
 };
 pub use geometry::{DesktopRect, Monitor};
 pub use highlight::{Highlight, HighlightSnapshot, Highlighter, SharedHighlighter};
@@ -60,6 +64,7 @@ pub use search::{
 };
 pub use stop::StopSignal;
 pub use tray::{Tray, TrayCommand, TrayError, TRAY_MENU};
+pub use updates::{Release, Updates};
 pub use wait::{
     ChordWait, ContinueWaiter, PromptError, PromptOutcome, RunPrompt, WaitError, WaitOutcome,
 };

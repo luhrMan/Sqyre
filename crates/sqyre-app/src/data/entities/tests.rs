@@ -6,7 +6,9 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::data::entities::DataTarget;
-use crate::test_support::{commit_program, find_file, fixture_app};
+use crate::test_support::{
+    commit_bound_program, commit_program, find_file, fixture_app, open_data_editor, tagged_macro,
+};
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::PageKind;
 
@@ -622,4 +624,25 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
         app.command_enabled(&bag_path, Command::Duplicate),
         "an ordinary item can be duplicated"
     );
+}
+
+#[test]
+fn a_button_newly_shown_when_found_looks_as_often_as_the_setting_says() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Bake", &[]);
+    app.core.settings.value.overlay.default_gate_interval_ms = 900;
+    let game = commit_bound_program(&mut app, "Game", "", "");
+    let mut harness = open_data_editor(app);
+    let state = harness.state_mut();
+    state.select(&program_path(game));
+    state.select(&DataTab::OverlayButtons.path());
+    state.new_data_entity(&Path::root());
+    harness.run_steps(2);
+    harness.click_checkbox_label("Show when found");
+    harness.run_steps(2);
+    let Some(DataDraft::OverlayButton(open)) = &harness.state().data_draft else {
+        panic!("the button's draft");
+    };
+    let gate = open.draft.value.show_when_found.as_ref().expect("on");
+    assert_eq!(gate.interval, sqyre_domain::Millis(900));
 }

@@ -21,7 +21,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML Apply, the palette), all of it shows at once: its name, action tree and variables. Nothing of the macro selected before it stays.
 - **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. The three edit one draft of the macro's settings, and each ends in the Save and Revert of all of it. Closing a popup keeps its unsaved edits while the macro stays selected.
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
-- **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its pinned foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
+- **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons, and the tools Screen Cap and Match Check) at its pinned foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form. With the setting for empty programs off, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
 - **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings.
 
 ### Builders
@@ -35,10 +35,21 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. A prompt that was already waiting stays, and answering it with a change is refused until the run ends. When a shortcut may act at all is in [surfaces.md](surfaces.md).
 - The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
 
+### Starting
+
+- Only one Sqyre runs at a time for a user: starting it again does nothing while it runs, and works once it has ended, however it ended.
+- A crash is written to the log folder with what Sqyre was doing.
+- The first start says what Sqyre needs from this desktop and why, and starts nothing that makes the desktop ask until the user continues. It is asked once; Esc does not skip it.
+- The macro selected last is selected again, unless that is turned off.
+- On Linux the window uses X11 wherever an X server answers, XWayland included, because a native Wayland window cannot be hidden.
+- With the setting on, Sqyre starts when the user logs in. Where that cannot be set the error says why and the setting goes back.
+
 ### Tray
 
+- A minimized, covered or hidden window draws nothing, and everything else goes on: macro hotkeys, the tray, on-screen buttons and a run's end work as if it were shown.
 - The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.
-- Hide application hides the main window in the tray; frames keep flowing while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first.
+- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first.
+- With the settings on, closing the window hides it in the tray instead of quitting, and Sqyre starts hidden there. Without a tray neither happens.
 - A tray that cannot install is logged and the app runs without one; nothing else changes.
 
 ## Examples
@@ -87,8 +98,10 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
-- the one where the Data Editor opens → the program list with New program in its search row is left, the seven editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
+- the one where the Data Editor opens → the program list with New program in its search row is left, the nine editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
   `Test: crates/sqyre-app/src/data/lists/tests.rs::data_editor_new_program_and_tabs_render`
+- the one where empty programs are not to be listed and only Game has an item → Items lists Game, a search still finds Quest, Masks keeps the selected Game, and Programs lists both
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says`
 - the one where Settings opens → its sections and search are left, the selected section's basic settings are centre, and its advanced settings are right
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
@@ -121,6 +134,22 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_query_jumps_to_a_program_entity`
 - the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
+- the one where the window is minimized and something arrives from outside it → Sqyre takes it without drawing, and can ask for its window back  
+  `Test: crates/sqyre-ui/src/shell.rs::a_minimized_window_still_polls_the_app_and_does_what_it_asks`
+- the one where Sqyre is started while it runs → the second one does not start; after the first ends, it does  
+  `Test: crates/sqyre-persist/src/dirs.rs::only_one_sqyre_runs_at_a_time`
+- the one where Sqyre crashes → the crash log holds the error and the last thing it did  
+  `Test: crates/sqyre-ports/src/diag/tests.rs::diag_writes_only_where_and_when_asked`
+- the one where Sqyre starts for the first time and Esc is pressed, then Continue → the prompt stays, then goes and never comes back; only later starts are hidden  
+  `Test: crates/sqyre-app/src/startup/tests.rs::sqyre_starts_hidden_when_wanted_but_not_before_its_first_prompt`
+- the one where Barn is selected and Sqyre starts again, then again with the setting off → Barn is selected, then the first macro  
+  `Test: crates/sqyre-app/src/startup/tests.rs::the_macro_selected_last_is_selected_again_unless_that_is_off`
+- the one where starting at login is turned on, and turning it off fails → it is set once, and the setting shows on again with the reason  
+  `Test: crates/sqyre-app/src/startup/tests.rs::starting_at_login_follows_the_setting_and_a_failure_turns_it_back`
+- the one where DISPLAY names an X server that is not there → it is not used  
+  `Test: crates/sqyre-ui/src/shell.rs::only_an_x_server_that_answers_is_used`
+- the one where the window is closed with the setting on, without a tray and with one → Sqyre ends; the window hides and the tray's Hide item is checked  
+  `Test: crates/sqyre-app/src/startup/tests.rs::closing_the_window_goes_to_the_tray_only_when_wanted_and_there_is_one`
 - the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown
   `Test: crates/sqyre-app/src/tests.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden

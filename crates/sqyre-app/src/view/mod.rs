@@ -12,6 +12,7 @@ use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{glyph, ActionIconSpec, ButtonIcon, Command, Intent, Path, Segment, ShowCx, View};
 
+use crate::updates::UpdateNotice;
 use crate::view::data::DataPageView;
 use crate::view::macros::MacroPageView;
 use crate::view::overlays::{palette_path, ShellOverlaysView};
@@ -31,7 +32,7 @@ pub struct SqyreRoot<'a> {
 pub enum PageView<'a> {
     Macros(Box<MacroPageView<'a>>),
     Data(Box<DataPageView<'a>>),
-    Settings(SettingsPageView<'a>),
+    Settings(Box<SettingsPageView<'a>>),
 }
 
 /// One primary page. A variant exists only once its page has landed;
@@ -95,6 +96,8 @@ pub struct ToolbarView<'a> {
     pub selected_macro: Option<Path>,
     pub running_macro: Option<String>,
     pub can_run: bool,
+    /// Run has a halo while it can be pressed (a setting).
+    pub run_glow: bool,
     pub undo: UndoState,
     /// Whether the left panel shows (its toggle's label and the
     /// saved setting move together, `shell.md`).
@@ -105,6 +108,7 @@ pub struct ToolbarView<'a> {
 
 impl View for ToolbarView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.window_drag_bar();
         cx.horizontal(|cx| {
             // The brand shield opens the command palette: the
             // toolbar's first button, top-left (`shell.md`).
@@ -128,8 +132,7 @@ impl View for ToolbarView<'_> {
                 cx.text(&format!("Running {name}"));
             } else {
                 let tip = "Select a runnable macro";
-                if cx.icon_button_enabled(ButtonIcon::Glyph(glyph::PLAY), "Run", self.can_run, tip)
-                {
+                if cx.run_button(self.can_run, self.run_glow, tip) {
                     if let Some(path) = &self.selected_macro {
                         cx.intent(Intent::Run(path.clone(), Command::RunMacro));
                     }
@@ -172,6 +175,7 @@ impl View for ToolbarView<'_> {
                     Path::root().child(Segment::Field("right-panel-toggle")),
                 ));
             }
+            cx.window_buttons();
         });
     }
 }
@@ -186,6 +190,8 @@ pub struct StatusView<'a> {
     pub first: String,
     pub newest_since: u64,
     pub seen_since: &'a mut u64,
+    /// Shown when there is no problem to show.
+    pub update: Option<UpdateNotice>,
 }
 
 impl View for StatusView<'_> {
@@ -202,6 +208,31 @@ impl View for StatusView<'_> {
                 cx.text(&format!("{warnings} warning(s)"));
                 if cx.icon_button(ButtonIcon::Glyph(glyph::X), "Dismiss warnings") {
                     cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
+                }
+            });
+        } else if let Some(update) = &self.update {
+            let (text, icon, label, field) = match update {
+                UpdateNotice::Available(version) => (
+                    format!("Sqyre {version} is available"),
+                    glyph::DOWNLOAD_SIMPLE,
+                    "Download and install",
+                    "update-install",
+                ),
+                UpdateNotice::Installed(version) => (
+                    format!("Sqyre {version} is installed"),
+                    glyph::ARROW_CLOCKWISE,
+                    "Restart Sqyre",
+                    "update-restart",
+                ),
+            };
+            cx.horizontal(|cx| {
+                cx.text(&text);
+                for (icon, label, field) in
+                    [(icon, label, field), (glyph::X, "Later", "update-dismiss")]
+                {
+                    if cx.icon_button(ButtonIcon::Glyph(icon), label) {
+                        cx.intent(Intent::Edited(Path::root().child(Segment::Field(field))));
+                    }
                 }
             });
         }

@@ -14,9 +14,35 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - After each action the run waits the macro's global delay, then its mouse delay after a mouse press, a scroll or a move, or its keyboard delay after a key press or typed text.
 - Type sends any character. On X11 a character the keyboard layout lacks is bound to a spare keycode for its one press. On Wayland a letter or digit is pressed through the portal (a capital inside Shift); any other character is typed over XWayland, which only reaches X11 windows.
 - A missing X server is an error from the action that needs it, not from opening the input backend.
+- A defect in Sqyre that breaks off a run ends it like any failed run: the error is shown, held keys and buttons are let go, and the next macro can start.
+- With the setting on, the cursor goes back to where it was before the run, however the run ends.
+- With the setting on, a gold square marks where each press lands, for as long as the setting says; the newest press's replaces the one before.
+- With the setting on, the running action is marked in its macro's tree and a container's row fills with its progress. Inside a closed row, that row is marked instead. The tree scrolls to the marked row when it changes; it opens and closes nothing.
+- A run that ends by itself plays the finish sound; a stopped or failed one does not. Adding and deleting have sounds too, and undo has none. Each can be turned off or be a file of the user's; one that does not play is replaced by the built-in sound.
 
 ## Examples
 
+- the one where the cursor is at 7, 9 when a run starts and the setting is on, then off → it goes back there after held inputs are let go; it is left alone  
+  `Test: crates/sqyre-executor/src/run/tests.rs::the_cursor_goes_back_after_a_run_when_asked_to`
+- the one where the desktop refuses all input as a run ends → the run still ends well, and its log says that held inputs were not let go and the cursor was not put back  
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_run_that_cannot_let_go_or_put_the_cursor_back_says_so_in_its_log`
+- the one where the mouse is pressed at one place, then another → each press shows its square at once in place of the last, and the square goes when its time is up  
+  `Test: crates/sqyre-overlay/src/click_fx.rs::a_press_shows_its_square_and_the_newest_wins`  
+  `Test: crates/sqyre-overlay/src/click_fx.rs::the_square_expires_once_on_its_duration`
+- the one where an action inside a loop runs, then the loop's row is closed → the action's row is marked, then the loop's  
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_run_marks_the_running_row_or_the_closed_one_that_hides_it`
+- the one where Farm runs with Farm selected, then a macro it runs is running → its action is marked, then nothing in Farm's tree  
+  `Test: crates/sqyre-app/src/feedback/tests.rs::the_running_action_is_marked_only_in_its_own_macros_tree`
+- the one where a run is stopped, and the next ends by itself → one finish sound  
+  `Test: crates/sqyre-app/src/feedback/tests.rs::a_run_that_ends_by_itself_sounds_and_a_stopped_one_does_not`
+- the one where a macro is added and deleted, then adding is silenced, then the volume is 0 → a sound for each of the first two, none after  
+  `Test: crates/sqyre-app/src/feedback/tests.rs::adding_and_deleting_sound_as_the_settings_say`
+- the one where the chosen sound file is missing or is no sound → the built-in one plays  
+  `Test: crates/sqyre-app/src/sound.rs::every_cue_has_a_sound_and_an_unusable_file_falls_back_to_it`
+
+- the one where a run breaks off on a defect in Sqyre → its error says so, held inputs are let go, and the next run starts  
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_run_that_panics_ends_with_an_error_and_lets_its_inputs_go`  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_run_whose_thread_panicked_ends`
 - the one where a run moves, clicks, scrolls, presses a key, types and waits → the mouse delay follows the move, click and scroll, the keyboard delay the key and the text, and neither the wait  
   `Test: crates/sqyre-domain/src/action/meta.rs::the_delay_after_an_action_comes_from_the_action`  
   `Test: crates/sqyre-executor/src/run/tests.rs::the_delays_follow_each_action_by_its_kind`

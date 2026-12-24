@@ -25,6 +25,9 @@ impl SqyreApp {
         false
     }
 
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    pub(crate) fn start_hooks(&mut self) {}
+
     /// Whether global hooks can feed a recording.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn has_hooks(&self) -> bool {
@@ -35,7 +38,11 @@ impl SqyreApp {
     /// key and every recorder read keys from them. A hook that does
     /// not start, or ends early, is a problem on the status bar.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn with_hooks(mut self) -> Self {
+    pub(crate) fn start_hooks(&mut self) {
+        // A set of fakes has no desktop to listen on.
+        if self.core.platform.adapters.host.is_none() {
+            return;
+        }
         // Fired macro chords queue here for the frame to drain
         // (direct fires launch, shared chords open the chooser).
         let fired_queue = self.fired_queue.clone();
@@ -66,6 +73,5 @@ impl SqyreApp {
             }
             Err(error) => report_hooks_error(&self.core.report.problems, &error),
         }
-        self
     }
 }

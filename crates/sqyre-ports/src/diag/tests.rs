@@ -45,6 +45,17 @@ fn diag_writes_only_where_and_when_asked() {
         "read back from file"
     );
 
+    let long = vec![b'x'; MAX_LOG_BYTES as usize + 1];
+    fs::write(dir.path().join(DIAG_LOG_FILE), long).expect("a long log");
+    start(dir.path().to_path_buf());
+    assert!(!dir.path().join(DIAG_LOG_FILE).exists());
+    assert!(dir.path().join("diag.log.old").exists());
+    let crashed = std::panic::catch_unwind(|| panic!("the crash"));
+    assert!(crashed.is_err());
+    let crash = fs::read_to_string(dir.path().join(CRASH_LOG_FILE)).expect("crash log");
+    assert!(crash.contains("the crash"), "{crash}");
+    assert!(crash.contains("\tframe"), "it names the last site: {crash}");
+
     set_disk_logging(None);
     assert_eq!(disk_logging_enabled(), crate::env::diag_files_requested());
     set_log_dir(None);

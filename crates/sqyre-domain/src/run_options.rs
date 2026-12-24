@@ -64,6 +64,14 @@ pub struct RunOptions {
         skip_serializing_if = "crate::On::is"
     )]
     pub release_held_inputs: bool,
+    /// Move the cursor back to where it was before the run, however the
+    /// run ends.
+    #[serde(
+        rename = "restorecursor",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub restore_cursor: bool,
     /// The longest edge of an image kept in the action log, in pixels.
     #[serde(
         rename = "logimageedge",
@@ -82,6 +90,7 @@ impl Default for RunOptions {
             close_match_distance: None,
             variant_exit_early: true,
             release_held_inputs: true,
+            restore_cursor: false,
             log_image_edge: LogImageEdge::value(),
         }
     }
@@ -108,7 +117,7 @@ mod tests {
             };
             assert!(range.contains(f64::from(value.get())), "{}", spec.key);
         }
-        assert_eq!(RunOptions::FIELDS.len(), 6);
+        assert_eq!(RunOptions::FIELDS.len(), 7);
         assert_eq!(Bounded::LOOP_LIMIT.max, Bounded::MAX_ITERATIONS.max);
     }
 

@@ -9,41 +9,56 @@
 //! `sqyre-ui` draws and the shell drives frames.
 
 mod android;
+mod backups;
 mod catalog;
 mod confirms;
 mod core;
 mod data;
 mod draft_slot;
 mod env;
+mod feedback;
 mod field_path;
 mod files;
 mod gate;
 mod hooks;
+mod hotkey_tags;
 mod logs;
 mod macros;
 mod overlay;
 mod palette;
 mod permissions;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod preview_outline;
 mod recorder;
 mod run;
 mod seed;
 mod services;
 mod settings;
+mod sound;
+mod startup;
 mod surfaces;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod updates;
 mod view;
 
+/// The id the desktop knows Sqyre by.
+pub const APP_ID: &str = "com.sqyre.app";
+
+/// The release this copy was built as (`build.rs`).
+pub const VERSION: &str = env!("SQYRE_VERSION");
+
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
+pub use updates::AfterQuit;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use sqyre_bridges::{Bridges, Chord, ChordBinding};
+use sqyre_bridges::{Bridges, Chord};
 use sqyre_domain::{
     kind, Action, CellSelection, EntityId, EntityName, MacroMeta, Resolution, TagName,
 };
@@ -55,12 +70,13 @@ use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
     App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs, MaskScrimState,
     PaletteRowView, Path, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
+    ZoomPress,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use catalog::{
-    build_ref_options, collect_live_filters, load_item_icons, load_program_icons, ItemIcons,
-    LibraryCatalog, LibraryLookup,
+    build_ref_options, load_item_icons, load_program_icons, ItemIcons, LibraryCatalog,
+    LibraryLookup,
 };
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::{DataDesired, DataDraft};
@@ -81,8 +97,9 @@ use surfaces::Surface;
 use view::data::{
     broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
     DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection,
-    DataTab, ItemFormView, MaskFormView, NameRowView, OverlayButtonFormView, PointFormView,
-    ProgramFormView, ProgramListRow, ProgramListView, SearchAreaFormView, VariantRow,
+    DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView, OverlayButtonFormView,
+    PointFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView,
+    SearchAreaFormView, VariantRow,
 };
 use view::macros::{
     broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
@@ -90,9 +107,9 @@ use view::macros::{
     VariableRow, VariablesCenterView, YamlBuilderView,
 };
 use view::overlays::{
-    chooser_path, menu_path, palette_path, recorded_path, replace_path, run_prompt_path,
-    ChooserRow, LogDisplayRow, LogsWindowView, PromptDisplayQuestion, ReplacePromptView,
-    RunPromptView, ShellOverlaysView,
+    chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
+    run_prompt_path, ChoicePromptView, ChooserRow, LogDisplayRow, LogsWindowView,
+    PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
 };
 use view::settings::{PermissionRowView, PermissionsView, SettingsPageView, SettingsSection};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
@@ -150,13 +167,26 @@ pub struct SqyreApp {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     recording_overlay: sqyre_overlay::recording::RecordingOverlay,
     selected_macro: Option<EntityId<kind::Macro>>,
+    /// The action whose form shows.
     selected_action: Option<EntityId<kind::Action>>,
+    /// The actions last selected together ([`Self::tree_selection`]).
+    selected_actions: Vec<EntityId<kind::Action>>,
     /// The selected action being edited.
     draft: DraftSlot<Action>,
     /// A delete awaiting its confirm prompt, with the message it shows.
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
     pending_replace: Option<PendingReplace>,
+    backup: backups::BackupState,
+    /// The first-start prompt, until it is answered.
+    intro: Option<Vec<startup::IntroItem>>,
+    /// What starting at login was last set to.
+    login_item: bool,
+    screen_cap: data::tools::ScreenCap,
+    match_check: data::tools::MatchCheck,
+    update: updates::UpdateState,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    click_marker: feedback::ClickMarker,
     /// A finished recording awaiting its answer.
     pending_recording: Option<PendingRecording>,
     rename_text: String,
@@ -327,6 +357,9 @@ pub struct SqyreApp {
     /// Fired macros not yet launched: singles launch at once,
     /// a chord's several wait in the chooser.
     chooser_queue: Vec<EntityName<kind::Macro>>,
+    /// The macro to start again once the stopped run has ended: its
+    /// hotkey was pressed while it ran.
+    restart: Option<EntityName<kind::Macro>>,
     /// The chooser's display rows, derived with the queue.
     chooser_rows: Vec<ChooserRow>,
     /// The command palette: open state, its query and keyboard
@@ -335,6 +368,13 @@ pub struct SqyreApp {
     /// The reference field whose picker shows in the right panel
     /// (`shell.md`); `None` shows the form.
     ref_picker: Option<RefPicker>,
+    /// The option under the pointer in an open place picker.
+    hovered_option: Option<(sqyre_domain::EntityKind, String)>,
+    /// The Data Editor row under the pointer.
+    hovered_row: Option<Path>,
+    /// The program window the hotkey tags follow.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    followed_window: Option<sqyre_ports::WindowInfo>,
     /// An open key/hotkey record (`recording-input.md`); while
     /// open (and until a saved chord is released) macro hotkeys
     /// stay suspended.
@@ -393,15 +433,20 @@ impl SqyreApp {
     /// Load the library at `data_dir`, seed General, and build the
     /// services. A library that did not load still opens (read-only,
     /// its error as a problem); only platform/input failure refuses.
+    /// What to start once the app has ended: set when the user restarts
+    /// into an update.
+    pub fn after_quit(&self) -> AfterQuit {
+        self.update.after_quit.clone()
+    }
+
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
         // The tray's wake closure is the jobs' wake: a menu pick on
         // the backend's thread repaints the frame that polls it.
         let jobs = Jobs::new();
         let wake_jobs = jobs.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || wake_jobs.wake());
-        let app = Self::build(data_dir, jobs, AdapterSet::new(wake)?)?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let app = app.with_hooks();
+        let mut app = Self::build(data_dir, jobs, AdapterSet::new(wake)?)?;
+        app.start();
         Ok(app)
     }
 
@@ -422,7 +467,11 @@ impl SqyreApp {
         let primary_resolution = adapters.monitors.primary_resolution();
         let bridges = Bridges::new(android::continue_source());
         let shared = SharedSinks::default();
-        let mut live_filters = collect_live_filters(handle.library());
+        let (settings, settings_error) = match Settings::load(data_dir) {
+            Ok(settings) => (settings, None),
+            Err(error) => (Settings::default(), Some(error)),
+        };
+        let mut live_filters = saved_hotkey_tags(&settings);
         let mut seed_error =
             seed::seed_general(&mut handle, &*adapters.monitors, &mut live_filters)
                 .err()
@@ -510,18 +559,7 @@ impl SqyreApp {
             &prompt_service,
             detection,
         ));
-        let (settings, settings_error) = match Settings::load(data_dir) {
-            Ok(settings) => (settings, None),
-            Err(error) => (Settings::default(), Some(error)),
-        };
-        let items_sort = match settings.ui.data_editor_items_sort.effective() {
-            sqyre_domain::CatalogItemSort::NameDesc => SortDir::Descending,
-            _ => SortDir::Ascending,
-        };
-        let macro_sort = match settings.ui.macro_sort.effective() {
-            ListSort::Ascending => SortDir::Ascending,
-            ListSort::Descending => SortDir::Descending,
-        };
+        let (macro_sort, items_sort) = saved_sorts(&settings);
         let saved_icons = load_program_icons(handle.library(), data_dir);
         let options = Arc::new(build_ref_options(
             handle.library(),
@@ -539,6 +577,7 @@ impl SqyreApp {
                     generation: 0,
                     data_dir: data_dir.clone(),
                     live_filters,
+                    followed_tags: None,
                     lookup,
                     catalog,
                     program_icons: HashMap::new(),
@@ -574,9 +613,18 @@ impl SqyreApp {
             recording_overlay,
             selected_macro: None,
             selected_action: None,
+            selected_actions: Vec::new(),
             draft: DraftSlot::default(),
             pending_delete: None,
             pending_replace: None,
+            backup: backups::BackupState::default(),
+            intro: None,
+            login_item: false,
+            screen_cap: data::tools::ScreenCap::default(),
+            match_check: data::tools::MatchCheck::default(),
+            update: updates::UpdateState::default(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            click_marker: feedback::ClickMarker::default(),
             pending_recording: None,
             rename_text: String::new(),
             running: None,
@@ -660,9 +708,14 @@ impl SqyreApp {
             prompt_cells: Vec::new(),
             fired_queue: Arc::new(Mutex::new(Vec::new())),
             chooser_queue: Vec::new(),
+            restart: None,
             chooser_rows: Vec::new(),
             palette_open: false,
             ref_picker: None,
+            hovered_option: None,
+            hovered_row: None,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            followed_window: None,
             key_record: None,
             record_release: None,
             screen_pick: None,
@@ -725,10 +778,23 @@ impl SqyreApp {
         #[cfg(target_os = "android")]
         app.shell_events.install();
         app.sync_panic_key();
+        app.sync_disk_logging();
+        app.sync_run_feedback();
+        app.restore_last_macro();
         app.push_detection_setting();
         app.sync_settings_problems();
         app.refresh_derived();
         Ok(app)
+    }
+
+    /// Use `settings` from now on, as if Sqyre had started with them.
+    /// What each pushes elsewhere follows at the end of the batch.
+    pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
+        self.core.library.live_filters = saved_hotkey_tags(&settings.value);
+        (self.macro_sort, self.items_sort) = saved_sorts(&settings.value);
+        self.core.settings = settings;
+        self.push_detection_setting();
+        self.overlay_dirty = true;
     }
 
     /// Reload the library from disk (Settings → Data): a fresh handle,
@@ -797,6 +863,9 @@ impl SqyreApp {
         let Some(tray) = self.tray.clone() else {
             return;
         };
+        if self.core.cx.take_closed() {
+            self.set_tray_visible(false);
+        }
         for command in tray.poll() {
             match command {
                 TrayCommand::Focus => self.set_tray_visible(true),
@@ -844,6 +913,9 @@ impl SqyreApp {
         self.refreshed = self.core.library.generation;
         self.overlay_dirty = true;
         self.recomputes += 1;
+        // An image saved over an old one keeps its path, so a kept
+        // template would still show the old picture.
+        self.core.platform.adapters.templates.forget();
         let library = self.core.library.handle.library().clone();
         self.macro_names = library
             .macros()
@@ -884,6 +956,9 @@ impl SqyreApp {
         // this refresh's map, not the last one's.
         self.core.library.program_icons = load_program_icons(&library, &self.core.library.data_dir);
         self.core.library.item_icons = load_item_icons(&library, &self.core.library.data_dir);
+        self.drop_dead_hotkey_tags();
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.derive_followed_tags();
         self.recompute_macro_rows();
         self.tree_rows = self
             .selected_macro
@@ -1024,7 +1099,6 @@ impl SqyreApp {
         self.recompute_program_rows();
         self.recompute_data_rows();
 
-        self.core.library.live_filters = collect_live_filters(&library);
         self.core.library.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.core.library.catalog = Arc::new(LibraryCatalog::new(
             library.clone(),
@@ -1054,22 +1128,8 @@ impl SqyreApp {
         );
         self.sync_variable_names();
         self.sync_target_looks();
-        // The hotkey chords follow the macros' hotkeys (the
-        // chooser's groups are formed from them), and the palette
-        // rebuilds from the committed library.
-        let bindings: Vec<ChordBinding> = library
-            .macros()
-            .entries()
-            .filter_map(|(_, name, macro_)| {
-                let chord = Chord::new(&macro_.meta.hotkey);
-                (!chord.is_empty()).then(|| ChordBinding {
-                    macro_: name.clone(),
-                    chord,
-                    trigger: macro_.meta.hotkey_trigger,
-                })
-            })
-            .collect();
-        self.core.platform.bridges.chords.set_bindings(bindings);
+        // The hotkey chords follow the macros' hotkeys and tags.
+        self.bind_hotkeys();
         self.rebuild_palette();
         if self.logs_action.is_some_and(|action_id| {
             !library
@@ -1246,10 +1306,7 @@ impl SqyreApp {
         match path.segments().last() {
             Some(Segment::Macro(id)) => self.select_macro(*id),
             Some(Segment::Action(id)) => {
-                if self.selected_action != Some(*id) {
-                    self.selected_action = Some(*id);
-                    self.draft.clear();
-                }
+                self.select_actions(vec![*id]);
             }
             Some(Segment::Index(index)) => {
                 // A broken program's list row (Data page), likewise
@@ -1316,15 +1373,17 @@ impl SqyreApp {
                 // A Data Editor tab.
                 if let Some(tab) = DataTab::from_path_name(name) {
                     self.data_tab = tab;
+                    self.reset_tools();
                     if self
                         .selected_data
-                        .is_some_and(|selection| selection.tab() != tab)
+                        .is_some_and(|selection| !tab.lists(selection))
                     {
                         self.selected_data = None;
                         self.data_draft = None;
                         self.selected_variant = None;
                         self.renaming_variant = None;
                     }
+                    self.recompute_program_rows();
                     self.recompute_data_rows();
                 }
             }
@@ -1354,6 +1413,15 @@ impl SqyreApp {
                 Segment::Index(index) => Some(*index),
                 _ => None,
             });
+        if self.tool_edited(path) {
+            return;
+        }
+        if field("default-save") {
+            return self.save_action_default();
+        }
+        if field("default-clear") {
+            return self.clear_action_default();
+        }
         if macro_setting_segments(path.segments()).is_some() {
             if field("record") {
                 self.open_key_record(path);
@@ -1375,9 +1443,10 @@ impl SqyreApp {
             if let Some(index) = last_index {
                 if let Some(ChooserRow::Macro(name)) = self.chooser_rows.get(index).cloned() {
                     let name = EntityName::<kind::Macro>::new(name);
-                    self.chooser_queue.retain(|queued| queued != &name);
+                    // The pick answers the whole chooser: a macro left
+                    // queued would start by itself when this run ends.
+                    self.close_surface(Surface::Chooser);
                     self.launch_named(&name, Launch::Hotkey);
-                    self.sync_chooser_rows();
                 }
             }
             return;
@@ -1468,9 +1537,30 @@ impl SqyreApp {
             self.reveal_program_folder();
             return;
         }
+        // From the status line and from Settings.
+        if field("intro-done") {
+            return self.finish_intro();
+        }
+        if field("update-check") {
+            return self.check_for_updates();
+        }
+        if field("update-install") {
+            return self.install_update();
+        }
+        if field("update-restart") {
+            return self.restart_for_update();
+        }
+        if field("update-dismiss") {
+            return self.dismiss_update();
+        }
         // The toolbar's panel toggles (`shell.md`): flip the saved
         // open state and tell the walk; the settled save at the end
         // of apply() persists it.
+        for press in [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset] {
+            if field(view::overlays::zoom_field(press)) {
+                return self.zoom(press);
+            }
+        }
         if field("left-panel-toggle") {
             self.core.settings.value.ui.left_panel_open =
                 !self.core.settings.value.ui.left_panel_open;
@@ -1593,6 +1683,20 @@ impl SqyreApp {
                 self.core.settings.value.runtime.panic_key = None;
             } else if has("settings-reload") {
                 self.reload_library();
+            } else if has("backup-now") {
+                self.back_up(std::time::SystemTime::now());
+            } else if has("backup-restore") {
+                self.pick_backup();
+            } else if has("backup-folder") {
+                self.choose_backups_folder();
+            } else if has("backup-folder-default") {
+                self.set_backups_folder("");
+            } else if has("data-folder-open") {
+                self.reveal_data_folder();
+            } else if has("restore-overwrite") {
+                self.restore_backup(sqyre_persist::RestoreMode::Overwrite);
+            } else if has("restore-merge") {
+                self.restore_backup(sqyre_persist::RestoreMode::Merge);
             }
             return;
         }
@@ -1615,7 +1719,7 @@ impl SqyreApp {
                 {
                     self.recompute_program_rows();
                 } else {
-                    if self.data_tab == DataTab::Items {
+                    if self.data_tab.entity_index() == DataTab::Items.entity_index() {
                         match self
                             .core
                             .settings
@@ -1651,6 +1755,13 @@ impl SqyreApp {
                     self.rename_overlay_button(&pick);
                 }
                 return;
+            }
+            if let (Some(Segment::Field("show_when_found")), Some(DataDraft::OverlayButton(open))) =
+                (path.segments().last(), &mut self.data_draft)
+            {
+                if let Some(gate) = &mut open.draft.value.show_when_found {
+                    gate.interval = self.core.settings.value.overlay.gate_interval();
+                }
             }
             self.measure_data();
             if matches!(self.data_draft, Some(DataDraft::Atlas(_))) {
@@ -1718,6 +1829,15 @@ impl SqyreApp {
         // A list group header toggled, or expand/collapse-all
         // flipped every group (the view already flipped the
         // collapsed set; the rows rebuild here).
+        if path
+            .segments()
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field("hotkey-tags")))
+        {
+            self.recompute_macro_rows();
+            self.bind_hotkeys();
+            return;
+        }
         if path
             .segments()
             .iter()
@@ -1808,28 +1928,14 @@ impl SqyreApp {
                 if let Some(target) = data_target_at(path) {
                     return self.data_command_may(target, command) && gate.may_change();
                 }
-                // An action's delete (the Delete shortcut on the
-                // tree selection): every action but the root loop,
-                // which is the macro's own shape, in the selected
-                // macro.
-                let action_id = path.segments().iter().find_map(|segment| match segment {
-                    Segment::Action(id) => Some(*id),
-                    _ => None,
-                });
-                if let Some(action_id) = action_id {
-                    let exists = self.selected_macro.is_some_and(|id| {
-                        self.core
-                            .library
-                            .handle
-                            .library()
-                            .macros()
-                            .by_id(id)
-                            .is_some_and(|(_, macro_)| {
-                                macro_.root.id != action_id
-                                    && macro_.root.find_by_id(action_id).is_some()
-                            })
-                    });
-                    return exists && gate.may_change();
+                // An action's delete: every one but the root loop, which
+                // is the macro's own shape.
+                if path
+                    .segments()
+                    .iter()
+                    .any(|segment| matches!(segment, Segment::Action(_)))
+                {
+                    return !self.actions_at(path).is_empty() && gate.may_change();
                 }
                 // A declared variable's delete (the Variables view).
                 let variable_id = path.segments().iter().find_map(|segment| match segment {
@@ -1867,6 +1973,8 @@ impl SqyreApp {
                 (loaded || broken) && gate.may_change()
             }
             Command::Move => self.keyboard_move(path).is_some() && gate.may_change(),
+            Command::Copy => !self.actions_at(path).is_empty(),
+            Command::Cut => !self.actions_at(path).is_empty() && gate.may_change(),
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
                 {
@@ -1944,7 +2052,10 @@ impl SqyreApp {
         }
         match command {
             Command::RunMacro => self.launch_selected(),
-            Command::StopRun => self.core.platform.bridges.stop.raise(),
+            Command::StopRun => {
+                self.restart = None;
+                self.core.platform.bridges.stop.raise();
+            }
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
                 {
@@ -2027,6 +2138,10 @@ impl SqyreApp {
                 }
             }
             Command::Delete => self.request_delete(path),
+            Command::Copy => {
+                self.copy_actions(path);
+            }
+            Command::Cut => self.cut_actions(path),
             Command::New => {
                 if self.page == PageKind::Data {
                     // The centre list's search row New makes an entity
@@ -2066,7 +2181,7 @@ impl SqyreApp {
             Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
             Command::Move => {
                 if let Some(moved) = self.keyboard_move(path) {
-                    self.move_action(moved);
+                    self.move_actions(moved);
                 }
             }
         }
@@ -2179,10 +2294,29 @@ fn build_coord_geometries(
     geometries
 }
 
+/// The tags whose macros' hotkeys the settings arm.
+fn saved_hotkey_tags(settings: &Settings) -> Vec<TagName> {
+    let saved = &settings.runtime.hotkey_tag_filters;
+    saved.iter().map(TagName::new).collect()
+}
+
+/// The macro list's and the item list's saved order.
+fn saved_sorts(settings: &Settings) -> (SortDir, SortDir) {
+    let macros = match settings.ui.macro_sort.effective() {
+        ListSort::Ascending => SortDir::Ascending,
+        ListSort::Descending => SortDir::Descending,
+    };
+    let items = match settings.ui.data_editor_items_sort.effective() {
+        sqyre_domain::CatalogItemSort::NameDesc => SortDir::Descending,
+        _ => SortDir::Ascending,
+    };
+    (macros, items)
+}
+
 impl App for SqyreApp {
     type Root<'a> = ShellRootView<'a>;
 
-    fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+    fn poll(&mut self) {
         self.adopt_overlay_run();
         self.poll_jobs();
         self.poll_tray();
@@ -2206,7 +2340,15 @@ impl App for SqyreApp {
         self.poll_window_picker();
         self.sync_image_pick();
         self.poll_image_pick();
+        self.poll_tools();
+        self.poll_backups(std::time::SystemTime::now());
+        self.poll_updates(std::time::SystemTime::now());
         self.refresh_if_changed();
+    }
+
+    fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+        // The view says it again while the pointer stays.
+        self.hovered_option = None;
         let palette_open_now = self.palette_open && !self.palette_seen_open;
         self.palette_seen_open = self.palette_open;
         let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
@@ -2224,7 +2366,9 @@ impl App for SqyreApp {
             })
         {
             self.derive_data_images();
+            self.reset_tools();
         }
+        self.run_tools();
         self.ensure_yaml_loaded();
         // The popups go with the toolbar they hang from.
         if self.page != PageKind::Macros
@@ -2267,6 +2411,7 @@ impl App for SqyreApp {
                 .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
         let dirty = self.draft.is_dirty();
+        let has_default = self.has_action_default();
         let (errors, warnings, first, newest_since) = {
             let problems = self.core.report.problems.lock();
             let errors = problems
@@ -2286,6 +2431,11 @@ impl App for SqyreApp {
             )
         };
         let theme = self.current_theme();
+        let data_tools = self.data_tools();
+        let update = self.update_view();
+        let update_notice = self.update_notice();
+        let tree_selection = self.tree_selection();
+        let run_highlight = self.run_highlight();
         if self.macro_view == MacroCenterKind::Variables {
             self.runtime_snapshot = self
                 .core
@@ -2533,9 +2683,25 @@ impl App for SqyreApp {
                             picker: window_picker_view,
                         }),
                     ),
+                    None if self.data_tab == DataTab::ScreenCap => (
+                        DataFormBody::ScreenCap(ScreenCapView {
+                            cap: &mut self.screen_cap,
+                            area: self.selected_data.is_some(),
+                            may_change: image_actions_enabled,
+                        }),
+                        None,
+                    ),
+                    None if self.data_tab == DataTab::MatchCheck => (
+                        DataFormBody::MatchCheck(MatchCheckToolView {
+                            check: &mut self.match_check,
+                            variants: &self.variant_rows,
+                            selected_variant: self.selected_variant,
+                        }),
+                        None,
+                    ),
                     None => (
                         DataFormBody::None(match self.data_tab {
-                            DataTab::Programs => "",
+                            DataTab::Programs | DataTab::ScreenCap | DataTab::MatchCheck => "",
                             DataTab::Items => "Select an item",
                             DataTab::Points => "Select a point",
                             DataTab::SearchAreas => "Select a search area",
@@ -2549,7 +2715,7 @@ impl App for SqyreApp {
                 let tab_index = self.data_tab.entity_index().unwrap_or(0);
                 let sort: Option<&mut SortDir> = match self.data_tab {
                     DataTab::Programs => None,
-                    DataTab::Items => match self
+                    DataTab::Items | DataTab::MatchCheck => match self
                         .core
                         .settings
                         .value
@@ -2583,6 +2749,7 @@ impl App for SqyreApp {
                             .selected_data
                             .zip(self.selected_program)
                             .map(|(selection, program)| selection.path(program)),
+                        hovered: &mut self.hovered_row,
                         query: &mut self.entity_queries[tab_index],
                         sort,
                         program_selected: self.selected_program.is_some(),
@@ -2625,6 +2792,7 @@ impl App for SqyreApp {
             Vec::new()
         };
         let prompt_pending = self.prompt_service.pending();
+        let recorded = self.pending_recording.is_some();
         let overlays = ShellOverlaysView {
             palette_open: self.palette_open,
             palette_open_now,
@@ -2645,8 +2813,8 @@ impl App for SqyreApp {
                 }),
             recorded: self
                 .pending_recording
-                .as_ref()
-                .map(|recording| recording.message.as_str()),
+                .as_mut()
+                .map(|recording| (recording.message.as_str(), &mut recording.review)),
             logs_open: &mut self.logs_open,
             logs: self.logs_action.map(|action_id| LogsWindowView {
                 path: Path::action(action_id).child(Segment::Named("logs")),
@@ -2657,12 +2825,14 @@ impl App for SqyreApp {
                 zoom_states: &mut self.logs_zoom_states,
                 hovered: &mut self.logs_hovered,
             }),
-            replace: self
+            intro: self.intro.as_deref(),
+            choice: self
                 .pending_replace
                 .as_ref()
-                .map(|pending| ReplacePromptView {
-                    message: pending.message.clone(),
-                    lines: pending.lines.clone(),
+                .map(|pending| ChoicePromptView::replace(&pending.message, &pending.lines))
+                .or_else(|| {
+                    let opened = self.backup.opened.as_ref()?;
+                    Some(ChoicePromptView::restore(&opened.archive))
                 }),
             prompt: prompt_pending.as_ref().map(|pending| RunPromptView {
                 message: pending.message.clone(),
@@ -2671,14 +2841,19 @@ impl App for SqyreApp {
                 cells: &mut self.prompt_cells,
                 fresh: self.prompt_focus_pending,
             }),
+            recording_keys: self.key_record.is_some()
+                || self.core.platform.bridges.recording.status().is_some(),
             suspended: self.core.platform.bridges.recording.status().is_some()
+                || self.intro.is_some()
                 || self.pending_delete.is_some()
-                || self.pending_recording.is_some()
+                || recorded
                 || self.pending_replace.is_some()
+                || self.backup.opened.is_some()
                 || self.key_record.is_some(),
             popup_open: self.tree_popup.is_some(),
             running: self.running.is_some(),
             selected_path,
+            tree_shown: self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Tree,
             page: self.page,
         };
         // This frame's paint takes the fresh prompt's focus.
@@ -2695,6 +2870,7 @@ impl App for SqyreApp {
                             .as_ref()
                             .map(|name| name.as_str().to_string()),
                         can_run,
+                        run_glow: self.core.settings.value.ui.run_button_glow,
                         undo,
                         left_open: self.core.settings.value.ui.left_panel_open,
                         right_open: self.core.settings.value.ui.right_panel_open,
@@ -2705,6 +2881,7 @@ impl App for SqyreApp {
                         first,
                         newest_since,
                         seen_since: &mut self.status_seen,
+                        update: update_notice,
                     },
                     page: match self.page {
                         PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
@@ -2718,11 +2895,19 @@ impl App for SqyreApp {
                                 query: &mut self.macro_query,
                                 sort: &mut self.macro_sort,
                                 collapsed: &mut self.collapsed_groups,
+                                hotkey_tags: &mut self.core.library.live_filters,
+                                compact_headers: self
+                                    .core
+                                    .settings
+                                    .value
+                                    .ui
+                                    .compact_program_headers,
                                 macro_view: self.macro_view,
                             },
                             center: MacroCenterView {
                                 rows: &self.tree_rows,
-                                selected_action: self.selected_action,
+                                selected_actions: tree_selection,
+                                run: run_highlight,
                                 macro_path: macro_path.clone().unwrap_or_default(),
                                 rename_text: &mut self.rename_text,
                                 rename_enabled,
@@ -2771,17 +2956,20 @@ impl App for SqyreApp {
                                     draft: self.draft.get_mut(),
                                     action_id: self.selected_action,
                                     dirty,
+                                    has_default,
                                 })
                             },
                         })),
                         PageKind::Data => PageView::Data(data_page.expect("data page built above")),
-                        PageKind::Settings => PageView::Settings(SettingsPageView {
+                        PageKind::Settings => PageView::Settings(Box::new(SettingsPageView {
                             sections: &self.settings_sections,
                             selected: self.selected_section,
                             query: &mut self.settings_query,
                             settings: &mut self.core.settings.value,
                             panic_capturing: &mut self.panic_capturing,
                             panic_captured: &mut self.panic_captured,
+                            data_tools,
+                            update,
                             permissions: (self.selected_section == SettingsSection::Permissions)
                                 .then_some(PermissionsView {
                                     rows: permission_views,
@@ -2793,13 +2981,12 @@ impl App for SqyreApp {
                                 .permission_rows
                                 .iter()
                                 .any(|row| row.status == sqyre_probe::PermStatus::Needed),
-                        }),
+                        })),
                     },
                 },
                 overlays,
             },
             cx: &self.core.cx,
-            jobs: self.core.platform.jobs.clone(),
             theme,
         }
     }
@@ -2843,6 +3030,9 @@ impl App for SqyreApp {
                     if path == replace_path() {
                         self.close_surface(Surface::ReplacePrompt);
                     }
+                    if path == restore_path() {
+                        self.close_surface(Surface::RestorePrompt);
+                    }
                     if path == run_prompt_path() {
                         self.close_surface(Surface::RunPrompt);
                     }
@@ -2865,7 +3055,10 @@ impl App for SqyreApp {
                 }
                 Intent::Run(path, command) => self.run_command(&path, command),
                 Intent::Edited(path) => self.edited(&path),
-                Intent::MoveAction(moved) => self.move_action(moved),
+                Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
+                Intent::SelectActions(ids) => self.select_actions(ids),
+                Intent::Paste(text) => self.paste_actions(&text),
+                Intent::MoveActions(moved) => self.move_actions(moved),
             }
             self.refresh_if_changed();
         }
@@ -2887,6 +3080,10 @@ impl App for SqyreApp {
                 || self.core.platform.bridges.recording.is_armed());
         self.core.cx.set_hidden_for_recording(hide_for_recording);
         self.sync_panic_key();
+        self.sync_disk_logging();
+        self.sync_run_feedback();
+        self.sync_startup();
+        self.sync_last_macro();
         if self
             .core
             .settings
@@ -2894,6 +3091,7 @@ impl App for SqyreApp {
         {
             self.push_detection_setting();
             self.overlay_dirty = true;
+            self.recompute_program_rows();
         }
         // A settled settings change rebuilds the Android kit (its
         // run options changed); an unchanged batch rebuilds
@@ -2940,6 +3138,7 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
             return;
         }
     };
+    sqyre_ports::diag::start(data_dir.logs());
     let app = match SqyreApp::load(&data_dir) {
         Ok(app) => app,
         Err(error) => {

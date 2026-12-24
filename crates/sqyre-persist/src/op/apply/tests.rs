@@ -680,7 +680,7 @@ fn actions_are_made_duplicated_moved_and_deleted_but_never_the_root() {
         vec![
             Op::create(into_root, wait),
             Op::duplicate(first),
-            Op::move_action(first, TreeNodeRef::Action(m.root.id), InsertSlot::Last),
+            Op::move_actions(&[first], TreeNodeRef::Action(m.root.id), InsertSlot::Last),
         ],
     );
     let types: Vec<ActionType> = after
@@ -704,7 +704,7 @@ fn actions_are_made_duplicated_moved_and_deleted_but_never_the_root() {
     for op in [
         Op::delete(root),
         Op::duplicate(root),
-        Op::move_action(root, TreeNodeRef::Action(m.root.id), InsertSlot::Last),
+        Op::move_actions(&[root], TreeNodeRef::Action(m.root.id), InsertSlot::Last),
     ] {
         assert!(matches!(
             library.preview(&[op]).unwrap_err(),

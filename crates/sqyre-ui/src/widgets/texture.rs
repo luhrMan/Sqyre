@@ -25,9 +25,15 @@ pub(crate) enum TextureKey {
     Image(u64),
 }
 
-/// Uploaded textures, kept for the app's lifetime.
+/// How many drawn frames an image is kept without being shown.
+const KEEP_FRAMES: u64 = 600;
+
+/// Uploaded textures: the app's own for its lifetime, an image until it
+/// has not been shown for a while and another comes.
 pub(crate) struct TextureStore {
     textures: HashMap<TextureKey, egui::TextureHandle>,
+    /// The frame each image was last shown in.
+    shown: HashMap<u64, u64>,
 }
 
 /// Refuse pathological image files before decoding (the data dir
@@ -52,17 +58,37 @@ pub(crate) fn decode_rgba(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
     Some((w, h, img.into_raw()))
 }
 
-fn content_key(bytes: &[u8]) -> TextureKey {
+fn content_key(bytes: &[u8]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut hasher);
-    TextureKey::Image(hasher.finish())
+    hasher.finish()
 }
 
 impl TextureStore {
     pub(crate) fn new() -> Self {
         Self {
             textures: HashMap::new(),
+            shown: HashMap::new(),
         }
+    }
+
+    /// The kept texture of the image `key`, noted as shown now; when there
+    /// is none, the images not shown for a while make room for it.
+    fn image(&mut self, ctx: &egui::Context, key: u64) -> Option<egui::TextureHandle> {
+        let now = ctx.cumulative_frame_nr();
+        self.shown.insert(key, now);
+        let held = self.textures.get(&TextureKey::Image(key)).cloned();
+        if held.is_none() {
+            let textures = &mut self.textures;
+            self.shown.retain(|key, last| {
+                let keep = now - *last <= KEEP_FRAMES;
+                if !keep {
+                    textures.remove(&TextureKey::Image(*key));
+                }
+                keep
+            });
+        }
+        held
     }
 
     /// The texture for `key`, uploading `make()` on first use.
@@ -125,12 +151,13 @@ impl TextureStore {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         use std::hash::Hash;
         (width, height, pixels).hash(&mut hasher);
-        let key = TextureKey::Image(hasher.finish());
-        if let Some(texture) = self.textures.get(&key) {
-            return Some(texture.clone());
+        let key = hasher.finish();
+        if let Some(texture) = self.image(ctx, key) {
+            return Some(texture);
         }
         let image =
             egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], pixels);
+        let key = TextureKey::Image(key);
         Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
 
@@ -143,8 +170,8 @@ impl TextureStore {
         bytes: &[u8],
     ) -> Option<egui::TextureHandle> {
         let key = content_key(bytes);
-        if let Some(texture) = self.textures.get(&key) {
-            return Some(texture.clone());
+        if let Some(texture) = self.image(ctx, key) {
+            return Some(texture);
         }
         let mut image = decode(bytes)?;
         // A capture of a whole monitor can be larger than the GPU takes.
@@ -155,6 +182,7 @@ impl TextureStore {
         let rgba = image.into_rgba8();
         let size = [rgba.width() as usize, rgba.height() as usize];
         let image = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
+        let key = TextureKey::Image(key);
         Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
 }
@@ -168,6 +196,30 @@ impl Default for TextureStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An image not shown for a while goes when another comes; one still
+    /// shown stays.
+    #[test]
+    fn images_not_shown_for_a_while_are_let_go() {
+        let ctx = egui::Context::default();
+        let mut store = TextureStore::new();
+        let show = |store: &mut TextureStore, shades: &[u8]| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                for shade in shades {
+                    store.rgba(ui.ctx(), "t", 1, 1, &[*shade; 4]);
+                }
+            })
+            .drop_without_applying_deltas();
+        };
+        show(&mut store, &[1, 2]);
+        for _ in 0..=KEEP_FRAMES {
+            show(&mut store, &[1]);
+        }
+        assert_eq!(store.textures.len(), 2, "nothing new to make room for");
+        show(&mut store, &[1, 3]);
+        assert_eq!(store.textures.len(), 2, "1 and 3");
+        assert_eq!(store.shown.len(), 2);
+    }
 
     #[test]
     fn replace_loads_once_and_keeps_the_handle() {

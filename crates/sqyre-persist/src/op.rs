@@ -128,6 +128,25 @@ impl VariantImage {
     }
 }
 
+/// A new item with its Original icon, made in one change. Create-only.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PicturedItem {
+    pub item: Item,
+    pub original: VariantImage,
+}
+
+impl sealed::Made for PicturedItem {}
+
+impl Made for PicturedItem {
+    type Kind = kind::Item;
+    type Place = InProgram<kind::Item>;
+    fn created(place: Self::Place, value: Self) -> Op {
+        Op {
+            change: Change::Create(Created::PicturedItem(place, value)),
+        }
+    }
+}
+
 /// The PNG bytes of one mask's image. A mask's shape settings are its
 /// draft; its image is a file beside the mask ops, set or removed by
 /// [`Op::set_mask_image`].
@@ -321,11 +340,27 @@ impl Op {
         }
     }
 
-    /// The action moved into list `to` of a tree, at `slot`.
-    pub fn move_action(target: Target<kind::Action>, to: TreeNodeRef, slot: InsertSlot) -> Op {
+    /// Whether the op adds something of the user's.
+    pub fn adds(&self) -> bool {
+        matches!(
+            self.change,
+            Change::Create(_)
+                | Change::Duplicate(_)
+                | Change::ReplaceMacroDocument { replaces: None, .. }
+        )
+    }
+
+    /// Whether the op deletes something of the user's.
+    pub fn deletes(&self) -> bool {
+        matches!(self.change, Change::Delete(_) | Change::DeleteBroken(_))
+    }
+
+    /// The actions, all of one macro, moved together into list `to` of
+    /// its tree, at `slot` and in the order given.
+    pub fn move_actions(targets: &[Target<kind::Action>], to: TreeNodeRef, slot: InsertSlot) -> Op {
         Op {
             change: Change::Move {
-                target: target.id,
+                targets: targets.iter().map(|target| target.id).collect(),
                 to,
                 slot,
             },
@@ -372,7 +407,7 @@ pub(crate) enum Change {
     },
     Update(Updated),
     Move {
-        target: EntityId<kind::Action>,
+        targets: Vec<EntityId<kind::Action>>,
         to: TreeNodeRef,
         slot: InsertSlot,
     },
@@ -408,6 +443,7 @@ pub(crate) enum Created {
     Atlas(InProgram<kind::Atlas>, Atlas),
     OverlayButton(InProgram<kind::OverlayButton>, OverlayButton),
     Variant(InItem, VariantImage),
+    PicturedItem(InProgram<kind::Item>, PicturedItem),
 }
 
 /// A saved draft of each kind, and its entity.

@@ -106,6 +106,12 @@ pub trait ViewCx: Send + Sync {
         false
     }
 
+    /// The user closed the window: `true` when it goes to the tray
+    /// instead of ending the app. Default: the app ends.
+    fn window_closed(&self) -> bool {
+        false
+    }
+
     /// Take a pending request to focus the main window (a tray
     /// Focus while shown): `true` once, then cleared. Default: none.
     fn take_focus_request(&self) -> bool {
@@ -117,6 +123,12 @@ pub trait ViewCx: Send + Sync {
     /// then cleared. Default: none.
     fn take_close_popups_request(&self) -> bool {
         false
+    }
+
+    /// Take text waiting to go to the clipboard: once, then cleared.
+    /// Default: none.
+    fn take_copied_text(&self) -> Option<String> {
+        None
     }
 
     /// Take a pending request to quit (the tray's Quit): `true`
@@ -294,12 +306,17 @@ pub struct FrameCx {
     /// Whether the window hides in the system tray; the app sets it
     /// from the tray menu's picks, the shell unmaps and remaps.
     tray_hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// Whether closing the window hides it in the tray.
+    close_to_tray: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// The window was closed to the tray, for the app to take.
+    closed: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// A focus request waiting for the shell to take it.
     focus_request: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// A request to close egui's popups, waiting for the next frame.
     close_popups_request: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// A quit request waiting for the shell to take it.
     quit_request: std::sync::Arc<parking_lot::Mutex<bool>>,
+    copied_text: std::sync::Arc<parking_lot::Mutex<Option<String>>>,
     /// The selected Image Search action's picked targets'
     /// looks, aligned by index; the app refreshes it with its
     /// derived data.
@@ -365,9 +382,12 @@ impl FrameCx {
             variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             tray_hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            close_to_tray: std::sync::Arc::default(),
+            closed: std::sync::Arc::default(),
             focus_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             close_popups_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             quit_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            copied_text: std::sync::Arc::default(),
             looks: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
             program_icons: std::sync::Arc::new(parking_lot::Mutex::new(program_icons)),
@@ -410,6 +430,16 @@ impl FrameCx {
         *self.tray_hidden.lock() = hidden;
     }
 
+    /// Set whether closing the window hides it in the tray.
+    pub fn set_close_to_tray(&self, on: bool) {
+        *self.close_to_tray.lock() = on;
+    }
+
+    /// Whether the window was closed to the tray since last asked.
+    pub fn take_closed(&self) -> bool {
+        std::mem::take(&mut *self.closed.lock())
+    }
+
     /// Ask the shell to focus the main window on its next frame.
     pub fn request_focus(&self) {
         *self.focus_request.lock() = true;
@@ -419,6 +449,11 @@ impl FrameCx {
     /// start, before anything paints.
     pub fn request_close_popups(&self) {
         *self.close_popups_request.lock() = true;
+    }
+
+    /// Put `text` on the clipboard on the next frame.
+    pub fn copy_text(&self, text: String) {
+        *self.copied_text.lock() = Some(text);
     }
 
     /// Ask the shell to quit on its next frame, without showing
@@ -467,12 +502,22 @@ impl ViewCx for FrameCx {
         *self.tray_hidden.lock()
     }
 
+    fn window_closed(&self) -> bool {
+        let hides = *self.close_to_tray.lock();
+        *self.closed.lock() |= hides;
+        hides
+    }
+
     fn take_focus_request(&self) -> bool {
         std::mem::take(&mut *self.focus_request.lock())
     }
 
     fn take_close_popups_request(&self) -> bool {
         std::mem::take(&mut *self.close_popups_request.lock())
+    }
+
+    fn take_copied_text(&self) -> Option<String> {
+        self.copied_text.lock().take()
     }
 
     fn take_quit_request(&self) -> bool {
@@ -551,6 +596,9 @@ impl<'a> ShowCx<'a> {
         cx.snapshot_focus(ui.ctx());
         if cx.take_close_popups_request() {
             crate::surface::close_popups(ui.ctx());
+        }
+        if let Some(text) = cx.take_copied_text() {
+            ui.ctx().copy_text(text);
         }
         Self {
             ui,
@@ -821,11 +869,7 @@ impl<'a> ShowCx<'a> {
     /// `lists.md`).
     pub fn icon_button_outcome(&mut self, icon: ButtonIcon, label: &str) -> RowOutcome {
         let response = widgets::icon_only_response(self.ui, &icon, label, true);
-        RowOutcome {
-            clicked: response.clicked(),
-            command: None,
-            focused: response.has_focus(),
-        }
+        RowOutcome::of(&response, None)
     }
 
     /// An icon-only button tinted by what it does
@@ -857,6 +901,23 @@ impl<'a> ShowCx<'a> {
         tip: &str,
     ) -> bool {
         widgets::icon_button_enabled(self.ui, &icon, label, enabled, tip)
+    }
+
+    /// Run, with a halo behind it while it can be pressed and `glow`.
+    pub fn run_button(&mut self, enabled: bool, glow: bool, tip: &str) -> bool {
+        widgets::run_button(self.ui, self.theme, enabled, glow, tip)
+    }
+
+    /// Let the bar being shown move the window, while the desktop's
+    /// title bar is off. Call it before the bar's controls.
+    pub fn window_drag_bar(&mut self) {
+        crate::window_frame::drag_bar(self.ui, self.theme);
+    }
+
+    /// The window's buttons at the row's right end, while the desktop's
+    /// title bar is off.
+    pub fn window_buttons(&mut self) {
+        crate::window_frame::window_buttons(self.ui, self.theme);
     }
 
     /// The one record button (`layout.md`): a filled red circle.
@@ -928,6 +989,11 @@ impl<'a> ShowCx<'a> {
         widgets::singleline(self.ui, label, value, trailing)
     }
 
+    /// A checkbox carrying `label`. Returns whether it was toggled.
+    pub fn checkbox(&mut self, label: &str, value: &mut bool) -> bool {
+        widgets::checkbox(self.ui, label, value, "")
+    }
+
     /// A tags field led by its icon, named by `label` (`fields.md`).
     /// Returns whether the tags changed (callers emit `Edited`).
     pub fn tags_edit(&mut self, label: &str, tags: &mut Vec<sqyre_domain::TagName>) -> bool {
@@ -982,6 +1048,15 @@ impl<'a> ShowCx<'a> {
         widgets::multiline_view(self.ui, label, value, rows)
     }
 
+    /// Keep in `slot` what the pointer is on `now`, and show another
+    /// frame when it moved on, for what the app shows about it.
+    pub fn track_hover<T: PartialEq>(&mut self, slot: &mut Option<T>, now: Option<T>) {
+        if *slot != now {
+            *slot = now;
+            self.ui.ctx().request_repaint();
+        }
+    }
+
     /// One selectable list row; `true` when clicked.
     pub fn selectable_row(&mut self, label: &str, selected: bool) -> bool {
         widgets::list::list_row(self.ui, label, selected)
@@ -992,11 +1067,7 @@ impl<'a> ShowCx<'a> {
     /// keyboard, `lists.md`).
     pub fn selectable_row_outcome(&mut self, label: &str, selected: bool) -> RowOutcome {
         let response = widgets::list::list_row_response(self.ui, label, selected);
-        RowOutcome {
-            clicked: response.clicked(),
-            command: None,
-            focused: response.has_focus(),
-        }
+        RowOutcome::of(&response, None)
     }
 
     /// [`Self::selectable_row_outcome`] leading with a program's
@@ -1014,11 +1085,7 @@ impl<'a> ShowCx<'a> {
             .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
             .map(|tex| tex.id());
         let response = widgets::list::list_row_icon_response(ui, label, selected, tex);
-        RowOutcome {
-            clicked: response.clicked(),
-            command: None,
-            focused: response.has_focus(),
-        }
+        RowOutcome::of(&response, None)
     }
 
     /// A section's title row (`layout.md`): bold body-size title,
@@ -1099,16 +1166,11 @@ impl<'a> ShowCx<'a> {
         kind: EntityKind,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
-        let (clicked, command, focused) =
-            widgets::list::menu_row(self.ui, self.theme, path, label, selected, &items);
-        if let Some(command) = command {
+        let outcome = widgets::list::menu_row(self.ui, self.theme, path, label, selected, &items);
+        if let Some(command) = outcome.command {
             self.intent(Intent::Run(path.clone(), command));
         }
-        RowOutcome {
-            clicked,
-            command,
-            focused,
-        }
+        outcome
     }
 
     /// [`Self::menu_row`] leading with a program's saved process
@@ -1128,16 +1190,12 @@ impl<'a> ShowCx<'a> {
         let tex = icon
             .and_then(|bytes| textures.bytes(ui.ctx(), "program-icon", bytes))
             .map(|tex| tex.id());
-        let (clicked, command, focused) =
+        let outcome =
             widgets::list::menu_row_with_icon(ui, theme, path, label, selected, &items, tex);
-        if let Some(command) = command {
+        if let Some(command) = outcome.command {
             intents.push(Intent::Run(path.clone(), command));
         }
-        RowOutcome {
-            clicked,
-            command,
-            focused,
-        }
+        outcome
     }
 
     /// A long list over cached rows: only the visible window is
@@ -1217,15 +1275,15 @@ impl<'a> ShowCx<'a> {
                         let is_selected = selected == Some(index);
                         icon_grid::paint_cell(ui, textures, theme, &response, &cell, is_selected);
                         icon_grid::cell_tip(ui, textures, &response, &cell);
-                        let (clicked, command, has_focus) =
+                        let outcome =
                             widgets::list::with_row_menu(ui, theme, path, &response, &items);
-                        if clicked {
+                        if outcome.clicked {
                             picked = Some(index);
                         }
-                        if let Some(command) = command {
+                        if let Some(command) = outcome.command {
                             intents.push(Intent::Run(path.clone(), command));
                         }
-                        row_focused |= has_focus;
+                        row_focused |= outcome.focused;
                     }
                 });
                 focused |= row_focused;
@@ -1289,9 +1347,11 @@ impl<'a> ShowCx<'a> {
             .collect();
         let clicked = Rc::new(RefCell::new(None));
         let toggled = Rc::new(RefCell::new(Vec::new()));
+        let switched = Rc::new(RefCell::new(None));
         let menu_pick = Rc::new(RefCell::new(None));
         let focused = Rc::new(Cell::new(false));
         let painter = widgets::list::GroupedRows {
+            switched: switched.clone(),
             rows,
             icons: &icons,
             theme,
@@ -1306,10 +1366,14 @@ impl<'a> ShowCx<'a> {
                 widgets::tree::tree_shell(
                     ui,
                     &path,
-                    &shell_rows,
-                    selected.as_ref(),
+                    widgets::tree::ShellRows {
+                        rows: &shell_rows,
+                        selected: selected.as_slice(),
+                        follow: None,
+                    },
                     widgets::tree::ShellConfig {
                         allow_drag_and_drop: false,
+                        multi_select: false,
                         row_height,
                     },
                     &focused,
@@ -1323,9 +1387,11 @@ impl<'a> ShowCx<'a> {
         let mut all_toggled = shell.toggled;
         all_toggled.extend(toggled.borrow_mut().iter().cloned());
         let clicked_selected = clicked.borrow_mut().take();
+        let pressed_switch = switched.borrow_mut().take();
         widgets::list::GroupedListOutcome {
-            selected: clicked_selected.or(shell.selected),
+            selected: clicked_selected.or(shell.selected.into_iter().next()),
             toggled: all_toggled,
+            switched: pressed_switch,
         }
     }
 
@@ -1427,7 +1493,7 @@ impl<'a> ShowCx<'a> {
     /// Whether a text field holds the keyboard focus: a shell
     /// shortcut acts only when it does not (surfaces.md).
     pub fn text_focused(&self) -> bool {
-        self.ui.ctx().egui_wants_keyboard_input()
+        self.ui.ctx().text_edit_focused()
     }
 
     /// The key presses this frame offered, raw (the caller gates
@@ -1451,6 +1517,11 @@ impl<'a> ShowCx<'a> {
                     egui::Key::K if command && !modifiers.shift && !modifiers.alt => {
                         presses.palette = true;
                     }
+                    egui::Key::Plus | egui::Key::Equals if command => {
+                        presses.zoom = Some(ZoomPress::In);
+                    }
+                    egui::Key::Minus if command => presses.zoom = Some(ZoomPress::Out),
+                    egui::Key::Num0 if command => presses.zoom = Some(ZoomPress::Reset),
                     egui::Key::Z if command && !modifiers.shift => presses.undo = true,
                     egui::Key::Y if command && !modifiers.shift => presses.redo = true,
                     egui::Key::Z if command && modifiers.shift => presses.redo = true,
@@ -1465,6 +1536,27 @@ impl<'a> ShowCx<'a> {
             }
         });
         presses
+    }
+
+    /// What this frame's keys ask of the clipboard: the platform's Copy,
+    /// Cut and Paste chords arrive as these, never as key presses.
+    pub fn clipboard_press(&self) -> Option<ClipboardPress> {
+        self.ui.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::Copy => Some(ClipboardPress::Copy),
+                egui::Event::Cut => Some(ClipboardPress::Cut),
+                egui::Event::Paste(text) => Some(ClipboardPress::Paste(text.clone())),
+                _ => None,
+            })
+        })
+    }
+
+    /// Ask for the clipboard's text, as the Paste chord does: it comes
+    /// as a [`ClipboardPress::Paste`] in a later frame.
+    pub fn request_paste(&self) {
+        self.ui
+            .ctx()
+            .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
     }
 
     /// Whether a row menu, choice list or suggestion list opened
@@ -1908,7 +2000,8 @@ impl<'a> ShowCx<'a> {
     pub fn tree_view(
         &mut self,
         rows: &[widgets::tree::TreeRow],
-        selected: Option<sqyre_domain::EntityId<sqyre_domain::kind::Action>>,
+        selected: &[sqyre_domain::EntityId<sqyre_domain::kind::Action>],
+        run: &sqyre_ports::HighlightSnapshot,
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
         // The selected macro's known variables, for pill chips
@@ -1920,10 +2013,24 @@ impl<'a> ShowCx<'a> {
         );
         let (ui, _cx, _intents, theme, _place, textures) = self.parts();
         ui.push_id(path.clone(), |ui| {
-            widgets::tree_view(ui, textures, theme, &path, rows, selected, &known)
+            let tree = widgets::tree::TreeShown {
+                rows,
+                selected,
+                known: &known,
+                run,
+            };
+            widgets::tree_view(ui, textures, theme, &path, tree)
         })
         .inner
     }
+}
+
+/// Which way a zoom shortcut goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoomPress {
+    In,
+    Out,
+    Reset,
 }
 
 /// The key presses one frame offered (see
@@ -1937,6 +2044,8 @@ pub struct KeyPresses {
     pub undo: bool,
     /// Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y.
     pub redo: bool,
+    /// Ctrl/Cmd with + (or =), - or 0.
+    pub zoom: Option<ZoomPress>,
     /// Ctrl/Cmd+A: open the Add Action picker.
     pub add_action: bool,
     /// The Delete key, on a selection.
@@ -1945,6 +2054,15 @@ pub struct KeyPresses {
     pub down: bool,
     pub enter: bool,
     pub escape: bool,
+}
+
+/// A Copy, Cut or Paste press ([`ShowCx::clipboard_press`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClipboardPress {
+    Copy,
+    Cut,
+    /// With the clipboard's text.
+    Paste(String),
 }
 
 /// Take one pressed `key` event out of this frame's input, if it
@@ -2095,6 +2213,19 @@ pub struct RowOutcome {
     /// The row holds the keyboard focus (the list's arrow keys,
     /// `lists.md`).
     pub focused: bool,
+    /// The pointer is on the row.
+    pub hovered: bool,
+}
+
+impl RowOutcome {
+    pub(crate) fn of(response: &egui::Response, command: Option<Command>) -> Self {
+        Self {
+            clicked: response.clicked(),
+            command,
+            focused: response.has_focus(),
+            hovered: response.hovered(),
+        }
+    }
 }
 
 /// One frame of the app: its root value and the context it renders
@@ -2103,7 +2234,6 @@ pub struct RowOutcome {
 pub struct Frame<'a, R> {
     pub root: R,
     pub cx: &'a dyn ViewCx,
-    pub jobs: Jobs,
     /// The app's look this frame. The shell installs it (the one
     /// `egui::Style` and font definitions) when it differs from the
     /// installed one, so a settings change lands on the next frame.
@@ -2117,6 +2247,10 @@ pub trait App {
     where
         Self: 'a;
 
+    /// Take what arrived from outside the window (keys, the tray, a
+    /// finished job). Runs before every frame, and also while the
+    /// window is hidden and nothing is drawn.
+    fn poll(&mut self) {}
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>>;
     fn apply(&mut self, intents: Vec<Intent>);
     fn jobs(&self) -> &Jobs;

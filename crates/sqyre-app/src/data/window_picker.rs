@@ -300,24 +300,17 @@ impl SqyreApp {
         if path.is_empty() {
             return;
         }
-        let row_path = running_program_path(program);
-        match self
-            .core
-            .platform
-            .adapters
-            .revealer
-            .reveal(std::path::Path::new(&path))
-        {
-            Ok(()) => {
-                self.core.report.problems.lock().retain_not_at(&row_path);
-            }
-            Err(error) => {
-                self.core
-                    .report
-                    .problems
-                    .lock()
-                    .error(row_path, format!("Could not open folder: {error}"));
-            }
+        self.reveal(std::path::Path::new(&path), running_program_path(program));
+    }
+
+    /// Open a folder outside Sqyre. Success clears any earlier failure
+    /// at `scope`; failure is a problem there.
+    pub(crate) fn reveal(&mut self, folder: &std::path::Path, scope: sqyre_ui::Path) {
+        let revealed = self.core.platform.adapters.revealer.reveal(folder);
+        let mut problems = self.core.report.problems.lock();
+        problems.retain_not_at(&scope);
+        if let Err(error) = revealed {
+            problems.error(scope, format!("Could not open folder: {error}"));
         }
     }
 

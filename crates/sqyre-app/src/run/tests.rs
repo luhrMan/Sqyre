@@ -94,6 +94,7 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
         Some("Mine"),
         "picking launched it"
     );
+    assert!(app.chooser_queue.is_empty(), "Farm does not wait its turn");
 }
 
 /// A chord firing one macro launches it directly, with no
@@ -524,4 +525,80 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
         "the error names the macro: {}",
         messages[0]
     );
+}
+
+fn while_running(policy: sqyre_persist::HotkeyWhileRunning) -> (SqyreApp, tempfile::TempDir) {
+    let (mut app, dir, _macro_id, _action_id) = app_with_macro();
+    tagged_macro(&mut app, "Mine", &[]);
+    app.core.settings.value.runtime.hotkey_while_running = sqyre_persist::Retained::Known(policy);
+    // A job that runs until the stop is raised, in the macro's place.
+    let stop = app.core.platform.bridges.stop.clone();
+    app.running = Some(app.core.platform.jobs.spawn(move || {
+        while !stop.is_raised() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Ok::<(), sqyre_executor::RunError>(())
+    }));
+    app.running_macro = Some(EntityName::new("Farm"));
+    (app, dir)
+}
+
+fn end_run(app: &mut SqyreApp) {
+    let job = app.running.expect("running");
+    crate::test_support::wait_for(app, "the run's end", |app| {
+        app.core.platform.jobs.is_done(job)
+    });
+    app.poll_jobs();
+    app.drain_fired();
+}
+
+#[test]
+fn a_running_macros_hotkey_follows_the_setting() {
+    use sqyre_persist::HotkeyWhileRunning::{Ignore, Restart, Stop};
+    for (policy, stops, runs_after) in [
+        (Ignore, false, None),
+        (Stop, true, None),
+        (Restart, true, Some("Farm")),
+    ] {
+        let (mut app, _dir) = while_running(policy);
+        app.fired_queue.lock().push(EntityName::new("Farm"));
+        app.drain_fired();
+        let stop = app.core.platform.bridges.stop.clone();
+        assert_eq!(stop.is_raised(), stops, "{policy:?}");
+        stop.raise();
+        end_run(&mut app);
+        assert_eq!(
+            app.running_macro.as_ref().map(|name| name.as_str()),
+            runs_after,
+            "{policy:?}"
+        );
+    }
+}
+
+#[test]
+fn another_macros_hotkey_during_a_run_does_not_start_it_afterwards() {
+    let (mut app, _dir) = while_running(sqyre_persist::HotkeyWhileRunning::Restart);
+    app.fired_queue.lock().push(EntityName::new("Mine"));
+    app.drain_fired();
+    let stop = app.core.platform.bridges.stop.clone();
+    assert!(!stop.is_raised());
+    stop.raise();
+    end_run(&mut app);
+    assert!(app.running.is_none());
+}
+
+#[test]
+fn a_run_whose_thread_panicked_ends() {
+    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    let job = app
+        .core
+        .platform
+        .jobs
+        .spawn(|| -> Result<(), sqyre_executor::RunError> { panic!("defect") });
+    app.running = Some(job);
+    app.running_macro = Some(EntityName::new("Farm"));
+    end_run(&mut app);
+    assert!(app.running.is_none());
+    app.launch_named(&EntityName::new("Farm"), Launch::Toolbar);
+    assert!(app.running.is_some(), "the next run starts");
 }

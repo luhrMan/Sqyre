@@ -126,7 +126,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
         "basic field in the centre"
     );
     assert!(
-        !harness.rects_containing("Worker threads").is_empty(),
+        !harness.rects_containing("Restore last macro").is_empty(),
         "advanced field on the right"
     );
     // A live edit saves after the batch, with no draft in between.
@@ -247,11 +247,76 @@ fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
         "the first match is selected"
     );
     assert!(
-        !harness.rects_containing("Worker threads").is_empty(),
+        !harness.rects_containing("Restore last macro").is_empty(),
         "the advanced knob shows in the right panel"
     );
     assert!(
         !harness.has_label("Sound"),
         "Sound's nav row is filtered out"
     );
+}
+
+/// The zoom shortcuts edit the UI scale a tenth at a time, within its range.
+#[test]
+fn zoom_shortcuts_edit_the_ui_scale() {
+    use sqyre_ui::test::TestKey;
+
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let mut press = |key: TestKey| {
+        harness.press_command_test_key(key);
+        harness.run_steps(2);
+        harness.state().core.settings.value.ui.ui_scale
+    };
+    assert_eq!(press(TestKey::Equals), 1.1);
+    assert_eq!(press(TestKey::Equals), 1.2);
+    assert_eq!(press(TestKey::Num0), 1.0);
+    for _ in 0..8 {
+        press(TestKey::Minus);
+    }
+    assert_eq!(press(TestKey::Minus), 0.5, "the smallest there is");
+}
+
+/// The appearance settings make the look: the window's title bar and line,
+/// the font, the zoom and each action colour, where it is one.
+#[test]
+fn the_look_follows_the_appearance_settings() {
+    let (mut app, _dir) = fixture_app();
+    let usual = app.current_theme();
+    let ui = &mut app.core.settings.value.ui;
+    ui.action_colors.wait = "#102030".into();
+    ui.action_colors.detection = "nonsense".into();
+    ui.ui_font_family = sqyre_persist::Retained::Known(sqyre_persist::UiFontFamily::Monospace);
+    ui.window_decorations = false;
+    ui.ui_scale = 99.0;
+    let look = app.current_theme();
+    let (fills, before) = (
+        look.palette().action_pastels,
+        usual.palette().action_pastels,
+    );
+    assert_eq!(fills.wait, sqyre_theme::Color::rgb(16, 32, 48));
+    assert_eq!(fills.detection, before.detection);
+    assert!(look.mono_ui() && !usual.mono_ui());
+    assert!(look.window().border && !look.window().decorations);
+    assert_eq!((usual.zoom(), look.zoom()), (1.0, 2.5));
+}
+
+/// With the title bar off the toolbar has the window's buttons.
+#[test]
+fn the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let names = ["Minimize", "Maximize", "Close window"];
+    assert!(names.iter().all(|name| !harness.has_label(name)));
+    harness
+        .state_mut()
+        .core
+        .settings
+        .value
+        .ui
+        .window_decorations = false;
+    harness.run_steps(2);
+    assert!(names.iter().all(|name| harness.has_label(name)));
 }

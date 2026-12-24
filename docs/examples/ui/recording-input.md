@@ -8,7 +8,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 - Key and hotkey record are one prompt; single-key record records one key. It shows the chord last pressed — the keys down when a key last went down; for single-key record, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released.
 - A chord or color recorded from an action editor goes back to the form that started it: an action's form, Add Action's defaults, or the record review. If two started one, the later one gets it and the other stops waiting. One started in the Hotkey popup ([shell.md](shell.md)) goes to the macro's hotkey, and the popup stays open under the prompt so it can be saved. A failed color sample shows its error on the form that asked.
-- A finished macro recording is not added by itself: a prompt lists the actions it made, in order, and asks. **Add** puts them at the selected place as one undo step; **Cancel** drops them, and nothing of the recording is kept, its points included. Esc does nothing there, since Esc is what ends a recording. Its points are named when it is added, and the first action added is selected. A recording that made no actions asks nothing.
+- A finished macro recording is not added by itself: a prompt lists the actions it made, in order, and asks. **Add** puts the checked ones, all to begin with, at the selected place as one undo step; **Cancel** drops them, and nothing of the recording is kept, its points included. Esc does nothing there, since Esc is what ends a recording. Its points are named when it is added, and the first action added is selected. A recording that made no actions asks nothing.
+- The prompt also names each recorded point. A typed name is the point's when it is added; a name another Temporary point has is refused, and the prompt stays. Where a saved point is no further off than the snap distance, its nearest one is offered: checked, the Move goes to that point and no new one is made. An unchecked Move makes no point.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
 ## Examples
@@ -31,6 +32,12 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::the_recording_prompt_shows_and_adds`
 - the one where a point pick takes `Rec001` while the prompt shows → Add names the recording's point `Rec002`, and its Move goes there
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_names_its_points_when_it_is_added`
+- the one where the Move is unchecked, or both actions are → Add adds the Press alone and no point; with nothing checked it adds nothing and the prompt stays
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::only_the_checked_actions_of_a_recording_are_added`
+- the one where the point is named "rec001" while `Rec001` is there, then "Chest" → the first is refused; the second adds the point Chest, and the Move goes there
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recorded_point_takes_the_name_typed_for_it`
+- the one where Game has the points Far 10 px and Door 3 px from the click → Door is offered, unchecked; checked, the Move goes to Door and no point is made; with a snap distance of 0, neither is offered
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recorded_move_can_go_to_a_saved_point_nearby`
 - the one where a macro starts running while the prompt shows → Add is refused and the prompt stays; once the run ends, Add lands it
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_waits_for_a_run_to_end`
 - the one where a recording ends with nothing recorded → no prompt shows
@@ -55,7 +62,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 
 ## Out of scope
 
-- Wait / move / tap / snap thresholds (Settings → Recording; runtime)
+- Wait / move / tap thresholds and the snap distance's own value (Settings → Recording; runtime)
 - Wayland / X11 grab implementation
 - Which key a modifier side is and how chords match it: [../runtime/global-keys.md](../runtime/global-keys.md)
 - The outline and point markers drawn while recording: [../runtime/desktop-marks.md](../runtime/desktop-marks.md)

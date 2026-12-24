@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+mod backup;
 mod broken;
 mod db;
 mod dirs;
@@ -21,9 +22,12 @@ mod library;
 mod op;
 pub mod settings;
 
+pub use backup::{BackupError, Backups, OpenedBackup, RestoreMode};
 pub use broken::{BrokenEntry, EntryError};
 pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
-pub use dirs::{ConfigDir, DataDir, Home, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE};
+pub use dirs::{
+    ConfigDir, DataDir, Home, InstanceLock, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE,
+};
 pub use error::{PersistError, Result};
 pub use files::{prune_trash, FileAction, FileError, TRASH_KEEP_DAYS};
 pub use handle::{
@@ -33,7 +37,7 @@ pub use history::{UndoState, UNDO_LIMIT};
 pub use library::{Library, MacroCheck};
 pub use op::{
     ChangeReport, CommitError, Draft, Entity, Held, InItem, InMacro, InProgram, InTree, Made,
-    MaskImage, OfProgram, Op, ProgramIconImage, Replace, Target, VariantImage,
+    MaskImage, OfProgram, Op, PicturedItem, ProgramIconImage, Replace, Target, VariantImage,
 };
 pub use settings::{
     default_quick_access_hub_button, repair_quick_access_hub, ActionColorPrefs, DataSettings,

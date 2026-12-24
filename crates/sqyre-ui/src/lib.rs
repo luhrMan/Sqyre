@@ -15,6 +15,9 @@ pub(crate) mod layout;
 pub(crate) mod surface;
 pub(crate) mod widgets;
 
+mod autostart;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod env;
 mod intent;
 mod jobs;
@@ -25,10 +28,12 @@ mod services;
 mod shell;
 mod view;
 mod walk;
+mod window_frame;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test;
 
+pub use autostart::set_autostart;
 pub use intent::{Command, Intent, Place};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
@@ -39,9 +44,9 @@ pub use services::{Capability, Services};
 pub use shell::run_android;
 pub use shell::{run, RunError, ShellOptions};
 pub use view::{
-    App, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView, ProcessIconView, RefOption,
-    RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel, TargetLook, TargetTint, View,
-    ViewCx, WindowPickerRow, WindowPickerView,
+    App, ClipboardPress, Frame, FrameCx, KeyPresses, PaletteOutcome, PaletteRowView,
+    ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel,
+    TargetLook, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, PointEditor, PointGeometry, SearchAreaEditor,
@@ -49,7 +54,9 @@ pub use widgets::coord::{
 pub use widgets::icon::{glyph, ActionIconSpec, ButtonIcon};
 pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};
 pub use widgets::image_view::{ImageView, ImageViewState};
-pub use widgets::list::{name_matches, GroupedListOutcome, GroupedListRow, GroupedMenu, SortDir};
+pub use widgets::list::{
+    name_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu, SortDir,
+};
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};
 pub use widgets::tree::{TreeMenuPick, TreeMove, TreeNode, TreeOutcome, TreeRow};

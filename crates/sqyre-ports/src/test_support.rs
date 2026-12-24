@@ -52,6 +52,9 @@ impl SolidCapturer {
 }
 
 impl ScreenCapturer for SolidCapturer {
+    /// It keeps no frame.
+    fn release(&self) {}
+
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
         Ok(self.bounds)
     }
@@ -316,6 +319,7 @@ impl<T> Script<T> {
 pub struct ScriptedSearch {
     script: Script<Result<SearchOutput, SearchError>>,
     asked: Mutex<Vec<PathBuf>>,
+    forgotten: Mutex<usize>,
 }
 
 impl ScriptedSearch {
@@ -323,7 +327,13 @@ impl ScriptedSearch {
         Self {
             script: Script::new(answers),
             asked: Mutex::default(),
+            forgotten: Mutex::default(),
         }
+    }
+
+    /// How often the kept templates were forgotten.
+    pub fn forgotten(&self) -> usize {
+        *self.forgotten.lock()
     }
 
     /// The templates searched for so far, in order.
@@ -351,6 +361,10 @@ impl TemplateSearch for ScriptedSearch {
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         self.asked.lock().push(input.template.to_path_buf());
         self.script.next().unwrap_or_else(|| Ok(Self::nothing()))
+    }
+
+    fn forget(&self) {
+        *self.forgotten.lock() += 1;
     }
 }
 
@@ -531,6 +545,53 @@ impl PathRevealer for RecordingRevealer {
     fn reveal(&self, path: &std::path::Path) -> Result<(), RevealError> {
         self.revealed.lock().push(path.to_path_buf());
         self.answers.lock().pop_front().unwrap_or(Ok(()))
+    }
+}
+
+/// What starting at login was set to, in order.
+#[derive(Debug, Default)]
+pub struct RecordingLoginItem {
+    set_to: Mutex<Vec<bool>>,
+    failing: std::sync::atomic::AtomicBool,
+}
+
+impl RecordingLoginItem {
+    pub fn set_to(&self) -> Vec<bool> {
+        self.set_to.lock().clone()
+    }
+
+    /// Every later change fails.
+    pub fn fail(&self) {
+        self.failing
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl crate::LoginItem for RecordingLoginItem {
+    fn set(&self, on: bool) -> std::io::Result<()> {
+        self.set_to.lock().push(on);
+        if self.failing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+}
+
+/// The cues played, with their volume and file, in order.
+#[derive(Debug, Default)]
+pub struct RecordingCues {
+    played: Mutex<Vec<(crate::Cue, f32, String)>>,
+}
+
+impl RecordingCues {
+    pub fn played(&self) -> Vec<(crate::Cue, f32, String)> {
+        self.played.lock().clone()
+    }
+}
+
+impl crate::CuePlayer for RecordingCues {
+    fn play(&self, cue: crate::Cue, volume: f32, file: &str) {
+        self.played.lock().push((cue, volume, file.to_string()));
     }
 }
 

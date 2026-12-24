@@ -258,20 +258,6 @@ fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
     }
 }
 
-/// The live hotkey tag filters: every macro's tags, for the commits
-/// that follow renames and deletes through them.
-pub fn collect_live_filters(library: &Library) -> Vec<sqyre_domain::TagName> {
-    let mut filters: Vec<sqyre_domain::TagName> = Vec::new();
-    for (_name, macro_) in library.macros().iter() {
-        for tag in &macro_.meta.tags {
-            if !filters.contains(tag) {
-                filters.push(tag.clone());
-            }
-        }
-    }
-    filters
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

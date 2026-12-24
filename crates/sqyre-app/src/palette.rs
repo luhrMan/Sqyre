@@ -109,7 +109,7 @@ impl SqyreApp {
                 ButtonIcon::Glyph(glyph::PLUS),
                 PaletteAction::NewProgram,
             );
-            for tab in DataTab::ALL {
+            for tab in DataTab::ALL.iter().filter(|tab| !tab.is_tool()) {
                 if let Some(kind) = tab.entity_kind() {
                     push(
                         format!("New {}", kind.spec().title),
