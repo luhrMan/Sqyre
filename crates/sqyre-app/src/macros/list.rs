@@ -13,29 +13,50 @@ use sqyre_ui::{name_matches, Path, Segment, SortDir};
 use crate::view::macros::MacroListRow;
 use crate::{view, SqyreApp};
 
-fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
+pub(crate) fn existing_macro_ids(app: &SqyreApp) -> HashSet<EntityId<kind::Macro>> {
     app.macro_names.iter().map(|(id, _, _, _)| *id).collect()
 }
 
-fn select_new_macro(app: &mut SqyreApp, before: &HashSet<EntityId<kind::Macro>>) {
-    if let Some((id, _, _, _)) = app
-        .macro_names
-        .iter()
-        .find(|(id, _, _, _)| !before.contains(id))
-    {
-        app.selected_macro = Some(*id);
-        app.selected_action = None;
-        app.draft = None;
-        app.draft_base = None;
-        app.draft_dirty = false;
-        if let Some((name, macro_)) = app.handle.library().macros().by_id(*id) {
-            app.rename_text = name.as_str().to_string();
-            app.tree_rows = view::summary::build_tree_rows(&macro_.root);
+impl SqyreApp {
+    /// Select `id`, the one way any macro becomes selected: nothing
+    /// of the macro selected before it stays (its action, variable,
+    /// drafts and popup), and all of the new one shows at once.
+    pub(crate) fn select_macro(&mut self, id: EntityId<kind::Macro>) {
+        if self.selected_macro == Some(id) && self.selected_broken.is_none() {
+            return;
+        }
+        self.selected_macro = Some(id);
+        self.selected_broken = None;
+        self.tree_popup = None;
+        self.selected_action = None;
+        self.draft = None;
+        self.draft_base = None;
+        self.draft_dirty = false;
+        self.selected_variable = None;
+        self.var_draft = None;
+        self.var_base = None;
+        self.var_dirty = false;
+        if let Some((name, macro_)) = self.handle.library().macros().by_id(id) {
+            self.rename_text = name.as_str().to_string();
+            self.tree_rows = view::summary::build_tree_rows(&macro_.root);
+        }
+        self.fill_target_tips();
+        self.fill_program_icons();
+        self.recompute_variable_rows();
+    }
+
+    /// Select the macro a commit just made: the one not in `before`.
+    pub(crate) fn select_new_macro(&mut self, before: &HashSet<EntityId<kind::Macro>>) {
+        let new = self
+            .macro_names
+            .iter()
+            .map(|(id, _, _, _)| *id)
+            .find(|id| !before.contains(id));
+        if let Some(id) = new {
+            self.select_macro(id);
         }
     }
-}
 
-impl SqyreApp {
     /// Rebuild the macro list's display rows: grouped by tag path
     /// (one row per tag — tags are keywords), nested as the path
     /// nests, filtered by name, tag or group title, ordered by the
@@ -309,7 +330,7 @@ impl SqyreApp {
         let scope = Path::macro_(id);
         if self.commit_ops(vec![Op::duplicate(target)], &scope) {
             self.refresh_derived();
-            select_new_macro(self, &before);
+            self.select_new_macro(&before);
         }
     }
 
@@ -322,7 +343,7 @@ impl SqyreApp {
         );
         if self.commit_ops(vec![created], &scope) {
             self.refresh_derived();
-            select_new_macro(self, &before);
+            self.select_new_macro(&before);
         }
     }
 }

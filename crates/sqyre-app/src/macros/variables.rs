@@ -9,7 +9,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{Path, Segment};
 use sqyre_validate::WarningSeg;
 
-use crate::view::macros::variable_path;
+use crate::view::macros::{variable_path, VariableRow};
 use crate::SqyreApp;
 
 impl SqyreApp {
@@ -96,6 +96,38 @@ impl SqyreApp {
             }
         }
         self.reported_var_warnings = desired;
+    }
+
+    /// The selected macro's declared variables, with the Number-start
+    /// problem marked per row; a selected variable it does not
+    /// declare is dropped.
+    pub(crate) fn recompute_variable_rows(&mut self) {
+        let library = self.handle.library();
+        self.variable_rows = self
+            .selected_macro
+            .and_then(|id| library.macros().by_id(id))
+            .map(|(_, macro_)| {
+                macro_
+                    .variable_decls
+                    .entries()
+                    .map(|(id, name, decl)| VariableRow {
+                        id,
+                        name: name.as_str().to_string(),
+                        kind_label: decl.type_.label().to_string(),
+                        problem: !sqyre_validate::number_variable_start_ok(decl),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if self
+            .selected_variable
+            .is_some_and(|id| !self.variable_rows.iter().any(|row| row.id == id))
+        {
+            self.selected_variable = None;
+            self.var_draft = None;
+            self.var_base = None;
+            self.var_dirty = false;
+        }
     }
 
     pub(crate) fn ensure_var_draft(&mut self) {

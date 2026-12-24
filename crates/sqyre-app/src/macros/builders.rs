@@ -3,13 +3,12 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
-
 use sqyre_domain::{kind, EntityId, EntityName, MacroMeta};
 use sqyre_persist::Op;
 use sqyre_ui::Path;
 
 use crate::confirms::PendingRename;
+use crate::macros::list::existing_macro_ids;
 use crate::view::macros::{broken_path, MacroCenterKind};
 use crate::SqyreApp;
 
@@ -208,22 +207,13 @@ impl SqyreApp {
             self.report(Path::root(), format!("AI import: {error}"));
             return;
         }
-        let before: HashSet<EntityId<kind::Macro>> =
-            self.macro_names.iter().map(|(id, _, _, _)| *id).collect();
+        let before = existing_macro_ids(self);
         let op = Op::replace_macro_document(None, decoded_name, decoded);
         if self.commit_ops(vec![op], &Path::root()) {
             self.ai_import.clear();
             self.refresh_derived();
-            if let Some((id, _, _, _)) = self
-                .macro_names
-                .iter()
-                .find(|(id, _, _, _)| !before.contains(id))
-            {
-                self.selected_macro = Some(*id);
-                self.selected_broken = None;
-                self.selected_action = None;
-                self.macro_view = MacroCenterKind::Tree;
-            }
+            self.select_new_macro(&before);
+            self.macro_view = MacroCenterKind::Tree;
         }
     }
 }

@@ -565,9 +565,8 @@ impl SqyreApp {
                 }
             }
             PendingRename::Yaml { decoded_name, .. } => {
-                self.selected_broken = None;
                 if let Some(id) = self.handle.library().macros().id(decoded_name.key()) {
-                    self.selected_macro = Some(id);
+                    self.select_macro(id);
                 }
                 self.yaml_source = None;
             }

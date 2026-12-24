@@ -18,6 +18,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot (always visible, [layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
+- However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML Apply, the palette), all of it shows at once: its name, action tree and variables. Nothing of the macro selected before it stays.
 - **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. The three edit one draft of the macro's settings, and each ends in the Save and Revert of all of it. Closing a popup keeps its unsaved edits while the macro stays selected.
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons) at its pinned foot; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form.
@@ -90,6 +91,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`
+- the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by a YAML Apply → each time the new macro's name, action tree and variables show at once, with no action, variable or popup of Ash left
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::every_way_to_select_a_macro_shows_it_at_once`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_refuses_invalid_and_imports_new`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`

@@ -3,13 +3,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityName, MacroMeta, ProgramMeta, TagName};
+use sqyre_domain::{kind, EntityName, MacroMeta, NameKey, ProgramMeta, TagName};
 use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
-use sqyre_ui::{App, Intent, Path};
+use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::macros::{broken_path, MacroCenterKind, MacroListRow};
-use crate::{env, SqyreApp};
+use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
+use crate::{env, view, SqyreApp};
 
 #[test]
 fn sort_toggle_persists_the_choice() {
@@ -585,4 +585,132 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
         untagged[0][1] > farm[0][1],
         "Untagged stays trailing ({untagged:?} vs {farm:?})"
     );
+}
+
+/// Every way a macro becomes selected shows all of it at once: its
+/// name, its tree and its variables, with nothing left of the macro
+/// selected before it.
+#[test]
+fn every_way_to_select_a_macro_shows_it_at_once() {
+    /// Macro "Ash" with a variable and an action, both selected, and
+    /// macro "Bad", which does not load.
+    fn ash_selected() -> (SqyreApp, tempfile::TempDir) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        std::fs::write(
+            data.db_file(),
+            "macros:\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
+        )
+        .expect("db");
+        let mut app = SqyreApp::load_headless(&data).expect("app loads");
+        tagged_macro(&mut app, "Ash", &[]);
+        let id = app.macro_names[0].0;
+        let target = app.handle.library().target::<kind::Macro>(id).expect("Ash");
+        let created = Op::create::<sqyre_domain::VariableDecl>(
+            sqyre_persist::InMacro {
+                macro_: target,
+                name: EntityName::<kind::Variable>::new("count"),
+            },
+            sqyre_domain::VariableDecl::default(),
+        );
+        assert!(app.commit_ops(vec![created], &Path::root()));
+        app.refresh_derived();
+        app.apply(vec![Intent::Select(Path::macro_(id))]);
+        app.insert_action(sqyre_domain::ActionType::Wait);
+        let variable = app.variable_rows[0].id;
+        app.apply(vec![Intent::Select(variable_path(variable))]);
+        (app, dir)
+    }
+    fn shows(app: &SqyreApp, way: &str, name: &str) {
+        let library = app.handle.library();
+        let id = library.macros().id(&NameKey::of(name)).expect("the macro");
+        assert_eq!(app.selected_macro, Some(id), "{way}: selected");
+        assert_eq!(app.selected_broken, None, "{way}: no broken macro");
+        assert_eq!(app.rename_text, name, "{way}: its name");
+        let (_, macro_) = library.macros().by_id(id).expect("the macro");
+        let nodes = |rows: &[sqyre_ui::TreeRow]| rows.iter().map(|r| r.node).collect::<Vec<_>>();
+        assert_eq!(
+            nodes(&app.tree_rows),
+            nodes(&view::summary::build_tree_rows(&macro_.root)),
+            "{way}: its tree"
+        );
+        assert_eq!(
+            app.variable_rows.iter().map(|r| r.id).collect::<Vec<_>>(),
+            macro_
+                .variable_decls
+                .entries()
+                .map(|(id, _, _)| id)
+                .collect::<Vec<_>>(),
+            "{way}: its variables"
+        );
+        assert_eq!(app.selected_variable, None, "{way}: no variable");
+        assert_eq!(app.selected_action, None, "{way}: no action");
+        assert!(app.draft.is_none(), "{way}: no action draft");
+        assert_eq!(app.tree_popup, None, "{way}: no popup");
+    }
+    let document = |name: &str| {
+        sqyre_serialize::encode_macro_document(
+            &EntityName::<kind::Macro>::new(name),
+            &sqyre_domain::Macro::with_meta(MacroMeta::default()),
+        )
+        .expect("encode")
+    };
+
+    let (mut app, _dir) = ash_selected();
+    tagged_macro(&mut app, "Farm", &[]);
+    let farm = app
+        .handle
+        .library()
+        .macros()
+        .id(&NameKey::of("Farm"))
+        .expect("Farm");
+    app.tree_popup = Some(TreePopup::Delays);
+    app.apply(vec![Intent::Select(Path::macro_(farm))]);
+    shows(&app, "the list", "Farm");
+
+    let (mut app, _dir) = ash_selected();
+    app.tree_popup = Some(TreePopup::Delays);
+    app.run_command(&Path::root(), Command::New);
+    shows(&app, "New", "New Macro");
+
+    let (mut app, _dir) = ash_selected();
+    let bad = app
+        .macro_rows
+        .iter()
+        .position(|row| matches!(row, MacroListRow::Broken { .. }))
+        .expect("Bad's row");
+    app.apply(vec![Intent::Select(
+        Path::root().child(Segment::Index(bad)),
+    )]);
+    assert!(app.selected_broken.is_some());
+    app.run_command(&Path::root(), Command::New);
+    shows(&app, "New over a broken macro", "New Macro");
+
+    let (mut app, _dir) = ash_selected();
+    let ash = app.selected_macro.expect("Ash");
+    app.tree_popup = Some(TreePopup::Delays);
+    app.run_command(&Path::macro_(ash), Command::Duplicate);
+    let copy = app
+        .macro_names
+        .iter()
+        .map(|(_, name, _, _)| name.clone())
+        .find(|name| name != "Ash")
+        .expect("the copy");
+    shows(&app, "Duplicate", &copy);
+
+    let (mut app, _dir) = ash_selected();
+    app.tree_popup = Some(TreePopup::Delays);
+    app.ai_import = document("Imported");
+    app.import_ai();
+    shows(&app, "AI import", "Imported");
+
+    let (mut app, _dir) = ash_selected();
+    app.apply(vec![Intent::Select(
+        Path::root().child(Segment::Index(bad)),
+    )]);
+    app.ensure_yaml_loaded();
+    app.yaml_text = document("Bad");
+    app.apply_yaml();
+    shows(&app, "YAML apply", "Bad");
 }

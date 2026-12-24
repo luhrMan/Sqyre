@@ -979,33 +979,7 @@ impl SqyreApp {
                 self.meta_dirty = false;
             }
         }
-        // Declared-variable rows for the selected macro, with the
-        // Number-start problem marked per row.
-        self.variable_rows = self
-            .selected_macro
-            .and_then(|id| library.macros().by_id(id))
-            .map(|(_, macro_)| {
-                macro_
-                    .variable_decls
-                    .entries()
-                    .map(|(id, name, decl)| VariableRow {
-                        id,
-                        name: name.as_str().to_string(),
-                        kind_label: decl.type_.label().to_string(),
-                        problem: !sqyre_validate::number_variable_start_ok(decl),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if self
-            .selected_variable
-            .is_some_and(|id| !self.variable_rows.iter().any(|row| row.id == id))
-        {
-            self.selected_variable = None;
-            self.var_draft = None;
-            self.var_base = None;
-            self.var_dirty = false;
-        }
+        self.recompute_variable_rows();
         self.builtin_rows = sqyre_domain::builtin_variable_catalog(self.monitor_count)
             .into_iter()
             .map(|info| (info.name.as_str().to_string(), info.description))
@@ -1423,24 +1397,7 @@ impl SqyreApp {
             return;
         }
         match path.segments().last() {
-            Some(Segment::Macro(id)) => {
-                let id = *id;
-                if self.selected_macro != Some(id) || self.selected_broken.is_some() {
-                    self.tree_popup = None;
-                    self.selected_macro = Some(id);
-                    self.selected_broken = None;
-                    self.selected_action = None;
-                    self.draft = None;
-                    self.draft_base = None;
-                    self.draft_dirty = false;
-                    if let Some((name, macro_)) = self.handle.library().macros().by_id(id) {
-                        self.rename_text = name.as_str().to_string();
-                        self.tree_rows = view::summary::build_tree_rows(&macro_.root);
-                    }
-                    self.fill_target_tips();
-                    self.fill_program_icons();
-                }
-            }
+            Some(Segment::Macro(id)) => self.select_macro(*id),
             Some(Segment::Action(id)) => {
                 if self.selected_action != Some(*id) {
                     self.selected_action = Some(*id);
