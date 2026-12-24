@@ -5,7 +5,7 @@ Local and CI builds use **Rust** (`make` → `./bin/sqyre`; `make appimage` / `m
 | Path | Contents |
 |------|----------|
 | `scripts/linux/packaging/appimage/` | AppImage recipe, build script, desktop file |
-| `scripts/linux/packaging/flatpak/` | Flatpak manifest, AppStream metainfo, cargo-sources, build script |
+| `scripts/linux/packaging/flatpak/` | Flatpak manifest, AppStream metainfo, build script |
 
 App entrypoint: `sqyre-app` → binary name `sqyre`. App ID: `com.sqyre.app`.
 
@@ -94,17 +94,9 @@ flatpak run com.sqyre.app
 flatpak run --command=sqyre-probe com.sqyre.app --json
 ```
 
-### Offline crates (`cargo-sources.json`)
+### Offline crates
 
-Flathub builds are offline. Keep [`cargo-sources.json`](flatpak/cargo-sources.json) in sync with `Cargo.lock`:
-
-```bash
-scripts/linux/packaging/flatpak/generate-cargo-sources.sh
-```
-
-The script pins `flatpak-cargo-generator.py` to a commit + SHA256 (not `master`). Override with `SQYRE_CARGO_GENERATOR_COMMIT` / `SQYRE_CARGO_GENERATOR_SHA256`, or force refresh with `SQYRE_REFRESH_CARGO_GENERATOR=1`.
-
-Regenerate and commit whenever `Cargo.lock` changes.
+Flatpak builds are offline: `flatpak-builder` downloads the crates first, from a list. `build-flatpak.sh` writes that list (`cargo-sources.json`, not committed) from `Cargo.lock` for every build, with `generate-cargo-sources.sh`. Every dependency has to come from crates.io; CI runs the script on every change, so one that does not fails there.
 
 ### Sandbox / data / updates
 

@@ -92,13 +92,6 @@ ensure_icon() {
   fi
 }
 
-ensure_cargo_sources() {
-  if [ ! -f "$SCRIPT_DIR/cargo-sources.json" ]; then
-    echo "cargo-sources.json missing; generating…"
-    "$SCRIPT_DIR/generate-cargo-sources.sh"
-  fi
-}
-
 ensure_runtimes() {
   if ! flatpak remotes --user 2>/dev/null | grep -q flathub; then
     flatpak remote-add --user --if-not-exists flathub \
@@ -142,7 +135,7 @@ appstream_release() {
 run_native() {
   ensure_ocr_models
   ensure_icon
-  ensure_cargo_sources
+  "$SCRIPT_DIR/generate-cargo-sources.sh"
   ensure_writable_packaging_dirs
   ensure_runtimes
 
@@ -205,7 +198,6 @@ run_docker() {
 
   ensure_ocr_models
   ensure_icon
-  ensure_cargo_sources
 
   # Persist flatpak user data across Docker runs. HOME=/tmp forced a full
   # Platform/Sdk/extension reinstall on every build (~GB + minutes).

@@ -26,7 +26,7 @@ docker start "$C" && docker exec -u vscode -w /workspace "$C" bash -lc 'make che
 
 Work is done when `make fmt && make check && make test` pass. Also, when it applies:
 
-- `Cargo.lock` changed → `make machete`, and regenerate `scripts/linux/packaging/flatpak/cargo-sources.json` (`generate-cargo-sources.sh`).
+- `Cargo.lock` changed → `make machete`.
 - Windows code (`#[cfg(windows)]`) → `make windows`; Android-reached code → `make android-check`; or say it was not compiled.
 - A crate listed in `scripts/coverage-floors.json` → `make coverage-floors`.
 - Build or packaging requirements changed → the devcontainer still builds every Linux-host release target ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Native dependencies).

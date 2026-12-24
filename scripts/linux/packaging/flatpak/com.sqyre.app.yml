@@ -10,8 +10,8 @@
 #     org.freedesktop.Sdk.Extension.rust-stable//25.08 \
 #     org.freedesktop.Sdk.Extension.llvm21//25.08
 #
-# Offline crates: keep cargo-sources.json in sync with Cargo.lock via
-#   scripts/linux/packaging/flatpak/generate-cargo-sources.sh
+# Offline crates: build-flatpak.sh writes cargo-sources.json from Cargo.lock
+# (generate-cargo-sources.sh) for every build.
 #
 # Efficiency notes (local rebuilds):
 #   - cargo-vendor is archive-sourced → flatpak-builder cache

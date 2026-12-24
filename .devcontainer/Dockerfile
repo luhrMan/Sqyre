@@ -46,7 +46,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     flatpak flatpak-builder ostree \
     sudo \
     && pip3 install --no-cache-dir --break-system-packages 'appimage-builder==1.1.0' \
-        'aiohttp>=3.9.5,<4' 'tomlkit>=0.13.3,<1' \
     && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/usr/local/rustup \

@@ -336,8 +336,8 @@ jobs:
             make check
             make doctest
             make smoke
-            # Committed cargo-sources.json must match Cargo.lock (flatpak deps).
-            scripts/linux/packaging/flatpak/check-cargo-sources.sh
+            # Fails when a dependency is one the Flatpak build cannot download.
+            scripts/linux/packaging/flatpak/generate-cargo-sources.sh
             sccache --show-stats || true
 
   # Instrumented nextest run = the Linux test pass. No target/ cache: llvm-cov
@@ -649,9 +649,8 @@ jobs:
           path: bin/sign_update_sums
           retention-days: 3
 
-  # Needs only `gate`: the flatpak build is offline via the committed
-  # cargo-sources.json (validated against Cargo.lock by the check job), so it
-  # uses neither the host Cargo registry nor the Linux image.
+  # Needs only `gate`: flatpak-builder downloads the crates Cargo.lock names, so
+  # it uses neither the host Cargo registry nor the Linux image.
   build-flatpak:
     if: needs.gate.outputs.should_release == 'true'
     needs: [gate]
@@ -702,12 +701,6 @@ jobs:
         run: |
           if [ ! -f crates/sqyre-app/assets/icons/sqyre.png ]; then
             scripts/linux/packaging/generate-app-icon.sh 256
-          fi
-
-      - name: Ensure cargo-sources.json
-        run: |
-          if [ ! -f scripts/linux/packaging/flatpak/cargo-sources.json ]; then
-            scripts/linux/packaging/flatpak/generate-cargo-sources.sh
           fi
 
       - name: Build Flatpak bundle
