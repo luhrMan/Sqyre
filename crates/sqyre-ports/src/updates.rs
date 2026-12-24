@@ -18,6 +18,9 @@ pub trait Updates: Send + Sync {
 pub trait Release: Send + Sync {
     fn version(&self) -> &str;
 
+    /// Its changelog, every version's notes in it.
+    fn changelog(&self) -> &str;
+
     /// Download it, check it and put it in this copy's place. Returns what
     /// to start for the new version.
     fn install(&self) -> Result<PathBuf, BackendCause>;

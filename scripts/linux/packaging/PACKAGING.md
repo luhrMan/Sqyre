@@ -49,7 +49,7 @@ The recipe requires `assets/ocr-models/text-detection.onnx` + `text-recognition.
 
 ## Flatpak (Flathub-ready)
 
-Manifest: [`flatpak/com.sqyre.app.yml`](flatpak/com.sqyre.app.yml) — Freedesktop **25.08**, Rust SDK extension. AppStream: [`com.sqyre.app.metainfo.xml`](flatpak/com.sqyre.app.metainfo.xml).
+Manifest: [`flatpak/com.sqyre.app.yml`](flatpak/com.sqyre.app.yml) — Freedesktop **25.08**, Rust SDK extension. AppStream: [`com.sqyre.app.metainfo.xml`](flatpak/com.sqyre.app.metainfo.xml); `build-flatpak.sh` adds the version and its [`CHANGELOG.md`](../../../CHANGELOG.md) notes.
 
 ### Prerequisites
 

@@ -40,6 +40,7 @@ scripts/linux/packaging/flatpak/repo/
 scripts/linux/packaging/flatpak/.flatpak-builder/
 scripts/linux/packaging/flatpak/.flatpak-xdg/
 scripts/linux/packaging/flatpak/.com.sqyre.app.*.yml
+scripts/linux/packaging/flatpak/.com.sqyre.app.*.metainfo.xml
 
 # Android shell build outputs (cargo-ndk + Gradle)
 /android/app/src/main/jniLibs/

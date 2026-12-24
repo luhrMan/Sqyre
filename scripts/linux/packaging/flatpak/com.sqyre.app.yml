@@ -147,13 +147,7 @@ modules:
         set -euo pipefail
         install -d "${FLATPAK_DEST}/share/applications"
         sed "s/^Exec=.*/Exec=sqyre/" com.sqyre.app.desktop > "${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop"
-      - |
-        set -euo pipefail
-        META=com.sqyre.app.metainfo.xml
-        META_OUT="${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml"
-        mkdir -p "$(dirname "$META_OUT")"
-        # Stamp the version into AppStream.
-        sed -e "s/version=\"0.0.0-dev\"/version=\"${RELEASE_VERSION}\"/" "$META" > "$META_OUT"
+      - install -Dm644 com.sqyre.app.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
       - |
         set -euo pipefail
         # OCR models are embedded via include_bytes! — needed at compile time.
@@ -184,7 +178,11 @@ modules:
       - type: file
         path: com.sqyre.app.desktop
       - type: file
-        path: com.sqyre.app.metainfo.xml
+        path: __METAINFO__
+        dest-filename: com.sqyre.app.metainfo.xml
+      # Built into the app, which shows it.
+      - type: file
+        path: ../../../../CHANGELOG.md
 cleanup-commands:
   - find /app -type f -exec chmod u=rwX,go=rX {} +
   - find /app -type d -exec chmod u=rwx,go=rx {} +

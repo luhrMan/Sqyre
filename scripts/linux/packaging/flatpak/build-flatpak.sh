@@ -125,6 +125,20 @@ ensure_runtimes() {
   fi
 }
 
+# This version's changelog section as an AppStream <release>.
+appstream_release() {
+  local notes
+  notes="$(changelog_section "${APP_VERSION%-dev}")" || return 1
+  printf '<release version="%s" date="%s">\n<description>\n' "$APP_VERSION" "$(date -u +%F)"
+  awk '
+    { gsub(/&/, "\\&amp;"); gsub(/</, "\\&lt;"); gsub(/>/, "\\&gt;"); gsub(/`/, "") }
+    /^- / { if (!list) print "<ul>"; list = 1; print "<li>" substr($0, 3) "</li>"; next }
+    NF { if (list) print "</ul>"; list = 0; sub(/^#+ /, ""); print "<p>" $0 "</p>" }
+    END { if (list) print "</ul>" }
+  ' <<<"$notes"
+  printf '</description>\n</release>\n'
+}
+
 run_native() {
   ensure_ocr_models
   ensure_icon
@@ -133,10 +147,15 @@ run_native() {
   ensure_runtimes
 
   RECIPE_TMP="$(mktemp -p "$SCRIPT_DIR" .com.sqyre.app.XXXXXX.yml)"
-  cleanup() { rm -f "$RECIPE_TMP"; }
+  METAINFO_TMP="$(mktemp -p "$SCRIPT_DIR" .com.sqyre.app.XXXXXX.metainfo.xml)"
+  RELEASE_TMP="$(mktemp)"
+  cleanup() { rm -f "$RECIPE_TMP" "$METAINFO_TMP" "$RELEASE_TMP"; }
   trap cleanup EXIT
 
+  appstream_release > "$RELEASE_TMP"
+  sed -e "/__RELEASE__/{r $RELEASE_TMP" -e "d}" "$SCRIPT_DIR/${APP_ID}.metainfo.xml" > "$METAINFO_TMP"
   sed -e "s#__APP_VERSION__#${APP_VERSION}#g" \
+      -e "s#__METAINFO__#$(basename "$METAINFO_TMP")#g" \
       "$MANIFEST_SRC" > "$RECIPE_TMP"
 
   OUT_DIR="$REPO_ROOT/bin"

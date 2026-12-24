@@ -1,0 +1,32 @@
+# Changelog
+
+What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
+
+## 3.0
+
+### Before you update
+
+- Macros, programs and settings from earlier versions are not converted. Copy your `.sqyre` folder somewhere safe before you start 3.0.
+- Earlier versions cannot update to 3.0 by themselves. Download 3.0 once from the releases page; after that, updates work as before.
+- Versions are now numbered 3.0, 3.1 and so on, instead of by date.
+
+### Added
+
+- Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables.
+- Scroll: turning the mouse wheel is an action of its own.
+- On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
+- A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
+- What's new: these notes show in Settings, under Data, and with every update before you install it.
+
+### Changed
+
+- Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
+- Key presses and mouse clicks are one action, Press.
+- Pause is now part of Wait, and While is now part of Loop.
+- With no hotkey tag chosen, every macro hotkey works.
+
+### Removed
+
+- The performance and log settings: worker threads, saved log images, the log entry limit, memory logging and pausing capture when idle.
+- Copying a log.
+- On Android, the run status text, the notification request and the choice of screenshot method.

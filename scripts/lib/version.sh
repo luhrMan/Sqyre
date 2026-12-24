@@ -56,3 +56,17 @@ next_release_version() {
   fi
   printf '%s\n' "$version"
 }
+
+# CHANGELOG.md's section for the version $1 (MAJOR.MINOR.PATCH), without its heading.
+changelog_section() {
+  local line="${1%.*}" section
+  section="$(awk -v heading="## $line" '
+    /^## / { inside = ($0 == heading); next }
+    inside && (NF || started) { started = 1; print }
+  ' "$REPO_ROOT/CHANGELOG.md")"
+  if [ -z "$section" ]; then
+    echo "version.sh: CHANGELOG.md has no notes under '## $line'" >&2
+    return 1
+  fi
+  printf '%s\n' "$section"
+}

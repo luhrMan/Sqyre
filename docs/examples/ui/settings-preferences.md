@@ -38,6 +38,7 @@ A preference the user changes is saved once it settles and comes back next time,
 
 - With the setting on, Sqyre looks for a newer release once each launch, or whenever the interval has passed since the last look. Data has a button to look now, and says which version runs and what was found. A look that fails says why there and nowhere else, and is tried again an hour later.
 - A newer release is offered in the status line, below any problem; Later closes the offer, and Data keeps it. Nothing is downloaded until the user says so.
+- What's new is readable before installing: the offer opens Data, which lists what each version brings, newest first, from the running one up to the one found. With nothing newer found, Data lists what the running version brings, with or without a network. Notes that are not the ones the release was signed with are refused, and so is the update.
 - An installed update is used from the next start. Restart Sqyre quits and starts it at once; not during a run.
 - A copy that cannot replace itself says why instead: a Flatpak, a development build, Android.
 
@@ -83,6 +84,12 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/updates/tests.rs::a_check_that_fails_is_quiet_and_tried_again_an_hour_later`
 - the one where 3.1.0 is found and installed, and Restart is pressed during a run, then after it → refused; then Sqyre quits and the new one starts  
   `Test: crates/sqyre-app/src/updates/tests.rs::an_update_is_offered_then_installed_then_started_after_quitting`
+- the one where 3.1.0 is found and What's new is pressed → Data lists what 3.1 brings; nothing is installed and the offer stays  
+  `Test: crates/sqyre-app/src/updates/tests.rs::whats_new_is_read_before_an_update_is_installed`
+- the one where 3.0.4 finds 3.2.1 → the notes of 3.2, 3.1 and 3.0 show; 3.1.6 found by 3.1.0 shows 3.1's  
+  `Test: crates/sqyre-app/src/changelog.rs::an_update_over_several_versions_shows_the_notes_of_each`
+- the one where the changelog was changed after the release was signed → it is refused  
+  `Test: crates/sqyre-update/src/lib.rs::a_changelog_the_signed_checksums_do_not_name_is_refused`
 - the one where the offer is closed, and the one in a Flatpak → Data still offers it; Data says where updates come from and never looks  
   `Test: crates/sqyre-app/src/updates/tests.rs::a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks`
 - the one where the downloaded file is changed before it is installed → it is refused and the old one stays  

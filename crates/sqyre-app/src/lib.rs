@@ -11,6 +11,7 @@
 mod android;
 mod backups;
 mod catalog;
+mod changelog;
 mod confirms;
 mod core;
 mod data;
@@ -1555,6 +1556,9 @@ impl SqyreApp {
         }
         if field("update-restart") {
             return self.restart_for_update();
+        }
+        if field("update-notes") {
+            return self.show_update_notes();
         }
         if field("update-dismiss") {
             return self.dismiss_update();

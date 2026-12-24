@@ -44,20 +44,22 @@ name: Build and Release
 on:
   push:
     branches: [main]
-    # Docs don't need CI, except the Example Maps: tests check their citations.
+    # Docs don't need CI, except those the tests check: the Example Maps and the changelog.
     paths:
       - "**"
       - "!docs/**"
       - "!**.md"
       - "docs/examples/**"
+      - "CHANGELOG.md"
   pull_request:
     branches: [main]
-    # Docs don't need CI, except the Example Maps: tests check their citations.
+    # Docs don't need CI, except those the tests check: the Example Maps and the changelog.
     paths:
       - "**"
       - "!docs/**"
       - "!**.md"
       - "docs/examples/**"
+      - "CHANGELOG.md"
   schedule:
     # End of day UTC — only publishes when main moved since the last release tag.
     - cron: "0 23 * * *"
@@ -148,6 +150,9 @@ jobs:
             if [ "$SHOULD_RELEASE" = true ]; then
               VERSION="$(next_release_version)"
               echo "Next version: ${VERSION}"
+              mkdir -p release-notes
+              changelog_section "$VERSION" > release-notes/notes.md
+              cp CHANGELOG.md release-notes/
             fi
           fi
           # `ci`: run the quality-gate/image jobs — every push/PR, plus release runs.
@@ -162,6 +167,15 @@ jobs:
             echo "version=${VERSION}"
             echo "sha=${{ github.sha }}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Upload release notes
+        if: steps.decide.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes/
+          if-no-files-found: error
+          retention-days: 1
 
       # Fail before any build job spins up: releases can't sign update
       # manifests without the configured public key in the tree.
@@ -947,6 +961,12 @@ jobs:
           name: update-signer-bin
           path: signer
 
+      - name: Download release notes artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: artifacts/release-notes
+
       - name: Assemble release files and SHA256SUMS
         run: |
           set -euo pipefail
@@ -956,6 +976,8 @@ jobs:
           cp artifacts/linux-flatpak/*.flatpak release/
           cp artifacts/windows-binary-zip/*.zip release/
           cp artifacts/android-apk/*.apk release/
+          # The updater shows it, checked against SHA256SUMS like every other file.
+          cp artifacts/release-notes/CHANGELOG.md release/
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
 
@@ -982,6 +1004,6 @@ jobs:
           make_latest: "true"
           name: Release v${{ needs.gate.outputs.version }}
           files: release/*
-          generate_release_notes: true
+          body_path: artifacts/release-notes/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

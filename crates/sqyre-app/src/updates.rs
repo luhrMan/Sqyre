@@ -10,7 +10,9 @@ use sqyre_ports::{BackendCause, Release};
 use sqyre_ui::JobId;
 
 use crate::backups::{unix_secs, why};
-use crate::view::settings::UpdateView;
+use crate::changelog;
+use crate::view::settings::{SettingsSection, UpdateView};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// How long after a failed check the next is made.
@@ -40,7 +42,7 @@ enum Step {
     Found(Arc<dyn Release>),
     Installing(Arc<dyn Release>, JobId),
     Installed {
-        version: String,
+        release: Arc<dyn Release>,
         start: PathBuf,
     },
     Failed(String),
@@ -171,7 +173,7 @@ impl SqyreApp {
                     Some(Ok(start)) => {
                         self.update.dismissed = false;
                         Step::Installed {
-                            version: release.version().to_string(),
+                            release: Arc::clone(release),
                             start,
                         }
                     }
@@ -196,7 +198,9 @@ impl SqyreApp {
         match &self.update.step {
             _ if self.update.dismissed => None,
             Step::Found(release) => Some(UpdateNotice::Available(release.version().to_string())),
-            Step::Installed { version, .. } => Some(UpdateNotice::Installed(version.clone())),
+            Step::Installed { release, .. } => {
+                Some(UpdateNotice::Installed(release.version().to_string()))
+            }
             _ => None,
         }
     }
@@ -211,8 +215,11 @@ impl SqyreApp {
             Step::UpToDate => "Sqyre is up to date".to_string(),
             Step::Found(release) => format!("Sqyre {} is available", release.version()),
             Step::Installing(release, _) => format!("Installing Sqyre {}…", release.version()),
-            Step::Installed { version, .. } => {
-                format!("Sqyre {version} is installed; restart to use it")
+            Step::Installed { release, .. } => {
+                format!(
+                    "Sqyre {} is installed; restart to use it",
+                    release.version()
+                )
             }
             Step::Failed(problem) => problem.clone(),
         };
@@ -227,7 +234,21 @@ impl SqyreApp {
             can_install: matches!(self.update.step, Step::Found(_)),
             can_restart: matches!(self.update.step, Step::Installed { .. }),
             running: self.running.is_some(),
+            notes: match &self.update.step {
+                Step::Found(release)
+                | Step::Installing(release, _)
+                | Step::Installed { release, .. } => {
+                    changelog::between(release.changelog(), crate::VERSION, release.version())
+                }
+                _ => changelog::between(changelog::OWN, crate::VERSION, crate::VERSION),
+            },
         }
+    }
+
+    /// Show what the found release, or else this version, brings.
+    pub(crate) fn show_update_notes(&mut self) {
+        self.show_page(PageKind::Settings);
+        self.selected_section = SettingsSection::Data;
     }
 }
 
@@ -239,6 +260,7 @@ pub(crate) struct GitHubUpdates;
 struct GitHubRelease {
     version: String,
     asset: sqyre_update::ReleaseAsset,
+    changelog: String,
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -250,9 +272,15 @@ impl sqyre_ports::Updates for GitHubUpdates {
     fn check(&self, prereleases: bool) -> Checked {
         match sqyre_update::check_latest(crate::VERSION, prereleases) {
             Ok(sqyre_update::UpdateStatus::UpToDate) => Ok(None),
-            Ok(sqyre_update::UpdateStatus::Available { version, asset }) => {
-                Ok(Some(Arc::new(GitHubRelease { version, asset })))
-            }
+            Ok(sqyre_update::UpdateStatus::Available {
+                version,
+                asset,
+                changelog,
+            }) => Ok(Some(Arc::new(GitHubRelease {
+                version,
+                asset,
+                changelog,
+            }))),
             Err(error) => Err(Arc::new(error)),
         }
     }
@@ -262,6 +290,10 @@ impl sqyre_ports::Updates for GitHubUpdates {
 impl Release for GitHubRelease {
     fn version(&self) -> &str {
         &self.version
+    }
+
+    fn changelog(&self) -> &str {
+        &self.changelog
     }
 
     fn install(&self) -> Installed {

@@ -211,25 +211,27 @@ impl View for StatusView<'_> {
                 }
             });
         } else if let Some(update) = &self.update {
-            let (text, icon, label, field) = match update {
+            let (text, action) = match update {
                 UpdateNotice::Available(version) => (
                     format!("Sqyre {version} is available"),
-                    glyph::DOWNLOAD_SIMPLE,
-                    "Download and install",
-                    "update-install",
+                    (
+                        glyph::DOWNLOAD_SIMPLE,
+                        "Download and install",
+                        "update-install",
+                    ),
                 ),
                 UpdateNotice::Installed(version) => (
                     format!("Sqyre {version} is installed"),
-                    glyph::ARROW_CLOCKWISE,
-                    "Restart Sqyre",
-                    "update-restart",
+                    (glyph::ARROW_CLOCKWISE, "Restart Sqyre", "update-restart"),
                 ),
             };
             cx.horizontal(|cx| {
                 cx.text(&text);
-                for (icon, label, field) in
-                    [(icon, label, field), (glyph::X, "Later", "update-dismiss")]
-                {
+                for (icon, label, field) in [
+                    (glyph::NEWSPAPER, "What's new", "update-notes"),
+                    action,
+                    (glyph::X, "Later", "update-dismiss"),
+                ] {
                     if cx.icon_button(ButtonIcon::Glyph(icon), label) {
                         cx.intent(Intent::Edited(Path::root().child(Segment::Field(field))));
                     }

@@ -29,6 +29,10 @@ impl Release for Newer {
         self.0
     }
 
+    fn changelog(&self) -> &str {
+        "## 3.1\n\n### Added\n\n- Folders for macros\n\n## 3.0\n\n### Added\n\n- Prompt\n"
+    }
+
     fn install(&self) -> Installed {
         Ok(PathBuf::from("/opt/sqyre"))
     }
@@ -168,4 +172,27 @@ fn a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks() {
     app.check_for_updates();
     assert_eq!(feed.checks.load(Ordering::SeqCst), 0);
     assert_eq!(app.update_view().status, "Updates come from flatpak");
+}
+
+#[test]
+fn whats_new_is_read_before_an_update_is_installed() {
+    let (app, _feed, _dir) = app_with(quiet());
+    let own = app.update_view().notes;
+    assert_eq!(own.len(), 1, "the running version's");
+    assert!(crate::VERSION.starts_with(&own[0].version));
+
+    let (mut app, _feed, _dir) = app_with(Feed {
+        newer: Some("3.1.0"),
+        ..quiet()
+    });
+    poll(&mut app, at(0));
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("What's new");
+    harness.run_steps(2);
+    assert!(harness.has_label("What's new in 3.1"));
+    assert!(harness.has_label("• Folders for macros"));
+    let app = harness.state();
+    assert!(app.update_view().can_install, "nothing is installed yet");
+    assert!(app.update_notice().is_some(), "and the offer stays");
 }

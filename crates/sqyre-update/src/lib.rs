@@ -33,6 +33,7 @@ const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases/la
 const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases?per_page=10";
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
 const CHECKSUMS_SIG_NAME: &str = "SHA256SUMS.sig";
+const CHANGELOG_NAME: &str = "CHANGELOG.md";
 /// Canonical Windows install name (release zips ship a versioned `.exe`).
 const WINDOWS_EXE_NAME: &str = "sqyre.exe";
 /// Hard cap on release zip downloads (bytes).
@@ -41,6 +42,8 @@ const MAX_ASSET_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_CHECKSUMS_BYTES: u64 = 64 * 1024;
 /// Cap for the checksums signature file.
 const MAX_CHECKSUMS_SIG_BYTES: u64 = 4 * 1024;
+/// Cap for the changelog.
+const MAX_CHANGELOG_BYTES: u64 = 1024 * 1024;
 /// Cap for GitHub API JSON bodies.
 const MAX_API_BYTES: u64 = 2 * 1024 * 1024;
 /// A dead network ends a request instead of holding it open.
@@ -59,6 +62,8 @@ pub enum UpdateStatus {
     Available {
         version: String,
         asset: ReleaseAsset,
+        /// The release's `CHANGELOG.md`, every version's notes.
+        changelog: String,
     },
 }
 
@@ -114,6 +119,8 @@ pub enum UpdateError {
     MissingChecksumSignature,
     #[error(transparent)]
     Signature(#[from] SignError),
+    #[error("release is missing CHANGELOG.md")]
+    MissingChangelog,
     #[error("no SHA-256 entry for asset {0}")]
     MissingAssetChecksum(String),
     #[error("download URL is not an allowed GitHub host: {0}")]
@@ -362,11 +369,15 @@ fn sha256_hex_file(path: &Path) -> Result<String, UpdateError> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(hasher
+    Ok(sha256_hex(hasher))
+}
+
+fn sha256_hex(hasher: Sha256) -> String {
+    hasher
         .finalize()
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect())
+        .collect()
 }
 
 /// The release an update check should offer: newest non-draft when
@@ -450,7 +461,19 @@ pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateSta
         .cloned()
         .ok_or_else(|| UpdateError::MissingAssetChecksum(asset.name.clone()))?;
 
+    let changelog_asset = release
+        .assets
+        .iter()
+        .find(|a| a.name == CHANGELOG_NAME)
+        .ok_or(UpdateError::MissingChangelog)?;
+    if changelog_asset.size > MAX_CHANGELOG_BYTES {
+        return Err(UpdateError::AssetTooLarge(changelog_asset.size));
+    }
+    let changelog = http_get_bytes(&changelog_asset.browser_download_url, MAX_CHANGELOG_BYTES)?;
+    let changelog = verified_changelog(changelog, &sums)?;
+
     Ok(UpdateStatus::Available {
+        changelog,
         version: strip_v(&release.tag_name).to_string(),
         asset: ReleaseAsset {
             name: asset.name.clone(),
@@ -459,6 +482,26 @@ pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateSta
             sha256,
         },
     })
+}
+
+/// The changelog as text, once it is the file the signed checksums name.
+fn verified_changelog(
+    bytes: Vec<u8>,
+    sums: &HashMap<String, String>,
+) -> Result<String, UpdateError> {
+    let expected = sums
+        .get(CHANGELOG_NAME)
+        .ok_or_else(|| UpdateError::MissingAssetChecksum(CHANGELOG_NAME.into()))?;
+    let actual = sha256_hex(Sha256::new_with_prefix(&bytes));
+    if actual != *expected {
+        return Err(UpdateError::ChecksumMismatch {
+            name: CHANGELOG_NAME.into(),
+            expected: expected.clone(),
+            actual,
+        });
+    }
+    String::from_utf8(bytes)
+        .map_err(|e| UpdateError::Http(format!("{CHANGELOG_NAME} not UTF-8: {e}")))
 }
 
 /// Download `asset` zip, verify size + SHA-256, extract the single payload file.
@@ -772,6 +815,22 @@ mod tests {
     fn flatpak_update_error_mentions_flatpak_update() {
         let msg = UpdateError::Flatpak.to_string();
         assert!(msg.contains("flatpak update"), "{msg}");
+    }
+
+    #[test]
+    fn a_changelog_the_signed_checksums_do_not_name_is_refused() {
+        let notes = b"## 3.1\n".to_vec();
+        let hash = sha256_hex(Sha256::new_with_prefix(&notes));
+        let sums = parse_sha256sums(&format!("{hash}  CHANGELOG.md\n"));
+        assert_eq!(verified_changelog(notes, &sums).unwrap(), "## 3.1\n");
+        assert!(matches!(
+            verified_changelog(b"## 3.2\n".to_vec(), &sums),
+            Err(UpdateError::ChecksumMismatch { .. })
+        ));
+        assert!(matches!(
+            verified_changelog(b"## 3.1\n".to_vec(), &HashMap::new()),
+            Err(UpdateError::MissingAssetChecksum(_))
+        ));
     }
 
     #[test]

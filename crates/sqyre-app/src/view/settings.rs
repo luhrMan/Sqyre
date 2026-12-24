@@ -2,6 +2,8 @@
 
 use sqyre_ui::{glyph, ButtonIcon, Intent, Path, Segment, ShowCx, View};
 
+use crate::changelog::VersionNotes;
+
 /// One Settings section, in nav order (Permissions between Sound
 /// and Data, from `page-shell`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -412,6 +414,8 @@ pub struct UpdateView {
     pub can_install: bool,
     pub can_restart: bool,
     pub running: bool,
+    /// What the found release brings, or else the version that is running.
+    pub notes: Vec<VersionNotes>,
 }
 
 impl UpdateView {
@@ -432,6 +436,20 @@ impl UpdateView {
                 tool_button(cx, icon, "Restart Sqyre", running, "update-restart");
             }
         });
+        for version in &self.notes {
+            cx.section_heading(
+                &format!("What's new in {}", version.version),
+                None,
+                "",
+                |_| {},
+            );
+            for group in &version.groups {
+                cx.group_heading(&group.title);
+                for note in &group.notes {
+                    cx.text(&format!("• {note}"));
+                }
+            }
+        }
     }
 }
 

@@ -117,9 +117,15 @@ Raising a part sets the ones after it to 0. The `gate` job works out the release
 
 Releases before 3.0 were tagged with their date (`v2026.11.26`). Those tags are not versions: CI and the updater ignore them, and copies that old cannot update to 3.0 by themselves.
 
+### Changelog
+
+[`CHANGELOG.md`](../CHANGELOG.md) has one section per `MAJOR.MINOR`, newest first, each with `###` groups of one-line notes. Write a note for users in the commit that makes the change; a patch release's notes go in the section of its minor version. A test checks the format and that the current version has notes, and a release without them fails.
+
+The section is the text of the GitHub release and of the Flatpak's release notes. The whole file is built into the app and published with each release under the signed checksums, so the updater can show the notes of a version before it installs it.
+
 ### CI and GitHub Releases
 
-Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), a `check-android` job on the Android image, and a `test-windows` job that runs clippy, the whole workspace's tests and a launch smoke test on native MSVC — **not** a GitHub Release. Pull requests also run `windows-mingw`, a compile check in the image that builds the shipped `sqyre.exe`. Changes only to `docs/` or `*.md` skip CI, except under `docs/examples/`, whose citations the tests check. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
+Push/PR to `main` runs a `check` job (`diff-quality`, fmt/clippy/deny/machete, doctests, `make smoke`, and a `cargo-sources.json` ↔ `Cargo.lock` drift check), a parallel `test` job running instrumented coverage (`make coverage` + floors), a `check-android` job on the Android image, and a `test-windows` job that runs clippy, the whole workspace's tests and a launch smoke test on native MSVC — **not** a GitHub Release. Pull requests also run `windows-mingw`, a compile check in the image that builds the shipped `sqyre.exe`. Changes only to `docs/` or `*.md` skip CI, except `docs/examples/` and `CHANGELOG.md`, which the tests check. Criterion benches (`make bench`) are local-only. `diff-quality` looks at the pull-request or push diff, not the whole tree. Commit review is local: `make agent-review`. It is not a CI job.
 
 Releases come from [`.github/workflows/main.yml`](../.github/workflows/main.yml) on **schedule** or **manual dispatch** only:
 
@@ -138,7 +144,7 @@ Release build jobs set `SQYRE_SKIP_GATE=1` so `make android` skips `release-gate
 
 Shipped Linux AppImage/Windows builds embed `SQYRE_VERSION` so the in-app updater can compare against GitHub Releases (local `-dev` builds skip update checks). Flatpak installs use `flatpak update` instead of in-app self-replace.
 
-**Signed updates:** Releases must publish `SHA256SUMS` and `SHA256SUMS.sig` (Ed25519 over a version-bound manifest — `sqyre-update-manifest-v1\n<version>\n<SHA256SUMS bytes>` — so an older signed manifest cannot be replayed under a newer tag). The client verifies the signature with the public key in `crates/sqyre-update/update_pubkey.hex` before trusting hashes.
+**Signed updates:** Releases must publish `CHANGELOG.md`, `SHA256SUMS` and `SHA256SUMS.sig` (Ed25519 over a version-bound manifest — `sqyre-update-manifest-v1\n<version>\n<SHA256SUMS bytes>` — so an older signed manifest cannot be replayed under a newer tag). The client verifies the signature with the public key in `crates/sqyre-update/update_pubkey.hex` before trusting hashes.
 
 To configure signing (maintainer, once):
 
