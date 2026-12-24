@@ -17,6 +17,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
 - A reference field's picker and an action's form are not surfaces: they show in the page's panels ([shell.md](shell.md)).
+- Opening a popup, prompt or window closes every other one that is open, except the one it was opened from inside of. This holds for what opens by itself too: a run's Prompt and the hotkey chooser close a waiting question, which cancels it. A tooltip opens nothing and closes nothing.
 - When another page shows, whatever asked for it (a tab, the palette, the overlay hub, an overlay button's menu), every surface of the page it leaves closes first, and coming back does not reopen them.
 
 ### Keys
@@ -53,8 +54,21 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where a reference field's picker shows as the field's selected part → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::form_rows_fit_the_window`
-- the one where the palette, the chooser, Add Action, a delete confirm and a row menu are open and another page tab is clicked → every surface of the page left closes first, and coming back reopens none
-  `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
+- the one where a tree popup, Logs, the palette, the chooser, a key recorder, a delete confirm, a taken-name prompt or a run's Prompt is open and any other of them opens → only the new one is open, and the one it closed is cancelled
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::opening_any_surface_closes_the_one_that_was_open`
+- the one where the window picker is open and the palette opens, or the other way round → only the new one is open
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::the_window_picker_and_the_palette_close_each_other`
+- the one where a key recorder, or a choice list, is opened from inside the Hotkey popup → the popup stays open under it
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::a_surface_opened_from_inside_another_keeps_it`
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::a_choice_opened_inside_a_popup_keeps_it`
+- the one where Logs is open and a list row's menu opens, then Logs opens again → each closes the other
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::a_row_menu_and_the_apps_surfaces_close_each_other`
+- the one where a run reaches a Prompt while its Logs are followed, or while a delete waits for its answer → Logs closes, the delete is cancelled, and neither comes back once the Prompt is gone
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::a_run_prompt_closes_logs_and_cancels_a_waiting_delete`
+- the one where a shared hotkey fires while a rename onto a taken name waits → the chooser opens and the rename is cancelled
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::the_hotkey_chooser_closes_a_waiting_rename`
+- the one where a surface of the Macros page is open and another page shows → it closes first, and coming back reopens none
+  `Test: crates/sqyre-app/src/surfaces/tests.rs::leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none`
 - the one where a tree popup and Logs are open and the overlay hub's New Point or New Search Area, or a button's Open Settings, is picked → both close, and the page that shows lists the rows of the tab it landed on; an open key recorder is cancelled the same way
   `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_leaves_the_page_as_its_tabs_do`
   `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_cancels_an_open_key_recorder`

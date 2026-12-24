@@ -26,6 +26,7 @@ mod run;
 mod seed;
 mod services;
 mod settings;
+mod surfaces;
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -72,6 +73,7 @@ use macros::meta::macro_setting_segments;
 use palette::PaletteEntry;
 use permissions::mark_portal_revoked;
 use services::{build_ui_services, AdapterSet, PromptService, SharedSinks};
+use surfaces::Surface;
 use view::data::{
     broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
     DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection,
@@ -84,8 +86,9 @@ use view::macros::{
     VariableRow, VariablesCenterView, YamlBuilderView,
 };
 use view::overlays::{
-    chooser_path, palette_path, replace_path, run_prompt_path, ChooserRow, LogDisplayRow,
-    LogsWindowView, PromptDisplayQuestion, ReplacePromptView, RunPromptView, ShellOverlaysView,
+    chooser_path, menu_path, palette_path, replace_path, run_prompt_path, ChooserRow,
+    LogDisplayRow, LogsWindowView, PromptDisplayQuestion, ReplacePromptView, RunPromptView,
+    ShellOverlaysView,
 };
 use view::settings::{PermissionRowView, PermissionsView, SettingsPageView, SettingsSection};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
@@ -1270,19 +1273,24 @@ impl SqyreApp {
     /// Action picker, an action's Logs window).
     fn open_path(&mut self, path: &Path) {
         if *path == palette_path() {
+            self.opening(Surface::Palette, None);
             self.palette_open = true;
             self.palette_query.clear();
             self.palette_selected = 0;
             self.recompute_palette_rows();
             return;
         }
-        if *path == Path::named("add-action") {
+        if *path == menu_path() {
+            self.opening(Surface::Menu, None);
+            return;
+        }
+        if let Some(popup) = TreePopup::from_path(path) {
             if self.page == PageKind::Macros
                 && self.macro_view == MacroCenterKind::Tree
                 && self.selected_macro.is_some()
-                && self.running.is_none()
             {
-                self.tree_popup = Some(TreePopup::AddAction);
+                self.opening(Surface::TreePopup, None);
+                self.tree_popup = Some(popup);
             }
             return;
         }
@@ -1306,6 +1314,7 @@ impl SqyreApp {
                 Segment::Action(id) => Some(*id),
                 _ => None,
             }) {
+                self.opening(Surface::Logs, None);
                 self.logs_action = Some(action_id);
                 self.logs_open = true;
                 self.logs_for = None;
@@ -1356,32 +1365,6 @@ impl SqyreApp {
             }
             Err(error) => self.report(Path::root(), error.to_string()),
         }
-    }
-
-    /// Leaving a page closes every surface of the page it leaves
-    /// first, and coming back does not reopen them (`surfaces.md`):
-    /// the Logs window, the palette, the hotkey chooser, the Add
-    /// Action picker, the key recorder and a waiting delete confirm
-    /// (closing it is its Cancel — nothing was committed). A run's own Prompt is
-    /// not a page surface: it belongs to the run, and the page
-    /// cannot change under its modal.
-    fn close_page_surfaces(&mut self) {
-        self.tree_popup = None;
-        self.logs_action = None;
-        self.logs_open = false;
-        self.logs_for = None;
-        self.palette_open = false;
-        self.palette_query.clear();
-        self.palette_selected = 0;
-        self.recompute_palette_rows();
-        self.chooser_queue.clear();
-        self.chooser_rows.clear();
-        self.pending_delete = None;
-        self.pending_replace = None;
-        self.ref_picker = None;
-        self.window_picker = None;
-        self.window_picker_seen_open = false;
-        self.cancel_key_record();
     }
 
     /// Show `page`, closing the surfaces of the page it leaves
@@ -1833,6 +1816,7 @@ impl SqyreApp {
                 .is_ok()
                 && self.has_hooks()
             {
+                self.opening(Surface::Recording, None);
                 self.bridges.recording.arm();
             }
             return;
@@ -2797,6 +2781,7 @@ impl App for SqyreApp {
                 || self.pending_replace.is_some()
                 || self.key_record.is_some(),
             popup_open: self.tree_popup.is_some(),
+            running: self.running.is_some(),
             selected_path,
             page: self.page,
         };
@@ -2932,10 +2917,10 @@ impl App for SqyreApp {
                         .as_ref()
                         .is_some_and(|pending| pending.path == path)
                     {
-                        self.pending_delete = None;
+                        self.close_surface(Surface::DeletePrompt);
                     }
                     if path == palette_path() {
-                        self.palette_open = false;
+                        self.close_surface(Surface::Palette);
                     }
                     if self
                         .ref_picker
@@ -2945,33 +2930,27 @@ impl App for SqyreApp {
                         self.ref_picker = None;
                     }
                     if path == chooser_path() {
-                        self.chooser_queue.clear();
-                        self.chooser_rows.clear();
+                        self.close_surface(Surface::Chooser);
                     }
                     if self
                         .window_picker
                         .as_ref()
                         .is_some_and(|picker| window_picker_path(picker.program) == path)
                     {
-                        self.window_picker = None;
-                        self.window_picker_seen_open = false;
+                        self.close_surface(Surface::WindowPicker);
                     }
                     if path == replace_path() {
-                        self.pending_replace = None;
+                        self.close_surface(Surface::ReplacePrompt);
                     }
                     if path == run_prompt_path() {
-                        if let Some(pending) = self.prompt_service.pending() {
-                            self.prompt_service.cancel(pending.id);
-                        }
+                        self.close_surface(Surface::RunPrompt);
                     }
                     if path
                         .segments()
                         .iter()
                         .any(|segment| matches!(segment, Segment::Named("logs")))
                     {
-                        self.logs_action = None;
-                        self.logs_open = false;
-                        self.logs_for = None;
+                        self.close_surface(Surface::Logs);
                     }
                 }
                 Intent::Confirm(path) => {

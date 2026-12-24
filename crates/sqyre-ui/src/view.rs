@@ -112,6 +112,13 @@ pub trait ViewCx: Send + Sync {
         false
     }
 
+    /// Take a pending request to close every row menu and choice
+    /// list: another surface opened (`surfaces.md`). `true` once,
+    /// then cleared. Default: none.
+    fn take_close_popups_request(&self) -> bool {
+        false
+    }
+
     /// Take a pending request to quit (the tray's Quit): `true`
     /// once, then cleared. The shell closes without showing the
     /// window first. Default: none.
@@ -289,6 +296,8 @@ pub struct FrameCx {
     tray_hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// A focus request waiting for the shell to take it.
     focus_request: std::sync::Arc<parking_lot::Mutex<bool>>,
+    /// A request to close egui's popups, waiting for the next frame.
+    close_popups_request: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// A quit request waiting for the shell to take it.
     quit_request: std::sync::Arc<parking_lot::Mutex<bool>>,
     /// The selected Image Search action's picked targets'
@@ -357,6 +366,7 @@ impl FrameCx {
             hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             tray_hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             focus_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
+            close_popups_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             quit_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
             looks: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
             focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
@@ -403,6 +413,12 @@ impl FrameCx {
     /// Ask the shell to focus the main window on its next frame.
     pub fn request_focus(&self) {
         *self.focus_request.lock() = true;
+    }
+
+    /// Close every row menu and choice list at the next frame's
+    /// start, before anything paints.
+    pub fn request_close_popups(&self) {
+        *self.close_popups_request.lock() = true;
     }
 
     /// Ask the shell to quit on its next frame, without showing
@@ -453,6 +469,10 @@ impl ViewCx for FrameCx {
 
     fn take_focus_request(&self) -> bool {
         std::mem::take(&mut *self.focus_request.lock())
+    }
+
+    fn take_close_popups_request(&self) -> bool {
+        std::mem::take(&mut *self.close_popups_request.lock())
     }
 
     fn take_quit_request(&self) -> bool {
@@ -529,6 +549,9 @@ impl<'a> ShowCx<'a> {
         // The frame's one root context: snapshot the keyboard
         // focus before anything paints (see `focused_in_layer`).
         cx.snapshot_focus(ui.ctx());
+        if cx.take_close_popups_request() {
+            crate::surface::close_popups(ui.ctx());
+        }
         Self {
             ui,
             path,
@@ -1450,6 +1473,13 @@ impl<'a> ShowCx<'a> {
             }
         });
         presses
+    }
+
+    /// Whether a row menu, choice list or suggestion list opened
+    /// from the page's own panels, not from inside another surface,
+    /// shows this frame. Ask after the page has shown.
+    pub fn menu_over_page(&self) -> bool {
+        crate::surface::menu_over_page(self.ui.ctx())
     }
 
     /// Copy `text` to the clipboard (a permission row's shell

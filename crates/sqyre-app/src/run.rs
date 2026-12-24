@@ -9,6 +9,7 @@ use sqyre_executor::{Launch, RunError, RunKit};
 use sqyre_ui::Path;
 
 use crate::services::build_run_services;
+use crate::surfaces::Surface;
 use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, PromptOptionRow};
 use crate::SqyreApp;
 
@@ -280,6 +281,9 @@ impl SqyreApp {
         for name in &pending.direct {
             rows.push(ChooserRow::Macro(name.as_str().to_string()));
         }
+        if self.chooser_rows.is_empty() && !rows.is_empty() {
+            self.opening(Surface::Chooser, None);
+        }
         self.chooser_rows = rows;
     }
 
@@ -289,6 +293,7 @@ impl SqyreApp {
     pub(crate) fn sync_prompt(&mut self) {
         match self.prompt_service.pending() {
             Some(pending) if self.prompt_seen_id != Some(pending.id) => {
+                self.opening(Surface::RunPrompt, None);
                 self.prompt_questions =
                     build_prompt_questions(&pending.questions, self.handle.library());
                 let count = pending.questions.len();

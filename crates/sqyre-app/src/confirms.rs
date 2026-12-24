@@ -10,6 +10,7 @@ use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
 use sqyre_ui::{Path, Segment};
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
+use crate::surfaces::Surface;
 use crate::view::data::DataSelection;
 use crate::SqyreApp;
 
@@ -262,6 +263,7 @@ impl SqyreApp {
                 if lines.len() > 12 {
                     text.push_str(&format!("\n…and {} more", lines.len() - 12));
                 }
+                self.opening(Surface::DeletePrompt, None);
                 self.pending_delete = Some(PendingDelete {
                     path: path.clone(),
                     message: text,
@@ -458,6 +460,7 @@ impl SqyreApp {
         let Some((message, lines)) = self.replace_prompt_text(&pending) else {
             return;
         };
+        self.opening(Surface::ReplacePrompt, None);
         self.pending_replace = Some(PendingReplace {
             path: scope,
             message,

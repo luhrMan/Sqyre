@@ -13,6 +13,7 @@ use sqyre_ui::{Path, Segment};
 
 use crate::field_path::{coord_target_at, key_field_at, set_coord_field, set_key_field};
 use crate::macros::meta::macro_setting_segments;
+use crate::surfaces::Surface;
 use crate::{recorder, SqyreApp};
 
 /// Where a key recording goes when saved (`recording-input.md`):
@@ -76,7 +77,13 @@ impl SqyreApp {
 
     /// Begin waiting on a chord for `origin` (see
     /// `open_key_record`): hotkeys suspend until it settles.
-    fn begin_key_record(&mut self, origin: KeyRecordOrigin, single: bool) {
+    pub(crate) fn begin_key_record(&mut self, origin: KeyRecordOrigin, single: bool) {
+        // The Hotkey popup's recorder is opened from inside it.
+        let from = match &origin {
+            KeyRecordOrigin::Meta(_) => Some(Surface::TreePopup),
+            KeyRecordOrigin::Action(_) => None,
+        };
+        self.opening(Surface::KeyRecorder, from);
         self.bridges.chords.suspend();
         self.key_record = Some(KeyRecord {
             origin,

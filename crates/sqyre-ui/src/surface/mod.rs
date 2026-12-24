@@ -204,11 +204,13 @@ impl<'a> Surface<'a> {
                     return false;
                 };
                 if let Some((anchor, open_now)) = &self.context {
-                    return egui::Popup::new(id, ui.ctx().clone(), *anchor, ui.layer_id())
+                    let shown = egui::Popup::new(id, ui.ctx().clone(), *anchor, ui.layer_id())
                         .kind(egui::PopupKind::Menu)
                         .open_memory(open_now.then_some(egui::SetOpenCommand::Bool(true)))
                         .show(contents)
                         .is_some();
+                    note_menu(ui, shown);
+                    return shown;
                 }
                 let Some(anchor) = self.anchor else {
                     return false;
@@ -240,14 +242,16 @@ impl<'a> Surface<'a> {
                     }
                     return shown;
                 }
-                egui::Popup::menu(anchor)
+                let shown = egui::Popup::menu(anchor)
                     .id(id)
                     .show(|ui| {
                         egui::ScrollArea::vertical()
                             .max_height(height)
                             .show(ui, contents)
                     })
-                    .is_some()
+                    .is_some();
+                note_menu(ui, shown);
+                shown
             }
             SurfaceKind::Prompt => {
                 let Some(id) = self.id else {
@@ -290,6 +294,26 @@ fn content_cap(ui: &egui::Ui) -> f32 {
 /// for the next opener).
 pub(crate) fn close_popups(ctx: &egui::Context) {
     egui::Popup::close_all(ctx);
+}
+
+/// Where the pass a page menu last showed in is kept.
+fn menu_pass_id() -> egui::Id {
+    egui::Id::unique("menu-over-page")
+}
+
+/// Note a `shown` menu when what opened it is in the page's panels,
+/// which are the background layer; every other surface is above it.
+fn note_menu(ui: &egui::Ui, shown: bool) {
+    if shown && ui.layer_id().order == egui::Order::Background {
+        let pass = ui.ctx().cumulative_pass_nr();
+        crate::widgets::coord::set_temp_state(ui.ctx(), menu_pass_id(), Some(pass));
+    }
+}
+
+/// Whether a menu opened from the page's panels showed this pass.
+pub(crate) fn menu_over_page(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    crate::widgets::coord::temp_state::<Option<u64>>(ctx, menu_pass_id()) == Some(pass)
 }
 
 #[cfg(test)]

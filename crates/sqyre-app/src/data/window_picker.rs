@@ -10,6 +10,7 @@ use sqyre_ports::{FocusError, ProcessIcon, WindowInfo};
 use sqyre_ui::{name_matches, JobId, WindowPickerRow};
 
 use crate::data::draft::DataDraft;
+use crate::surfaces::Surface;
 use crate::view::data::{running_program_path, DataTab};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -96,6 +97,7 @@ impl SqyreApp {
         {
             return;
         }
+        self.opening(Surface::WindowPicker, None);
         let focuser = self.adapters.windows.clone();
         let job = self.jobs.spawn(move || focuser.list());
         self.window_picker = Some(WindowPicker {

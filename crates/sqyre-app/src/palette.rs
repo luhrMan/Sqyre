@@ -296,8 +296,8 @@ impl SqyreApp {
             PaletteAction::OpenAddAction => {
                 self.show_page(PageKind::Macros);
                 self.macro_view = MacroCenterKind::Tree;
-                if self.selected_macro.is_some() && self.running.is_none() {
-                    self.tree_popup = Some(TreePopup::AddAction);
+                if self.running.is_none() {
+                    self.open_path(&TreePopup::AddAction.path());
                 }
             }
             PaletteAction::AddAction(action_type) => {

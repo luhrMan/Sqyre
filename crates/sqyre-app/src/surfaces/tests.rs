@@ -1,0 +1,307 @@
+//! Tests of what is open over the page: one surface at a time, unless
+//! one was opened from inside another.
+
+use sqyre_domain::{kind, EntityName, MacroMeta, PromptQuestionKind};
+use sqyre_persist::Op;
+use sqyre_ports::{PromptError, PromptOutcome, RunPrompt as _, StopSignal};
+use sqyre_ui::test::Harness;
+use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
+
+use super::Surface;
+use crate::confirms::PendingRename;
+use crate::macros::capture::KeyRecordOrigin;
+use crate::test_support::{app_with_macro, commit_program, tagged_macro};
+use crate::view::macros::{macro_settings_path, TreePopup};
+use crate::view::overlays::palette_path;
+use crate::view::PageKind;
+use crate::SqyreApp;
+
+/// Which of the app's surfaces are open.
+fn open(app: &SqyreApp) -> Vec<Surface> {
+    [
+        (Surface::TreePopup, app.tree_popup.is_some()),
+        (Surface::Logs, app.logs_open),
+        (Surface::Palette, app.palette_open),
+        (Surface::WindowPicker, app.window_picker.is_some()),
+        (Surface::Chooser, !app.chooser_rows.is_empty()),
+        (Surface::KeyRecorder, app.key_record.is_some()),
+        (Surface::Recording, app.bridges.recording.is_armed()),
+        (Surface::DeletePrompt, app.pending_delete.is_some()),
+        (Surface::ReplacePrompt, app.pending_replace.is_some()),
+        (Surface::RunPrompt, app.prompt_service.pending().is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(surface, open)| open.then_some(surface))
+    .collect()
+}
+
+/// Farm and Mine on one hotkey, so firing it asks which; Farm's
+/// action selected.
+fn shared_hotkey_app() -> (SqyreApp, tempfile::TempDir) {
+    let (mut app, dir, farm, _) = app_with_macro();
+    let hotkey = vec![sqyre_domain::Key::F1];
+    let mine = MacroMeta {
+        hotkey: hotkey.clone(),
+        ..MacroMeta::default()
+    };
+    let target = app.handle.library().target::<kind::Macro>(farm);
+    let mut draft = app
+        .handle
+        .library()
+        .draft::<MacroMeta>(target.expect("Farm"))
+        .expect("draft");
+    draft.value.hotkey = hotkey;
+    assert!(app.commit_ops(
+        vec![
+            Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Mine"), mine),
+            Op::update(draft),
+        ],
+        &Path::root(),
+    ));
+    app.refresh_derived();
+    app.ensure_draft();
+    app.ensure_meta_draft();
+    (app, dir)
+}
+
+fn fire_shared_hotkey(app: &mut SqyreApp) {
+    app.fired_queue
+        .lock()
+        .extend([EntityName::new("Farm"), EntityName::new("Mine")]);
+    app.drain_fired();
+}
+
+/// A run's Prompt, asked from a job as a run asks it.
+fn ask_prompt(app: &mut SqyreApp) -> JobId {
+    let service = app.prompt_service.clone();
+    let question = sqyre_domain::PromptQuestion {
+        label: "Amount".into(),
+        variable_name: EntityName::new("amount"),
+        kind: PromptQuestionKind::Text,
+    };
+    let job = app
+        .jobs
+        .spawn(move || service.ask("How many", &[question], &StopSignal::never()));
+    while app.prompt_service.pending().is_none() {
+        std::thread::yield_now();
+    }
+    app.sync_prompt();
+    job
+}
+
+/// Wait for a cancelled Prompt to go: the run waiting on it takes it
+/// down from its own thread.
+fn prompt_gone(app: &SqyreApp) {
+    let start = std::time::Instant::now();
+    while app.prompt_service.pending().is_some() {
+        assert!(
+            start.elapsed().as_secs() < 5,
+            "the Prompt was not cancelled"
+        );
+        std::thread::yield_now();
+    }
+}
+
+/// The app's way of opening each surface, over the Macros page.
+fn open_one(app: &mut SqyreApp, surface: Surface) {
+    let farm = app.selected_macro.expect("Farm");
+    match surface {
+        Surface::TreePopup => app.open_path(&TreePopup::Delays.path()),
+        Surface::Logs => {
+            let action = app.selected_action.expect("an action");
+            app.open_path(&Path::action(action).child(Segment::Named("logs")));
+        }
+        Surface::Palette => app.open_path(&palette_path()),
+        Surface::Chooser => fire_shared_hotkey(app),
+        Surface::KeyRecorder => app.begin_key_record(KeyRecordOrigin::Action(Vec::new()), false),
+        Surface::DeletePrompt => app.run_command(&Path::macro_(farm), Command::Delete),
+        Surface::ReplacePrompt => app.request_replace(
+            PendingRename::Macro {
+                id: farm,
+                to: EntityName::new("Mine"),
+            },
+            Path::macro_(farm),
+        ),
+        Surface::RunPrompt => {
+            ask_prompt(app);
+        }
+        // The Data page's own, egui's own, and the one that needs
+        // the OS hooks: each has its own test or none here.
+        Surface::WindowPicker | Surface::Menu | Surface::Recording => {
+            unreachable!("not opened on this page")
+        }
+    }
+}
+
+const ON_THE_MACROS_PAGE: [Surface; 8] = [
+    Surface::TreePopup,
+    Surface::Logs,
+    Surface::Palette,
+    Surface::Chooser,
+    Surface::KeyRecorder,
+    Surface::DeletePrompt,
+    Surface::ReplacePrompt,
+    Surface::RunPrompt,
+];
+
+/// The rule has no exceptions: whichever surface is open, opening any
+/// other closes it.
+#[test]
+fn opening_any_surface_closes_the_one_that_was_open() {
+    for first in ON_THE_MACROS_PAGE {
+        for second in ON_THE_MACROS_PAGE {
+            if first == second {
+                continue;
+            }
+            let (mut app, _dir) = shared_hotkey_app();
+            open_one(&mut app, first);
+            assert_eq!(open(&app), [first], "{first:?} opened");
+            open_one(&mut app, second);
+            if first == Surface::RunPrompt {
+                prompt_gone(&app);
+            }
+            assert_eq!(open(&app), [second], "{second:?} over {first:?}");
+            assert_eq!(
+                app.bridges.chords.is_suspended(),
+                second == Surface::KeyRecorder,
+                "hotkeys wait only for an open recorder ({second:?} over {first:?})"
+            );
+            app.close_surface(Surface::RunPrompt);
+        }
+    }
+}
+
+/// The recorder opened from inside the Hotkey popup stands over it,
+/// and the popup is there when it closes.
+#[test]
+fn a_surface_opened_from_inside_another_keeps_it() {
+    let (mut app, _dir) = shared_hotkey_app();
+    app.open_path(&TreePopup::Hotkey.path());
+    let record = macro_settings_path()
+        .child(Segment::Named("Trigger"))
+        .child(Segment::Field("hotkey"))
+        .child(Segment::Field("record"));
+    app.apply(vec![Intent::Edited(record)]);
+    assert_eq!(open(&app), [Surface::TreePopup, Surface::KeyRecorder]);
+    app.close_surface(Surface::KeyRecorder);
+    assert_eq!(open(&app), [Surface::TreePopup]);
+}
+
+/// A run that reaches a Prompt while its Logs are followed closes
+/// them, and cancels a delete that was waiting.
+#[test]
+fn a_run_prompt_closes_logs_and_cancels_a_waiting_delete() {
+    for waiting in [Surface::Logs, Surface::DeletePrompt] {
+        let (mut app, _dir) = shared_hotkey_app();
+        open_one(&mut app, waiting);
+        let job = ask_prompt(&mut app);
+        assert_eq!(open(&app), [Surface::RunPrompt], "over {waiting:?}");
+        assert_eq!(app.handle.library().macros().len(), 2, "nothing deleted");
+        app.apply(vec![
+            Intent::Close(crate::view::overlays::run_prompt_path()),
+        ]);
+        let answer = loop {
+            if let Some(answer) = app.jobs.drain::<Result<PromptOutcome, PromptError>>(job) {
+                break answer.expect("asked");
+            }
+            std::thread::yield_now();
+        };
+        assert_eq!(answer, PromptOutcome::Cancelled);
+        assert!(open(&app).is_empty(), "nothing comes back");
+    }
+}
+
+/// The hotkey chooser opens by itself and still closes what was open.
+#[test]
+fn the_hotkey_chooser_closes_a_waiting_rename() {
+    let (mut app, _dir) = shared_hotkey_app();
+    open_one(&mut app, Surface::ReplacePrompt);
+    fire_shared_hotkey(&mut app);
+    assert_eq!(open(&app), [Surface::Chooser]);
+    let names = app.handle.library().macros().len();
+    assert_eq!(names, 2, "the rename was cancelled");
+}
+
+/// A row menu is egui's to hold: opening one over the page closes
+/// Logs, and opening one of the app's surfaces closes the menu.
+#[test]
+fn a_row_menu_and_the_apps_surfaces_close_each_other() {
+    let (app, _dir) = shared_hotkey_app();
+    let action = app.selected_action.expect("an action");
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let logs = Path::action(action).child(Segment::Named("logs"));
+    harness.state_mut().open_path(&logs);
+    harness.run_steps(2);
+    assert_eq!(open(harness.state()), [Surface::Logs]);
+    harness.secondary_click_largest_label_containing("Mine");
+    harness.run_steps(2);
+    assert!(harness.has_label("Duplicate"), "the row menu opened");
+    assert!(open(harness.state()).is_empty(), "the menu closed Logs");
+
+    harness.state_mut().open_path(&logs);
+    harness.run_steps(2);
+    assert!(!harness.has_label("Duplicate"), "Logs closed the row menu");
+    assert_eq!(open(harness.state()), [Surface::Logs]);
+}
+
+/// A choice list opened from inside a tree popup is nested in it.
+#[test]
+fn a_choice_opened_inside_a_popup_keeps_it() {
+    let (app, _dir) = shared_hotkey_app();
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Hotkey");
+    harness.run_steps(3);
+    assert_eq!(open(harness.state()), [Surface::TreePopup]);
+    harness.click_label("Trigger");
+    harness.run_steps(3);
+    assert_eq!(open(harness.state()), [Surface::TreePopup]);
+}
+
+/// The Data page's window picker follows the rule too.
+#[test]
+fn the_window_picker_and_the_palette_close_each_other() {
+    let (mut app, _dir, _, _) = app_with_macro();
+    tagged_macro(&mut app, "Mine", &[]);
+    let game = commit_program(&mut app, "Game");
+    app.show_page(PageKind::Data);
+    app.selected_program = Some(game);
+    app.open_path(&palette_path());
+    app.open_window_picker(game);
+    assert_eq!(open(&app), [Surface::WindowPicker]);
+    app.open_path(&palette_path());
+    assert_eq!(open(&app), [Surface::Palette]);
+}
+
+/// Whatever is open, leaving the page closes it first, and coming
+/// back does not reopen it.
+#[test]
+fn leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none() {
+    for surface in ON_THE_MACROS_PAGE {
+        if surface == Surface::RunPrompt {
+            // The run's, not the page's: it waits on every page.
+            continue;
+        }
+        let (mut app, _dir) = shared_hotkey_app();
+        open_one(&mut app, surface);
+        app.apply(vec![Intent::Select(PageKind::Settings.path())]);
+        assert_eq!(app.page, PageKind::Settings);
+        assert!(open(&app).is_empty(), "leaving closed {surface:?}");
+        app.apply(vec![Intent::Select(PageKind::Macros.path())]);
+        assert!(open(&app).is_empty(), "{surface:?} stays closed");
+    }
+
+    let (app, _dir) = shared_hotkey_app();
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.secondary_click_largest_label_containing("Mine");
+    harness.run_steps(2);
+    assert!(harness.has_label("Duplicate"), "the row menu opens");
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.click_label("Macros");
+    harness.run_steps(2);
+    assert_eq!(harness.state().page, PageKind::Macros);
+    assert!(!harness.has_label("Duplicate"), "the row menu stays closed");
+}

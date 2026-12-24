@@ -590,6 +590,23 @@ impl TreePopup {
         (TreePopup::Tags, "Grouping"),
     ];
 
+    /// The path opening this popup is asked for at.
+    pub fn path(self) -> Path {
+        Path::named(match self {
+            TreePopup::AddAction => "add-action",
+            TreePopup::Delays => "delays",
+            TreePopup::Hotkey => "hotkey",
+            TreePopup::Tags => "tags",
+        })
+    }
+
+    /// The popup `path` asks to open.
+    pub fn from_path(path: &Path) -> Option<Self> {
+        [Self::AddAction, Self::Delays, Self::Hotkey, Self::Tags]
+            .into_iter()
+            .find(|popup| popup.path() == *path)
+    }
+
     /// The button's name.
     fn label(self) -> &'static str {
         match self {
@@ -636,8 +653,10 @@ impl TreePopup {
             &mut now,
             contents,
         );
-        if now != was {
-            *open = now.then_some(self);
+        if now && !was {
+            cx.intent(Intent::Open(self.path()));
+        } else if was && !now {
+            *open = None;
         }
     }
 }

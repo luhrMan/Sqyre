@@ -5,6 +5,7 @@ use sqyre_ui::{
     glyph, name_matches, ButtonIcon, Command, ImageViewState, Intent, Path, Segment, ShowCx, View,
 };
 
+use crate::view::macros::TreePopup;
 use crate::view::PageKind;
 
 /// The command palette's path: its `Open`/`Close` and its picks
@@ -610,6 +611,12 @@ impl View for LogsWindowView<'_> {
     }
 }
 
+/// The path a row menu or choice list opened from the page is
+/// reported at (`surfaces.md`).
+pub fn menu_path() -> Path {
+    Path::named("menu")
+}
+
 /// The key recorder's prompt contents (`recording-input.md`):
 /// the chord last pressed in words (empty until a key goes
 /// down), and whether Save is enabled.
@@ -643,12 +650,19 @@ pub struct ShellOverlaysView<'a> {
     /// A popup of the action tree's toolbar is open: it owns the
     /// keys the shortcuts would take.
     pub popup_open: bool,
+    /// A macro is running: Add Action's shortcut does nothing.
+    pub running: bool,
     pub selected_path: Option<Path>,
     pub page: PageKind,
 }
 
 impl View for ShellOverlaysView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // A row menu or choice list opened from the page: egui holds
+        // it, so the app learns of it here.
+        if (self.logs.is_some() || self.popup_open) && cx.menu_over_page() {
+            cx.intent(Intent::Open(menu_path()));
+        }
         let presses = cx.key_presses();
         let prompt_open = self.prompt.is_some();
         let blocked = self.suspended || prompt_open || self.chooser_rows.is_some();
@@ -694,8 +708,8 @@ impl View for ShellOverlaysView<'_> {
                 cx.intent(Intent::Run(Path::root(), Command::Undo));
             } else if presses.redo {
                 cx.intent(Intent::Run(Path::root(), Command::Redo));
-            } else if presses.add_action {
-                cx.intent(Intent::Open(Path::named("add-action")));
+            } else if presses.add_action && !self.running {
+                cx.intent(Intent::Open(TreePopup::AddAction.path()));
             } else if presses.delete {
                 if let Some(path) = &self.selected_path {
                     cx.intent(Intent::Run(path.clone(), Command::Delete));

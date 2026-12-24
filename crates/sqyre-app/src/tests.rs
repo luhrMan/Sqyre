@@ -8,10 +8,8 @@ use sqyre_persist::{DataDir, LibraryHandle, Op, Settings};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
-use crate::confirms::PendingDelete;
 use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
-use crate::view::macros::{MacroListRow, TreePopup};
-use crate::view::overlays::ChooserRow;
+use crate::view::macros::MacroListRow;
 use crate::view::PageKind;
 use crate::{env, SqyreApp};
 
@@ -725,64 +723,6 @@ fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
         ),
         "the setting saved while the Data Editor page shows: {:?}",
         loaded.runtime.panic_key
-    );
-}
-
-/// Leaving a page closes every surface of the page it leaves —
-/// the palette, the chooser, Add Action, a delete confirm and an
-/// egui row menu — and coming back reopens none (surfaces.md).
-#[test]
-fn leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none() {
-    let (app, _dir, _macro_id, _action_id) = app_with_macro();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.secondary_click_largest_label_containing("Farm");
-    harness.run_steps(2);
-    assert!(harness.has_label("Duplicate"), "the row menu opens");
-    {
-        let state = harness.state_mut();
-        state.palette_open = true;
-        state.tree_popup = Some(TreePopup::AddAction);
-        state
-            .chooser_queue
-            .push(EntityName::<kind::Macro>::new("Farm"));
-        state
-            .chooser_rows
-            .push(ChooserRow::Macro("Farm".to_string()));
-        state.pending_delete = Some(PendingDelete {
-            path: Path::root(),
-            message: "Delete Farm?".to_string(),
-        });
-        state.logs_open = true;
-    }
-    harness.click_label("Settings");
-    harness.run_steps(2);
-    assert_eq!(harness.state().page, PageKind::Settings);
-    {
-        let state = harness.state();
-        assert!(!state.palette_open, "leaving closed the palette");
-        assert!(state.tree_popup.is_none(), "leaving closed Add Action");
-        assert!(
-            state.chooser_queue.is_empty() && state.chooser_rows.is_empty(),
-            "leaving closed the chooser"
-        );
-        assert!(
-            state.pending_delete.is_none(),
-            "leaving cancelled the delete confirm"
-        );
-        assert!(!state.logs_open, "leaving closed Logs");
-    }
-    harness.click_label("Macros");
-    harness.run_steps(2);
-    assert_eq!(harness.state().page, PageKind::Macros);
-    assert!(
-        !harness.has_label("Duplicate"),
-        "the row menu does not reopen on return"
-    );
-    let state = harness.state();
-    assert!(
-        !state.palette_open && state.tree_popup.is_none() && state.pending_delete.is_none(),
-        "no surface reopened on return"
     );
 }
 
