@@ -66,24 +66,6 @@ impl Press {
     pub const fn new(input: PressInput, state: PressState) -> Self {
         Self { input, state }
     }
-
-    /// The release that pairs with this press when it is a Down.
-    pub fn matching_release(self) -> Option<Self> {
-        self.state.is_down().then_some(Self {
-            state: PressState::Up,
-            ..self
-        })
-    }
-
-    /// `other` presses the same input the opposite way (Down ↔ Up; Tap does
-    /// not pair).
-    pub fn pairs_with(self, other: Self) -> bool {
-        self.input == other.input
-            && matches!(
-                (self.state, other.state),
-                (PressState::Down, PressState::Up) | (PressState::Up, PressState::Down)
-            )
-    }
 }
 
 impl fmt::Display for Press {
@@ -179,18 +161,6 @@ mod tests {
             yaml(Press::new(PressInput::Key(Key::E), PressState::Down)),
             "key: e\nstate: down\n"
         );
-    }
-
-    #[test]
-    fn a_down_pairs_with_the_up_of_the_same_input() {
-        let a_down = Press::new(PressInput::Key(Key::A), PressState::Down);
-        let a_up = a_down.matching_release().unwrap();
-        assert_eq!(a_up.state, PressState::Up);
-        assert!(a_down.pairs_with(a_up) && a_up.pairs_with(a_down));
-        let left_up = Press::new(PressInput::Button(MouseButton::Left), PressState::Up);
-        assert!(!a_down.pairs_with(left_up));
-        let tap = Press::new(PressInput::Key(Key::A), PressState::Tap);
-        assert!(tap.matching_release().is_none() && !tap.pairs_with(a_up));
     }
 
     #[test]

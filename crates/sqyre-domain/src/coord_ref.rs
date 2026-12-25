@@ -329,14 +329,6 @@ impl CoordRef<kind::SearchArea> {
             cells: Some(cells),
         })
     }
-
-    /// The selected cells, when the reference names some.
-    pub fn cell_selection(&self) -> Option<&CellSelection> {
-        match self {
-            Self::Entity(AreaTarget { cells, .. }) => cells.as_ref(),
-            _ => None,
-        }
-    }
 }
 
 impl<K: CoordEntity> fmt::Debug for CoordRef<K> {
@@ -458,12 +450,6 @@ mod tests {
             "EntityRef(\"G~S\")"
         );
         assert!(Point::default().is_unset());
-        assert_eq!(
-            Area::parse("G~A@1,1-1,2").cell_selection().map(|c| c.len()),
-            Some(2)
-        );
-        assert_eq!(Area::parse("G~A").cell_selection(), None);
-        assert_eq!(Area::parse("{v}").cell_selection(), None);
     }
 
     fn renamed(target: EntityTarget, new_name: &str) -> EntityChange {

@@ -65,7 +65,7 @@ pub use action::meta::{
 pub use atlas::{assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasNode, AtlasPos, NavDir};
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
-pub use color::{format_hex_color, normalize_hex_rgb, parse_hex_color, ColorSource, Rgb};
+pub use color::{normalize_hex_rgb, parse_hex_color, ColorSource, Rgb};
 pub use coord_ref::{AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget};
 pub use count::{Count, CountError};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
@@ -75,9 +75,7 @@ pub use entity_refs::{
 };
 pub use expr::{evaluate_expression, numeric_to_scalar};
 pub use expr_error::{ExprError, ResolveError};
-pub use grid::{
-    cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
-};
+pub use grid::{grid_cell_rect, grid_item_placements, CellSelection, GridPlacement};
 pub use item_ref::{ItemRef, ItemTarget};
 pub use item_sort::{
     expand_image_search_targets, item_matches_tag_filters, ordered_catalog_items,

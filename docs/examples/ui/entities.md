@@ -94,8 +94,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-domain/src/entity_refs.rs::run_macro_follows_its_macro_spelled_in_another_case`
 - the one where a Navigate Select names program "game" and atlas "grid", and the atlas "Grid" in "Game" is renamed to "Map" → the atlas reference is renamed  
   `Test: crates/sqyre-domain/src/entity_refs.rs::navigate_select_follows_its_atlas_spelled_in_another_case`
-- the one where a Run Macro names "STRASSE" and the macro "Straße" reads the screen → the caller needs screen capture too  
-  `Test: crates/sqyre-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
+- the one where a Run Macro names "STRASSE" and the macro is named "Straße" → the caller runs Straße's actions  
+  `Test: crates/sqyre-executor/src/run/tests.rs::run_macro_finds_its_macro_by_name_key`
 - the one where a macro named "demo" is imported while "DEMO" exists → it is saved as "demo 2"  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::an_import_gets_a_free_name_in_both_builders`
 - the one where a program holds items "bag", "Apple" and "Bag" → they load in the order Apple, Bag, bag, and Bag and bag are reported as one name twice; an item written as "Bag" twice does not load  

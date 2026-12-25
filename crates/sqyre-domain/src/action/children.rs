@@ -8,13 +8,6 @@ impl ActionKind {
         self.action_type().is_branch()
     }
 
-    pub fn is_detection(&self) -> bool {
-        matches!(
-            self,
-            Self::ImageSearch(_) | Self::Ocr(_) | Self::FindPixel(_)
-        )
-    }
-
     /// [`ActionType::has_else`].
     pub fn has_else(&self) -> bool {
         self.action_type().has_else()
@@ -135,7 +128,6 @@ mod tests {
     fn detection_flags_only_searches() {
         for key in ["imagesearch", "ocr", "findpixel"] {
             let mut k = kind(key);
-            assert!(k.is_detection(), "{key}");
             assert!(k.has_else(), "{key}");
             assert!(k.detection().is_some(), "{key}");
             assert!(k.detection_mut().is_some(), "{key}");
@@ -144,13 +136,12 @@ mod tests {
         }
         for key in ["conditional", "loop", "wait"] {
             let mut k = kind(key);
-            assert!(!k.is_detection(), "{key}");
             assert!(k.detection().is_none(), "{key}");
             assert!(k.detection_mut().is_none(), "{key}");
         }
         // Conditional is not a detection but still exposes an else folder.
         let conditional = kind("conditional");
-        assert!(!conditional.is_detection());
+        assert!(conditional.detection().is_none());
         assert!(conditional.has_else());
         assert!(conditional.else_actions().is_some());
         assert!(!kind("loop").has_else());

@@ -286,18 +286,8 @@ impl Action {
         Ok(())
     }
 
-    /// Move `source_id` into list `at` at `slot`. Rejects self-drops and
-    /// dropping a node into its own descendant.
-    pub fn move_action(
-        &mut self,
-        source_id: EntityId<kind::Action>,
-        at: TreeNodeRef,
-        slot: InsertSlot,
-    ) -> Result<(), TreeError> {
-        self.move_actions(&[source_id], at, slot)
-    }
-
-    /// Move several nodes into list `at` at `slot`, preserving `source_ids` order.
+    /// Move nodes into list `at` at `slot`, preserving `source_ids` order. Refuses
+    /// a drop onto a source and into a source's own descendant.
     ///
     /// Removes every source first, then inserts so sequential Before/After slots do not
     /// reverse relative order. Skips this node (the tree's root) and duplicate ids.
@@ -477,14 +467,6 @@ impl Action {
         Some((sources, at, slot))
     }
 
-    /// Shift `ids` one slot among their shared siblings. Returns whether the tree changed.
-    pub fn nudge_siblings(&mut self, ids: &[EntityId<kind::Action>], up: bool) -> bool {
-        let Some((sources, at, slot)) = self.sibling_nudge_plan(ids, up) else {
-            return false;
-        };
-        self.move_actions(&sources, at, slot).is_ok()
-    }
-
     pub fn walk<F: FnMut(&Action)>(&self, f: &mut F) {
         f(self);
         for child in self.children() {
@@ -579,7 +561,6 @@ fn resolve_slot_around_moving_sources(
 mod tests {
     use crate::ActionFlags;
     use crate::Conditional;
-    use crate::Loop;
     use crate::Millis;
     use crate::{
         kind, root_loop, Action, ActionKind, ActionType, Condition, DetectionBranch, EntityId,
@@ -665,12 +646,12 @@ mod tests {
     }
 
     #[test]
-    fn move_action_reorders_siblings() {
+    fn move_actions_reorders_siblings() {
         let a = EntityId::new();
         let b = EntityId::new();
         let c = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c)]);
-        root.move_action(c, TreeNodeRef::Action(root.id), InsertSlot::Before(a))
+        root.move_actions(&[c], TreeNodeRef::Action(root.id), InsertSlot::Before(a))
             .unwrap();
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![c, a, b]);
@@ -702,46 +683,55 @@ mod tests {
         assert_eq!(ids, vec![c, d, a, b]);
     }
 
+    /// Moves `ids` one place as Alt+Up/Down does: plan, then move.
+    fn nudge(root: &mut Action, ids: &[EntityId<kind::Action>], up: bool) -> bool {
+        let Some((sources, at, slot)) = root.sibling_nudge_plan(ids, up) else {
+            return false;
+        };
+        root.move_actions(&sources, at, slot).is_ok()
+    }
+
     #[test]
-    fn nudge_siblings_swaps_with_neighbor() {
+    fn a_nudge_swaps_with_the_neighbor() {
         let a = EntityId::new();
         let b = EntityId::new();
         let c = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c)]);
-        assert!(root.nudge_siblings(&[b], true));
+        assert!(nudge(&mut root, &[b], true));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![b, a, c]);
-        assert!(root.nudge_siblings(&[b], false));
+        assert!(nudge(&mut root, &[b], false));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![a, b, c]);
     }
 
     #[test]
-    fn nudge_siblings_noop_at_ends() {
+    fn a_nudge_stops_at_the_ends() {
         let a = EntityId::new();
         let b = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b)]);
-        assert!(!root.nudge_siblings(&[a], true));
-        assert!(!root.nudge_siblings(&[b], false));
-        assert!(!root.nudge_siblings(&[root.id], false));
+        assert!(!nudge(&mut root, &[a], true));
+        assert!(!nudge(&mut root, &[b], false));
+        let root_id = root.id;
+        assert!(!nudge(&mut root, &[root_id], false));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![a, b]);
     }
 
     #[test]
-    fn nudge_siblings_moves_contiguous_block() {
+    fn a_nudge_moves_a_block_together() {
         let a = EntityId::new();
         let b = EntityId::new();
         let c = EntityId::new();
         let d = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b), wait(c), wait(d)]);
-        assert!(root.nudge_siblings(&[b, c], false));
+        assert!(nudge(&mut root, &[b, c], false));
         let ids: Vec<_> = root.children().iter().map(|x| x.id).collect();
         assert_eq!(ids, vec![a, d, b, c]);
     }
 
     #[test]
-    fn nudge_siblings_else_branch() {
+    fn a_nudge_works_in_an_else_branch() {
         let detection_id = EntityId::new();
         let then_id = EntityId::new();
         let else_a = EntityId::new();
@@ -763,7 +753,7 @@ mod tests {
             wait(else_b),
         )
         .unwrap();
-        assert!(root.nudge_siblings(&[else_b], true));
+        assert!(nudge(&mut root, &[else_b], true));
         let else_ids: Vec<_> = root.children()[0]
             .else_children()
             .expect("else branch")
@@ -781,7 +771,11 @@ mod tests {
         let ghost = EntityId::new();
         let mut root = root_loop(vec![wait(a), wait(b)]);
         let err = root
-            .move_action(a, TreeNodeRef::Action(root.id), InsertSlot::Before(ghost))
+            .move_actions(
+                &[a],
+                TreeNodeRef::Action(root.id),
+                InsertSlot::Before(ghost),
+            )
             .unwrap_err();
         assert_eq!(err, TreeError::BeforeSiblingNotFound);
         let ids: Vec<_> = root.children().iter().map(|c| c.id).collect();
@@ -789,22 +783,23 @@ mod tests {
     }
 
     #[test]
-    fn move_action_rejects_into_self_descendant() {
-        let branch_id = EntityId::new();
-        let child_id = EntityId::new();
-        let mut root = root_loop(vec![Action {
-            id: branch_id,
-            flags: ActionFlags::default(),
-            kind: ActionKind::Loop(Loop {
-                name: "inner".into(),
-                count: Some(crate::Count::Times(1)),
-                condition: None,
-                subactions: vec![wait(child_id)],
-            }),
-        }]);
-        assert!(root
-            .move_action(branch_id, TreeNodeRef::Action(branch_id), InsertSlot::Last)
-            .is_err());
+    fn an_action_does_not_move_into_itself_or_what_it_holds() {
+        let mut outer = Action::blank(ActionType::Loop);
+        let inner = Action::blank(ActionType::Loop);
+        let (outer_id, inner_id) = (outer.id, inner.id);
+        outer.children_mut().expect("branch").push(inner);
+        let mut root = root_loop(vec![outer]);
+        let before = root.clone();
+        for (into, refused) in [
+            (outer_id, TreeError::DropOntoSelf),
+            (inner_id, TreeError::DropIntoDescendant),
+        ] {
+            let err = root
+                .move_actions(&[outer_id], TreeNodeRef::Action(into), InsertSlot::Last)
+                .unwrap_err();
+            assert_eq!(err, refused);
+            assert_eq!(root, before);
+        }
     }
 
     /// An Else branch's actions stay until its action is deleted
@@ -896,7 +891,7 @@ mod tests {
         let before = root.clone();
 
         let err = root
-            .move_action(key_id, TreeNodeRef::Action(root_id), InsertSlot::Last)
+            .move_actions(&[key_id], TreeNodeRef::Action(root_id), InsertSlot::Last)
             .unwrap_err();
         assert_eq!(
             err,

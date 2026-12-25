@@ -66,7 +66,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a Press names the wheel, a Scroll names no direction, and one says "up" or "left" → the Press does not load; the Scroll turns down, then up; "left" does not load  
   `Test: crates/sqyre-domain/src/action/model.rs::scroll_is_its_own_action_not_a_pressed_button`
-- the one where Add Action inserts a Press → it taps the left mouse button and has no release paired below it  
+- the one where Add Action inserts a Press → it taps the left mouse button  
   `Test: crates/sqyre-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
 - the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  
   `Test: crates/sqyre-domain/src/action/press.rs::a_press_names_one_key_or_one_button`

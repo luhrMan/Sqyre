@@ -58,17 +58,6 @@ impl ScalarValue {
         }
     }
 
-    /// Convert to a YAML value (used by persist program codecs).
-    pub fn to_yaml_value(&self) -> serde_yaml::Value {
-        match self {
-            Self::Null => serde_yaml::Value::Null,
-            Self::Bool(b) => serde_yaml::Value::Bool(*b),
-            Self::Int(i) => serde_yaml::Value::Number((*i).into()),
-            Self::Float(f) => serde_yaml::Value::Number(serde_yaml::Number::from(*f)),
-            Self::String(s) => serde_yaml::Value::String(s.clone()),
-        }
-    }
-
     /// The literal integer this value is, when it is one: an
     /// `Int`, or a `Float` rounded. Text (`{var}`, expressions)
     /// and booleans are not literals.
@@ -88,11 +77,6 @@ impl ScalarValue {
             Self::Float(f) => f.to_string(),
             Self::String(s) => s.clone(),
         }
-    }
-
-    /// True when a ForEachRow row bound (or similar) was present in YAML.
-    pub fn is_set(&self) -> bool {
-        !matches!(self, Self::Null)
     }
 
     pub fn is_null(&self) -> bool {
@@ -132,11 +116,6 @@ pub const PROGRAM_DELIMITER: &str = "~";
 /// values (thin border widths, 0–1 ratios) and over-fires on large magnitudes.
 pub fn f32_changed(a: f32, b: f32) -> bool {
     (a - b).abs() > f32::EPSILON * a.abs().max(b.abs())
-}
-
-/// [`f32_changed`] for `f64` fields (e.g. match-tolerance ratios).
-pub fn f64_changed(a: f64, b: f64) -> bool {
-    (a - b).abs() > f64::EPSILON * a.abs().max(b.abs())
 }
 
 /// Seeded `General` program holding well-known Points, Search Areas, and Collections.
@@ -193,8 +172,6 @@ mod tests {
             ScalarValue::Float(1.5),
             ScalarValue::String("{x}".into()),
         ] {
-            let y = v.to_yaml_value();
-            assert_eq!(ScalarValue::from_yaml_value(&y), v);
             let ser = serde_yaml::to_value(&v).unwrap();
             let de: ScalarValue = serde_yaml::from_value(ser).unwrap();
             assert_eq!(de, v);
@@ -213,9 +190,5 @@ mod tests {
         // Large magnitudes: one-ULP noise at 1024 stays clean.
         assert!(!f32_changed(1024.0, 1024.0 + f32::EPSILON * 1024.0));
         assert!(f32_changed(1024.0, 1024.0 + f32::EPSILON * 4096.0));
-        // At 0.9 one ULP is EPSILON/2 — below the 0.9·EPSILON threshold — while
-        // two ULPs must register.
-        assert!(f64_changed(0.9, 0.9 + f64::EPSILON));
-        assert!(!f64_changed(0.9, 0.9 + f64::EPSILON / 2.0));
     }
 }

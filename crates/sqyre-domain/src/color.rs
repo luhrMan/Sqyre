@@ -112,11 +112,6 @@ impl<'de> Deserialize<'de> for ColorSource {
     }
 }
 
-/// Format RGBA as `#rrggbb` (alpha ignored).
-pub fn format_hex_color(rgba: [u8; 4]) -> String {
-    format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2])
-}
-
 /// Strip `#` and leading AA when 8 hex digits; return lowercase RGB body.
 ///
 /// Does not validate length — callers that need a real color should use
@@ -195,10 +190,5 @@ mod tests {
             let c: ColorSource = serde_yaml::from_str(text).unwrap();
             assert_eq!(serde_yaml::to_string(&c).unwrap().trim(), back, "{text}");
         }
-    }
-
-    #[test]
-    fn format_roundtrips_rgb() {
-        assert_eq!(format_hex_color([0xab, 0xcd, 0xef, 255]), "#abcdef");
     }
 }

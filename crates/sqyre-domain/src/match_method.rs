@@ -14,18 +14,6 @@ crate::string_enum! {
 }
 
 impl MatchMethod {
-    /// Beginner-friendly combo order (recommended first). Wire/`ALL` stay OpenCV order.
-    pub const UI_ORDER: [Self; 3] = [Self::CcoeffNormed, Self::CcorrNormed, Self::SqdiffNormed];
-
-    /// OpenCV-style name for debug and engine surfaces.
-    pub fn opencv_name(self) -> &'static str {
-        match self {
-            Self::SqdiffNormed => "SQDIFF_NORMED",
-            Self::CcorrNormed => "CCORR_NORMED",
-            Self::CcoeffNormed => "CCOEFF_NORMED",
-        }
-    }
-
     /// Short hover hint for the method combo (optional per-option detail).
     pub fn ui_hint(self) -> &'static str {
         match self {
@@ -68,13 +56,6 @@ mod tests {
         for name in ["sqdiff", "ccorr", "ccoeff"] {
             assert!(serde_yaml::from_str::<MatchMethod>(name).is_err(), "{name}");
         }
-    }
-
-    #[test]
-    fn label_keeps_opencv_names() {
-        assert_eq!(MatchMethod::CcoeffNormed.opencv_name(), "CCOEFF_NORMED");
-        assert_eq!(MatchMethod::SqdiffNormed.opencv_name(), "SQDIFF_NORMED");
-        assert_eq!(MatchMethod::CcorrNormed.opencv_name(), "CCORR_NORMED");
     }
 
     #[test]

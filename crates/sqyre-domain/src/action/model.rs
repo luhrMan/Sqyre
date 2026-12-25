@@ -374,15 +374,6 @@ impl Default for ConditionClause {
     }
 }
 
-/// Accessibility screenshots are refused when closer together than this
-/// (AOSP `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS`).
-/// Keep in step with `MIN_GAP` in `sqyre-android`'s bridge.
-pub const SCREENSHOT_MIN_GAP_MS: NonZeroU32 = NonZeroU32::new(333).unwrap();
-
-/// Unset detection poll interval on Android. At or above [`SCREENSHOT_MIN_GAP_MS`],
-/// so a default wait or repeat loop can use screenshots.
-pub const ANDROID_POLL_INTERVAL_MS: NonZeroU32 = NonZeroU32::new(500).unwrap();
-
 /// How long, and how often, a detection looks before it gives up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
 pub struct WaitTilFoundConfig {
@@ -495,37 +486,6 @@ impl WaitTilFoundConfig {
     /// run's ([`crate::RunOptions::loop_limit`]).
     pub fn max_iterations_or(&self, loop_limit: NonZeroU32) -> NonZeroU32 {
         self.max_iterations.unwrap_or(loop_limit)
-    }
-
-    /// Milliseconds between captures when this config polls.
-    ///
-    /// `None` for a single capture: [`RepeatMode::Once`], or a wait mode whose
-    /// time limit is zero. Wait modes with a time limit use `min(interval,
-    /// limit)`, matching the shell (a limit of 100 ms or less recaptures
-    /// after it, and a longer wait caps its interval to it). Repeat modes
-    /// sleep the interval; the limit only ends the loop.
-    pub fn capture_gap_ms(&self, platform_default: NonZeroU32) -> Option<NonZeroU32> {
-        let interval = self.interval_ms(platform_default);
-        if self.wait_until_found_active() || self.wait_while_found_active() {
-            Some(match self.time_limit() {
-                Some(limit) => {
-                    let ms = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
-                    interval.min(NonZeroU32::new(ms).unwrap_or(NonZeroU32::MIN))
-                }
-                None => interval,
-            })
-        } else if self.is_repeat_while_found() || self.is_repeat_until_found() {
-            Some(interval)
-        } else {
-            None
-        }
-    }
-
-    /// True when the first capture gap is shorter than an accessibility screenshot allows,
-    /// using the Android default poll interval.
-    pub fn needs_fast_capture(&self) -> bool {
-        self.capture_gap_ms(ANDROID_POLL_INTERVAL_MS)
-            .is_some_and(|gap| gap < SCREENSHOT_MIN_GAP_MS)
     }
 }
 
@@ -1715,24 +1675,6 @@ mod tests {
         assert!(serde_yaml::from_str::<PressState>("bogus").is_err());
     }
 
-    #[test]
-    fn a_down_press_inserts_with_its_release_and_pairs_with_it() {
-        let press = |input, state| Action::new(ActionKind::Press(Press::new(input, state)));
-        let shift = PressInput::Key(crate::Key::Shift);
-        let down = press(shift, PressState::Down);
-        let up = down.matching_release().expect("a down has a release");
-        assert_ne!(up.id, down.id);
-        assert_eq!(
-            up.kind,
-            ActionKind::Press(Press::new(shift, PressState::Up))
-        );
-        assert!(down.is_press_pair_of(&up) && up.is_press_pair_of(&down));
-        assert!(!down.is_press_pair_of(&down));
-        let right_up = press(PressInput::Button(MouseButton::Right), PressState::Up);
-        assert!(!down.is_press_pair_of(&right_up));
-        assert!(press(shift, PressState::Tap).matching_release().is_none());
-    }
-
     /// action-tree.md: Navigate Select's select is a press.
     #[test]
     fn a_navigate_select_saves_its_select_as_a_press() {
@@ -1981,16 +1923,10 @@ mod tests {
 
         wait.wait_til_found_seconds = Seconds(Some(0.0));
         assert!(!wait.wait_until_found_active());
-        assert!(wait.capture_gap_ms(ANDROID_POLL_INTERVAL_MS).is_none());
-        assert!(!wait.needs_fast_capture());
 
         wait.wait_til_found_seconds = Seconds(None);
         assert_eq!(wait.time_limit(), None);
         assert!(wait.wait_until_found_active());
-        assert_eq!(
-            wait.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(ANDROID_POLL_INTERVAL_MS)
-        );
     }
 
     #[test]
@@ -2002,70 +1938,6 @@ mod tests {
         assert_eq!(wait.max_iterations_or(ms(100_000)), ms(100_000));
         wait.max_iterations = Some(ms(3));
         assert_eq!(wait.max_iterations_or(ms(100_000)), ms(3));
-    }
-
-    #[test]
-    fn capture_gap_matches_the_shell_sleep() {
-        let unset = WaitTilFoundConfig {
-            repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: Seconds(Some(2.0)),
-            ..Default::default()
-        };
-        assert_eq!(
-            unset.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(ANDROID_POLL_INTERVAL_MS)
-        );
-        assert!(!unset.needs_fast_capture());
-
-        let fast_interval = WaitTilFoundConfig {
-            repeat_mode: RepeatMode::RepeatUntilFound,
-            wait_til_found_interval_ms: Millis(Some(ms(200))),
-            ..Default::default()
-        };
-        assert_eq!(
-            fast_interval.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(ms(200))
-        );
-        assert!(fast_interval.needs_fast_capture());
-
-        let capped = WaitTilFoundConfig {
-            repeat_mode: RepeatMode::WaitWhileFound,
-            wait_til_found_seconds: Seconds(Some(0.2)),
-            ..Default::default()
-        };
-        assert_eq!(
-            capped.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(ms(200))
-        );
-        assert!(capped.needs_fast_capture());
-
-        let slow_timeout = WaitTilFoundConfig {
-            repeat_mode: RepeatMode::WaitUntilFound,
-            wait_til_found_seconds: Seconds(Some(0.4)),
-            ..Default::default()
-        };
-        assert_eq!(
-            slow_timeout.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(ms(400))
-        );
-        assert!(!slow_timeout.needs_fast_capture());
-
-        let at_floor = WaitTilFoundConfig {
-            repeat_mode: RepeatMode::RepeatWhileFound,
-            wait_til_found_interval_ms: Millis(Some(SCREENSHOT_MIN_GAP_MS)),
-            ..Default::default()
-        };
-        assert!(!at_floor.needs_fast_capture());
-
-        let slow_repeat = WaitTilFoundConfig {
-            repeat_mode: RepeatMode::RepeatUntilFound,
-            ..Default::default()
-        };
-        assert_eq!(
-            slow_repeat.capture_gap_ms(ANDROID_POLL_INTERVAL_MS),
-            Some(ANDROID_POLL_INTERVAL_MS)
-        );
-        assert!(!slow_repeat.needs_fast_capture());
     }
 }
 
@@ -2139,10 +2011,6 @@ impl Action {
         self.kind.else_actions_mut()
     }
 
-    pub fn is_detection(&self) -> bool {
-        self.kind.is_detection()
-    }
-
     /// Apply `f` to every child and Else-branch child.
     pub fn for_each_child_mut(&mut self, mut f: impl FnMut(&mut Action)) {
         if let Some(kids) = self.children_mut() {
@@ -2202,28 +2070,6 @@ impl Action {
 
     pub fn display_name(&self) -> String {
         self.kind.display_name()
-    }
-
-    /// If this is a [`PressState::Down`] press, the matching Up action
-    /// (fresh id).
-    ///
-    /// Used when inserting a hold so the release is paired immediately below.
-    pub fn matching_release(&self) -> Option<Action> {
-        match &self.kind {
-            ActionKind::Press(press) => press
-                .matching_release()
-                .map(|release| Action::new(ActionKind::Press(release))),
-            _ => None,
-        }
-    }
-
-    /// True when `other` is the opposite press of the same key or mouse button
-    /// ([`PressState::Down`] ↔ [`PressState::Up`]; Tap does not pair).
-    pub fn is_press_pair_of(&self, other: &Action) -> bool {
-        match (&self.kind, &other.kind) {
-            (ActionKind::Press(a), ActionKind::Press(b)) => a.pairs_with(*b),
-            _ => false,
-        }
     }
 }
 

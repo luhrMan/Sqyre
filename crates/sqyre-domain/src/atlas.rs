@@ -155,11 +155,6 @@ impl AtlasLayout {
         self.nodes.iter().position(|n| n.member.name() == name)
     }
 
-    /// Index of the node with this id, if present.
-    pub fn find_member(&self, id: &AtlasTarget) -> Option<usize> {
-        self.nodes.iter().position(|n| &n.member == id)
-    }
-
     /// Pixel rect of a single cell (1-based). Returns `None` when out of range.
     pub fn cell_rect(&self, pos: AtlasPos) -> Option<(i32, i32, i32, i32)> {
         let node = self.nodes.get(pos.node)?;
@@ -239,26 +234,6 @@ impl AtlasLayout {
             row: row.clamp(1, node.rows.max(1)),
             col: col.clamp(1, node.cols.max(1)),
         }
-    }
-
-    /// Derived neighbor for each cardinal direction from `from`, if any.
-    pub fn neighbor_links(&self, from: usize) -> Vec<(NavDir, usize)> {
-        let dirs = [NavDir::Up, NavDir::Down, NavDir::Left, NavDir::Right];
-        let Some(node) = self.nodes.get(from) else {
-            return Vec::new();
-        };
-        // Probe from the center cell so perpendicular alignment is stable.
-        let probe = AtlasPos {
-            node: from,
-            row: ((node.rows + 1) / 2).max(1),
-            col: ((node.cols + 1) / 2).max(1),
-        };
-        dirs.into_iter()
-            .filter_map(|dir| {
-                let hop = self.find_neighbor(probe, dir)?;
-                Some((dir, hop.node))
-            })
-            .collect()
     }
 
     fn find_neighbor(&self, pos: AtlasPos, dir: NavDir) -> Option<AtlasPos> {
@@ -636,16 +611,17 @@ mod tests {
     }
 
     #[test]
-    fn neighbor_links_report_derived_edges() {
+    fn a_step_off_an_edge_goes_to_the_member_on_that_side() {
         let layout = AtlasLayout::new(vec![
             node("A", (0, 0, 100, 100), 2, 2),
             node("B", (120, 0, 220, 100), 2, 2),
             node("C", (0, 120, 100, 220), 2, 2),
         ]);
-        let links = layout.neighbor_links(0);
-        assert!(links.contains(&(NavDir::Right, 1)));
-        assert!(links.contains(&(NavDir::Down, 2)));
-        assert!(!links.iter().any(|(d, _)| *d == NavDir::Left));
-        assert!(!links.iter().any(|(d, _)| *d == NavDir::Up));
+        let at = |node, row, col| AtlasPos { node, row, col };
+        assert_eq!(layout.step(at(0, 1, 2), NavDir::Right, false), at(1, 1, 1));
+        assert_eq!(layout.step(at(0, 2, 1), NavDir::Down, false), at(2, 1, 1));
+        for dir in [NavDir::Left, NavDir::Up] {
+            assert_eq!(layout.step(at(0, 1, 1), dir, false), at(0, 1, 1));
+        }
     }
 }

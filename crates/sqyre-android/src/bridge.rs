@@ -25,7 +25,8 @@ use std::time::Instant;
 /// Time of the last screenshot that Android accepted.
 static LAST_SHOT: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// Current AOSP minimum gap. Keep in step with `sqyre_domain::SCREENSHOT_MIN_GAP_MS`.
+/// Accessibility screenshots are refused when closer together than this
+/// (AOSP `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS`).
 const MIN_GAP: std::time::Duration = std::time::Duration::from_millis(333);
 
 /// Android 11 refuses a second screenshot for a full second.

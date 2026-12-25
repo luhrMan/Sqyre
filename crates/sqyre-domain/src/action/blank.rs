@@ -158,16 +158,6 @@ impl ActionKind {
             continue_key: Vec::new(),
         })
     }
-
-    /// Wait until the continue chord is pressed (former Pause).
-    pub fn continue_key_wait(message: impl Into<String>, continue_key: Vec<crate::Key>) -> Self {
-        Self::Wait(Wait {
-            mode: WaitMode::ContinueKey,
-            time: Millis(ScalarValue::Int(DEFAULT_WAIT_TIME_MS)),
-            message: message.into(),
-            continue_key,
-        })
-    }
 }
 
 #[cfg(test)]
@@ -306,7 +296,6 @@ mod tests {
                 PressState::Tap
             ))
         );
-        assert!(press.matching_release().is_none());
     }
 
     #[test]

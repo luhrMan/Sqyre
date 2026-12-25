@@ -190,14 +190,14 @@ mod tests {
             "Continue"
         );
         // Continue-key wait with/without message.
-        assert_eq!(
-            ActionKind::continue_key_wait("", Vec::new()).display_name(),
-            "Wait for key"
-        );
-        assert_eq!(
-            ActionKind::continue_key_wait("check map", Vec::new()).display_name(),
-            "Wait: check map"
-        );
+        for (message, name) in [("", "Wait for key"), ("check map", "Wait: check map")] {
+            let wait = ActionKind::Wait(Wait {
+                mode: WaitMode::ContinueKey,
+                message: message.into(),
+                ..Wait::default()
+            });
+            assert_eq!(wait.display_name(), name);
+        }
         // SetVariable lists assigned names, falls back to the bare label.
         assert!(!kind("setvariable").display_name().contains("Set ,"));
         assert_eq!(

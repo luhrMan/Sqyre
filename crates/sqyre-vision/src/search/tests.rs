@@ -80,7 +80,7 @@ fn old_composition(
 fn search_finds_what_the_old_composition_found_for_every_choice() {
     with_search_cache_test_lock(|| {
         let f = fixture();
-        for method in MatchMethod::UI_ORDER {
+        for method in MatchMethod::ALL.iter().copied() {
             let threshold = if method.higher_is_better() { 0.6 } else { 0.4 };
             for percent in [100, 50] {
                 for masked in [false, true] {

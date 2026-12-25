@@ -169,6 +169,21 @@ fn a_sub_macro_runs_with_its_own_variables() {
 }
 
 #[test]
+fn run_macro_finds_its_macro_by_name_key() {
+    let mut h = Harness::new();
+    h.lookup = h.lookup.clone().with(
+        "Straße",
+        Ok(checked(vec![action(ActionKind::Type(Type {
+            text: "hi".into(),
+            delay_ms: Millis(0),
+        }))])),
+    );
+    h.run(vec![run_macro("STRASSE")]).expect("runs");
+    let typed = Event::Sent(Sent::Char('h'));
+    assert!(h.timeline.events().contains(&typed), "Straße's action ran");
+}
+
+#[test]
 fn the_delays_follow_each_action_by_its_kind() {
     let h = Harness::new();
     let mut m = macro_of(vec![

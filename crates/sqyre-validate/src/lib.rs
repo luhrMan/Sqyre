@@ -1382,7 +1382,11 @@ mod tests {
     }
 
     fn continue_key_wait(keys: &[Key]) -> Action {
-        Action::new(ActionKind::continue_key_wait("", keys.to_vec()))
+        Action::new(ActionKind::Wait(sqyre_domain::Wait {
+            mode: WaitMode::ContinueKey,
+            continue_key: keys.to_vec(),
+            ..Default::default()
+        }))
     }
 
     use sqyre_domain::test_support::{blank_with, set_var};
