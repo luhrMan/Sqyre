@@ -28,6 +28,13 @@ fn kept_text(action: &Action) -> Result<String, String> {
     Ok(text)
 }
 
+/// The type of action that one of `segments` is the name of.
+pub(crate) fn type_named_in(segments: &[Segment]) -> Option<ActionType> {
+    let mut types = sqyre_domain::action_type_table().iter();
+    let named = types.find(|meta| segments.contains(&Segment::Named(meta.label)));
+    named.map(|meta| meta.action_type)
+}
+
 /// What Add action adds: the type's default, or blank. A default that
 /// cannot be read is reported and left; the action is blank then.
 pub(crate) fn new_action(core: &Core, action_type: ActionType) -> Action {
@@ -138,15 +145,11 @@ impl ActionDefaults {
     /// Select the type whose default `path` names.
     pub(super) fn select(&mut self, path: &Path) -> bool {
         let section = SettingsSection::ActionDefaults.path();
-        let Some([Segment::Named(name)]) = path.segments().strip_prefix(section.segments()) else {
+        let Some(row @ [_]) = path.segments().strip_prefix(section.segments()) else {
             return false;
         };
-        let named = sqyre_domain::action_type_table()
-            .iter()
-            .find(|meta| meta.label == *name);
-        if let Some(meta) = named {
-            self.selected = meta.action_type;
-        }
+        let named = type_named_in(row);
+        self.selected = named.unwrap_or(self.selected);
         named.is_some()
     }
 

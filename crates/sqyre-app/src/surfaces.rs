@@ -4,6 +4,14 @@
 #[cfg(test)]
 mod tests;
 
+use sqyre_ui::{Path, Segment};
+
+use crate::view::macros::{MacroCenterKind, TreePopup};
+use crate::view::overlays::{
+    chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
+    run_prompt_path, stale_yaml_path,
+};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// Everything Sqyre opens over a page. Tooltips are not here: they
@@ -52,6 +60,32 @@ impl Surface {
         Self::RunPrompt,
     ];
 
+    /// The surface that is opened, closed or confirmed at `path`. A delete's
+    /// prompt is at the path of what it deletes, so it is not among them.
+    pub(crate) fn at(path: &Path) -> Option<Self> {
+        let whole = [
+            (Self::Palette, palette_path()),
+            (Self::Menu, menu_path()),
+            (Self::Chooser, chooser_path()),
+            (Self::Recorded, recorded_path()),
+            (Self::ReplacePrompt, replace_path()),
+            (Self::StaleYaml, stale_yaml_path()),
+            (Self::RestorePrompt, restore_path()),
+            (Self::RunPrompt, run_prompt_path()),
+        ];
+        if let Some((surface, _)) = whole.into_iter().find(|(_, own)| own == path) {
+            Some(surface)
+        } else if TreePopup::from_path(path).is_some() {
+            Some(Self::TreePopup)
+        } else if path.segments().last() == Some(&Segment::Field("window-picker")) {
+            Some(Self::WindowPicker)
+        } else if path.has_named("logs") {
+            Some(Self::Logs)
+        } else {
+            None
+        }
+    }
+
     /// Whether the surface belongs to the page under it, and so
     /// closes when the page is left. A run's Prompt belongs to the
     /// run, and a recording goes on whatever page shows.
@@ -69,6 +103,36 @@ impl SqyreApp {
             if surface != opened && Some(surface) != from {
                 self.close_surface(surface);
             }
+        }
+    }
+
+    /// Open the toolbar popup at `path`, while the toolbar is there.
+    pub(crate) fn open_tree_popup(&mut self, path: &Path) {
+        let toolbar = self.page == PageKind::Macros
+            && self.macros.shows(MacroCenterKind::Tree)
+            && self.macros.selected().is_some();
+        if let Some(popup) = TreePopup::from_path(path).filter(|_| toolbar) {
+            self.opening(Surface::TreePopup, None);
+            self.macros.open_popup(popup);
+        }
+    }
+
+    /// Open the window picker over the form of the program in `path`
+    /// (`data-editor-forms.md`).
+    pub(crate) fn open_window_picker(&mut self, path: &Path) {
+        let page = self.page == PageKind::Data;
+        let program = path.program_id();
+        if let Some(program) = program.filter(|id| page && self.data.can_pick_window(*id)) {
+            self.opening(Surface::WindowPicker, None);
+            self.data.open_window_picker(&self.core.platform, program);
+        }
+    }
+
+    /// Follow the log of the action in `path`.
+    pub(crate) fn open_logs(&mut self, path: &Path) {
+        if let Some(action) = path.action_id() {
+            self.opening(Surface::Logs, None);
+            self.logs.open(action);
         }
     }
 

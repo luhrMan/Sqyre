@@ -7,7 +7,9 @@ mod tests;
 use std::collections::HashSet;
 
 use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEntityKind};
-use sqyre_persist::{InProgram, LiveHolders, Op, Replace, RestoreMode, Settings};
+use sqyre_persist::{
+    InProgram, Library, LibraryHandle, LiveHolders, Op, Replace, RestoreMode, Settings, Writer,
+};
 use sqyre_ui::{Command, Intent, Path};
 
 use crate::core::SettingsStore;
@@ -115,6 +117,36 @@ impl SqyreApp {
             YamlName::Taken => self.request_replace(yaml.rename, yaml.scope),
             YamlName::Refused(problem) => self.core.report.error(yaml.scope, problem),
         }
+    }
+
+    /// Undo the last change, commanded at `path`.
+    pub(crate) fn undo(&mut self, path: &Path) {
+        if !self.ask_before_step(path, Command::Undo, Writer::after_undo) {
+            self.core.undo();
+        }
+    }
+
+    /// Redo what was undone last, commanded at `path`.
+    pub(crate) fn redo(&mut self, path: &Path) {
+        if !self.ask_before_step(path, Command::Redo, Writer::after_redo) {
+            self.core.redo();
+        }
+    }
+
+    /// Ask about the unsaved edits that the library `after` the step has no
+    /// place for.
+    fn ask_before_step(
+        &mut self,
+        path: &Path,
+        command: Command,
+        after: impl FnOnce(&Writer) -> Option<Library>,
+    ) -> bool {
+        let after = match &self.core.library.handle {
+            LibraryHandle::Writable(writer) => after(writer),
+            LibraryHandle::ReadOnly { .. } => None,
+        };
+        let again = Then::Do(Intent::Run(path.clone(), command));
+        after.is_some_and(|after| self.ask_before_losing(&after, again))
     }
 
     /// Rename macro `id` to the name typed.
@@ -234,6 +266,12 @@ impl SqyreApp {
             }
             Err(error) => self.core.report.error(path.clone(), error.to_string()),
         }
+    }
+
+    /// Whether the prompt on show asks to delete what is at `path`.
+    pub(crate) fn asks_to_delete(&self, path: &Path) -> bool {
+        let pending = self.pending_delete.as_ref();
+        pending.is_some_and(|pending| pending.path == *path)
     }
 
     /// The prompt's confirm: rebuild the delete's op from the pending

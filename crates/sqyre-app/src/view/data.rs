@@ -592,8 +592,9 @@ impl View for ProgramFormView<'_> {
         self.name.show(cx);
         match self.draft.as_deref_mut() {
             Some(draft) => {
-                let row_path = self.name.path.child(Segment::Field("running-program"));
-                let picker_path = self.name.path.child(Segment::Field("window-picker"));
+                let program = draft.target().id();
+                let row_path = running_program_path(program);
+                let picker_path = window_picker_path(program);
                 let outcome = cx.running_program_row(
                     &row_path,
                     &draft.value.process_path,

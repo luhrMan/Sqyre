@@ -425,38 +425,27 @@ impl DataPage {
         Some((bucket, program.coordinates.get(&bucket)?))
     }
 
-    /// Select the program, entity or icon variant `path` names. Whether it
-    /// names one.
-    pub(crate) fn select(&mut self, core: &Core, path: &Path) -> bool {
+    /// Select the program, entity or icon variant `path` names.
+    pub(crate) fn select(&mut self, core: &Core, path: &Path) {
         let last = path.segments().last().copied();
         if let Some(entity) = last.and_then(DataSelection::at) {
             if let Some(program) = path.program_id().or(self.selection.program) {
                 self.select_entity(core, program, entity);
             }
-            return true;
-        }
-        match last {
-            Some(Segment::Variant(_)) => {
-                if let Some(DataTarget::Variant(program, item, variant)) = data_target_at(path) {
-                    let item = DataSelection::Item(item);
-                    self.selection = Selection {
-                        program: Some(program),
-                        broken: None,
-                        entity: Some(item),
-                        variant: Some(variant),
-                    };
-                    self.go_to_tab_of(item);
-                }
-                true
+        } else if let Some(DataTarget::Variant(program, item, variant)) = data_target_at(path) {
+            let item = DataSelection::Item(item);
+            self.selection = Selection {
+                program: Some(program),
+                broken: None,
+                entity: Some(item),
+                variant: Some(variant),
+            };
+            self.go_to_tab_of(item);
+        } else if let Some(Segment::Program(id)) = last {
+            if self.selection.program != Some(id) || self.selection.broken.is_some() {
+                self.select_program(id);
+                self.rebuild_lists(core);
             }
-            Some(Segment::Program(id)) => {
-                if self.selection.program != Some(id) || self.selection.broken.is_some() {
-                    self.select_program(id);
-                    self.rebuild_lists(core);
-                }
-                true
-            }
-            _ => false,
         }
     }
 
@@ -539,8 +528,18 @@ impl DataPage {
         }
     }
 
+    /// Make what the New at `path` is for: the middle list's makes an entity
+    /// of the tab, the program list's a program.
+    pub(crate) fn new_at(&mut self, core: &mut Core, path: &Path) {
+        if path.has_named("center") {
+            self.new_entity(core, path);
+        } else {
+            self.new_program(core);
+        }
+    }
+
     /// Make a program and select it.
-    pub(crate) fn new_program(&mut self, core: &mut Core) {
+    fn new_program(&mut self, core: &mut Core) {
         if let Some(made) = entities::new_program(core) {
             self.select_new(made);
         }

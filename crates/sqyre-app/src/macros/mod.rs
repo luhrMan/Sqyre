@@ -22,7 +22,7 @@ use sqyre_domain::{
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
-use sqyre_ui::{Command, Path, Segment, TreeMove, TreeRow};
+use sqyre_ui::{Command, Path, TreeMove, TreeRow};
 
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform, Report};
@@ -114,6 +114,19 @@ pub(crate) enum MacroEdits {
     Settings,
     Variable,
     Yaml,
+}
+
+impl MacroEdits {
+    /// What a form's Save at `path` saves.
+    pub(crate) fn at(path: &Path) -> Self {
+        if path.action_id().is_some() {
+            Self::Action
+        } else if path.variable_id().is_some() {
+            Self::Variable
+        } else {
+            Self::Settings
+        }
+    }
 }
 
 /// What is left to do for edits the page was told to save.
@@ -332,24 +345,13 @@ impl MacroPage {
         self.list.sync_name(library, self.selection.loaded);
     }
 
-    /// Whether `path` names something of the page, which is then selected.
-    pub(crate) fn select(&mut self, path: &Path) -> bool {
-        match path.segments().last() {
-            Some(Segment::Action(id)) => {
-                self.actions.select(vec![*id]);
-                true
-            }
-            Some(Segment::Variable(id)) => {
-                self.variables.select(*id);
-                true
-            }
-            Some(Segment::Named(name)) => {
-                let center = MacroCenterKind::from_path_name(name);
-                self.center = center.unwrap_or(self.center);
-                center.is_some()
-            }
-            _ => false,
-        }
+    pub(crate) fn select_variable(&mut self, id: EntityId<kind::Variable>) {
+        self.variables.select(id);
+    }
+
+    /// Show `center` in the middle.
+    pub(crate) fn show_center(&mut self, center: MacroCenterKind) {
+        self.center = center;
     }
 
     pub(crate) fn place(&self) -> Place {

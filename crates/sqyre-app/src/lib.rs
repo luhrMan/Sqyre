@@ -99,20 +99,15 @@ use palette::{Offer, Palette};
 use request::Request;
 use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
-use settings::action_defaults::new_action;
+use settings::action_defaults::{new_action, type_named_in};
 use settings::SettingsPage;
 use startup::Startup;
 use surfaces::Surface;
-use unsaved::{Answer, Then};
+use unsaved::Answer;
 use updates::UpdateState;
-use view::data::{window_picker_path, DataSelection, DataTab};
-use view::macros::{
-    broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, TreePopup,
-};
-use view::overlays::{
-    chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
-    run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ShellOverlaysView,
-};
+use view::data::{DataSelection, DataTab};
+use view::macros::{broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView};
+use view::overlays::{unsaved_path, ChoicePromptView, ShellOverlaysView};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
 /// Whether hiding the window for an armed capture is possible
@@ -626,50 +621,92 @@ impl SqyreApp {
         hotkey_tags::bind_hotkeys(&mut self.core);
     }
 
-    /// Open a shell surface by its path (the palette, the Add
-    /// Action picker, an action's Logs window).
+    /// Open what is at `path`: a surface, or a reference field's picker.
     fn open_path(&mut self, path: &Path) {
-        if *path == palette_path() {
-            self.opening(Surface::Palette, None);
-            self.palette.open();
-            return;
-        }
-        if *path == menu_path() {
-            self.opening(Surface::Menu, None);
-            return;
-        }
-        if let Some(popup) = TreePopup::from_path(path) {
-            if self.page == PageKind::Macros
-                && self.macros.shows(MacroCenterKind::Tree)
-                && self.macros.selected().is_some()
-            {
-                self.opening(Surface::TreePopup, None);
-                self.macros.open_popup(popup);
+        match Surface::at(path) {
+            Some(Surface::Palette) => {
+                self.opening(Surface::Palette, None);
+                self.palette.open();
             }
-            return;
+            Some(Surface::Menu) => self.opening(Surface::Menu, None),
+            Some(Surface::TreePopup) => self.open_tree_popup(path),
+            Some(Surface::WindowPicker) => self.open_window_picker(path),
+            Some(Surface::Logs) => self.open_logs(path),
+            // These open when something happens, not at a button.
+            Some(
+                Surface::Chooser
+                | Surface::KeyRecorder
+                | Surface::Recording
+                | Surface::Recorded
+                | Surface::DeletePrompt
+                | Surface::ReplacePrompt
+                | Surface::StaleYaml
+                | Surface::RestorePrompt
+                | Surface::RunPrompt,
+            ) => {}
+            None => {
+                let default = self.settings.open_default();
+                self.macros.open_ref_picker(default, path);
+            }
         }
-        // The running program row's window picker: a Popup over
-        // the program form (`data-editor-forms.md`).
-        if path.segments().last() == Some(&Segment::Field("window-picker")) {
-            if let Some(program) = path.program_id() {
-                if self.page == PageKind::Data && self.data.can_pick_window(program) {
-                    self.opening(Surface::WindowPicker, None);
-                    self.data.open_window_picker(&self.core.platform, program);
+    }
+
+    /// Close what is at `path`, which for a question is its Cancel.
+    fn close_path(&mut self, path: &Path) {
+        match Surface::at(path) {
+            Some(
+                surface @ (Surface::Palette
+                | Surface::Chooser
+                | Surface::Recorded
+                | Surface::ReplacePrompt
+                | Surface::StaleYaml
+                | Surface::RestorePrompt
+                | Surface::RunPrompt
+                | Surface::Logs),
+            ) => self.close_surface(surface),
+            Some(Surface::WindowPicker) => {
+                if self.data.picks_window_for() == path.program_id() {
+                    self.close_surface(Surface::WindowPicker);
                 }
             }
-            return;
+            // egui closes the first two itself. The others have controls of
+            // their own.
+            Some(
+                Surface::Menu
+                | Surface::TreePopup
+                | Surface::KeyRecorder
+                | Surface::Recording
+                | Surface::DeletePrompt,
+            ) => {}
+            None if *path == unsaved_path() => self.answer_unsaved(Answer::Cancel),
+            None if self.asks_to_delete(path) => self.close_surface(Surface::DeletePrompt),
+            None => self.macros.close_ref_picker_at(path),
         }
-        if path.has_named("logs") {
-            if let Some(action_id) = path.action_id() {
-                self.opening(Surface::Logs, None);
-                self.logs.open(action_id);
-            }
-            return;
+    }
+
+    /// Carry out what the prompt at `path` asked about.
+    fn confirm_path(&mut self, path: &Path) {
+        match Surface::at(path) {
+            Some(Surface::RunPrompt) => self.run.confirm_prompt(&self.core.platform.prompts),
+            Some(Surface::Recorded) => self.add_recorded(),
+            // The rest of these are not confirmed, but answered with buttons
+            // of their own.
+            Some(
+                Surface::TreePopup
+                | Surface::Logs
+                | Surface::Palette
+                | Surface::WindowPicker
+                | Surface::Menu
+                | Surface::Chooser
+                | Surface::KeyRecorder
+                | Surface::Recording
+                | Surface::DeletePrompt
+                | Surface::ReplacePrompt
+                | Surface::StaleYaml
+                | Surface::RestorePrompt,
+            ) => {}
+            None => self.confirm_delete(path),
         }
-        // A reference field's picker button (`shell.md`): its walk path
-        // sits under the action form (`page/form/…`).
-        self.macros
-            .open_ref_picker(self.settings.open_default(), path);
     }
 
     /// Do what an area asked for, step by step.
@@ -715,37 +752,56 @@ impl SqyreApp {
     }
 
     fn select(&mut self, path: &Path) {
-        if self.page == PageKind::Data && self.data.select(&self.core, path) {
+        let Some(last) = path.segments().last() else {
             return;
-        }
-        if self.settings.select(&self.core.platform, path) || self.macros.select(path) {
-            return;
-        }
-        match path.segments().last() {
-            Some(Segment::Macro(id)) => self.macros.select_macro(&self.core, *id),
-            Some(Segment::Index(index)) => {
-                // A broken program's list row (Data page), likewise
-                // by display-row index: it has no identity, only its
-                // name; selecting it shows its Programs-tab centre.
-                if self.page == PageKind::Data {
-                    self.data.select_broken(*index);
-                    return;
-                }
-                self.macros.select_broken(&self.core, *index);
+        };
+        match (*last, self.page) {
+            (Segment::Named(name), _) => self.show_named(name, path),
+            (Segment::Macro(id), _) => self.macros.select_macro(&self.core, id),
+            (Segment::Action(id), _) => self.macros.select_actions(vec![id]),
+            (Segment::Variable(id), _) => self.macros.select_variable(id),
+            // What does not load has no identity, only its row in the list.
+            (Segment::Index(row), PageKind::Data) => self.data.select_broken(row),
+            (Segment::Index(row), PageKind::Macros | PageKind::Settings) => {
+                self.macros.select_broken(&self.core, row);
             }
-            Some(Segment::Named(name)) => {
-                // A page tab: only landed pages can be selected (the tabs
-                // offered are exactly those). Leaving a page closes its
-                // surfaces first (shell.md, surfaces.md).
-                if let Some(page) = PageKind::from_path_name(name) {
-                    self.show_page(page);
-                }
-                // A Data Editor tab.
-                if let Some(tab) = DataTab::from_path_name(name) {
-                    self.data.show_tab(&self.core, tab);
-                }
-            }
-            _ => {}
+            (
+                Segment::Program(_)
+                | Segment::Item(_)
+                | Segment::Point(_)
+                | Segment::SearchArea(_)
+                | Segment::Mask(_)
+                | Segment::Atlas(_)
+                | Segment::OverlayButton(_)
+                | Segment::Variant(_),
+                PageKind::Data,
+            ) => self.data.select(&self.core, path),
+            (
+                Segment::Program(_)
+                | Segment::Item(_)
+                | Segment::Point(_)
+                | Segment::SearchArea(_)
+                | Segment::Mask(_)
+                | Segment::Atlas(_)
+                | Segment::OverlayButton(_)
+                | Segment::Variant(_),
+                PageKind::Macros | PageKind::Settings,
+            )
+            | (Segment::Field(_), _) => {}
+        }
+    }
+
+    /// Show the page, Data Editor tab, middle view of the Macros page or
+    /// part of Settings that `path` ends with the `name` of.
+    fn show_named(&mut self, name: &str, path: &Path) {
+        if let Some(page) = PageKind::from_path_name(name) {
+            self.show_page(page);
+        } else if let Some(tab) = DataTab::from_path_name(name) {
+            self.data.show_tab(&self.core, tab);
+        } else if let Some(center) = MacroCenterKind::from_path_name(name) {
+            self.macros.show_center(center);
+        } else {
+            self.settings.select(&self.core.platform, path);
         }
     }
 
@@ -837,42 +893,34 @@ impl SqyreApp {
     fn command_enabled(&self, path: &Path, command: Command) -> bool {
         let gate = self.gate();
         let library = self.core.library.handle.library();
+        let of_data = data_target_at(path).is_some();
         match command {
             Command::New => gate.may_change(),
-            Command::Duplicate | Command::Rename | Command::Delete => {
-                // A Data Editor target or broken program by its path,
-                // else the Macros page's.
-                if data_target_at(path).is_some() || path.has_field("broken-program") {
-                    return self.data.may(path, command, library, &gate);
-                }
-                self.macros.may(path, command, library, &gate)
+            Command::Save if self.yaml_shown() => {
+                self.macros.is_unsaved(MacroEdits::Yaml) && gate.may_change()
             }
-            Command::Move | Command::Copy | Command::Cut => {
-                self.macros.may(path, command, library, &gate)
+            Command::Save if of_data => self.data.may(path, command, library, &gate),
+            Command::Duplicate | Command::Rename | Command::Delete
+                if of_data || path.has_field("broken-program") =>
+            {
+                self.data.may(path, command, library, &gate)
             }
-            Command::Save => {
-                if self.yaml_shown() {
-                    return self.macros.is_unsaved(MacroEdits::Yaml) && gate.may_change();
-                }
-                // By path: an action's strip saves its draft, a macro's
-                // strip the meta draft, a variable's strip the variable,
-                // a Data Editor entity's or program's strip the data draft.
-                if data_target_at(path).is_some() {
-                    return self.data.may(path, command, library, &gate);
-                }
-                self.macros.may(path, command, library, &gate)
-            }
+            Command::Save
+            | Command::Duplicate
+            | Command::Rename
+            | Command::Delete
+            | Command::Move
+            | Command::Copy
+            | Command::Cut
+            | Command::RunMacro => self.macros.may(path, command, library, &gate),
             Command::Undo => gate.may_change() && gate.undo.can_undo,
             Command::Redo => gate.may_change() && gate.undo.can_redo,
-            Command::RunMacro => self.macros.may(path, command, library, &gate),
             Command::StopRun => gate.running,
-            Command::DismissWarnings => self
-                .core
-                .report
-                .problems
-                .lock()
-                .iter()
-                .any(|p| p.severity == Severity::Warning),
+            Command::DismissWarnings => {
+                let problems = self.core.report.problems.lock();
+                let mut problems = problems.iter();
+                problems.any(|problem| problem.severity == Severity::Warning)
+            }
         }
     }
 
@@ -881,56 +929,8 @@ impl SqyreApp {
         match intent {
             Intent::Select(path) => self.select(&path),
             Intent::Open(path) => self.open_path(&path),
-            Intent::Close(path) => {
-                if self
-                    .pending_delete
-                    .as_ref()
-                    .is_some_and(|pending| pending.path == path)
-                {
-                    self.close_surface(Surface::DeletePrompt);
-                }
-                if path == palette_path() {
-                    self.close_surface(Surface::Palette);
-                }
-                self.macros.close_ref_picker_at(&path);
-                if path == chooser_path() {
-                    self.close_surface(Surface::Chooser);
-                }
-                let picks_for = self.data.picks_window_for();
-                if picks_for.is_some_and(|program| window_picker_path(program) == path) {
-                    self.close_surface(Surface::WindowPicker);
-                }
-                if path == recorded_path() {
-                    self.close_surface(Surface::Recorded);
-                }
-                if path == replace_path() {
-                    self.close_surface(Surface::ReplacePrompt);
-                }
-                if path == stale_yaml_path() {
-                    self.close_surface(Surface::StaleYaml);
-                }
-                if path == unsaved_path() {
-                    self.answer_unsaved(Answer::Cancel);
-                }
-                if path == restore_path() {
-                    self.close_surface(Surface::RestorePrompt);
-                }
-                if path == run_prompt_path() {
-                    self.close_surface(Surface::RunPrompt);
-                }
-                if path.has_named("logs") {
-                    self.close_surface(Surface::Logs);
-                }
-            }
-            Intent::Confirm(path) => {
-                if path == run_prompt_path() {
-                    self.run.confirm_prompt(&self.core.platform.prompts);
-                } else if path == recorded_path() {
-                    self.add_recorded();
-                } else {
-                    self.confirm_delete(&path);
-                }
-            }
+            Intent::Close(path) => self.close_path(&path),
+            Intent::Confirm(path) => self.confirm_path(&path),
             Intent::Run(path, command) => self.run_command(&path, command),
             Intent::Edited(path) => self.edited(&path),
             Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
@@ -953,50 +953,29 @@ impl SqyreApp {
         if !self.command_enabled(path, command) {
             return;
         }
+        let target = data_target_at(path);
         match command {
             Command::RunMacro => self.launch_selected(),
             Command::StopRun => {
                 self.run.stop(&self.core.platform.bridges.stop);
             }
-            Command::Save => {
-                if self.yaml_shown() {
-                    self.save_yaml(false);
-                    return;
-                }
-                if data_target_at(path).is_some() {
-                    self.save_data_edits(DataEdits::Form);
-                    return;
-                }
-                self.save_macro_edits(if path.action_id().is_some() {
-                    MacroEdits::Action
-                } else if path.variable_id().is_some() {
-                    MacroEdits::Variable
-                } else {
-                    MacroEdits::Settings
-                });
-            }
-            Command::Undo | Command::Redo => {
-                let undo = command == Command::Undo;
-                let after = match &self.core.library.handle {
-                    LibraryHandle::Writable(writer) if undo => writer.after_undo(),
-                    LibraryHandle::Writable(writer) => writer.after_redo(),
-                    LibraryHandle::ReadOnly { .. } => None,
-                };
-                let step = Then::Do(Intent::Run(path.clone(), command));
-                if after.is_some_and(|after| self.ask_before_losing(&after, step)) {
-                    return;
-                }
-                if undo {
-                    self.core.undo();
-                } else {
-                    self.core.redo();
-                }
-            }
+            Command::Save if self.yaml_shown() => self.save_yaml(false),
+            Command::Save if target.is_some() => self.save_data_edits(DataEdits::Form),
+            Command::Save => self.save_macro_edits(MacroEdits::at(path)),
+            Command::Undo => self.undo(path),
+            Command::Redo => self.redo(path),
             Command::Rename => {
-                if let Some(target) = data_target_at(path) {
+                if let Some(target) = target {
                     self.rename_data(target);
                 } else if let Some(id) = self.macros.macro_at(path) {
                     self.rename_macro(id);
+                }
+            }
+            Command::Duplicate => {
+                if let Some(target) = target {
+                    self.data.duplicate(&mut self.core, target);
+                } else {
+                    self.macros.duplicate(&mut self.core, path);
                 }
             }
             Command::Delete => self.request_delete(path),
@@ -1004,39 +983,14 @@ impl SqyreApp {
                 self.macros.copy(&self.core, path);
             }
             Command::Cut => self.cut_actions(path),
+            Command::New if self.page == PageKind::Data => self.data.new_at(&mut self.core, path),
             Command::New => {
-                if self.page == PageKind::Data {
-                    // The centre list's search row New makes an entity
-                    // of the active tab; the program list's, a program.
-                    if path.has_named("center") {
-                        self.data.new_entity(&mut self.core, path);
-                    } else {
-                        self.data.new_program(&mut self.core);
-                    }
-                    return;
-                }
-                // A picker pick names the type in its path; anything
-                // else at the root is a new macro.
-                let picked = path.segments().iter().find_map(|segment| match segment {
-                    Segment::Named(name) => sqyre_domain::action_type_table()
-                        .iter()
-                        .find(|meta| meta.label == *name)
-                        .map(|meta| meta.action_type),
-                    _ => None,
-                });
-                match picked {
-                    Some(action_type) => {
-                        let action = new_action(&self.core, action_type);
-                        self.macros.insert_action(&mut self.core, action);
-                    }
-                    None => self.macros.new_macro(&mut self.core),
-                }
-            }
-            Command::Duplicate => {
-                if let Some(target) = data_target_at(path) {
-                    self.data.duplicate(&mut self.core, target);
+                // A pick in Add action names its type in the path.
+                if let Some(picked) = type_named_in(path.segments()) {
+                    let action = new_action(&self.core, picked);
+                    self.macros.insert_action(&mut self.core, action);
                 } else {
-                    self.macros.duplicate(&mut self.core, path);
+                    self.macros.new_macro(&mut self.core);
                 }
             }
             Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
