@@ -15,11 +15,12 @@
 use std::num::NonZeroU32;
 
 use sqyre_domain::{
-    kind, EntityName, GridSize, MonitorSlot, NameKey, Point, ProgramMeta, Resolution, ScalarValue,
-    SearchArea, TagName,
+    kind, Coordinates, Creatable, Deletable, Entities, EntityName, GridSize, MonitorSlot, NameKey,
+    Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
 };
 use sqyre_persist::{
-    CommitError, InProgram, LibraryHandle, LiveHolders, Op, SaveError, Target, Writer,
+    CommitError, Entity, Held, InProgram, Library, LibraryHandle, LiveHolders, OfProgram, Op,
+    SaveError, Target, Writer,
 };
 use sqyre_ports::{DesktopRect, MonitorLayout};
 
@@ -169,26 +170,26 @@ pub fn seed_general(
         return Ok(());
     };
 
-    let mut ops: Vec<Op> = Vec::new();
+    let mut seeding = Seeding {
+        library: writer.library(),
+        program: program_target,
+        at: resolution,
+        ops: Vec::new(),
+    };
     for (index, rect) in rects.iter().enumerate() {
         let n = index + 1;
         let monitor_slot = slot(n);
         let w = rect.w;
         let h = rect.h;
-        upsert_area(
-            writer,
-            program_target,
-            resolution,
+        seeding.upsert(
+            |at| &at.search_areas,
             &format!("Monitor {n}"),
             area_at(monitor_slot, 0, 0, w, h, 2, 2),
-            &mut ops,
         );
         let side = ((f64::from(w) * f64::from(h)).sqrt() * 0.5).round() as i32;
         let side = side.clamp(1, w.min(h));
-        upsert_area(
-            writer,
-            program_target,
-            resolution,
+        seeding.upsert(
+            |at| &at.search_areas,
             &format!("Monitor {n} Center Square"),
             area_at(
                 monitor_slot,
@@ -199,7 +200,6 @@ pub fn seed_general(
                 1,
                 1,
             ),
-            &mut ops,
         );
         let right = w - 1;
         let bottom = h - 1;
@@ -215,45 +215,34 @@ pub fn seed_general(
             ("Bottom Right Mid", (3 * w) / 4, (3 * h) / 4),
         ];
         for (suffix, x, y) in points {
-            upsert_point(
-                writer,
-                program_target,
-                resolution,
+            seeding.upsert(
+                |at| &at.points,
                 &format!("Monitor {n} {suffix}"),
                 point_at(monitor_slot, x, y),
-                &mut ops,
             );
         }
     }
     // Well-known references, seeded only when absent.
-    ensure_point(
-        writer,
-        program_target,
-        resolution,
+    seeding.ensure(
+        |at| &at.points,
         sqyre_domain::IMAGE_SEARCH_REFERENCE,
         Point {
             monitor: MonitorSlot::FIRST,
             x: text("{foundX}"),
             y: text("{foundY}"),
         },
-        &mut ops,
     );
-    ensure_point(
-        writer,
-        program_target,
-        resolution,
+    seeding.ensure(
+        |at| &at.points,
         sqyre_domain::CELL_COORDINATES,
         Point {
             monitor: MonitorSlot::FIRST,
             x: text("{CellX}"),
             y: text("{CellY}"),
         },
-        &mut ops,
     );
-    ensure_area(
-        writer,
-        program_target,
-        resolution,
+    seeding.ensure(
+        |at| &at.search_areas,
         sqyre_domain::CELL_BOUNDS,
         SearchArea {
             monitor: MonitorSlot::FIRST,
@@ -264,34 +253,13 @@ pub fn seed_general(
             rows: GridSize::ONE,
             cols: GridSize::ONE,
         },
-        &mut ops,
     );
 
     // Prune generated entities past the last monitor.
-    let count = rects.len();
-    if let Some(program) = writer.library().program(&general_key) {
-        if let Some(coordinates) = program.coordinates.get(&resolution) {
-            for (name, _point) in coordinates.points.iter() {
-                if is_generated_beyond(name.as_str(), count) {
-                    if let Some(id) = coordinates.points.id(name.key()) {
-                        if let Some(target) = writer.library().target::<kind::Point>(id) {
-                            ops.push(Op::delete(target));
-                        }
-                    }
-                }
-            }
-            for (name, _area) in coordinates.search_areas.iter() {
-                if is_generated_beyond(name.as_str(), count) {
-                    if let Some(id) = coordinates.search_areas.id(name.key()) {
-                        if let Some(target) = writer.library().target::<kind::SearchArea>(id) {
-                            ops.push(Op::delete(target));
-                        }
-                    }
-                }
-            }
-        }
-    }
+    seeding.prune(|at| &at.points, rects.len());
+    seeding.prune(|at| &at.search_areas, rects.len());
 
+    let ops = seeding.ops;
     if !ops.is_empty() {
         commit(writer, ops, live)?;
     }
@@ -318,133 +286,82 @@ pub fn ensure_temporary_program(
     Ok(())
 }
 
-fn coordinate_point(
-    writer: &Writer,
-    resolution: Resolution,
-    name: &str,
-) -> Option<(sqyre_domain::EntityId<kind::Point>, Point)> {
-    let key = NameKey::of(name);
-    let program = writer
-        .library()
-        .program(&NameKey::of(sqyre_domain::GENERAL_PROGRAM))?;
-    let coordinates = program.coordinates.get(&resolution)?;
-    Some((
-        coordinates.points.id(&key)?,
-        coordinates.points.get(&key)?.clone(),
-    ))
-}
-
-fn coordinate_area(
-    writer: &Writer,
-    resolution: Resolution,
-    name: &str,
-) -> Option<(sqyre_domain::EntityId<kind::SearchArea>, SearchArea)> {
-    let key = NameKey::of(name);
-    let program = writer
-        .library()
-        .program(&NameKey::of(sqyre_domain::GENERAL_PROGRAM))?;
-    let coordinates = program.coordinates.get(&resolution)?;
-    Some((
-        coordinates.search_areas.id(&key)?,
-        coordinates.search_areas.get(&key)?.clone(),
-    ))
-}
-
-fn upsert_point(
-    writer: &Writer,
+/// The changes that align `General`'s generated entities with the live
+/// monitors, at the primary resolution. Its methods take the list of the
+/// kind they change.
+struct Seeding<'a> {
+    library: &'a Library,
     program: Target<kind::Program>,
-    resolution: Resolution,
-    name: &str,
-    desired: Point,
-    ops: &mut Vec<Op>,
-) {
-    match coordinate_point(writer, resolution, name) {
-        None => ops.push(Op::create::<Point>(
-            InProgram {
-                program,
-                at: resolution,
-                name: EntityName::new(name.to_string()),
-            },
-            desired,
-        )),
-        Some((id, current)) if current != desired => {
-            if let Some(target) = writer.library().target::<kind::Point>(id) {
-                if let Some(mut draft) = writer.library().draft::<Point>(target) {
-                    draft.value = desired;
-                    ops.push(Op::update(draft));
-                }
+    at: Resolution,
+    ops: Vec<Op>,
+}
+
+impl<'a> Seeding<'a> {
+    fn coordinates(&self) -> Option<&'a Coordinates> {
+        let general = NameKey::of(sqyre_domain::GENERAL_PROGRAM);
+        self.library.program(&general)?.coordinates.get(&self.at)
+    }
+
+    /// Give `name` the value `desired`, whether it exists or not.
+    fn upsert<K, E>(
+        &mut self,
+        held: impl Fn(&Coordinates) -> &Entities<K, E>,
+        name: &str,
+        desired: E,
+    ) where
+        K: OfProgram<At = Resolution> + Creatable + Held,
+        E: Entity<Kind = K, Place = InProgram<K>> + PartialEq,
+    {
+        let list = self.coordinates().map(held);
+        let Some(id) = list.and_then(|list| list.id(&NameKey::of(name))) else {
+            return self.create(name, desired);
+        };
+        let target = self.library.target(id);
+        let draft = target.and_then(|target| self.library.draft::<E>(target));
+        if let Some(mut draft) = draft.filter(|draft| draft.value != desired) {
+            draft.value = desired;
+            self.ops.push(Op::update(draft));
+        }
+    }
+
+    /// Give `name` the value `value` unless it exists.
+    fn ensure<K, E>(&mut self, held: impl Fn(&Coordinates) -> &Entities<K, E>, name: &str, value: E)
+    where
+        K: OfProgram<At = Resolution> + Creatable + Held,
+        E: Entity<Kind = K, Place = InProgram<K>>,
+    {
+        let list = self.coordinates().map(held);
+        if !list.is_some_and(|list| list.contains(&NameKey::of(name))) {
+            self.create(name, value);
+        }
+    }
+
+    fn create<K, E>(&mut self, name: &str, value: E)
+    where
+        K: OfProgram<At = Resolution> + Creatable + Held,
+        E: Entity<Kind = K, Place = InProgram<K>>,
+    {
+        let place = InProgram {
+            program: self.program,
+            at: self.at,
+            name: EntityName::new(name),
+        };
+        self.ops.push(Op::create(place, value));
+    }
+
+    /// Delete the generated entities past monitor `count`.
+    fn prune<K: Held + Deletable, E>(
+        &mut self,
+        held: impl Fn(&Coordinates) -> &Entities<K, E>,
+        count: usize,
+    ) {
+        let entries = self.coordinates().map(held).into_iter();
+        for (id, name, _) in entries.flat_map(Entities::entries) {
+            if is_generated_beyond(name.as_str(), count) {
+                let target = self.library.target(id);
+                self.ops.extend(target.map(Op::delete));
             }
         }
-        Some(_) => {}
-    }
-}
-
-fn upsert_area(
-    writer: &Writer,
-    program: Target<kind::Program>,
-    resolution: Resolution,
-    name: &str,
-    desired: SearchArea,
-    ops: &mut Vec<Op>,
-) {
-    match coordinate_area(writer, resolution, name) {
-        None => ops.push(Op::create::<SearchArea>(
-            InProgram {
-                program,
-                at: resolution,
-                name: EntityName::new(name.to_string()),
-            },
-            desired,
-        )),
-        Some((id, current)) if current != desired => {
-            if let Some(target) = writer.library().target::<kind::SearchArea>(id) {
-                if let Some(mut draft) = writer.library().draft::<SearchArea>(target) {
-                    draft.value = desired;
-                    ops.push(Op::update(draft));
-                }
-            }
-        }
-        Some(_) => {}
-    }
-}
-
-fn ensure_point(
-    writer: &Writer,
-    program: Target<kind::Program>,
-    resolution: Resolution,
-    name: &str,
-    desired: Point,
-    ops: &mut Vec<Op>,
-) {
-    if coordinate_point(writer, resolution, name).is_none() {
-        ops.push(Op::create::<Point>(
-            InProgram {
-                program,
-                at: resolution,
-                name: EntityName::new(name.to_string()),
-            },
-            desired,
-        ));
-    }
-}
-
-fn ensure_area(
-    writer: &Writer,
-    program: Target<kind::Program>,
-    resolution: Resolution,
-    name: &str,
-    desired: SearchArea,
-    ops: &mut Vec<Op>,
-) {
-    if coordinate_area(writer, resolution, name).is_none() {
-        ops.push(Op::create::<SearchArea>(
-            InProgram {
-                program,
-                at: resolution,
-                name: EntityName::new(name.to_string()),
-            },
-            desired,
-        ));
     }
 }
 
@@ -515,6 +432,75 @@ mod tests {
             1920 * 1080 / 4,
             "a quarter of the monitor's area"
         );
+    }
+
+    /// Seeding again aligns General with the monitors there are now: the
+    /// generated places follow a changed size, those past the last monitor
+    /// go, and the well-known references keep what the user made of them.
+    #[test]
+    fn seeding_again_follows_the_monitors() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = sqyre_persist::DataDir::at(dir.path().join("data"));
+        data.create().expect("data dir");
+        let mut handle = LibraryHandle::load(&data);
+        let seed = |handle: &mut LibraryHandle, rects: &[(i32, i32, i32, i32)]| {
+            let rects = rects
+                .iter()
+                .map(|&(x, y, w, h)| DesktopRect::new(x, y, w, h));
+            let monitors = sqyre_ports::test_support::FixedMonitors::new(rects.collect());
+            seed_general(handle, &monitors, &mut Vec::new()).expect("seeds");
+        };
+        let coordinates = |handle: &LibraryHandle| {
+            let general = handle.library().program(&NameKey::of("General"));
+            let buckets = &general.expect("General seeded").coordinates;
+            assert_eq!(buckets.len(), 1, "one resolution");
+            buckets.values().next().expect("a bucket").clone()
+        };
+        let two = [(0, 0, 1920, 1080), (1920, 0, 1280, 720)];
+        seed(&mut handle, &two);
+        let first = coordinates(&handle);
+        let reference = NameKey::of(sqyre_domain::CELL_COORDINATES);
+        let moved = NameKey::of("Monitor 2 Bottom Right");
+        assert_eq!(
+            first.points.get(&moved),
+            Some(&point_at(slot(2), 1279, 719))
+        );
+
+        let id = first.points.id(&reference).expect("reference seeded");
+        let writer = handle.writer().expect("writable");
+        let target = writer.library().target(id).expect("held");
+        let mut draft = writer.library().draft::<Point>(target).expect("a draft");
+        let mine = point_at(MonitorSlot::FIRST, 7, 8);
+        draft.value = mine.clone();
+        commit(writer, vec![Op::update(draft)], &mut Vec::new()).expect("saves");
+
+        let wider = [(0, 0, 1920, 1080), (1920, 0, 1600, 900)];
+        seed(&mut handle, &wider);
+        let second = coordinates(&handle);
+        assert_eq!(second.points.id(&moved), first.points.id(&moved));
+        assert_eq!(
+            second.points.get(&moved),
+            Some(&point_at(slot(2), 1599, 899))
+        );
+        assert_eq!(
+            second.search_areas.get(&NameKey::of("Monitor 2")),
+            Some(&area_at(slot(2), 0, 0, 1600, 900, 2, 2))
+        );
+        assert_eq!(second.points.get(&reference), Some(&mine));
+
+        seed(&mut handle, &wider[..1]);
+        let third = coordinates(&handle);
+        let generated = |name: &str| name.starts_with("Monitor 2");
+        assert!(!third
+            .points
+            .iter()
+            .any(|(name, _)| generated(name.as_str())));
+        assert!(!third
+            .search_areas
+            .iter()
+            .any(|(name, _)| generated(name.as_str())));
+        assert_eq!(third.points.len(), second.points.len() - 9);
+        assert_eq!(third.search_areas.len(), second.search_areas.len() - 2);
     }
 
     #[test]
