@@ -95,7 +95,7 @@ use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
 use macros::variables::Variables;
 use palette::PaletteEntry;
-use permissions::mark_portal_revoked;
+use permissions::Permissions;
 use services::{AdapterSet, PromptService, SharedSinks};
 use surfaces::Surface;
 use unsaved::{Answer, Then};
@@ -114,9 +114,7 @@ use view::overlays::{
     run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ChooserRow,
     PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
 };
-use view::settings::{
-    DefaultFormView, PermissionRowView, PermissionsView, SettingsPageView, SettingsSection,
-};
+use view::settings::{DefaultFormView, SettingsPageView, SettingsSection};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
 /// Whether hiding the window for an armed capture is possible
@@ -402,15 +400,7 @@ pub struct SqyreApp {
     palette_filtered: Vec<usize>,
     palette_row_views: Vec<PaletteRowView>,
     logs: LogsWindow,
-    /// The Permissions probe's rows and refresh job.
-    permission_rows: Vec<sqyre_probe::PermissionRow>,
-    permissions_probing: bool,
-    permissions_job: Option<JobId>,
-    permissions_error: Option<String>,
-    permissions_only_needed: bool,
-    permissions_tried: bool,
-    /// What the last probe started under: a new epoch probes again.
-    permissions_epoch: sqyre_probe::PermissionsEpoch,
+    permissions: Permissions,
     /// The window picker over the selected program's
     /// running-program row, while it stands open.
     window_picker: Option<WindowPicker>,
@@ -706,13 +696,7 @@ impl SqyreApp {
             palette_filtered: Vec::new(),
             palette_row_views: Vec::new(),
             logs: LogsWindow::default(),
-            permission_rows: Vec::new(),
-            permissions_probing: false,
-            permissions_job: None,
-            permissions_error: None,
-            permissions_only_needed: false,
-            permissions_tried: false,
-            permissions_epoch: sqyre_probe::PermissionsEpoch::default(),
+            permissions: Permissions::default(),
             window_picker: None,
             image_pick: None,
             window_picker_seen_open: false,
@@ -1254,7 +1238,7 @@ impl SqyreApp {
                     if section == SettingsSection::Permissions {
                         // The first visit probes on its own, as
                         // the old panel did on paint.
-                        self.maybe_start_permissions_probe();
+                        self.permissions.probe(&self.core.platform);
                     }
                 }
                 // A Data Editor tab.
@@ -1503,29 +1487,8 @@ impl SqyreApp {
             }
             if path.has_field("search") {
                 self.recompute_settings_sections();
-            } else if path.has_field("perm-refresh") {
-                self.maybe_start_permissions_probe();
-            } else if path.has_field("perm-share")
-                || path.has_field("perm-revoke")
-                || path.has_field("perm-shortcuts")
-            {
-                if path.has_field("perm-share") {
-                    sqyre_probe::request_share_screen();
-                } else if path.has_field("perm-revoke") {
-                    if sqyre_probe::revoke_portal_grants() {
-                        mark_portal_revoked(&mut self.permission_rows);
-                        self.maybe_start_permissions_probe();
-                    }
-                } else {
-                    sqyre_probe::open_system_shortcuts();
-                }
-            } else if let Some(&fix) = sqyre_probe::PermissionFix::ALL
-                .iter()
-                .find(|fix| path.has_field(fix.field()))
-            {
-                if let Err(error) = sqyre_probe::open_fix(fix) {
-                    self.permissions_error = Some(error.to_string());
-                }
+            } else if self.permissions.edited(&self.core.platform, path) {
+                // One of its own buttons.
             } else if path.has_field("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
                     if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
@@ -2115,12 +2078,9 @@ impl App for SqyreApp {
         }
         let _ = self.core.platform.bridges.recording.take_cancelled();
         self.sync_overlay_frame();
-        // Page-shell syncs: the probe job, the chooser queue, the
+        // Page-shell syncs: the permissions probe, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
-        self.poll_permissions();
-        if self.permissions_epoch != sqyre_probe::permissions_epoch() {
-            self.maybe_start_permissions_probe();
-        }
+        self.permissions.poll(&self.core.platform);
         self.drain_fired();
         self.drain_record_request();
         self.sync_prompt();
@@ -2541,33 +2501,6 @@ impl App for SqyreApp {
         } else {
             None
         };
-        // The Permissions rows' offered actions, derived only
-        // when the section shows (portal session, shortcut state).
-        let permission_views: Vec<PermissionRowView<'_>> = if self.page == PageKind::Settings
-            && self.selected_section == SettingsSection::Permissions
-        {
-            let portal = sqyre_probe::portal_session();
-            let shortcuts = sqyre_probe::system_shortcuts_button();
-            self.permission_rows
-                .iter()
-                .map(|row| PermissionRowView {
-                    row,
-                    share_label: (portal && row.id == "screen_recording").then_some(
-                        if row.status == sqyre_probe::PermStatus::Granted {
-                            "Change shared screen"
-                        } else {
-                            "Share screen"
-                        },
-                    ),
-                    show_revoke: portal && row.portal_revocable(),
-                    shortcuts_label: (row.id == "global_shortcuts")
-                        .then_some(shortcuts)
-                        .flatten(),
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
         let default_changed = defaults.iter().any(|row| row.selected && row.changed);
         let prompt_pending = self.prompt_service.pending();
         let overlays = ShellOverlaysView {
@@ -2733,17 +2666,9 @@ impl App for SqyreApp {
                                     .as_mut()
                                     .map(|open| DefaultFormView::of(open, default_changed)),
                             },
+                            permissions_missing: self.permissions.any_needed(),
                             permissions: (self.selected_section == SettingsSection::Permissions)
-                                .then_some(PermissionsView {
-                                    rows: permission_views,
-                                    only_needed: &mut self.permissions_only_needed,
-                                    probing: self.permissions_probing,
-                                    error: self.permissions_error.as_deref(),
-                                }),
-                            permissions_missing: self
-                                .permission_rows
-                                .iter()
-                                .any(|row| row.status == sqyre_probe::PermStatus::Needed),
+                                .then(|| self.permissions.view()),
                         })),
                     },
                 },

@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use sqyre_ui::{App, Intent};
 
+use super::mark_portal_revoked;
 use crate::env;
-use crate::permissions::mark_portal_revoked;
 use crate::test_support::fixture_app;
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
@@ -20,8 +20,7 @@ fn permissions_default_to_nothing_granted_until_probed() {
         Intent::Select(SettingsSection::Permissions.path()),
     ]);
     // Drop the probe the visit started: nothing has reported yet.
-    app.permissions_job = None;
-    app.permissions_probing = false;
+    app.permissions.probe = None;
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
     assert!(
@@ -83,9 +82,8 @@ fn permissions_section_rows_and_only_needed() {
     ]);
     // The visit started a real probe; drop its job so this
     // test's injected rows are the ones that show.
-    app.permissions_job = None;
-    app.permissions_probing = false;
-    app.permission_rows = vec![
+    app.permissions.probe = None;
+    app.permissions.rows = vec![
         sqyre_probe::PermissionRow {
             id: "screen_recording".into(),
             section: sqyre_probe::PermissionSection::Screen,
@@ -152,8 +150,7 @@ fn permissions_group_by_purpose() {
         Intent::Select(PageKind::Settings.path()),
         Intent::Select(SettingsSection::Permissions.path()),
     ]);
-    app.permissions_job = None;
-    app.permissions_probing = false;
+    app.permissions.probe = None;
     let row = |id: &str, section, status| sqyre_probe::PermissionRow {
         id: id.into(),
         section,
@@ -165,7 +162,7 @@ fn permissions_group_by_purpose() {
         copy_command: None,
         fix: None,
     };
-    app.permission_rows = vec![
+    app.permissions.rows = vec![
         row("typing", PermissionSection::Control, PermStatus::Needed),
         row("capture", PermissionSection::Screen, PermStatus::Granted),
     ];
@@ -191,9 +188,8 @@ fn permission_fix_button_reports_a_page_that_cannot_open() {
         Intent::Select(PageKind::Settings.path()),
         Intent::Select(SettingsSection::Permissions.path()),
     ]);
-    app.permissions_job = None;
-    app.permissions_probing = false;
-    app.permission_rows = vec![sqyre_probe::PermissionRow {
+    app.permissions.probe = None;
+    app.permissions.rows = vec![sqyre_probe::PermissionRow {
         id: "notifications".into(),
         section: PermissionSection::RunControls,
         title: "Notifications".into(),
