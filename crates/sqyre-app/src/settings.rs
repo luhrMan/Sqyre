@@ -162,24 +162,6 @@ impl SqyreApp {
                 ))
             })
             .collect();
-        let mut problems = self.core.report.problems.lock();
-        for (path, message) in &self.core.report.settings {
-            if !desired.contains(&(path.clone(), message.clone())) {
-                problems.retain_not_at(path);
-            }
-        }
-        for (path, message) in &desired {
-            if !self
-                .core
-                .report
-                .settings
-                .iter()
-                .any(|(p, m)| p == path && m == message)
-            {
-                problems.retain_not_at(path);
-                problems.error(path.clone(), message.clone());
-            }
-        }
-        self.core.report.settings = desired;
+        self.core.report.sync_settings(desired);
     }
 }

@@ -79,25 +79,7 @@ impl SqyreApp {
                 }
             }
         };
-        let mut problems = self.core.report.problems.lock();
-        for (path, message) in &self.core.report.variables {
-            if !desired.contains(&(path.clone(), message.clone())) {
-                problems.retain_not_at(path);
-            }
-        }
-        for (path, message) in &desired {
-            if !self
-                .core
-                .report
-                .variables
-                .iter()
-                .any(|(p, m)| p == path && m == message)
-            {
-                problems.retain_not_at(path);
-                problems.warning(path.clone(), message.clone());
-            }
-        }
-        self.core.report.variables = desired;
+        self.core.report.sync_variables(desired);
     }
 
     /// The selected macro's declared variables, with the Number-start

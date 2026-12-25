@@ -10,7 +10,7 @@ use sqyre_domain::{NameKey, TagName};
 use sqyre_persist::settings::bounds::SOUND_VOLUME;
 use sqyre_persist::{DataDir, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer};
 use sqyre_ports::Cue;
-use sqyre_ui::{FrameCx, Jobs, Path, Problems};
+use sqyre_ui::{FrameCx, Jobs, Path, Problem, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
 use crate::services::{AdapterSet, SharedSinks};
@@ -170,12 +170,55 @@ pub(crate) struct Platform {
 pub(crate) struct Report {
     pub(crate) problems: Arc<Mutex<Problems>>,
     /// Settings problems currently reported, by their walk path.
-    pub(crate) settings: Vec<(Path, String)>,
+    settings: Vec<(Path, String)>,
     /// Unknown-variable warnings currently reported, by walk path.
-    pub(crate) variables: Vec<(Path, String)>,
+    variables: Vec<(Path, String)>,
 }
 
 impl Report {
+    pub(crate) fn new(problems: Arc<Mutex<Problems>>) -> Self {
+        Self {
+            problems,
+            settings: Vec::new(),
+            variables: Vec::new(),
+        }
+    }
+
+    /// Show exactly `desired` as the settings' errors.
+    pub(crate) fn sync_settings(&mut self, desired: Vec<(Path, String)>) {
+        Self::sync(&self.problems, &mut self.settings, desired, Problem::error);
+    }
+
+    /// Show exactly `desired` as the unknown-variable warnings.
+    pub(crate) fn sync_variables(&mut self, desired: Vec<(Path, String)>) {
+        Self::sync(
+            &self.problems,
+            &mut self.variables,
+            desired,
+            Problem::warning,
+        );
+    }
+
+    /// Drop the `reported` problems that are no longer `desired` and report
+    /// the new ones; one that stays is not reported again.
+    fn sync(
+        problems: &Mutex<Problems>,
+        reported: &mut Vec<(Path, String)>,
+        desired: Vec<(Path, String)>,
+        problem: fn(Path, String) -> Problem,
+    ) {
+        let mut problems = problems.lock();
+        for gone in reported.iter().filter(|old| !desired.contains(old)) {
+            problems.retain_not_at(&gone.0);
+        }
+        for new in desired.iter().filter(|new| !reported.contains(new)) {
+            let (path, message) = new.clone();
+            problems.retain_not_at(&path);
+            problems.report(problem(path, message));
+        }
+        *reported = desired;
+    }
+
     pub(crate) fn error(&self, scope: Path, message: impl Into<String>) {
         self.problems.lock().error(scope, message);
     }

@@ -599,11 +599,7 @@ impl SqyreApp {
                     bridges,
                     jobs,
                 },
-                report: Report {
-                    problems,
-                    settings: Vec::new(),
-                    variables: Vec::new(),
-                },
+                report: Report::new(problems),
                 settings: SettingsStore::new(settings, settings_error.is_some()),
                 cx,
             },
