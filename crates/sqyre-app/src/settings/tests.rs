@@ -149,6 +149,33 @@ fn settings_page_edits_live_and_saves_when_settled() {
     assert_eq!(state.core.platform.bridges.panic_key.get(), None);
 }
 
+/// An action colour is a field inside a field: its mark is at its own row.
+#[test]
+fn an_unusable_action_colour_is_reported_at_its_row() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(
+        data.settings_file(),
+        "ui:\n  action_colors:\n    wait: nothex\n",
+    )
+    .expect("settings file");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let row = Path::named("page")
+        .child(Segment::Named("advanced"))
+        .child(Segment::Field("action_colors"))
+        .child(Segment::Field("wait"));
+    let problems = app.core.report.problems.lock();
+    assert_eq!(
+        problems
+            .iter()
+            .filter(|p| p.scope == row)
+            .map(|p| p.message.as_str())
+            .collect::<Vec<_>>(),
+        ["\"nothex\" is not a colour like #rrggbb"]
+    );
+}
+
 /// An unusable stored value marks its row on the Settings page.
 #[test]
 fn settings_page_marks_an_unusable_value() {

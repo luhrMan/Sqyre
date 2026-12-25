@@ -5,6 +5,12 @@
 use sqyre_domain::Bounded;
 
 pub const CLICK_FLASH_MS: Bounded = Bounded::new("click flash (ms)", 50.0, 5_000.0);
+/// 0 is the matcher's own distance.
+pub const CLOSE_MATCH_DISTANCE: Bounded = Bounded::new(
+    "close match distance (px)",
+    0.0,
+    Bounded::CLOSE_MATCH_DISTANCE.max,
+);
 pub const DEFAULT_DELAY_MS: Bounded = Bounded::new("default delay (ms)", 0.0, 60_000.0);
 pub const RECORD_WAIT_THRESHOLD_MS: Bounded =
     Bounded::new("record wait threshold (ms)", 5.0, 2_000.0);

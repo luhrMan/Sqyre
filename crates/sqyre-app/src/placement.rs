@@ -2,16 +2,16 @@
 
 use sqyre_domain::{
     cell_containing, kind, Coordinates, EntityRef, MonitorSlot, NameKey, Point, PointTarget,
-    Resolution, ScalarValue, SearchArea,
+    Resolution, SearchArea,
 };
 use sqyre_persist::Library;
-use sqyre_ports::DesktopRect;
+use sqyre_ports::{DesktopRect, Monitor};
 
 use crate::core::{Core, Platform};
 
 /// Live placement facts a snapshot rebuild resolves against.
 pub(crate) struct PlaceCtx {
-    pub(crate) monitors: Vec<sqyre_ports::Monitor>,
+    pub(crate) monitors: Vec<Monitor>,
     pub(crate) primary: Option<Resolution>,
     pub(crate) live_scale: f64,
     pub(crate) ui_scale: f32,
@@ -44,27 +44,20 @@ pub(crate) fn ui_scale(core: &Core) -> f32 {
     (live_scale(&core.platform) * core.settings.value.ui.ui_scale.max(0.01)) as f32
 }
 
-/// Pixels recorded in `recorded` on `slot`, on the desktop. A monitor that
-/// is not connected counts as starting at 0,0; a run refuses it.
-fn placed(recorded: &Coordinates, slot: MonitorSlot, at: (i32, i32), ctx: &PlaceCtx) -> (i32, i32) {
-    let index = slot.get() as usize - 1;
-    let origin = ctx
-        .monitors
-        .get(index)
-        .map(|m| (m.rect.x, m.rect.y))
-        .unwrap_or((0, 0));
-    recorded.on_desktop(at, ctx.live_scale, origin)
+/// Pixels recorded in `recorded` on `slot`, on the desktop; `None` where
+/// that monitor is not connected, as a run refuses it.
+fn placed(
+    recorded: &Coordinates,
+    slot: MonitorSlot,
+    at: (i32, i32),
+    ctx: &PlaceCtx,
+) -> Option<(i32, i32)> {
+    let origin = Monitor::origin(&ctx.monitors, slot)?;
+    Some(recorded.on_desktop(at, ctx.live_scale, origin))
 }
 
-fn int_value(value: &ScalarValue) -> Option<i32> {
-    match value {
-        ScalarValue::Int(v) => i32::try_from(*v).ok(),
-        _ => None,
-    }
-}
-
-/// Where `target` is on the desktop; `None` where it is a variable, or
-/// it is not there.
+/// Where `target` is on the desktop; `None` where it is a variable, it is
+/// not there, or its monitor is not connected.
 pub(crate) fn point_place(
     library: &Library,
     target: &PointTarget,
@@ -100,26 +93,29 @@ fn resolve_named_point(
     None
 }
 
-/// Where a point of `recorded` is on the desktop.
+/// Where a point of `recorded` is on the desktop, as [`point_place`].
 pub(crate) fn placed_point(
     recorded: &Coordinates,
     point: &Point,
     ctx: &PlaceCtx,
 ) -> Option<(i32, i32)> {
-    let at = (int_value(&point.x)?, int_value(&point.y)?);
-    Some(placed(recorded, point.monitor, at, ctx))
+    let at = (point.x.as_literal_i32()?, point.y.as_literal_i32()?);
+    placed(recorded, point.monitor, at, ctx)
 }
 
-/// Where a search area of `recorded` is on the desktop.
+/// Where a search area of `recorded` is on the desktop, as [`area_rect`].
 pub(crate) fn placed_area(
     recorded: &Coordinates,
     area: &SearchArea,
     ctx: &PlaceCtx,
 ) -> Option<Edges> {
-    let from = (int_value(&area.left_x)?, int_value(&area.top_y)?);
-    let to = (int_value(&area.right_x)?, int_value(&area.bottom_y)?);
-    let (left, top) = placed(recorded, area.monitor, from, ctx);
-    let (right, bottom) = placed(recorded, area.monitor, to, ctx);
+    let from = (area.left_x.as_literal_i32()?, area.top_y.as_literal_i32()?);
+    let to = (
+        area.right_x.as_literal_i32()?,
+        area.bottom_y.as_literal_i32()?,
+    );
+    let (left, top) = placed(recorded, area.monitor, from, ctx)?;
+    let (right, bottom) = placed(recorded, area.monitor, to, ctx)?;
     Some((left, top, right, bottom))
 }
 
@@ -194,7 +190,7 @@ impl PlacedGrid {
 }
 
 /// The grid of the search area `r` names, as placed now; `None` where an
-/// edge is a variable, or it is not there.
+/// edge is a variable, it is not there, or its monitor is not connected.
 pub(crate) fn placed_grid(
     library: &Library,
     r: &EntityRef<kind::SearchArea>,
@@ -214,7 +210,7 @@ pub(crate) fn placed_grid(
 }
 
 /// Where a search area is on the desktop; `None` where an edge is a
-/// variable, or it is not there.
+/// variable, it is not there, or its monitor is not connected.
 pub(crate) fn area_rect(
     library: &Library,
     area: &EntityRef<kind::SearchArea>,

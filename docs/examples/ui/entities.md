@@ -73,7 +73,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A program's process icon is one of its files: setting it, replacing it and removing it are each one change, and undo restores the file it replaced.
 - Every file an Overwrite replaces goes to the trash too. Startup empties trash older than 30 days.
 - A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
-- An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk.
+- An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk. A file whose item or variant part could not be such a name is left on disk too.
 - An icon variant is its file: when the file can't be written, moved or removed, nothing changes.
 
 ## Examples
@@ -178,7 +178,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Files
 
-- the one where item Bag's icon files are `Bag~Original.png`, `bag~Gold.png`, `Other.png` and `Sword~Original.png` → Bag holds Gold and Original, Sword holds Original, and Other.png stays on disk
+- the one where item Bag's icon files are `Bag~Original.png`, `bag~Gold.png`, `Bag~Gold~2.png`, `Other.png` and `Sword~Original.png` → Bag holds Gold and Original, Sword holds Original, and the other two stay on disk
   `Test: crates/sqyre-persist/src/library/tests.rs::loading_reads_each_items_icon_variants`
 - the one where item Bag's icon files are `Bag~Gold.png` and `Bag~gold.png` → Bag holds Gold, and `Bag~gold.png` stays on disk
   `Test: crates/sqyre-persist/src/library/tests.rs::two_spellings_of_one_variant_load_the_first_in_sorted_order`

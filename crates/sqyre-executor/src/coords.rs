@@ -8,9 +8,9 @@
 //! (an Image Search's find), so it is neither scaled nor moved.
 
 use sqyre_domain::{
-    grid_cell_rect, kind, AreaTarget, CellSelection, CoordEntity, CoordRef, Coordinates, Entities,
-    EntityName, EntityRef, MonitorSlot, PointTarget, Program, Resolution, ResolveError,
-    ScalarValue, VariableStore,
+    grid_cell_rect, kind, resolve_coordinate, AreaTarget, CellSelection, CoordEntity, CoordRef,
+    Coordinates, Entities, EntityName, EntityRef, MonitorSlot, PointTarget, Program, Resolution,
+    ResolveError, ScalarValue, VariableStore,
 };
 use sqyre_ports::{DesktopRect, Monitor, MonitorLayout};
 use thiserror::Error;
@@ -161,15 +161,10 @@ impl<'a> Coords<'a> {
     }
 
     fn origin(&self, slot: MonitorSlot) -> Result<(i32, i32), CoordError> {
-        let index = slot.get() as usize - 1;
-        match self.monitors.get(index) {
-            Some(m) => Ok((m.rect.x, m.rect.y)),
-            None if self.monitors.is_empty() && index == 0 => Ok((0, 0)),
-            None => Err(CoordError::NoMonitor {
-                slot: slot.get(),
-                live: self.monitors.len(),
-            }),
-        }
+        Monitor::origin(&self.monitors, slot).ok_or(CoordError::NoMonitor {
+            slot: slot.get(),
+            live: self.monitors.len(),
+        })
     }
 
     /// Pixels recorded in `recorded` on `slot`, on the live desktop.
@@ -272,7 +267,7 @@ impl<'a> Coords<'a> {
 }
 
 fn value(field: &'static str, v: &ScalarValue, vars: &VariableStore) -> Result<i32, CoordError> {
-    crate::text::int(v, vars).map_err(|source| CoordError::Value { field, source })
+    resolve_coordinate(v, vars).map_err(|source| CoordError::Value { field, source })
 }
 
 /// Whether any of `values` reads a variable: live screen pixels.

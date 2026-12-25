@@ -32,6 +32,12 @@ impl<'de> Deserialize<'de> for ScalarValue {
     }
 }
 
+/// The whole number nearest `value`: the pixel a decimal coordinate means,
+/// in a run as in the editor and on the desktop.
+pub(crate) fn nearest_whole(value: f64) -> i32 {
+    value.round() as i32
+}
+
 impl ScalarValue {
     /// Convert from a YAML value (used by persist program codecs).
     pub fn from_yaml_value(v: &serde_yaml::Value) -> Self {
@@ -64,7 +70,7 @@ impl ScalarValue {
     pub fn as_literal_i32(&self) -> Option<i32> {
         match self {
             Self::Int(n) => i32::try_from(*n).ok(),
-            Self::Float(f) if f.is_finite() => Some(f.round() as i32),
+            Self::Float(f) if f.is_finite() => Some(nearest_whole(*f)),
             Self::Float(_) | Self::String(_) | Self::Bool(_) | Self::Null => None,
         }
     }

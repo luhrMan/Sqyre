@@ -18,9 +18,9 @@ fn pick_satellite(app: &mut SqyreApp, action: HubAction) {
 }
 
 #[test]
-fn a_button_whose_points_monitor_is_missing_is_placed_from_0_0() {
+fn a_button_whose_points_monitor_is_missing_keeps_its_own_position() {
     let library = Library::from_yaml(
-        "programs:\n  Game:\n    coordinates:\n      1920x1080:\n        points:\n          Spot: { monitor: 2, x: 10, y: 20 }\n",
+        "programs:\n  Game:\n    coordinates:\n      1920x1080:\n        points:\n          Spot: { monitor: 2, x: 10.4, y: 19.7 }\n",
     )
     .expect("the library loads");
     let button = OverlayButton {
@@ -41,7 +41,7 @@ fn a_button_whose_points_monitor_is_missing_is_placed_from_0_0() {
         resolve_xy(&library, &button, &ctx)
     };
     assert_eq!(at(vec![first, second]), (1940, 40));
-    assert_eq!(at(vec![first]), (20, 40));
+    assert_eq!(at(vec![first]), (7, 7), "its stored position");
 }
 
 #[test]

@@ -112,8 +112,8 @@ pub use program_entity::{
 pub use run_options::RunOptions;
 pub use scalar::*;
 pub use set_value::{
-    expand_variable_refs, looks_like_arithmetic, resolve_scalar_int, resolve_set_variable_value,
-    resolve_variables_in_text, text_has_var_ref,
+    expand_variable_refs, looks_like_arithmetic, resolve_coordinate, resolve_scalar_int,
+    resolve_set_variable_value, resolve_variables_in_text, text_has_var_ref,
 };
 pub use units::{Millis, Percent, Seconds};
 pub use variables::*;

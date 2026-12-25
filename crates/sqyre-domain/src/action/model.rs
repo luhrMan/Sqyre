@@ -1238,17 +1238,59 @@ pub const FOREACH_CELL_BUILTIN_RIGHT: &str = "CellRight";
 /// Current cell bottom edge in screen pixels (ForEachCell).
 pub const FOREACH_CELL_BUILTIN_BOTTOM: &str = "CellBottom";
 
-/// All ForEachCell runtime builtins (catalog / reserved-name checks).
-pub const FOREACH_CELL_BUILTIN_VARS: &[&str] = &[
-    FOREACH_CELL_BUILTIN_X,
-    FOREACH_CELL_BUILTIN_Y,
-    FOREACH_CELL_BUILTIN_ROW,
-    FOREACH_CELL_BUILTIN_COL,
-    FOREACH_CELL_BUILTIN_COUNT,
-    FOREACH_CELL_BUILTIN_LEFT,
-    FOREACH_CELL_BUILTIN_TOP,
-    FOREACH_CELL_BUILTIN_RIGHT,
-    FOREACH_CELL_BUILTIN_BOTTOM,
+/// A variable the app sets for a macro: its name, and what it holds.
+pub type BuiltinVar = (&'static str, &'static str);
+
+/// All ForEachRow runtime builtins.
+pub const FOREACH_ROW_BUILTIN_VARS: [BuiltinVar; 2] = [
+    (
+        FOREACH_ROW_BUILTIN_ROW,
+        "Current 1-based row index (ForEachRow)",
+    ),
+    (
+        FOREACH_ROW_BUILTIN_ROW_COUNT,
+        "Total row count of the driving source (ForEachRow)",
+    ),
+];
+
+/// All ForEachCell runtime builtins.
+pub const FOREACH_CELL_BUILTIN_VARS: [BuiltinVar; 9] = [
+    (
+        FOREACH_CELL_BUILTIN_X,
+        "Cell center X in screen pixels (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_Y,
+        "Cell center Y in screen pixels (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_ROW,
+        "Current 1-based row index in the Collection (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_COL,
+        "Current 1-based column index in the Collection (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_COUNT,
+        "Total cells in the selected range (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_LEFT,
+        "Current cell left edge in screen pixels (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_TOP,
+        "Current cell top edge in screen pixels (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_RIGHT,
+        "Current cell right edge in screen pixels (ForEachCell)",
+    ),
+    (
+        FOREACH_CELL_BUILTIN_BOTTOM,
+        "Current cell bottom edge in screen pixels (ForEachCell)",
+    ),
 ];
 
 /// Repeats its actions up to its count and, when its condition is on,

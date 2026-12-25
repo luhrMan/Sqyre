@@ -224,6 +224,7 @@ fn loading_reads_each_items_icon_variants() {
     for file in [
         "Bag~Original.png",
         "bag~Gold.png",
+        "Bag~Gold~2.png",
         "Other.png",
         "Sword~Original.png",
     ] {

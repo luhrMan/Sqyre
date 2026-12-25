@@ -70,3 +70,15 @@ fn a_monitor_is_found_by_point_else_the_first() {
     };
     assert_eq!(empty.resolution(), None);
 }
+
+#[test]
+fn a_monitor_that_is_not_connected_starts_nowhere() {
+    let right = Monitor {
+        slot: slot(1),
+        rect: DesktopRect::new(1920, 40, 2560, 1440),
+    };
+    assert_eq!(Monitor::origin(&[right], slot(1)), Some((1920, 40)));
+    assert_eq!(Monitor::origin(&[right], slot(2)), None);
+    assert_eq!(Monitor::origin(&[], slot(1)), Some((0, 0)), "none known");
+    assert_eq!(Monitor::origin(&[], slot(2)), None);
+}

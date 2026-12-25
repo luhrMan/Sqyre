@@ -22,6 +22,11 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - Clicking the folder opens the file manager at the tooltip path. A directory opens itself. A file opens the folder that contains it; Windows Explorer selects the file.
 - On Android the tooltip path is the app package. The folder opens that package's system App info screen.
 
+### Coordinates
+
+- A decimal coordinate of a point or search area is the pixel nearest it, in a run as in the editor, its outline and an overlay button.
+- A place on a monitor that is not connected is nowhere: a run that needs it fails and says so, and no outline or overlay button is put there.
+
 ### Atlas members
 
 - The add list includes every search area and every point in the active bucket that is not already a member, including 1×1 areas.
@@ -132,6 +137,13 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/data/draft/tests.rs::atlas_candidates_offer_every_non_member_and_edit_opens_its_tab`
 - the one where Remove is clicked on member point Close → the draft loses the member and is dirty, the saved atlas keeps it until Save, and Close itself remains in the program afterwards
   `Test: crates/sqyre-app/src/data/draft/tests.rs::atlas_member_remove_touches_only_the_draft`
+
+### Coordinates
+
+- the one where a coordinate is 100.7, a variable holding 100.7, or 201 / 2 → it is pixel 101 each time, and 100.4 is pixel 100
+  `Test: crates/sqyre-domain/src/set_value.rs::a_decimal_coordinate_is_the_nearest_pixel`
+- the one where point Spot is on monitor 2 and only monitor 1 is connected → a run that needs it fails, naming the monitor
+  `Test: crates/sqyre-executor/src/coords/tests.rs::a_missing_monitor_or_reference_is_an_error`
 
 ### Previews of places
 

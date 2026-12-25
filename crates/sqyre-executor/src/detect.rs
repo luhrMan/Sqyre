@@ -175,7 +175,8 @@ fn clear_coords(vars: &mut VariableStore, coords: &CoordinateOutputs) {
 }
 
 fn set_item(vars: &mut VariableStore, item: &ItemFind) {
-    let [stack_max, cols, rows, item_name, variant, width, height] = IMAGE_SEARCH_BUILTIN_VARS;
+    let [stack_max, cols, rows, item_name, variant, width, height] =
+        IMAGE_SEARCH_BUILTIN_VARS.map(|(name, _)| name);
     vars.set(stack_max, ScalarValue::Int(item.stack_max));
     vars.set(cols, ScalarValue::Int(item.cols));
     vars.set(rows, ScalarValue::Int(item.rows));

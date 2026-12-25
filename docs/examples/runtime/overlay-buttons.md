@@ -33,6 +33,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - In relocate mode a drag keeps the point the button was grabbed by under the pointer, on every host. Releasing saves the new position only when the button moved. Cancelling the drag (leaving relocate mode, or the button going away) puts it back where the drag started.
 - A button being dragged keeps its live position when new specs arrive; removing it cancels the drag and its tooltip.
 - The button being edited in the Data Editor shows on the desktop as its form has it, unsaved edits included.
+- A button placed on a point is at its own saved position while the point is a variable or on a monitor that is not connected ([../ui/data-editor-forms.md](../ui/data-editor-forms.md)).
 - Every paint change (including only a Windows border width or hover tint) repaints the button.
 
 ### Tooltip
@@ -99,6 +100,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 ### Placement and paint
 
+- the one where a button's point is on monitor 2, then monitor 2 is unplugged → it moves from the point to its own saved position
+  `Test: crates/sqyre-app/src/overlay/tests.rs::a_button_whose_points_monitor_is_missing_keeps_its_own_position`
 - the one where a button is relocate-dragged → the point it was grabbed by stays under the pointer
   `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
 - the one where a button's X, size and corner radius are raised in its form → the button on the desktop changes with each, before Save

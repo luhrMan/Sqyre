@@ -489,6 +489,11 @@ pub trait WireEnum: Debug {
     fn choices(&self) -> &'static [Choice];
     /// Sets the value named `wire`; `false` (and no change) when no value has it.
     fn set_wire(&mut self, wire: &str) -> bool;
+    /// The stored word, when it names none of the choices and is kept as it
+    /// is (a setting's).
+    fn unknown(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// One field's value, borrowed, with what its kind says about it. Each

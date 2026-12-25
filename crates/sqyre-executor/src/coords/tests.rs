@@ -136,6 +136,12 @@ fn a_position_that_reads_a_variable_is_already_live() {
     let mut vars = VariableStore::new();
     vars.set("X", int(7));
     assert_eq!(coords.point(&point("Game~Live"), &vars), Ok((7, 5)));
+    vars.set("X", ScalarValue::Float(100.7));
+    assert_eq!(
+        coords.point(&point("Game~Live"), &vars),
+        Ok((101, 5)),
+        "a decimal is the nearest pixel"
+    );
     vars.set("Target", ScalarValue::String("Game~Spot".into()));
     assert_eq!(coords.point(&point("{Target}"), &vars), Ok((1940, 40)));
 }

@@ -7,7 +7,7 @@ use crate::error::{at, Result};
 use crate::files;
 use crate::DataDir;
 use sqyre_domain::{kind, Entities, EntityId, EntityKind, EntityName, Macro, NameKey, Program};
-use sqyre_validate::{RunnableMacro, ValidateError};
+use sqyre_validate::{is_safe_fs_entity_name, RunnableMacro, ValidateError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -260,7 +260,7 @@ impl Library {
                 let Some((item, variant)) = stem.split_once('~') else {
                     continue;
                 };
-                if !files::is_safe_fs_entity_name(item) || !files::is_safe_fs_entity_name(variant) {
+                if !is_safe_fs_entity_name(item) || !is_safe_fs_entity_name(variant) {
                     continue;
                 }
                 let Some(item_id) = program.items.id(&NameKey::of(item)) else {

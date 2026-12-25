@@ -44,7 +44,7 @@ pub struct RuntimeSettings {
     #[field(kind = Bounded(Bounded::RUN_MACRO_DEPTH))]
     pub run_macro_depth: i32,
     /// Matches within this many pixels of each other are one match; 0 for the matcher's own distance.
-    #[field(kind = Bounded(Bounded::CLOSE_MATCH_DISTANCE))]
+    #[field(kind = Bounded(bounds::CLOSE_MATCH_DISTANCE))]
     pub close_match_distance: i32,
     /// Stop trying an item's other images once one is found.
     pub variant_exit_early: bool,
@@ -151,8 +151,8 @@ impl sqyre_domain::Unused for RuntimeSettings {}
 impl RuntimeSettings {
     /// The run tunables as a run reads them: every stored number clamped
     /// through its [`Bounded`] range at this point of use. A stored
-    /// close-match distance of zero or less counts as unset here (and is
-    /// reported unusable); it is never stored back.
+    /// close-match distance of zero or less counts as unset here (below
+    /// zero it is also reported unusable); it is never stored back.
     pub fn run_options(&self) -> RunOptions {
         fn positive(range: Bounded, value: i32) -> NonZeroU32 {
             NonZeroU32::new(range.clamp(value).max(1) as u32).unwrap_or(NonZeroU32::MIN)

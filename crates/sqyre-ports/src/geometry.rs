@@ -117,6 +117,16 @@ impl Monitor {
             .or_else(|| monitors.first())
             .copied()
     }
+
+    /// Where the monitor in `slot` starts on the desktop; `None` when it is
+    /// not connected. Where no monitor is known, slot 1 starts at 0, 0.
+    pub fn origin(monitors: &[Self], slot: MonitorSlot) -> Option<(i32, i32)> {
+        if monitors.is_empty() && slot == MonitorSlot::FIRST {
+            return Some((0, 0));
+        }
+        let monitor = monitors.get(slot.get() as usize - 1)?;
+        Some((monitor.rect.x, monitor.rect.y))
+    }
 }
 
 #[cfg(test)]

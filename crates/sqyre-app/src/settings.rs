@@ -281,8 +281,8 @@ pub(crate) fn sync_problems(core: &mut Core) {
         .unusable_rows()
         .iter()
         .filter_map(|row| {
-            let (group, key) = row.field.split_once('.')?;
-            let section = match group {
+            let (key, inner) = row.keys.split_first()?;
+            let section = match row.group {
                 "runtime" => SettingsSection::General,
                 "ui" => SettingsSection::Appearance,
                 "overlay" => SettingsSection::Overlay,
@@ -290,22 +290,18 @@ pub(crate) fn sync_problems(core: &mut Core) {
                 "data" => SettingsSection::Data,
                 _ => return None,
             };
-            let spec = section.specs().iter().find(|spec| spec.key == key);
+            let spec = section.specs().iter().find(|spec| spec.key == *key);
             let advanced = spec.is_some_and(|spec| spec.advanced);
             let panel = if advanced { "advanced" } else { "basic" };
-            // The walk path's field segment is the spec key; the
-            // panic key has no spec, and its own name for a segment.
-            let field_key = match spec {
-                Some(spec) => spec.key,
-                None if key == "panic_key" => "panic_key",
-                None => return None,
-            };
-            Some((
-                Path::named("page")
-                    .child(Segment::Named(panel))
-                    .child(Segment::Field(field_key)),
-                row.message.clone(),
-            ))
+            // The walk's path: a segment per key. The panic key, which has
+            // no spec, is at its own.
+            let panel = Path::named("page").child(Segment::Named(panel));
+            let path = inner
+                .iter()
+                .fold(panel.child(Segment::Field(key)), |path, key| {
+                    path.child(Segment::Field(key))
+                });
+            Some((path, row.message.clone()))
         })
         .collect();
     core.report.sync_settings(desired);

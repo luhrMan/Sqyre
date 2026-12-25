@@ -1210,19 +1210,7 @@ impl Preview {
                 self.follow(EntityChange::Deleted(EntityTarget::Program(name)));
                 self.files.extend(steps);
             }
-            other => {
-                return Err(CommitError::NotFound(match other {
-                    EntityTarget::Macro(_) => EntityKind::Macro,
-                    EntityTarget::Program(_) => EntityKind::Program,
-                    EntityTarget::Item(_)
-                    | EntityTarget::Point(_)
-                    | EntityTarget::SearchArea(_)
-                    | EntityTarget::Mask(_)
-                    | EntityTarget::Atlas(_)
-                    | EntityTarget::OverlayButton(_) => EntityKind::Of(ProgramEntityKind::Item),
-                    EntityTarget::Variant { .. } => EntityKind::Variant,
-                }));
-            }
+            other => return Err(CommitError::NotFound(other.kind())),
         }
         Ok(())
     }

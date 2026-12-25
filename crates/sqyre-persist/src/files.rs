@@ -163,19 +163,6 @@ fn file_in(kind: EntityKind, program: &EntityName<kind::Program>, name: &str) ->
     path
 }
 
-/// Whether `name` is one safe path component.
-pub(crate) fn is_safe_fs_entity_name(name: &str) -> bool {
-    !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.starts_with('/')
-        && !name.starts_with('\\')
-        && name
-            .split(['/', '\\'])
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-        && !name.chars().any(char::is_control)
-}
-
 /// Joins `relative` under `base`, refusing a component that is `..` or
 /// absolute: no file step may reach outside the data folder.
 pub(crate) fn confined_join(

@@ -38,12 +38,16 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Drag a zoomed preview image with the left mouse button to move it, as the middle button does.
 - The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
 - On Wayland, your screen is recorded only while a macro, a preview, a recording or an overlay button needs it, which saves power. There is no setting for it.
+- A decimal coordinate is the nearest pixel everywhere: 100.7 is pixel 101 in a run, the editor and overlay buttons.
+- An overlay button whose point is on a monitor that is not connected goes to its own saved position.
 - Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
 
 ### Fixed
 
 - A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
 - A key or button held down while recording is held as long when the macro plays.
+- The close match distance can be set back to 0, the matcher's own distance.
+- An action color in Settings that cannot be read is marked.
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 
 ### Removed

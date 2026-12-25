@@ -5,8 +5,8 @@ use crate::coords::Coords;
 use crate::error::Failure;
 use crate::{ActionError, RunError, RunKit};
 use sqyre_domain::{
-    kind, validate_continue_key, Action, ActionKind, DelayClass, EntityId, EntityName,
-    LoopJumpMode, Macro, MacroMeta, ScalarValue, VariableStore, WaitMode,
+    kind, monitor_size_vars, validate_continue_key, Action, ActionKind, DelayClass, EntityId,
+    EntityName, LoopJumpMode, Macro, MacroMeta, ScalarValue, VariableStore, WaitMode,
 };
 use sqyre_ports::{
     ChordWait, Highlight, LiveVariable, LogEntry, Motion, PromptOutcome, WaitOutcome, WindowInfo,
@@ -162,20 +162,14 @@ impl<'k> Runner<'k> {
     /// `monitor1Width`, `monitor1Height`, … for each live monitor.
     fn monitor_vars(&self, vars: &mut VariableStore) {
         let monitors = self.kit.services.monitors.monitors();
-        if monitors.is_empty() {
-            vars.set("monitor1Width", ScalarValue::Int(0));
-            vars.set("monitor1Height", ScalarValue::Int(0));
+        let mut sizes: Vec<(i32, i32)> = monitors.iter().map(|m| (m.rect.w, m.rect.h)).collect();
+        if sizes.is_empty() {
+            sizes.push((0, 0));
         }
-        for (i, m) in monitors.iter().enumerate() {
-            let n = i + 1;
-            vars.set(
-                format!("monitor{n}Width"),
-                ScalarValue::Int(i64::from(m.rect.w)),
-            );
-            vars.set(
-                format!("monitor{n}Height"),
-                ScalarValue::Int(i64::from(m.rect.h)),
-            );
+        for (i, (w, h)) in sizes.into_iter().enumerate() {
+            let [width, height] = monitor_size_vars(i + 1);
+            vars.set(width, ScalarValue::Int(w.into()));
+            vars.set(height, ScalarValue::Int(h.into()));
         }
     }
 

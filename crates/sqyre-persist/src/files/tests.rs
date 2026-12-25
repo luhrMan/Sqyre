@@ -118,8 +118,6 @@ fn an_unsafe_path_component_is_refused() {
         confined_join(base, Path::new("images/masks/Game/M.png")).unwrap(),
         Path::new("/data/images/masks/Game/M.png")
     );
-    assert!(!is_safe_fs_entity_name("../x"));
-    assert!(is_safe_fs_entity_name("Bag~Gold.png"));
 }
 
 #[test]

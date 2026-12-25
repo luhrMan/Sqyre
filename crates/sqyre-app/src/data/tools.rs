@@ -63,7 +63,7 @@ impl Default for MatchSettings {
 /// Why a tool has no picture to show.
 #[derive(Debug, Clone, thiserror::Error)]
 enum ToolError {
-    #[error("the search area has a variable for an edge, so its place is not known here")]
+    #[error("the search area's place is not known here: an edge is a variable, or its monitor is not connected")]
     Unplaced,
     #[error("the item has no icon to look for")]
     NoIcon,

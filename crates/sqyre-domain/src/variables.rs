@@ -2,45 +2,32 @@
 
 use crate::{kind, EntityName};
 use crate::{
-    NameKey, ScalarValue, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW,
-    FOREACH_ROW_BUILTIN_ROW_COUNT,
+    BuiltinVar, NameKey, ScalarValue, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_VARS,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Image Search builtins set inside sub-actions.
-pub const IMAGE_SEARCH_BUILTIN_VARS: [&str; 7] = [
-    "StackMax",
-    "Cols",
-    "Rows",
-    "ItemName",
-    "VariantName",
-    "ImagePixelWidth",
-    "ImagePixelHeight",
-];
-
-/// Fixed descriptions for Image Search builtins (same order as [`IMAGE_SEARCH_BUILTIN_VARS`]).
-const IMAGE_SEARCH_BUILTIN_DESCS: &[&str] = &[
-    "Max stack depth for the matched image (Image Search)",
-    "Column count of the matched grid (Image Search)",
-    "Row count of the matched grid (Image Search)",
-    "Name of the matched item (Image Search)",
-    "Name of the matched icon variant, or empty for the default (Image Search)",
-    "Template image width in pixels (Image Search)",
-    "Template image height in pixels (Image Search)",
-];
-
-/// Fixed descriptions for ForEachCell builtins (same order as [`FOREACH_CELL_BUILTIN_VARS`]).
-const FOREACH_CELL_BUILTIN_DESCS: &[&str] = &[
-    "Cell center X in screen pixels (ForEachCell)",
-    "Cell center Y in screen pixels (ForEachCell)",
-    "Current 1-based row index in the Collection (ForEachCell)",
-    "Current 1-based column index in the Collection (ForEachCell)",
-    "Total cells in the selected range (ForEachCell)",
-    "Current cell left edge in screen pixels (ForEachCell)",
-    "Current cell top edge in screen pixels (ForEachCell)",
-    "Current cell right edge in screen pixels (ForEachCell)",
-    "Current cell bottom edge in screen pixels (ForEachCell)",
+pub const IMAGE_SEARCH_BUILTIN_VARS: [BuiltinVar; 7] = [
+    (
+        "StackMax",
+        "Max stack depth for the matched image (Image Search)",
+    ),
+    ("Cols", "Column count of the matched grid (Image Search)"),
+    ("Rows", "Row count of the matched grid (Image Search)"),
+    ("ItemName", "Name of the matched item (Image Search)"),
+    (
+        "VariantName",
+        "Name of the matched icon variant, or empty for the default (Image Search)",
+    ),
+    (
+        "ImagePixelWidth",
+        "Template image width in pixels (Image Search)",
+    ),
+    (
+        "ImagePixelHeight",
+        "Template image height in pixels (Image Search)",
+    ),
 ];
 
 /// Name + description for a system-provided runtime variable.
@@ -50,65 +37,42 @@ pub struct BuiltinVariableInfo {
     pub description: &'static str,
 }
 
+/// The names of the width and height builtins of monitor `n`, from 1.
+pub fn monitor_size_vars(n: usize) -> [EntityName<kind::Variable>; 2] {
+    [
+        EntityName::new(format!("monitor{n}Width")),
+        EntityName::new(format!("monitor{n}Height")),
+    ]
+}
+
 /// Monitor builtin names for `num_monitors` displays (1-based).
 /// When `num_monitors < 1`, returns names for one monitor.
 pub fn monitor_builtin_var_names(num_monitors: usize) -> Vec<EntityName<kind::Variable>> {
-    let n = num_monitors.max(1);
-    let mut names = Vec::with_capacity(n * 2);
-    for i in 1..=n {
-        names.push(EntityName::<kind::Variable>::new(format!(
-            "monitor{i}Width"
-        )));
-        names.push(EntityName::<kind::Variable>::new(format!(
-            "monitor{i}Height"
-        )));
-    }
-    names
+    (1..=num_monitors.max(1))
+        .flat_map(monitor_size_vars)
+        .collect()
+}
+
+/// The builtins with fixed names, in catalog order.
+fn fixed_builtins() -> impl Iterator<Item = BuiltinVar> {
+    IMAGE_SEARCH_BUILTIN_VARS
+        .into_iter()
+        .chain(FOREACH_ROW_BUILTIN_VARS)
+        .chain(FOREACH_CELL_BUILTIN_VARS)
 }
 
 /// Full reference catalog of builtins for the Variables panel (not filtered by macro content).
 pub fn builtin_variable_catalog(num_monitors: usize) -> Vec<BuiltinVariableInfo> {
-    let n = num_monitors.max(1);
-    let mut out = Vec::with_capacity(
-        n * 2 + IMAGE_SEARCH_BUILTIN_VARS.len() + 2 + FOREACH_CELL_BUILTIN_VARS.len(),
-    );
-    for i in 1..=n {
-        out.push(BuiltinVariableInfo {
-            name: EntityName::<kind::Variable>::new(format!("monitor{i}Width")),
-            description: "Display width in pixels (set at macro start)",
-        });
-        out.push(BuiltinVariableInfo {
-            name: EntityName::<kind::Variable>::new(format!("monitor{i}Height")),
-            description: "Display height in pixels (set at macro start)",
-        });
-    }
-    for (name, description) in IMAGE_SEARCH_BUILTIN_VARS
-        .iter()
-        .zip(IMAGE_SEARCH_BUILTIN_DESCS.iter())
-    {
-        out.push(BuiltinVariableInfo {
-            name: EntityName::<kind::Variable>::new(*name),
-            description,
-        });
-    }
-    out.push(BuiltinVariableInfo {
-        name: EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW),
-        description: "Current 1-based row index (ForEachRow)",
+    let monitors = (1..=num_monitors.max(1)).flat_map(|n| {
+        monitor_size_vars(n).into_iter().zip([
+            "Display width in pixels (set at macro start)",
+            "Display height in pixels (set at macro start)",
+        ])
     });
-    out.push(BuiltinVariableInfo {
-        name: EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW_COUNT),
-        description: "Total row count of the driving source (ForEachRow)",
-    });
-    for (name, description) in FOREACH_CELL_BUILTIN_VARS
-        .iter()
-        .zip(FOREACH_CELL_BUILTIN_DESCS.iter())
-    {
-        out.push(BuiltinVariableInfo {
-            name: EntityName::<kind::Variable>::new(*name),
-            description,
-        });
-    }
-    out
+    monitors
+        .chain(fixed_builtins().map(|(name, description)| (EntityName::new(name), description)))
+        .map(|(name, description)| BuiltinVariableInfo { name, description })
+        .collect()
 }
 
 /// The set of known variable names, by [`NameKey`], with O(1) lookup.
@@ -177,11 +141,7 @@ pub fn is_reserved_runtime_variable_name(name: &EntityName<kind::Variable>) -> b
     if key.is_empty() {
         return false;
     }
-    let fixed = IMAGE_SEARCH_BUILTIN_VARS
-        .iter()
-        .chain([FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT].iter())
-        .chain(FOREACH_CELL_BUILTIN_VARS.iter());
-    if fixed.into_iter().any(|n| &NameKey::of(n) == key) {
+    if fixed_builtins().any(|(n, _)| &NameKey::of(n) == key) {
         return true;
     }
     is_monitor_builtin(name.as_str().trim())
@@ -407,9 +367,6 @@ mod known_tests {
         assert!(names.contains(&"RowCount"));
         assert!(names.contains(&"CellX"));
         assert!(names.contains(&"CellCount"));
-        assert_eq!(
-            cat.len(),
-            2 * 2 + IMAGE_SEARCH_BUILTIN_VARS.len() + 2 + FOREACH_CELL_BUILTIN_VARS.len()
-        );
+        assert_eq!(cat.len(), 2 * 2 + fixed_builtins().count());
     }
 }

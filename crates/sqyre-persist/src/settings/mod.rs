@@ -25,8 +25,8 @@ pub use ui::{ActionColorPrefs, UiSettings};
 
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{
-    string_enum, Bounded, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType,
-    HotkeyTrigger, Key, WireEnum,
+    string_enum, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType, HotkeyTrigger,
+    Key, Visit, WireEnum,
 };
 
 fn io_error(path: std::path::PathBuf, error: crate::PersistError) -> SettingsError {
@@ -68,55 +68,59 @@ pub enum SettingsError {
 /// A stored setting value that cannot be used as written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusableRow {
-    /// The setting's dotted key, e.g. `runtime.loop_limit`.
-    pub field: &'static str,
+    /// The settings group holding it, e.g. `runtime`.
+    pub group: &'static str,
+    /// Its key in the group, outermost first where it is nested:
+    /// `["action_colors", "wait"]`.
+    pub keys: Vec<&'static str>,
     /// Why it cannot be used, in words for the user.
     pub message: String,
 }
 
-fn push_row(rows: &mut Vec<UnusableRow>, row: Option<UnusableRow>) {
-    if let Some(row) = row {
-        rows.push(row);
-    }
-}
-
-fn range_row(field: &'static str, range: Bounded, value: f64) -> Option<UnusableRow> {
-    if range.contains(value) {
-        None
-    } else {
-        Some(UnusableRow {
-            field,
-            message: format!(
+/// Why `field` cannot be used as stored; `None` when it can.
+fn unusable(field: FieldRef<'_>) -> Option<String> {
+    match field {
+        FieldRef::Bounded(number, range) => {
+            let value = number.get().filter(|value| !range.contains(*value))?;
+            Some(format!(
                 "{} is {} (allowed {}–{})",
                 range.label, value, range.min, range.max
-            ),
-        })
+            ))
+        }
+        FieldRef::Enum(choice) => choice
+            .unknown()
+            .map(|word| format!("unknown choice {word:?}")),
+        // Every text setting the page shows is a colour, or empty for the
+        // default.
+        FieldRef::Text(hex) => {
+            let trimmed = hex.trim();
+            let usable = trimmed.is_empty() || sqyre_domain::parse_hex_color(trimmed).is_some();
+            (!usable).then(|| format!("{hex:?} is not a colour like #rrggbb"))
+        }
+        _ => None,
     }
 }
 
-fn retained_row<E: RetainedChoice>(
-    field: &'static str,
-    value: &Retained<E>,
-) -> Option<UnusableRow> {
-    match value {
-        Retained::Known(_) => None,
-        Retained::Unknown(word) => Some(UnusableRow {
-            field,
-            message: format!("unknown choice {word:?}"),
-        }),
-    }
-}
-
-fn hex_row(field: &'static str, hex: &str) -> Option<UnusableRow> {
-    let trimmed = hex.trim();
-    if trimmed.is_empty() || sqyre_domain::parse_hex_color(trimmed).is_some() {
-        None
-    } else {
-        Some(UnusableRow {
-            field,
-            message: format!("{hex:?} is not a colour like #rrggbb"),
-        })
-    }
+/// Adds a row for each unusable field of `value`, which is at `keys` in
+/// `group`.
+fn push_unusable(
+    rows: &mut Vec<UnusableRow>,
+    group: &'static str,
+    keys: &[&'static str],
+    value: &dyn Visit,
+) {
+    value.visit(&mut |spec, field| {
+        let keys = [keys, &[spec.key]].concat();
+        if let FieldRef::Nested(inner) = field {
+            push_unusable(rows, group, &keys, inner);
+        } else if let Some(message) = unusable(field) {
+            rows.push(UnusableRow {
+                group,
+                keys,
+                message,
+            });
+        }
+    });
 }
 
 macro_rules! nested_field_type {
@@ -199,244 +203,23 @@ impl Settings {
         crate::fs::atomic_write(&path, text.as_bytes()).map_err(|e| io_error(path, e))
     }
 
-    /// Every stored value that cannot be used as written, in field order.
-    /// The settings page marks exactly these rows.
+    /// Every stored value that cannot be used as written: the fields' in
+    /// their order, then the panic key's, which the page records with a
+    /// control of its own. The settings page marks exactly these rows.
     pub fn unusable_rows(&self) -> Vec<UnusableRow> {
         let mut rows = Vec::new();
-        let runtime = &self.runtime;
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.click_flash_ms",
-                bounds::CLICK_FLASH_MS,
-                f64::from(runtime.click_flash_ms),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.loop_limit",
-                Bounded::LOOP_LIMIT,
-                f64::from(runtime.loop_limit),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.run_macro_depth",
-                Bounded::RUN_MACRO_DEPTH,
-                f64::from(runtime.run_macro_depth),
-            ),
-        );
-        // 0 is this setting's unset sentinel (the matcher's own distance);
-        // anything past the range's max, or negative, is unusable.
-        if runtime.close_match_distance < 0
-            || f64::from(runtime.close_match_distance) > Bounded::CLOSE_MATCH_DISTANCE.max
-        {
+        self.visit(&mut |group, settings| {
+            if let FieldRef::Nested(settings) = settings {
+                push_unusable(&mut rows, group.key, &[], settings);
+            }
+        });
+        if let Some(PanicKey::Unknown(word)) = &self.runtime.panic_key {
             rows.push(UnusableRow {
-                field: "runtime.close_match_distance",
-                message: format!(
-                    "close match distance (px) is {} (allowed 0–{}; 0 means the matcher's own distance)",
-                    runtime.close_match_distance, Bounded::CLOSE_MATCH_DISTANCE.max
-                ),
-            });
-        }
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.log_image_edge",
-                Bounded::LOG_IMAGE_EDGE,
-                f64::from(runtime.log_image_edge),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.default_keyboard_delay_ms",
-                bounds::DEFAULT_DELAY_MS,
-                f64::from(runtime.default_keyboard_delay_ms),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.default_mouse_delay_ms",
-                bounds::DEFAULT_DELAY_MS,
-                f64::from(runtime.default_mouse_delay_ms),
-            ),
-        );
-        if let Some(PanicKey::Unknown(word)) = &runtime.panic_key {
-            rows.push(UnusableRow {
-                field: "runtime.panic_key",
+                group: "runtime",
+                keys: vec!["panic_key"],
                 message: format!("unknown key {word:?}; record a key or turn the panic key off"),
             });
         }
-        push_row(
-            &mut rows,
-            retained_row(
-                "runtime.hotkey_while_running",
-                &runtime.hotkey_while_running,
-            ),
-        );
-        push_row(
-            &mut rows,
-            retained_row(
-                "runtime.default_hotkey_trigger",
-                &runtime.default_hotkey_trigger,
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.record_wait_threshold_ms",
-                bounds::RECORD_WAIT_THRESHOLD_MS,
-                f64::from(runtime.record_wait_threshold_ms),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.record_move_min_distance",
-                bounds::RECORD_MOVE_MIN_DISTANCE,
-                f64::from(runtime.record_move_min_distance),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.record_tap_max_ms",
-                bounds::RECORD_TAP_MAX_MS,
-                f64::from(runtime.record_tap_max_ms),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "runtime.record_snap_point_px",
-                bounds::RECORD_SNAP_POINT_PX,
-                f64::from(runtime.record_snap_point_px),
-            ),
-        );
-        let ui = &self.ui;
-        push_row(
-            &mut rows,
-            range_row(
-                "ui.ui_font_size",
-                bounds::UI_FONT_SIZE,
-                f64::from(ui.ui_font_size),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row("ui.ui_scale", bounds::UI_SCALE, ui.ui_scale),
-        );
-        push_row(&mut rows, retained_row("ui.density", &ui.density));
-        push_row(
-            &mut rows,
-            range_row(
-                "ui.mono_font_size",
-                bounds::MONO_FONT_SIZE,
-                f64::from(ui.mono_font_size),
-            ),
-        );
-        push_row(
-            &mut rows,
-            retained_row("ui.ui_font_family", &ui.ui_font_family),
-        );
-        push_row(&mut rows, hex_row("ui.accent_color", &ui.accent_color));
-        let colors = &ui.action_colors;
-        for (field, hex) in [
-            ("ui.action_colors.mouse_keyboard", &colors.mouse_keyboard),
-            ("ui.action_colors.detection", &colors.detection),
-            ("ui.action_colors.variables", &colors.variables),
-            ("ui.action_colors.control_flow", &colors.control_flow),
-            ("ui.action_colors.miscellaneous", &colors.miscellaneous),
-            ("ui.action_colors.wait", &colors.wait),
-        ] {
-            push_row(&mut rows, hex_row(field, hex));
-        }
-        push_row(
-            &mut rows,
-            retained_row("ui.data_editor_items_sort", &ui.data_editor_items_sort),
-        );
-        push_row(&mut rows, retained_row("ui.macro_sort", &ui.macro_sort));
-        let overlay = &self.overlay;
-        push_row(
-            &mut rows,
-            range_row(
-                "overlay.default_button_size",
-                Bounded::BUTTON_SIZE,
-                overlay.default_button_size,
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "overlay.default_corner_radius",
-                Bounded::CORNER_RADIUS,
-                overlay.default_corner_radius,
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "overlay.default_border_width",
-                Bounded::BORDER_WIDTH,
-                overlay.default_border_width,
-            ),
-        );
-        push_row(
-            &mut rows,
-            hex_row(
-                "overlay.default_accent_color",
-                &overlay.default_accent_color,
-            ),
-        );
-        push_row(
-            &mut rows,
-            hex_row("overlay.default_icon_color", &overlay.default_icon_color),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "overlay.default_gate_interval_ms",
-                Bounded::GATE_INTERVAL,
-                f64::from(overlay.default_gate_interval_ms),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "sound.sound_volume",
-                bounds::SOUND_VOLUME,
-                self.sound.sound_volume,
-            ),
-        );
-        let data = &self.data;
-        push_row(
-            &mut rows,
-            range_row(
-                "data.backup_interval_hours",
-                bounds::BACKUP_INTERVAL_HOURS,
-                f64::from(data.backup_interval_hours),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "data.backup_max_keep",
-                bounds::BACKUP_MAX_KEEP,
-                f64::from(data.backup_max_keep),
-            ),
-        );
-        push_row(
-            &mut rows,
-            range_row(
-                "data.update_check_interval_hours",
-                bounds::UPDATE_CHECK_INTERVAL_HOURS,
-                f64::from(data.update_check_interval_hours),
-            ),
-        );
         rows
     }
 }
@@ -589,6 +372,13 @@ impl<E: RetainedChoice> WireEnum for Retained<E> {
                 true
             }
             None => false,
+        }
+    }
+
+    fn unknown(&self) -> Option<&str> {
+        match self {
+            Self::Known(_) => None,
+            Self::Unknown(word) => Some(word),
         }
     }
 }
@@ -762,22 +552,24 @@ sound:
             Some(PanicKey::Unknown("nonsensekey".into()))
         );
         assert_eq!(settings.ui.macro_sort, Retained::Unknown("sideways".into()));
-        let fields: Vec<&str> = settings
+        let rows: Vec<String> = settings
             .unusable_rows()
             .iter()
-            .map(|row| row.field)
+            .map(|row| format!("{}.{}: {}", row.group, row.keys.join("."), row.message))
             .collect();
-        assert!(fields.contains(&"runtime.loop_limit"), "{fields:?}");
-        assert!(
-            fields.contains(&"runtime.hotkey_while_running"),
-            "{fields:?}"
+        assert_eq!(
+            rows,
+            [
+                "runtime.loop_limit: loop limit is 0 (allowed 1–10000000)",
+                "runtime.hotkey_while_running: unknown choice \"bogus\"",
+                "ui.ui_font_size: font size is 99 (allowed 10–28)",
+                "ui.accent_color: \"nothex\" is not a colour like #rrggbb",
+                "ui.action_colors.wait: \"nothex\" is not a colour like #rrggbb",
+                "ui.macro_sort: unknown choice \"sideways\"",
+                "sound.sound_volume: sound volume is 2 (allowed 0–1)",
+                "runtime.panic_key: unknown key \"nonsensekey\"; record a key or turn the panic key off",
+            ]
         );
-        assert!(fields.contains(&"runtime.panic_key"), "{fields:?}");
-        assert!(fields.contains(&"ui.ui_font_size"), "{fields:?}");
-        assert!(fields.contains(&"ui.accent_color"), "{fields:?}");
-        assert!(fields.contains(&"ui.action_colors.wait"), "{fields:?}");
-        assert!(fields.contains(&"ui.macro_sort"), "{fields:?}");
-        assert!(fields.contains(&"sound.sound_volume"), "{fields:?}");
         // Saving another change does not rewrite the unusable values.
         let mut edited = settings.clone();
         edited.sound.play_finish_sound = false;

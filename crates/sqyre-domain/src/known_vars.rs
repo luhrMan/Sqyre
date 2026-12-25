@@ -1,10 +1,8 @@
 //! Known-variable-name collection for a macro (leaf over `Macro` + `variables`).
 
-use crate::{kind, EntityName};
 use crate::{
-    monitor_builtin_var_names, Action, ActionKind, KnownVariableNames, Macro,
-    FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_ROW, FOREACH_ROW_BUILTIN_ROW_COUNT,
-    IMAGE_SEARCH_BUILTIN_VARS,
+    monitor_builtin_var_names, Action, ActionKind, BuiltinVar, EntityName, KnownVariableNames,
+    Macro, FOREACH_CELL_BUILTIN_VARS, FOREACH_ROW_BUILTIN_VARS, IMAGE_SEARCH_BUILTIN_VARS,
 };
 
 /// Collect defined variable names from decls, action bindings, and relevant builtins.
@@ -44,21 +42,19 @@ pub fn collect_known_variable_names_with_monitors(
         }
     });
 
-    if has_image_search {
-        for n in IMAGE_SEARCH_BUILTIN_VARS {
-            known.insert(EntityName::<kind::Variable>::new(n));
+    let mut add = |builtins: &[BuiltinVar]| {
+        for (name, _) in builtins {
+            known.insert(EntityName::new(*name));
         }
+    };
+    if has_image_search {
+        add(&IMAGE_SEARCH_BUILTIN_VARS);
     }
     if has_for_each_row {
-        known.insert(EntityName::<kind::Variable>::new(FOREACH_ROW_BUILTIN_ROW));
-        known.insert(EntityName::<kind::Variable>::new(
-            FOREACH_ROW_BUILTIN_ROW_COUNT,
-        ));
+        add(&FOREACH_ROW_BUILTIN_VARS);
     }
     if has_for_each_cell {
-        for n in FOREACH_CELL_BUILTIN_VARS {
-            known.insert(EntityName::<kind::Variable>::new(*n));
-        }
+        add(&FOREACH_CELL_BUILTIN_VARS);
     }
 
     for name in monitor_builtin_var_names(num_monitors) {

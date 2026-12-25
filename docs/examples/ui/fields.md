@@ -66,6 +66,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-serialize/src/wire_check.rs::reports_each_problem_at_its_path`
 - the one where settings hold unknown choices and out-of-range numbers → they load as written, their rows are marked unusable, and saving another change writes them back unchanged
   `Test: crates/sqyre-persist/src/settings/mod.rs::unusable_values_load_as_written_mark_their_rows_and_save_back_unchanged`
+- the one where the settings file's colour for Wait actions is "nothex" → the Wait colour's own row is marked
+  `Test: crates/sqyre-app/src/settings/tests.rs::an_unusable_action_colour_is_reported_at_its_row`
 - the one where a Mouse Move has no point, or an Image Search's Blur is out of range → the check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99")
   `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
 - the one where a required field is empty → it is reported as "set", "record" or "add" by its kind, an empty reference can still save but the macro will not run, and any other required field refuses saving
