@@ -306,18 +306,19 @@ impl Form {
         self.variant_name.close();
     }
 
-    /// The rename of `target` to the name typed, unless that is its name.
+    /// The rename of `target` to the name typed, unless that is its name,
+    /// spelled the same.
     pub(super) fn renaming(&self, library: &Library, target: DataTarget) -> Option<PendingRename> {
         match target {
             DataTarget::Variant(_, item, id) => {
                 let (current, ()) = library.variants(item)?.by_id(id)?;
                 let to = EntityName::new(self.variant_name.text.trim());
-                (current != &to).then_some(PendingRename::Variant { id, to })
+                (current.as_str() != to.as_str()).then_some(PendingRename::Variant { id, to })
             }
             DataTarget::Program(id) => {
                 let (current, _) = library.programs().by_id(id)?;
                 let to = EntityName::new(self.name.text.trim());
-                (current != &to).then_some(PendingRename::Program { id, to })
+                (current.as_str() != to.as_str()).then_some(PendingRename::Program { id, to })
             }
             // It has its macro's name, which its form picks.
             DataTarget::Entity(_, DataSelection::OverlayButton(_)) => None,

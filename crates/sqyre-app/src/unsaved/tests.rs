@@ -437,3 +437,29 @@ fn saving_a_repair_goes_on_to_the_picked_macro() {
         assert_eq!(selected_names(harness.state()), selected);
     }
 }
+
+/// A program's name typed in other capitals is asked about on leaving, and
+/// Save saves it and goes on (`fields.md`).
+#[test]
+fn saving_a_program_name_in_other_capitals_goes_on() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    select_program(&mut app, game);
+    let mut harness = crate::test_support::open_data_editor(app);
+    data_view(harness.state_mut()).form.name.clear();
+    harness.run_steps(1);
+    harness.type_into_text_box("Name", "GAME");
+    harness.run_steps(1);
+    harness.click_label("Macros");
+    harness.run_steps(2);
+    assert_eq!(
+        question(harness.state()),
+        "Save your changes to the name of “Game”?"
+    );
+    harness.click_button_label("Save");
+    harness.run_steps(2);
+    let app = harness.state();
+    let library = app.core.library.handle.library();
+    let (name, _) = library.programs().by_id(game).expect("Game");
+    assert_eq!((name.as_str(), app.page), ("GAME", PageKind::Macros));
+}

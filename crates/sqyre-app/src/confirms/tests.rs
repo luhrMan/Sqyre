@@ -7,8 +7,8 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_item, commit_program, data_view, first_macro, fixture_app, macro_named,
-    macros_view, tagged_macro,
+    app_with_macro, commit_item, commit_program, commit_variant, data_view, first_macro,
+    fixture_app, macro_named, macros_view, tagged_macro,
 };
 use crate::view::data::{program_path, DataSelection};
 use crate::view::overlays::replace_path;
@@ -569,4 +569,87 @@ fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
         let expected = if answer == "Cancel" { "Sword" } else { "Gem" };
         assert_eq!(name.as_str(), expected, "{answer}");
     }
+}
+
+/// A name keeps the spelling it was given (`entities.md`), so typing it in
+/// other capitals and pressing Enter saves that spelling, of every kind.
+#[test]
+fn a_name_typed_in_other_capitals_is_saved_with_them() {
+    use crate::data::entities::DataTarget;
+    use crate::data::DataEdits;
+    use crate::macros::MacroEdits;
+    let (mut app, _dir, farm, _action) = app_with_macro();
+    let game = commit_program(&mut app, "Game");
+    let bag = commit_item(&mut app, game, "Bag");
+    commit_variant(&mut app, bag, "Original", b"one");
+    commit_variant(&mut app, bag, "Gold", b"gold");
+    let library = app.core.library.handle.library();
+    let variants = library.variants(bag).expect("Bag's icons");
+    let gold = variants.id(&NameKey::of("Gold")).expect("Gold");
+    let program = DataTarget::Program(game);
+    let item = DataTarget::Entity(game, DataSelection::Item(bag));
+    let variant = DataTarget::Variant(game, bag, gold);
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    let enter = |harness: &mut sqyre_ui::test::Harness<crate::SqyreApp>, field, name| {
+        harness.run_steps(1);
+        harness.type_into_text_box(field, name);
+        harness.run_steps(1);
+        harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+        harness.run_steps(2);
+    };
+    // Each kind's name once it was entered, and whether it is still unsaved.
+    let mut entered = Vec::new();
+    harness.run_steps(2);
+    macros_view(harness.state_mut()).name.clear();
+    enter(&mut harness, "Macro name", "FARM");
+    let app = harness.state();
+    let macros = app.core.library.handle.library().macros();
+    let name = macros.by_id(farm).expect("Farm").0.as_str().to_string();
+    entered.push((name, app.macros.is_unsaved(MacroEdits::Name)));
+
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Game");
+    harness.run_steps(2);
+    let name_of = |app: &crate::SqyreApp, target: DataTarget| {
+        let library = app.core.library.handle.library();
+        target.name(library).expect("still there")
+    };
+    data_view(harness.state_mut()).form.name.clear();
+    enter(&mut harness, "Name", "GAME");
+    let app = harness.state();
+    entered.push((name_of(app, program), app.data.is_unsaved(DataEdits::Name)));
+    // What it left unsaved would ask before the next form shows.
+    let app = harness.state_mut();
+    app.data.drop_edits(&app.core, DataEdits::Name);
+
+    harness.click_label("Items");
+    harness.run_steps(2);
+    harness.click_label("Bag");
+    harness.run_steps(2);
+    data_view(harness.state_mut()).form.name.clear();
+    enter(&mut harness, "Name", "BAG");
+    let app = harness.state();
+    entered.push((name_of(app, item), app.data.is_unsaved(DataEdits::Name)));
+
+    let rename = Intent::Run(variant.path(), Command::Rename);
+    harness.state_mut().apply(vec![rename]);
+    harness.run_steps(2);
+    data_view(harness.state_mut()).form.renaming.text.clear();
+    enter(&mut harness, "Variant name", "GOLD");
+    let app = harness.state();
+    let unsaved = app.data.is_unsaved(DataEdits::VariantName);
+    entered.push((name_of(app, variant), unsaved));
+
+    let entered: Vec<_> = entered.iter().map(|(n, u)| (n.as_str(), *u)).collect();
+    assert_eq!(
+        entered,
+        [
+            ("FARM", false),
+            ("GAME", false),
+            ("BAG", false),
+            ("GOLD", false)
+        ]
+    );
 }

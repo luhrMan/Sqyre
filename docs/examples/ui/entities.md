@@ -27,7 +27,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ### Names
 
 - A name is unique within its kind and owner. An action is the one kind known by its place rather than its name, so its name is a label two actions may share. Different kinds may share a name: a point and a search area can both be "Bag".
-- Two names are the same name when they differ only in letter case or in spaces around them: "Farm", "farm" and " FARM " are one name. Case compares alike in every language, with no language's own rules: "Straße" and "STRASSE" are one name, as is an "é" typed as one character or two, but the Turkish "İ" is not "i". A name keeps the spelling it was given.
+- Two names are the same name when they differ only in letter case or in spaces around them: "Farm", "farm" and " FARM " are one name. Case compares alike in every language, with no language's own rules: "Straße" and "STRASSE" are one name, as is an "é" typed as one character or two, but the Turkish "İ" is not "i". A name keeps the spelling it was given, and renaming to another spelling of the same name changes the spelling.
 - A reference names the entity whose name is the same name, however the reference spells it, and follows that entity's rename and delete.
 - Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
@@ -117,6 +117,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-app/src/data/entities/tests.rs::data_editor_variant_renames_from_its_row_menu`
 - the one where a new name is typed in a macro's name field, then Enter is pressed → typing renames nothing, Enter renames the macro, and it stays selected
   `Test: crates/sqyre-app/src/confirms/tests.rs::rename_keeps_selection`
+- the one where a macro, a program, an item and an icon variant are each renamed to their own name in capitals → each is saved with the new spelling
+  `Test: crates/sqyre-app/src/confirms/tests.rs::a_name_typed_in_other_capitals_is_saved_with_them`
+- the one where program Game's name is typed as "GAME", Macros is picked, and the question is answered with Save → the program is "GAME" and Macros shows
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_a_program_name_in_other_capitals_goes_on`
 - the one where General is renamed, deleted, or another program is renamed onto "general" → each is refused
   `Test: crates/sqyre-persist/src/op/apply/tests.rs::general_can_not_be_renamed_deleted_or_replaced`
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
