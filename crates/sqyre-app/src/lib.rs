@@ -89,6 +89,7 @@ use data::entities::data_target_at;
 use data::{DataEdits, DataPage};
 use feedback::RunFeedback;
 use gate::Gate;
+use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
 use overlay::{Editing, OverlaySync};
@@ -188,9 +189,7 @@ pub struct SqyreApp {
     record_request: Arc<AtomicBool>,
     /// The option under the pointer in an open place picker.
     hovered_option: Option<(sqyre_domain::EntityKind, String)>,
-    /// The program window the hotkey tags follow.
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    followed_window: Option<sqyre_ports::WindowInfo>,
+    hotkey_tags: HotkeyTags,
     palette: Palette,
     logs: LogsWindow,
 }
@@ -308,8 +307,7 @@ impl SqyreApp {
             settings: SettingsPage::default(),
             record_request: Arc::default(),
             hovered_option: None,
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            followed_window: None,
+            hotkey_tags: HotkeyTags::default(),
             palette: Palette::default(),
             logs: LogsWindow::default(),
         };
@@ -506,9 +504,7 @@ impl SqyreApp {
         // this refresh's map, not the last one's.
         self.core.library.program_icons = load_program_icons(&library, &self.core.library.data_dir);
         self.core.library.item_icons = load_item_icons(&library, &self.core.library.data_dir);
-        self.drop_dead_hotkey_tags();
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        self.derive_followed_tags();
+        self.hotkey_tags.refresh(&mut self.core);
         self.macros.rebuild_list(&self.core.library);
         self.macros.refresh(&self.core);
         self.data.refresh(&self.core);
@@ -536,7 +532,7 @@ impl SqyreApp {
         self.macros
             .sync_fields(&mut self.core, self.settings.open_default());
         // The hotkey chords follow the macros' hotkeys and tags.
-        self.bind_hotkeys();
+        hotkey_tags::bind_hotkeys(&mut self.core);
         self.rebuild_palette();
         self.logs.refresh(&library);
         self.macros.warn_unknown_variables(&mut self.core);
@@ -603,6 +599,21 @@ impl SqyreApp {
             self.carry_out(asked);
             self.refresh_if_changed();
         }
+    }
+
+    /// Follow the program window in front with the hotkey tags.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn follow_focused_window(&mut self, window: Option<sqyre_ports::WindowInfo>) {
+        if self.hotkey_tags.follow(&mut self.core, window) {
+            self.arm_other_tags();
+        }
+    }
+
+    /// Arm the hotkeys that other tags pick now, and show the tags' switches
+    /// in the macro list.
+    fn arm_other_tags(&mut self) {
+        self.macros.rebuild_list(&self.core.library);
+        hotkey_tags::bind_hotkeys(&mut self.core);
     }
 
     /// Open a shell surface by its path (the palette, the Add
@@ -892,8 +903,7 @@ impl SqyreApp {
             return;
         }
         if path.has_field("hotkey-tags") {
-            self.macros.rebuild_list(&self.core.library);
-            self.bind_hotkeys();
+            self.arm_other_tags();
             return;
         }
         self.macros.edited(&self.core, path);

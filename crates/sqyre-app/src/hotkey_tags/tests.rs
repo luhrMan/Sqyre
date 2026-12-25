@@ -46,7 +46,7 @@ fn hotkey_tags_arm_only_their_macros_and_none_arms_all() {
         (vec!["raid", ""], vec!["Fight", "Solo"]),
     ] {
         app.core.library.live_filters = chosen.iter().map(|t| TagName::new(*t)).collect();
-        app.bind_hotkeys();
+        super::bind_hotkeys(&mut app.core);
         assert_eq!(armed(&app), want, "chosen {chosen:?}");
     }
 }
@@ -108,7 +108,7 @@ fn hotkey_tags_follow_the_focused_program_and_leave_the_choice_alone() {
     let _ = commit_bound_program(&mut app, "Raid", "/games/raid", "");
     let _ = commit_bound_program(&mut app, "Mine", "/games/other", "");
     app.core.library.live_filters = vec![TagName::new("Farm")];
-    app.bind_hotkeys();
+    super::bind_hotkeys(&mut app.core);
     let raid = || Some(window("Raid", "raid", "/games/raid"));
 
     app.follow_focused_window(raid());
