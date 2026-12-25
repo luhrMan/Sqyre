@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::host::LayerShellConn;
-use crate::host_common::{button_should_show, SpecDelta, TipRefreshInput};
+use crate::host_common::{button_should_show, hold_screen, SpecDelta, TipRefreshInput};
 use crate::host_core::{
     apply_hosted_visibility, apply_hub_fan_cmd, button_at, hub_fan_press_at, press_button,
     reconcile_specs, release_button, tick_hub_fan, HostCore, HubFanHost, Live, RelocateDrag,
@@ -47,6 +47,7 @@ pub(super) fn host_loop(
         pointer: Some(pointer),
         core: HostCore::new(queues),
         session,
+        held_screen: None,
         monitors,
         surface_to_button: HashMap::new(),
         tip: None,
@@ -76,10 +77,7 @@ pub(super) fn host_loop(
         }
         let _ = state.conn.queue.dispatch_pending(&mut state.conn.state);
 
-        // Drain grab-style pointer samples from LayerShellState into host actions.
-        // Overlay uses enter/button via surface focus tracked in HostState by polling
-        // portal cursor + hit tests when grab accum moves, and also processes
-        // LayerShellState.grab for global dismiss.
+        // Turn what the pointer did on our surfaces into host actions.
         drain_pointer(&mut state);
 
         if state.core.hub_fan.animating() {
@@ -106,6 +104,7 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
                 state.cancel_drag();
             }
             state.core.relocate = on;
+            hold_screen(&mut state.held_screen, &*state.session, on);
         }
         HostCmd::SetRelocateKeepAbove(on) => {
             state.relocate_keep_above = on;
@@ -430,26 +429,32 @@ fn refresh_busy(state: &mut HostState) {
     }
 }
 
+/// The pointer on a button's surface, on the desktop, and whether it is still
+/// there. The compositor tells this for our own surfaces, screen capture or none.
+fn pointer_on_button(state: &HostState) -> Option<((i32, i32), bool)> {
+    let pointer = state.conn.state.pointer?;
+    let id = state.surface_to_button.get(&pointer.surface)?;
+    let face = state.core.buttons.get(id)?.spec.face;
+    let scale = pick_output(state, face.x, face.y).ok()?.scale;
+    let cosmic = crate::host::cosmic_desktop_session();
+    let at = surface_to_desktop((face.x, face.y), (pointer.x, pointer.y), scale, cosmic);
+    Some((at, pointer.inside))
+}
+
 fn drain_pointer(state: &mut HostState) {
-    // Prefer portal/desktop cursor; fall back to LayerShellState.grab samples.
-    let ptr = state
-        .session
-        .cursor(sqyre_ports::CursorSource::Desktop)
-        .or_else(|| {
-            let g = state.conn.state.grab;
-            if g.moved {
-                Some((g.x, g.y))
-            } else {
-                None
-            }
-        });
-    let Some((px, py)) = ptr else {
-        // Still check escape / clicks from grab accum when exclusive grab isn't ours —
-        // for overlay we synthesize clicks via seat only when over our surfaces.
-        process_grab_clicks(state);
-        return;
-    };
-    state.last_ptr = (px, py);
+    // A dragged button moves its surface along, so the drag follows the
+    // desktop's pointer instead.
+    let followed = state
+        .core
+        .relocate
+        .then(|| state.session.cursor(sqyre_ports::CursorSource::Session))
+        .flatten();
+    let on_button = pointer_on_button(state);
+    let inside = followed.is_some() || on_button.is_some_and(|(_, inside)| inside);
+    if let Some(at) = followed.or(on_button.map(|(at, _)| at)) {
+        state.last_ptr = at;
+    }
+    let (px, py) = state.last_ptr;
 
     if let Some(drag) = state.drag.as_ref().filter(|_| state.core.relocate) {
         if drag.move_to(&mut state.core, px, py).is_some() {
@@ -459,7 +464,7 @@ fn drain_pointer(state: &mut HostState) {
     }
 
     // Hover tip
-    let over = button_at(&state.core, px, py);
+    let over = inside.then(|| button_at(&state.core, px, py)).flatten();
     update_hover(state, over.as_deref());
 
     process_grab_clicks(state);

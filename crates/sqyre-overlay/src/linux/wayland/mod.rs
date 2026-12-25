@@ -5,7 +5,7 @@ use crate::host_common::{HostQueues, OverlayButtonSpec};
 use crate::host_core::{HostCore, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, ButtonPaint};
-use sqyre_ports::{CaptureSession, MonitorLayout};
+use sqyre_ports::{CaptureSession, HeldSpan, MonitorLayout};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
@@ -59,8 +59,10 @@ struct HostState {
     pointer: Option<wl_pointer::WlPointer>,
     /// Buttons, shared queues, fan, and relocate / capture-omit flags.
     core: HostCore<WlButton>,
-    /// Capture session the desktop cursor samples go through.
+    /// Capture session a drag's pointer samples go through.
     session: Arc<dyn CaptureSession>,
+    /// Keeps those samples coming while buttons are relocated.
+    held_screen: Option<HeldSpan>,
     /// Monitor layout tooltip placement picks from.
     monitors: Arc<dyn MonitorLayout>,
     /// wl_surface id → button id
@@ -70,6 +72,14 @@ struct HostState {
     drag: Option<RelocateDrag>,
     last_ptr: (i32, i32),
     outputs: Vec<OutputGeom>,
+}
+
+/// Where on the desktop a point of the surface at `face` is. Surfaces measure
+/// in logical pixels; the desktop does too, except on COSMIC.
+fn surface_to_desktop(face: (i32, i32), local: (f64, f64), scale: i32, cosmic: bool) -> (i32, i32) {
+    let per_logical = if cosmic { f64::from(scale.max(1)) } else { 1.0 };
+    let along = |origin: i32, local: f64| origin.saturating_add((local * per_logical) as i32);
+    (along(face.0, local.0), along(face.1, local.1))
 }
 
 fn rgba_to_wayland_argb(rgba: &[u8]) -> Vec<u8> {
@@ -155,6 +165,14 @@ fn resample_argb_nn(src: &ArgbImage<'_>, dw: u32, dh: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_on_a_button_is_that_far_from_its_corner_on_the_desktop() {
+        let at = |scale, cosmic| surface_to_desktop((1894, 527), (10.5, 4.0), scale, cosmic);
+        assert_eq!(at(1, false), (1904, 531));
+        assert_eq!(at(2, false), (1904, 531), "a logical desktop");
+        assert_eq!(at(2, true), (1915, 535), "a physical desktop at 200%");
+    }
 
     /// One distinct pixel per position so misplaced rows show up.
     fn ramp(w: u32, h: u32) -> Vec<u8> {

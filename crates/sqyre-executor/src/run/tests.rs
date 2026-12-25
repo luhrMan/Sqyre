@@ -597,6 +597,61 @@ fn a_run_that_panics_ends_with_an_error_and_lets_its_inputs_go() {
     assert_eq!(h.timeline.sent(), [Sent::ReleaseAll]);
 }
 
+/// A capturer that says whether the screen is held.
+struct HeldCapturer(Arc<sqyre_ports::SpanCounter>);
+
+impl sqyre_ports::ScreenCapturer for HeldCapturer {
+    fn hold(&self) -> sqyre_ports::HeldSpan {
+        sqyre_ports::OverlayDetection::enter(&self.0)
+    }
+
+    fn virtual_bounds(&self) -> Result<sqyre_ports::DesktopRect, sqyre_ports::CaptureError> {
+        Err(sqyre_ports::CaptureError::Unsupported)
+    }
+
+    fn capture(
+        &self,
+        _: sqyre_ports::DesktopRect,
+        _: sqyre_ports::Freshness,
+    ) -> Result<sqyre_ports::Capture, sqyre_ports::CaptureError> {
+        Err(sqyre_ports::CaptureError::Unsupported)
+    }
+}
+
+/// Notes whether the screen is held when it asks, then breaks the run off.
+struct HoldAsked(
+    Arc<sqyre_ports::SpanCounter>,
+    Arc<parking_lot::Mutex<Vec<bool>>>,
+);
+
+impl sqyre_ports::RunPrompt for HoldAsked {
+    fn ask(
+        &self,
+        _message: &str,
+        _questions: &[PromptQuestion],
+        _stop: &sqyre_ports::StopSignal,
+    ) -> Result<PromptOutcome, sqyre_ports::PromptError> {
+        self.1.lock().push(self.0.held());
+        panic!("dialog broke")
+    }
+}
+
+#[test]
+fn a_run_holds_the_screen_until_it_ends_however_it_ends() {
+    let mut h = Harness::new();
+    h.lookup = h.lookup.clone().with("Farm", Ok(checked(vec![prompt()])));
+    let holds = sqyre_ports::SpanCounter::new(|| {}, || {});
+    let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let mut kit = h.kit();
+    kit.services.capturer = Arc::new(HeldCapturer(Arc::clone(&holds)));
+    kit.services.prompt = Arc::new(HoldAsked(Arc::clone(&holds), Arc::clone(&asked)));
+    assert!(!holds.held());
+    kit.launch(Launch::Toolbar, &EntityName::new("Farm"))
+        .expect_err("the run panicked");
+    assert_eq!(*asked.lock(), [true]);
+    assert!(!holds.held());
+}
+
 #[test]
 fn a_run_starts_with_an_empty_log_and_no_variables_and_forgets_its_templates() {
     let mut h = Harness::new();

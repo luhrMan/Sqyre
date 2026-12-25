@@ -40,7 +40,7 @@ impl PortalRemoteInput for PortalEisInput {
     }
 
     fn cursor_pos(&self) -> Option<(i32, i32)> {
-        super::portal_cursor_position()
+        super::awake_cursor_position()
     }
 
     fn move_pointer(&self, x: i32, y: i32) -> Result<(), InputError> {

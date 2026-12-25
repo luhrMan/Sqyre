@@ -395,33 +395,24 @@ pub fn portal_remote_desktop_granted() -> bool {
     }
 }
 
-/// Whether portal PipeWire nodes suspend after the desktop sits idle.
+/// Keep the screen coming between captures (`true`), or let capture rest until
+/// something asks for a frame again (`false`).
 ///
-/// Default is on. An open Wayland session applies the change on its stream
-/// thread; the next session reads it at connect. No-op without portal capture.
-pub fn set_pipewire_suspend_on_idle(suspend: bool) {
+/// Only a Wayland portal session records between captures at all; on Android
+/// the end of a hold lets go of the last frame.
+#[cfg_attr(
+    not(any(
+        all(target_os = "linux", feature = "portal-capture"),
+        target_os = "android"
+    )),
+    expect(unused_variables, reason = "these captures record nothing in between")
+)]
+pub fn set_capture_held(held: bool) {
     #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-    {
-        linux::wayland::set_pipewire_suspend_on_idle(suspend);
-    }
-    #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
-    {
-        let _ = suspend;
-    }
-}
-
-/// True while a slept portal stream is waking for a capture.
-///
-/// Stays on through driver-restart blips and the gap before the next retry,
-/// and clears once a stream has stayed up.
-pub fn pipewire_stream_waking() -> bool {
-    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-    {
-        linux::wayland::pipewire_stream_waking()
-    }
-    #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
-    {
-        false
+    linux::wayland::set_capture_held(held);
+    #[cfg(target_os = "android")]
+    if let (false, Some(Ok(cap))) = (held, shared_capturer_if_ready()) {
+        cap.release_cpu_frame_cache();
     }
 }
 
@@ -516,45 +507,6 @@ pub fn nudge_portal_capture_after_ui_hide() {
 
 #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
 pub fn nudge_portal_capture_after_ui_hide() {}
-
-/// Release the portal PipeWire CPU frame mirror after a macro (no-op if unused / X11).
-///
-/// Stops further frame copies until the next capture wait so the full-desktop RGBA
-/// buffer does not keep RSS elevated while idle. Streams stay connected.
-pub fn release_capture_frame_cache() {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        let Some(Ok(cap)) = shared_capturer_if_ready() else {
-            return;
-        };
-        cap.release_cpu_frame_cache();
-    }
-}
-
-/// Release the portal CPU frame mirror once no capture has used it for `idle`.
-///
-/// Call outside macro runs only. Returns how long until the next check is due, or
-/// `None` when nothing is buffering (no-op off the Linux portal).
-#[cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        unused_variables,
-        reason = "only the Linux portal mirror is idle-released"
-    )
-)]
-pub fn release_idle_capture_frame_cache(idle: std::time::Duration) -> Option<std::time::Duration> {
-    #[cfg(target_os = "linux")]
-    {
-        match shared_capturer_if_ready() {
-            Some(Ok(cap)) => cap.release_cpu_frame_cache_if_idle(idle),
-            _ => None,
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        None
-    }
-}
 
 /// Current portal CPU frame-cache size in bytes (0 if unused / released / non-portal).
 pub fn capture_frame_cache_bytes() -> usize {
@@ -1004,9 +956,10 @@ mod tests {
     }
 
     #[test]
-    fn release_capture_frame_cache_is_noop_without_shared_capturer() {
-        // No portal session in unit tests — public post-run hooks must stay safe.
-        crate::release_capture_frame_cache();
+    fn holding_capture_without_a_session_does_nothing() {
+        // No portal session in unit tests: a run must not open one by holding.
+        crate::set_capture_held(true);
+        crate::set_capture_held(false);
         assert_eq!(crate::capture_frame_cache_bytes(), 0);
     }
 

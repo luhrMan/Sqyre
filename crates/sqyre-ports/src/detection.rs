@@ -1,7 +1,7 @@
 //! Keeping overlay buttons out of what detection sees.
 //!
 //! Hiding them for each capture only would let them flash back between
-//! looks, so a run holds one [`DetectionSpan`] from its start until it ends.
+//! looks, so a run holds one [`HeldSpan`] from its start until it ends.
 
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -9,20 +9,20 @@ use std::sync::Arc;
 /// Hides overlay buttons from detection while a span is held.
 pub trait OverlayDetection: Send + Sync {
     /// Start a span; the buttons stay hidden until every span has dropped.
-    fn enter(&self) -> DetectionSpan;
+    fn enter(&self) -> HeldSpan;
 
     /// Whether overlay buttons appear in detection ("appear in detection"
     /// on); when they do, a span hides nothing.
     fn set_buttons_in_detection(&self, include: bool);
 }
 
-/// A held span: dropping it ends the span.
+/// A held span, of detection or of screen capture: dropping it ends the span.
 #[must_use = "the span ends when it is dropped"]
-pub struct DetectionSpan {
+pub struct HeldSpan {
     leave: Option<Box<dyn FnOnce() + Send>>,
 }
 
-impl DetectionSpan {
+impl HeldSpan {
     /// A span that runs `leave` when it drops.
     pub fn new(leave: impl FnOnce() + Send + 'static) -> Self {
         Self {
@@ -30,21 +30,22 @@ impl DetectionSpan {
         }
     }
 
-    /// A span that hides nothing (no overlay, or buttons shown in detection).
+    /// A span that does nothing (no overlay, buttons shown in detection, or a
+    /// capture that rests by itself).
     pub fn none() -> Self {
         Self { leave: None }
     }
 }
 
-impl std::fmt::Debug for DetectionSpan {
+impl std::fmt::Debug for HeldSpan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DetectionSpan")
+        f.debug_struct("HeldSpan")
             .field("live", &self.leave.is_some())
             .finish()
     }
 }
 
-impl Drop for DetectionSpan {
+impl Drop for HeldSpan {
     fn drop(&mut self) {
         if let Some(leave) = self.leave.take() {
             leave();
@@ -62,8 +63,8 @@ struct Spans {
 /// Nested spans over a hide and a show: the first span hides, the last one
 /// to drop shows, and nothing hides while buttons appear in detection.
 ///
-/// The one implementation of span nesting; an overlay host gives it its own
-/// hide and show.
+/// The one implementation of span nesting: an overlay host gives it its own
+/// hide and show, screen capture its waking and resting.
 pub struct SpanCounter {
     spans: Mutex<Spans>,
     hide: Hook,
@@ -103,7 +104,7 @@ impl SpanCounter {
 }
 
 impl OverlayDetection for Arc<SpanCounter> {
-    fn enter(&self) -> DetectionSpan {
+    fn enter(&self) -> HeldSpan {
         let hide = {
             let mut spans = self.spans.lock();
             spans.depth += 1;
@@ -113,7 +114,7 @@ impl OverlayDetection for Arc<SpanCounter> {
             (self.hide)();
         }
         let counter = Arc::clone(self);
-        DetectionSpan::new(move || counter.leave())
+        HeldSpan::new(move || counter.leave())
     }
 
     fn set_buttons_in_detection(&self, include: bool) {

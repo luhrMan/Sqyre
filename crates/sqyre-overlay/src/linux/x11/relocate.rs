@@ -47,6 +47,7 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
         cancel_drag(state);
     }
     state.core.relocate = enabled;
+    state.follow_pointer();
     let wins: Vec<(Window, Window, bool)> = state
         .core
         .buttons

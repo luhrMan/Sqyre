@@ -5,8 +5,8 @@ use super::*;
 use crate::error::CaptureError;
 use crate::linux::wayland::portal_dma::{copy_pw_frame_into_rect, with_spa_chunk_bytes};
 use crate::linux::wayland::portal_session::{
-    note_portal_cursor, open_portal_session, stop_eis_thread, LOGGED_CURSOR_META,
-    REMOTE_DESKTOP_GRANTED,
+    forget_portal_cursor, note_portal_cursor, open_portal_session, stop_eis_thread,
+    LOGGED_CURSOR_META, REMOTE_DESKTOP_GRANTED,
 };
 use parking_lot::{Condvar, Mutex};
 use pipewire as pw;
@@ -23,7 +23,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -32,10 +32,8 @@ pub(super) fn portal_pw_thread(
     shutdown: Arc<AtomicBool>,
     stream_dead: Arc<AtomicBool>,
     ready: SyncSender<Result<(), CaptureError>>,
-    msg_rx: Receiver<PwThreadMsg>,
+    nudges: pw::channel::Receiver<()>,
 ) -> Result<(), CaptureError> {
-    STREAMING.store(0, Ordering::SeqCst);
-    let _clear_streaming = ClearStreaming;
     let ready = Arc::new(ready);
     let (portal_hold, setup) = propagate_ready(&ready, pollster::block_on(open_portal_session()))?;
 
@@ -44,6 +42,7 @@ pub(super) fn portal_pw_thread(
         slot.cache.virtual_bounds = setup.virtual_bounds;
         slot.cache.monitor_rects = setup.monitor_rects.clone();
         frame_slot::ensure_cache_contains(&mut slot.cache, setup.virtual_bounds);
+        slot.streams = u32::try_from(setup.streams.len()).unwrap_or(u32::MAX);
     }
 
     let stream_count = setup.streams.len();
@@ -116,8 +115,7 @@ pub(super) fn portal_pw_thread(
             ),
         );
 
-        let props =
-            screencast_stream_props(serial.as_deref(), SUSPEND_ON_IDLE.load(Ordering::SeqCst));
+        let props = screencast_stream_props(serial.as_deref());
 
         let stream = propagate_ready(
             &ready,
@@ -126,6 +124,7 @@ pub(super) fn portal_pw_thread(
         )?;
 
         let frame_stream = Arc::clone(&frame_cb);
+        let frame_state = Arc::clone(&frame_cb);
         let shutdown_stream = Arc::clone(&shutdown_cb);
         let dead_state = Arc::clone(&dead_cb);
         let saw_streaming = Arc::new(AtomicBool::new(false));
@@ -150,12 +149,20 @@ pub(super) fn portal_pw_thread(
                         "pw",
                         &format!("stream {index} {old:?} -> {new:?}"),
                     );
-                    account_stream_state(&old, &new);
+                    let awake = {
+                        let mut slot = frame_state.0.lock();
+                        frame_slot::note_streaming(
+                            &mut slot,
+                            matches!(old, pw::stream::StreamState::Streaming),
+                            matches!(new, pw::stream::StreamState::Streaming),
+                        );
+                        slot.awake
+                    };
+                    frame_state.1.notify_all();
                     match &new {
-                        // Pause-on-idle stops the node. Reactivate so the next frame
-                        // is delivered. With suspend disabled this is a state flip;
-                        // with it enabled the node may still be restarting its driver.
-                        pw::stream::StreamState::Paused => {
+                        // Paused by the producer while frames are wanted. A pause
+                        // of our own is the streams' sleep and stays.
+                        pw::stream::StreamState::Paused if awake => {
                             if let Err(e) = stream.set_active(true) {
                                 cap_log(
                                     "PORTAL",
@@ -283,7 +290,10 @@ pub(super) fn portal_pw_thread(
                             None => cap_log("PORTAL", "cursor", "meta=no"),
                         }
                     }
-                    if let Some((true, lx, ly)) = cursor_info {
+                    // A frame still under way when the streams went to sleep must
+                    // not bring back a pointer that nothing moves any more.
+                    let awake = frame_stream.0.lock().awake;
+                    if let Some((true, lx, ly)) = cursor_info.filter(|_| awake) {
                         note_portal_cursor(dest, lx, ly, stream_size.width, stream_size.height);
                     }
                     let datas = buffer.datas_mut();
@@ -340,7 +350,7 @@ pub(super) fn portal_pw_thread(
                         let mut slot = lock.lock();
                         if !slot.buffering {
                             // Still dequeue/consume the PW buffer above; skip the
-                            // full-desktop CPU mirror while idle after a macro.
+                            // full-desktop CPU mirror while nothing captures.
                             return Ok(());
                         }
                         frame_slot::ensure_cache_contains(&mut slot.cache, dest);
@@ -428,18 +438,28 @@ pub(super) fn portal_pw_thread(
     }
     let _registry = registry;
 
+    // A nudge only ends the wait below: the slot and the flag say what to do.
+    let _nudges = nudges.attach(loop_ref, |()| {});
+    let mut active = true;
     while !shutdown.load(Ordering::SeqCst) {
-        match msg_rx.try_recv() {
-            Ok(PwThreadMsg::Quit) => break,
-            Ok(PwThreadMsg::SetSuspendOnIdle(suspend)) => {
-                apply_suspend_property(&stream_holds, suspend);
-            }
-            Err(mpsc::TryRecvError::Empty) => {}
-            Err(mpsc::TryRecvError::Disconnected) => break,
+        let (awake, look_again) = {
+            let mut slot = frame.0.lock();
+            let held = HELD.load(Ordering::SeqCst);
+            let look_again = frame_slot::rest(&mut slot, held, Instant::now());
+            (slot.awake, look_again)
+        };
+        if awake != active {
+            set_streams_active(&stream_holds, awake);
+            active = awake;
         }
+        let wait = match look_again {
+            // Whole milliseconds, rounded up: rounding down would spin.
+            Some(left) => pw::loop_::Timeout::Finite(left + Duration::from_millis(1)),
+            None => pw::loop_::Timeout::Infinite,
+        };
         // pw_loop_iterate returns <0 on error (-errno); without this a hard
         // failure would spin forever while captures starve.
-        let res = loop_ref.iterate(pw::loop_::Timeout::Finite(Duration::from_millis(20)));
+        let res = loop_ref.iterate(wait);
         if res < 0 && res != -libc::EINTR {
             stream_dead.store(true, Ordering::SeqCst);
             return Err(CaptureError::Portal(format!(
@@ -536,65 +556,40 @@ pub(super) fn pw_collect_node_serials(
     Ok(map)
 }
 
-pub(super) struct ClearStreaming;
-
-impl Drop for ClearStreaming {
-    fn drop(&mut self) {
-        STREAMING.store(0, Ordering::SeqCst);
-        STREAMING_SINCE.store(0, Ordering::SeqCst);
-    }
-}
-
-pub(super) fn apply_suspend_property(streams: &[StreamRc], suspend: bool) {
-    let value = if suspend { "true" } else { "false" };
-    let props = properties! {
-        "node.suspend-on-idle" => value,
-    };
-    for stream in streams {
-        // SAFETY: `props` owns the dict for this call. Each stream was created
-        // on this PipeWire thread and is still held. The C function copies the
-        // dict items before it returns.
-        let rc =
-            unsafe { pw_stream_update_properties(stream.as_raw_ptr(), props.dict().as_raw_ptr()) };
-        if rc < 0 {
+/// Run or pause every stream. While they are paused the compositor records
+/// nothing and this thread sleeps.
+fn set_streams_active(streams: &[StreamRc], active: bool) {
+    for (index, stream) in streams.iter().enumerate() {
+        if let Err(e) = stream.set_active(active) {
             cap_log(
                 "PORTAL",
                 "pw",
-                &format!("suspend-on-idle={value} update failed ({rc})"),
+                &format!("stream {index} active={active} failed: {e}"),
             );
         }
-        if !suspend {
-            if let Err(e) = stream.set_active(true) {
-                cap_log(
-                    "PORTAL",
-                    "pw",
-                    &format!("resume after suspend off failed: {e}"),
-                );
-            }
-        }
+    }
+    if !active {
+        forget_portal_cursor();
     }
     cap_log(
         "PORTAL",
         "pw",
-        &format!("suspend-on-idle={value} streams={}", streams.len()),
+        &format!("active={active} streams={}", streams.len()),
     );
 }
 
 /// Stream properties for a portal ScreenCast consumer.
 ///
-/// `suspend_on_idle`: after the desktop sits still, PipeWire suspends an idle
-/// node. The next capture then waits out driver restart before the first
-/// buffer arrives. Off keeps the node paused so `set_active` resumes in one cycle.
+/// PipeWire does not suspend the node: a paused one costs nothing either, and
+/// waking it does not wait for a driver restart.
 pub(super) fn screencast_stream_props(
     target_serial: Option<&str>,
-    suspend_on_idle: bool,
 ) -> pw::properties::PropertiesBox {
-    let suspend = if suspend_on_idle { "true" } else { "false" };
     let mut props = properties! {
         *pw::keys::MEDIA_TYPE => "Video",
         *pw::keys::MEDIA_CATEGORY => "Capture",
         *pw::keys::MEDIA_ROLE => "Screen",
-        "node.suspend-on-idle" => suspend,
+        "node.suspend-on-idle" => "false",
     };
     if let Some(serial) = target_serial {
         props.insert("target.object", serial);

@@ -54,13 +54,8 @@ fn an_idle_session_is_ready_and_quiet() {
     session.request_screen_picker();
     session.revoke_grants();
     session.nudge_after_ui_hide();
-    session.release_frame_cache();
-    session.set_suspend_on_idle(true);
+    drop(session.hold());
     assert_eq!(session.cursor(CursorSource::Desktop), None);
-    assert_eq!(
-        session.release_idle_frame_cache(Duration::from_secs(1)),
-        None
-    );
     assert_eq!(session.frames_delivered(), 0);
     let warned = IdleSession {
         warning: Some(SessionWarning::NeedsPortal),

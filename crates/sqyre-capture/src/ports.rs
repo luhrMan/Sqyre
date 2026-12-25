@@ -5,12 +5,12 @@ use parking_lot::Mutex;
 use sqyre_domain::MonitorSlot;
 use sqyre_ports::{
     BackendCause, Capture, CaptureError, CaptureSession, CaptureStatus, CursorSource, DesktopRect,
-    FocusError, FrameToken, Freshness, ImageBuf, Monitor, MonitorLayout, NotReady, ScreenCapturer,
-    SessionWarning, WindowBinding, WindowFocuser, WindowInfo,
+    FocusError, FrameToken, Freshness, HeldSpan, ImageBuf, Monitor, MonitorLayout, NotReady,
+    OverlayDetection, ScreenCapturer, SessionWarning, SpanCounter, WindowBinding, WindowFocuser,
+    WindowInfo,
 };
 use std::num::NonZeroU32;
 use std::sync::Arc;
-use std::time::Duration;
 
 fn cause(e: impl std::error::Error + Send + Sync + 'static) -> BackendCause {
     Arc::new(e)
@@ -70,9 +70,22 @@ fn focus_error(window: &WindowInfo, e: crate::AutomationError) -> FocusError {
 ///
 /// Holds the shared capturer once it opens; a capturer that died is dropped
 /// and opened again on the next capture.
-#[derive(Default)]
 pub struct OsCapture {
     capturer: Mutex<Option<Arc<OsCapturer>>>,
+    /// Who needs the screen without a pause.
+    holds: Arc<SpanCounter>,
+}
+
+impl Default for OsCapture {
+    fn default() -> Self {
+        Self {
+            capturer: Mutex::default(),
+            holds: SpanCounter::new(
+                || crate::set_capture_held(true),
+                || crate::set_capture_held(false),
+            ),
+        }
+    }
 }
 
 impl OsCapture {
@@ -96,8 +109,8 @@ impl OsCapture {
 }
 
 impl ScreenCapturer for OsCapture {
-    fn release(&self) {
-        crate::release_capture_frame_cache();
+    fn hold(&self) -> HeldSpan {
+        self.holds.enter()
     }
 
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
@@ -139,7 +152,6 @@ impl CaptureSession for OsCapture {
             dead: ready.is_some_and(|c| c.is_dead()),
             screen_granted: crate::portal_screencast_granted(),
             input_ready: crate::portal_input_ready(),
-            stream_waking: crate::pipewire_stream_waking(),
         }
     }
 
@@ -166,16 +178,8 @@ impl CaptureSession for OsCapture {
         crate::nudge_portal_capture_after_ui_hide();
     }
 
-    fn release_frame_cache(&self) {
-        crate::release_capture_frame_cache();
-    }
-
-    fn release_idle_frame_cache(&self, idle: Duration) -> Option<Duration> {
-        crate::release_idle_capture_frame_cache(idle)
-    }
-
-    fn set_suspend_on_idle(&self, suspend: bool) {
-        crate::set_pipewire_suspend_on_idle(suspend);
+    fn hold(&self) -> HeldSpan {
+        self.holds.enter()
     }
 
     fn frames_delivered(&self) -> u64 {

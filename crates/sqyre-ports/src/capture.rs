@@ -1,9 +1,8 @@
 //! Screen capture: the capturer a run reads pixels from, the capture session
 //! the shell watches, and the monitor layout.
 
-use crate::{BackendCause, Capture, DesktopRect, Freshness, Monitor};
+use crate::{BackendCause, Capture, DesktopRect, Freshness, HeldSpan, Monitor};
 use sqyre_domain::Resolution;
-use std::time::Duration;
 use thiserror::Error;
 
 /// Capture is not broken, only not ready to give out a frame yet: try again
@@ -63,9 +62,9 @@ pub trait ScreenCapturer: Send + Sync {
     /// The pixels of `rect`, which lies inside [`Self::virtual_bounds`].
     fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError>;
 
-    /// Let go of the frame kept for the next capture; that capture waits
-    /// for a new one.
-    fn release(&self);
+    /// Keep the screen coming between captures until the span drops. With no
+    /// span held, capture rests soon after the last one asked for a frame.
+    fn hold(&self) -> HeldSpan;
 }
 
 /// The pixels of `area`, clamped to the desktop first.
@@ -113,14 +112,13 @@ pub struct CaptureStatus {
     pub screen_granted: bool,
     /// Input injection is ready.
     pub input_ready: bool,
-    /// The capture stream is waking from an idle suspend.
-    pub stream_waking: bool,
 }
 
 /// Where the shell reads the pointer from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorSource {
-    /// The capture session's own pointer (a portal stream's cursor).
+    /// The capture session's own pointer (a portal stream's cursor). It is
+    /// known only while the stream runs: see [`CaptureSession::hold`].
     Session,
     /// The desktop's pointer.
     Desktop,
@@ -157,15 +155,8 @@ pub trait CaptureSession: Send + Sync {
     /// show it.
     fn nudge_after_ui_hide(&self);
 
-    /// Drop the cached frame now.
-    fn release_frame_cache(&self);
-
-    /// Drop the cached frame when it has been unused for `idle`; the time
-    /// left until it would be dropped otherwise.
-    fn release_idle_frame_cache(&self, idle: Duration) -> Option<Duration>;
-
-    /// Whether the stream suspends while idle.
-    fn set_suspend_on_idle(&self, suspend: bool);
+    /// As [`ScreenCapturer::hold`], for whoever follows the session's pointer.
+    fn hold(&self) -> HeldSpan;
 
     /// Frames the stream has delivered so far (a frame-rate diagnostic).
     fn frames_delivered(&self) -> u64;

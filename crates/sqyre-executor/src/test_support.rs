@@ -363,8 +363,8 @@ impl FlakyCapturer {
 }
 
 impl ScreenCapturer for FlakyCapturer {
-    fn release(&self) {
-        self.inner.release();
+    fn hold(&self) -> sqyre_ports::HeldSpan {
+        self.inner.hold()
     }
 
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {

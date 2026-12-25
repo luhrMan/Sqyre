@@ -52,6 +52,7 @@ Runtime behaviour is the same on every platform Sqyre runs it on unless a rule n
 | Theme | Map |
 |-------|-----|
 | Image Search / OCR / Find Pixel wait + region defaults | [runtime/search-detection.md](runtime/search-detection.md) |
+| Screen capture: when the screen is recorded and when it rests | [runtime/screen-capture.md](runtime/screen-capture.md) |
 | Wait (Timed / Continue key) and Prompt: answers into variables, Stop ends every wait | [runtime/waiting-actions.md](runtime/waiting-actions.md) |
 | Overlay buttons, Quick Access hub fan, hotkey chooser | [runtime/overlay-buttons.md](runtime/overlay-buttons.md) |
 | Global keys: Esc order, failsafe, panic key, chords, left / right modifiers | [runtime/global-keys.md](runtime/global-keys.md) |

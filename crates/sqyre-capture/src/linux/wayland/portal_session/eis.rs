@@ -87,7 +87,8 @@ pub(super) fn clear_eis_status() {
 }
 
 /// Compositor cursor from ScreenCast `CursorMode::Metadata`, in desktop pixels.
-/// Works over native Wayland surfaces; XQueryPointer does not.
+/// Works over native Wayland surfaces; XQueryPointer does not. `None` while the
+/// capture streams sleep.
 pub fn portal_cursor_position() -> Option<(i32, i32)> {
     *PORTAL_CURSOR.lock()
 }

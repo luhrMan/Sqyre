@@ -27,8 +27,8 @@ struct NoDetection;
 
 #[cfg(any(test, feature = "test-support"))]
 impl OverlayDetection for NoDetection {
-    fn enter(&self) -> sqyre_ports::DetectionSpan {
-        sqyre_ports::DetectionSpan::none()
+    fn enter(&self) -> sqyre_ports::HeldSpan {
+        sqyre_ports::HeldSpan::none()
     }
 
     fn set_buttons_in_detection(&self, _in_detection: bool) {}

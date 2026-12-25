@@ -41,7 +41,7 @@ pub use capture::{
 };
 pub use click_fx::{ClickFx, SharedClickFx};
 pub use cue::{Cue, CuePlayer};
-pub use detection::{DetectionSpan, OverlayDetection, SpanCounter};
+pub use detection::{HeldSpan, OverlayDetection, SpanCounter};
 pub use files::{
     FileFilter, FilePickError, FilePickRequest, FilePicker, LoginItem, PathRevealer, PickOutcome,
     RevealError,

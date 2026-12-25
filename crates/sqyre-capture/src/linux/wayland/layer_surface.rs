@@ -301,6 +301,20 @@ pub struct LayerShellState {
     pub grab_origin: (i32, i32),
     pub grab_scale: i32,
     pub grab: GrabAccum,
+    /// The surface the pointer is on, or was on last.
+    pub pointer: Option<SurfacePointer>,
+}
+
+/// The pointer on one of the client's surfaces, in that surface's own
+/// logical coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfacePointer {
+    /// Protocol id of the `wl_surface`.
+    pub surface: u32,
+    pub x: f64,
+    pub y: f64,
+    /// False once it left: the position is where it was last.
+    pub inside: bool,
 }
 
 #[derive(Clone)]
@@ -718,6 +732,9 @@ impl Dispatch<wl_pointer::WlPointer, ()> for LayerShellState {
                 state.grab.x = x;
                 state.grab.y = y;
                 state.grab.moved = true;
+                if let Some(pointer) = state.pointer.as_mut() {
+                    (pointer.x, pointer.y) = (surface_x, surface_y);
+                }
             }
             wl_pointer::Event::Button {
                 button,
@@ -738,15 +755,27 @@ impl Dispatch<wl_pointer::WlPointer, ()> for LayerShellState {
                 }
             }
             wl_pointer::Event::Enter {
+                surface,
                 surface_x,
                 surface_y,
                 ..
             } => {
+                state.pointer = Some(SurfacePointer {
+                    surface: surface.id().protocol_id(),
+                    x: surface_x,
+                    y: surface_y,
+                    inside: true,
+                });
                 let x = ox + (surface_x as i32).saturating_mul(scale);
                 let y = oy + (surface_y as i32).saturating_mul(scale);
                 state.grab.x = x;
                 state.grab.y = y;
                 state.grab.moved = true;
+            }
+            wl_pointer::Event::Leave { .. } => {
+                if let Some(pointer) = state.pointer.as_mut() {
+                    pointer.inside = false;
+                }
             }
             _ => {}
         }

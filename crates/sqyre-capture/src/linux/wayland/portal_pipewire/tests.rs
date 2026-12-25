@@ -2,9 +2,9 @@
 
 use super::frame_slot::{
     cache_crop_geom, copy_cache_rgb, copy_cache_rgba, ensure_cache_contains,
-    fresh_region_stuck_while_others_advance, idle_release_remaining, kick_damage_rect,
-    note_region_copy, note_starved_kick, region_generation, release_slot_cache,
-    shrink_cpu_frame_cache, wait_until_region_after, FrameSlot,
+    fresh_region_stuck_while_others_advance, kick_damage_rect, note_region_copy, note_starved_kick,
+    note_streaming, region_generation, rest, shrink_cpu_frame_cache, wait_until_region_after, wake,
+    FrameSlot,
 };
 use super::pw_thread::screencast_stream_props;
 use super::spa_params::{
@@ -34,7 +34,11 @@ fn empty_slot(generation: u64) -> FrameSlot {
         region_copy_at: Vec::new(),
         starved_kicks: Vec::new(),
         buffering: true,
+        awake: true,
+        looked: false,
         last_demand: Instant::now(),
+        streams: 1,
+        streaming: 1,
     }
 }
 
@@ -43,39 +47,78 @@ fn monitor_rect(x: i32, w: i32, h: i32) -> DesktopRect {
 }
 
 #[test]
-fn screencast_stream_suspend_follows_the_setting() {
-    let asleep = screencast_stream_props(Some("42"), true);
-    assert_eq!(asleep.get("node.suspend-on-idle"), Some("true"));
-    assert_eq!(asleep.get("target.object"), Some("42"));
-    assert_eq!(asleep.get(*pw::keys::MEDIA_ROLE), Some("Screen"));
-    let awake = screencast_stream_props(None, false);
-    assert_eq!(awake.get("node.suspend-on-idle"), Some("false"));
-    assert_eq!(awake.get("target.object"), None);
+fn a_paused_stream_is_not_suspended() {
+    let props = screencast_stream_props(Some("42"));
+    assert_eq!(props.get("node.suspend-on-idle"), Some("false"));
+    assert_eq!(props.get("target.object"), Some("42"));
+    assert_eq!(props.get(*pw::keys::MEDIA_ROLE), Some("Screen"));
+    assert_eq!(screencast_stream_props(None).get("target.object"), None);
+}
+
+/// A slot whose last look has filled the mirror.
+fn looked_slot() -> FrameSlot {
+    let mut slot = empty_slot(1);
+    slot.looked = true;
+    ensure_cache_contains(&mut slot.cache, monitor_rect(0, 8, 8));
+    slot.cache.ready = true;
+    slot
 }
 
 #[test]
-fn wake_icon_is_one_sequence_until_the_stream_stays_up() {
-    // Suspend off: never, even with a request in flight.
-    assert!(!wake_visible(false, 1, true, false));
-    // Idle: nothing asked, and no retry gap to bridge.
-    assert!(!wake_visible(true, 0, false, false));
-    // Capture that started asleep stays loading after a Streaming blip.
-    assert!(wake_visible(true, 1, false, false));
-    assert!(wake_visible(true, 1, false, true));
-    // Gap before the next retry, stream still down: same sequence.
-    assert!(wake_visible(true, 0, true, false));
-    // Stream has stayed up and nothing is waiting: the sequence ends.
-    assert!(!wake_visible(true, 0, true, true));
-    assert!(!wake_visible(true, 0, false, true));
+fn the_screen_is_recorded_only_until_nobody_looks_any_more() {
+    let mut slot = looked_slot();
+    let looked_at = slot.last_demand;
+    let ms = Duration::from_millis;
+    assert_eq!(
+        rest(&mut slot, false, looked_at + ms(500)),
+        Some(LINGER - ms(500))
+    );
+    assert!(slot.awake && slot.cache.ready);
+
+    // Another look puts the sleep off.
+    assert!(!wake(&mut slot, looked_at + ms(1500)));
+    assert_eq!(rest(&mut slot, false, looked_at + LINGER), Some(ms(1500)));
+
+    assert_eq!(rest(&mut slot, false, looked_at + LINGER * 2), None);
+    assert!(!slot.awake && !slot.buffering);
+    assert!(!slot.cache.ready, "no later look gets the old picture");
+    assert!(slot.cache.pixels.is_empty());
+    assert_eq!(rest(&mut slot, false, looked_at + LINGER * 3), None);
+
+    assert!(wake(&mut slot, looked_at + LINGER * 4), "it was asleep");
+    assert!(slot.awake && slot.buffering);
 }
 
 #[test]
-fn wake_stream_is_stable_only_after_it_holds() {
-    let stable_ms = WAKE_STABLE.as_millis() as u64;
-    assert!(!wake_stream_stable(1_000, 0, stable_ms));
-    assert!(!wake_stream_stable(1_000, 900, stable_ms));
-    assert!(wake_stream_stable(1_000, 1_000 - stable_ms, stable_ms));
-    assert!(wake_stream_stable(1_000, 1, stable_ms));
+fn a_held_screen_stays_on_and_is_copied_only_for_looks() {
+    // A run that captures keeps its mirror through long waits.
+    let mut looked = looked_slot();
+    let late = looked.last_demand + LINGER * 10;
+    assert_eq!(rest(&mut looked, true, late), None);
+    assert!(looked.awake && looked.buffering && looked.cache.ready);
+    // The hold ends long after the last look: straight to sleep.
+    assert_eq!(rest(&mut looked, false, late), None);
+    assert!(!looked.awake);
+
+    // A run that only types copies nothing.
+    let mut blind = looked_slot();
+    blind.looked = false;
+    let late = blind.last_demand + LINGER;
+    assert_eq!(rest(&mut blind, true, late), None);
+    assert!(blind.awake && !blind.buffering);
+    assert!(blind.cache.pixels.is_empty());
+}
+
+#[test]
+fn streams_count_as_streaming_only_while_they_deliver() {
+    let mut slot = empty_slot(0);
+    slot.streaming = 0;
+    note_streaming(&mut slot, false, true);
+    note_streaming(&mut slot, false, false);
+    assert_eq!(slot.streaming, 1);
+    note_streaming(&mut slot, true, false);
+    note_streaming(&mut slot, true, false);
+    assert_eq!(slot.streaming, 0);
 }
 
 #[test]
@@ -249,66 +292,6 @@ fn ensure_cache_grows_from_empty() {
     assert!(cache.pixels.is_empty());
     assert!(!cache.ready);
     assert_eq!(cache.width, 0);
-}
-
-/// Post-macro release contract: shrink empties pixels; ensure can refill.
-#[test]
-fn release_cpu_frame_cache_then_refill() {
-    let mut slot = empty_slot(0);
-    ensure_cache_contains(
-        &mut slot.cache,
-        DesktopRect {
-            x: 0,
-            y: 0,
-            w: 64,
-            h: 48,
-        },
-    );
-    slot.cache.ready = true;
-    assert_eq!(slot.cache.pixels.len(), 64 * 48 * 4);
-
-    // Mirrors PortalCapturer::release_cpu_frame_cache.
-    slot.buffering = false;
-    shrink_cpu_frame_cache(&mut slot.cache);
-    assert!(!slot.buffering);
-    assert!(!slot.cache.ready);
-    assert!(slot.cache.pixels.is_empty());
-
-    // Next capture re-enables buffering and grows the cache again.
-    slot.buffering = true;
-    ensure_cache_contains(
-        &mut slot.cache,
-        DesktopRect {
-            x: 0,
-            y: 0,
-            w: 64,
-            h: 48,
-        },
-    );
-    slot.cache.ready = true;
-    assert_eq!(slot.cache.pixels.len(), 64 * 48 * 4);
-    assert!(slot.buffering);
-}
-
-#[test]
-fn idle_release_waits_for_quiet_period_while_buffering() {
-    let mut slot = empty_slot(0);
-    let idle = Duration::from_secs(10);
-    let t0 = slot.last_demand;
-    assert_eq!(
-        idle_release_remaining(&slot, idle, t0 + Duration::from_secs(4)),
-        Some(Duration::from_secs(6))
-    );
-    assert_eq!(
-        idle_release_remaining(&slot, idle, t0 + Duration::from_secs(11)),
-        Some(Duration::ZERO)
-    );
-    release_slot_cache(&mut slot);
-    assert!(!slot.buffering);
-    assert_eq!(
-        idle_release_remaining(&slot, idle, t0 + Duration::from_secs(11)),
-        None
-    );
 }
 
 #[test]

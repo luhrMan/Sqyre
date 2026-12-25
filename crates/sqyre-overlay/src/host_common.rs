@@ -314,6 +314,20 @@ pub fn button_should_show(id: &str, visibility_gated: bool, ctx: &GateVisibility
         && (ctx.relocate || !visibility_gated || ctx.found.get(id).copied().unwrap_or(false))
 }
 
+/// Hold the screen while `wanted`: the session's pointer is known only then.
+#[cfg(target_os = "linux")]
+pub(crate) fn hold_screen(
+    held: &mut Option<sqyre_ports::HeldSpan>,
+    session: &dyn sqyre_ports::CaptureSession,
+    wanted: bool,
+) {
+    if wanted {
+        held.get_or_insert_with(|| session.hold());
+    } else {
+        *held = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -41,6 +41,6 @@ fn turning_the_setting_during_a_span_hides_or_shows_now() {
 
 #[test]
 fn a_none_span_does_nothing() {
-    let span = DetectionSpan::none();
-    assert_eq!(format!("{span:?}"), "DetectionSpan { live: false }");
+    let span = HeldSpan::none();
+    assert_eq!(format!("{span:?}"), "HeldSpan { live: false }");
 }

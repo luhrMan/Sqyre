@@ -104,6 +104,7 @@ pub(super) fn host_loop(
         press_stops: queues.press_stops.load(Ordering::Relaxed),
         core: HostCore::new(queues),
         session,
+        held_screen: None,
         monitors,
         running_label: None,
         passthrough_hits,

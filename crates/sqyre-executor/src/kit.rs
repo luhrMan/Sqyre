@@ -106,11 +106,13 @@ impl RunKit {
             named.macro_.root.id,
             LogEntry::Text(format!("Started from {launch}")),
         );
+        // A run has the screen to itself, ready for its next look.
+        let screen = s.capturer.hold();
         let result = run(&named.name, &named.macro_, self);
         // Nothing searches or captures until the next run: what this one
         // kept for its own speed goes.
         s.templates.forget();
-        s.capturer.release();
+        drop(screen);
         result
     }
 }

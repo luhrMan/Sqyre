@@ -14,6 +14,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
         return;
     }
     state.click_through = click_through;
+    state.follow_pointer();
     let mode = if click_through { "on" } else { "off" };
     note(&format!("overlay-x11: click-through={mode}"));
     mark_site(if click_through {

@@ -32,8 +32,8 @@
 use crate::focus_gate::{OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 use crate::host::{OverlayWindow, RootPointer, XDisplay};
 use crate::host_common::{
-    monitor_rects, spec_contains, spec_contains_rounded, HostQueues, OverlayButtonSpec, SpecDelta,
-    TipRefreshInput,
+    hold_screen, monitor_rects, spec_contains, spec_contains_rounded, HostQueues,
+    OverlayButtonSpec, SpecDelta, TipRefreshInput,
 };
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
@@ -202,6 +202,8 @@ struct HostState {
     core: HostCore<X11Button>,
     /// Capture session the portal cursor samples go through.
     session: Arc<dyn CaptureSession>,
+    /// Keeps those samples coming while buttons are relocated or clicked through.
+    held_screen: Option<sqyre_ports::HeldSpan>,
     /// Monitor layout tooltip and menu placement picks from.
     monitors: Arc<dyn MonitorLayout>,
     tip: Option<TipWindow>,
@@ -253,6 +255,13 @@ struct HostState {
 }
 
 impl HostState {
+    /// X stops telling the pointer over a native window or in a game that
+    /// locks it: the portal's is needed for a drag and for click-through.
+    fn follow_pointer(&mut self) {
+        let wanted = self.core.relocate || self.click_through;
+        hold_screen(&mut self.held_screen, &*self.session, wanted);
+    }
+
     /// The pointer, on the quiet connection when open, else the host one.
     fn query_pointer(&self) -> Option<RootPointer> {
         self.ptr_display

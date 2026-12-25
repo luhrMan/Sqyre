@@ -160,6 +160,11 @@ pub(super) fn note_portal_cursor(
     *g = Some(pos);
 }
 
+/// Nothing reports the pointer any more: a last position would soon be wrong.
+pub(super) fn forget_portal_cursor() {
+    *PORTAL_CURSOR.lock() = None;
+}
+
 /// Record that portal input may have changed on-screen pixels (ScreenCast lag).
 pub(super) fn note_stage_mutation() {
     *LAST_STAGE_MUTATION.lock() = Some(Instant::now());
@@ -181,7 +186,7 @@ pub(super) fn stop_eis_thread() {
     *INPUT_TX.lock() = None;
     *LAST_ABS.lock() = None;
     *LAST_ABS_AT.lock() = None;
-    *PORTAL_CURSOR.lock() = None;
+    forget_portal_cursor();
     LOGGED_PORTAL_CURSOR.store(false, Ordering::Relaxed);
     LOGGED_CURSOR_META.store(false, Ordering::Relaxed);
 }

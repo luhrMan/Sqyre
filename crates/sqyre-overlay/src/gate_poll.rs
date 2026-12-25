@@ -448,7 +448,9 @@ mod tests {
     }
 
     impl ScreenCapturer for SeqCapturer {
-        fn release(&self) {}
+        fn hold(&self) -> sqyre_ports::HeldSpan {
+            sqyre_ports::HeldSpan::none()
+        }
 
         fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
             Ok(DesktopRect {

@@ -5,12 +5,12 @@ use crate::Capture;
 use crate::{
     CaptureError, CaptureSession, CaptureStatus, ChordWait, ContinueWaiter, CursorSource,
     DesktopRect, FilePickError, FilePickRequest, FilePicker, FocusError, FrameToken, Freshness,
-    HeldInputs, ImageBuf, Input, InputError, LookupError, MacroLookup, Monitor, MonitorLayout,
-    Motion, NamedMacro, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrTarget, OcrWord,
-    PathRevealer, PickOutcome, PixelInput, PixelSearch, PromptError, PromptOutcome, RevealError,
-    RunCatalog, RunPrompt, ScreenCapturer, SearchError, SearchInput, SearchOutput, SessionWarning,
-    StopSignal, Stroke, TemplateSearch, Tray, TrayCommand, WaitError, WaitOutcome, WindowFocuser,
-    WindowInfo,
+    HeldInputs, HeldSpan, ImageBuf, Input, InputError, LookupError, MacroLookup, Monitor,
+    MonitorLayout, Motion, NamedMacro, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrTarget,
+    OcrWord, PathRevealer, PickOutcome, PixelInput, PixelSearch, PromptError, PromptOutcome,
+    RevealError, RunCatalog, RunPrompt, ScreenCapturer, SearchError, SearchInput, SearchOutput,
+    SessionWarning, StopSignal, Stroke, TemplateSearch, Tray, TrayCommand, WaitError, WaitOutcome,
+    WindowFocuser, WindowInfo,
 };
 use parking_lot::Mutex;
 use sqyre_domain::{
@@ -21,7 +21,6 @@ use sqyre_validate::RunnableMacro;
 use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::time::Duration;
 
 /// A window as the OS would list it, without an icon.
 pub fn window(title: &str, process_name: &str, process_path: &str) -> WindowInfo {
@@ -53,7 +52,9 @@ impl SolidCapturer {
 
 impl ScreenCapturer for SolidCapturer {
     /// It keeps no frame.
-    fn release(&self) {}
+    fn hold(&self) -> HeldSpan {
+        HeldSpan::none()
+    }
 
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
         Ok(self.bounds)
@@ -129,13 +130,9 @@ impl CaptureSession for IdleSession {
 
     fn nudge_after_ui_hide(&self) {}
 
-    fn release_frame_cache(&self) {}
-
-    fn release_idle_frame_cache(&self, _idle: Duration) -> Option<Duration> {
-        None
+    fn hold(&self) -> HeldSpan {
+        HeldSpan::none()
     }
-
-    fn set_suspend_on_idle(&self, _suspend: bool) {}
 
     fn frames_delivered(&self) -> u64 {
         0

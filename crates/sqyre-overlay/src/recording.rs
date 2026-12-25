@@ -169,6 +169,9 @@ pub struct RecordingOverlay {
     /// gets absolute positions from its grab and hooks.
     #[cfg(target_os = "linux")]
     session: Arc<dyn CaptureSession>,
+    /// Keeps that cursor coming while anything records.
+    #[cfg(target_os = "linux")]
+    held_screen: Option<sqyre_ports::HeldSpan>,
     monitors: Arc<dyn MonitorLayout>,
     wake: Arc<dyn Fn() + Send + Sync>,
     grab_factory: GrabFactory,
@@ -267,6 +270,8 @@ impl RecordingOverlay {
         Self {
             #[cfg(target_os = "linux")]
             session: _session,
+            #[cfg(target_os = "linux")]
+            held_screen: None,
             monitors,
             wake,
             grab_factory,
@@ -305,6 +310,8 @@ impl RecordingOverlay {
         let screen_click = input.screen_click;
         let was_recording =
             screen_click.is_armed() || input.recording.is_some_and(|r| r.is_armed());
+        #[cfg(target_os = "linux")]
+        crate::host_common::hold_screen(&mut self.held_screen, &*self.session, was_recording);
         self.sync_grab_or_cover(screen_click);
         // The grab/cover poll may complete or cancel this frame —
         // re-check before deciding what stays up.
@@ -347,6 +354,7 @@ impl RecordingOverlay {
             self.logged_macro_ptr = false;
             #[cfg(target_os = "linux")]
             {
+                self.held_screen = None;
                 self.close_cover();
                 self.cover_failed = false;
                 self.last_desktop_sample = None;
@@ -891,6 +899,54 @@ mod tests {
         );
         assert!(overlay.grab.is_none(), "finished pick releases the grab");
         assert!(!screen_click.grab_owns_input());
+    }
+
+    /// A session that counts who holds the screen.
+    #[cfg(target_os = "linux")]
+    struct HeldSession {
+        holds: Arc<sqyre_ports::SpanCounter>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl CaptureSession for HeldSession {
+        fn status(&self) -> sqyre_ports::CaptureStatus {
+            sqyre_ports::CaptureStatus::default()
+        }
+        fn cursor(&self, _: CursorSource) -> Option<(i32, i32)> {
+            self.holds.held().then_some((7, 8))
+        }
+        fn warning(&self) -> Option<sqyre_ports::SessionWarning> {
+            None
+        }
+        fn request_screen_picker(&self) {}
+        fn revoke_grants(&self) {}
+        fn nudge_after_ui_hide(&self) {}
+        fn hold(&self) -> sqyre_ports::HeldSpan {
+            sqyre_ports::OverlayDetection::enter(&self.holds)
+        }
+        fn frames_delivered(&self) -> u64 {
+            0
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_screen_is_held_only_while_a_pick_follows_the_pointer() {
+        let holds = sqyre_ports::SpanCounter::new(|| {}, || {});
+        let mut overlay = overlay_with(Arc::new(|| Err(no_host("open the grab"))));
+        overlay.session = Arc::new(HeldSession {
+            holds: Arc::clone(&holds),
+        });
+        let screen_click = ScreenClick::new();
+        overlay.sync(sync_input(&screen_click, None));
+        assert!(!holds.held(), "nothing is picked");
+        screen_click.arm(ClickTarget::Point);
+        overlay.sync(sync_input(&screen_click, None));
+        assert!(holds.held());
+        assert_eq!(screen_click.pointer(), (7, 8));
+        let _ = screen_click.on_escape();
+        overlay.sync(sync_input(&screen_click, None));
+        assert!(!holds.held(), "the pick is over");
     }
 
     #[test]
