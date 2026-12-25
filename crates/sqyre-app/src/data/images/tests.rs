@@ -10,7 +10,7 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::test_support::{
-    commit_item, commit_mask, commit_program, commit_variant, fixture_app, problems_at,
+    commit_item, commit_mask, commit_program, commit_variant, fixture_app, problems_at, settle,
     ONE_PIXEL_PNG,
 };
 use crate::view::data::DataSelection;
@@ -23,6 +23,15 @@ fn write_pick(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
     let path = incoming.join(name);
     std::fs::write(&path, bytes).expect("picked file written");
     path
+}
+
+/// Press the pick button `label` and draw until the picked file, read on a
+/// job, has landed in the form.
+fn pick(harness: &mut sqyre_ui::test::Harness<SqyreApp>, label: &str) {
+    harness.click_label(label);
+    harness.run_steps(2);
+    settle(harness, "the picked file", |app| app.image_pick.is_none());
+    harness.run_steps(2);
 }
 
 /// The Data Editor on `item` of `program`, its form showing.
@@ -80,8 +89,7 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
         harness.has_label("Pick variant image"),
         "the item form offers the pick beside its variants"
     );
-    harness.click_label("Pick variant image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick variant image");
 
     let asked = picker.asked();
     assert_eq!(asked.len(), 1, "one pick asked");
@@ -194,8 +202,7 @@ fn a_first_picked_variant_is_original_with_the_picked_bytes() {
     app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
-    harness.click_label("Pick variant image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
         .variant_rows
@@ -253,8 +260,7 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
     }
     harness.run_steps(2);
 
-    harness.click_label("Pick mask image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick mask image");
     let asked = picker.asked();
     assert_eq!(asked.len(), 1, "one pick asked");
     assert_eq!(asked[0].filter, FileFilter::Images, "an images pick");
@@ -322,8 +328,7 @@ fn cancelling_a_variant_image_pick_changes_nothing() {
     app.core.platform.adapters.picker = picker.clone();
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
-    harness.click_label("Pick variant image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick variant image");
     assert_eq!(picker.asked().len(), 1, "the pick was asked");
     let state = harness.state();
     let names: Vec<&str> = state
@@ -355,8 +360,7 @@ fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
 
     let mut harness = data_editor_on_mask(app, "Game", "Round");
     let mask_path = DataSelection::Mask(mask_id).path(program_id);
-    harness.click_label("Pick mask image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick mask image");
     {
         let state = harness.state();
         assert!(!state.mask_has_image, "cancel set no image");
@@ -365,8 +369,7 @@ fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
             "cancel reports nothing at the mask form"
         );
     }
-    harness.click_label("Pick mask image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick mask image");
     assert_eq!(picker.asked().len(), 2, "both picks were asked");
     {
         let state = harness.state();
@@ -395,8 +398,7 @@ fn a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing
     app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
-    harness.click_label("Pick variant image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
         .variant_rows
@@ -426,8 +428,7 @@ fn an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing()
     app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
-    harness.click_label("Pick variant image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
         .variant_rows
@@ -457,8 +458,7 @@ fn a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing() {
     app.core.platform.adapters.picker = picker;
 
     let mut harness = data_editor_on_item(app, "Game", "Bag");
-    harness.click_label("Pick variant image");
-    harness.run_steps(6);
+    pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
         .variant_rows

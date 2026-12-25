@@ -30,6 +30,21 @@ pub(crate) fn wait_for(
     }
 }
 
+/// Draw frames until `done` answers yes; a background job that never gets
+/// there fails the test.
+pub(crate) fn settle(
+    harness: &mut sqyre_ui::test::Harness<SqyreApp>,
+    what: &str,
+    mut done: impl FnMut(&SqyreApp) -> bool,
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !done(harness.state()) {
+        assert!(std::time::Instant::now() < deadline, "{what} never came");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        harness.run_steps(1);
+    }
+}
+
 /// An app on a temp data dir with macro "Farm" holding one named
 /// Image Search action, selected with its draft open.
 pub(crate) fn app_with_macro() -> (

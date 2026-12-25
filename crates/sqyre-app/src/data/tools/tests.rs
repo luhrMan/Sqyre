@@ -10,7 +10,7 @@ use sqyre_ui::Path;
 use super::*;
 use crate::test_support::{
     commit_item, commit_program, commit_variant, fixture_app, open_data_editor, select_program,
-    wait_for, ONE_PIXEL_PNG,
+    settle, wait_for, ONE_PIXEL_PNG,
 };
 
 /// Screen Cap with a 100 x 50 area picked on the screen and taken.
@@ -32,16 +32,6 @@ fn with_a_shot() -> (Harness<SqyreApp>, tempfile::TempDir) {
         app.screen_cap.shot.is_some()
     });
     (harness, dir)
-}
-
-/// Draw frames until `done` answers yes.
-fn settle(harness: &mut Harness<SqyreApp>, what: &str, mut done: impl FnMut(&SqyreApp) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !done(harness.state()) {
-        assert!(Instant::now() < deadline, "{what} never came");
-        std::thread::sleep(Duration::from_millis(1));
-        harness.run_steps(1);
-    }
 }
 
 fn item_count(app: &SqyreApp) -> usize {
